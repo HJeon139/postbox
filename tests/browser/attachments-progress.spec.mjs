@@ -68,6 +68,7 @@ test('#870 a large upload shows how much has gone, then the file’s size once i
   expect(new Set(focus), 'focus stays on the Remove button through the progress').toEqual(new Set(['Remove Screen Recording.mov']));
   const percents = texts.map((x) => Number(x.match(/uploading… (\d+)%/)?.[1] ?? Number.NaN)).filter((n) => !Number.isNaN(n));
   expect(percents.length, `the chip showed its progress: ${JSON.stringify(texts)}`).toBeGreaterThan(1);
+  // One send here. After a stale-token retry the file is sent again, and its progress starts over (upload-file.mjs).
   expect(percents, 'the progress only goes up').toEqual([...percents].sort((a, b) => a - b));
   expect(percents.every((n) => n >= 0 && n <= 100)).toBe(true);
   await expect(page.locator('.main .composer .attachments .att'), 'once attached, its size').toContainText(/Screen Recording\.mov · \d+(\.\d)? MB/);
@@ -104,4 +105,68 @@ test('#870 an upload with a stale page token gets a fresh one and goes through, 
   });
   await expect(page.locator('.main .composer .attachments .att', { hasText: 'pairs.csv' }), 'attached').not.toContainText('uploading');
   expect(answers, 'refused once for the token, then stored').toEqual([403, 201]);
+});
+
+// The integrator’s review of #2031: Remove on a chip still uploading took the chip away, but the upload went on to its
+// end and the server kept the file. Uploads have no size limit since #2015, so a recording dropped by mistake spent
+// bandwidth, time and disk for nothing. Remove now stops it, and says nothing about a removal the person made.
+test('#870 removing a chip while it uploads stops the upload, keeps nothing, and raises no notice', async ({ page }) => {
+  const { rt } = app;
+  const t = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title: 'Removed', personaIds: [arrange.persona(rt, 'librarian').id] });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 2 * 1024 * 1024 });
+  const files = () => Object.values(rt.store.state.files).filter((f) => f.name === 'Dropped by mistake.mov').length;
+  /** @type {string[]} */
+  const failed = [];
+  /** @type {number[]} */
+  const answered = [];
+  page.on('requestfailed', (r) => r.url().endsWith('/api/files') && failed.push(r.failure()?.errorText ?? ''));
+  page.on('response', (r) => r.url().endsWith('/api/files') && answered.push(r.status()));
+  await page.evaluate(
+    ({ size }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(size).fill(7)], 'Dropped by mistake.mov', { type: 'video/quicktime' }));
+      const target = /** @type {Element} */ (document.querySelector('.main .transcript'));
+      for (const type of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    },
+    { size: SIZE },
+  );
+  const chip = page.locator('.main .composer .attachments .att', { hasText: 'Dropped by mistake.mov' });
+  await expect(chip, 'uploading, part of the way').toContainText(/uploading… \d+%/);
+  await chip.getByRole('button', { name: 'Remove Dropped by mistake.mov' }).click();
+  await expect(chip, 'the chip is gone').toHaveCount(0);
+  await expect.poll(() => failed, { message: 'the upload was stopped' }).toEqual(['net::ERR_ABORTED']);
+  expect(answered, 'the server never answered it').toEqual([]);
+  expect(files(), 'nothing kept').toBe(0);
+  await expect(page.getByText(/Couldn’t attach/), 'no notice about a removal the person made').toHaveCount(0);
+});
+
+// A Remove can land between the two sends of a stale-token retry, before the second starts: an abort listener added
+// then would never fire, so the second send is refused at once instead of sent whole.
+test('#870 an upload whose chip was already removed is never sent', async ({ page }) => {
+  const { rt } = app;
+  const t = rt.createThread({
+    projectId: Object.values(rt.store.state.projects)[0].id,
+    title: 'Never sent',
+    personaIds: [arrange.persona(rt, 'librarian').id],
+  });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  /** @type {string[]} */
+  const sent = [];
+  page.on('request', (r) => r.url().endsWith('/api/files') && sent.push(r.method()));
+  const outcome = await page.evaluate(async () => {
+    const { uploadFile } = await import('/app/js/upload-file.mjs');
+    const removed = new AbortController();
+    removed.abort();
+    return uploadFile(new File(['x'], 'gone.txt'), () => {}, removed.signal).then(
+      () => 'stored',
+      (e) => e.name,
+    );
+  });
+  expect(outcome).toBe('AbortError');
+  expect(sent, 'no request made').toEqual([]);
 });

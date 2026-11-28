@@ -19,7 +19,7 @@ import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
 import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal } from './composer-to.mjs';
-import { chipNote, uploadFiles } from './composer-uploads.mjs';
+import { chipNote, removeChip, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
 import { draftAttachments } from './draft-attachments.mjs';
 import { appSig, drawnApp } from './drawn-app.mjs';
@@ -810,7 +810,7 @@ export function mountComposer(threadId, { side = false } = {}) {
             {
               type: 'button',
               'aria-label': `Remove ${a.name ?? a.path}`,
-              onclick: () => draft.remove(a),
+              onclick: () => removeChip(draft, a),
             },
             icon('x', 'i-sm'),
           ),
