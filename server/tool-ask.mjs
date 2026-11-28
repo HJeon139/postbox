@@ -60,6 +60,7 @@ export function askForTool(rt, sessionId, { tool, why } = {}, endSegment = () =>
 export function resolveToolAsk(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind !== 'toolask' || it.status !== 'open') throw httpError(409, 'That was already answered.');
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw httpError(409, 'That was already answered.'); // an answer held behind a commit (#2003)
   if (action !== 'on' && action !== 'off') throw httpError(400, 'A request for a tool takes “on” or “off”.');
   const persona = rt.persona(it.personaId);
   if (action === 'off') return answered(rt, threadId, it, 'off');

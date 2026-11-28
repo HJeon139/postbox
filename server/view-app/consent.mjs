@@ -140,6 +140,7 @@ const settleAll = (rt, status, notice, reason = null) => {
 export function resolveViewAsk(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind !== 'viewask' || it.status !== 'open') throw httpError(409, 'That was already answered.');
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw httpError(409, 'That was already answered.'); // an answer held behind a commit (#2003)
   if (action !== 'download' && action !== 'decline') throw httpError(400, 'This card takes “download” or “decline”.');
   const view = viewOf(rt);
   if (action === 'decline') {

@@ -112,6 +112,7 @@ export function resolveHop(rt, threadId, itemId, allow) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind === 'hop' && it.status === 'closed') throw httpError(409, `That request was closed: ${it.closedWhy}.`);
   if (it?.kind !== 'hop' || !it.join || it.status !== 'open') throw httpError(409, 'That request was already answered.');
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw httpError(409, 'That request was already answered.'); // held behind a commit (#2003)
   rt.threads.patchItem(threadId, itemId, { status: allow ? 'allowed' : 'declined' });
   const voice = allow ? `Added @${it.to} to this conversation for @${it.from}` : `Didn’t add @${it.to} to this conversation`;
   rt.threads.addItem(threadId, { kind: 'voice', text: voice });

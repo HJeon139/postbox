@@ -129,7 +129,7 @@ export const PENDING = {
   // any of them maybe made behind a held commit. The constructor binds Delivery's sizeOf, which reads the item an entry
   // points at as take decides what a turn holds, maybe added in the same held write; and Checks' send, which reads the
   // session a lint turn's entry goes to when it names no thread.
-  'runtime.mjs': ['constructor', 'constructor', 'createThread', 'deletePersona', 'deletePersona', 'deletePersona'],
+  'runtime.mjs': ['constructor', 'constructor', 'createThread', 'resolveProposal', 'deletePersona', 'deletePersona', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
   // The reply with the mention, a side line right after its add, and sweeps of hop cards; the conversation's hop count,
   // the topic the wake answers in, and endChain's hops and queued wakes, each maybe held behind a commit (#796).
   // A session's change and notice diff against the session a held change left (#796's class in sessions).
@@ -250,15 +250,15 @@ export const PENDING = {
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).
   'store-outage.mjs': ['neverReached', 'takenBack'],
   'stop-record.mjs': ['recordStopped'], // the stopped turn’s segments still streaming, maybe held behind a commit (#602)
-  'tool-ask.mjs': ['askForTool', 'settleToolAsks'], // a second ask for the same tool, and the sweep that settles open asks
+  'tool-ask.mjs': ['askForTool', 'resolveToolAsk', 'settleToolAsks'], // a second ask for the same tool, a second answer to one held behind a commit (#2003), and the sweep that settles open asks
   // The live view cards, in a conversation or across Postbox, which decide whether to add another (#95), which card an
   // agent is noted on, and which the person’s answer settles; who is noted on a card as it settles, and each one’s
   // session as delivery reads it, which decide who is told (#1927).
-  'view-app/consent.mjs': ['liveCards', 'settle', 'settle'],
+  'view-app/consent.mjs': ['liveCards', 'resolveViewAsk', 'settle', 'settle'], // resolveViewAsk: the card as written, so a second answer finds the first held (#2003)
   // one topic per message, the item's thread and I6's check, each maybe held behind a commit (#637); and who answers in
   // a new topic, read as the conversation was written (#1292); conversationOf’s topics, maybe opened behind a held commit (#623)
   'topic-open.mjs': ['startTopic', 'startTopic', 'startTopic', 'conversationOf', 'conversationOf', 'repeatOf'],
-  'wake-cards.mjs': ['lastAddAnswer', 'openCard'], // a declined add, so a mention asks no more (#693), and its lift by the person’s add (#789); another wake’s held hop card, so a second isn’t made
+  'wake-cards.mjs': ['lastAddAnswer', 'openCard', 'resolveHop'], // a declined add, so a mention asks no more (#693), and its lift by the person’s add (#789); another wake’s held hop card, so a second isn’t made; an answer held behind a commit, so a second is refused (#2003)
   'asset-tools.mjs': ['assetTools'], // the room write_asset files into, through a topic maybe opened behind a held commit (#623)
   // bring_to_conversation: the thread it’s called in and its conversation, where the post lands, maybe opened behind a held commit (#623)
   'bring.mjs': ['offersBring', 'bringToConversation', 'bringToConversation'],

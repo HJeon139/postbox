@@ -7,8 +7,13 @@ import { test } from 'node:test';
 import { act } from '../server/blocks.mjs';
 import { resolveDenial, resolvePermission } from '../server/permission-cards.mjs';
 import { dismissPermission } from '../server/permission-expiry.mjs';
+import { resolveToolAsk } from '../server/tool-ask.mjs';
+import { resolveViewAsk } from '../server/view-app/consent.mjs';
+import { attachViewApp } from '../server/view-app/view-of.mjs';
+import { resolveHop } from '../server/wake-cards.mjs';
 import * as arrange from './arrange.mjs';
 import { heldStore, setup } from './stop-reply-fixture.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 /**
  * A room on a store whose next commit the test holds, and a card in it. `answer` runs twice while the commit is held;
@@ -109,3 +114,50 @@ test('#2003 a permission card dismissed twice behind a held commit is dismissed 
   assert.equal(r.outcomes[1].status, 409, 'the second Dismiss is refused');
   assert.match(r.outcomes[1].message, /already dismissed/);
 });
+
+// The same class on the other cards the person answers (§9 of the sprint’s contract: a fix covers its siblings).
+const siblings = [
+  {
+    name: 'a tool request turned off',
+    card: (/** @type {any} */ f) =>
+      arrange.post(f.rt, f.t.id, {
+        kind: 'toolask',
+        sessionId: f.se.id,
+        personaId: f.se.personaId,
+        handle: f.se.handle,
+        label: 'Shell',
+        tool: 'shell',
+        turnId: 'turn_last',
+        status: 'open',
+      }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => resolveToolAsk(f.rt, f.t.id, it.id, 'off'),
+  },
+  {
+    name: 'a wake request declined',
+    card: (/** @type {any} */ f) =>
+      arrange.post(f.rt, f.t.id, { kind: 'hop', join: true, fromSessionId: f.se.id, from: f.se.handle, to: 'beta', status: 'open', text: 'please' }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => resolveHop(f.rt, f.t.id, it.id, false),
+  },
+  {
+    name: 'a proposal dismissed',
+    card: (/** @type {any} */ f) => arrange.post(f.rt, f.t.id, { kind: 'proposal', handle: f.se.handle, proposal: { handle: 'delta' }, status: 'open' }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => f.rt.resolveProposal(f.t.id, it.id, 'dismiss'),
+  },
+  {
+    name: 'a download card declined',
+    card: (/** @type {any} */ f) => {
+      // A view_app whose browser never installs: Decline needs only its folder, to keep the answer.
+      attachViewApp(f.rt, /** @type {any} */ ({ dir: tempDir('pb-card-held-view-'), browser: { install: async () => ({ ok: false }) } }));
+      return arrange.post(f.rt, f.t.id, { kind: 'viewask', sessionId: f.se.id, handle: f.se.handle, turnId: 'turn_last', status: 'open' });
+    },
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => resolveViewAsk(f.rt, f.t.id, it.id, 'decline'),
+  },
+];
+
+for (const { name, card, answer } of siblings)
+  test(`#2003 ${name} twice behind a held commit takes effect once, and the second is refused`, async () => {
+    const r = await twiceBehindHeld(card, answer);
+    assert.equal(r.outcomes[0].ok !== undefined, true, `the first answer goes through: ${JSON.stringify(r.outcomes[0])}`);
+    assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
+    assert.ok(r.lines <= 1, `at most one room line, not ${r.lines}`);
+  });

@@ -478,7 +478,7 @@ export class Runtime {
 
   resolveProposal(threadId, itemId, action) {
     const it = this.store.item(threadId, itemId);
-    if (it.status !== 'open') throw httpError(409, 'That proposal was already answered.');
+    if (it.status !== 'open' || this.store.pending.item(threadId, itemId)?.status !== 'open') throw httpError(409, 'That proposal was already answered.'); // or held (#2003)
     if (action === 'dismiss') {
       this.threads.patchItem(threadId, itemId, { status: 'dismissed' });
       this.threads.addItem(threadId, { kind: 'voice', text: `Dismissed: @${it.proposal.handle}` });
