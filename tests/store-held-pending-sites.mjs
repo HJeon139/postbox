@@ -44,7 +44,8 @@ export const PENDING = {
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown
   'block-update.mjs': ['shownBy'], // update_block of a block the turn just showed
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
-  'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take', 'postedSince'], // the sessions with inboxes, an inbox's entries, its session and an entry's item, maybe just made, decide each entry's next state and the wake (#796's class)
+  'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class)
+  'posted-since.mjs': ['postedSince'], // the sender's posts in an entry's thread, maybe settled behind a held commit, size the take that writes it and are named in its turn's input, as the item listener's read of them was before #1044
   // the handle of the agent that already has a message the person edits, its recipients, and the agents an edit leaves
   // out, maybe written behind a held commit; the text of the message the person removed, for its sender; and whom the
   // person’s own was removed for

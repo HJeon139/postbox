@@ -17,6 +17,7 @@
 import { cutText } from '../shared/text-parts.mjs';
 import { carriedList } from '../shared/work.mjs';
 import { httpError } from './helpers.mjs';
+import { postPosition } from './posted-since.mjs';
 import { toggleReaction } from './reactions.mjs';
 import { newId } from './store.mjs';
 import { itemSettling } from './store-live.mjs';
@@ -119,6 +120,7 @@ export class Threads {
   /** Adds an item to a thread and returns it, with an id and a time unless it has them. @param {string} threadId @param {any} item */
   addItem(threadId, item) {
     const it = { id: item.id ?? newId('it'), at: Date.now(), ...item };
+    if (it.kind === 'agent' && it.handle && it.status !== 'streaming') it.postFinal = postPosition(this.store);
     this.store.emit('item.add', { threadId, item: it });
     // A reply in a topic thread counts on the message it branched from, as “3 replies”: one maybe just opened, held (#796).
     const t = this.store.pending.thread(threadId);
@@ -140,9 +142,13 @@ export class Threads {
   patchItem(threadId, id, patch) {
     // Only a patch that sets a status can settle a reply, so only it reads the item first, pending as the next write.
     const settling = Object.hasOwn(patch, 'status') && patch.status !== 'streaming';
-    const settles = settling && this.store.pending.item(threadId, id)?.status === 'streaming';
+    const prior = settling ? this.store.pending.item(threadId, id) : null;
+    const settles = prior?.status === 'streaming';
     // A running turn’s words for it, held in their window, go first, so the settled reply reads whole (server/live-text.mjs).
-    if (settles) itemSettling(this.store, threadId, id);
+    if (settles) {
+      itemSettling(this.store, threadId, id);
+      if (prior.kind === 'agent' && prior.handle) patch = { ...patch, postFinal: postPosition(this.store) };
+    }
     this.store.emit('item.patch', { threadId, id, patch });
     if (!settles) return;
     const item = this.store.pending.item(threadId, id);

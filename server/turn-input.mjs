@@ -18,7 +18,7 @@ import { backTo } from './reply-back.mjs';
  * @property {string} [from]  the sender’s handle, or “you” for the person; none for Postbox
  * @property {number} at
  * @property {boolean} [resend]
- * @property {string[]} [postedSince]  ids of the sender’s newer posts while it waited
+ * @property {string[]} [postedSince]  ids of the sender’s newer posts, as the take derived them (posted-since.mjs)
  * @property {boolean} [bounce]  a reply that came back on its own (reply-back.mjs)
  * @property {string[]} [woken]  on an entry the person’s Retry reopened, whom its failed reply already woke (#485)
  */
