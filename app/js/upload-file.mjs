@@ -11,7 +11,8 @@
 export async function uploadFile(file, onProgress = () => {}, signal = undefined) {
   let r = await sendFile(file, onProgress, signal);
   if (r.status === 403 && r.data.code === 'token') {
-    await fetch('/', { cache: 'no-store' });
+    // Under the same signal, so a Remove while the token is fetched again ends here, as an AbortError.
+    await fetch('/', { cache: 'no-store', signal });
     // Sent again from its start, so its progress starts over.
     r = await sendFile(file, onProgress, signal);
   }

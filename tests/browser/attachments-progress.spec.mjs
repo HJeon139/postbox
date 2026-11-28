@@ -170,3 +170,48 @@ test('#870 an upload whose chip was already removed is never sent', async ({ pag
   expect(outcome).toBe('AbortError');
   expect(sent, 'no request made').toEqual([]);
 });
+
+// Critic’s review of #2031: a Remove while a stale token was fetched again left that fetch running, and if it then
+// failed, its TypeError reached the person as “Couldn’t attach”. The fetch now runs under the upload’s signal.
+test('#870 removing a chip while its stale token is fetched again sends nothing more and raises no notice', async ({ page, context }) => {
+  const { rt } = app;
+  const t = rt.createThread({
+    projectId: Object.values(rt.store.state.projects)[0].id,
+    title: 'Removed at refresh',
+    personaIds: [arrange.persona(rt, 'librarian').id],
+  });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const cookie = (await context.cookies()).find((c) => c.name.startsWith('pb_token_'));
+  await context.addCookies([{ .../** @type {any} */ (cookie), value: 'stale' }]);
+  allowPageError(page, /status of 403/);
+  // The token’s fetch is held until the chip is removed, then fails, as a network drop would.
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((done) => {
+    release = () => done(undefined);
+  });
+  await page.route(`${app.origin}/`, async (route) => {
+    await held;
+    await route.abort('failed').catch(() => {});
+  });
+  /** @type {number[]} */
+  const answers = [];
+  page.on('response', (r) => r.url().endsWith('/api/files') && answers.push(r.status()));
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['a,b\n1,2\n'], 'pairs.csv', { type: 'text/csv' }));
+    const target = /** @type {Element} */ (document.querySelector('.main .transcript'));
+    for (const type of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+  await expect.poll(() => answers, { message: 'refused once for the token' }).toEqual([403]);
+  // The held fetch ends, by its abort or its failure, before the last checks: either way the browser reports it failed.
+  const ended = page.waitForEvent('requestfailed', (r) => r.url() === `${app.origin}/`);
+  await page.locator('.main .composer .attachments .att').getByRole('button', { name: 'Remove pairs.csv' }).click();
+  release();
+  await ended;
+  await expect(page.locator('.main .composer .attachments .att'), 'the chip is gone').toHaveCount(0);
+  await page.unroute(`${app.origin}/`);
+  expect(answers, 'not sent again').toEqual([403]);
+  await expect(page.getByText(/Couldn’t attach/), 'no notice about a removal the person made').toHaveCount(0);
+});
