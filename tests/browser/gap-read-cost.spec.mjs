@@ -116,7 +116,12 @@ for (const mode of ROOM_MODES)
 async function reachesPage(page, threadId, id) {
   const posted = app.store.state.seq;
   try {
-    await expect(page.locator(`[data-key="${id}"]`), 'the reply to reach the page').toBeAttached({ timeout: 15_000 });
+    // On each miss, Playwright’s locator assertion takes an accessibility snapshot that lays out skipped items.
+    // Like newestShown(), poll for the attached DOM node without reading geometry, so the page can hear the post.
+    await page.waitForFunction(([tid, iid]) => Boolean(document.querySelector(`.transcript[data-thread="${tid}"] > [data-key="${iid}"]`)), [threadId, id], {
+      polling: 'raf',
+      timeout: 15_000,
+    });
   } catch (e) {
     const seen = await page
       .evaluate(
@@ -132,7 +137,7 @@ async function reachesPage(page, threadId, id) {
             held: m.itemsOf(tid).length,
             range: range ? { start: range.start, total: range.total, seq: range.seq, loads: range.loads } : null,
             beyond: Boolean(beyondItem(range, tid, iid)),
-            node: Boolean(document.querySelector(`[data-key="${iid}"]`)),
+            node: Boolean(document.querySelector(`.transcript[data-thread="${tid}"] > [data-key="${iid}"]`)),
           };
         },
         [threadId, id],
