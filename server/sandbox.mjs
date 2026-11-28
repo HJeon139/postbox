@@ -169,6 +169,7 @@ ${css()}
 <script>${inline('kit/graph-layout.js', '</script')}</script>
 <script>${inline('kit/graph-svg.js', '</script')}</script>
 <script>${inline('kit/graph.js', '</script')}</script>
+<script>${inline('kit/explore.js', '</script')}</script>
 <script>${inline('kit/narration.js', '</script')}</script>
 <script>${inline('kit/frames.js', '</script')}</script>
 <script>${inline('kit/links.js', '</script')}</script>
