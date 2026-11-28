@@ -17,17 +17,15 @@ const OFF = Object.freeze({ 'memory.mode': 'disabled', 'memory.reflection': fals
  * read it either (it refuses an array: “expected a map”). Written through a temporary file of the turn’s own, so two turns
  * starting together never read half of one or rename each other’s, and only the owner can read it, as Kiro writes it.
  * @param {string} home
- * @param {{ refuseLinks?: boolean }} [options]
  */
-export async function kiroMemoryOff(home, { refuseLinks = false } = {}) {
+export async function kiroMemoryOff(home) {
   const dir = join(home, 'settings');
   const file = join(dir, 'cli.json');
   try {
-    if (refuseLinks) {
-      // Check the parent first, so even the inspection of cli.json stays in the isolated home.
-      await refuseSymlink(dir);
-      await refuseSymlink(file);
-    }
+    // A link in place of settings/ or cli.json could lead the write into the person’s own Kiro settings. The folder
+    // is checked first, so even reading cli.json stays in the home Postbox owns.
+    await refuseSymlink(dir);
+    await refuseSymlink(file);
     const now = await settingsIn(file);
     if (Object.entries(OFF).every(([k, v]) => now[k] === v)) return;
     // Only you can read the folders it makes: on a host it may be the first to make the persona’s home (#479).
