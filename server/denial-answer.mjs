@@ -19,7 +19,28 @@ function noRuleWhy(why) {
   return 'Claude Code checks each part of a chained command on its own, so no one rule can allow this call. Ask the agent to run the parts as separate commands.';
 }
 
+/** The refusal cards an answer is in progress on, per runtime (#2003). */
+const answering = new WeakMap();
+
+/**
+ * The person’s answer on a refusal card, one at a time per card. Always allow awaits the settings write before it
+ * patches the card, so a second answer to the same card (a double click, a second tab, or Leave refused) is refused
+ * while one is in progress, before any write. Other cards and the permissions panel claim rules as before (#2003).
+ */
 export async function resolveDenial(rt, threadId, itemId, action) {
+  const busy = answering.get(rt) ?? new Set();
+  answering.set(rt, busy);
+  if (busy.has(itemId)) throw httpError(409, 'That refusal is already being answered.');
+  busy.add(itemId);
+  try {
+    return await answerDenial(rt, threadId, itemId, action);
+  } finally {
+    busy.delete(itemId);
+  }
+}
+
+/** The answer itself, once this call holds the card. */
+async function answerDenial(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind !== 'denial' || it.status !== 'open') throw httpError(409, 'That refusal was already answered.');
   // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
@@ -44,8 +65,8 @@ export async function resolveDenial(rt, threadId, itemId, action) {
     if (!adapter?.folderFor || !rt.readsRules(persona.backend)) throw httpError(409, 'Only Claude Code agents read permission rules.');
     const folder = await adapter.folderFor(persona, rt.s.projects[rt.s.threads[threadId]?.projectId]);
     const { file, added, claim } = await addAllowRule(folder, it.rules.always);
-    // Another answer may have landed during the settings write (a double click, or Leave refused): this one loses, and
-    // takes back the rule it added, as allowAlways does, so the card’s answer is the only one that counts (#2003).
+    // Another writer may have closed the card during the settings write (a sweep, since a second answer to this card
+    // waits on resolveDenial’s claim): this answer loses, and takes back the rule it added, as allowAlways does (#2003).
     if (rt.store.pending.item(threadId, itemId)?.status !== 'open') {
       if (added) await takeBackRule(file, it.rules.always, claim);
       throw httpError(409, 'That refusal was already answered.');
