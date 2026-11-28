@@ -198,6 +198,11 @@ test('#870 removing a chip while its stale token is fetched again sends nothing 
   /** @type {number[]} */
   const answers = [];
   page.on('response', (r) => r.url().endsWith('/api/files') && answers.push(r.status()));
+  // Every upload request made, answered or not: a second one aborted on its way would show here and not above.
+  let sent = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/files')) sent++;
+  });
   await page.evaluate(() => {
     const dt = new DataTransfer();
     dt.items.add(new File(['a,b\n1,2\n'], 'pairs.csv', { type: 'text/csv' }));
@@ -212,6 +217,7 @@ test('#870 removing a chip while its stale token is fetched again sends nothing 
   await ended;
   await expect(page.locator('.main .composer .attachments .att'), 'the chip is gone').toHaveCount(0);
   await page.unroute(`${app.origin}/`);
-  expect(answers, 'not sent again').toEqual([403]);
+  expect(answers, 'refused once, and not answered again').toEqual([403]);
+  expect(sent, 'not sent again').toBe(1);
   await expect(page.getByText(/Couldn’t attach/), 'no notice about a removal the person made').toHaveCount(0);
 });
