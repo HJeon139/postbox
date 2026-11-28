@@ -48,16 +48,16 @@ test.beforeAll(async () => {
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
-async function openControls(page, id, width, colorScheme, reducedMotion = 'no-preference') {
+async function openControls(page, id, width, colorScheme, code = APP) {
   await page.setViewportSize({ width, height: 900 });
-  await page.emulateMedia({ colorScheme, reducedMotion });
+  await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
   const { rt, store } = app;
   const thread = rt.createThread({
     projectId: Object.values(store.state.projects)[0].id,
     title: id,
     personaIds: [arrange.persona(rt, 'researcher').id],
   });
-  const shown = rt.toolsFor(arrange.agentIn(rt, thread.id).id).show_app({ id, title: 'Queue stages', code: APP });
+  const shown = rt.toolsFor(arrange.agentIn(rt, thread.id).id).show_app({ id, title: 'Queue stages', code });
   expect(shown.ok, shown.message).toBe(true);
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
@@ -123,4 +123,14 @@ test('#211 playback starts only on request, stops at the last stage and can paus
   await expect(range).toHaveValue('0');
   await frame.getByRole('button', { name: 'Pause', exact: true }).press('Enter');
   await expect(frame.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('#211 replay stays paused when the app redirects back to the last stage', async ({ page }) => {
+  const code = APP.replace('const waiting = [3, 2, 0][index];', 'if (index === 0) { scrubbing.setIndex(2); return; } const waiting = [3, 2, 0][index];');
+  const frame = await openControls(page, 'explorables-redirect', 1280, 'dark', code);
+  const range = frame.getByRole('slider', { name: 'Queue playback' });
+  await range.press('End');
+  await frame.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+  await expect(frame.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect(range).toHaveValue('2');
 });

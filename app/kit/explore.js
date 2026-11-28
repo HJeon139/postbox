@@ -92,7 +92,8 @@
     toggle.addEventListener('click', () => {
       if (timer !== undefined || motion.matches) return stop();
       if (index === steps.length - 1) setIndex(0);
-      if (!root.isConnected) return;
+      // Replaying calls onChange synchronously, which can select the final step or replace this control.
+      if (!root.isConnected || motion.matches || index === steps.length - 1) return;
       toggle.textContent = 'Pause';
       caption.setAttribute('aria-live', 'off');
       timer = setTimeout(tick, intervalMs);
