@@ -38,6 +38,12 @@ const NOT_ANSWERS = {
   [CORRECT]: (rt, threadId, itemId, values) => correctComment(rt, threadId, itemId, values),
 };
 
+/**
+ * Whether a block was answered already: as the person saw it, or by an answer still held behind a commit, which a
+ * second answer sent before the first’s write is published (a double click, a second tab) finds (#2003).
+ */
+const answeredBefore = (rt, threadId, it) => Boolean(it.answered || rt.store.pending.item(threadId, it.id)?.answered);
+
 /** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
 export function act(rt, threadId, itemId, action, values, revision) {
   const it = rt.store.item(threadId, itemId);
@@ -47,7 +53,7 @@ export function act(rt, threadId, itemId, action, values, revision) {
   if (it.kind !== 'block' || !it.valid) throw httpError(409, 'This block can’t be acted on.');
   if (it.closed?.by === 'agent')
     throw httpError(409, `@${it.closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.`);
-  if (it.answered) throw httpError(409, 'You already answered this. Only a new block, or an update to it, can ask again.');
+  if (answeredBefore(rt, threadId, it)) throw httpError(409, 'You already answered this. Only a new block, or an update to it, can ask again.');
   // Progress, image and code never ask; a card or table action doesn’t lock the block.
   const locks = ASKING.has(it.block.type);
   const current = it.revision ?? 1;

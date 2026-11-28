@@ -81,6 +81,8 @@ export function dismissPermission(rt, threadId, itemId) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind !== 'permission') throw httpError(409, 'Only a permission card can be dismissed.');
   if (it.status === 'open') throw httpError(409, 'This request is still waiting for your answer: allow it or don’t, rather than dismiss it.');
+  // Once only: a second Dismiss, before or after the first’s write is published, changes nothing (#2003).
+  if (it.dismissed || rt.store.pending.item(threadId, itemId)?.dismissed) throw httpError(409, 'That card was already dismissed.');
   // The need goes first, so the page redraws the card, on its patch, without Dismiss.
   releaseNeed(rt, rt.s.sessions[it.sessionId], itemId);
   rt.threads.patchItem(threadId, itemId, { dismissed: true, dismissedAt: Date.now() });

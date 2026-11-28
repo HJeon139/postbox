@@ -22,6 +22,8 @@ function noRuleWhy(why) {
 export async function resolveDenial(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind !== 'denial' || it.status !== 'open') throw httpError(409, 'That refusal was already answered.');
+  // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw httpError(409, 'That refusal was already answered.');
   if (!['once', 'always', 'leave'].includes(action)) throw httpError(400, 'A refusal takes “once”, “always” or “leave”.');
   if (action === 'always' && it.remote) throw httpError(409, ON_HOST);
   // A chained command, or one with a *, has no rule that can allow just it (permission-rules.mjs), so neither is

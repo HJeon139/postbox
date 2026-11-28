@@ -13,6 +13,7 @@ export const PENDING = {
   // offerNeed and releaseNeed: the session whose need is offered or released, its need and state maybe set behind a
   // held commit (#623). offerShown and stoppedNeed: the same, for a block shown mid-turn and a turn stopped (#1748),
   // and stoppedNeed's block, maybe shown behind one.
+  'blocks.mjs': ['answeredBefore'], // the block as written: a second answer finds the first held behind a commit (#2003)
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
@@ -106,9 +107,9 @@ export const PENDING = {
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
   // (#1896).
-  'denial-answer.mjs': ['resolveDenial'],
+  'denial-answer.mjs': ['resolveDenial', 'resolveDenial'], // its session, and the card as written: a second answer finds the first held (#2003)
   'permission-cards.mjs': ['recordDenial'], // the same refused call, once
-  'permission-expiry.mjs': ['tellExpired'], // the card a turn’s end just expired, told about once (#721)
+  'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
