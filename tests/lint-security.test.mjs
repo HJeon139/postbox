@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkJs } from '../tools/lint-security.mjs';
+import { checkGroupKills, checkJs } from '../tools/lint-security.mjs';
 
 const lines = (src, opts) => checkJs(src, 'server/x.mjs', opts).map((f) => f.line);
 
@@ -67,4 +67,21 @@ test('lint-security page-code: a value goes into page code through js(), not JSO
   assert.deepEqual(page('await page.waitFor(`x === ${js(`#/t/${JSON.stringify(id)}`)}`);'), []);
   // The other rules don't apply to tools/.
   assert.deepEqual(page('const r = new RegExp(`^${rule}`);'), []);
+});
+
+test('lint-security group-kill: a process group is signaled only through signalGroupId() (#2036)', () => {
+  const kills = (src, file = 'server/x.mjs') => checkGroupKills(src, file).map((f) => f.line);
+  assert.deepEqual(kills("process.kill(-pid, 'SIGKILL');"), [1]);
+  assert.deepEqual(kills('d.kill(-pgid, sig);'), [1]);
+  assert.deepEqual(kills('kill( -child.pid, signal);'), [1]);
+  assert.deepEqual(kills("process.kill(-(/** @type {number} */ (child.pid)), 'SIGINT');"), [1]);
+  assert.deepEqual(kills("x();\n  process.kill(-s.runner, 'SIGKILL');", 'tests/integration/x.test.mjs'), [2]);
+  // Through the guard, or a plain pid, is fine; so is kill(-1) in a comment or a string.
+  assert.deepEqual(kills("signalGroupId(pid, 'SIGKILL', process.kill);"), []);
+  assert.deepEqual(kills('process.kill(pid, 0);'), []);
+  assert.deepEqual(kills("// a bare kill(-1) reaches every process\nconst s = 'kill(-1)';"), []);
+  // The guard itself, and an exception that says why.
+  assert.deepEqual(kills('kill(-id, signal);', 'shared/signal-group.mjs'), []);
+  assert.deepEqual(kills('// lint-allow group-kill: a fake kill in a test, never process.kill.\nkill(-5, 0);'), []);
+  assert.deepEqual(kills('// lint-allow group-kill:\nkill(-5, 0);'), [2]);
 });
