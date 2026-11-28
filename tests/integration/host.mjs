@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createDaemon } from '../../server/remote/host/daemon.mjs';
 import { hostVersion, PROGRAMS } from '../../server/remote/host/paths.mjs';
 import { encode, hostPaths, message, PROTOCOL_VERSION } from '../../shared/remote-protocol.mjs';
+import { groupIdOk } from '../../shared/signal-group.mjs';
 import { readMessages } from '../fake-daemon.mjs';
 import { hostSocketBase } from '../socket-base.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -95,15 +96,11 @@ export function folder(dir) {
  */
 export const gone = (pid) => goneVia(pid, process.kill);
 
-/** The largest PID any system hands out: Linux’s limit is 2^22 and macOS stays under 100,000, well inside 2^31 - 1. */
-export const MAX_PID = 0x7fffffff;
-
 /**
- * Whether a value can be a child process’s PID: an integer from 2 to MAX_PID. Never 0 or a negative, which signal a
- * group or every process; never 1, whose -1 signals every process of this user (#2028).
- * @param {unknown} pid @returns {pid is number}
+ * Whether a value can be a child process’s PID: an integer from 2 to 2^31 - 1, the shared guard’s own bound. Never 0
+ * or a negative, which signal a group or every process; never 1, whose -1 signals every process of this user (#2028).
  */
-export const childPid = (pid) => Number.isInteger(pid) && /** @type {number} */ (pid) > 1 && /** @type {number} */ (pid) <= MAX_PID;
+export const childPid = groupIdOk;
 
 /**
  * `gone`, signaling through `kill`, which the tests of its guard pass as a fake that records its calls. A value that

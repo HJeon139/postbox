@@ -2,6 +2,8 @@
 // signal to a process group, said in the log, and the kill of a runner hung past the silence ceiling (#872). Stop
 // (daemon-stop.mjs) and the ceiling (daemon-running.mjs) share them, so a turn has one kill path.
 
+import { signalGroupId } from '../../../shared/signal-group.mjs';
+
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('../../../shared/remote-protocol.mjs').RunnerRecord} RunnerRecord */
 
 /**
@@ -53,7 +55,8 @@ export function recordShells(d, turn, pgid) {
 /** @param {Daemon} d @param {number} pgid @param {NodeJS.Signals} sig @param {string} turn */
 export const signal = (d, pgid, sig, turn, what = 'group') => {
   try {
-    d.kill(-pgid, sig);
+    // A group id read from ps that can’t be a child’s would make this kill(-1) or kill(0) (#2036).
+    if (!signalGroupId(pgid, sig, d.kill)) return d.log(`Didn’t send ${sig} to turn ${turn}’s ${what}: ${pgid} can’t be a process group of its own.`);
     d.log(`Sent ${sig} to turn ${turn}’s ${what} ${pgid}.`);
   } catch (e) {
     if (e.code !== 'ESRCH') d.log(`Couldn’t send ${sig} to turn ${turn}’s ${what} ${pgid}: ${e.message}`);

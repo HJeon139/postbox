@@ -8,6 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
+import { groupIdOk, signalGroupId } from '../shared/signal-group.mjs';
 import { RAISE_RESOURCE_BUFFER } from './uat/diagram-probe.mjs';
 import { closeOrKill } from './uat/until-gone.mjs';
 
@@ -55,13 +56,19 @@ async function start(detached) {
   }
 }
 
-/** Kills Chromium and its process group, which Playwright gave it, or the process alone. @param {number | undefined} pid */
+/**
+ * Kills Chromium and its process group, which Playwright gave it, or the process alone. The pid comes from a ps
+ * listing, so one that can’t be a child’s is left alone: as a group it would be kill(-1) or kill(0) (#2036).
+ * @param {number | undefined} pid
+ */
 function kill(pid) {
-  for (const target of pid ? [-pid, pid] : [])
-    try {
-      process.kill(target, 'SIGKILL');
-      return;
-    } catch {}
+  if (!groupIdOk(pid)) return;
+  try {
+    if (signalGroupId(pid, 'SIGKILL', process.kill)) return;
+  } catch {}
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {}
 }
 
 /**

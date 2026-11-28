@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { hostVersion } from '../../server/remote/host/paths.mjs';
 import { remoteCommand } from '../../server/remote/ssh.mjs';
 import { hostPaths } from '../../shared/remote-protocol.mjs';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import { hostSocketBase } from '../socket-base.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { childPid, FIXTURES, gone, goneVia, NO_UNIX, sleep } from './host.mjs';
@@ -246,10 +247,12 @@ export async function teardown(
   // Whatever is left goes now, by group where it leads one. A marked process skips left(), so its PID is checked here.
   for (const pid of strays.keys()) {
     if (!childPid(pid)) continue;
-    for (const target of [-pid, pid])
-      try {
-        kill(target, 'SIGKILL');
-      } catch {}
+    try {
+      signalGroupId(pid, 'SIGKILL', kill);
+    } catch {}
+    try {
+      kill(pid, 'SIGKILL');
+    } catch {}
   }
   rmSync(m.root, { recursive: true, force: true });
   if (unread) throw unread;

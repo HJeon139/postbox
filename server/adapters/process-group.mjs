@@ -14,6 +14,7 @@
 // it might be stay running with it, so the person’s choice to keep it holds, and its own Stop stops them all.
 
 import { execFile } from 'node:child_process';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 
 /** Stop’s grace period between SIGINT and SIGKILL. */
 export const GRACE_MS = 3000;
@@ -101,10 +102,7 @@ export function runsCommand(shell, command) {
 export function signalGroup(child, signal, kill = process.kill) {
   if (child?.remote) return remoteKill(child, signal);
   try {
-    if (child?.pid) {
-      kill(-child.pid, signal);
-      return true;
-    }
+    if (signalGroupId(child?.pid, signal, kill)) return true;
   } catch {
     // The group is gone already: signal the child itself, which says whether it’s still there.
   }
@@ -115,11 +113,10 @@ export function signalGroup(child, signal, kill = process.kill) {
   }
 }
 
-/** Signals a group by its id; false if it’s gone. */
+/** Signals a group by its id; false if it’s gone, or if the id (read from ps) can’t be a child’s group (#2036). */
 export function signalPgid(pgid, signal, kill = process.kill) {
   try {
-    kill(-pgid, signal);
-    return true;
+    return signalGroupId(pgid, signal, kill);
   } catch {
     return false;
   }

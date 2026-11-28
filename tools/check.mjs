@@ -15,6 +15,7 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { signalGroupId } from '../shared/signal-group.mjs';
 import { gateRunDir } from './gate-tmp.mjs';
 import { SLOT_DIR } from './heavy-lock.mjs';
 
@@ -114,7 +115,7 @@ export async function check(o = {}) {
  */
 function signalGroup(kill, pid, signal) {
   try {
-    kill(-pid, signal);
+    signalGroupId(pid, signal, kill);
   } catch (e) {
     if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ESRCH') throw e;
   }

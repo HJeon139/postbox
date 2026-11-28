@@ -11,6 +11,7 @@ import * as fs from 'node:fs';
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import { removeAll } from '../../tools/gate-tmp.mjs';
 import {
   cleanUpScript,
@@ -197,7 +198,10 @@ test('#120 UAT host scripts: Stop’s check finds a tool shell left running afte
     assert.ok(left.every((p) => p.pid !== String(runner.pid) && p.pid !== cliProc.pid));
     assert.ok(left.some((p) => p.args.startsWith('sleep 300')));
   } finally {
-    if (shell) kill(-shell);
+    // shell is read from ps: a 1 there would make a bare kill(-shell) kill(-1) (#2036).
+    try {
+      signalGroupId(shell, 'SIGKILL', process.kill);
+    } catch {}
     h.done();
   }
 });
