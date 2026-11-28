@@ -36,7 +36,7 @@
 //   message over a limit before the turn starts, so none is dropped on the way.
 // - `env` names are checked for shape only. Which names may go is the adapter’s `capabilities.remote.env`, checked on
 //   the laptop; the token holder already runs any argv as the host’s user, so a list here would protect nothing.
-// - `welcome` gives the daemon’s home folder, so Postbox can build absolute paths (the default `~/postbox-work/<handle>`
+// - `welcome` gives the daemon’s home folder, so Postbox can build absolute paths (the default `~/postbox-work/<persona id>`
 //   folder, the shim’s path for `--mcp-config`) without the host’s shell expanding `~`. It also lists every turn folder
 //   it found, with its state, so a restarted Postbox knows what to replay, and `unkilled: true` on an interrupted one,
 //   as its `ended` says it (#872).
