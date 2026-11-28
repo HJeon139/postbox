@@ -123,7 +123,7 @@ test('Codex: the skills root is set here, the host’s copy on a host, none when
   assert.equal(await addPostboxSkills(request, { remote: REMOTE, env: {}, persona: unticked }), false, 'on a host too');
   assert.equal(calls.length, 2);
   const unknown = () => Promise.reject(Object.assign(new Error('unknown method'), { code: -32601 }));
-  assert.equal(await addPostboxSkills(unknown, { env: {} }), false);
+  assert.equal(await addPostboxSkills(unknown, { env: {}, log: () => {} }), false);
 });
 
 test('Codex: a turn sets the skills root before it opens the thread', async () => {
@@ -146,4 +146,23 @@ test('Codex: a turn sets the skills root before it opens the thread', async () =
   const methods = seen.map((x) => x.method);
   assert.deepEqual(seen.find((x) => x.method === 'skills/extraRoots/set')?.params, { extraRoots: [SKILLS] });
   assert.ok(methods.indexOf('skills/extraRoots/set') < methods.indexOf('thread/start'), methods.join(', '));
+});
+
+// #2017: Codex answering skills/extraRoots/set with an error left no trace: the turn went on without Postbox’s skills,
+// and nothing said why. Found in #1986’s real-host check, which had to replay the call by hand to see its answer.
+test('#2017 Codex: a failed skills/extraRoots/set is logged with its error, and the turn goes on without the skills', async () => {
+  /** @type {string[]} */
+  const logged = [];
+  const log = (/** @type {string} */ line) => logged.push(line);
+  const failing = () => Promise.reject(Object.assign(new Error('skills root /nowhere is not a directory'), { code: -32603 }));
+  assert.equal(await addPostboxSkills(failing, { env: {}, persona: { handle: 'critic' }, log }), false, 'the turn goes on');
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /@critic/);
+  assert.match(logged[0], /skills\/extraRoots\/set/);
+  assert.match(logged[0], /skills root \/nowhere is not a directory/);
+  assert.match(logged[0], /-32603/);
+  assert.match(logged[0], /without/);
+  // The same failure on every turn is logged once, so a Codex that lacks the call doesn’t fill the log.
+  await addPostboxSkills(failing, { env: {}, persona: { handle: 'critic' }, log });
+  assert.equal(logged.length, 1, 'logged once');
 });
