@@ -2,14 +2,14 @@
 // no per-run flag or variable for them (kiro-cli 2.34.1: `kiro-cli settings --help`, `settings list --all`). An
 // Isolated persona runs with the Kiro home Postbox owns, which every Isolated persona shares, so Postbox turns memory
 // off there before each turn. The file’s shape is the one kiro-cli 2.34.1 wrote for `KIRO_HOME=<temp> kiro-cli settings
-// memory.mode disabled`: one flat key per setting. The person’s own Kiro home is never written.
+// memory.mode disabled`: one flat key per setting. Postbox leaves the person’s own Kiro settings alone.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
-import { kiroMemoryOff } from '../server/adapters/kiro-memory.mjs';
+import { kiroMemoryOff } from '../server/remote/host/kiro-memory.mjs';
 import { fakeCtx, fakeSpawn, fixture } from './kiro-cli-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -65,4 +65,15 @@ test('#479: an Isolated persona’s turn runs with memory off; one with your set
   }
   assert.equal(settings(isolatedHome)['memory.mode'], 'disabled');
   assert.equal(readFileSync(join(yours, 'settings', 'cli.json'), 'utf8'), '{"memory.mode":"read_write"}');
+});
+
+test('a linked settings folder is refused on this computer too, so the write can’t reach the person’s own Kiro settings', async () => {
+  const root = tempDir('postbox-kiro-memory-link-');
+  const own = join(root, 'own', 'settings');
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, 'cli.json'), JSON.stringify({ 'memory.mode': 'read_write' }));
+  mkdirSync(join(root, 'home'));
+  symlinkSync(own, join(root, 'home', 'settings'));
+  await assert.rejects(kiroMemoryOff(join(root, 'home')), /symbolic link/);
+  assert.deepEqual(JSON.parse(readFileSync(join(own, 'cli.json'), 'utf8')), { 'memory.mode': 'read_write' }, 'the linked cli.json is unchanged');
 });
