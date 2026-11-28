@@ -60,14 +60,19 @@
     return { controls, update, destroy() {} };
   };
 
-  const playback = (steps, setIndex, label, root, intervalMs, caption) => {
-    const controls = element('div', 'pb-explore-row');
+  const slider = (label, length) => {
     const range = element('input', '');
     range.type = 'range';
     range.min = '0';
-    range.max = String(steps.length - 1);
+    range.max = String(length - 1);
     range.setAttribute('aria-label', label);
-    range.disabled = steps.length === 1;
+    range.disabled = length === 1;
+    return range;
+  };
+
+  const playback = (steps, setIndex, label, root, intervalMs, caption) => {
+    const controls = element('div', 'pb-explore-row');
+    const range = slider(label, steps.length);
     const toggle = button('Play');
     controls.append(range, toggle);
 
@@ -86,7 +91,10 @@
     };
     const tick = () => {
       if (!root.isConnected || motion.matches) return stop();
-      setIndex(index + 1);
+      const before = index;
+      setIndex(before + 1);
+      // The app’s callback can restore an earlier step instead of advancing.
+      if (index <= before) return stop();
       if (timer !== undefined) timer = setTimeout(tick, intervalMs);
     };
     toggle.addEventListener('click', () => {

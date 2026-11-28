@@ -130,7 +130,33 @@ test('#211 replay stays paused when the app redirects back to the last stage', a
   const frame = await openControls(page, 'explorables-redirect', 1280, 'dark', code);
   const range = frame.getByRole('slider', { name: 'Queue playback' });
   await range.press('End');
+  await expect(range).toHaveValue('2');
   await frame.getByRole('button', { name: 'Play', exact: true }).press('Enter');
   await expect(frame.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(range).toHaveValue('2');
+});
+
+test('#211 playback pauses without another tick when a callback restores the previous step', async ({ page }) => {
+  const code = APP.replaceAll('initial: 1', 'initial: 0')
+    .replace('<div id="scrubber"></div>', '<p id="attempts">0</p><div id="scrubber"></div>')
+    .replace(
+      'const waiting = [3, 2, 0][index];',
+      "if (index === 1) { const attempts = document.getElementById('attempts'); attempts.textContent = Number(attempts.textContent) + 1; scrubbing.setIndex(0); return; } const waiting = [3, 2, 0][index];",
+    );
+  const frame = await openControls(page, 'explorables-no-progress', 1280, 'dark', code);
+  await page.clock.install();
+  const range = frame.getByRole('slider', { name: 'Queue playback' });
+  const play = frame.getByRole('button', { name: 'Play', exact: true });
+  const attempts = frame.locator('#attempts');
+
+  await expect(range).toHaveValue('0');
+  await expect(attempts).toHaveText('0');
+  await play.press('Enter');
+  await expect(frame.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await page.clock.runFor(1000);
+  await expect(attempts).toHaveText('1');
+  await expect.soft(play).toBeVisible({ timeout: 1000 });
+  await expect(range).toHaveValue('0');
+  await page.clock.runFor(3000);
+  await expect(attempts).toHaveText('1', { timeout: 1000 });
 });
