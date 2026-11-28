@@ -173,7 +173,8 @@ async function sweepDrafts(io, dir) {
   for (const name of await io.readdir(dir).catch(() => [])) {
     if (!name.startsWith(LOCK) || !name.endsWith('.new')) continue;
     const st = await io.stat(join(dir, name)).catch(() => null);
-    if (st && Date.now() - st.mtimeMs > DRAFT_STALE_MS) await io.rm(join(dir, name), { force: true });
+    // One that can’t be removed is left for the next sweep: it’s no lock, and mustn’t stop this store starting (#2027).
+    if (st && Date.now() - st.mtimeMs > DRAFT_STALE_MS) await io.rm(join(dir, name), { force: true }).catch(() => {});
   }
 }
 

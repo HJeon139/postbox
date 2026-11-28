@@ -168,3 +168,21 @@ test('a lock draft that can’t be removed after its link still leaves the store
   assert.equal((await holder(dir)).pid, process.pid);
   await unlockStore(fs, lock);
 });
+
+test('a stale lock draft that can’t be removed doesn’t stop the next store from starting: the sweep leaves it (#2027)', async () => {
+  const dir = await tmp();
+  const stuck = join(dir, `${LOCK}.12345.abcd1234.new`);
+  await writeFile(stuck, '{}');
+  const old = new Date(Date.now() - 60_000);
+  await fs.utimes(stuck, old, old);
+  const io = {
+    ...fs,
+    async rm(path, opts) {
+      if (path === stuck) throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+      return fs.rm(path, opts);
+    },
+  };
+  const lock = await lockStore(io, dir);
+  assert.equal((await holder(dir)).pid, process.pid);
+  await unlockStore(fs, lock);
+});
