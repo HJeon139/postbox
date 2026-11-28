@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { settleInterrupted } from '../../server/restart-sweep.mjs';
 import { Store } from '../../server/store.mjs';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import * as arrange from '../arrange.mjs';
 import { gone, until } from './host.mjs';
 import { alive, appliedRuns, daemonPid, LINUX, marked, onMachines, RUN, replyOf, standins, TEST } from './remote-pipeline-machines.mjs';
@@ -89,7 +90,7 @@ test('#120 pipeline: an ssh drop mid-turn leaves the turn running on the host; t
     // turn runs a while with nobody connected.
     m.delay = 1500;
     const written = standins(m).at(-1)?.out.length ?? 0;
-    process.kill(-(/** @type {number} */ (first.child.pid)), 'SIGKILL');
+    signalGroupId(/** @type {number} */ (first.child.pid), 'SIGKILL', process.kill);
     await until(() => arrange.hostStatus(p.rt, p.host.id).state !== 'connected', 'the link to see the drop');
     await until(() => (standins(m).at(-1)?.out.length ?? 0) > written + 200, 'the turn to write on with nobody connected');
     assert.ok(alive(s.runner) && alive(s.run.pid), 'the runner and the harness are still running');
@@ -254,7 +255,7 @@ test('#120 pipeline: SIGKILL to the runner’s group shows Interrupted, and the 
     try {
       const s = await atGate(m, p);
       const shim = (await heard(m, s.run.pid, 'shim')).pid;
-      process.kill(-s.runner, 'SIGKILL');
+      signalGroupId(s.runner, 'SIGKILL', process.kill);
       await until(() => [s.runner, s.run.pid, shim].every(gone), 'the turn’s group to die');
       // No exit.json: the daemon finds the runner gone, and the runtime says Interrupted, then resumes on its own.
       const again = await until(() => standins(m)[1], 'the resumed turn to start on the host', 30_000);

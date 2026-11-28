@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import { hostSocketBase } from '../socket-base.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { childrenOf, chromiumMissing, free, freePort, isChromium, running } from './chrome.mjs';
@@ -124,7 +125,7 @@ before(
   { timeout: READY_MS + 10_000 },
 );
 after(() => {
-  if (child && child.exitCode === null && child.signalCode === null) process.kill(-(/** @type {number} */ (child.pid)), 'SIGKILL');
+  if (child && child.exitCode === null && child.signalCode === null) signalGroupId(/** @type {number} */ (child.pid), 'SIGKILL', process.kill);
   // The host’s daemon runs in a session of its own, so a run that didn’t clean up leaves it, on this computer.
   if (root) spawnSync('pkill', ['-f', mark().replace('.', '[.]')], { timeout: 10_000 });
 });
@@ -138,7 +139,7 @@ test('the run set its host up: Postbox installed there, and its own folder made'
 test('Ctrl-C ends the run with 130, once it has cleaned up', { skip, timeout: EXIT_MS + 10_000 }, async (t) => {
   if (!ready) return t.skip('the run didn’t get ready');
   started = childrenOf(/** @type {number} */ (child?.pid)).map((pid) => ({ pid, chromium: isChromium(pid) }));
-  process.kill(-(/** @type {number} */ (child?.pid)), 'SIGINT');
+  signalGroupId(/** @type {number} */ (child?.pid), 'SIGINT', process.kill);
   end = await within(exited, EXIT_MS);
   assert.deepEqual(end, { code: 130, signal: null }, tail());
 });
