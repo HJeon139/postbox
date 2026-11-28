@@ -12,6 +12,8 @@ export async function uploadFile(file, onProgress = () => {}) {
     await fetch('/', { cache: 'no-store' });
     r = await sendFile(file, onProgress);
   }
+  // Node’s own 408 has no body: an upload past the server’s request time, which a hosted Postbox can reach (#2022).
+  if (r.status === 408) throw new Error('The upload took too long, so Postbox stopped it. Try a smaller file or a faster connection.');
   if (r.status < 200 || r.status >= 300) throw new Error(r.data.error ?? 'The upload failed.');
   return r.data;
 }
