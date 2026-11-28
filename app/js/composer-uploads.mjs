@@ -1,5 +1,4 @@
-// A composer attachment’s upload: its chip’s note and the upload itself, with its progress (#870). Moved from
-// app/js/thread.mjs, whose mountComposer had reached its length limit.
+// A composer attachment’s upload: its chip’s note, the upload itself with its progress (#870), and stopping it when the chip is removed.
 
 import { fileSize } from './attachment-chip.mjs';
 import { h } from './dom.mjs';
