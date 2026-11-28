@@ -155,7 +155,7 @@ export function guideText(limits = LIMITS) {
   const n = (/** @type {import('../../shared/limits.mjs').LimitName} */ name) => limitText(name, limits);
   return `## What your reply contains decides its form
 
-Use the form below whether or not the person asked for a block:
+Use the forms below whether or not the person asked for a block:
 - Options to pick from → a choice, not a numbered list; prose weighing options still ends with a choice of what to do next. If options make different things, start each description with what the person gets (“You get the chat”), and list each in the fallback.
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
 - A draft to approve → a review block { format: "markdown", content: the draft }, and a one-line reply. After comments, update_block with previous set to the old text, so the person sees a diff.
@@ -204,7 +204,7 @@ The global postbox:
 - postbox.graph(el, { nodes, edges, groups, highlight }) draws a network with a Table view
 - postbox.on("theme", fn) to redraw canvas or SVG
 
-Don’t autofocus: Postbox stops apps that keep taking focus. Stop loops when nothing moves; cap their history. Postbox checks it in a narrow and a wide window (375 and 1280 px). Fix the findings. Check it with view_app.
+Don’t autofocus: Postbox stops apps that keep taking focus. Stop loops when nothing moves; cap their history. Before showing an app, Postbox checks it in a narrow and a wide window (375 and 1280 px); fix what it reports. Check it with view_app.
 
 ## Working with others
 
