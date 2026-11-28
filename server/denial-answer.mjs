@@ -44,6 +44,8 @@ export async function resolveDenial(rt, threadId, itemId, action) {
     if (!adapter?.folderFor || !rt.readsRules(persona.backend)) throw httpError(409, 'Only Claude Code agents read permission rules.');
     const folder = await adapter.folderFor(persona, rt.s.projects[rt.s.threads[threadId]?.projectId]);
     await addAllowRule(folder, it.rules.always);
+    // Another answer may have landed during the settings write (a double click). The rule is saved once either way (#2003).
+    if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw httpError(409, 'That refusal was already answered.');
     // Without the settings file’s path: the note is an inbox entry, which reaches the page, and the path is this computer’s.
     note = `[Postbox] The person now always allows \`${it.rules.always}\` (saved in your project’s permission rules). The step ${asked} tried, ${it.summary}, was refused before: try it again, then carry on.`;
   } else if (action === 'once') {

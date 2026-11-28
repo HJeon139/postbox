@@ -85,6 +85,7 @@ test('#2003 a permission request allowed twice behind a held commit is allowed o
   );
   assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
   assert.equal(r.lines, 1, 'one “Allowed” line');
+  assert.equal(r.notes.length, 0, 'the answer goes to the waiting tool call, not as a note');
 });
 
 test('#2003 a block answered twice behind a held commit is answered once: one room line, one answer delivered', async () => {
@@ -103,6 +104,7 @@ test('#2003 a block answered twice behind a held commit is answered once: one ro
   assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
   assert.match(r.outcomes[1].message, /already answered/);
   assert.equal(r.lines, 1, 'one “Chose” line');
+  assert.equal(r.notes.length, 1, 'one answer delivered to the agent');
 });
 
 test('#2003 a permission card dismissed twice behind a held commit is dismissed once', async () => {
@@ -113,12 +115,14 @@ test('#2003 a permission card dismissed twice behind a held commit is dismissed 
   assert.deepEqual(r.outcomes[0], { ok: { ok: true } });
   assert.equal(r.outcomes[1].status, 409, 'the second Dismiss is refused');
   assert.match(r.outcomes[1].message, /already dismissed/);
+  assert.deepEqual([r.lines, r.notes.length], [0, 0], 'a Dismiss adds no line and tells no one');
 });
 
 // The same class on the other cards the person answers (§9 of the sprint’s contract: a fix covers its siblings).
 const siblings = [
   {
     name: 'a tool request turned off',
+    once: { lines: 1, notes: 1 },
     card: (/** @type {any} */ f) =>
       arrange.post(f.rt, f.t.id, {
         kind: 'toolask',
@@ -134,17 +138,20 @@ const siblings = [
   },
   {
     name: 'a wake request declined',
+    once: { lines: 1, notes: 1 },
     card: (/** @type {any} */ f) =>
       arrange.post(f.rt, f.t.id, { kind: 'hop', join: true, fromSessionId: f.se.id, from: f.se.handle, to: 'beta', status: 'open', text: 'please' }),
     answer: (/** @type {any} */ f, /** @type {any} */ it) => resolveHop(f.rt, f.t.id, it.id, false),
   },
   {
     name: 'a proposal dismissed',
+    once: { lines: 1, notes: 0 },
     card: (/** @type {any} */ f) => arrange.post(f.rt, f.t.id, { kind: 'proposal', handle: f.se.handle, proposal: { handle: 'delta' }, status: 'open' }),
     answer: (/** @type {any} */ f, /** @type {any} */ it) => f.rt.resolveProposal(f.t.id, it.id, 'dismiss'),
   },
   {
     name: 'a download card declined',
+    once: { lines: 0, notes: 1 },
     card: (/** @type {any} */ f) => {
       // A view_app whose browser never installs: Decline needs only its folder, to keep the answer.
       attachViewApp(f.rt, /** @type {any} */ ({ dir: tempDir('pb-card-held-view-'), browser: { install: async () => ({ ok: false }) } }));
@@ -154,10 +161,99 @@ const siblings = [
   },
 ];
 
-for (const { name, card, answer } of siblings)
+for (const { name, once, card, answer } of siblings)
   test(`#2003 ${name} twice behind a held commit takes effect once, and the second is refused`, async () => {
     const r = await twiceBehindHeld(card, answer);
     assert.equal(r.outcomes[0].ok !== undefined, true, `the first answer goes through: ${JSON.stringify(r.outcomes[0])}`);
     assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
-    assert.ok(r.lines <= 1, `at most one room line, not ${r.lines}`);
+    assert.deepEqual({ lines: r.lines, notes: r.notes.length }, once, 'the answer’s room lines and notes, once');
   });
+
+test('#2003 Always allow clicked twice on a refusal card saves the rule once: the second, after the settings write, is refused', async () => {
+  const f = await setup(async () => {});
+  const folder = tempDir('pb-card-always-');
+  // The agent’s folder and rule-reading, as a Claude Code agent has them; the race is the await on the settings file.
+  f.rt.placement.requestAdapter = () => ({ folderFor: async () => folder });
+  f.rt.readsRules = () => true;
+  const it = arrange.post(f.rt, f.t.id, {
+    kind: 'denial',
+    sessionId: f.se.id,
+    handle: f.se.handle,
+    turnId: 'turn_last',
+    summary: 'run npm test',
+    status: 'open',
+    rules: { once: 'Bash(npm test)', always: 'Bash(npm test)', alwaysWords: 'npm test', why: null },
+  });
+  /** @type {any[]} */
+  const notes = [];
+  const send = f.rt.delivery.send.bind(f.rt.delivery);
+  f.rt.delivery.send = (/** @type {any} */ d) => {
+    notes.push(d);
+    return send(d);
+  };
+  const voices = () => f.rt.store.items(f.t.id).filter((/** @type {any} */ i) => i.kind === 'voice').length;
+  const before = voices();
+  const results = await Promise.allSettled([resolveDenial(f.rt, f.t.id, it.id, 'always'), resolveDenial(f.rt, f.t.id, it.id, 'always')]);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['fulfilled', 'rejected'],
+  );
+  assert.match(/** @type {any} */ (results[1]).reason.message, /already answered/);
+  assert.equal(voices() - before, 1, 'one “Always allowed” line');
+  assert.equal(notes.length, 1, 'one note to the agent');
+});
+
+/** The answer’s error when `close` writes behind a held commit just before it. */
+async function answerAfterHeld(
+  /** @type {(f: any) => any} */ card,
+  /** @type {(f: any, it: any) => void} */ close,
+  /** @type {(f: any, it: any) => any} */ answer,
+) {
+  const h = await heldStore();
+  const f = await setup(async () => {}, h.store);
+  const it = card(f);
+  await h.store.flush();
+  h.hold();
+  const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
+  await h.atSync;
+  close(f, it);
+  let error = null;
+  try {
+    await answer(f, it);
+  } catch (e) {
+    error = e;
+  }
+  h.release();
+  await commit;
+  await h.store.flush();
+  await h.store.close();
+  return /** @type {any} */ (error);
+}
+
+test('#2003 a block its agent withdrew behind a held commit says it was withdrawn, not answered', async () => {
+  const e = await answerAfterHeld(
+    (f) =>
+      arrange.post(f.rt, f.t.id, {
+        kind: 'block',
+        sessionId: f.se.id,
+        handle: f.se.handle,
+        turnId: 'turn_last',
+        valid: true,
+        block: { id: 'pick-2', type: 'choice', version: 1, fallback: 'Pick', prompt: 'Pick', options: [{ id: 'a', label: 'A' }] },
+      }),
+    (f, it) => f.rt.threads.patchItem(f.t.id, it.id, { answered: true, closed: { by: 'agent', handle: f.se.handle, why: 'stale' } }),
+    (f, it) => act(f.rt, f.t.id, it.id, 'choose', { selected: ['a'] }),
+  );
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /withdrew this/);
+});
+
+test('#2003 a wake request closed behind a held commit says why it closed, not that it was answered', async () => {
+  const e = await answerAfterHeld(
+    (f) => arrange.post(f.rt, f.t.id, { kind: 'hop', join: true, fromSessionId: f.se.id, from: f.se.handle, to: 'beta', status: 'open', text: 'please' }),
+    (f, it) => f.rt.threads.patchItem(f.t.id, it.id, { status: 'closed', closedWhy: 'the agent was removed' }),
+    (f, it) => resolveHop(f.rt, f.t.id, it.id, true),
+  );
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /closed: the agent was removed/);
+});

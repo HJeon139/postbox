@@ -39,10 +39,17 @@ const NOT_ANSWERS = {
 };
 
 /**
- * Whether a block was answered already: as the person saw it, or by an answer still held behind a commit, which a
- * second answer sent before the first’s write is published (a double click, a second tab) finds (#2003).
+ * Why a block can no longer be answered, or null: withdrawn by its agent, or answered already. Each is read as the
+ * person saw it and as written, held writes included, so a second answer sent before the first’s write is published
+ * (a double click, a second tab) is refused, and a withdrawal held behind a commit says so (#2003).
  */
-const answeredBefore = (rt, threadId, it) => Boolean(it.answered || rt.store.pending.item(threadId, it.id)?.answered);
+function refusal(rt, threadId, it) {
+  const held = rt.store.pending.item(threadId, it.id) ?? it;
+  const closed = [it, held].find((b) => b.closed?.by === 'agent')?.closed;
+  if (closed) return `@${closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.`;
+  if (it.answered || held.answered) return 'You already answered this. Only a new block, or an update to it, can ask again.';
+  return null;
+}
 
 /** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
 export function act(rt, threadId, itemId, action, values, revision) {
@@ -51,9 +58,8 @@ export function act(rt, threadId, itemId, action, values, revision) {
   if (Object.hasOwn(NOT_ANSWERS, action)) return NOT_ANSWERS[action](rt, threadId, itemId, values);
   if (Object.hasOwn(ANSWERED_BY, it.kind)) return ANSWERED_BY[it.kind](rt, threadId, itemId, action, values);
   if (it.kind !== 'block' || !it.valid) throw httpError(409, 'This block can’t be acted on.');
-  if (it.closed?.by === 'agent')
-    throw httpError(409, `@${it.closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.`);
-  if (answeredBefore(rt, threadId, it)) throw httpError(409, 'You already answered this. Only a new block, or an update to it, can ask again.');
+  const refused = refusal(rt, threadId, it);
+  if (refused) throw httpError(409, refused);
   // Progress, image and code never ask; a card or table action doesn’t lock the block.
   const locks = ASKING.has(it.block.type);
   const current = it.revision ?? 1;
