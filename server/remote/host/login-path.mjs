@@ -15,6 +15,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
+import { signalGroupId } from '../../../shared/signal-group.mjs';
 
 /** How long the login shell has to print its PATH. */
 export const PROBE_MS = 5000;
@@ -133,7 +134,7 @@ export function probeLoginPath({
     };
     const limit = setTimeout(() => {
       try {
-        kill(-child.pid, 'SIGKILL');
+        signalGroupId(child.pid, 'SIGKILL', kill);
       } catch {} // the group is gone already: there’s nothing left to kill
       settle({ ok: false, why: `${shell} didn’t print its PATH within ${Math.round(timeoutMs / 100) / 10} s.` });
     }, timeoutMs);

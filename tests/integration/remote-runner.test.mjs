@@ -14,6 +14,7 @@ import { hostVersion } from '../../server/remote/host/paths.mjs';
 import { sameProcess } from '../../server/remote/host/proc.mjs';
 import { askRunner, sendStdin } from '../../server/remote/host/runner.mjs';
 import { validateExitRecord, validateRunnerRecord } from '../../shared/remote-protocol.mjs';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import { folder, HARNESS, makeHost, mode, NO_UNIX, read, startRunner, TOKEN, TURN, until, writeTurn } from './host.mjs';
 
 const json = (f) => JSON.parse(f.text);
@@ -84,7 +85,7 @@ async function notHeld() {
     const r = startRunner(h);
     await until(() => askRunner(sock, TURN, { token: TOKEN }), 'the runner’s socket');
     const code = await sendStdin(sock, 'x', { token: TOKEN }).catch((e) => e.code);
-    process.kill(-r.pid, 'SIGKILL');
+    assert.ok(signalGroupId(r.pid, 'SIGKILL', process.kill), 'the runner’s group was signaled');
     await r.done;
     return { code };
   } finally {
@@ -102,7 +103,7 @@ async function signalTurn() {
     await until(() => read(join(dir, 'out.jsonl')) === 'ready\n', 'the harness to start');
     const record = JSON.parse(readFileSync(join(dir, 'runner.json'), 'utf8'));
     const alive = sameProcess(record);
-    process.kill(-r.pid, 'SIGINT');
+    assert.ok(signalGroupId(r.pid, 'SIGINT', process.kill), 'the runner’s group was signaled');
     const runner = await r.done;
     return { runner, alive, aliveAfter: sameProcess(record), ...folder(dir) };
   } finally {

@@ -5,6 +5,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createMessageReader, encode, PROTOCOL_VERSION, validateMessage } from '../../shared/remote-protocol.mjs';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import { helloSettings, sshArgs } from './ssh-args.mjs';
 import { classifyExit, classifyRefusal, failure } from './ssh-failures.mjs';
 
@@ -251,10 +252,8 @@ function finish(c, code, signal) {
 
 /** Ends what ssh started and left in its process group (a ProxyCommand), once ssh has exited. @param {SshChild} child */
 function endGroup(child) {
-  const pid = /** @type {any} */ (child).pid;
-  if (!Number.isSafeInteger(pid) || pid < 2) return;
   try {
-    process.kill(-pid, 'SIGTERM');
+    signalGroupId(/** @type {any} */ (child).pid, 'SIGTERM', process.kill);
   } catch {} // nothing left in it
 }
 

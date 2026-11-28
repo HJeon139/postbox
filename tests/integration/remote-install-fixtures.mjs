@@ -14,6 +14,7 @@ import { hostVersion } from '../../server/remote/host/paths.mjs';
 import { bootId, listProcesses, startTime } from '../../server/remote/host/proc.mjs';
 import { installCommand } from '../../server/remote/install.mjs';
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 import { hostSocketBase } from '../socket-base.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
@@ -79,7 +80,7 @@ after(() => {
 /** Ends a process group, if it’s still there. @param {number} pid */
 function killGroup(pid) {
   try {
-    process.kill(-pid, 'SIGKILL');
+    signalGroupId(pid, 'SIGKILL', process.kill);
   } catch {}
 }
 

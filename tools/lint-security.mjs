@@ -7,11 +7,14 @@
 //     JSON.stringify, which leaves <, >, U+2028 and U+2029 as they are.
 //   - token (#351): a token is compared only in constant time, through sameToken() (server/helpers.mjs).
 //   - git (#351): git runs only through runGit() (server/ledger-git.mjs), which sets the read-only safeguards.
+//   - group-kill (#2036): a process group is signaled only through signalGroupId() (shared/signal-group.mjs), which
+//     refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1). Checked in server/,
+//     shared/, bin/, tools/ and tests/: on 28 Nov 2026 a test’s kill(-1, SIGKILL) stopped every app on the Mac.
 //
 //   node tools/lint-security.mjs
 
 import { fileURLToPath } from 'node:url';
-import { allowed, codeOnly, files, isEntry, read, report, scan } from './lint-lib.mjs';
+import { allowed, allowedOnLine, codeOnly, files, isEntry, read, report, scan } from './lint-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -32,6 +35,8 @@ const MESSAGES = {
   token: 'A token compared with === or !==, which takes longer the more of it matches. Use sameToken() from server/helpers.mjs.',
   git: 'Runs git directly. Run it through runGit() in server/ledger-git.mjs, which sets the read-only safeguards.',
   'page-code': 'A value spliced into page code with JSON.stringify. Use js() from tools/browser.mjs, which escapes <, >, U+2028 and U+2029 too (#343).',
+  'group-kill':
+    'Signals a process group with a bare negative pid. Send it through signalGroupId() from shared/signal-group.mjs, which refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1) (#2036).',
 };
 
 /** new RegExp(…) whose pattern isn’t one string, a template with nothing spliced in, a constant’s source or escaped text. */
@@ -106,9 +111,31 @@ export function checkJs(text, file, { pageCode = false } = {}) {
   return findings;
 }
 
+/** The guard’s own file, the one place a group is signaled by its negative id. */
+const GROUP_GUARD = 'shared/signal-group.mjs';
+
+/**
+ * kill(-…) anywhere but the guard: process.kill, a daemon’s kill or a test’s, since any of them may be the real one.
+ * Comments and strings don’t count.
+ * @param {string} text @param {string} file
+ */
+export function checkGroupKills(text, file) {
+  if (file.replaceAll('\\', '/').endsWith(GROUP_GUARD)) return [];
+  const tokens = scan(text);
+  const lines = text.split('\n');
+  const findings = [];
+  for (const m of codeOnly(text, tokens).matchAll(/\bkill\(\s*-/g)) {
+    const line = text.slice(0, m.index).split('\n').length;
+    // One line at a time: a file-wide opt-out mustn’t exempt every group kill in a file.
+    if (!allowedOnLine(lines, line, 'group-kill')) findings.push({ file, line, message: MESSAGES['group-kill'] });
+  }
+  return findings;
+}
+
 if (isEntry(import.meta.url, process.argv[1])) {
   const findings = [];
   for (const f of files(ROOT, ['server', 'shared', 'app/js', 'bin'], ['.js', '.mjs'])) findings.push(...checkJs(read(ROOT, f), f));
   for (const f of files(ROOT, ['tools'], ['.mjs'])) findings.push(...checkJs(read(ROOT, f), f, { pageCode: true }));
+  for (const f of files(ROOT, ['server', 'shared', 'bin', 'tools', 'tests'], ['.js', '.mjs'])) findings.push(...checkGroupKills(read(ROOT, f), f));
   report('lint-security', findings);
 }
