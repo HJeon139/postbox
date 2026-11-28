@@ -10,10 +10,20 @@ import { createServer } from 'node:http';
 /** How long an idle connection stays open, in ms: past the 90 s Go’s and hyper’s clients pool one for. */
 export const KEEP_ALIVE_MS = 120_000;
 
+/**
+ * How long a whole request may take to arrive, in ms: Node’s own default, set here so it’s a decision, not an accident
+ * (#2022, the owner’s choice of 28 November 2026). It bounds how long a slow client can hold a connection (slowloris).
+ * Since #870 an upload has no size limit, so an upload that takes longer is cut off with Node’s bare 408, and the page
+ * says it took too long. On this computer several GB arrive within it; on a hosted Postbox, at about 10 MB/s, an
+ * upload over about 3 GB doesn’t (designs/architecture/hosted.md). Node can’t lift it for one route alone.
+ */
+export const REQUEST_TIMEOUT_MS = 300_000;
+
 /** Postbox’s HTTP server for this request handler. @param {import('node:http').RequestListener} handle */
 export function httpServer(handle) {
   const server = createServer(handle);
   server.keepAliveTimeout = KEEP_ALIVE_MS;
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
   return server;
 }
 
