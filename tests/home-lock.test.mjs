@@ -151,3 +151,30 @@ test('a takeover, then a lock that comes and goes before the read, still claims 
   assert.equal(readFileSync(lock, 'utf8'), String(process.pid));
   release();
 });
+
+/** realIo, except that a draft (`*.new`) can’t be removed, as when the disk answers EBUSY or EIO to the unlink. */
+const stuckDrafts = {
+  ...realIo,
+  rmSync(/** @type {string} */ path, /** @type {any} */ opts) {
+    if (String(path).endsWith('.new')) throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+    return rmSync(path, opts);
+  },
+};
+
+test('a draft that can’t be removed after its link still leaves the folder claimed: the link is the claim (#2027)', () => {
+  const dir = tempDir('pb-home-lock-');
+  const release = lockData(dir, stuckDrafts);
+  assert.equal(readFileSync(join(dir, 'postbox.lock'), 'utf8'), String(process.pid));
+  release();
+});
+
+test('a takeover whose draft can’t be removed still takes the dead lock over, and leaves no takeover file to lock the next start out (#2027)', () => {
+  const dir = tempDir('pb-home-lock-');
+  const lock = join(dir, 'postbox.lock');
+  writeFileSync(lock, DEAD);
+  const release = lockData(dir, stuckDrafts);
+  assert.equal(readFileSync(lock, 'utf8'), String(process.pid));
+  assert.ok(!readdirSync(dir).includes('postbox.lock.taking'), 'the takeover file goes with the takeover');
+  release();
+  lockData(dir)(); // and the next start, with nothing failing, claims the folder
+});

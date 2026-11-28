@@ -24,7 +24,13 @@ export function publishWhole(io, path, text) {
       throw linkError(e, path);
     }
   } finally {
-    io.rmSync(draft, { force: true });
+    // The link is the claim: a draft that can’t be removed now mustn’t undo a publish that happened, or hide the error
+    // that stopped one. sweepDrafts removes it once a lock is held (#2027).
+    try {
+      io.rmSync(draft, { force: true });
+    } catch {
+      // left for sweepDrafts
+    }
   }
 }
 

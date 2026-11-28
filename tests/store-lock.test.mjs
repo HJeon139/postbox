@@ -154,3 +154,17 @@ test('a bare-pid lock is read by postbox.lock’s rule: a leading zero or a pid 
     assert.equal(await readFile(join(dir, LOCK), 'utf8'), contents, 'and the lock is left in place');
   }
 });
+
+test('a lock draft that can’t be removed after its link still leaves the store locked: the link is the claim (#2027)', async () => {
+  const dir = await tmp();
+  const io = {
+    ...fs,
+    async rm(path, opts) {
+      if (String(path).endsWith('.new')) throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+      return fs.rm(path, opts);
+    },
+  };
+  const lock = await lockStore(io, dir);
+  assert.equal((await holder(dir)).pid, process.pid);
+  await unlockStore(fs, lock);
+});

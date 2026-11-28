@@ -93,7 +93,8 @@ async function publish(io, path, record) {
     await io.writeFile(draft, JSON.stringify(record), { mode: 0o600 }); // inside: a write that fails after the open leaves the file
     await io.link(draft, path).catch((e) => Promise.reject(linkError(e, path)));
   } finally {
-    await io.rm(draft, { force: true });
+    // The link is the claim: a draft that can’t be removed now mustn’t undo it or hide the error that stopped it (#2027).
+    await io.rm(draft, { force: true }).catch(() => {}); // left for the draft sweep
   }
 }
 
