@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.12.0 (2026-11-28)
+
+### Features
+
+- **kit:** add postbox.graph for clustered d3-force network visuals
+
+### Fixes
+
+- **kit:** distinguish graph edges with arrow characters in node ids
+- **kit:** keep dense graph drawings within their canvas
+
 ## 5.11.3 (2026-11-28)
 
 ### Fixes
