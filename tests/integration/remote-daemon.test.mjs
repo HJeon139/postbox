@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { HOST_ENTRY, takeDaemonLock } from '../../server/remote/host/daemon.mjs';
 import { bootId, sameProcess, startTime } from '../../server/remote/host/proc.mjs';
-import { gone, HARNESS, makeHost, NO_UNIX, orAfter, read, realDaemon, TURN, until } from './host.mjs';
+import { childPid, gone, HARNESS, makeHost, NO_UNIX, orAfter, read, realDaemon, TURN, until } from './host.mjs';
 
 test('daemon and runner: start, held-stdin writes, the liveness check and Stop, over runner.mjs’s own socket', { skip: NO_UNIX }, async () => {
   const h = makeHost();
@@ -78,7 +78,7 @@ test('stop: a tool shell in a session of its own goes too, when the harness igno
     await until(() => gone(shell), 'the tool shell to go', 3000);
   } finally {
     d.close();
-    if (shell && !gone(shell)) process.kill(-shell, 'SIGKILL');
+    if (childPid(shell) && !gone(shell)) process.kill(-shell, 'SIGKILL'); // a bad shell pid fails the assertion above, not this cleanup (#2028)
     rmSync(h.home, { recursive: true, force: true });
   }
 });
@@ -103,7 +103,7 @@ test('stop: a tool shell the harness leaves behind when SIGINT ends it goes too,
     await until(() => gone(shell), 'the tool shell it left to go', 3000);
   } finally {
     d.close();
-    if (shell && !gone(shell)) process.kill(-shell, 'SIGKILL');
+    if (childPid(shell) && !gone(shell)) process.kill(-shell, 'SIGKILL'); // a bad shell pid fails the assertion above, not this cleanup (#2028)
     rmSync(h.home, { recursive: true, force: true });
   }
 });

@@ -90,12 +90,31 @@ export function folder(dir) {
 
 /**
  * Whether a process has gone: no such PID, or a zombie nobody has reaped yet (in a container, PID 1 may not reap
- * orphans).
+ * orphans). One argument only, so it can be handed to `every` and the like.
  * @param {number} pid
  */
-export function gone(pid) {
+export const gone = (pid) => goneVia(pid, process.kill);
+
+/** The largest PID any system hands out: Linux’s limit is 2^22 and macOS stays under 100,000, well inside 2^31 - 1. */
+export const MAX_PID = 0x7fffffff;
+
+/**
+ * Whether a value can be a child process’s PID: an integer from 2 to MAX_PID. Never 0 or a negative, which signal a
+ * group or every process; never 1, whose -1 signals every process of this user (#2028).
+ * @param {unknown} pid @returns {pid is number}
+ */
+export const childPid = (pid) => Number.isInteger(pid) && /** @type {number} */ (pid) > 1 && /** @type {number} */ (pid) <= MAX_PID;
+
+/**
+ * `gone`, signaling through `kill`, which the tests of its guard pass as a fake that records its calls. A value that
+ * can’t be a child’s PID is refused and never signaled, so a missing PID fails the wait that asked rather than
+ * passing it (#2028).
+ * @param {number} pid @param {(pid: number, signal: number) => void} kill
+ */
+export function goneVia(pid, kill) {
+  if (!childPid(pid)) throw new TypeError(`${JSON.stringify(pid)} can’t be a child’s PID, so whether it has gone can’t be asked (#2028).`);
   try {
-    process.kill(pid, 0);
+    kill(pid, 0);
   } catch (e) {
     return e.code === 'ESRCH';
   }
