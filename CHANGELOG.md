@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.14.0 (2026-11-28)
+
+### Features
+
+- **lint:** fail a process-group kill that doesn't go through signalGroupId
+- **shared:** one guard in front of every process-group signal
+
+### Fixes
+
+- **security:** signalGroupId refuses this process's own pid
+- **lint:** the group-kill rule also catches kill?.(-, kill (- and kill(0,
+- **tools:** send the tools' group signals through the shared guard
+- **server:** send every server group signal through the shared guard
+
 ## 5.13.0 (2026-11-28)
 
 ### Features
