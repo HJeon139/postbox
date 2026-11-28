@@ -20,6 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { signalGroupId } from '../../shared/signal-group.mjs';
 
 /** `fail-before-output <agent> <n>` as a fault, or null. @param {string|null|undefined} line */
 export function parseFault(line) {
@@ -123,7 +124,7 @@ function run() {
     process.stdout.write(`${line}\n`);
     if (!isSessionEvent(line)) return;
     console.error('The fault launcher failed this turn before any output, as the UAT scenario asked (fail-before-output).');
-    process.kill(-(/** @type {number} */ (child.pid)), 'SIGKILL');
+    signalGroupId(/** @type {number} */ (child.pid), 'SIGKILL', process.kill);
   });
 }
 
