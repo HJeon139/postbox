@@ -139,7 +139,7 @@ test('the run set its host up: Postbox installed there, and its own folder made'
 test('Ctrl-C ends the run with 130, once it has cleaned up', { skip, timeout: EXIT_MS + 10_000 }, async (t) => {
   if (!ready) return t.skip('the run didn’t get ready');
   started = childrenOf(/** @type {number} */ (child?.pid)).map((pid) => ({ pid, chromium: isChromium(pid) }));
-  signalGroupId(/** @type {number} */ (child?.pid), 'SIGINT', process.kill);
+  assert.ok(signalGroupId(/** @type {number} */ (child?.pid), 'SIGINT', process.kill), 'the run’s group was signaled');
   end = await within(exited, EXIT_MS);
   assert.deepEqual(end, { code: 130, signal: null }, tail());
 });

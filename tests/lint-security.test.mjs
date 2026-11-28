@@ -84,4 +84,6 @@ test('lint-security group-kill: a process group is signaled only through signalG
   assert.deepEqual(kills('kill(-id, signal);', 'shared/signal-group.mjs'), []);
   assert.deepEqual(kills('// lint-allow group-kill: a fake kill in a test, never process.kill.\nkill(-5, 0);'), []);
   assert.deepEqual(kills('// lint-allow group-kill:\nkill(-5, 0);'), [2]);
+  // Only line by line: a file-wide opt-out doesn’t exempt every group kill in the file.
+  assert.deepEqual(kills('// lint-allow-file group-kill: none here.\nx();\nkill(-5, 0);'), [3]);
 });

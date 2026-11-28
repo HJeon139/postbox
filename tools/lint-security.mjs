@@ -14,7 +14,7 @@
 //   node tools/lint-security.mjs
 
 import { fileURLToPath } from 'node:url';
-import { allowed, codeOnly, files, isEntry, read, report, scan } from './lint-lib.mjs';
+import { allowed, allowedOnLine, codeOnly, files, isEntry, read, report, scan } from './lint-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -126,7 +126,8 @@ export function checkGroupKills(text, file) {
   const findings = [];
   for (const m of codeOnly(text, tokens).matchAll(/\bkill\(\s*-/g)) {
     const line = text.slice(0, m.index).split('\n').length;
-    if (!allowed(lines, line, 'group-kill')) findings.push({ file, line, message: MESSAGES['group-kill'] });
+    // One line at a time: a file-wide opt-out mustn’t exempt every group kill in a file.
+    if (!allowedOnLine(lines, line, 'group-kill')) findings.push({ file, line, message: MESSAGES['group-kill'] });
   }
   return findings;
 }
