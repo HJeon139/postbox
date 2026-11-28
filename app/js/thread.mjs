@@ -10,15 +10,16 @@ import { agentMarkdown, handles, markTerms, paintAgentMarkdown, usesTerm } from 
 import { paintOfflineQueue } from './agent-queue.mjs';
 import { allowedCallLine } from './allowed-call.mjs';
 import { enhanceMarkdown, releaseApps, renderAppItem } from './apps.mjs';
-import { attChip, fileSize } from './attachment-chip.mjs';
+import { attChip } from './attachment-chip.mjs';
 import { renderBlock } from './blocks.mjs';
-import { api, busy, client, hrefOf, itemsOf, placeIn, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink, uploadFile } from './client.mjs';
+import { api, busy, client, hrefOf, itemsOf, placeIn, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
 import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal } from './composer-to.mjs';
+import { chipNote, removeChip, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
 import { draftAttachments } from './draft-attachments.mjs';
 import { appSig, drawnApp } from './drawn-app.mjs';
@@ -795,20 +796,7 @@ export function mountComposer(threadId, { side = false } = {}) {
       .filter((se) => busy(se) && (!se.sideTurn || se.sideTurn.threadId === threadId))
       .sort((a, _b) => (a.id === thread()?.lastSpeaker ? -1 : 1))[0];
 
-  async function addFiles(files) {
-    for (const f of files) {
-      const chip = { kind: 'file', name: f.name, size: f.size, type: f.type, uploading: true };
-      draft.add(chip);
-      try {
-        // The name the upload kept (#991): a character that would hide or reorder it is “_” there.
-        const { id, name, size, type } = await uploadFile(f);
-        draft.update(chip, { fileId: id, name, size, type, uploading: false });
-      } catch (e) {
-        draft.remove(chip);
-        toast({ title: `Couldn’t attach ${f.name}`, text: e.message, level: 'blocking' });
-      }
-    }
-  }
+  const addFiles = (/** @type {File[]} */ files) => uploadFiles(draft, files);
   function paintAtt() {
     att.replaceChildren(
       ...attachments.map((a) =>
@@ -816,13 +804,13 @@ export function mountComposer(threadId, { side = false } = {}) {
           'span.att',
           h('span.thumb', icon(a.kind === 'project-file' ? 'folder' : /^image\//.test(a.type ?? '') ? 'image' : 'file', 'i-sm')),
           a.kind === 'project-file' ? a.path : a.name,
-          h('span.dim', a.uploading ? ' · uploading…' : a.kind === 'project-file' ? ' · from the project folder' : a.size ? ` · ${fileSize(a.size)}` : ''),
+          chipNote(a),
           h(
             'button.btn.icon.sm.ghost',
             {
               type: 'button',
               'aria-label': `Remove ${a.name ?? a.path}`,
-              onclick: () => draft.remove(a),
+              onclick: () => removeChip(draft, a),
             },
             icon('x', 'i-sm'),
           ),
