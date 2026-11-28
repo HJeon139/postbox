@@ -2,6 +2,29 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.11.3 (2026-11-28)
+
+### Fixes
+
+- **ui:** drop a line with no selector at the end of workbench.css
+- **ui:** icons keep the text's forced color in forced colors
+- **ui:** the settings buttons' gear icon is a gear, not a sun
+- **upload:** ask only for what's left of a declared upload near its end
+- **upload:** leave the next chunk out of what the disk check counts as written
+- **files:** close the file and end the answer when the page leaves mid-download
+- **upload:** say what to do when the disk is shared or the upload times out
+- **files:** stream a stored attachment to the page, checked as it goes
+- **blobs:** sweep a draft carrying this process's own pid at start
+- **blobs:** remove the drafts a killed or crashed Postbox left, at start
+- **upload:** an upload the browser stops sending is a 400, not a server fault
+- **upload:** stream an attachment to disk with no fixed size limit
+
+## 5.11.2 (2026-11-28)
+
+### Fixes
+
+- **adapters:** move an agent's branch only once the commit's index is in place
+
 ## 5.11.1 (2026-11-28)
 
 ### Fixes
