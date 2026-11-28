@@ -7,6 +7,7 @@
 // computer alone.
 
 import { spawn } from 'node:child_process';
+import { signalGroupId } from '../shared/signal-group.mjs';
 
 /** Stop’s grace period between SIGINT and SIGKILL. */
 const KILL_AFTER_MS = 3000;
@@ -61,8 +62,7 @@ export function runShell({
   }
   const signal = (sig) => {
     try {
-      if (child.pid) process.kill(-child.pid, sig);
-      else child.kill(sig);
+      if (!signalGroupId(child.pid, sig, process.kill)) child.kill(sig);
     } catch {
       try {
         child.kill(sig);
