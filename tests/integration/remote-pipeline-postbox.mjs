@@ -12,7 +12,7 @@ import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
 import { TURN_FILES } from '../../shared/remote-protocol.mjs';
 import * as arrange from '../arrange.mjs';
-import { until } from './host.mjs';
+import { childPid, until } from './host.mjs';
 import { appliedRuns, BLOCK_ID, HOST, machine, standins, VERSION } from './remote-pipeline-machines.mjs';
 
 // ── Postbox ─────────────────────────────────────────────────────────────────────────
@@ -113,16 +113,24 @@ export async function started(m, p, text) {
   return { run, ...(await runnerOf(m, p)) };
 }
 
+/**
+ * The runner’s PID in a host turn’s runner.json, or null until it holds one that can be a child’s: the test kills the
+ * runner’s group by it, and a 1 there would be kill(-1) (#2028).
+ * @param {{ paths: { turn: (turn: string, file: string) => string } }} m @param {string} turn
+ */
+export function runnerPidIn(m, turn) {
+  try {
+    const { pid } = JSON.parse(readFileSync(m.paths.turn(turn, TURN_FILES.runner), 'utf8'));
+    return childPid(pid) ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The current host turn and its runner’s PID, from runner.json. */
 export async function runnerOf(m, p) {
   const turn = p.se().remoteTurn.turn;
-  const runner = await until(() => {
-    try {
-      return JSON.parse(readFileSync(m.paths.turn(turn, TURN_FILES.runner), 'utf8')).pid;
-    } catch {
-      return null;
-    }
-  }, 'runner.json');
+  const runner = await until(() => runnerPidIn(m, turn), 'runner.json');
   m.pids.set(runner, 'a runner');
   return { turn, runner };
 }
