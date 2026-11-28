@@ -15,7 +15,8 @@ export const MAX_GROUP_ID = 2 ** 31 - 1;
 export const groupIdOk = (id) => Number.isInteger(id) && /** @type {number} */ (id) > 1 && /** @type {number} */ (id) <= MAX_GROUP_ID;
 
 /**
- * Signals process group `id` through `kill`, or refuses an id that can’t be a child’s and signals nothing. `kill` has no
+ * Signals process group `id` through `kill`, or refuses an id that can’t be a child’s, or this process’s own pid (whose
+ * group is this process’s own when it leads one, as kill(0) is), and signals nothing. `kill` has no
  * default, so a test that forgets its fake fails rather than signaling. An error from `kill` (ESRCH for a group that
  * has gone, EPERM) is the caller’s, as it was before the guard.
  * @template S  the signal’s type, as the caller’s kill takes it
@@ -25,7 +26,7 @@ export const groupIdOk = (id) => Number.isInteger(id) && /** @type {number} */ (
  */
 export function signalGroupId(id, signal, kill) {
   if (typeof kill !== 'function') throw new TypeError('signalGroupId needs the kill it signals through (#2036).');
-  if (!groupIdOk(id)) return false;
+  if (!groupIdOk(id) || id === process.pid) return false;
   kill(-id, signal);
   return true;
 }

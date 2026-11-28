@@ -15,7 +15,7 @@ function fakeKill() {
 
 test('a group id that can’t be a child’s is refused, and nothing is signaled', () => {
   const { calls, kill } = fakeKill();
-  for (const bad of [0, 1, -1, -2, Number.NaN, 1.5, 2 ** 31, Number.POSITIVE_INFINITY, undefined, null, '12345']) {
+  for (const bad of [0, 1, -1, -2, Number.NaN, 1.5, 2 ** 31, Number.POSITIVE_INFINITY, undefined, null, '12345', process.pid]) {
     assert.equal(signalGroupId(/** @type {any} */ (bad), 'SIGKILL', kill), false, `refuses ${String(bad)}`);
   }
   assert.deepEqual(calls, []);
