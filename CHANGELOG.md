@@ -2,6 +2,23 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.12.1 (2026-11-28)
+
+### Fixes
+
+- **kiro:** refuse a linked settings folder on this computer as on a host
+- **store:** a stale lock draft that can't be removed no longer stops the store starting
+- **server:** a lock draft that can't be removed after its link no longer undoes the claim
+- **store:** read a bare-pid store.lock by the same rule as postbox.lock
+- **server:** say what to do when the data folder’s disk has no hard links
+- **server:** leave no lock draft behind a failed write, and sweep stale ones
+- **home:** release only a postbox.lock that holds this run’s pid
+- **home:** take over a stale postbox.lock only under a takeover file
+- **kiro:** keep isolated host settings inside the persona home
+- **home:** publish postbox.lock atomically via temp file and link
+- **kiro:** make a host persona's Kiro home only its owner can read
+- **kiro:** turn memory off in an Isolated persona's own Kiro home on a host
+
 ## 5.12.0 (2026-11-28)
 
 ### Features
