@@ -74,6 +74,9 @@ test('lint-security group-kill: a process group is signaled only through signalG
   assert.deepEqual(kills("process.kill(-pid, 'SIGKILL');"), [1]);
   assert.deepEqual(kills('d.kill(-pgid, sig);'), [1]);
   assert.deepEqual(kills('kill( -child.pid, signal);'), [1]);
+  assert.deepEqual(kills('kill?.(-pid, sig);'), [1]);
+  assert.deepEqual(kills('kill (-pid, sig);'), [1]);
+  assert.deepEqual(kills("process.kill(0, 'SIGKILL');"), [1]);
   assert.deepEqual(kills("process.kill(-(/** @type {number} */ (child.pid)), 'SIGINT');"), [1]);
   assert.deepEqual(kills("x();\n  process.kill(-s.runner, 'SIGKILL');", 'tests/integration/x.test.mjs'), [2]);
   // Through the guard, or a plain pid, is fine; so is kill(-1) in a comment or a string.

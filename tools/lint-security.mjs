@@ -36,7 +36,7 @@ const MESSAGES = {
   git: 'Runs git directly. Run it through runGit() in server/ledger-git.mjs, which sets the read-only safeguards.',
   'page-code': 'A value spliced into page code with JSON.stringify. Use js() from tools/browser.mjs, which escapes <, >, U+2028 and U+2029 too (#343).',
   'group-kill':
-    'Signals a process group with a bare negative pid. Send it through signalGroupId() from shared/signal-group.mjs, which refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1) (#2036).',
+    'Signals a process group with a bare negative pid or 0. Send it through signalGroupId() from shared/signal-group.mjs, which refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1) (#2036).',
 };
 
 /** new RegExp(…) whose pattern isn’t one string, a template with nothing spliced in, a constant’s source or escaped text. */
@@ -124,7 +124,7 @@ export function checkGroupKills(text, file) {
   const tokens = scan(text);
   const lines = text.split('\n');
   const findings = [];
-  for (const m of codeOnly(text, tokens).matchAll(/\bkill\(\s*-/g)) {
+  for (const m of codeOnly(text, tokens).matchAll(/\bkill\s*(?:\?\.)?\(\s*(?:-|0\s*,)/g)) {
     const line = text.slice(0, m.index).split('\n').length;
     // One line at a time: a file-wide opt-out mustn’t exempt every group kill in a file.
     if (!allowedOnLine(lines, line, 'group-kill')) findings.push({ file, line, message: MESSAGES['group-kill'] });
