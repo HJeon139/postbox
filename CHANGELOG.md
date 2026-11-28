@@ -2,6 +2,18 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.13.0 (2026-11-28)
+
+### Features
+
+- **composer:** an attachment's chip shows how much of its upload has gone
+
+### Fixes
+
+- **composer:** a Remove while the page token is fetched again raises no notice
+- **composer:** stop an upload when its chip is removed
+- **composer:** an upload's progress keeps focus on the chip's Remove button
+
 ## 5.12.1 (2026-11-28)
 
 ### Fixes
