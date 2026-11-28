@@ -12,7 +12,7 @@ import { remoteCommand } from '../../server/remote/ssh.mjs';
 import { hostPaths } from '../../shared/remote-protocol.mjs';
 import { hostSocketBase } from '../socket-base.mjs';
 import { tempDir } from '../temp-dirs.mjs';
-import { FIXTURES, gone, NO_UNIX, sleep } from './host.mjs';
+import { childPid, FIXTURES, gone, goneVia, NO_UNIX, sleep } from './host.mjs';
 
 export const VERSION = hostVersion();
 export const HOST = 'host.example.com';
@@ -144,7 +144,7 @@ export function standins(m) {
       const out = join(m.trace, `${pid}.out.jsonl`);
       return { pid, events, start: events[0], out: existsSync(out) ? readFileSync(out, 'utf8') : '', has: (ev) => events.find((e) => e.ev === ev) };
     })
-    .filter((s) => s.start)
+    .filter((s) => s.start && childPid(s.pid))
     .sort((a, b) => a.start.at - b.start.at);
 }
 
@@ -158,7 +158,7 @@ export const appliedRuns = (m) =>
 export function daemonPid(m) {
   try {
     const { pid } = JSON.parse(readFileSync(join(m.paths.code, 'daemon.pid'), 'utf8'));
-    return Number.isInteger(pid) && pid > 0 ? pid : null;
+    return childPid(pid) ? pid : null;
   } catch {
     return null;
   }
@@ -183,7 +183,7 @@ export function marked(mark) {
   const name = 'POSTBOX_V1_RUN=';
   const found = [];
   for (const pid of readdirSync('/proc')
-    .filter((d) => /^\d+$/.test(d))
+    .filter((d) => /^[1-9]\d*$/.test(d))
     .map(Number)) {
     if (pid === process.pid || zombie(pid)) continue;
     try {
@@ -201,19 +201,31 @@ export function marked(mark) {
 /**
  * Ends what a test left: its Postboxes (turns on the host aren’t stopped by that) and the daemon, with SIGTERM as a
  * person’s `kill` would. Then every PID it saw, and on Linux every marked process, must be gone; anything left is a
- * stray, and is killed so nothing outlives the test. Returns the strays.
+ * stray, and is killed so nothing outlives the test. Returns the strays. Every signal goes through `kill`, which has
+ * no default: `onMachines` passes `process.kill`, and the tests of the PID guards in front of each signal pass a fake
+ * that records its calls, so a test that forgets it fails rather than signaling (#2028).
  * @param {ReturnType<typeof machine>} m @param {any[]} postboxes
+ * @param {{ kill: (pid: number, signal: string | number) => void, isGone?: (pid: number) => boolean,
+ *   markedPids?: () => number[], waitMs?: number }} opts
+ *   isGone: whether a PID has ended, through `kill`; markedPids: the processes carrying the test’s marker (Linux);
+ *   waitMs: how long the test’s processes get to end before what’s left is killed
  */
-export async function teardown(m, postboxes) {
+export async function teardown(
+  m,
+  postboxes,
+  { kill, isGone = (pid) => goneVia(pid, kill), markedPids = () => (LINUX ? marked(m.mark) : []), waitMs = 10_000 },
+) {
+  if (typeof kill !== 'function') throw new TypeError('teardown needs the kill it signals through (#2028).');
   for (const p of postboxes) await p.done().catch(() => {});
   delete process.env.POSTBOX_CLAUDE_RECORD;
   // A trace that can’t be read (#899) still lets the rest end what the test started; its error comes after.
   let unread = null;
   try {
     for (const s of standins(m)) {
+      // standins() takes only child PIDs, and left() checks every recorded PID before anything is signaled.
       m.pids.set(s.pid, 'a stand-in claude');
       const shim = s.has('shim')?.pid;
-      if (shim) m.pids.set(shim, 'a shim');
+      if (shim !== undefined) m.pids.set(shim, 'a shim');
     }
   } catch (e) {
     unread = e;
@@ -222,21 +234,23 @@ export async function teardown(m, postboxes) {
   if (daemon) {
     m.pids.set(daemon, 'the daemon');
     try {
-      process.kill(daemon, 'SIGTERM');
+      kill(daemon, 'SIGTERM');
     } catch {}
   }
-  const end = Date.now() + 10_000;
-  const left = () => [...m.pids.keys()].filter(alive);
+  const end = Date.now() + waitMs;
+  const left = () => [...m.pids.keys()].filter((pid) => childPid(pid) && !isGone(pid));
   while (left().length && Date.now() < end) await sleep(50);
   /** @type {Map<number, string>} */
   const strays = new Map(left().map((pid) => [pid, `${m.pids.get(pid)} (${pid})`]));
-  if (LINUX) for (const pid of marked(m.mark)) if (!strays.has(pid)) strays.set(pid, `a process with the test’s marker (${pid})`);
-  // Whatever is left goes now, by group where it leads one.
-  for (const pid of strays.keys())
+  for (const pid of markedPids()) if (!strays.has(pid)) strays.set(pid, `a process with the test’s marker (${pid})`);
+  // Whatever is left goes now, by group where it leads one. A marked process skips left(), so its PID is checked here.
+  for (const pid of strays.keys()) {
+    if (!childPid(pid)) continue;
     for (const target of [-pid, pid])
       try {
-        process.kill(target, 'SIGKILL');
+        kill(target, 'SIGKILL');
       } catch {}
+  }
   rmSync(m.root, { recursive: true, force: true });
   if (unread) throw unread;
   return [...strays.values()];
@@ -256,7 +270,7 @@ export async function onMachines(opts, fn) {
   // The test’s own failure is the one reported (#899); a teardown that fails too rides along as its cause.
   let strays;
   try {
-    strays = await teardown(m, postboxes);
+    strays = await teardown(m, postboxes, { kill: process.kill });
   } catch (e) {
     if (!failed) throw e;
     if (failed instanceof Error && failed.cause === undefined) failed.cause = e;
