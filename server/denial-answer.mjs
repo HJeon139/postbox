@@ -30,7 +30,7 @@ const answering = new WeakMap();
 export async function resolveDenial(rt, threadId, itemId, action) {
   const busy = answering.get(rt) ?? new Set();
   answering.set(rt, busy);
-  if (busy.has(itemId)) throw httpError(409, 'That refusal is already being answered.');
+  if (busy.has(itemId)) throw httpError(409, 'That refusal is already being answered. If it’s still open afterward, answer it again.');
   busy.add(itemId);
   try {
     return await answerDenial(rt, threadId, itemId, action);
