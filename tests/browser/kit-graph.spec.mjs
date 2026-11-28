@@ -198,6 +198,15 @@ test('#888 a 200-node graph passes the pre-display check and keeps its groups in
   await expect(frame.locator('.pb-graph-group-label')).toHaveCount(6);
   await expect(frame.locator(`[data-edge='["module-0","module-1"]']`)).toHaveAttribute('stroke-dasharray', '6 3');
   expect(Number(await frame.locator('#g svg').getAttribute('height'))).toBe(540);
+  const outside = await frame.locator('[data-node]').evaluateAll(
+    (circles) =>
+      circles.filter((c) => {
+        const x = Number(c.getAttribute('cx'));
+        const y = Number(c.getAttribute('cy'));
+        return x < 0 || y < 0 || x > 960 || y > 540;
+      }).length,
+  );
+  expect(outside, 'every node is drawn inside the 960 × 540 drawing').toBe(0);
 });
 
 const ARROW_IDS_APP = `<main><div id="g"></div></main>
