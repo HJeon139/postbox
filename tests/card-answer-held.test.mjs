@@ -3,10 +3,12 @@
 // when the second arrives, so each route also reads the card as written, held writes included, and refuses a repeat.
 
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { act } from '../server/blocks.mjs';
 import { resolveDenial, resolvePermission } from '../server/permission-cards.mjs';
 import { dismissPermission } from '../server/permission-expiry.mjs';
+import { settingsFiles } from '../server/permission-rules.mjs';
 import { resolveToolAsk } from '../server/tool-ask.mjs';
 import { resolveViewAsk } from '../server/view-app/consent.mjs';
 import { attachViewApp } from '../server/view-app/view-of.mjs';
@@ -169,7 +171,7 @@ for (const { name, once, card, answer } of siblings)
     assert.deepEqual({ lines: r.lines, notes: r.notes.length }, once, 'the answer’s room lines and notes, once');
   });
 
-test('#2003 Always allow clicked twice on a refusal card saves the rule once: the second, after the settings write, is refused', async () => {
+test('#2003 Always allow clicked twice on a refusal card is answered once: the second, after the settings write, is refused', async () => {
   const f = await setup(async () => {});
   const folder = tempDir('pb-card-always-');
   // The agent’s folder and rule-reading, as a Claude Code agent has them; the race is the await on the settings file.
@@ -256,4 +258,27 @@ test('#2003 a wake request closed behind a held commit says why it closed, not t
   );
   assert.equal(e?.status, 409);
   assert.match(e.message, /closed: the agent was removed/);
+});
+
+test('#2003 Always allow that loses to Leave refused, during its settings write, takes its rule back', async () => {
+  const f = await setup(async () => {});
+  const folder = tempDir('pb-card-always-leave-');
+  f.rt.placement.requestAdapter = () => ({ folderFor: async () => folder });
+  f.rt.readsRules = () => true;
+  const it = arrange.post(f.rt, f.t.id, {
+    kind: 'denial',
+    sessionId: f.se.id,
+    handle: f.se.handle,
+    turnId: 'turn_last',
+    summary: 'run npm test',
+    status: 'open',
+    rules: { once: 'Bash(npm test)', always: 'Bash(npm test)', alwaysWords: 'npm test', why: null },
+  });
+  const always = resolveDenial(f.rt, f.t.id, it.id, 'always'); // awaits the settings write
+  await resolveDenial(f.rt, f.t.id, it.id, 'leave'); // lands meanwhile
+  await assert.rejects(always, /already answered/);
+  assert.equal(f.rt.store.item(f.t.id, it.id).status, 'left');
+  const local = settingsFiles(folder, '').local;
+  const saved = existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {};
+  assert.deepEqual(saved.permissions?.allow ?? [], [], 'no rule left behind for a card that says “Left refused”');
 });
