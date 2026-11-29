@@ -1,7 +1,7 @@
-// #2003, from the pre-review of #2051's rework: a repeat answer usually arrives after the first answer's write is
-// published, with no commit held. Each answer route refuses it as answered already (code `answered`), which the page
-// shows no error for, as the held case does (tests/card-answer-held.test.mjs). A card that's gone, or of another
-// kind, is still a plain refusal.
+// #2003: a repeat answer (a double click, a second tab) usually arrives after the first answer’s write is published,
+// with no commit held. Each answer route refuses it as answered already (code `answered`), which the page shows no
+// error for, as the held case does (tests/card-answer-held.test.mjs). A card that closed some other way (expired, or
+// closed by its agent), one of another kind, and a reply that never failed are still plain refusals, which it shows.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -84,17 +84,49 @@ async function refusalOf(/** @type {(f: any) => any} */ card, /** @type {(f: any
 }
 
 for (const { name, card, answer } of answered)
-  test(`#2003 ${name}, answered again once that's published, is refused as a repeat the page shows no error for`, async () => {
+  test(`#2003 ${name}, answered again once that’s published, is refused as a repeat the page shows no error for`, async () => {
     const e = await refusalOf(card, answer);
     assert.equal(e?.status, 409, `refused: ${e?.message}`);
     assert.equal(e.code, 'answered');
   });
 
-test('#2003 an answer to a card of another kind is still a plain refusal, not a repeat', async () => {
-  const e = await refusalOf(
-    (f) => arrange.post(f.rt, f.t.id, { kind: 'message', sessionId: f.se.id, handle: f.se.handle, text: 'Hi' }),
-    (f, it) => resolveDenial(f.rt, f.t.id, it.id, 'once'),
-  );
-  assert.equal(e?.status, 409);
-  assert.equal(e.code, undefined);
-});
+/** Cards no answer of the person’s closed, and the answer to each: a plain refusal, which the page shows. */
+const notRepeats = [
+  {
+    name: 'a card of another kind',
+    card: (/** @type {any} */ f) => arrange.post(f.rt, f.t.id, { kind: 'message', sessionId: f.se.id, handle: f.se.handle, text: 'Hi' }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => resolveDenial(f.rt, f.t.id, it.id, 'once'),
+  },
+  {
+    name: 'a permission request that expired',
+    card: (/** @type {any} */ f) =>
+      arrange.post(f.rt, f.t.id, { kind: 'permission', sessionId: f.se.id, handle: f.se.handle, summary: 'run ls', status: 'expired' }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => resolvePermission(f.rt, f.t.id, it.id, 'allow'),
+  },
+  {
+    name: 'a wake request its agent’s removal closed',
+    card: (/** @type {any} */ f) =>
+      arrange.post(f.rt, f.t.id, {
+        ...{ kind: 'hop', join: true, fromSessionId: f.se.id, from: f.se.handle, to: 'beta', text: 'please' },
+        ...{ status: 'closed', closedWhy: 'the agent was removed' },
+      }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => resolveHop(f.rt, f.t.id, it.id, true),
+  },
+  {
+    name: 'a reply that never failed',
+    card: (/** @type {any} */ f) => arrange.post(f.rt, f.t.id, { kind: 'message', sessionId: f.se.id, handle: f.se.handle, text: 'Fine', status: 'done' }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => retry(f.rt, f.t.id, it.id),
+  },
+  {
+    name: 'a proposal that doesn’t exist',
+    card: () => ({ id: 'it_gone' }),
+    answer: (/** @type {any} */ f, /** @type {any} */ it) => f.rt.resolveProposal(f.t.id, it.id, 'dismiss'),
+  },
+];
+
+for (const { name, card, answer } of notRepeats)
+  test(`#2003 an answer to ${name} is a plain refusal, not a repeat, so the page says why`, async () => {
+    const e = await refusalOf(card, answer);
+    assert.equal(e?.status, 409, `refused: ${e?.message}`);
+    assert.equal(e.code, undefined);
+  });

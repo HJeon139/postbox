@@ -54,8 +54,10 @@ export function askedAgain(rt, threadId, it, sendNow) {
   if (!ref) throw lostError();
   return keptMessage(rt.blobs, ref, a.kind).then((message) => {
     if (!message) throw lostError();
-    // A second Retry that came while this one read.
-    if (rt.store.item(threadId, it.id)?.status !== 'failed') throw answeredAlready('That reply is already being retried.');
+    // A second Retry that came while this one read: a repeat, which the page shows no error for (#2003).
+    const now = rt.store.item(threadId, it.id)?.status;
+    if (now === 'retried') throw answeredAlready('That reply is already being retried.');
+    if (now !== 'failed') throw httpError(409, 'Only a failed reply can be retried.');
     return send({ message, summarizeTo: a.summarizeTo ?? null, backTo: a.backTo });
   });
 }
