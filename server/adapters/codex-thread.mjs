@@ -27,7 +27,9 @@ export async function addPostboxSkills(
     () => true,
     (/** @type {any} */ e) => {
       // The turn goes on without the skills, as before, but says why in the server log (#2017): once for each error,
-      // so a Codex without the call doesn’t log it on every turn.
+      // so a Codex without the call doesn’t log it on every turn. Only Codex’s own answer, a JSON-RPC error with its
+      // numeric code: a turn that ended first (Stop, a crash, a lost host) fails with that error, and doesn’t run.
+      if (typeof e?.code !== 'number') return false;
       const why = `${e?.message ?? e}${e?.code === undefined ? '' : ` (${e.code})`}`;
       if (!skillsFailures.has(why)) {
         skillsFailures.add(why);

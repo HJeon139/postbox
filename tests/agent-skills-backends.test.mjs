@@ -206,3 +206,13 @@ test('#2017 Codex: a turn whose app-server refuses the skills root logs why, and
     ],
   );
 });
+
+// #2017: a turn that ended while the call waited (Stop, a crash, a lost host) fails with that error and doesn’t run, so
+// nothing says it runs without the skills.
+test('#2017 Codex: a turn that ends while skills/extraRoots/set waits logs nothing about the skills', async () => {
+  /** @type {string[]} */
+  const logged = [];
+  const gone = () => Promise.reject(new Error('Codex app-server exited with code null (panicked at pid 41)'));
+  assert.equal(await addPostboxSkills(gone, { env: {}, log: (/** @type {string} */ l) => logged.push(l) }), false);
+  assert.deepEqual(logged, []);
+});
