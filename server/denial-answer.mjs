@@ -19,32 +19,23 @@ function noRuleWhy(why) {
   return 'Claude Code checks each part of a chained command on its own, so no one rule can allow this call. Ask the agent to run the parts as separate commands.';
 }
 
-/** The answer in progress on each refusal card, per runtime (#2003). */
+/** The refusal cards an answer is in progress on, per runtime (#2003). */
 const answering = new WeakMap();
 
 /**
  * The person’s answer on a refusal card, one at a time per card. Always allow awaits the settings write before it
- * patches the card, so a second answer to the same card (a double click, a second tab, or Leave refused) waits for
- * the first and makes no write. If the first landed, the second is a repeat, which the page shows no error for; if it
- * failed, the person hears to answer again. Other cards and the permissions panel claim rules as before (#2003).
+ * patches the card, so a second answer to the same card (a double click, a second tab, or Leave refused) is refused at
+ * once, before any write, as a repeat the page shows no error for. It never waits for the first (#1975): if the first
+ * fails, its own reply tells the person, and the card stays open to answer again. Other cards and the permissions panel
+ * claim rules as before (#2003).
  */
 export async function resolveDenial(rt, threadId, itemId, action) {
-  const busy = answering.get(rt) ?? new Map();
+  const busy = answering.get(rt) ?? new Set();
   answering.set(rt, busy);
-  const first = busy.get(itemId);
-  if (first) {
-    // The first lost to another writer that closed the card (code answered) counts as landed: nothing is left to answer.
-    const landed = await first.then(
-      () => true,
-      (e) => e?.code === 'answered',
-    );
-    if (landed) throw answeredAlready('That refusal was already answered.');
-    throw httpError(409, 'Another answer to that refusal didn’t go through. If it’s still open, answer it again.');
-  }
-  const answer = answerDenial(rt, threadId, itemId, action);
-  busy.set(itemId, answer);
+  if (busy.has(itemId)) throw answeredAlready('That refusal is already being answered.');
+  busy.add(itemId);
   try {
-    return await answer;
+    return await answerDenial(rt, threadId, itemId, action);
   } finally {
     busy.delete(itemId);
   }

@@ -1,7 +1,7 @@
 // #2003: Always allow on a refusal card awaits the agent's folder and the settings write before it patches the card.
-// A second answer to the same card (a double click, a second tab, or Leave refused) waits for the one in progress and
-// makes no write, so the card and the saved rules always agree. A card another writer closes during that write takes its
-// rule back, as allowAlways does for a permission card.
+// A second answer to the same card (a double click, a second tab, or Leave refused) is refused at once as a repeat and
+// makes no write, so the card and the saved rules always agree; it never waits for the first (#1975). A card another
+// writer closes during that write takes its rule back, as allowAlways does for a permission card.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -57,8 +57,8 @@ test('#2003 Always allow clicked twice on a refusal card is answered once: the s
     r.results.map((x) => x.status),
     ['fulfilled', 'rejected'],
   );
-  assert.match(/** @type {any} */ (r.results[1]).reason.message, /already answered/);
-  assert.equal(/** @type {any} */ (r.results[1]).reason.code, 'answered', 'once the first lands, a repeat the page shows no error for');
+  assert.match(/** @type {any} */ (r.results[1]).reason.message, /already being answered/);
+  assert.equal(/** @type {any} */ (r.results[1]).reason.code, 'answered', 'a repeat the page shows no error for');
   assert.deepEqual([r.lines, r.notes], [1, 1], 'one “Always allowed” line, one note');
   assert.deepEqual(savedRules(folder), ['Bash(npm test)']);
 });
@@ -88,7 +88,30 @@ test('#2003 Always allow whose card another writer closes during its settings wr
   assert.deepEqual(savedRules(folder), [], 'no rule left behind for a card that didn’t allow it');
 });
 
-test('#2003 an answer that waited on a refusal card’s failed Always allow is told to answer again, not silenced', async () => {
+test('#2003 a second answer on a refusal card is refused before the first’s settings write finishes: it never waits (#1975)', async () => {
+  const f = await setup(async () => {});
+  const folder = tempDir('pb-always-nowait-');
+  const it = alwaysCard(f, folder);
+  /** @type {() => void} */
+  let open = () => {};
+  const gate = new Promise((/** @type {(v?: any) => void} */ r) => {
+    open = r;
+  });
+  f.rt.placement.requestAdapter = () => ({ folderFor: () => gate.then(() => folder) });
+  const first = resolveDenial(f.rt, f.t.id, it.id, 'always');
+  // The first still waits on its folder, so a second that waited for it would settle only after the gate opens.
+  const second = await Promise.race([
+    resolveDenial(f.rt, f.t.id, it.id, 'once').catch((/** @type {any} */ e) => e),
+    new Promise((r) => setImmediate(() => r('still waiting'))),
+  ]);
+  open();
+  await first;
+  assert.deepEqual([second?.status, second?.code], [409, 'answered'], 'refused at once, while the first still waits on its folder');
+  assert.equal(f.rt.store.item(f.t.id, it.id).status, 'allowed-always');
+  assert.deepEqual(savedRules(folder), ['Bash(npm test)']);
+});
+
+test('#2003 a failed Always allow tells the person itself, and the card still asks', async () => {
   const f = await setup(async () => {});
   const it = alwaysCard(f, tempDir('pb-always-failed-'));
   f.rt.placement.requestAdapter = () => ({
@@ -97,17 +120,13 @@ test('#2003 an answer that waited on a refusal card’s failed Always allow is t
     },
   });
   const r = await atOnce(f, it.id, ['always', 'once']);
-  assert.deepEqual(
-    r.results.map((x) => x.status),
-    ['rejected', 'rejected'],
-  );
-  const second = /** @type {any} */ (r.results[1]).reason;
-  assert.deepEqual([second.status, second.code], [409, undefined], 'a plain refusal, which the page shows');
-  assert.match(second.message, /answer it again/);
+  const [first, second] = r.results.map((x) => /** @type {any} */ (x).reason);
+  assert.notEqual(first?.code, 'answered', 'the failure itself is a plain error, which the page shows');
+  assert.equal(second?.code, 'answered', 'the duplicate is a repeat, with no second alarm');
   assert.equal(f.rt.store.item(f.t.id, it.id).status, 'open', 'the card still asks');
 });
 
-test('#2003 an answer that waited on an Always allow whose card another writer closed is a repeat, not an error', async () => {
+test('#2003 two Always allows on a card another writer closes are both repeats, not errors', async () => {
   const f = await setup(async () => {});
   const it = alwaysCard(f, tempDir('pb-always-closed-twice-'));
   const answers = [resolveDenial(f.rt, f.t.id, it.id, 'always'), resolveDenial(f.rt, f.t.id, it.id, 'always')];
