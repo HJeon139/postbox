@@ -59,7 +59,6 @@ import { cleanSaid } from '../../shared/text-parts.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
 import { withQuota } from '../harness-failure.mjs';
 import { firstSentence } from '../harness-tools.mjs';
-import { stopProbe } from '../remote/host/probe-stop.mjs';
 import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
@@ -67,12 +66,12 @@ import { commitTurn } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff } from './agy-args.mjs';
 import { HOOK_REFUSES, whoHolds } from './agy-bypass.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
+import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { agyWindowOf, reportAgyContext } from './agy-context.mjs';
 import { exitError, resetIn } from './agy-errors.mjs';
 import { HOOK_SCRIPT } from './agy-hook.mjs';
 import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from './agy-hook-check.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
-import { modelIds } from './agy-model-ids.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, clip, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
@@ -89,64 +88,10 @@ import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, 
 import { stderrTail } from './stderr-tail.mjs';
 import { agyResult } from './work-calls.mjs';
 
-// Moved to agy-errors.mjs; kept here for those that import them from this module.
-export { exitError, resetIn };
-
-/** The agy binary: POSTBOX_AGY_BIN, then the PATH. */
-export const findAgy = (env = process.env) => env.POSTBOX_AGY_BIN || 'agy';
-
-/** The installed version (“1.4.5”), or null if the CLI can’t be run. */
-export function agyVersion(bin = findAgy()) {
-  return new Promise((resolve) => {
-    let out = '';
-    /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, null>} */
-    let p;
-    try {
-      p = spawn(bin, ['--version'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-      return resolve(null); // a path that can’t be a binary (ENOTDIR) throws rather than emitting an error
-    }
-    const timer = setTimeout(() => stopProbe(p), 8000);
-    p.stdout.on('data', (d) => {
-      out += d;
-    });
-    p.on('error', () => resolve(null));
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      resolve(code === 0 ? out.trim().split(/\s+/).at(-1) || 'unknown' : null);
-    });
-  });
-}
-
-/**
- * The models this sign-in offers, for the model field’s suggestions: Gemini’s, and the others agy runs (Claude,
- * GPT-OSS). Read from `agy models`, which runs no model. Empty if it fails.
- * @returns {Promise<string[]>}
- */
-export function agyModels(bin = findAgy(), { spawnImpl = spawn } = {}) {
-  return new Promise((resolve) => {
-    let out = '';
-    /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, null>} */
-    let p;
-    try {
-      p = spawnImpl(bin, ['models'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-      return resolve([]);
-    }
-    const timer = setTimeout(() => stopProbe(p), 15000);
-    p.stdout.on('data', (d) => {
-      out = (out + d).slice(-200_000);
-    });
-    p.on('error', () => resolve([]));
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      resolve(code === 0 ? modelIds(out) : []);
-    });
-  });
-}
-
 export { modelIds } from './agy-model-ids.mjs';
-export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL };
+// exitError and resetIn moved to agy-errors.mjs, and findAgy, agyVersion and agyModels to agy-cli-probes.mjs; kept
+// here for those that import them from this module.
+export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL, agyModels, agyVersion, exitError, findAgy, resetIn };
 
 /**
  * The model to pass. A persona that names none gets Postbox’s default, Claude’s, which agy may not offer: then it
