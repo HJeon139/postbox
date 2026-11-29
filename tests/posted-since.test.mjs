@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bus } from '../server/bus.mjs';
 import { Delivery } from '../server/delivery.mjs';
+import { postedSince } from '../server/posted-since.mjs';
 import { Running } from '../server/running.mjs';
 import { Store } from '../server/store.mjs';
 import { Threads } from '../server/threads.mjs';
@@ -36,7 +37,7 @@ function rig({ sizeOf = (/** @type {any} */ e) => (e.text ?? `[${e.itemId}]`).le
     threads.addItem(threadId, { id, kind: 'agent', handle: 'alpha', text: id, status: 'done', ...item });
   /** Alpha’s message `itemId` mentions beta: its entry in beta’s inbox. */
   const mention = (/** @type {string} */ itemId, threadId = 'th_c') => delivery.send({ sessionId: 'se_b', threadId, source: 'mention', itemId, from: 'alpha' });
-  return { store, running, delivery, post, mention };
+  return { store, running, delivery, threads, post, mention };
 }
 
 /** What a turn that takes beta’s entries is given as posted since, by entry item. @param {Delivery} delivery */
@@ -242,4 +243,61 @@ test('a reply already streaming when a review arrives is named when it finishes'
   post('it_final', { at: 4 });
   new Threads({ store, bus: new Bus() }).patchItem('th_c', 'it_stream', { status: 'done' });
   assert.deepEqual(takenSince(delivery), [['it_block', ['it_final', 'it_stream']]]);
+});
+
+test('taking later entries in a long thread never reads the whole item list again', () => {
+  const { store, post, mention, delivery } = rig();
+  for (let i = 0; i < 10_000; i++) post(`it_history_${i}`, { handle: 'gamma' });
+  post('it_first');
+  mention('it_first');
+  delivery.take('se_b', 'turn_first');
+
+  const items = store.pending.items;
+  let reads = 0;
+  store.pending.items = (threadId) => {
+    reads++;
+    return items(threadId);
+  };
+
+  for (const id of ['it_second', 'it_third', 'it_fourth']) {
+    post(id);
+    mention(id);
+  }
+  post('it_new');
+  assert.deepEqual(takenSince(delivery), [
+    ['it_second', ['it_third', 'it_fourth', 'it_new']],
+    ['it_third', ['it_fourth', 'it_new']],
+    ['it_fourth', ['it_new']],
+  ]);
+  assert.equal(reads, 0, 'a warm take must not read the complete thread for each entry');
+});
+
+test('moving a post rebuilds its index without changing finalization order', () => {
+  const { threads, store, post, mention } = rig();
+  post('it_original');
+  const entry = mention('it_original');
+  post('it_middle');
+  post('it_last');
+  assert.deepEqual(postedSince(store, entry), ['it_middle', 'it_last']);
+
+  const items = store.pending.items;
+  let rebuilt = false;
+  store.pending.items = (threadId) => {
+    rebuilt = true;
+    return items(threadId);
+  };
+  assert.equal(threads.bringForward('th_c', 'it_middle', { what: 'block', title: 'Moved' }), true);
+  rebuilt = false; // ignore the move’s own read
+  assert.deepEqual(postedSince(store, entry), ['it_middle', 'it_last']);
+  assert.equal(rebuilt, true, 'the next read rebuilds the moved thread’s index');
+});
+
+test('erasing an indexed thread discards its finalized posts', () => {
+  const { store, post, mention } = rig();
+  post('it_original');
+  const entry = mention('it_original');
+  post('it_later');
+  assert.deepEqual(postedSince(store, entry), ['it_later']);
+  store.emit('remove', { kind: 'thread', id: 'th_c' });
+  assert.deepEqual(postedSince(store, entry), []);
 });

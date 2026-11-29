@@ -131,7 +131,7 @@ flowchart LR
 | The source | One of the nine below |
 | From and when | Who wrote the item, and when it became final |
 | The state | Waiting, taken by a turn, delivered, failed or stopped, and whether it is a resend. “Taken” is stored when the turn starts, so a restart knows what the turn held. An entry is failed when it can no longer reach a turn: the turn that took it was lost after the harness accepted it and its one resend was lost too. Deleting an agent’s session deletes its entries. The person’s Stop marks the agent’s waiting entries stopped: no turn starts from them, the sender sees it, and the agent’s next turn lists their ids in one line |
-| Posted since | When a turn takes an entry it names the sender’s posts finalized in the same thread since the entry entered the inbox, in finalization order. The entry and each post record their positions once, so a new post needs no update to the waiting entries (#1044) |
+| Posted since | When a turn takes an entry it names the sender’s posts finalized in the same thread since the entry entered the inbox, in finalization order. The entry and each post persist their positions so the server can rebuild the sender’s index after a restart. A new post adds one index record and needs no update to the waiting entries (#1044) |
 
 The sources cover everything that starts a turn today (the callers of `deliver` in `server/`, read on `main` at 3b8af366). Eight start a turn; a notice never does.
 

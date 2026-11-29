@@ -61,7 +61,10 @@ export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plai
  */
 
 /**
- * An entry as a turn takes it: taken by it, with its sender’s posts since as they are now (Taken). @param {import('./store.mjs').Store} store @param {Entry} e @param {string} turnId
+ * An entry as a turn takes it: taken by it, with its sender’s posts since as they are now (Taken).
+ * @param {import('./store.mjs').Store} store
+ * @param {Entry} e
+ * @param {string} turnId
  * @returns {Taken}
  */
 const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, postedSince: postedSince(store, e) });

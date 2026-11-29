@@ -17,7 +17,7 @@
 import { cutText } from '../shared/text-parts.mjs';
 import { carriedList } from '../shared/work.mjs';
 import { httpError } from './helpers.mjs';
-import { postPosition } from './posted-since.mjs';
+import { finalPosition, forgetPosts } from './posted-since.mjs';
 import { toggleReaction } from './reactions.mjs';
 import { newId } from './store.mjs';
 import { itemSettling } from './store-live.mjs';
@@ -120,7 +120,8 @@ export class Threads {
   /** Adds an item to a thread and returns it, with an id and a time unless it has them. @param {string} threadId @param {any} item */
   addItem(threadId, item) {
     const it = { id: item.id ?? newId('it'), at: Date.now(), ...item };
-    if (it.kind === 'agent' && it.handle && it.status !== 'streaming') it.postFinal = postPosition(this.store);
+    const postFinal = it.status === 'streaming' ? undefined : finalPosition(this.store, threadId, it);
+    if (postFinal) it.postFinal = postFinal;
     this.store.emit('item.add', { threadId, item: it });
     // A reply in a topic thread counts on the message it branched from, as “3 replies”: one maybe just opened, held (#796).
     const t = this.store.pending.thread(threadId);
@@ -147,7 +148,8 @@ export class Threads {
     // A running turn’s words for it, held in their window, go first, so the settled reply reads whole (server/live-text.mjs).
     if (settles) {
       itemSettling(this.store, threadId, id);
-      if (prior.kind === 'agent' && prior.handle) patch = { ...patch, postFinal: postPosition(this.store) };
+      const postFinal = finalPosition(this.store, threadId, prior);
+      if (postFinal) patch = { ...patch, postFinal };
     }
     this.store.emit('item.patch', { threadId, id, patch });
     if (!settles) return;
@@ -175,6 +177,7 @@ export class Threads {
     }
     const now = Date.now();
     const st = { id: newId('it'), kind: 'moved', at: now, itemId: id, ...stub, ...carriedList(items[i]).stub };
+    forgetPosts(this.store, threadId);
     this.store.emit('item.move', { threadId, id, stub: st, patch: { ...patch, ...carriedList(items[i]).item, at: now, movedAt: now } });
     this.bus.emit('item.moved', { threadId, id, stubId: st.id });
     return true;
