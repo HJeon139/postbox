@@ -2,6 +2,25 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.3 (2026-11-29)
+
+### Fixes
+
+- **cards:** a second answer on a refusal card is refused at once, never waiting on the first
+- **remote:** name an agent's host folder agent.<id>, apart from every handle's folder
+- **cards:** an answer that waited on a refusal card closed by another writer is a repeat
+- **cards:** an answer that waits on a refusal card's Always allow learns how it went
+- **cards:** refuse a repeat answer as answered when the first is already published
+- **cards:** a repeat answer to a card is refused as answered and raises no error
+- **cards:** Stop on an allowed call and Retry on a failed reply act once behind a held commit
+- **remote:** key an agent's default folder on a host by its id, not its handle
+- **cards:** tell an answer refused mid-answer to answer again if the card stays open
+- **cards:** one answer at a time on a refusal card, claimed before Always's settings write
+- **cards:** a refusal's Always allow that loses its race takes its rule back
+- **cards:** refuse a second Always allow after its write, and name a held withdrawal or close
+- **cards:** a tool request, wake request, proposal or download card answered twice takes effect once
+- **cards:** a card answered twice behind a held commit takes effect once
+
 ## 5.15.2 (2026-11-29)
 
 ### Fixes
