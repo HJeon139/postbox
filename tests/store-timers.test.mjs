@@ -51,6 +51,8 @@ const PLACED = {
   'net-fetch-line.mjs': 1, // the wait between patches of a fetch’s activity step: gated, skips its patch while closed
   'permission-cards.mjs': 1, // expireWait: gated
   'turn-run.mjs': 1, // a microtask: a host turn attached again while its run clock holds the agent is stopped as its adapter follows it; Stop is allowed while closed
+  'http-server.mjs': 1, // a body still arriving after its answer must keep moving (#2022): closes the connection, no store
+  'request-body.mjs': 1, // a JSON body’s deadline (#2022): closes a slow request’s connection, no store
   'run-clock.mjs': 2, // a run clock’s expiry, and its timers’ type: stops the turn, which is allowed while closed; its record waits through whenWritable, and Retry re-arms it
   'remote/host-admin.mjs': 1, // a wait: no store
   'remote/host-status.mjs': 1, // a microtask after a host event publishes host status: an emit, memory-only while closed like stream text (I1)
@@ -61,6 +63,7 @@ const PLACED = {
   'remote/hosts-requests.mjs': 2, // request timeouts on a host link: no store
   'remote/hosts-status.mjs': 1, // a host’s heard-from timer: connection status, no store
   'remote/hosts-update.mjs': 2, // an install’s ssh timeouts, passed to installHost: no store
+  'upload.mjs': 1, // an upload’s progress window (#2022): closes a stalled upload’s connection; the blob store’s draft is removed, no store write
   'view-app/browser.mjs': 3, // view_app’s download time limit, its idle browser’s close, and a capture’s or close’s own limit (#95): no store
   'remote/hosts.mjs': 3, // a reconnect’s timer: no store
   'remote/install.mjs': 5, // a wait and an injected timeout: no store

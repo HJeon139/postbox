@@ -45,7 +45,10 @@ function sendFile(file, onProgress, signal) {
       } catch {}
       resolve({ status: xhr.status, data });
     };
-    xhr.onerror = () => reject(new Error('The upload didn’t reach Postbox. Check that it’s still running, then attach the file again.'));
+    xhr.onerror = () =>
+      reject(
+        new Error('The upload stopped before it finished: the connection to Postbox dropped or stalled. Check your connection, then attach the file again.'),
+      );
     xhr.onabort = () => reject(new DOMException('The upload was removed.', 'AbortError'));
     xhr.send(file);
   });
