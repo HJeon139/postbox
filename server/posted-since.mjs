@@ -38,6 +38,10 @@ function indexOf(store) {
   return index;
 }
 
+/** A final agent post: what the index holds. The rule both the stamp and the seed read. @param {any} item */
+const isPost = (item) => item.kind === 'agent' && !!item.handle;
+
+// The index assumes a final post’s handle and turnId never change after it’s stamped.
 /** @param {Senders} senders @param {any} item @param {Position} position */
 function add(senders, item, position) {
   let posts = senders.get(item.handle);
@@ -50,7 +54,7 @@ function add(senders, item, position) {
  * @param {Store} store @param {string} threadId @param {any} item @returns {Position|undefined}
  */
 export function finalPosition(store, threadId, item) {
-  if (item.kind !== 'agent' || !item.handle) return undefined;
+  if (!isPost(item)) return undefined;
   const position = postPosition(store);
   const senders = byStore.get(store)?.get(threadId);
   if (senders) add(senders, item, position);
@@ -64,7 +68,7 @@ function postsIn(store, threadId) {
   if (found) return found;
   /** @type {Senders} */
   const senders = new Map();
-  for (const item of store.pending.items(threadId)) if (item.postFinal && item.kind === 'agent' && item.handle) add(senders, item, item.postFinal);
+  for (const item of store.pending.items(threadId)) if (item.postFinal && isPost(item)) add(senders, item, item.postFinal);
   for (const posts of senders.values()) posts.sort((a, b) => compare(a.position, b.position));
   index.set(threadId, senders);
   return senders;
