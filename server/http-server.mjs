@@ -17,16 +17,30 @@ export const KEEP_ALIVE_MS = 120_000;
 export const HEADERS_TIMEOUT_MS = 60_000;
 
 /**
+ * How far a request body must get in each window, or its connection is closed (#2022): 64 KB in 30 s, about 2 KB a
+ * second. An upload is held to it as it streams in (upload.mjs), and so is any body still arriving after its answer
+ * went out, which no route reads: Node goes on reading it for the next request on the connection, and with no
+ * whole-request limit a client could drip it forever.
+ */
+export const BODY_PROGRESS = Object.freeze({ ms: 30_000, minBytes: 64 * 1024 });
+
+/**
  * Postbox’s HTTP server for this request handler. No limit on a whole request’s time (#2022, the owner’s choice of
  * 29 November 2026): Node’s 300 s default capped an upload by link speed, about 750 MB on a 20 Mbit/s uplink, and
  * didn’t stop a slow client, which only had to open a new connection. Each body has a deadline of its own instead:
  * a JSON body’s whole time (request-body.mjs), and an upload’s progress (upload.mjs). Set as properties: given to
  * createServer, `requestTimeout: 0` also zeroes headersTimeout’s default.
+ * A body still arriving once its answer has gone out, a refused upload’s or one no route read (a 403, a 404), must
+ * keep moving (BODY_PROGRESS) as Node reads it for the next request; a real browser does, and reads its answer.
  * @param {import('node:http').RequestListener} handle
- * @param {{ headersTimeoutMs?: number, checkIntervalMs?: number }} [opts]  for tests: how often Node checks them
+ * @param {{ headersTimeoutMs?: number, checkIntervalMs?: number, progress?: { ms: number, minBytes: number } }} [opts]
+ *   for tests: the limits, scaled down, and how often Node checks the headers’
  */
-export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, checkIntervalMs } = {}) {
-  const server = createServer(checkIntervalMs ? { connectionsCheckingInterval: checkIntervalMs } : {}, handle);
+export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, checkIntervalMs, progress = BODY_PROGRESS } = {}) {
+  const server = createServer(checkIntervalMs ? { connectionsCheckingInterval: checkIntervalMs } : {}, (req, res) => {
+    res.once('finish', () => drainOrClose(req, progress));
+    return handle(req, res);
+  });
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.requestTimeout = 0;
   server.headersTimeout = headersTimeoutMs;
@@ -41,4 +55,21 @@ export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, chec
 export function closeServer(server) {
   server.keepAliveTimeout = 1;
   return new Promise((ok) => server.close(() => ok()));
+}
+
+/**
+ * Once an answer has gone out, a request body that hasn’t ended must move on by `minBytes` each window, read from the
+ * socket’s own count, or the connection is closed. @param {import('node:http').IncomingMessage} req
+ * @param {{ ms: number, minBytes: number }} progress
+ */
+function drainOrClose(req, progress) {
+  if (req.complete || req.destroyed) return;
+  let seen = req.socket.bytesRead;
+  const watch = setInterval(() => {
+    if (req.socket.bytesRead - seen < progress.minBytes) req.destroy();
+    seen = req.socket.bytesRead;
+  }, progress.ms);
+  const stop = () => clearInterval(watch);
+  req.once('end', stop);
+  req.once('close', stop);
 }

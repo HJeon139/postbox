@@ -19,12 +19,20 @@ const HEADERS_MS = 1000;
 const PROGRESS = { ms: 500, minBytes: 1024 };
 const BODY_MS = 1000;
 
-/** Postbox’s server, with the times above, on a free loopback port: /upload is the upload route, /json the reader. */
+/**
+ * Postbox’s server, with the times above, on a free loopback port: /upload is the upload route, /json the reader, and
+ * /refuse answers 403 at once without reading its body, as the token check and a 404 do.
+ */
 async function server(t) {
   const blobs = new Blobs(tempDir('pb-deadlines-'));
   const roomy = async () => ({ bsize: 1, bavail: 10 * 1024 ** 3 });
   const s = httpServer(
     async (req, res) => {
+      if (req.url === '/refuse') {
+        res.writeHead(403);
+        res.end('refused');
+        return;
+      }
       try {
         const out =
           req.url === '/upload'
@@ -39,7 +47,7 @@ async function server(t) {
         }
       }
     },
-    { headersTimeoutMs: HEADERS_MS, checkIntervalMs: 100 },
+    { headersTimeoutMs: HEADERS_MS, checkIntervalMs: 100, progress: PROGRESS },
   );
   s.listen(0, '127.0.0.1');
   await once(s, 'listening');
@@ -123,4 +131,24 @@ test('#2022 a JSON body sent slowly is cut off at its deadline, on a route other
   const { answer, ms } = await client(port, [[head, 0], ...Array.from({ length: 50 }, () => [' ', 100])]);
   assert.doesNotMatch(answer, /^HTTP\/1\.1 200/);
   assert.ok(ms >= BODY_MS - 100 && ms < 3 * BODY_MS, `closed after ${ms} ms`);
+});
+
+// The security pre-review of PR #2060: a body no route reads (a 403 before the token, a 404) was still read by Node for
+// the connection’s next request, with nothing to end a drip once the whole-request limit was gone.
+test('#2022 a body still dripping after a refusal that never read it is cut off, and the refusal was sent', async (t) => {
+  const port = await server(t);
+  const head = 'POST /refuse HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-length: 1000000\r\n\r\n';
+  const { answer, ms } = await client(port, [[head, 0], ...Array.from({ length: 100 }, () => ['x'.repeat(10), 100])]);
+  assert.match(answer, /^HTTP\/1\.1 403/, 'the refusal went out first');
+  assert.ok(ms < 4 * PROGRESS.ms, `closed after ${ms} ms`);
+});
+
+test('#2022 a body that keeps moving after a refusal is read to its end, and the connection stays open for the next', async (t) => {
+  const port = await server(t);
+  // 2 KB every 100 ms for 1.6 s: across three windows, each well past the 1 KB it must reach.
+  const chunk = 'x'.repeat(2048);
+  const head = `POST /refuse HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-length: ${16 * 2048}\r\n\r\n`;
+  const next = 'GET /refuse HTTP/1.1\r\nHost: 127.0.0.1\r\nconnection: close\r\n\r\n';
+  const { answer } = await client(port, [[head, 0], ...Array.from({ length: 16 }, () => [chunk, 100]), [next, 3 * PROGRESS.ms]]);
+  assert.equal(answer.match(/HTTP\/1\.1 403/g)?.length, 2, `both requests answered: ${answer.slice(0, 120)}`);
 });
