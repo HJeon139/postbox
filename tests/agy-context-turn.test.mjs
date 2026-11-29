@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
-import { deferred, fakeAgy, loads, settle } from './agy-context-fakes.mjs';
+import { deferred, fakeAgy, groupKill, loads, settle } from './agy-context-fakes.mjs';
 import { fakeCtx } from './kiro-cli-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** An adapter on the fake agy, and conversations with one agent (one folder) on it. */
-function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', reported = persona, onRun } = {}) {
-  const agy = fakeAgy({ acp, reported, onRun });
+function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', reported = persona, onRun, pids = false } = {}) {
+  const agy = fakeAgy({ acp, reported, onRun, pids });
   const root = tempDir('pb-agy-context-turn-');
   const adapter = new AntigravityCliAdapter({
     workRoot: join(root, 'work'),
@@ -19,6 +19,7 @@ function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', repor
     version,
     spawnImpl: /** @type {any} */ (agy.spawnImpl),
     env: {},
+    ...(pids ? { kill: /** @type {any} */ (groupKill(agy)) } : {}),
   });
   // Run everything with Web: no hook to check, so a turn is its stream alone.
   const conversation = () =>
@@ -69,10 +70,11 @@ test('#2041 a later turn of the same session takes it back from its lookup at on
   let lookupClosed = false;
   /** Whether the lookup had closed as each headless run started. */
   const closedAtRun = [];
-  // An ACP that never answers the load: a turn that waited for it would wait out its whole read.
+  // An ACP that never answers the load and ignores SIGINT: a turn that waited for it would wait out its read and grace.
   const { agy, conversation, turn, rings } = room({
     acp: loads({ gate: new Promise(() => {}) }),
     onRun: () => closedAtRun.push(lookupClosed),
+    pids: true,
   });
   const ctx = conversation();
   await turn(ctx);
@@ -83,13 +85,28 @@ test('#2041 a later turn of the same session takes it back from its lookup at on
   const started = Date.now();
   await turn(ctx);
   assert.ok(Date.now() - started < 500, 'the next turn didn’t wait out the lookup');
-  assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGKILL'], 'the lookup gave way with SIGKILL, no grace');
+  assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT', 'SIGKILL'], 'its group got SIGKILL right after SIGINT, no grace');
   assert.deepEqual(closedAtRun, [false, true], 'the lookup was gone before the next run opened the session');
   assert.deepEqual(rings(ctx), [null, null], 'nothing was learned');
   await settle();
   assert.equal(agy.of('acp').length, 2, 'a lookup that gave way isn’t remembered as a failure: the next turn tries again');
-  agy.of('acp')[1].child.kill('SIGKILL');
+  groupKill(agy)(-agy.of('acp')[1].child.pid, 'SIGKILL');
   await agy.of('acp')[1].child.closed;
+});
+
+test('#2041 a turn arriving while an answered lookup’s agy is slow to exit doesn’t wait out its grace, and keeps the window', async () => {
+  // ACP answers the load, then ignores SIGINT, so its graceful stop would hold the session for the 2 s grace.
+  const { agy, conversation, turn, rings } = room({ acp: loads(), pids: true });
+  const ctx = conversation();
+  await turn(ctx);
+  await settle(20);
+  assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT'], 'the lookup answered and is being stopped gracefully');
+  const started = Date.now();
+  await turn(ctx);
+  assert.ok(Date.now() - started < 500, 'the next turn didn’t wait out the grace');
+  assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT', 'SIGINT', 'SIGKILL'], 'its group got SIGKILL as the turn took it back');
+  assert.equal(rings(ctx).at(-1), 1, 'the window it had found is kept and fills the next turn’s ring');
+  assert.equal(agy.of('acp').length, 1);
 });
 
 test('#2041 a turn of another session doesn’t wait for a lookup', async () => {

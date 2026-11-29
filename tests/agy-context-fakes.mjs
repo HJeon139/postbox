@@ -66,13 +66,15 @@ export function acpSpawn(acp, extra = {}, seen = []) {
  * whether Postbox's plugin folder was there as it started, and an ACP child lists the signals it got in `signals`.
  * `onRun` is called as each headless run starts.
  */
-export function fakeAgy({ acp = loads(), reported = model, onRun = () => {} } = {}) {
+export function fakeAgy({ acp = loads(), reported = model, onRun = () => {}, pids = false } = {}) {
   const log = [];
   const acpOne = acpSpawn(acp);
   const spawnImpl = (bin, args, opts) => {
     const plugin = existsSync(join(opts.cwd, PLUGIN_DIR));
     if (args[0] === 'acp') {
       const child = acpOne(bin, args, opts);
+      // With pids, a test's own kill signals the child's group by id, as on a real computer (groupKill).
+      if (pids) child.pid = 424_240 + log.length;
       const close = child.kill;
       child.signals = [];
       child.kill = (signal) => {
@@ -95,6 +97,24 @@ export function fakeAgy({ acp = loads(), reported = model, onRun = () => {} } = 
   };
   const of = (kind) => log.filter((x) => x.kind === kind);
   return { spawnImpl, log, of };
+}
+
+/**
+ * A kill for fakeAgy({ pids: true }): signals reach an ACP child by its group id, and are listed in its `signals`.
+ * Like an agy slow to exit, it ignores SIGINT; SIGKILL closes it; signal 0 says whether its group is still there.
+ */
+export function groupKill(agy) {
+  return (/** @type {number} */ target, /** @type {any} */ signal) => {
+    const child = agy.of('acp').find((x) => x.child.pid === -target)?.child;
+    if (!child || (signal === 0 && child.gone)) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+    if (signal === 0) return true;
+    child.signals.push(signal);
+    if (signal === 'SIGKILL' && !child.gone) {
+      child.gone = true;
+      setImmediate(() => child.emit('close', null));
+    }
+    return true;
+  };
 }
 
 /** A promise and the function that resolves it. */

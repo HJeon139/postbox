@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { PROBE_GRACE_MS } from '../remote/host/probe-stop.mjs';
 import { agyWindowFor } from './context-usage.mjs';
-import { signalGroup, stopTurn } from './process-group.mjs';
+import { stopTurn } from './process-group.mjs';
 
 const LOOKUP_MS = 2_000;
 const REPLAY_BYTES = 8 * 1024 * 1024;
@@ -82,14 +82,15 @@ function startAcp(bin, { cwd, env, spawnImpl, kill }) {
     exited,
     gone: () => gone,
     send: (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'),
-    /** @param {boolean} [now] a turn wants the session back: SIGKILL to the group at once, since a load only reads */
+    /**
+     * Stops the group. `now`: a turn wants the session back, so SIGKILL follows SIGINT with no grace, since a load only
+     * reads; it can follow a graceful stop already under way. Either way `gone` waits for the whole group, and gives up
+     * 5 s past the grace if it outlives SIGKILL (stopTurn).
+     * @param {boolean} [now]
+     */
     stop(now = false) {
-      if (now) {
-        signalGroup(child, 'SIGKILL', kill);
-        return;
-      }
       // No tool shells to look for: ACP runs none for a load.
-      gone = stopTurn(child, { exited, kill, list: async () => [], graceMs: PROBE_GRACE_MS }).then(
+      gone = stopTurn(child, { exited, kill, list: async () => [], graceMs: now ? 0 : PROBE_GRACE_MS }).then(
         (s) => s.gone,
         () => exited,
       );
@@ -124,11 +125,14 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
     const clear = () => {
       settled = true;
       clearTimeout(timer);
-      signal?.removeEventListener('abort', giveWay);
       lines.close();
       child.stdin.end();
     };
-    const ended = () => resolve(signal?.aborted ? null : outcome);
+    // A window already found is kept even if a turn took the session back while agy was exiting.
+    const ended = () => {
+      signal?.removeEventListener('abort', giveWay);
+      resolve(outcome);
+    };
     const finish = (result, now = false) => {
       if (settled) return;
       outcome = result;
@@ -138,13 +142,16 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
       void acp.gone().then(ended);
     };
     const abort = () => finish(null);
-    // Aborted: a turn of this session wants it back, so the lookup gives way at once.
-    const giveWay = () => finish(null, true);
+    // Aborted: a turn of this session wants it back, so the lookup gives way at once, and a stop already under way, or
+    // an agy still exiting after its answer, gets SIGKILL now instead of the rest of its grace.
+    const giveWay = () => {
+      if (!settled) return finish(null, true);
+      acp.stop(true);
+      void acp.gone().then(ended);
+    };
     const timer = setTimeout(abort, timeoutMs);
     signal?.addEventListener('abort', giveWay, { once: true });
-    child.on('error', abort);
-    child.stdin.on('error', abort);
-    child.stdout.on('error', abort);
+    for (const stream of [child, child.stdin, child.stdout]) stream.on('error', abort);
     void acp.exited
       .then(() => {
         if (!settled) clear();
@@ -169,9 +176,9 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
  * one per turn. Held in memory only: a restart costs one more lookup per model, and loses nothing else.
  *
  * The lookup runs off the turn, once the turn’s plugin is gone. A later turn that resumes the same session takes it
- * back (settled): a lookup still reading it gives way at once, so two agy processes never share a session and the turn
- * waits only the milliseconds its SIGKILL takes. A lookup that gave way isn’t remembered as a failure, so a later
- * session of that model tries again.
+ * back (settled): a lookup still reading it, or an agy still exiting, gets SIGKILL to its group with no grace, and the
+ * turn waits only until the group is gone (at most 5 s if it outlives SIGKILL). A window already found is kept; a
+ * lookup that gave way before finding one isn’t remembered as a failure, so a later session of that model tries again.
  */
 export class AgyWindows {
   /** @param {{ bin: string, env: NodeJS.ProcessEnv, spawnImpl?: typeof spawn, kill?: typeof process.kill }} opts */
@@ -208,7 +215,8 @@ export class AgyWindows {
     const done = agyContextLookup(bin, { ...opts, cwd, sessionId, model, signal: giveWay.signal })
       .catch(() => null)
       .then((found) => {
-        if (!giveWay.signal.aborted) this.sizes.set(key, found?.size ?? null);
+        // A lookup that gave way before it found anything isn't a failure: a later session of the model tries again.
+        if (found || !giveWay.signal.aborted) this.sizes.set(key, found?.size ?? null);
         this.running.delete(key);
         if (this.reading.get(sessionId)?.done === done) this.reading.delete(sessionId);
       });
