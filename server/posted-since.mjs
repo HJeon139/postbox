@@ -57,11 +57,6 @@ export function finalPosition(store, threadId, item) {
   return position;
 }
 
-/** An item may have changed on move. Drop the index before the move can be read, including behind a commit. */
-export function forgetPosts(/** @type {Store} */ store, /** @type {string} */ threadId) {
-  byStore.get(store)?.delete(threadId);
-}
-
 /** @param {Store} store @param {string} threadId */
 function postsIn(store, threadId) {
   const index = indexOf(store);

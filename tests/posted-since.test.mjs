@@ -272,24 +272,23 @@ test('taking later entries in a long thread never reads the whole item list agai
   assert.equal(reads, 0, 'a warm take must not read the complete thread for each entry');
 });
 
-test('moving a post rebuilds its index without changing finalization order', () => {
+test('a moved post keeps its finalization order, and a take after the move names the same posts', () => {
   const { threads, store, post, mention } = rig();
   post('it_original');
   const entry = mention('it_original');
   post('it_middle');
   post('it_last');
   assert.deepEqual(postedSince(store, entry), ['it_middle', 'it_last']);
+  assert.equal(threads.bringForward('th_c', 'it_middle', { what: 'block', title: 'Moved' }), true);
 
   const items = store.pending.items;
-  let rebuilt = false;
+  let reads = 0;
   store.pending.items = (threadId) => {
-    rebuilt = true;
+    reads++;
     return items(threadId);
   };
-  assert.equal(threads.bringForward('th_c', 'it_middle', { what: 'block', title: 'Moved' }), true);
-  rebuilt = false; // ignore the move’s own read
   assert.deepEqual(postedSince(store, entry), ['it_middle', 'it_last']);
-  assert.equal(rebuilt, true, 'the next read rebuilds the moved thread’s index');
+  assert.equal(reads, 0, 'a take after a move must not read the complete thread again');
 });
 
 test('erasing an indexed thread discards its finalized posts', () => {

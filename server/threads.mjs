@@ -17,7 +17,7 @@
 import { cutText } from '../shared/text-parts.mjs';
 import { carriedList } from '../shared/work.mjs';
 import { httpError } from './helpers.mjs';
-import { finalPosition, forgetPosts } from './posted-since.mjs';
+import { finalPosition } from './posted-since.mjs';
 import { toggleReaction } from './reactions.mjs';
 import { newId } from './store.mjs';
 import { itemSettling } from './store-live.mjs';
@@ -177,7 +177,6 @@ export class Threads {
     }
     const now = Date.now();
     const st = { id: newId('it'), kind: 'moved', at: now, itemId: id, ...stub, ...carriedList(items[i]).stub };
-    forgetPosts(this.store, threadId);
     this.store.emit('item.move', { threadId, id, stub: st, patch: { ...patch, ...carriedList(items[i]).item, at: now, movedAt: now } });
     this.bus.emit('item.moved', { threadId, id, stubId: st.id });
     return true;
