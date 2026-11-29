@@ -90,19 +90,24 @@ test('#120: a remote Codex turn starts on the host with a held stdin, the shim a
   assert.deepEqual(f.calls, []);
 });
 
-test('a remote Codex turn with Web enabled keeps the host’s search setting', async () => {
+test('a remote Codex turn with Web enabled keeps the host’s search setting and receives no macOS browser advice', async () => {
   const d = createFakeDaemon({ autoEnd: false, lines: [] });
   const link = linkTo(d);
   await ready(link);
   const host = codexOnHost(d);
   const f = forbidden();
-  const adapter = new CodexAdapter({ kill: f.kill, list: f.list });
+  const adapter = new CodexAdapter({ platform: 'darwin', kill: f.kill, list: f.list });
   const { ctx } = context(link);
-  Object.assign(ctx.persona, { tools: ['web.fetch'] });
+  Object.assign(ctx.persona, { backend: 'codex', permissionMode: 'auto', tools: ['web.fetch'] });
   await adapter.deliver({}, { kind: 'user', text: 'Say hello.' }, ctx);
   host.stop();
   const [start] = sent(d, 'start');
   assert.ok(!start.argv.some((arg) => arg.startsWith('web_search=')));
+  const turn = d.turns
+    .get(start.turn)
+    .writes.map((line) => JSON.parse(line))
+    .find((request) => request.method === 'turn/start');
+  assert.doesNotMatch(turn.params.input[0].text, /require_escalated/);
 });
 
 test('#120: a remote Codex turn’s tool timeout follows the host’s own permissionWaitMax', async () => {

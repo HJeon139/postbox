@@ -121,3 +121,84 @@ test('a line the host leaves out after turn/started doesn’t fail the turn, eve
     'the turn started, and ended as Codex completed it',
   );
 });
+
+for (const [platform, permissionMode, shown, sandbox] of [
+  ['darwin', 'auto', true, 'workspaceWrite'],
+  ['darwin', 'ask', true, 'readOnly'],
+  ['darwin', 'acceptEdits', true, 'workspaceWrite'],
+  ['darwin', 'bypass', false, 'dangerFullAccess'],
+  ['linux', 'auto', false, 'workspaceWrite'],
+]) {
+  test(`#2038: Codex’s browser guidance on ${platform} in ${permissionMode}`, async () => {
+    const seen = [];
+    const ctx = context({ codexThreadId: 'thr_existing' });
+    ctx.persona.permissionMode = permissionMode;
+    const adapter = new CodexAdapter({ platform, spawnImpl: () => fakeAppServer(seen) });
+    await adapter.deliver({}, { kind: 'user', text: 'Verify the tests.' }, ctx);
+    const { input, sandboxPolicy } = seen.find((request) => request.method === 'turn/start').params;
+    assert.equal(input[0].text.includes('require_escalated'), shown);
+    assert.equal(sandboxPolicy.type, sandbox);
+  });
+}
+
+test('#2038: local browser advice requests approval once, and again after a mode change', async () => {
+  const seen = [];
+  const ctx = context({ codexThreadId: 'thr_existing' });
+  const adapter = new CodexAdapter({ platform: 'darwin', spawnImpl: () => fakeAppServer(seen) });
+  const message = { kind: 'user', text: 'Verify the browser specs.' };
+  for (const permissionMode of ['auto', 'auto', 'acceptEdits', 'ask', 'bypass', 'auto']) {
+    ctx.persona.permissionMode = permissionMode;
+    await adapter.deliver({}, message, ctx);
+  }
+  const turns = seen.filter(({ method }) => method === 'turn/start').map(({ params }) => params);
+  assert.match(turns[0].input[0].text, /approval for that exact command with sandbox_permissions set to require_escalated/);
+  assert.match(turns[0].input[0].text, /If the request is refused, use CI if this project has browser checks there/);
+  assert.deepEqual(
+    turns.map(({ input }) => input[0].text.includes('require_escalated')),
+    [true, false, true, true, false, true],
+  );
+  assert.deepEqual(
+    turns.map(({ approvalsReviewer }) => approvalsReviewer),
+    ['auto_review', 'auto_review', 'user', 'user', 'user', 'auto_review'],
+  );
+});
+
+test('#2038: a different Codex thread gets the browser advice in the same approval mode', async () => {
+  const seen = [];
+  const ctx = context({ codexThreadId: 'thr_existing' });
+  const adapter = new CodexAdapter({ platform: 'darwin', spawnImpl: () => fakeAppServer(seen) });
+  const message = { kind: 'user', text: 'Verify the browser specs.' };
+  await adapter.deliver({}, message, ctx);
+  delete ctx.state.codexThreadId;
+  await adapter.deliver({}, message, ctx);
+  const turns = seen.filter(({ method }) => method === 'turn/start').map(({ params }) => params);
+  assert.deepEqual(
+    turns.map(({ threadId }) => threadId),
+    ['thr_existing', 'thr_fake'],
+  );
+  for (const { input } of turns) assert.match(input[0].text, /require_escalated/);
+});
+
+test('#2038: a refused Codex turn start does not mark the browser advice as delivered', async () => {
+  const seen = [];
+  const ctx = context({ codexThreadId: 'thr_existing' });
+  const adapter = new CodexAdapter({
+    platform: 'darwin',
+    spawnImpl: () =>
+      fakeAppServer(seen, {
+        beforeStarted: seen.length
+          ? null
+          : (child) => {
+              // Reject the request itself, before the server accepts any turn input.
+              const { id } = seen.at(-1);
+              child.stdout.write(JSON.stringify({ id, error: { code: -32602, message: 'Invalid turn settings' } }) + '\n');
+            },
+      }),
+  });
+  const message = { kind: 'user', text: 'Verify the browser specs.' };
+  await assert.rejects(adapter.deliver({}, message, ctx), /Invalid turn settings/);
+  await adapter.deliver({}, message, ctx);
+  const turns = seen.filter(({ method }) => method === 'turn/start');
+  assert.equal(turns.length, 2);
+  for (const { params } of turns) assert.match(params.input[0].text, /require_escalated/);
+});

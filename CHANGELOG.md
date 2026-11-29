@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.0 (2026-11-29)
+
+### Features
+
+- **kit:** add scrubber and stepper controls for explorable apps
+
+### Fixes
+
+- **kit:** pause playback when a step does not advance
+- **kit:** recheck playback after the replay callback
+
 ## 5.14.0 (2026-11-28)
 
 ### Features
