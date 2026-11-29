@@ -20,6 +20,7 @@ function fixture({
   loadedSession = sessionId,
   version = '1.5.19',
   used = usage.used,
+  stopProbeChild = (child) => child.emit('close', null),
 } = {}) {
   const requests = [];
   const commands = [];
@@ -32,6 +33,7 @@ function fixture({
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
     child.kill = () => child.emit('close', null);
     if (args[0] === 'acp') {
+      child.kill = () => stopProbeChild(child);
       child.stdin.on('data', (chunk) => {
         const request = JSON.parse(chunk.toString());
         requests.push(request);
@@ -151,4 +153,18 @@ test('#2041 replacing the session or the reported model requires a fresh ACP loo
   assert.equal(commands.filter((args) => args[0] === 'acp').length, 3);
   assert.equal(state.agyContextWindow.sessionId, sessionId);
   assert.equal(state.agyContextWindow.model, model);
+});
+
+test('#2041 the headless turn waits for the ACP process to exit before reporting context', async () => {
+  let exited = false;
+  const { run, rings } = fixture({
+    stopProbeChild: (child) =>
+      setImmediate(() => {
+        exited = true;
+        child.emit('exit', null, 'SIGTERM');
+      }),
+  });
+  await run();
+  assert.equal(exited, true, 'the ACP process has released the session before the turn returns');
+  assert.equal(rings.at(-1), 1);
 });

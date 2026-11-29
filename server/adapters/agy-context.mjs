@@ -48,6 +48,29 @@ function loadReader(sessionId, model) {
   };
 }
 
+/** Read initialization, then the load response and its session updates. */
+function lookupReader({ sessionId, model, cwd, send, finish }) {
+  const readLoad = loadReader(sessionId, model);
+  let loading = false;
+  return (line) => {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return; // ACP can log before its first JSON line.
+    }
+    if (msg?.jsonrpc !== '2.0') return;
+    if (loading) {
+      const result = readLoad(msg);
+      if (result !== undefined) finish(result);
+    } else if (msg.id === 1) {
+      if (msg.error || msg.result?.protocolVersion !== 1 || msg.result?.agentCapabilities?.loadSession !== true) return finish(null);
+      loading = true;
+      send(2, 'session/load', { sessionId, cwd, mcpServers: [] });
+    }
+  };
+}
+
 /**
  * Load the completed session for metadata. ACP replays messages during load, so discard them and bound time and bytes.
  * The only requests are initialize and session/load, with no MCP servers or tool responses.
@@ -64,21 +87,28 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
     } catch {
       return resolve(null);
     }
-    const readLoad = loadReader(sessionId, model);
     let bytes = 0;
-    let loading = false;
     let settled = false;
+    /** @type {{ used: number, size: number } | null} */
+    let outcome = null;
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     const send = (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    const finish = (result) => {
-      if (settled) return;
+    const clear = () => {
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
       lines.close();
       child.stdin.end();
+    };
+    const finish = (result) => {
+      if (settled) return;
+      outcome = result;
+      clear();
       stopProbe(child);
-      resolve(result);
+    };
+    const ended = () => {
+      if (!settled) clear();
+      resolve(signal?.aborted ? null : outcome);
     };
     const abort = () => finish(null);
     const timer = setTimeout(abort, timeoutMs);
@@ -86,28 +116,15 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
     child.on('error', abort);
     child.stdin.on('error', abort);
     child.stdout.on('error', abort);
-    child.once('close', abort);
+    child.once('exit', ended);
+    child.once('close', ended); // A failed spawn closes without an exit event.
     child.stdout.prependListener('data', (chunk) => {
       bytes += chunk.length;
       if (bytes > REPLAY_BYTES) abort();
     });
+    const read = lookupReader({ sessionId, model, cwd, send, finish });
     lines.on('line', (line) => {
-      if (settled) return;
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        return; // ACP can log before its first JSON line.
-      }
-      if (msg?.jsonrpc !== '2.0') return;
-      if (loading) {
-        const result = readLoad(msg);
-        if (result !== undefined) finish(result);
-      } else if (msg.id === 1) {
-        if (msg.error || msg.result?.protocolVersion !== 1 || msg.result?.agentCapabilities?.loadSession !== true) return abort();
-        loading = true;
-        send(2, 'session/load', { sessionId, cwd, mcpServers: [] });
-      }
+      if (!settled) read(line);
     });
     send(1, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
   });
