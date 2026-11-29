@@ -25,7 +25,7 @@ test('#120 L5: a remote turn gets its host turn ID persisted and the conversatio
   assert.equal(snap.turn, turn);
   assert.equal(start.turn, turn);
   // Named by the persona’s id, not its handle, so a reused handle can’t start in a deleted agent’s folder (#1921).
-  assert.equal(start.folder, `/home/user/postbox-work/${r.rt.personas.forSession(r.se()).id}`);
+  assert.equal(start.folder, `/home/user/postbox-work/agent.${r.rt.personas.forSession(r.se()).id}`);
   // Persisted with the session before anything ran.
   assert.deepEqual(
     { hostId: r.se().remoteTurn.hostId, turn: r.se().remoteTurn.turn, state: r.se().remoteTurn.state },

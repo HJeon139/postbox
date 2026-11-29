@@ -184,7 +184,7 @@ async function leaveHost(hosts, h, id) {
 
 /**
  * Sets a project’s folder on a host, an absolute path there; null clears it, and its agents work in
- * ~/postbox-work/<persona id> on that host instead (#1921) (the design, “The adapters stay”).
+ * ~/postbox-work/agent.<persona id> on that host instead (#1921) (the design, “The adapters stay”).
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} projectId @param {string} hostId @param {unknown} folder
  */
 export function setProjectHostFolder(hosts, projectId, hostId, folder) {
