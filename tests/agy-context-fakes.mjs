@@ -63,7 +63,8 @@ export function acpSpawn(acp, extra = {}, seen = []) {
 
 /**
  * A whole fake agy. `log` lists each spawn in order: { kind: 'headless' | 'acp', child, plugin }, where plugin says
- * whether Postbox's plugin folder was there as it started. `onRun` is called as each headless run starts.
+ * whether Postbox's plugin folder was there as it started, and an ACP child lists the signals it got in `signals`.
+ * `onRun` is called as each headless run starts.
  */
 export function fakeAgy({ acp = loads(), reported = model, onRun = () => {} } = {}) {
   const log = [];
@@ -72,6 +73,12 @@ export function fakeAgy({ acp = loads(), reported = model, onRun = () => {} } = 
     const plugin = existsSync(join(opts.cwd, PLUGIN_DIR));
     if (args[0] === 'acp') {
       const child = acpOne(bin, args, opts);
+      const close = child.kill;
+      child.signals = [];
+      child.kill = (signal) => {
+        child.signals.push(signal);
+        return close(signal);
+      };
       log.push({ kind: 'acp', child, plugin, opts });
       return child;
     }

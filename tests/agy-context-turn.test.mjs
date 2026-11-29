@@ -1,6 +1,6 @@
 // The context lookup runs off the turn (#2041, the integrator’s review of PR #2061): the turn ends without waiting for
-// it, it runs once per CLI version and model, a failure is remembered, a cited model needs none, and only a later turn
-// of the same session waits for one still running.
+// it, it runs once per CLI version and model, a failure is remembered, a cited model needs none, and a later turn of
+// the same session takes it back from one still running, which gives way at once (the integrator's second review).
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -65,36 +65,31 @@ test('#2041 a model with a cited window starts no lookup', async () => {
   assert.equal(rings(ctx).at(-1), 1, 'the cited window fills the ring');
 });
 
-test('#2041 a later turn of the same session waits for its lookup, then shows the window', async () => {
-  const gate = deferred();
+test('#2041 a later turn of the same session takes it back from its lookup at once, and the window is tried again', async () => {
   let lookupClosed = false;
   /** Whether the lookup had closed as each headless run started. */
   const closedAtRun = [];
-  const { agy, adapter, conversation, turn, rings } = room({
-    acp: loads({ gate: gate.promise }),
-    onRun: () => {
-      closedAtRun.push(lookupClosed);
-      if (closedAtRun.length === 2) gate.resolve(); // a next run that didn’t wait: let the lookup end, so the test does
-    },
+  // An ACP that never answers the load: a turn that waited for it would wait out its whole read.
+  const { agy, conversation, turn, rings } = room({
+    acp: loads({ gate: new Promise(() => {}) }),
+    onRun: () => closedAtRun.push(lookupClosed),
   });
-  // The lookup answers once the next turn asks whether the session is free, so a turn that waits gets there first.
-  const settled = adapter.windows.settled.bind(adapter.windows);
-  adapter.windows.settled = (id) => {
-    const free = settled(id);
-    if (id) gate.resolve();
-    return free;
-  };
   const ctx = conversation();
   await turn(ctx);
-  assert.deepEqual(rings(ctx), [null], 'the first turn’s window is unknown');
   assert.equal(agy.of('acp').length, 1, 'the first turn ended while its lookup still ran');
   void agy.of('acp')[0].child.closed.then(() => {
     lookupClosed = true;
   });
+  const started = Date.now();
   await turn(ctx);
-  assert.deepEqual(closedAtRun, [false, true], 'the next run started only once the lookup had closed');
-  assert.equal(rings(ctx).at(-1), 1, 'the next turn’s ring uses the learned window');
-  assert.equal(agy.of('acp').length, 1);
+  assert.ok(Date.now() - started < 500, 'the next turn didn’t wait out the lookup');
+  assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGKILL'], 'the lookup gave way with SIGKILL, no grace');
+  assert.deepEqual(closedAtRun, [false, true], 'the lookup was gone before the next run opened the session');
+  assert.deepEqual(rings(ctx), [null, null], 'nothing was learned');
+  await settle();
+  assert.equal(agy.of('acp').length, 2, 'a lookup that gave way isn’t remembered as a failure: the next turn tries again');
+  agy.of('acp')[1].child.kill('SIGKILL');
+  await agy.of('acp')[1].child.closed;
 });
 
 test('#2041 a turn of another session doesn’t wait for a lookup', async () => {
@@ -108,6 +103,7 @@ test('#2041 a turn of another session doesn’t wait for a lookup', async () => 
   await turn(conversation());
   assert.equal(agy.of('headless').length, 2);
   assert.equal(lookupClosed, false, 'the other conversation’s turn ran while the lookup was still reading');
+  assert.equal(agy.of('acp').length, 1, 'the model’s lookup already running, the other conversation started none');
   gate.resolve();
   await agy.of('acp')[0].child.closed;
 });
