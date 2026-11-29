@@ -93,3 +93,32 @@ test('#382: an outcome post naming only its poster or a quoted agent wakes no on
     'nothing was woken in the conversation',
   );
 });
+
+// #2011: a line the post copies from the room, as Postbox gave it to the agent, names its agents without waking them,
+// as a reply’s copied line does (server/copied-line.mjs). Here @beta repeats the person’s message that named @alpha.
+test('#2011 an outcome post that repeats a room line naming an agent wakes no one', async () => {
+  const f = setup();
+  const topic = await withTopic(f);
+  const root = f.store.items(f.t.id).find((x) => x.kind === 'user');
+  const out = {};
+  f.adapter.next.push(async (c, _message, beta) => {
+    const line = f.rt.memory.readLine(root, beta, Number.POSITIVE_INFINITY);
+    out.line = line;
+    out.result = c.tools.bring_to_conversation({ text: `Where this started:\n\n[${root.id}] ${line}` });
+    c.text('Posted.');
+  });
+  const calls = f.adapter.calls.length;
+  f.rt.agentWake(f.alpha.id, 'beta', 'Review the PR here.', { replyIn: topic.id });
+  await settle(f.rt);
+  assert.match(out.line, /@alpha/, 'the copied line names @alpha');
+  assert.equal(out.result.ok, true, out.result.message);
+  assert.match(out.result.message, /no one was woken/);
+  assert.deepEqual(
+    f.adapter.calls
+      .slice(calls)
+      .filter((c) => c.thread === f.t.id)
+      .map((c) => c.handle),
+    [],
+    'a copied line’s mention woke no one',
+  );
+});

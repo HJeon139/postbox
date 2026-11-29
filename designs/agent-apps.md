@@ -78,8 +78,12 @@ Inside the sandbox, the kit ([`app/kit/kit.js`](../app/kit/kit.js)) provides:
 | `postbox.load('d3' \| 'katex' \| 'mermaid')` | Loads a bundled library |
 | `postbox.charts.line / scatter / stacked / heatmap / table` | Charts built to the design rules, each with a Chart and Table view |
 | `postbox.graph(el, { nodes, edges, groups, highlight })` | Directed network laid out with `d3-force`, soft group cluster regions, 12 px labels placed beside marks where they fit, cycle/cross-group edge highlights, horizontal scroll in narrow windows, and a Graph/Table toggle with every node and edge (#888) |
+| `postbox.ui.scrubber(el, { label, steps, initial, intervalMs, onChange })` | Native range input and Play/Pause for a timeline. Playback begins only on Play, stops at the last step, and is hidden with reduced motion. |
+| `postbox.ui.stepper(el, { label, steps, initial, onChange })` | Named step markers and keyboard-accessible Previous and Next buttons. The current step and caption stay visible. |
 | `postbox.narration(el, passages, opts)` | A player that reads passages aloud with a local voice, with a transcript that follows along. Needs `narrate.speak`. |
 | `postbox.narrate(text, opts)` | One clip, as `{ url, ms }` |
+
+Both controls take a non-empty array of `{ label, caption }` entries. The zero-based `initial` index defaults to 0. Set it to the worked example you want visible when the app opens. `onChange(index, step)` runs after the control displays that step, including at mount. Use it to update the app’s figure. A controller exposes `index`, `setIndex(index)` and `destroy()`. `setIndex` rounds and clamps finite indices and reports a change once. Mounting again on the same host replaces its control. Use `destroy()` before discarding a control you mounted. Scrubber intervals default to 1,000 ms and range from 100 to 60,000 ms.
 
 The stylesheet is preloaded, so apps use the same classes and tokens as Postbox, on the cool app stage.
 

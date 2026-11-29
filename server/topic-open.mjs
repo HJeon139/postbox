@@ -2,10 +2,9 @@
 // open_topic. Moved from server/runtime.mjs, whose Runtime keeps a method that delegates to it.
 
 import { positionOf } from '../shared/item-index.mjs';
-import { parseMentions } from '../shared/text.mjs';
-import { copiedLine } from './copied-line.mjs';
 import { clip, httpError, tooLongToSend } from './helpers.mjs';
 import { newId } from './store.mjs';
+import { namedIn, wakeNamed } from './tool-post-mentions.mjs';
 
 /**
  * Opens the topic thread of one message, or returns the one it has: `created` says which. It reads the message and its
@@ -56,7 +55,7 @@ export function startTopic(rt, threadId, itemId) {
 /**
  * open_topic (#637): an agent opens the topic thread of a message in its own conversation, or finds the one it has,
  * through startTopic, the page's own path. Its first message, if any, posts there as the agent's own, and wakes each
- * agent it @-mentions, read as a reply's mentions are (parseMentions with copiedLine): an @-mention is the only way one
+ * agent it @-mentions, read as a reply's mentions are (tool-post-mentions.mjs): an @-mention is the only way one
  * agent wakes another (designs/rooms-at-scale.md, “After `wake_agent` goes”). One message serves every mention. Nothing
  * is stored that the page's open doesn't store, so A2 converts it with everything else (designs/508/637-open-topic.md).
  * @param {import('./runtime.mjs').Runtime} rt @param {string} sessionId
@@ -67,7 +66,7 @@ export function openTopic(rt, sessionId, { itemId, message }) {
   const text = String(message ?? '').trim() ? String(message) : '';
   const tooLong = text && tooLongToSend('A topic thread’s first message', text);
   if (tooLong) return tooLong;
-  const handles = text ? parseMentions(text, rt.personas.handles(), copiedLine(rt, se)).filter((h) => h.toLowerCase() !== se.handle.toLowerCase()) : [];
+  const handles = text ? namedIn(rt, se, text) : [];
   let opened;
   try {
     opened = startTopic(rt, conversationOf(rt, se, String(itemId ?? '')), String(itemId ?? ''));
@@ -130,10 +129,8 @@ function repeatOf(rt, se, threadId, text, handles, created) {
 function post(rt, se, threadId, text, handles) {
   const turn = rt.turns.get(se.id);
   const fromTurnId = turn?.id;
-  // An open that names agents hands off, so the turn’s reply doesn’t go back to whoever woke it (reply-back.mjs).
-  if (turn && handles.some((h) => h.toLowerCase() !== se.handle.toLowerCase())) turn.named = true;
   const opened = named(handles);
   const message = { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text, status: 'done', opened, fromTurnId };
   const it = rt.threads.addItem(threadId, message);
-  return { id: it.id, woke: handles.map((h) => rt.agentWake(se.id, h, text, { replyIn: threadId, itemId: it.id, fromTurnId, prose: true }).message) };
+  return { id: it.id, woke: wakeNamed(rt, se, turn, handles, text, { replyIn: threadId, itemId: it.id }) };
 }

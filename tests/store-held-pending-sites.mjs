@@ -13,6 +13,9 @@ export const PENDING = {
   // offerNeed and releaseNeed: the session whose need is offered or released, its need and state maybe set behind a
   // held commit (#623). offerShown and stoppedNeed: the same, for a block shown mid-turn and a turn stopped (#1748),
   // and stoppedNeed's block, maybe shown behind one.
+  // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
+  // update held behind one (#2003).
+  'blocks.mjs': ['refusal', 'refuseStale'],
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
@@ -32,7 +35,9 @@ export const PENDING = {
   // line adds to, maybe held behind a commit; and the session attachClaudeSession just made, whose transcript mirror
   // starts following. A session already attached, and the session a poll follows, maybe made or deleted behind one (#623).
   'claude-mirror.mjs': ['attachClaudeSession', 'attachClaudeSession', 'mirror', 'pollMirror', 'pollMirror'],
-  'turn-run.mjs': ['deliver', 'deliver', 'turnMessage'], // the session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796)
+  // The session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796); a Retry
+  // held behind a commit, before and after a kept message is read, so a second is refused (#2003).
+  'turn-run.mjs': ['deliver', 'deliver', 'turnMessage', 'retry', 'retry'],
   'restart-sweep.mjs': ['settleFixing', 'settleRetiredNeeds', 'cardOf'], // an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need is of a retired kind, settled
   'app-check-wait.mjs': ['waitForCheck'], // whether a version’s check already settled before the reply’s wait started (#337)
   'archive-runtime.mjs': ['running'], // a job kept behind a held commit, whose turn the archive pass must not move (#623)
@@ -107,9 +112,9 @@ export const PENDING = {
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
   // (#1896).
-  'denial-answer.mjs': ['resolveDenial'],
-  'permission-cards.mjs': ['recordDenial'], // the same refused call, once
-  'permission-expiry.mjs': ['tellExpired'], // the card a turn’s end just expired, told about once (#721)
+  'denial-answer.mjs': ['answerDenial', 'answerDenial', 'answerDenial'], // the card as written, before and after Always’s settings write, and its session: a second answer finds the first (#2003)
+  'permission-cards.mjs': ['resolvePermission', 'recordDenial'], // an answer held behind a commit, so a second is a repeat (#2003); the same refused call, once
+  'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
@@ -129,7 +134,7 @@ export const PENDING = {
   // any of them maybe made behind a held commit. The constructor binds Delivery's sizeOf, which reads the item an entry
   // points at as take decides what a turn holds, maybe added in the same held write; and Checks' send, which reads the
   // session a lint turn's entry goes to when it names no thread.
-  'runtime.mjs': ['constructor', 'constructor', 'createThread', 'deletePersona', 'deletePersona', 'deletePersona'],
+  'runtime.mjs': ['constructor', 'constructor', 'createThread', 'resolveProposal', 'deletePersona', 'deletePersona', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
   // The reply with the mention, a side line right after its add, and sweeps of hop cards; the conversation's hop count,
   // the topic the wake answers in, and endChain's hops and queued wakes, each maybe held behind a commit (#796).
   // A session's change and notice diff against the session a held change left (#796's class in sessions).
@@ -250,15 +255,15 @@ export const PENDING = {
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).
   'store-outage.mjs': ['neverReached', 'takenBack'],
   'stop-record.mjs': ['recordStopped'], // the stopped turn’s segments still streaming, maybe held behind a commit (#602)
-  'tool-ask.mjs': ['askForTool', 'settleToolAsks'], // a second ask for the same tool, and the sweep that settles open asks
+  'tool-ask.mjs': ['askForTool', 'resolveToolAsk', 'settleToolAsks'], // a second ask for the same tool, a second answer to one held behind a commit (#2003), and the sweep that settles open asks
   // The live view cards, in a conversation or across Postbox, which decide whether to add another (#95), which card an
   // agent is noted on, and which the person’s answer settles; who is noted on a card as it settles, and each one’s
   // session as delivery reads it, which decide who is told (#1927).
-  'view-app/consent.mjs': ['liveCards', 'settle', 'settle'],
+  'view-app/consent.mjs': ['liveCards', 'resolveViewAsk', 'settle', 'settle'], // resolveViewAsk: the card as written, so a second answer finds the first held (#2003)
   // one topic per message, the item's thread and I6's check, each maybe held behind a commit (#637); and who answers in
   // a new topic, read as the conversation was written (#1292); conversationOf’s topics, maybe opened behind a held commit (#623)
   'topic-open.mjs': ['startTopic', 'startTopic', 'startTopic', 'conversationOf', 'conversationOf', 'repeatOf'],
-  'wake-cards.mjs': ['lastAddAnswer', 'openCard'], // a declined add, so a mention asks no more (#693), and its lift by the person’s add (#789); another wake’s held hop card, so a second isn’t made
+  'wake-cards.mjs': ['lastAddAnswer', 'openCard', 'resolveHop'], // a declined add, so a mention asks no more (#693), and its lift by the person’s add (#789); another wake’s held hop card, so a second isn’t made; an answer held behind a commit, so a second is refused (#2003)
   'asset-tools.mjs': ['assetTools'], // the room write_asset files into, through a topic maybe opened behind a held commit (#623)
   // bring_to_conversation: the thread it’s called in and its conversation, where the post lands, maybe opened behind a held commit (#623)
   'bring.mjs': ['offersBring', 'bringToConversation', 'bringToConversation'],
@@ -266,5 +271,5 @@ export const PENDING = {
   // define_term: the lineage and its glossaries, maybe held behind a commit, for whether the term overrides the
   // conversation’s definition (#1819).
   'ui-tools.mjs': ['defineTerm'],
-  'write-intent.mjs': ['stillOpen'], // the turn’s own lines, and the person’s held Stop on one
+  'write-intent.mjs': ['stillOpen', 'stopRequested', 'stopRequested'], // the turn’s own lines, and the person’s held Stop on one; a Stop held behind a commit, and the turn’s allowed calls as written (#2003)
 };
