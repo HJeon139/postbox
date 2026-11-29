@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.4 (2026-11-29)
+
+### Fixes
+
+- **guide:** say write names without @ once, with its example, in every room turn
+- **turns:** name three or more wakers as a list
+- **guide:** tell agents to write names without @ in a closing line
+- **turns:** tell an agent its waker only reacted to its reply and did no work
+
 ## 5.15.3 (2026-11-29)
 
 ### Fixes
