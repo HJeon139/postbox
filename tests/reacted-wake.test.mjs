@@ -70,3 +70,17 @@ test('#1974: a waker that sent a real @-request and a marked closing line in one
   assert.deepEqual(reactedOnlyFrom([request, closing], markedFor(['i2']), 'beta'), []);
   assert.deepEqual(reactedOnlyFrom([closing, request], markedFor(['i2']), 'beta'), []);
 });
+
+test('#1974: an agent the same closing line names, whose reply wasn’t reacted to, isn’t told the waker reacted', async () => {
+  const { rt, adapter, t } = room({
+    alpha: [{ text: '@beta draft it.' }, { text: 'Thanks @beta, looks right. @gamma FYI.', react: true }, { text: '' }],
+    beta: [{ text: 'Drafted. @alpha check it.' }, { text: '' }],
+    gamma: [{ text: '' }],
+  });
+  rt.sendMessage(t.id, { text: '@alpha start' });
+  await settle(rt);
+  const [beta, gamma] = ['beta', 'gamma'].map((h) => adapter.calls.filter((c) => c.handle === h).at(-1));
+  assert.ok(beta.text.split('\n')[0].includes(told('alpha')), beta.text);
+  assert.ok(gamma.text.includes('Thanks @beta, looks right. @gamma FYI.'), gamma.text);
+  assert.ok(!gamma.text.includes('reacted to your reply'), gamma.text);
+});
