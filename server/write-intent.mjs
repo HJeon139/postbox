@@ -317,8 +317,10 @@ function recordPush(rt, turn, p) {
 export function stopRequested(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
   if (action !== 'stop') throw httpError(422, 'An allowed call only takes “stop”.');
-  if (it.status === 'stopped') return { ok: true };
-  for (const x of rt.store.items(threadId))
+  // A repeat is done already: a second Stop sent before the first’s write is published finds it held (#2003).
+  if (it.status === 'stopped' || rt.store.pending.item(threadId, itemId)?.status === 'stopped') return { ok: true };
+  // As written, so an allowed call of the same turn added behind a held commit is stopped too.
+  for (const x of rt.store.pending.items(threadId))
     if (x.kind === 'allowedcall' && x.turnId === it.turnId && x.status !== 'stopped') rt.threads.patchItem(threadId, x.id, { status: 'stopped' });
   rt.threads.addItem(threadId, { kind: 'voice', text: `Stopped: @${it.handle}’s next call asks you first` });
   return { ok: true };
