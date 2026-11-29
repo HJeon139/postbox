@@ -1,5 +1,8 @@
 // An attachment’s upload (POST /api/files), through XMLHttpRequest, which reports its progress (#870).
 
+/** What the page says when an upload’s connection drops or stalls before it finishes (#2022). */
+const STOPPED = 'The upload stopped before it finished: the connection to Postbox dropped or stalled. Check your connection, then attach the file again.';
+
 /**
  * Uploads a file, telling onProgress how much has gone (#870): XMLHttpRequest reports an upload’s progress, which
  * fetch doesn’t. A stale page token is fetched again and the upload sent once more, as client.mjs’s write() does for
@@ -16,8 +19,8 @@ export async function uploadFile(file, onProgress = () => {}, signal = undefined
     // Sent again from its start, so its progress starts over.
     r = await sendFile(file, onProgress, signal);
   }
-  // Node’s own 408 has no body: an upload past the server’s request time, which a hosted Postbox can reach (#2022).
-  if (r.status === 408) throw new Error('The upload took too long, so Postbox stopped it. Try a smaller file or a faster connection.');
+  // No answer of Postbox’s: a load balancer’s 408, 502 or 504 for an upload that stalled on the way (#2022).
+  if (!r.data.error && [408, 502, 504].includes(r.status)) throw new Error(STOPPED);
   if (r.status < 200 || r.status >= 300) throw new Error(r.data.error ?? 'The upload failed.');
   return r.data;
 }
@@ -45,10 +48,7 @@ function sendFile(file, onProgress, signal) {
       } catch {}
       resolve({ status: xhr.status, data });
     };
-    xhr.onerror = () =>
-      reject(
-        new Error('The upload stopped before it finished: the connection to Postbox dropped or stalled. Check your connection, then attach the file again.'),
-      );
+    xhr.onerror = () => reject(new Error(STOPPED));
     xhr.onabort = () => reject(new DOMException('The upload was removed.', 'AbortError'));
     xhr.send(file);
   });
