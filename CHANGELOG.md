@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.1 (2026-11-29)
+
+### Fixes
+
+- **codex:** request approval for local macOS browser launches
+
 ## 5.15.0 (2026-11-29)
 
 ### Features
