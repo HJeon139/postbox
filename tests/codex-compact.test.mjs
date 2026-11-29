@@ -93,7 +93,7 @@ function context(state = { codexThreadId: 'thr-1' }) {
     activity: () => {},
     status: (/** @type {any} */ s) => s?.currentStep && seen.steps.push(s.currentStep),
     compaction: (/** @type {any} */ c) => seen.compactions.push(c),
-    saveState: () => {},
+    saveState: (patch) => Object.assign(state, patch),
     checkpoint: () => {},
     reported: () => {},
     pathOf: () => null,
@@ -120,16 +120,24 @@ test('#425 /compact on a Codex agent runs Codex’s compaction of its thread, an
 
 test('#425 after a Codex /compact, the next message resumes the compacted thread in a new app-server, and its reply reaches the room', async () => {
   const [requests, answered] = [/** @type {any[]} */ ([]), /** @type {any[]} */ ([])];
-  const adapter = new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl: compactedServers(requests, answered) });
+  const adapter = new CodexAdapter({ workRoot: CODEX_ROOT, platform: 'darwin', spawnImpl: compactedServers(requests, answered) });
   const state = {};
   const first = context(state);
   await adapter.deliver({}, { kind: 'user', text: 'Remember the word heron. Reply with just OK.' }, first.ctx);
   const compact = context(state);
+  const markerAtRequest = [];
+  compact.ctx.saveState = (patch) => {
+    Object.assign(state, patch);
+    if (!requests.some((r) => r.method === 'thread/compact/start')) markerAtRequest.push(state.codexBrowserGuide);
+  };
   await adapter.deliver({}, { kind: 'user', text: '/compact', slash: true }, compact.ctx);
+  assert.equal(markerAtRequest.at(-1), null, 'the marker clears before the compaction request');
   const [sentBefore, answeredBefore] = [requests.length, answered.length];
   const next = context(state);
   await adapter.deliver({}, { kind: 'user', text: 'What word did I ask you to remember? Reply with just the word.' }, next.ctx);
   const sent = requests.slice(sentBefore);
+  assert.match(requests.find((r) => r.method === 'turn/start').params.input[0].text, /require_escalated/);
+  assert.match(sent.find((r) => r.method === 'turn/start').params.input[0].text, /require_escalated/);
   assert.deepEqual(
     sent.filter((r) => r.method.startsWith('thread/') || r.method === 'turn/start').map((r) => [r.method, r.params.threadId]),
     [

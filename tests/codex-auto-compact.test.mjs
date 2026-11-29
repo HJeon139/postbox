@@ -15,19 +15,25 @@ import { answersOf, CODEX_ROOT, playedServers } from './codex-fixture.mjs';
  * App-servers that answer as the recording did, one Postbox turn each, as Postbox starts one per turn: the thread it
  * opened, or the same thread resumed, and the recording’s next turn (request ids 3 to 5).
  */
-function recordedServers() {
+function recordedServers(seen = [], omitCompletion = false) {
   const a = answersOf('auto-compact.jsonl');
   return playedServers(
-    [3, 4, 5].map((id) => ({ initialize: a.get(1), 'thread/start': a.get(2), 'thread/resume': a.get(2)?.slice(0, 1), 'turn/start': a.get(id) })),
+    [3, 4, 5].map((id) => ({
+      initialize: a.get(1),
+      'thread/start': a.get(2),
+      'thread/resume': a.get(2)?.slice(0, 1),
+      'turn/start': a.get(id)?.filter((line) => !(omitCompletion && line.method === 'item/completed' && line.params?.item?.type === 'contextCompaction')),
+    })),
+    seen,
   );
 }
 
 /** The room after the recording’s three messages, each sent once the turn before it ended. */
-async function roomAfterThreeTurns(spawnImpl = recordedServers()) {
+async function roomAfterThreeTurns(spawnImpl = recordedServers(), platform = process.platform) {
   const store = new Store(null);
   const rt = new Runtime({
     store,
-    adapters: new AdapterRegistry().register(new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl })),
+    adapters: new AdapterRegistry().register(new CodexAdapter({ workRoot: CODEX_ROOT, platform, spawnImpl })),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
   });
   store.emit('project', { id: 'p1', name: 'P', folder: CODEX_ROOT });
@@ -58,4 +64,24 @@ test('#674 Codex’s own compaction inside an ordinary turn shows once, then the
     [1, 2],
   );
   assert.ok(!items.some((x) => x.kind === 'agent' && x.status === 'failed'), 'no turn failed');
+});
+
+test('#2038: the next prompt repeats the macOS browser advice after an automatic Codex compaction', async () => {
+  const seen = [];
+  await roomAfterThreeTurns(recordedServers(seen), 'darwin');
+  const prompts = seen.filter(({ method }) => method === 'turn/start').map(({ params }) => params.input[0].text);
+  assert.deepEqual(
+    prompts.map((text) => text.includes('require_escalated')),
+    [true, false, true],
+  );
+});
+
+test('#2038: the browser advice stays recorded when Codex starts a compaction without reporting it complete', async () => {
+  const seen = [];
+  await roomAfterThreeTurns(recordedServers(seen, true), 'darwin');
+  const prompts = seen.filter(({ method }) => method === 'turn/start').map(({ params }) => params.input[0].text);
+  assert.deepEqual(
+    prompts.map((text) => text.includes('require_escalated')),
+    [true, false, false],
+  );
 });
