@@ -104,7 +104,7 @@ Changes in `intent.md`: the topic thread rows in “Agents and sessions”, the 
 **End state.** Mentions and the queue stay. `wake_agent` goes: an @-mention is the only way one agent wakes another (the person’s decision of 13 November 2026, [#481](https://github.com/HJeon139/postbox/issues/481); [`room-context.md`](room-context.md), “1. One way in: the @-mention”). Underneath them, each agent has one stored inbox per conversation.
 - **A message addressed to an agent becomes an entry in its inbox** once the sender’s message is final, not while it streams (#834). A person’s mention, an agent’s mention, an answer to an ask and a scheduled wake all arrive the same way.
 - **An idle agent with entries starts a turn.** Its input is its waiting entries in one thread, with sender and time, each whole up to a ceiling. The rest of the room since its last turn comes after, as a bounded tail with a pointer to `read_conversation` and `search_conversation` (“What a turn is given”, below).
-- **Nothing is held, merged or dropped.** A newer post from the same sender is noted on the waiting entry (“@x posted since”) rather than replacing it. No card holds other messages.
+- **Nothing is held, merged or dropped.** A newer post from the same sender is named with the waiting entry when a turn takes it (“@x posted since”) rather than replacing it. No card holds other messages.
 - **Each entry has a state:** waiting for @x’s turn since a given time, taken by a turn, delivered, failed, or stopped (“What an entry is”, below). It’s the entry’s, never a state of the agent that sent it (#1975).
 - **A turn that fails to start leaves its entries waiting.** A network failure after the harness accepted the turn reopens them once, marked as a resend (#466). A failed session doesn’t restart on its own in a loop.
 - **Fewer wakes for nothing.** An acknowledgment wakes no one: agents react instead (#331). An agent waiting on a long job ends its turn and sets a scheduled wake, so it doesn’t hold its queue. While a turn runs, its tool results say how many entries are waiting.
@@ -131,7 +131,7 @@ flowchart LR
 | The source | One of the nine below |
 | From and when | Who wrote the item, and when it became final |
 | The state | Waiting, taken by a turn, delivered, failed or stopped, and whether it is a resend. “Taken” is stored when the turn starts, so a restart knows what the turn held. An entry is failed when it can no longer reach a turn: the turn that took it was lost after the harness accepted it and its one resend was lost too. Deleting an agent’s session deletes its entries. The person’s Stop marks the agent’s waiting entries stopped: no turn starts from them, the sender sees it, and the agent’s next turn lists their ids in one line |
-| Posted since | The sender’s newer posts in that thread while the entry waited, by id (“@x posted since”) |
+| Posted since | When a turn takes an entry it names the sender’s posts finalized in the same thread since the entry entered the inbox, in finalization order. The entry and each post persist their positions so the server can rebuild the sender’s index after a restart. A new post adds one index record and needs no update to the waiting entries (#1044) |
 
 The sources cover everything that starts a turn today (the callers of `deliver` in `server/`, read on `main` at 3b8af366). Eight start a turn; a notice never does.
 

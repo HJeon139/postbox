@@ -1,7 +1,8 @@
 // Delivery (designs/architecture/services.md, “Delivery and Turns, built as the inbox”): each agent’s inbox in each
 // conversation, as stored entries. An entry is one message for one agent, stored when the message it comes from is
-// final (designs/rooms-at-scale.md, “What an entry is”). Nothing is held, merged or dropped: a newer post from the same
-// sender is noted on a waiting entry (“posted since”), and only the person’s Stop and delete end one unread.
+// final (designs/rooms-at-scale.md, “What an entry is”). Nothing is held, merged or dropped: the sender’s newer posts
+// are named on what a turn takes (“posted since”, derived then: posted-since.mjs, #1044), and only the person’s Stop and
+// delete end one unread.
 //
 // Its invariants:
 // - a send with a retry id already stored makes no second entry (#1138); one entry per final item and recipient is
@@ -14,6 +15,7 @@
 // Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
+import { postedSince, postPosition } from './posted-since.mjs';
 import { newId } from './store.mjs';
 import { arrival, plainMessage } from './turn-batch.mjs';
 
@@ -47,11 +49,25 @@ export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plai
  * turn’s reply already handed work to, so the turn that takes it doesn’t again (#485). `bounce`, on a mention, is a reply
  * that went back on its own to the agent that woke its writer (reply-back.mjs): a turn only such replies woke may end
  * quietly (#1543, empty-reply.mjs). `message` is what today’s deliver is given for a review, until Turns
- * builds a turn’s input from entries (step 3).
+ * builds a turn’s input from entries (step 3). The take derives newer posts after `postCursor`. An entry stored before #1044 carries its earlier `postedSince` list.
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
- *   postedSince: string[], retryId?: string, woken?: string[], bounce?: boolean }} Entry
+ *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean }} Entry
  */
+/**
+ * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they
+ * were when it was taken (posted-since.mjs), which its line names.
+ * @typedef {Entry & { postedSince: string[] }} Taken
+ */
+
+/**
+ * An entry as a turn takes it: taken by it, with its sender’s posts since as they are now (Taken).
+ * @param {import('./store.mjs').Store} store
+ * @param {Entry} e
+ * @param {string} turnId
+ * @returns {Taken}
+ */
+const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, postedSince: postedSince(store, e) });
 
 export class Delivery {
   /**
@@ -107,10 +123,10 @@ export class Delivery {
       at: at ?? Date.now(),
       // Its place among what arrived in the same millisecond, here and with the queue’s messages (#733).
       seq: arrival(),
+      ...(from && from !== 'you' ? { postCursor: postPosition(this.store) } : {}),
       state: 'waiting',
       takenBy: null,
       resend: false,
-      postedSince: [],
       ...(retryId === undefined ? {} : { retryId }),
       ...(bounce ? { bounce: true } : {}),
     };
@@ -196,9 +212,9 @@ export class Delivery {
    * oldest entry, the lead, is always taken: one larger than the budget still reaches a turn, and a notice before it
    * can’t crowd it out. The rest wait for the next turn, so nothing is dropped. Each taken entry records the turn.
    * `threadId` names the thread when the turn already has one: one the queue started for the person’s message there
-   * takes that thread’s entries with it.
+   * takes that thread’s entries with it. Each is given, and sized, with its sender’s posts since (Taken).
    * @param {string} sessionId @param {string} turnId @param {number} [budget] @param {string} [threadId]
-   * @returns {Entry[]}
+   * @returns {Taken[]}
    */
   take(sessionId, turnId, budget = Number.POSITIVE_INFINITY, threadId = undefined) {
     const waiting = this.waiting(sessionId).filter((e) => threadId === undefined || e.threadId === threadId || e.source === 'notice');
@@ -209,40 +225,26 @@ export class Delivery {
       // A turn that already has its message (threadId) takes none: this one waits for a turn of its own.
       if (threadId !== undefined) return [];
       this.patch(lead, { state: 'taken', takenBy: turnId });
-      return [{ ...lead, state: /** @type {EntryState} */ ('taken'), takenBy: turnId }];
+      return [asTaken(this.store, lead, turnId)];
     }
     // The lead first, whatever its size, so nothing that arrived before it uses the budget up; then the rest in order,
-    // until one doesn’t fit. They’re taken, and given, in the order they arrived.
-    const chosen = new Set([lead]);
-    let size = this.sizeOf(lead);
+    // until one doesn’t fit. They’re taken, and given, in the order they arrived. Only the entries sized are given
+    // their posts since, which reads their thread.
+    const chosen = new Map([[lead, asTaken(this.store, lead, turnId)]]);
+    let size = this.sizeOf(/** @type {Taken} */ (chosen.get(lead)));
     for (const e of waiting) {
       if (e === lead || !(e.source === 'notice' || (e.threadId === lead.threadId && !this.chainHeld(e)))) continue;
       // One for a turn of its own waits, with what came after it, so the order holds.
       if (alone(e)) break;
-      const n = this.sizeOf(e);
+      const given = asTaken(this.store, e, turnId);
+      const n = this.sizeOf(given);
       if (size + n > budget) break;
-      chosen.add(e);
+      chosen.set(e, given);
       size += n;
     }
     const taken = waiting.filter((e) => chosen.has(e));
     for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
-    return taken.map((e) => ({ ...e, state: /** @type {EntryState} */ ('taken'), takenBy: turnId }));
-  }
-
-  /**
-   * A newer post from a sender in a thread: noted on each of its waiting entries there (“@x posted since”), never put
-   * in their place. A later part of the same turn’s reply is the same post, not a newer one (#374).
-   * @param {{ threadId: string, from: string, itemId: string, turnId?: string }} post
-   */
-  postedSince({ threadId, from, itemId, turnId }) {
-    const sameTurn = (/** @type {Entry} */ e) => {
-      const it = turnId && e.itemId ? this.store.pending.item(e.threadId, e.itemId) : null;
-      return Boolean(it) && (it.turnId === turnId || it.fromTurnId === turnId);
-    };
-    for (const sessionId of this.sessionIds())
-      for (const e of this.waiting(sessionId))
-        if (e.threadId === threadId && e.from === from && e.itemId !== itemId && !e.postedSince.includes(itemId) && !sameTurn(e))
-          this.patch(e, { postedSince: [...e.postedSince, itemId] });
+    return taken.map((e) => /** @type {Taken} */ (chosen.get(e)));
   }
 
   /**
@@ -313,13 +315,13 @@ export class Delivery {
   /**
    * The person’s Send now on one waiting entry: a turn takes it alone, ahead of the rest. Returns it, or null when it
    * isn’t waiting there any more. @param {string} sessionId @param {string} entryId @param {string} turnId
-   * @returns {Entry|null}
+   * @returns {Taken|null}
    */
   takeOne(sessionId, entryId, turnId) {
     const e = this.waiting(sessionId).find((x) => x.id === entryId);
     if (!e) return null;
     this.patch(e, { state: 'taken', takenBy: turnId });
-    return { ...e, state: 'taken', takenBy: turnId };
+    return asTaken(this.store, e, turnId);
   }
 
   /**
