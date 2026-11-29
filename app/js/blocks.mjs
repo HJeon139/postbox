@@ -114,6 +114,7 @@ async function submit(item, ctx, action, values, setError) {
     forgetReviewDraft(item.id);
     seen.delete(item.id);
   } catch (e) {
+    if (e.code === 'answered') return; // answered already, by a double click or another tab: it redraws from that (#2003)
     unmarkSent(drafts.get(item.id), sent);
     // A refusal for a revision the page hasn’t drawn yet says so; the new version, with its notice, replaces it as it arrives.
     setError(e.message, e.fieldErrors);

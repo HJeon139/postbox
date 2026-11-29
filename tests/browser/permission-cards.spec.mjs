@@ -17,7 +17,7 @@ import { expect, test } from '@playwright/test';
 import { ALLOW_ONCE_TRIGGERS } from '../../tools/uat/allowonce-triggers.mjs';
 import { readUi } from '../../tools/uat/run-files.mjs';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -253,3 +253,30 @@ for (const [label, button] of [
     await expect(ask.getByRole('button', { name: 'Dismiss' }), 'an answered card has nothing to dismiss').toHaveCount(0);
   });
 }
+
+test('#2003 a double click on Allow answers once, and the second click raises no error', async ({ page }) => {
+  const { rt, store } = app;
+  const { thread, script, idle } = await agent(page, 'twice');
+  const answers = [];
+  script(async (ctx) => {
+    answers.push(await ctx.askPermission({ tool: 'Bash', summary: 'run the twice check', input: { command: 'npm test' } }));
+  });
+  rt.sendMessage(thread.id, { text: 'Go.' });
+  const ask = card(page, 'run the twice check?');
+  const allow = ask.getByRole('button', { name: 'Allow', exact: true });
+  await expect(allow).toBeVisible();
+  const statuses = [];
+  page.on('response', (r) => r.url().endsWith('/act') && statuses.push(r.status()));
+  allowPageError(page, /status of 409/); // the browser logs the refused repeat itself
+  // Both clicks in one task, before the first answer comes back to redraw the card: what a fast double click sends.
+  await allow.evaluate((b) => {
+    b.click();
+    b.click();
+  });
+  await expect.poll(() => statuses.length, { message: 'both answers to come back' }).toBe(2);
+  expect(statuses.sort(), 'the second is refused as a repeat').toEqual([200, 409]);
+  await idle();
+  expect(answers.length).toBe(1);
+  expect(store.items(thread.id).filter((i) => i.kind === 'voice' && i.text.startsWith('Allowed:')).length, 'one “Allowed” line').toBe(1);
+  await expect(page.getByRole('alert'), 'no “That didn’t go through” for a repeat').toHaveCount(0);
+});

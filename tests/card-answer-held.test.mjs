@@ -42,7 +42,7 @@ async function twiceBehindHeld(card, answer) {
     try {
       outcomes.push({ ok: await answer(f, it) });
     } catch (e) {
-      outcomes.push({ status: /** @type {any} */ (e).status, message: /** @type {any} */ (e).message });
+      outcomes.push({ status: /** @type {any} */ (e).status, code: /** @type {any} */ (e).code, message: /** @type {any} */ (e).message });
     }
   }
   const lines = voices() - before;
@@ -70,6 +70,7 @@ test('#2003 a refusal allowed once twice behind a held commit is allowed once: o
   assert.deepEqual(r.outcomes[0], { ok: { ok: true } });
   assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
   assert.match(r.outcomes[1].message, /already answered/);
+  assert.equal(r.outcomes[1].code, 'answered');
   assert.equal(r.lines, 1, 'one “Allowed once” line');
   assert.equal(r.notes.length, 1, 'one note to the agent');
 });
@@ -84,6 +85,7 @@ test('#2003 a permission request allowed twice behind a held commit is allowed o
     (f, it) => resolvePermission(f.rt, f.t.id, it.id, 'allow'),
   );
   assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
+  assert.equal(r.outcomes[1].code, 'answered', 'a repeat, so the page shows no error');
   assert.equal(r.lines, 1, 'one “Allowed” line');
   assert.equal(r.notes.length, 0, 'the answer goes to the waiting tool call, not as a note');
 });
@@ -115,6 +117,7 @@ test('#2003 a permission card dismissed twice behind a held commit is dismissed 
   assert.deepEqual(r.outcomes[0], { ok: { ok: true } });
   assert.equal(r.outcomes[1].status, 409, 'the second Dismiss is refused');
   assert.match(r.outcomes[1].message, /already dismissed/);
+  assert.equal(r.outcomes[1].code, 'answered');
   assert.deepEqual([r.lines, r.notes.length], [0, 0], 'a Dismiss adds no line and tells no one');
 });
 
@@ -166,6 +169,7 @@ for (const { name, once, card, answer } of siblings)
     const r = await twiceBehindHeld(card, answer);
     assert.equal(r.outcomes[0].ok !== undefined, true, `the first answer goes through: ${JSON.stringify(r.outcomes[0])}`);
     assert.equal(r.outcomes[1].status, 409, 'the second answer is refused');
+    assert.equal(r.outcomes[1].code, 'answered', 'as an answer already given, which the page shows no alarm for');
     assert.deepEqual({ lines: r.lines, notes: r.notes.length }, once, 'the answer’s room lines and notes, once');
   });
 
@@ -222,4 +226,56 @@ test('#2003 a wake request closed behind a held commit says why it closed, not t
   );
   assert.equal(e?.status, 409);
   assert.match(e.message, /closed: the agent was removed/);
+});
+
+test('#2003 a block answered at the revision before an update held behind a commit is refused as stale', async () => {
+  const e = await answerAfterHeld(
+    (f) =>
+      arrange.post(f.rt, f.t.id, {
+        kind: 'block',
+        sessionId: f.se.id,
+        handle: f.se.handle,
+        turnId: 'turn_last',
+        valid: true,
+        revision: 1,
+        block: { id: 'pick-3', type: 'choice', version: 1, fallback: 'Pick', prompt: 'Pick', options: [{ id: 'a', label: 'A' }] },
+      }),
+    (f, it) =>
+      f.rt.threads.patchItem(f.t.id, it.id, {
+        revision: 2,
+        block: { id: 'pick-3', type: 'choice', version: 1, fallback: 'Pick again', prompt: 'Pick again', options: [{ id: 'a', label: 'A' }] },
+      }),
+    (f, it) => act(f.rt, f.t.id, it.id, 'choose', { selected: ['a'] }, 1),
+  );
+  assert.equal(e?.status, 409);
+  assert.equal(e.code, 'stale');
+  assert.match(e.message, /you answered revision 1, and it’s now revision 2/);
+});
+
+test('#2003 Decline then Download on a download card, behind a held commit, keeps the first answer and starts no install', async () => {
+  let installs = 0;
+  const r = await twiceBehindHeld(
+    (f) => {
+      attachViewApp(
+        f.rt,
+        /** @type {any} */ ({
+          dir: tempDir('pb-card-held-view2-'),
+          browser: {
+            install: async () => {
+              installs++;
+              return { ok: false };
+            },
+          },
+        }),
+      );
+      return arrange.post(f.rt, f.t.id, { kind: 'viewask', sessionId: f.se.id, handle: f.se.handle, turnId: 'turn_last', status: 'open' });
+    },
+    (() => {
+      let n = 0;
+      return (f, it) => resolveViewAsk(f.rt, f.t.id, it.id, n++ === 0 ? 'decline' : 'download');
+    })(),
+  );
+  assert.ok(r.outcomes[0].ok, 'Decline goes through');
+  assert.equal(r.outcomes[1].status, 409, 'Download after it is refused');
+  assert.equal(installs, 0, 'no install started');
 });

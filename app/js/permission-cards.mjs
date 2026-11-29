@@ -53,6 +53,8 @@ export function permissionBlock(it, ctx) {
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values })
       .then(focusComposer)
       .catch((e) => {
+        // A repeat (a double click, another tab) is answered already, and the card redraws from that (#2003).
+        if (e.code === 'answered') return;
         toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' });
         throw e;
       });
@@ -242,7 +244,7 @@ export function toolAskBlock(it, ctx) {
   const act = (action) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action })
       .then(focusComposer)
-      .catch((e) => toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
+      .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   const titleId = `ta-${it.id}`;
   return h(
     'div.col.block',

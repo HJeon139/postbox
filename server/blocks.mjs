@@ -6,7 +6,7 @@ import { buildEvent } from '../shared/events.mjs';
 import { answerQuestion, lateAnswer, waitingQuestion } from './ask-question.mjs';
 import { blockTitle } from './block-update.mjs';
 import { releaseNeed } from './card-needs.mjs';
-import { httpError, refuseRetired } from './helpers.mjs';
+import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
@@ -39,16 +39,34 @@ const NOT_ANSWERS = {
 };
 
 /**
- * Why a block can no longer be answered, or null: withdrawn by its agent, or answered already. Each is read as the
+ * Why a block can no longer be answered, and whether that’s an answer already given, or null: withdrawn by its agent, or answered already. Each is read as the
  * person saw it and as written, held writes included, so a second answer sent before the first’s write is published
  * (a double click, a second tab) is refused, and a withdrawal held behind a commit says so (#2003).
  */
 function refusal(rt, threadId, it) {
   const held = rt.store.pending.item(threadId, it.id) ?? it;
   const closed = [it, held].find((b) => b.closed?.by === 'agent')?.closed;
-  if (closed) return `@${closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.`;
-  if (it.answered || held.answered) return 'You already answered this. Only a new block, or an update to it, can ask again.';
+  if (closed) return { message: `@${closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.` };
+  if (it.answered || held.answered) return { message: 'You already answered this. Only a new block, or an update to it, can ask again.', answered: true };
   return null;
+}
+
+/**
+ * Refuses an answer to a revision the agent replaced while the person was answering, so an approval never lands on
+ * text they didn’t see (#123); their page keeps the draft and shows what changed. The revision as written counts too,
+ * so an update held behind a commit isn’t answered as the one before it (#2003).
+ * @param {any} rt @param {string} threadId @param {any} it @param {number} [revision]
+ */
+function refuseStale(rt, threadId, it, revision) {
+  const current = rt.store.pending.item(threadId, it.id)?.revision ?? it.revision ?? 1;
+  if (revision === undefined || (revision === current && revision === (it.revision ?? 1))) return;
+  throw Object.assign(
+    httpError(
+      409,
+      `This changed while you were answering: you answered revision ${revision}, and it’s now revision ${current}. Look it over, then answer again.`,
+    ),
+    { code: 'stale' },
+  );
 }
 
 /** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
@@ -59,21 +77,12 @@ export function act(rt, threadId, itemId, action, values, revision) {
   if (Object.hasOwn(ANSWERED_BY, it.kind)) return ANSWERED_BY[it.kind](rt, threadId, itemId, action, values);
   if (it.kind !== 'block' || !it.valid) throw httpError(409, 'This block can’t be acted on.');
   const refused = refusal(rt, threadId, it);
-  if (refused) throw httpError(409, refused);
+  if (refused) throw refused.answered ? answeredAlready(refused.message) : httpError(409, refused.message);
   // Progress, image and code never ask; a card or table action doesn’t lock the block.
   const locks = ASKING.has(it.block.type);
   const current = it.revision ?? 1;
-  // An answer is for the revision the person saw. One the agent replaced while they were answering is refused,
-  // so an approval never lands on text they didn’t see; their page keeps the draft and shows what changed.
   if (revision !== undefined && !Number.isInteger(revision)) throw httpError(422, 'The revision you answered must be a whole number.');
-  if (locks && revision !== undefined && revision !== current)
-    throw Object.assign(
-      httpError(
-        409,
-        `This changed while you were answering: you answered revision ${revision}, and it’s now revision ${current}. Look it over, then answer again.`,
-      ),
-      { code: 'stale' },
-    );
+  if (locks) refuseStale(rt, threadId, it, revision);
   // Dismiss closes a block that asks without answering it (#106), and the agent hears it as the person’s answer.
   const dismissed = locks && action === 'dismiss';
   const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, values, { revision: current });
