@@ -63,9 +63,9 @@ export function acpSpawn(acp, extra = {}, seen = []) {
 
 /**
  * A whole fake agy. `log` lists each spawn in order: { kind: 'headless' | 'acp', child, plugin }, where plugin says
- * whether Postbox's plugin folder was there as it started.
+ * whether Postbox's plugin folder was there as it started. `onRun` is called as each headless run starts.
  */
-export function fakeAgy({ acp = loads(), reported = model } = {}) {
+export function fakeAgy({ acp = loads(), reported = model, onRun = () => {} } = {}) {
   const log = [];
   const acpOne = acpSpawn(acp);
   const spawnImpl = (bin, args, opts) => {
@@ -77,6 +77,7 @@ export function fakeAgy({ acp = loads(), reported = model } = {}) {
     }
     const child = fakeChild();
     log.push({ kind: 'headless', child, plugin, opts });
+    onRun();
     setImmediate(() => {
       line(child, { event: 'init', conversation_id: sessionId, init: { model: reported } });
       line(child, { event: 'step_update', step_update: { step_type: 'agent_response', usage: { input_tokens: 11_038, cache_read_tokens: 0 } } });

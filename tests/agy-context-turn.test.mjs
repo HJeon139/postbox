@@ -10,8 +10,8 @@ import { fakeCtx } from './kiro-cli-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** An adapter on the fake agy, and conversations with one agent (one folder) on it. */
-function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', reported = persona } = {}) {
-  const agy = fakeAgy({ acp, reported });
+function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', reported = persona, onRun } = {}) {
+  const agy = fakeAgy({ acp, reported, onRun });
   const root = tempDir('pb-agy-context-turn-');
   const adapter = new AntigravityCliAdapter({
     workRoot: join(root, 'work'),
@@ -67,25 +67,32 @@ test('#2041 a model with a cited window starts no lookup', async () => {
 
 test('#2041 a later turn of the same session waits for its lookup, then shows the window', async () => {
   const gate = deferred();
-  const { agy, conversation, turn, rings } = room({ acp: loads({ gate: gate.promise }) });
+  let lookupClosed = false;
+  /** Whether the lookup had closed as each headless run started. */
+  const closedAtRun = [];
+  const { agy, adapter, conversation, turn, rings } = room({
+    acp: loads({ gate: gate.promise }),
+    onRun: () => {
+      closedAtRun.push(lookupClosed);
+      if (closedAtRun.length === 2) gate.resolve(); // a next run that didn’t wait: let the lookup end, so the test does
+    },
+  });
+  // The lookup answers once the next turn asks whether the session is free, so a turn that waits gets there first.
+  const settled = adapter.windows.settled.bind(adapter.windows);
+  adapter.windows.settled = (id) => {
+    const free = settled(id);
+    if (id) gate.resolve();
+    return free;
+  };
   const ctx = conversation();
   await turn(ctx);
   assert.deepEqual(rings(ctx), [null], 'the first turn’s window is unknown');
-  const lookup = agy.of('acp')[0].child;
-  let lookupClosed = false;
-  lookup.closed.then(() => {
+  assert.equal(agy.of('acp').length, 1, 'the first turn ended while its lookup still ran');
+  void agy.of('acp')[0].child.closed.then(() => {
     lookupClosed = true;
   });
-  const next = turn(ctx);
-  await settle();
-  assert.equal(lookupClosed, false, 'the first turn didn’t wait for the lookup');
-  assert.equal(agy.of('headless').length, 1, 'the next turn waits while the lookup reads the session');
-  gate.resolve();
-  await next;
-  assert.deepEqual(
-    agy.log.map((x) => x.kind),
-    ['headless', 'acp', 'headless'],
-  );
+  await turn(ctx);
+  assert.deepEqual(closedAtRun, [false, true], 'the next run started only once the lookup had closed');
   assert.equal(rings(ctx).at(-1), 1, 'the next turn’s ring uses the learned window');
   assert.equal(agy.of('acp').length, 1);
 });
