@@ -63,7 +63,6 @@ const PLACED = {
   'remote/hosts-requests.mjs': 2, // request timeouts on a host link: no store
   'remote/hosts-status.mjs': 1, // a host’s heard-from timer: connection status, no store
   'remote/hosts-update.mjs': 2, // an install’s ssh timeouts, passed to installHost: no store
-  'upload.mjs': 1, // an upload’s progress window (#2022): closes a stalled upload’s connection; the blob store’s draft is removed, no store write
   'view-app/browser.mjs': 3, // view_app’s download time limit, its idle browser’s close, and a capture’s or close’s own limit (#95): no store
   'remote/hosts.mjs': 3, // a reconnect’s timer: no store
   'remote/install.mjs': 5, // a wait and an injected timeout: no store

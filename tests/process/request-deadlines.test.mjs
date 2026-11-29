@@ -40,10 +40,7 @@ async function server(t) {
         return;
       }
       try {
-        const out =
-          req.url === '/upload'
-            ? await upload(req, { blobs, store: { emit: () => {} }, statfs: roomy, progress: PROGRESS })
-            : await readJson(req, { ms: BODY_MS });
+        const out = req.url === '/upload' ? await upload(req, { blobs, store: { emit: () => {} }, statfs: roomy }) : await readJson(req, { ms: BODY_MS });
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify(out));
       } catch (e) {

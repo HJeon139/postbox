@@ -5,9 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HEADERS_TIMEOUT_MS, httpServer, KEEP_ALIVE_MS } from '../server/http-server.mjs';
+import { BODY_PROGRESS, HEADERS_TIMEOUT_MS, httpServer, KEEP_ALIVE_MS } from '../server/http-server.mjs';
 import { BODY_MS } from '../server/request-body.mjs';
-import { UPLOAD_PROGRESS } from '../server/upload.mjs';
 
 test('#2022 Postbox’s server sets no whole-request limit, keeps 60 s for headers, and bounds each body', () => {
   const server = httpServer(() => {});
@@ -16,5 +15,5 @@ test('#2022 Postbox’s server sets no whole-request limit, keeps 60 s for heade
   assert.equal(server.headersTimeout, HEADERS_TIMEOUT_MS, 'headers still have 60 s');
   assert.equal(server.keepAliveTimeout, KEEP_ALIVE_MS);
   assert.equal(BODY_MS, 60_000, 'a JSON body has 60 s');
-  assert.deepEqual(UPLOAD_PROGRESS, { ms: 30_000, minBytes: 64 * 1024 }, 'an upload moves on by 64 KB every 30 s');
+  assert.deepEqual(BODY_PROGRESS, { ms: 30_000, minBytes: 64 * 1024 }, 'a request body, an upload’s included, moves on by 64 KB every 30 s');
 });
