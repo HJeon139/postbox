@@ -99,6 +99,7 @@ for (const [width, theme] of [
 
 test('#211 reduced motion keeps manual scrubbing available and stops playback', async ({ page }) => {
   const frame = await openControls(page, 'explorables-motion', 1280, 'dark');
+  await page.clock.install();
   const range = frame.getByRole('slider', { name: 'Queue playback' });
   await range.press('Home');
   await frame.getByRole('button', { name: 'Play', exact: true }).click();
@@ -106,9 +107,20 @@ test('#211 reduced motion keeps manual scrubbing available and stops playback', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(frame.getByRole('button', { name: 'Play', exact: true })).toBeHidden();
   await expect(frame.getByRole('button', { name: 'Pause', exact: true })).toBeHidden();
-  await range.press('Home');
+  await page.clock.runFor(3000);
+  await expect(range).toHaveValue('0');
+  await expect(frame.locator('#figure')).toHaveText('3 waiting');
   await range.press('ArrowRight');
   await expect(frame.locator('#figure')).toHaveText('2 waiting');
+});
+
+test('#211 mounting again on the same host replaces the control', async ({ page }) => {
+  const code = APP.replace(
+    '  postbox.ui.stepper(',
+    "  postbox.ui.scrubber(document.getElementById('scrubber'), { label: 'Queue playback', steps });\n  postbox.ui.stepper(",
+  );
+  const frame = await openControls(page, 'explorables-remount', 1280, 'dark', code);
+  await expect(frame.getByRole('slider', { name: 'Queue playback' })).toHaveCount(1);
 });
 
 test('#211 playback starts only on request, stops at the last stage and can pause', async ({ page }) => {
