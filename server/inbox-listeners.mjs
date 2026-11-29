@@ -1,22 +1,20 @@
 // The inbox’s listeners on the bus (designs/architecture/services.md, “Delivery and Turns, built as the inbox”, and
 // “The end of a turn”), which the composition root adds once, after its other listeners, in this order. A final reply’s
-// mentions become entries, and its sender’s newer post is noted on what waits; an agent with waiting entries starts a
-// turn through deliver until Turns starts it; the end of a turn settles what it took and wakes whom its replies
-// mentioned, as its last step. Functions take the Runtime first, as waiting code does until Turns is a service.
+// mentions become entries (its sender’s newer posts are named when a turn takes what waits: posted-since.mjs, #1044); an
+// agent with waiting entries starts a turn through deliver until Turns starts it; the end of a turn settles what it took
+// and wakes whom its replies mentioned, as its last step. Functions take the Runtime first, as waiting code does until
+// Turns is a service.
 
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
-import { planBack, replyBack } from './reply-back.mjs';
+import { markReacted, planBack, replyBack } from './reply-back.mjs';
 import { entriesFirst } from './turns.mjs';
 
 /** Adds the inbox’s listeners to the runtime’s bus. @param {any} rt */
 export function listenInbox(rt) {
   const { bus, delivery } = rt;
   const settle = (/** @type {any} */ turn) => ({ sessionId: turn.sessionId, turnId: turn.id });
-  bus.on('item.final', ({ threadId, item }) => {
-    if (item.kind === 'agent' && item.handle) delivery.postedSince({ threadId, from: item.handle, itemId: item.id, turnId: item.turnId });
-  });
   bus.on('item.final', (final) => mentionEntries(rt, final));
   // A reply that names a person asks them, and their reading it is its answer (#1742): having the thread open, or
   // writing in it.
@@ -33,6 +31,10 @@ export function listenInbox(rt) {
     const took = delivery.takenBy(se.id, turn.id);
     // Decided, and marked on the reply, before the agent’s next turn can start and be told where its reply goes (#1591).
     const back = planBack(rt, turn, se, took);
+    // Marked before the replies that settled as it ended wake anyone, so the agents they mention are told it only
+    // reacted (#1974). A reply that settled mid-turn, because a tool call followed its text, woke them already
+    // (mention-entries.mjs, `wake: live`), without the line: an @-mention always wakes, so its wake isn’t held for this.
+    markReacted(rt, turn, se, took);
     const first = entriesFirst(rt, se, turn);
     if (!first) takePending(rt, se, turn, true);
     delivery.turnEnded(settle(turn));

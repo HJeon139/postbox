@@ -157,7 +157,7 @@ const foldersSection = (ed) => {
     h(
       'p.help',
       { id: `ho-${id}-folders-help`, style: { margin: 0 } },
-      'Where each project’s agents work on this host: an absolute path there, starting with /. Empty: each agent works in ~/postbox-work/ and its handle there.',
+      'Where each project’s agents work on this host: an absolute path there, starting with /. Empty: each agent works in a folder of its own under ~/postbox-work there.',
     ),
     projects.length
       ? h(

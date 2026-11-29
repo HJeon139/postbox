@@ -174,7 +174,7 @@ test('personas that use your setup load your MCP servers next to Postbox’s; Is
   assert.ok(args.includes('--strict-mcp-config'));
   // Nothing else loads, so nothing to deny; and in Auto, Postbox adds no ask rules of its own (harness first), and
   // turns none of the person’s hooks off (#806).
-  assert.deepEqual(JSON.parse(after(args, '--settings')), { outputStyle: 'default' });
+  assert.deepEqual(JSON.parse(after(args, '--settings')), { outputStyle: 'default', crossSessionInbound: 'refuse' });
 });
 
 test('a permission card can wait a day: Postbox’s server is passed with a 25-hour timeout (#217)', () => {
@@ -206,6 +206,7 @@ test('servers a persona turned off are denied by name; Postbox’s own never is'
   const persona = { model: 'mock', mcpOff: ['search', 'claude.ai Google Drive', 'postbox'] };
   const want = {
     outputStyle: 'default',
+    crossSessionInbound: 'refuse',
     deniedMcpServers: [{ serverName: 'search' }, { serverName: 'claude.ai Google Drive' }],
   };
   assert.deepEqual(JSON.parse(after(claudeArgs({ ...base, persona }), '--settings')), want);

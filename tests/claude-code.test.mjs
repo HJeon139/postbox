@@ -640,7 +640,7 @@ test('every combination of the setup choices reaches Claude Code', () => {
       const args = claudeArgs({ ...base, persona });
       const sources = usesHostSetup === false ? 'project,local' : 'user,project,local';
       assert.equal(after(args, '--setting-sources'), sources, label);
-      assert.deepEqual(JSON.parse(after(args, '--settings')), { outputStyle: 'default' }, label);
+      assert.deepEqual(JSON.parse(after(args, '--settings')), { outputStyle: 'default', crossSessionInbound: 'refuse' }, label);
       if (canPublish === true) {
         assert.ok(!args.includes('--disallowedTools'), label);
       } else {

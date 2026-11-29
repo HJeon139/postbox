@@ -204,7 +204,7 @@ async function removeAsks(page, confirm) {
   await expect.soft(go, 'the confirm’s action names it: Remove Postbox from the host').toBeVisible();
   await expect
     .soft(confirm, 'it says what stays there, and that another Postbox using the host loses access')
-    .toContainText(`working folders there, such as ~/postbox-work/<handle>, stay. Another Postbox that uses ${NAME} loses its access too`);
+    .toContainText(`working folders there, under ~/postbox-work, stay. Another Postbox that uses ${NAME} loses its access too`);
   await expect.soft(confirm.getByRole('button', { name: 'Cancel' }), 'Cancel has focus first, not the button that deletes').toBeFocused();
   await expect.soft(confirm, 'no install under way, so nothing about waiting for one').not.toContainText('Remove waits');
   await audit(page, 'the remove confirm');

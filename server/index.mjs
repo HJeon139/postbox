@@ -10,6 +10,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dropSessionCredentials } from '../shared/claude-inbound.mjs';
 import { AdapterRegistry } from './adapters/adapter.mjs';
 import { MockAdapter } from './adapters/mock.mjs';
 import { appAnimating } from './app-animating.mjs';
@@ -35,6 +36,7 @@ import { pageState } from './page-state.mjs';
 import { createPersonaFor } from './persona-create.mjs';
 import { projectsRoute } from './project-routes.mjs';
 import { hostManagerFor, startHosts, stopHosts } from './remote/serve.mjs';
+import { readJson as json } from './request-body.mjs';
 import { requestGate } from './request-gate.mjs';
 import { settleInterrupted, stopStreaming } from './restart-sweep.mjs';
 import { SAME_ORIGIN_ONLY } from './review-files.mjs';
@@ -117,6 +119,7 @@ export async function start({
 } = {}) {
   // Before anything is opened: sign-in settings that leave something out stop the start, with nothing held (#1733).
   checkHosted({ signIn, publicOrigin });
+  dropSessionCredentials(); // no agent inherits the session Postbox may have been started from (#2056)
   const origin = publicOrigin ?? `http://127.0.0.1:${port}`;
   process.env.POSTBOX_ORIGIN = origin;
   const { store, blobs, mediaDir } = await openDataFolder(dataDir, { fresh });
@@ -496,22 +499,6 @@ function send(res, status, obj) {
   // Bytes, not the string: the socket keeps what it’s given until the page has read it all, and /api/state’s string is
   // as long as the state, two bytes a character once one is past Latin-1. As bytes it leaves the V8 heap at once (#1210).
   res.end(Buffer.from(JSON.stringify(obj)));
-}
-
-async function json(req) {
-  let size = 0;
-  const chunks = [];
-  for await (const c of req) {
-    size += c.length;
-    if (size > 4 * 1024 * 1024) throw httpError(413, 'That request is larger than 4 MB.');
-    chunks.push(c);
-  }
-  if (!size) return {};
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    throw httpError(400, 'The request body isn’t valid JSON.');
-  }
 }
 
 // Real paths, so a run through a link to the clone starts too.

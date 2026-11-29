@@ -575,7 +575,7 @@ function proposalBlock(it, ctx, showWho) {
   const act = (action) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action })
       .then(focusComposer)
-      .catch((e) => toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
+      .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   return h(
     'div.col.turn',
     showWho ? who(it, ctx) : null,

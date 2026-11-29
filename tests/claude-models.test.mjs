@@ -70,7 +70,7 @@ test('claudeModels turns hooks off for the listing, so none of the person’s Se
   await claudeModels('claude', { spawnImpl: /** @type {any} */ (fakeClaude(ANSWER, seen)) });
   const at = seen[0].args.indexOf('--settings');
   assert.ok(at >= 0, 'settings of its own, over the person’s');
-  assert.deepEqual(JSON.parse(seen[0].args[at + 1]), { disableAllHooks: true });
+  assert.deepEqual(JSON.parse(seen[0].args[at + 1]), { disableAllHooks: true, crossSessionInbound: 'refuse' });
 });
 
 test('a CLI that traps SIGTERM when its listing runs out of time gets SIGKILL after the grace', async (t) => {

@@ -10,10 +10,43 @@ import { createServer } from 'node:http';
 /** How long an idle connection stays open, in ms: past the 90 s Go’s and hyper’s clients pool one for. */
 export const KEEP_ALIVE_MS = 120_000;
 
-/** Postbox’s HTTP server for this request handler. @param {import('node:http').RequestListener} handle */
-export function httpServer(handle) {
-  const server = createServer(handle);
+/**
+ * How long a request’s headers may take to arrive, in ms: Node’s own default, set here so it’s a decision. With the
+ * whole-request limit off (below), this is what ends a client that sends its headers a byte at a time (slowloris).
+ */
+export const HEADERS_TIMEOUT_MS = 60_000;
+
+/**
+ * How far a request body must get in each window, or its connection is closed (#2022): 64 KB in 30 s, about 2 KB a
+ * second. Every request body is held to it from the moment it arrives until all of it has, read or not (httpServer):
+ * with no whole-request limit, a client could otherwise drip one forever.
+ */
+export const BODY_PROGRESS = Object.freeze({ ms: 30_000, minBytes: 64 * 1024 });
+
+/**
+ * Postbox’s HTTP server for this request handler. No limit on a whole request’s time (#2022, the owner’s choice of
+ * 29 November 2026): Node’s 300 s default capped an upload by link speed, about 750 MB on a 20 Mbit/s uplink, and
+ * didn’t stop a slow client, which only had to open a new connection. Each body has a deadline of its own instead:
+ * its progress, held here, and a JSON body’s whole time (request-body.mjs). Set as properties: given to createServer,
+ * `requestTimeout: 0` also zeroes headersTimeout’s default.
+ * Every request whose body is still arriving must keep it moving (BODY_PROGRESS) from the moment it arrives until all
+ * of it has: one a route reads, an upload included, one no route reads (a 403, a 404, a refused upload, which Node
+ * still reads for the next request on the connection), and one sent to a route that never answers, such as the event
+ * stream. A bodyless request, the event stream’s own included, has arrived whole at the first check, and is let go
+ * there. An unread body past what the socket buffers (about 128 KB) stops arriving and is closed: only the event
+ * stream never answers, and a browser sends it no body.
+ * @param {import('node:http').RequestListener} handle
+ * @param {{ headersTimeoutMs?: number, checkIntervalMs?: number, progress?: { ms: number, minBytes: number } }} [opts]
+ *   for tests: the limits, scaled down, and how often Node checks the headers’
+ */
+export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, checkIntervalMs, progress = BODY_PROGRESS } = {}) {
+  const server = createServer(checkIntervalMs ? { connectionsCheckingInterval: checkIntervalMs } : {}, (req, res) => {
+    watchBody(req, progress);
+    return handle(req, res);
+  });
   server.keepAliveTimeout = KEEP_ALIVE_MS;
+  server.requestTimeout = 0;
+  server.headersTimeout = headersTimeoutMs;
   return server;
 }
 
@@ -25,4 +58,22 @@ export function httpServer(handle) {
 export function closeServer(server) {
   server.keepAliveTimeout = 1;
   return new Promise((ok) => server.close(() => ok()));
+}
+
+/**
+ * A request whose body is still arriving must move it on by `minBytes` each window, read from the socket’s own count,
+ * until all of it has arrived, or the connection is closed. @param {import('node:http').IncomingMessage} req
+ * @param {{ ms: number, minBytes: number }} progress
+ */
+function watchBody(req, progress) {
+  let seen = req.socket.bytesRead;
+  const watch = setInterval(() => {
+    // Arrived whole, read or not: a bodyless request, the event stream’s GET included, is at its first tick.
+    if (req.complete) return clearInterval(watch);
+    if (req.socket.bytesRead - seen < progress.minBytes) req.destroy();
+    seen = req.socket.bytesRead;
+  }, progress.ms);
+  const stop = () => clearInterval(watch);
+  req.once('end', stop);
+  req.once('close', stop);
 }

@@ -31,6 +31,7 @@ const conversationRules = { ask: ['Bash(npm publish:*)'] };
 /** The whole overlay a turn in this mode gets, with the conversation’s ask rule. */
 const overlay = (off) => ({
   outputStyle: 'default',
+  crossSessionInbound: 'refuse',
   ...(off ? { disableAllHooks: true } : {}),
   permissions: { ask: [...(off ? WRITE_TOOLS : []), 'Bash(npm publish:*)'] },
 });
@@ -52,6 +53,7 @@ test('the overlay that turns hooks off still carries the conversation’s ask ru
   const persona = { model: 'mock', permissionMode: 'ask', mcpOff: ['github'] };
   const want = {
     outputStyle: 'default',
+    crossSessionInbound: 'refuse',
     autoMemoryDirectory: '/m',
     deniedMcpServers: [{ serverName: 'github' }],
     disableAllHooks: true,
@@ -87,7 +89,7 @@ test('bypass keeps the person’s hooks: its overlay has no disableAllHooks and 
     const label = `host setup ${usesHostSetup}`;
     const persona = { model: 'mock', permissionMode: 'bypass', usesHostSetup };
     const args = claudeArgs({ ...cliBase, persona });
-    assert.deepEqual(cliSettings(args), { outputStyle: 'default' }, label);
+    assert.deepEqual(cliSettings(args), { outputStyle: 'default', crossSessionInbound: 'refuse' }, label);
     assert.ok(!args.includes('--permission-prompt-tool'), label);
   }
 });

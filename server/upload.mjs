@@ -25,6 +25,7 @@ const NO_ROOM = () =>
 
 /**
  * POST /api/files: the person’s upload, streamed into the blob store, and its metadata emitted as a file.
+ * It takes as long as it needs while it moves: httpServer closes one whose body stops moving (BODY_PROGRESS, #2022).
  * @param {import('node:http').IncomingMessage} req
  * @param {{ blobs: import('./blobs.mjs').Blobs, store: any, statfs?: (path: string) => Promise<{ bsize: number, bavail: number }> }} ctx
  */

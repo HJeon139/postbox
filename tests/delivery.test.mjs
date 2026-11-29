@@ -8,6 +8,7 @@ import { Bus } from '../server/bus.mjs';
 import { Delivery } from '../server/delivery.mjs';
 import { Running } from '../server/running.mjs';
 import { Store } from '../server/store.mjs';
+import { Threads } from '../server/threads.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** Delivery over an empty store with two sessions, alpha and beta, in conversation th_c, and a record of entry.waiting. */
@@ -142,14 +143,18 @@ test('an entry has an item or its own text, and not both, and keeps no field it 
   assert.equal(Object.hasOwn(e, 'itemId'), false);
 });
 
-test('a newer post from the same sender in the thread is noted on its waiting entry, not put in its place', () => {
-  const { running, delivery } = rig();
+test('a newer post from the same sender in the thread is named on what a turn takes, not put in its place', () => {
+  const { store, running, delivery } = rig();
   running.begin({ sessionId: 'se_b' });
+  const threads = new Threads({ store, bus: new Bus() });
+  const post = (threadId, id, handle) => threads.addItem(threadId, { id, kind: 'agent', handle, text: id, status: 'done' });
+  post('th_c', 'it_1', 'alpha');
   const e = delivery.send(mention('it_1'));
-  delivery.postedSince({ threadId: 'th_c', from: 'alpha', itemId: 'it_2' });
-  delivery.postedSince({ threadId: 'th_topic', from: 'alpha', itemId: 'it_3' });
-  delivery.postedSince({ threadId: 'th_c', from: 'gamma', itemId: 'it_4' });
-  const [w] = delivery.waiting('se_b');
+  post('th_c', 'it_2', 'alpha');
+  post('th_topic', 'it_3', 'alpha');
+  post('th_c', 'it_4', 'gamma');
+  assert.deepEqual(delivery.waiting('se_b'), [e], 'the waiting entry stays as it was sent');
+  const [w] = delivery.take('se_b', 'turn_b');
   assert.equal(w.id, e.id);
   assert.equal(w.itemId, 'it_1');
   assert.deepEqual(w.postedSince, ['it_2']);
