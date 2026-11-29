@@ -15,6 +15,7 @@ Use one when:
 | Line-by-line review | a review block, then `update_block` with `previous` to show the diff | Search schema spec |
 | Dashboard | an app with `postbox.charts.*`, each chart with a Table view | Asset dashboard |
 | Network | an app with `postbox.graph(el, { nodes, edges, groups, highlight })` for code-structure or dependency networks, with group clusters, directed arrows, and a Table view (#888) | (in the kit) |
+| Ordered stages and timelines | Use `postbox.ui.stepper` for named stages or `postbox.ui.scrubber` for one timeline. Start at the worked state, update the figure in `onChange`, and use each step’s caption to say what changed (#211) | [Queue fixture](../tests/browser/kit-explorables.spec.mjs) |
 | Long job | a progress block with counts, moved on with `update_block`, every step closed, then a summary | Index the shelf |
 
 ## Narrated walkthrough

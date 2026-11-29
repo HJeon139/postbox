@@ -19,6 +19,8 @@ Name the shape from the facts. The shape decides which forms can carry the idea,
 
 When two shapes fit, the brief has two ideas. Make one visual per idea, or pick the one the question asks about.
 
+For a sequence of discrete states, use `postbox.ui.stepper` for named steps or `postbox.ui.scrubber` for a timeline. Both take `{ label, steps: [{ label, caption }], initial, onChange(index, step) }`. Start on the worked example and use the caption to say what changed.
+
 ## What good looks like
 
 From the maintainer’s blind verdicts on 20 agent-made visuals (November 6, 2026), the visuals that landed had these in common, and the ones that missed lacked them:
