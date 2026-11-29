@@ -33,7 +33,9 @@ export const BODY_PROGRESS = Object.freeze({ ms: 30_000, minBytes: 64 * 1024 });
  * Every request whose body is still arriving must keep it moving (BODY_PROGRESS) from the moment it arrives until all of it
  * has: one a route reads, one no route reads (a 403, a 404, a refused upload, which Node still reads for the next
  * request on the connection), and one sent to a route that never answers, such as the event stream. A bodyless
- * request, the event stream’s own included, isn’t watched.
+ * request, the event stream’s own included, has arrived whole at the first check, and is let go there. An unread
+ * body past what the socket buffers (about 128 KB) stops arriving and is closed: only the event stream never answers,
+ * and a browser sends it no body.
  * @param {import('node:http').RequestListener} handle
  * @param {{ headersTimeoutMs?: number, checkIntervalMs?: number, progress?: { ms: number, minBytes: number } }} [opts]
  *   for tests: the limits, scaled down, and how often Node checks the headers’
