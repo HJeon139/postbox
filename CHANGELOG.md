@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.2 (2026-11-29)
+
+### Fixes
+
+- **codex:** log only Codex's own refusal of skills/extraRoots/set
+- **codex:** log a failed skills/extraRoots/set, once for each error
+
 ## 5.15.1 (2026-11-29)
 
 ### Fixes
