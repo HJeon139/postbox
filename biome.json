@@ -17,6 +17,7 @@
       "app/kit/drawn.js",
       "app/kit/frames.js",
       "app/kit/graph*.js",
+      "app/kit/explore.js",
       "app/theme.js",
       "server/**",
       "shared/**",

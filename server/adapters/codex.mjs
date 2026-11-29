@@ -8,7 +8,8 @@ import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
 import { withQuota } from '../harness-failure.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
-import { codexEffortOf, createCodexMapper, errorText } from './codex-mapper.mjs';
+import { codexStartMessage, codexTurnMapper } from './codex-browser-guide.mjs';
+import { codexEffortOf, errorText } from './codex-mapper.mjs';
 import { codexMcpApprovalConfig, postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexModels, findCodex } from './codex-models.mjs';
@@ -16,16 +17,17 @@ import { CODEX_TOOL_RULES, codexWebSearchArgs, networkOn } from './codex-network
 import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex } from './codex-remote.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, failOnCutAnswer, openCodexThread, SAID_MAX } from './codex-thread.mjs';
 import { agentFolder } from './folder.mjs';
-import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { formatMessage, turnGuide } from './guide.mjs';
 import { COMPACT } from './no-compaction.mjs';
 import { listProcesses, stopTurn } from './process-group.mjs';
 import { AUTO_MODEL, POSTBOX_SERVER, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
 import { inCheckoutData } from './steering.mjs';
 
+export { createCodexMapper } from './codex-mapper.mjs';
 export { codexModels, codexVersion, findCodex } from './codex-models.mjs';
 export { CODEX_CAPABILITIES, codexRemoteConfigArgs, createCodexRebuild } from './codex-remote.mjs';
-export { codexApproval, createCodexMapper };
+export { codexApproval };
 
 /** A local folder’s real path, or the folder as given if it can’t be resolved: Codex refuses a writable root with a symlink in its path. */
 const realFolder = (dir) => realpath(dir).catch(() => dir);
@@ -135,18 +137,18 @@ async function answerRequest(ctx, host, send, msg) {
  * Opens the turn’s Codex thread (a fork at the saved point, a resume, or a new one), saves it, and starts the turn.
  * Returns turn/start’s answer, and the model it runs: the one it named, else the one Codex opened the thread with.
  * @param {any} ctx @param {(method: string, params?: any) => Promise<any>} request @param {(payload: any) => void} send
- * @param {string} cwd @param {any} session @param {any} message
+ * @param {string} cwd @param {any} session @param {any} message @param {NodeJS.Platform} platform
  */
-async function startTurn(ctx, request, send, cwd, session, message) {
+async function startTurn(ctx, request, send, cwd, session, message, platform) {
   try {
-    return await openAndStart(ctx, request, send, cwd, session, message);
+    return await openAndStart(ctx, request, send, cwd, session, message, platform);
   } catch (e) {
     throw codexSaid(e); // a request Codex refused, as the person reads it
   }
 }
 
 /** The turn’s requests, from initialize to turn/start or thread/compact/start. Same params as startTurn. */
-async function openAndStart(ctx, request, send, cwd, session, message) {
+async function openAndStart(ctx, request, send, cwd, session, message, platform) {
   await request('initialize', { clientInfo: { name: 'postbox', title: 'Postbox', version: '0.2.0' } });
   send({ method: 'initialized', params: {} });
   const permissions = codexPermissions(ctx.persona, cwd);
@@ -156,18 +158,19 @@ async function openAndStart(ctx, request, send, cwd, session, message) {
   const model = codexModelOf(ctx.persona);
   const fork = ctx.state.fork ?? ctx.state.forkFrom;
   const sourceThreadId = threadOf(ctx.state);
-  if (compacts(message) && !sourceThreadId) throw new Error('There’s nothing to compact yet: this agent has no Codex conversation.');
+  const compact = compacts(message);
+  if (compact && !sourceThreadId) throw new Error('There’s nothing to compact yet: this agent has no Codex conversation.');
   const { opened, fresh } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }).catch((e) => {
     throw codexRefusal(ctx, e);
   });
   const id = opened?.thread?.id ?? (fresh ? null : sourceThreadId);
   if (!id) throw new Error('Codex app-server did not return a thread id.');
   ctx.state.codexThreadId = id;
-  ctx.saveState({ codexThreadId: id, fork: null, forkFrom: null });
+  ctx.saveState({ codexThreadId: id, fork: null, forkFrom: null, ...(compact ? { codexBrowserGuide: null } : {}) });
   // /compact is Codex’s own compaction of the thread, not a prompt (#425): it runs as a turn of its own.
-  if (compacts(message)) return { started: await request('thread/compact/start', { threadId: id }), model: model ?? opened?.model ?? null };
-  const note = `[Postbox] ${FRESH_START_TEXT}\n\n`;
-  const inputText = formatMessage(fresh ? { ...turnMessage, text: note + turnMessage.text } : turnMessage, attachmentPaths(ctx, ctx.remote?.turn));
+  if (compact) return { started: await request('thread/compact/start', { threadId: id }), model: model ?? opened?.model ?? null };
+  const { message: input, rememberGuide } = codexStartMessage(ctx, turnMessage, { id, fresh, platform, permissions });
+  const inputText = formatMessage(input, attachmentPaths(ctx, ctx.remote?.turn));
   const started = await request('turn/start', {
     threadId: id,
     input: [{ type: 'text', text: inputText }],
@@ -176,6 +179,7 @@ async function openAndStart(ctx, request, send, cwd, session, message) {
     cwd,
     ...permissions,
   });
+  rememberGuide();
   ctx.prompt?.({ guide, text: inputText }); // turn/start accepted it (server/turn-prompt.mjs, #1528)
   // A persona on Codex’s default names none: the model Codex opened the thread with is the one that runs (#1315).
   return { started, model: model ?? opened?.model ?? null };
@@ -185,12 +189,21 @@ export class CodexAdapter {
   name = 'codex';
   /**
    * @param {{ bin?: string, workRoot?: string, models?: string[], spawnImpl?: typeof spawn, kill?: typeof process.kill,
-   *           listProcesses?: typeof listProcesses }} opts  models: a list to offer before Codex is asked
+   *           listProcesses?: typeof listProcesses, platform?: NodeJS.Platform }} opts  models: a list to offer before Codex is asked
    *   (server/model-lists.mjs); AUTO_MODEL is offered after them, and alone when there are none (Codex only on a host,
    *   #120), so the model field never falls back to Claude’s models, which Codex doesn’t run
    */
-  constructor({ bin = findCodex(), workRoot = process.cwd(), models = [], spawnImpl = spawn, kill = process.kill, listProcesses: list = listProcesses } = {}) {
+  constructor({
+    bin = findCodex(),
+    workRoot = process.cwd(),
+    models = [],
+    spawnImpl = spawn,
+    kill = process.kill,
+    listProcesses: list = listProcesses,
+    platform = process.platform,
+  } = {}) {
     this.bin = bin;
+    this.platform = platform;
     this.kill = kill;
     this.list = list;
     this.workRoot = workRoot;
@@ -267,7 +280,7 @@ export class CodexAdapter {
         pending.set(id, { resolve, reject, method });
         send({ id, method, params });
       });
-    const mapper = createCodexMapper(ctx, { lines: rl });
+    const mapper = codexTurnMapper(ctx, rl);
     const fail = (err) => {
       for (const x of pending.values()) x.reject(err);
       pending.clear();
@@ -356,7 +369,7 @@ export class CodexAdapter {
         };
         return await pickUp(host, ctx, { ended, exited: () => exited, resume, answer, fail });
       }
-      const { started, model } = await startTurn(ctx, request, send, cwd, session, message);
+      const { started, model } = await startTurn(ctx, request, send, cwd, session, message, this.platform);
       activeTurnId = started?.turn?.id ?? activeTurnId;
       ctx.reported?.({
         ...(started?.turn?.model || model ? { model: started?.turn?.model ?? model } : {}),
@@ -365,10 +378,9 @@ export class CodexAdapter {
       await ended;
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);
-      rl.close();
       // The turn ends once the app-server's whole group has exited: SIGINT, then SIGKILL. Until then the session reads
       // stopping, so the next turn can't resume this Codex thread beside a process that's still running it (#126).
-      if (!exited) await (await stopTurn(child, { exited: exitedP, kill: this.kill, list: this.list, unkilled: ctx.unkilled })).gone;
+      await mapper.close(exited ? undefined : () => stopTurn(child, { exited: exitedP, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
     }
   }
 }
