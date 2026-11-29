@@ -184,7 +184,7 @@ const removeBody = (host, { noToken, placed, forgets }) => [
     : h(
         'p',
         { style: { margin: 0 } },
-        `Postbox stops the daemon and every turn still running on ${host.name}, and deletes ~/.postbox-remote there: its code, token, logs and turn records. Then it forgets the host here: ${forgets}. The agents’ working folders there, such as ~/postbox-work/<handle>, stay. Another Postbox that uses ${host.name} loses its access too, since the token goes.`,
+        `Postbox stops the daemon and every turn still running on ${host.name}, and deletes ~/.postbox-remote there: its code, token, logs and turn records. Then it forgets the host here: ${forgets}. The agents’ working folders there, under ~/postbox-work, stay. Another Postbox that uses ${host.name} loses its access too, since the token goes.`,
       ),
   placed.length
     ? h(

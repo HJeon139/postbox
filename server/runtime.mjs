@@ -19,7 +19,7 @@ import { Checks } from './check-service.mjs';
 import { attachClaudeSession, claudeSessions, mirror, pollMirror, rearmMirrors, stopMirrorFor, stopMirrors } from './claude-mirror.mjs';
 import { Delivery } from './delivery.mjs';
 import { cancelEntry, editEntry, sendEntryNow } from './entry-queue.mjs';
-import { httpError } from './helpers.mjs';
+import { answeredAlready, httpError } from './helpers.mjs';
 import { dropServerFolders } from './hosted-saved-folders.mjs';
 import { listenInbox } from './inbox-listeners.mjs';
 import { endJob, expireStaleJobs, recordJob } from './job-records.mjs';
@@ -478,7 +478,11 @@ export class Runtime {
 
   resolveProposal(threadId, itemId, action) {
     const it = this.store.item(threadId, itemId);
-    if (it.status !== 'open') throw httpError(409, 'That proposal was already answered.');
+    if (it?.kind !== 'proposal') throw httpError(409, 'That proposal doesn’t exist any more.');
+    // Answered already, as the person saw it: a repeat, which the page shows no error for (#2003).
+    if (it.status !== 'open') throw answeredAlready('That proposal was already answered.');
+    // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
+    if (this.store.pending.item(threadId, itemId)?.status !== 'open') throw answeredAlready('That proposal was already answered.');
     if (action === 'dismiss') {
       this.threads.patchItem(threadId, itemId, { status: 'dismissed' });
       this.threads.addItem(threadId, { kind: 'voice', text: `Dismissed: @${it.proposal.handle}` });

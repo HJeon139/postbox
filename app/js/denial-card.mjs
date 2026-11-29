@@ -37,7 +37,7 @@ export function denialBlock(it, ctx) {
   const act = (action) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action })
       .then(focusComposer)
-      .catch((e) => toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
+      .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   const titleId = `dn-${it.id}`;
   const by = it.who ? `${it.handle}’s subagent (${it.who})` : it.handle;
   // A chained command gets no rule: one for the whole line would never match (#238). Nor does one with a *, which a

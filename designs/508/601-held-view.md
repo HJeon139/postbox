@@ -5,6 +5,8 @@
 | **Status** | Revision 8, after the integrator’s second review of #611, on 2 November 2026. Revision 6 was approved by the person on 1 November 2026, after critic’s and gpt’s reads. Amends `storage-design.md` §6.3 |
 | **Issue** | #601, part of #508 |
 
+**Since revision 8: a person’s answer to a card reads both views** (#2003, 28 November 2026). It reads the card published, as they saw it, and pending too, so a second answer sent before the first’s write is published (a double click, a second tab) is refused rather than taking effect twice. The refusal carries the code `answered`, and the page shows no error for it: the card redraws from the first answer.
+
 **Revision 8**, after the integrator’s second review (2 November 2026), which asked for the change’s structure to follow the rule:
 - **Each module now makes one kind of read.** `show_block`’s and `show_app`’s bodies moved out of `Runtime.toolsFor`, to `server/block-show.mjs` and `server/apps.mjs`. The ledger’s answers to the page, `fileDiff`, `output` and `restore`, moved to `server/ledger-answers.mjs`, which reads one published entry through `published()`. Recording, in `ledger.mjs`, reads pending.
 - **`restore` reads published.** The person aims it at one file they see. It read pending, so a change the agent made behind a held commit, which the page didn’t show yet, was removed or overwritten. Now it refuses, as for any change after the one the person saw (`tests/ledger-answers.test.mjs`). Its read-back of its own patch stays pending.
