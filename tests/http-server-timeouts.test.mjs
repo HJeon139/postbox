@@ -1,16 +1,20 @@
-// #2022: how long a request may take is Postbox’s decision, held here. The owner chose on 28 November 2026 to keep
-// Node’s 300 s: it bounds a slow client (slowloris), and Node can’t lift it for one route, so an upload that takes
-// longer is cut off with a 408, which the page explains (tests/browser/attachments-large.spec.mjs). A change to it is a
-// security-boundary change, and this test fails until it’s made on purpose.
+// #2022: how long a request may take is Postbox’s decision, held here. The owner chose on 29 November 2026 to lift
+// Node’s 300 s whole-request limit, which capped an upload by link speed and didn’t stop a slow client, and to bound
+// each part instead: the headers here, a JSON body and an upload’s progress where they’re read. The behavior is shown
+// on a real socket in tests/process/request-deadlines.test.mjs. A change to these is a security-boundary change.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { httpServer, KEEP_ALIVE_MS, REQUEST_TIMEOUT_MS } from '../server/http-server.mjs';
+import { HEADERS_TIMEOUT_MS, httpServer, KEEP_ALIVE_MS } from '../server/http-server.mjs';
+import { BODY_MS } from '../server/request-body.mjs';
+import { UPLOAD_PROGRESS } from '../server/upload.mjs';
 
-test('#2022 Postbox’s server allows a request 300 s to arrive and keeps Node’s 60 s for its headers', () => {
+test('#2022 Postbox’s server sets no whole-request limit, keeps 60 s for headers, and bounds each body', () => {
   const server = httpServer(() => {});
-  assert.equal(REQUEST_TIMEOUT_MS, 300_000, 'the owner’s choice: keep 300 s');
-  assert.equal(server.requestTimeout, REQUEST_TIMEOUT_MS);
-  assert.equal(server.headersTimeout, 60_000, 'headers still have 60 s, as Node sets them');
+  assert.equal(server.requestTimeout, 0, 'no whole-request limit');
+  assert.equal(HEADERS_TIMEOUT_MS, 60_000);
+  assert.equal(server.headersTimeout, HEADERS_TIMEOUT_MS, 'headers still have 60 s');
   assert.equal(server.keepAliveTimeout, KEEP_ALIVE_MS);
+  assert.equal(BODY_MS, 60_000, 'a JSON body has 60 s');
+  assert.deepEqual(UPLOAD_PROGRESS, { ms: 30_000, minBytes: 64 * 1024 }, 'an upload moves on by 64 KB every 30 s');
 });

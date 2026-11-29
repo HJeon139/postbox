@@ -11,19 +11,25 @@ import { createServer } from 'node:http';
 export const KEEP_ALIVE_MS = 120_000;
 
 /**
- * How long a whole request may take to arrive, in ms: Node’s own default, set here so it’s a decision, not an accident
- * (#2022, the owner’s choice of 28 November 2026). It bounds how long a slow client can hold a connection (slowloris).
- * Since #870 an upload has no size limit, so an upload that takes longer is cut off: the page says it took too long
- * when the browser reads Node’s bare 408, or that it didn’t reach Postbox when the connection closes first. On this computer several GB arrive within it; on a hosted Postbox, at about 10 MB/s, an
- * upload over about 3 GB doesn’t (designs/architecture/hosted.md). Node can’t lift it for one route alone.
+ * How long a request’s headers may take to arrive, in ms: Node’s own default, set here so it’s a decision. With the
+ * whole-request limit off (below), this is what ends a client that sends its headers a byte at a time (slowloris).
  */
-export const REQUEST_TIMEOUT_MS = 300_000;
+export const HEADERS_TIMEOUT_MS = 60_000;
 
-/** Postbox’s HTTP server for this request handler. @param {import('node:http').RequestListener} handle */
-export function httpServer(handle) {
-  const server = createServer(handle);
+/**
+ * Postbox’s HTTP server for this request handler. No limit on a whole request’s time (#2022, the owner’s choice of
+ * 29 November 2026): Node’s 300 s default capped an upload by link speed, about 750 MB on a 20 Mbit/s uplink, and
+ * didn’t stop a slow client, which only had to open a new connection. Each body has a deadline of its own instead:
+ * a JSON body’s whole time (request-body.mjs), and an upload’s progress (upload.mjs). Set as properties: given to
+ * createServer, `requestTimeout: 0` also zeroes headersTimeout’s default.
+ * @param {import('node:http').RequestListener} handle
+ * @param {{ headersTimeoutMs?: number, checkIntervalMs?: number }} [opts]  for tests: how often Node checks them
+ */
+export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, checkIntervalMs } = {}) {
+  const server = createServer(checkIntervalMs ? { connectionsCheckingInterval: checkIntervalMs } : {}, handle);
   server.keepAliveTimeout = KEEP_ALIVE_MS;
-  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.requestTimeout = 0;
+  server.headersTimeout = headersTimeoutMs;
   return server;
 }
 
