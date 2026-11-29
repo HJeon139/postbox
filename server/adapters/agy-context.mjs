@@ -85,7 +85,8 @@ function startAcp(bin, { cwd, env, spawnImpl, kill }) {
     /**
      * Stops the group. `now`: a turn wants the session back, so SIGKILL follows SIGINT with no grace, since a load only
      * reads; it can follow a graceful stop already under way. Either way `gone` waits for the whole group, and gives up
-     * 5 s past the grace if it outlives SIGKILL (stopTurn).
+     * 5 s past the grace if it outlives SIGKILL (stopTurn). Escalating leaves the graceful stop's own timers running;
+     * they end with the group, and only a group that outlives SIGKILL hears from both, as two warnings.
      * @param {boolean} [now]
      */
     stop(now = false) {
