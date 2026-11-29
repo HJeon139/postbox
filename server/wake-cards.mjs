@@ -111,7 +111,9 @@ function needsCard(rt, from, parent, it, text) {
 export function resolveHop(rt, threadId, itemId, allow) {
   const it = rt.store.item(threadId, itemId);
   if (it?.kind === 'hop' && it.status === 'closed') throw httpError(409, `That request was closed: ${it.closedWhy}.`);
-  if (it?.kind !== 'hop' || !it.join || it.status !== 'open') throw httpError(409, 'That request was already answered.');
+  if (it?.kind !== 'hop' || !it.join) throw httpError(409, 'That request was already answered.');
+  // Answered already, as the person saw it: a repeat (a double click, a second tab), which the page shows no error for (#2003).
+  if (it.status !== 'open') throw answeredAlready('That request was already answered.');
   const held = rt.store.pending.item(threadId, itemId); // an answer or a close held behind a commit (#2003)
   if (held?.status === 'closed') throw httpError(409, `That request was closed: ${held.closedWhy}.`);
   if (held?.status !== 'open') throw answeredAlready('That request was already answered.');

@@ -478,7 +478,8 @@ export class Runtime {
 
   resolveProposal(threadId, itemId, action) {
     const it = this.store.item(threadId, itemId);
-    if (it.status !== 'open') throw httpError(409, 'That proposal was already answered.');
+    // Answered already, as the person saw it: a repeat, which the page shows no error for (#2003).
+    if (it.status !== 'open') throw answeredAlready('That proposal was already answered.');
     // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
     if (this.store.pending.item(threadId, itemId)?.status !== 'open') throw answeredAlready('That proposal was already answered.');
     if (action === 'dismiss') {

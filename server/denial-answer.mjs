@@ -30,7 +30,7 @@ const answering = new WeakMap();
 export async function resolveDenial(rt, threadId, itemId, action) {
   const busy = answering.get(rt) ?? new Set();
   answering.set(rt, busy);
-  if (busy.has(itemId)) throw answeredAlready('That refusal is already being answered. If it’s still open afterward, answer it again.');
+  if (busy.has(itemId)) throw httpError(409, 'That refusal is already being answered. If it’s still open afterward, answer it again.');
   busy.add(itemId);
   try {
     return await answerDenial(rt, threadId, itemId, action);
@@ -42,7 +42,9 @@ export async function resolveDenial(rt, threadId, itemId, action) {
 /** The answer itself, once this call holds the card. */
 async function answerDenial(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
-  if (it?.kind !== 'denial' || it.status !== 'open') throw httpError(409, 'That refusal was already answered.');
+  if (it?.kind !== 'denial') throw httpError(409, 'That refusal was already answered.');
+  // Answered already, as the person saw it: a repeat (a double click, a second tab), which the page shows no error for (#2003).
+  if (it.status !== 'open') throw answeredAlready('That refusal was already answered.');
   // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
   if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw answeredAlready('That refusal was already answered.');
   if (!['once', 'always', 'leave'].includes(action)) throw httpError(400, 'A refusal takes “once”, “always” or “leave”.');

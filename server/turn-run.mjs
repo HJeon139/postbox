@@ -311,6 +311,8 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
  */
 export function retry(rt, threadId, itemId, onSend) {
   const it = rt.store.item(threadId, itemId);
+  // Retried already, as the person saw it: a repeat, which the page shows no error for (#2003).
+  if (it?.status === 'retried') throw answeredAlready('That reply is already being retried.');
   if (it?.status !== 'failed') throw httpError(409, 'Only a failed reply can be retried.');
   // A second Retry sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
   if (rt.store.pending.item(threadId, itemId)?.status !== 'failed') throw answeredAlready('That reply is already being retried.');

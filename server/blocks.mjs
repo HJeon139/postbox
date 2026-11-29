@@ -39,9 +39,10 @@ const NOT_ANSWERS = {
 };
 
 /**
- * Why a block can no longer be answered, and whether that’s an answer already given, or null: withdrawn by its agent, or answered already. Each is read as the
- * person saw it and as written, held writes included, so a second answer sent before the first’s write is published
- * (a double click, a second tab) is refused, and a withdrawal held behind a commit says so (#2003).
+ * Why a block can no longer be answered, or null: withdrawn by its agent, or answered already, which is a repeat the
+ * page shows no error for. Each is read as the person saw it and as written, held writes included, so a second
+ * answer sent before the first’s write is published (a double click, a second tab) is refused, and a withdrawal held
+ * behind a commit says so (#2003).
  */
 function refusal(rt, threadId, it) {
   const held = rt.store.pending.item(threadId, it.id) ?? it;

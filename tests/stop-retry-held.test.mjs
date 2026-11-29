@@ -102,4 +102,22 @@ test('#2003 Retry clicked again after the first is held behind a commit is refus
     }
   });
   assert.equal(r?.status, 409);
+  assert.equal(r.code, 'answered', 'a repeat, which the page shows no error for');
+});
+
+test('#2003 Retry clicked twice with no commit held: the click that reads back second is refused as a repeat', async () => {
+  const f = await setup(async () => {});
+  const it = keptFailed(f);
+  let runs = 0;
+  f.rt.turnService.run = () => {
+    runs++;
+  };
+  const outcomes = await Promise.allSettled([retry(f.rt, f.t.id, it.id), retry(f.rt, f.t.id, it.id)]);
+  assert.equal(runs, 1, 'one turn, not two');
+  const refused = outcomes.filter((o) => o.status === 'rejected').map((o) => /** @type {any} */ (o).reason);
+  assert.deepEqual(
+    refused.map((e) => [e.status, e.code]),
+    [[409, 'answered']],
+    'the second click finds the first published while it read back, and the page shows no error for it',
+  );
 });

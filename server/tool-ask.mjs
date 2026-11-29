@@ -59,7 +59,9 @@ export function askForTool(rt, sessionId, { tool, why } = {}, endSegment = () =>
  */
 export function resolveToolAsk(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
-  if (it?.kind !== 'toolask' || it.status !== 'open') throw httpError(409, 'That was already answered.');
+  if (it?.kind !== 'toolask') throw httpError(409, 'That was already answered.');
+  // Answered already, as the person saw it: a repeat (a double click, a second tab), which the page shows no error for (#2003).
+  if (it.status !== 'open') throw answeredAlready('That was already answered.');
   // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
   if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw answeredAlready('That was already answered.');
   if (action !== 'on' && action !== 'off') throw httpError(400, 'A request for a tool takes “on” or “off”.');
