@@ -105,6 +105,28 @@ test('#2041 a turn of another session doesn’t wait for a lookup', async () => 
   await agy.of('acp')[0].child.closed;
 });
 
+test('#2041 a new CLI version looks the window up again', async () => {
+  const { agy, adapter, conversation, turn, rings } = room();
+  await turn(conversation());
+  await agy.of('acp')[0].child.closed;
+  await settle();
+  adapter.version = '1.5.20';
+  const other = conversation();
+  await turn(other);
+  await settle();
+  assert.deepEqual(rings(other), [null], 'a window learned on 1.5.19 isn’t used for 1.5.20');
+  assert.equal(agy.of('acp').length, 2);
+  await agy.of('acp')[1].child.closed;
+});
+
+test('#2041 the lookup starts after Postbox’s plugin is removed', async () => {
+  const { agy, conversation, turn } = room();
+  await turn(conversation());
+  await agy.of('acp')[0]?.child.closed;
+  assert.equal(agy.of('headless')[0].plugin, true, 'the turn ran with the plugin');
+  assert.equal(agy.of('acp')[0]?.plugin, false, 'the lookup didn’t');
+});
+
 test('#2041 an older agy runs the turn without starting ACP', async () => {
   const { agy, conversation, turn, rings } = room({ version: '1.5.18' });
   const ctx = conversation();

@@ -1,8 +1,9 @@
 // #2041: the headless stream reports usage but no window. agy 1.5.19 reports both when ACP loads the same session.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { stopProbe } from '../remote/host/probe-stop.mjs';
+import { PROBE_GRACE_MS } from '../remote/host/probe-stop.mjs';
 import { agyWindowFor } from './context-usage.mjs';
+import { stopTurn } from './process-group.mjs';
 
 const LOOKUP_MS = 2_000;
 const REPLAY_BYTES = 8 * 1024 * 1024;
@@ -63,27 +64,58 @@ function lookupReader({ sessionId, model, cwd, send, finish }) {
 }
 
 /**
+ * `agy acp` in a process group of its own, stopped as one, as a turn is (process-group.mjs, #126). `gone()` resolves
+ * once agy has exited and, when it was stopped, once its whole group has, so nothing of it still holds the session.
+ * @param {string} bin
+ * @param {{ cwd: string, env: NodeJS.ProcessEnv, spawnImpl: typeof spawn, kill: typeof process.kill }} opts
+ */
+function startAcp(bin, { cwd, env, spawnImpl, kill }) {
+  const child = spawnImpl(bin, ['acp', '--include-default-customizations=false'], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'], detached: true });
+  // A failed spawn closes without an exit event.
+  const exited = new Promise((r) => {
+    child.once('exit', r);
+    child.once('close', r);
+  });
+  let gone = exited;
+  return {
+    child,
+    exited,
+    gone: () => gone,
+    send: (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'),
+    stop() {
+      // No tool shells to look for: ACP runs none for a load.
+      gone = stopTurn(child, { exited, kill, list: async () => [], graceMs: PROBE_GRACE_MS }).then(
+        (s) => s.gone,
+        () => exited,
+      );
+    },
+  };
+}
+
+/**
  * Load the completed session for metadata. ACP replays messages during load, so discard them and bound time and bytes.
- * The only requests are initialize and session/load, with no MCP servers or tool responses.
+ * The only requests are initialize and session/load, with no MCP servers or tool responses. The lookup resolves only
+ * once agy is gone (startAcp).
  * @param {string} bin
  * @param {{ cwd: string, env: NodeJS.ProcessEnv, sessionId: string, model: string, signal?: AbortSignal,
- *   spawnImpl?: typeof spawn, timeoutMs?: number }} opts
+ *   spawnImpl?: typeof spawn, kill?: typeof process.kill, timeoutMs?: number }} opts
+ * @returns {Promise<{ used: number, size: number } | null>}
  */
-export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spawnImpl = spawn, timeoutMs = LOOKUP_MS }) {
+export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spawnImpl = spawn, kill = process.kill, timeoutMs = LOOKUP_MS }) {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve(null);
-    let child;
+    let acp;
     try {
-      child = spawnImpl(bin, ['acp', '--include-default-customizations=false'], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+      acp = startAcp(bin, { cwd, env, spawnImpl, kill });
     } catch {
       return resolve(null);
     }
+    const { child } = acp;
     let bytes = 0;
     let settled = false;
     /** @type {{ used: number, size: number } | null} */
     let outcome = null;
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-    const send = (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
     const clear = () => {
       settled = true;
       clearTimeout(timer);
@@ -95,11 +127,7 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
       if (settled) return;
       outcome = result;
       clear();
-      stopProbe(child);
-    };
-    const ended = () => {
-      if (!settled) clear();
-      resolve(signal?.aborted ? null : outcome);
+      acp.stop();
     };
     const abort = () => finish(null);
     const timer = setTimeout(abort, timeoutMs);
@@ -107,17 +135,21 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
     child.on('error', abort);
     child.stdin.on('error', abort);
     child.stdout.on('error', abort);
-    child.once('exit', ended);
-    child.once('close', ended); // A failed spawn closes without an exit event.
+    void acp.exited
+      .then(() => {
+        if (!settled) clear();
+        return acp.gone();
+      })
+      .then(() => resolve(signal?.aborted ? null : outcome));
     child.stdout.prependListener('data', (chunk) => {
       bytes += chunk.length;
       if (bytes > REPLAY_BYTES) abort();
     });
-    const read = lookupReader({ sessionId, model, cwd, send, finish });
+    const read = lookupReader({ sessionId, model, cwd, send: acp.send, finish });
     lines.on('line', (line) => {
       if (!settled) read(line);
     });
-    send(1, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
+    acp.send(1, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
   });
 }
 

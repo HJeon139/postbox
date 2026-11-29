@@ -54,6 +54,26 @@ for (const [name, acp] of Object.entries(unattributable)) {
   });
 }
 
+test('#2041 a request from ACP, with an id, isn’t read as the session’s usage', async () => {
+  const request = { jsonrpc: '2.0', id: 7, method: 'session/update', params: { sessionId, update: { ...usage, size: 2_000_000 } } };
+  const acp = loads();
+  const { found } = await lookup((child, r) => {
+    if (r.method !== 'session/load') return acp(child, r);
+    // The session’s own usage, then a request carrying another size, then the load response.
+    const update = { jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: usage } };
+    child.stdout.write(`${JSON.stringify(update)}\n${JSON.stringify(request)}\n`);
+    child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: r.id, result: { sessionId, models: { currentModelId: model } } })}\n`);
+  });
+  assert.equal(found?.size, usage.size);
+});
+
+test('#2041 a replay past 8 MiB ends the lookup with the context unknown', async () => {
+  const replay = `${'x'.repeat(8 * 1024 * 1024 + 1)}\n`;
+  const { found, seen } = await lookup(loads({ before: [replay] }));
+  assert.equal(found, null);
+  assert.equal(seen.length, 1);
+});
+
 test('#2041 a stalled lookup is stopped and returns no context', async () => {
   let stopped = false;
   const { found } = await lookup(() => {}, {
@@ -67,6 +87,34 @@ test('#2041 a stalled lookup is stopped and returns no context', async () => {
   });
   assert.equal(found, null);
   assert.equal(stopped, true);
+});
+
+test('#2041 the lookup runs in its own process group, and stopping it signals the group', async () => {
+  const signals = [];
+  let gone = false;
+  /** @type {any} */
+  let child = null;
+  const kill = (pid, signal) => {
+    signals.push([pid, signal]);
+    if (signal === 0 && gone) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+    if (signal !== 0) {
+      gone = true;
+      setImmediate(() => {
+        child.emit('exit', null, signal);
+        child.emit('close', null, signal);
+      });
+    }
+    return true;
+  };
+  const { found, seen } = await lookup(
+    (c) => {
+      child = c;
+    },
+    { timeoutMs: 10, kill, extra: { pid: 4242, kill: () => assert.fail('the lookup signals its group, not only agy') } },
+  );
+  assert.equal(found, null);
+  assert.equal(seen[0].opts.detached, true);
+  assert.deepEqual(signals[0], [-4242, 'SIGINT']);
 });
 
 test('#2041 the lookup returns only once the process has exited, so the session is free', async () => {
