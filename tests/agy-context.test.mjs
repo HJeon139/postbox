@@ -1,170 +1,86 @@
+// Reading a session’s context window from agy’s ACP server (#2041): what the lookup accepts, what it leaves unknown,
+// and how it stops the process. The turn’s side, the lookup off the turn, is in agy-context-turn.test.mjs.
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { agyContextLookup } from '../server/adapters/agy-context.mjs';
-import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
+import { acpSpawn, loads, model, sessionId, usage } from './agy-context-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-// Sanitized metadata from the agy 1.5.19 headless Neon turn reopened through ACP (#2041).
-const sessionId = '414cb4a0-b91b-4639-8c63-ca0cfeb567b5';
-const model = 'gemini-4-neon-medium';
-const loadedModel = 'gemini-4-neon-high';
-const usage = { sessionUpdate: 'usage_update', used: 11_067, size: 1_048_576 };
-
-function fixture({
-  loaded = loadedModel,
-  updated = sessionId,
-  loadError = false,
-  size = usage.size,
-  loadedSession = sessionId,
-  version = '1.5.19',
-  used = usage.used,
-  stopProbeChild = (child) => child.emit('close', null),
-} = {}) {
+/** One lookup on the fake ACP server, with what it was asked and how it was spawned. */
+async function lookup(acp, { extra = {}, ...opts } = {}) {
+  const seen = [];
   const requests = [];
-  const commands = [];
-  const rings = [];
-  const state = {};
-  const cwd = tempDir('postbox-agy-context-');
-  const emitLine = (child, message) => child.stdout.write(JSON.stringify(message) + '\n');
-  const spawnImpl = (_bin, args) => {
-    commands.push(args);
-    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
-    child.kill = () => child.emit('close', null);
-    if (args[0] === 'acp') {
-      child.kill = () => stopProbeChild(child);
-      child.stdin.on('data', (chunk) => {
-        const request = JSON.parse(chunk.toString());
-        requests.push(request);
-        const { id, method } = request;
-        if (method === 'initialize') {
-          emitLine(child, { jsonrpc: '2.0', id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
-        }
-        if (method === 'session/load') {
-          emitLine(child, { jsonrpc: '2.0', method: 'session/update', params: { sessionId: updated, update: { ...usage, used, size } } });
-          emitLine(child, {
-            jsonrpc: '2.0',
-            id,
-            ...(loadError
-              ? { error: { code: -32603, message: 'session unavailable' } }
-              : { result: { sessionId: loadedSession, models: { currentModelId: loaded } } }),
-          });
-        }
-      });
-    } else {
-      setImmediate(() => {
-        emitLine(child, { event: 'init', conversation_id: sessionId, init: { model } });
-        emitLine(child, {
-          event: 'step_update',
-          step_update: { step_type: 'agent_response', usage: { input_tokens: 11_038, cache_read_tokens: 0 } },
-        });
-        emitLine(child, { event: 'result', result: { status: 'SUCCESS' } });
-        child.emit('close', 0);
-      });
-    }
-    return child;
-  };
-  const adapter = new AntigravityCliAdapter({ workRoot: cwd, version, spawnImpl });
-  const ctx = {
-    persona: { model },
-    signal: new AbortController().signal,
-    state,
-    saveState: (patch) => Object.assign(state, patch),
-    status: (patch) => {
-      if (Object.hasOwn(patch, 'ctx')) rings.push(patch.ctx);
+  const spawnImpl = acpSpawn(
+    (child, request) => {
+      requests.push(request);
+      return acp(child, request);
     },
-    text() {},
-    activity() {},
-  };
-  const run = () => adapter.run({ ctx, cwd, addDirs: [], prompt: 'Keep it short.', sessionId: state.agySessionId ?? null });
-  return { run, rings, commands, requests, state };
+    extra,
+    seen,
+  );
+  const found = await agyContextLookup('agy', { cwd: tempDir('pb-agy-context-'), env: {}, sessionId, model, spawnImpl, ...opts });
+  return { found, requests, seen };
 }
 
-test('#2041 Neon shows the reported session percentage and later turns reuse its window', async () => {
-  const { run, rings, commands, requests } = fixture();
-  await run();
-  assert.equal(rings.at(-1), 1, 'the completed Neon session’s context ring fills');
+test('#2041 a loaded Neon session reports its usage and window without a prompt', async () => {
+  const { found, requests } = await lookup(loads());
+  assert.deepEqual(found, { used: usage.used, size: usage.size });
   assert.deepEqual(
-    requests.map((request) => request.method),
+    requests.map((r) => r.method),
     ['initialize', 'session/load'],
   );
   assert.equal(requests[1].params.sessionId, sessionId);
   assert.deepEqual(requests[1].params.mcpServers, []);
-  rings.length = 0;
-  await run();
-  assert.equal(rings.at(-1), 1, 'headless step usage uses the window from the earlier lookup');
-  assert.equal(commands.filter((args) => args[0] === 'acp').length, 1);
 });
 
-for (const [name, options] of [
-  ['another session', { updated: 'unrelated' }],
-  ['another model family', { loaded: 'gemini-4-argon-high' }],
-  ['a failed load', { loadError: true }],
-  ['an invalid size', { size: 0 }],
-  ['a negative count', { used: -1 }],
-  ['a different load response session', { loadedSession: 'unrelated' }],
-]) {
+/** Each of these answers is one the lookup can’t attribute to the session and model, so the window stays unknown. */
+const unattributable = {
+  'another session': (child, request) => {
+    if (request.method !== 'session/load') return loads()(child, request);
+    child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'unrelated', update: usage } })}\n`);
+    child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { sessionId, models: { currentModelId: model } } })}\n`);
+  },
+  'another model family': loads({ loaded: 'gemini-4-argon-high' }),
+  'a failed load': loads({ error: true }),
+  'an invalid size': loads({ size: 0 }),
+  'a negative count': loads({ used: -1 }),
+  'a different load response session': loads({ loadedSession: 'unrelated' }),
+};
+for (const [name, acp] of Object.entries(unattributable)) {
   test(`#2041 an update from ${name} leaves the context unknown`, async () => {
-    const { run, rings, requests, state } = fixture(options);
-    await run();
+    const { found, requests } = await lookup(acp);
     assert.equal(requests.at(-1)?.method, 'session/load');
-    assert.ok(rings.every((percent) => percent === null));
-    assert.equal(state.agyContextWindow, undefined);
+    assert.equal(found, null);
   });
 }
 
-test('#2041 an older agy keeps the headless turn without starting ACP', async () => {
-  const { run, commands, rings } = fixture({ version: '1.5.18' });
-  await run();
-  assert.equal(commands.length, 1);
-  assert.deepEqual(rings, [null]);
-});
-
-test('#2041 a stalled ACP lookup stops the fake child and returns no context', async () => {
+test('#2041 a stalled lookup is stopped and returns no context', async () => {
   let stopped = false;
-  const lookup = agyContextLookup('agy', {
-    cwd: tempDir('postbox-agy-context-stall-'),
-    env: {},
-    sessionId,
-    model,
+  const { found } = await lookup(() => {}, {
     timeoutMs: 10,
-    spawnImpl: () => {
-      const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() });
-      child.kill = () => {
+    extra: {
+      kill() {
         stopped = true;
-        child.emit('close', null);
-      };
-      return child;
+        setImmediate(() => this.emit('close', null));
+      },
     },
   });
-  assert.equal(await lookup, null);
+  assert.equal(found, null);
   assert.equal(stopped, true);
 });
 
-test('#2041 replacing the session or the reported model requires a fresh ACP lookup', async () => {
-  const { run, rings, state, commands } = fixture();
-  await run();
-  for (const changed of [{ sessionId: 'old-session' }, { model: 'gemini-4-argon-medium' }]) {
-    Object.assign(state.agyContextWindow, changed);
-    await run();
-    assert.equal(rings.at(-1), 1);
-  }
-  assert.equal(commands.filter((args) => args[0] === 'acp').length, 3);
-  assert.equal(state.agyContextWindow.sessionId, sessionId);
-  assert.equal(state.agyContextWindow.model, model);
-});
-
-test('#2041 the headless turn waits for the ACP process to exit before reporting context', async () => {
+test('#2041 the lookup returns only once the process has exited, so the session is free', async () => {
   let exited = false;
-  const { run, rings } = fixture({
-    stopProbeChild: (child) =>
-      setImmediate(() => {
-        exited = true;
-        child.emit('exit', null, 'SIGTERM');
-      }),
+  const { found } = await lookup(loads(), {
+    extra: {
+      kill() {
+        setImmediate(() => {
+          exited = true;
+          this.emit('exit', null, 'SIGINT');
+        });
+      },
+    },
   });
-  await run();
-  assert.equal(exited, true, 'the ACP process has released the session before the turn returns');
-  assert.equal(rings.at(-1), 1);
+  assert.equal(exited, true);
+  assert.equal(found?.size, usage.size);
 });

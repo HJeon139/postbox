@@ -1,0 +1,115 @@
+// The context lookup runs off the turn (#2041, the integrator’s review of PR #2061): the turn ends without waiting for
+// it, it runs once per CLI version and model, a failure is remembered, a cited model needs none, and only a later turn
+// of the same session waits for one still running.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
+import { deferred, fakeAgy, loads, settle } from './agy-context-fakes.mjs';
+import { fakeCtx } from './kiro-cli-fakes.mjs';
+import { tempDir } from './temp-dirs.mjs';
+
+/** An adapter on the fake agy, and conversations with one agent (one folder) on it. */
+function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', reported = persona } = {}) {
+  const agy = fakeAgy({ acp, reported });
+  const root = tempDir('pb-agy-context-turn-');
+  const adapter = new AntigravityCliAdapter({
+    workRoot: join(root, 'work'),
+    settingsFile: join(root, 'settings.json'),
+    version,
+    spawnImpl: /** @type {any} */ (agy.spawnImpl),
+    env: {},
+  });
+  // Run everything with Web: no hook to check, so a turn is its stream alone.
+  const conversation = () =>
+    fakeCtx({ persona: { handle: 'gem', model: persona, permissionMode: 'bypass', tools: ['web.fetch'], description: '', instructions: '' } });
+  const turn = (ctx) => adapter.deliver({}, { kind: 'user', text: 'Keep it short.' }, ctx);
+  const rings = (ctx) => ctx.calls.status.filter((s) => Object.hasOwn(s, 'ctx')).map((s) => s.ctx);
+  return { agy, adapter, conversation, turn, rings };
+}
+
+test('#2041 the turn ends before a slow context lookup does', async () => {
+  const gate = deferred();
+  const { agy, conversation, turn } = room({ acp: loads({ gate: gate.promise }) });
+  let lookupClosed = false;
+  await turn(conversation());
+  agy.of('acp')[0]?.child.closed.then(() => {
+    lookupClosed = true;
+  });
+  await settle();
+  assert.equal(agy.of('acp').length, 1, 'the lookup started');
+  assert.equal(lookupClosed, false, 'the turn didn’t wait for the lookup');
+  gate.resolve();
+  await agy.of('acp')[0].child.closed;
+});
+
+test('#2041 a failed lookup isn’t repeated for the same CLI version and model', async () => {
+  const { agy, conversation, turn, rings } = room({ acp: loads({ error: true }) });
+  await turn(conversation());
+  await agy.of('acp')[0].child.closed;
+  await settle();
+  const other = conversation();
+  await turn(other);
+  await settle();
+  assert.equal(agy.of('headless').length, 2);
+  assert.equal(agy.of('acp').length, 1, 'one lookup for the model, not one per turn');
+  assert.deepEqual(rings(other), [null]);
+});
+
+test('#2041 a model with a cited window starts no lookup', async () => {
+  const { agy, conversation, turn, rings } = room({ persona: 'gemini-4-argon-medium' });
+  const ctx = conversation();
+  await turn(ctx);
+  await settle();
+  assert.equal(agy.of('acp').length, 0);
+  assert.equal(rings(ctx).at(-1), 1, 'the cited window fills the ring');
+});
+
+test('#2041 a later turn of the same session waits for its lookup, then shows the window', async () => {
+  const gate = deferred();
+  const { agy, conversation, turn, rings } = room({ acp: loads({ gate: gate.promise }) });
+  const ctx = conversation();
+  await turn(ctx);
+  assert.deepEqual(rings(ctx), [null], 'the first turn’s window is unknown');
+  const lookup = agy.of('acp')[0].child;
+  let lookupClosed = false;
+  lookup.closed.then(() => {
+    lookupClosed = true;
+  });
+  const next = turn(ctx);
+  await settle();
+  assert.equal(lookupClosed, false, 'the first turn didn’t wait for the lookup');
+  assert.equal(agy.of('headless').length, 1, 'the next turn waits while the lookup reads the session');
+  gate.resolve();
+  await next;
+  assert.deepEqual(
+    agy.log.map((x) => x.kind),
+    ['headless', 'acp', 'headless'],
+  );
+  assert.equal(rings(ctx).at(-1), 1, 'the next turn’s ring uses the learned window');
+  assert.equal(agy.of('acp').length, 1);
+});
+
+test('#2041 a turn of another session doesn’t wait for a lookup', async () => {
+  const gate = deferred();
+  const { agy, conversation, turn } = room({ acp: loads({ gate: gate.promise }) });
+  await turn(conversation());
+  let lookupClosed = false;
+  agy.of('acp')[0]?.child.closed.then(() => {
+    lookupClosed = true;
+  });
+  await turn(conversation());
+  assert.equal(agy.of('headless').length, 2);
+  assert.equal(lookupClosed, false, 'the other conversation’s turn ran while the lookup was still reading');
+  gate.resolve();
+  await agy.of('acp')[0].child.closed;
+});
+
+test('#2041 an older agy runs the turn without starting ACP', async () => {
+  const { agy, conversation, turn, rings } = room({ version: '1.5.18' });
+  const ctx = conversation();
+  await turn(ctx);
+  await settle();
+  assert.equal(agy.of('acp').length, 0);
+  assert.deepEqual(rings(ctx), [null]);
+});

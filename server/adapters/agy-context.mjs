@@ -21,15 +21,6 @@ function hasLookup(version) {
 
 const isWindow = (size) => Number.isSafeInteger(size) && size > 0;
 
-function savedWindow(state, { sessionId, model, version }) {
-  const saved = state?.agyContextWindow;
-  return saved && saved.sessionId === sessionId && saved.model === model && saved.version === version && isWindow(saved.size) ? saved.size : null;
-}
-
-export function agyWindowOf(state, turn) {
-  return savedWindow(state, turn) ?? agyWindowFor(turn.model);
-}
-
 /** The last complete usage update for the session being loaded, before ACP acknowledges the load. */
 function loadReader(sessionId, model) {
   /** @type {{ used: number, size: number } | null} */
@@ -130,14 +121,47 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
   });
 }
 
-/** Look up a window once per session and model. Usage and size for the initial ring come from the same ACP update. */
-export async function reportAgyContext(ctx, { bin, cwd, env, spawnImpl, version, sessionId, model }, report) {
-  const turn = { sessionId, model, version };
-  if (!sessionId || !model || !hasLookup(version) || savedWindow(ctx.state, turn)) return;
-  const found = await agyContextLookup(bin, { cwd, env, spawnImpl, sessionId, model, signal: ctx.signal });
-  if (!found || ctx.signal.aborted) return;
-  const saved = { ...turn, size: found.size };
-  ctx.state.agyContextWindow = saved;
-  ctx.saveState({ agyContextWindow: saved });
-  report(Math.min(100, Math.round((found.used / found.size) * 100)));
+/**
+ * The windows agy reported, by CLI version and model: a window belongs to the model, so each is looked up once per
+ * Postbox and CLI version, not once per session. A failed lookup is remembered as null, so it costs one lookup, not
+ * one per turn. Held in memory only: a restart costs one more lookup per model, and loses nothing else.
+ *
+ * The lookup runs off the turn, once the turn’s plugin is gone. Only a later turn that resumes the same session waits
+ * for one still running (settled), since two agy processes on one session is the only real conflict.
+ */
+export class AgyWindows {
+  /** @param {{ bin: string, env: NodeJS.ProcessEnv, spawnImpl?: typeof spawn, kill?: typeof process.kill }} opts */
+  constructor({ bin, env, spawnImpl, kill }) {
+    this.opts = { bin, env, spawnImpl, kill };
+    /** @type {Map<string, number|null>} the window, or null when agy couldn’t report one */
+    this.sizes = new Map();
+    /** @type {Map<string, Promise<void>>} lookups still running, by CLI version and model */
+    this.running = new Map();
+    /** @type {Map<string, Promise<void>>} the same lookups, by the session they read */
+    this.reading = new Map();
+  }
+
+  /** A model’s window: the cited one, else the one agy reported on this CLI version, else null. */
+  of(version, model) {
+    return agyWindowFor(model) ?? this.sizes.get(`${version}|${model}`) ?? null;
+  }
+
+  /** Resolves once no lookup reads the session; at once when none does. */
+  settled(sessionId) {
+    return (sessionId && this.reading.get(sessionId)) || Promise.resolve();
+  }
+
+  /** Starts a lookup for the session’s model, unless its window is cited, known, already failed or being looked up. */
+  learn({ version, cwd, sessionId, model }) {
+    const key = `${version}|${model}`;
+    if (!sessionId || !model || !hasLookup(version) || agyWindowFor(model) || this.sizes.has(key) || this.running.has(key)) return;
+    const { bin, ...opts } = this.opts;
+    const done = agyContextLookup(bin, { ...opts, cwd, sessionId, model }).then((found) => {
+      this.sizes.set(key, found?.size ?? null);
+      this.running.delete(key);
+      if (this.reading.get(sessionId) === done) this.reading.delete(sessionId);
+    });
+    this.running.set(key, done);
+    this.reading.set(sessionId, done);
+  }
 }
