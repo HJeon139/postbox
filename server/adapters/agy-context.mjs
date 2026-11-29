@@ -102,15 +102,16 @@ function startAcp(bin, { cwd, env, spawnImpl, kill }) {
 /**
  * Load the completed session for metadata. ACP replays messages during load, so discard them and bound time and bytes.
  * The only requests are initialize and session/load, with no MCP servers or tool responses. The lookup resolves only
- * once agy is gone (startAcp).
+ * once agy is gone (startAcp). It resolves undefined when it gave way to a turn of the session (signal) before it had an
+ * outcome, and null when it had one and found no window.
  * @param {string} bin
  * @param {{ cwd: string, env: NodeJS.ProcessEnv, sessionId: string, model: string, signal?: AbortSignal,
  *   spawnImpl?: typeof spawn, kill?: typeof process.kill, timeoutMs?: number }} opts
- * @returns {Promise<{ used: number, size: number } | null>}
+ * @returns {Promise<{ used: number, size: number } | null | undefined>}
  */
 export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spawnImpl = spawn, kill = process.kill, timeoutMs = LOOKUP_MS }) {
   return new Promise((resolve) => {
-    if (signal?.aborted) return resolve(null);
+    if (signal?.aborted) return resolve(undefined);
     let acp;
     try {
       acp = startAcp(bin, { cwd, env, spawnImpl, kill });
@@ -120,7 +121,7 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
     const { child } = acp;
     let bytes = 0;
     let settled = false;
-    /** @type {{ used: number, size: number } | null} */
+    /** @type {{ used: number, size: number } | null | undefined} */
     let outcome = null;
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     const clear = () => {
@@ -146,7 +147,7 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
     // Aborted: a turn of this session wants it back, so the lookup gives way at once, and a stop already under way, or
     // an agy still exiting after its answer, gets SIGKILL now instead of the rest of its grace.
     const giveWay = () => {
-      if (!settled) return finish(null, true);
+      if (!settled) return finish(undefined, true);
       acp.stop(true);
       void acp.gone().then(ended);
     };
@@ -216,8 +217,8 @@ export class AgyWindows {
     const done = agyContextLookup(bin, { ...opts, cwd, sessionId, model, signal: giveWay.signal })
       .catch(() => null)
       .then((found) => {
-        // A lookup that gave way before it found anything isn't a failure: a later session of the model tries again.
-        if (found || !giveWay.signal.aborted) this.sizes.set(key, found?.size ?? null);
+        // A lookup that gave way before it had an outcome isn't a failure: a later session of the model tries again.
+        if (found !== undefined) this.sizes.set(key, found?.size ?? null);
         this.running.delete(key);
         if (this.reading.get(sessionId)?.done === done) this.reading.delete(sessionId);
       });

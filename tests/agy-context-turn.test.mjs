@@ -109,6 +109,20 @@ test('#2041 a turn arriving while an answered lookup’s agy is slow to exit doe
   assert.equal(agy.of('acp').length, 1);
 });
 
+test('#2041 a failed lookup whose agy is slow to exit is still remembered when a turn takes the session back', async () => {
+  // ACP fails the load, then ignores SIGINT, so the next turn of the session arrives while it exits.
+  const { agy, conversation, turn } = room({ acp: loads({ error: true }), pids: true });
+  const ctx = conversation();
+  await turn(ctx);
+  await settle(20);
+  assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT'], 'the lookup failed and is being stopped gracefully');
+  await turn(ctx);
+  await settle();
+  await turn(conversation());
+  await settle();
+  assert.equal(agy.of('acp').length, 1, 'the failure was known before the turn took the session back, so it isn’t tried again');
+});
+
 test('#2041 a turn of another session doesn’t wait for a lookup', async () => {
   const gate = deferred();
   const { agy, conversation, turn } = room({ acp: loads({ gate: gate.promise }) });
