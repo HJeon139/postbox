@@ -10,6 +10,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dropSessionCredentials } from '../shared/claude-inbound.mjs';
 import { AdapterRegistry } from './adapters/adapter.mjs';
 import { MockAdapter } from './adapters/mock.mjs';
 import { appAnimating } from './app-animating.mjs';
@@ -118,6 +119,7 @@ export async function start({
 } = {}) {
   // Before anything is opened: sign-in settings that leave something out stop the start, with nothing held (#1733).
   checkHosted({ signIn, publicOrigin });
+  dropSessionCredentials(); // no agent inherits the session Postbox may have been started from (#2056)
   const origin = publicOrigin ?? `http://127.0.0.1:${port}`;
   process.env.POSTBOX_ORIGIN = origin;
   const { store, blobs, mediaDir } = await openDataFolder(dataDir, { fresh });

@@ -10,3 +10,16 @@
  * person’s user settings; only managed settings rank above it.
  */
 export const REFUSE_OTHER_SESSIONS = Object.freeze({ crossSessionInbound: 'refuse' });
+
+/** What a Claude Code session exports to its hooks and commands so they can write into its turn as its own child. */
+export const SESSION_CREDENTIALS = Object.freeze(['CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN']);
+
+/**
+ * Drops a Claude Code session's messaging socket and token from `env`. Postbox started from such a session holds them,
+ * and every agent it starts inherits its environment, so an agent's command could otherwise write into the person's own
+ * session, past the room (#2056). Postbox never writes there itself.
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function dropSessionCredentials(env = process.env) {
+  for (const key of SESSION_CREDENTIALS) delete env[key];
+}
