@@ -59,7 +59,6 @@ import { cleanSaid } from '../../shared/text-parts.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
 import { withQuota } from '../harness-failure.mjs';
 import { firstSentence } from '../harness-tools.mjs';
-import { stopProbe } from '../remote/host/probe-stop.mjs';
 import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
@@ -67,11 +66,12 @@ import { commitTurn } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff } from './agy-args.mjs';
 import { HOOK_REFUSES, whoHolds } from './agy-bypass.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
+import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
+import { AgyWindows } from './agy-context.mjs';
 import { exitError, resetIn } from './agy-errors.mjs';
 import { HOOK_SCRIPT } from './agy-hook.mjs';
 import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from './agy-hook-check.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
-import { modelIds } from './agy-model-ids.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, clip, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
@@ -88,64 +88,10 @@ import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, 
 import { stderrTail } from './stderr-tail.mjs';
 import { agyResult } from './work-calls.mjs';
 
-// Moved to agy-errors.mjs; kept here for those that import them from this module.
-export { exitError, resetIn };
-
-/** The agy binary: POSTBOX_AGY_BIN, then the PATH. */
-export const findAgy = (env = process.env) => env.POSTBOX_AGY_BIN || 'agy';
-
-/** The installed version (“1.4.5”), or null if the CLI can’t be run. */
-export function agyVersion(bin = findAgy()) {
-  return new Promise((resolve) => {
-    let out = '';
-    /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, null>} */
-    let p;
-    try {
-      p = spawn(bin, ['--version'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-      return resolve(null); // a path that can’t be a binary (ENOTDIR) throws rather than emitting an error
-    }
-    const timer = setTimeout(() => stopProbe(p), 8000);
-    p.stdout.on('data', (d) => {
-      out += d;
-    });
-    p.on('error', () => resolve(null));
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      resolve(code === 0 ? out.trim().split(/\s+/).at(-1) || 'unknown' : null);
-    });
-  });
-}
-
-/**
- * The models this sign-in offers, for the model field’s suggestions: Gemini’s, and the others agy runs (Claude,
- * GPT-OSS). Read from `agy models`, which runs no model. Empty if it fails.
- * @returns {Promise<string[]>}
- */
-export function agyModels(bin = findAgy(), { spawnImpl = spawn } = {}) {
-  return new Promise((resolve) => {
-    let out = '';
-    /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, null>} */
-    let p;
-    try {
-      p = spawnImpl(bin, ['models'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-      return resolve([]);
-    }
-    const timer = setTimeout(() => stopProbe(p), 15000);
-    p.stdout.on('data', (d) => {
-      out = (out + d).slice(-200_000);
-    });
-    p.on('error', () => resolve([]));
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      resolve(code === 0 ? modelIds(out) : []);
-    });
-  });
-}
-
 export { modelIds } from './agy-model-ids.mjs';
-export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL };
+// exitError and resetIn moved to agy-errors.mjs, and findAgy, agyVersion and agyModels to agy-cli-probes.mjs; kept
+// here for those that import them from this module.
+export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL, agyModels, agyVersion, exitError, findAgy, resetIn };
 
 /**
  * The model to pass. A persona that names none gets Postbox’s default, Claude’s, which agy may not offer: then it
@@ -263,15 +209,16 @@ function refusalReason(why, refused, quiet, mode) {
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean }} [opts]
- *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run)
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null }} [opts]
+ *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
+ *   windowOf: a model’s context window, if known (agy-context.mjs, #2041)
  */
-export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false } = {}) {
+export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, windowOf = agyWindowFor } = {}) {
   const emit = new HarnessEvents(ctx, { now, wrote }).event;
   const st = {
     sessionId: /** @type {string|null} */ (null),
     model: /** @type {string|null} */ (null),
-    contextWindow: agyWindowFor(ctx?.persona?.model),
+    contextWindow: windowOf(ctx?.persona?.model),
     finished: /** @type {any} */ (null),
     error: /** @type {string|null} */ (null),
     quota: /** @type {{ until: number | null }|null} */ (null),
@@ -420,7 +367,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           const model = typeof e.init?.model === 'string' && e.init.model ? e.init.model : null;
           if (model) {
             st.model = model;
-            st.contextWindow = agyWindowFor(model);
+            st.contextWindow = windowOf(model);
             if (!st.contextWindow) emit({ kind: 'context', percent: null });
             const ran = effortRun(model, effort);
             ctx.reported?.({ model, ...(ran ? { effort: ran } : {}) });
@@ -512,6 +459,7 @@ export class AntigravityCliAdapter {
     this.spawn = spawnImpl;
     this.env = env;
     this.folders = new FolderQueue();
+    this.windows = new AgyWindows({ bin, env, spawnImpl, kill });
     this.git = git;
     /** @type {Promise<string>|null} */
     this.allowed = null;
@@ -587,6 +535,7 @@ export class AntigravityCliAdapter {
       const rulesRead = unhooked ? rulesWith(false) : rules; // the rules file as agy reads it, recorded with each run’s prompt
       // What every run of this turn shares: where agy runs, and the rules file it reads, recorded with each run’s prompt.
       const each = { ctx, cwd, addDirs, reads, guide: rulesRead };
+      let model = /** @type {string|null} */ (null); // the model agy reported, whose window is looked up once the plugin is gone
       try {
         let done = await this.run({ ...each, prompt, sessionId: ctx.state.agySessionId ?? null, hookConfirmed });
         // A conversation agy no longer has (its history was cleared, or the agent’s folder changed) starts over, once.
@@ -596,6 +545,7 @@ export class AntigravityCliAdapter {
           const note = `[Postbox] ${FRESH_START_TEXT}\n\n`;
           done = await this.run({ ...each, prompt: note + prompt, sessionId: null, hookConfirmed: await confirmed() });
         }
+        model = done.model ?? null;
         // agy ends a turn at a refused call, before the agent says anything (the Gemini room UAT’s tester rated that
         // high: the person saw a refused step and silence). So the conversation goes on once, for the agent to say
         // what was refused and carry on. A refusal in that run isn’t followed up again.
@@ -608,20 +558,24 @@ export class AntigravityCliAdapter {
         if (written) await removeAgyPlugin(plugin, this.workRoot);
         await commitTurn(cwd, persona, ctx.project, this.workRoot); // what the turn left, in its own worktree (#1709)
       }
+      // Off the turn, without Postbox’s plugin: the turn doesn’t wait for it, and the next of this model reads it (#2041).
+      if (!ctx.signal.aborted) this.windows.learn({ version: this.version, cwd, sessionId: ctx.state.agySessionId, model });
     });
     await (this.usage ? this.usage.reportAfter(ctx, asked, ran) : ran);
   }
 
   /**
    * @param {{ ctx: any, cwd: string, addDirs: string[], reads?: string[], prompt: string, guide?: string, sessionId: string|null, wrote?: boolean, hookConfirmed?: boolean }} turn
-   * @returns {Promise<{ missingSession?: boolean, endedOnRefusal?: string|null, wrote?: boolean }>}
+   * @returns {Promise<{ missingSession?: boolean, endedOnRefusal?: string|null, wrote?: boolean, model?: string|null }>}
    */
-  run({ ctx, cwd, addDirs, reads = ctx.readFiles ?? [], prompt, guide, sessionId, wrote = false, hookConfirmed = false }) {
+  async run({ ctx, cwd, addDirs, reads = ctx.readFiles ?? [], prompt, guide, sessionId, wrote = false, hookConfirmed = false }) {
+    await this.windows.settled(sessionId); // agy can’t open a session its context lookup still reads (#2041)
+    if (ctx.signal.aborted) return {};
     const persona = ctx.persona;
     const model = agyModel(persona, this.capabilities.models);
     const effort = agyEffort(model, effortOf(persona));
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed });
-    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote });
+    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, windowOf: (m) => this.windows.of(this.version, m) });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
     const env = hookConfirmed ? { ...this.env, ...hookVars } : this.env;
     return new Promise((resolve, reject) => {
@@ -674,7 +628,7 @@ export class AntigravityCliAdapter {
         if (ctx.signal.aborted) return resolve({});
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota));
         if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));
-        resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
+        resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote, model: mapper.model });
       };
       // A stopped turn ends once agy's whole group has exited, so the next turn can’t resume beside it (#126).
       child.on('close', (code) => stop.settle(() => finish(code)));
