@@ -1,8 +1,9 @@
 // The inbox’s listeners on the bus (designs/architecture/services.md, “Delivery and Turns, built as the inbox”, and
 // “The end of a turn”), which the composition root adds once, after its other listeners, in this order. A final reply’s
-// mentions become entries, and its sender’s newer post is noted on what waits; an agent with waiting entries starts a
-// turn through deliver until Turns starts it; the end of a turn settles what it took and wakes whom its replies
-// mentioned, as its last step. Functions take the Runtime first, as waiting code does until Turns is a service.
+// mentions become entries (its sender’s newer posts are named when a turn takes what waits: posted-since.mjs, #1044); an
+// agent with waiting entries starts a turn through deliver until Turns starts it; the end of a turn settles what it took
+// and wakes whom its replies mentioned, as its last step. Functions take the Runtime first, as waiting code does until
+// Turns is a service.
 
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
@@ -14,9 +15,6 @@ import { entriesFirst } from './turns.mjs';
 export function listenInbox(rt) {
   const { bus, delivery } = rt;
   const settle = (/** @type {any} */ turn) => ({ sessionId: turn.sessionId, turnId: turn.id });
-  bus.on('item.final', ({ threadId, item }) => {
-    if (item.kind === 'agent' && item.handle) delivery.postedSince({ threadId, from: item.handle, itemId: item.id, turnId: item.turnId });
-  });
   bus.on('item.final', (final) => mentionEntries(rt, final));
   // A reply that names a person asks them, and their reading it is its answer (#1742): having the thread open, or
   // writing in it.

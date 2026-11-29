@@ -194,8 +194,9 @@ flowchart LR
   - the item it came from, or its own text where there is no item (a check’s findings, a scheduled wake’s note, an event, a summary’s request, a notice);
   - its thread, its sender, and when it arrived;
   - its state: waiting, taken by a turn, delivered, failed, or stopped;
-  - whether it is a resend;
-  - the newer posts from its sender since (“@x posted since”).
+  - whether it is a resend.
+
+  A take finds the sender’s newer posts in that thread (“@x posted since”) after the entry entered the inbox, in the order each post became final (`server/posted-since.mjs`). Each entry and each final agent post records its position once. The positions persist in the event log and snapshots so the server can rebuild its per-thread, per-sender index after restart. A post’s stored position (`postFinal`) also reaches `/api/state` and the public frames, where nothing reads it: that is the cost chosen for rebuilding the index after a restart. A warm take searches that sender’s index from the entry’s position and reads only its newer posts. This covers a mention released by Allow and a streamed reply that finishes while an entry waits. The old design patched every waiting entry on each post, producing quadratic event traffic (#1044). A resend or Retry uses the original entry’s position, so it can also name posts made during an earlier attempt, including ones the recipient has since read.
 - **Invariants:**
   - **One entry per final item and recipient.** An item makes entries once, when it is first final. A block’s later revisions make none; a review makes its own. A replayed tool call or a page’s resend carries the same retry id and makes none (#1138).
   - **Nothing is held, merged or dropped.** Stop and delete are the person’s, below.

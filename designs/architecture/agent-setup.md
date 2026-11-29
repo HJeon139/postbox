@@ -16,6 +16,10 @@ Part of [the architecture](../architecture.md). Everything Postbox passes to a t
 
 `--settings '{"outputStyle":"default"}'`. The flag layer sits above your user, project and local files, so a style such as Concise can’t fight the agent guide. A real turn confirmed it: with Concise in the folder’s local settings, `init.output_style` read `default`.
 
+## Other sessions’ messages refused
+
+From [#2056](https://github.com/HJeon139/postbox/issues/2056). The same overlay carries `crossSessionInbound: "refuse"`, and so do a model listing’s settings, on this computer and on a host ([`shared/claude-inbound.mjs`](../../shared/claude-inbound.mjs)). Claude Code then drops every line that reaches the session’s messaging socket rather than put it into the turn, so a process running as the person can’t reach an agent past the room. Postbox delivers through stdin, never the socket. [backends.md](../backends.md), “Other sessions’ messages”, says what was checked live.
+
 ## Publishing tools
 
 `--disallowedTools` removes tools that publish outside Postbox, unless the persona “Can publish outside Postbox”. In a UAT run an agent published its result as a claude.ai artifact, so the work left the conversation. The list is the built-in Artifact, ArtifactComments, ArtifactData and PushNotification, plus connector tools matched by verb (deny rules take globs in the tool name). Outward verbs such as `mcp__*__send_*` match any server; `create` and `upload` match only claude.ai connectors (`mcp__claude_ai_*__create_*`), so a local server’s `create_directory` or `git_create_branch` stays usable: never denied, though it asks first as a write (below). It was built from a real `init` event’s `tools`, and a second real turn confirmed Claude Code removed exactly those. Read-only connector tools stay, and no rule may match Postbox’s own tools, since deny beats allow. A real turn with your connectors and plugin servers loading confirmed it again ([#59](https://github.com/HJeon139/postbox/issues/59)).

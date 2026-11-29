@@ -17,6 +17,7 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { REFUSE_OTHER_SESSIONS } from '../../shared/claude-inbound.mjs';
 import { asksForWrites } from '../../shared/hook-modes.mjs';
 import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
@@ -37,9 +38,9 @@ export const ISOLATED_SOURCES = ['project', 'local'];
 /**
  * The flag-settings overlay (`--settings`): it sits above user, project and local
  * settings. `outputStyle` is the settings key (code.claude.com/docs/en/output-styles); “default” is the
- * standard style, which adds no style instructions.
+ * standard style, which adds no style instructions. Other sessions’ messages are refused (#2056).
  */
-export const SETTINGS_OVERLAY = { outputStyle: 'default' };
+export const SETTINGS_OVERLAY = { outputStyle: 'default', ...REFUSE_OTHER_SESSIONS };
 
 /** The model a real backend uses when a persona doesn’t name one (or names the mock). */
 export const DEFAULT_MODEL = 'claude-opus-5-5';

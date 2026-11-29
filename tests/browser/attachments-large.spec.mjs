@@ -51,22 +51,24 @@ test('#870 a 30 MB screen recording dropped on the conversation attaches, and se
   expect(path && statSync(path).size, 'the agent’s path holds the whole file').toBe(SIZE);
 });
 
-// Node answers 408 with no body when an upload outlasts the server’s request time, which a slow link to a hosted
-// Postbox can reach (#2022). The page said only “The upload failed.”; it now says what happened and what to try. The
-// 408 is Node’s own, so it’s given here through Playwright’s route, as the server sends it: a status and no body.
-test('#870 an upload the server stops for taking too long says so, and what to try', async ({ page }) => {
+// A stalled upload on a hosted Postbox can end in the load balancer’s answer rather than Postbox’s, a 408, 502 or
+// 504 with no body of Postbox’s (#2022). The page says the connection dropped or stalled, and what to do, as it
+// does when the connection closes. The answer is given here through Playwright’s route: a status and no body.
+test('#2022 an upload stopped on the way says the connection dropped or stalled, and what to do', async ({ page }) => {
   const { rt } = app;
   const t = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title: 'Slow link', personaIds: [arrange.persona(rt, 'librarian').id] });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  await page.route('**/api/files', (route) => route.fulfill({ status: 408, body: '' }));
-  allowPageError(page, /status of 408/);
+  await page.route('**/api/files', (route) => route.fulfill({ status: 502, body: '' }));
+  allowPageError(page, /status of 502/);
   await page.evaluate(() => {
     const dt = new DataTransfer();
     dt.items.add(new File(['x'], 'Screen Recording.mov', { type: 'video/quicktime' }));
     const target = /** @type {Element} */ (document.querySelector('.main .transcript'));
     for (const type of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
   });
-  await expect(page.getByText('The upload took too long, so Postbox stopped it. Try a smaller file or a faster connection.')).toBeVisible();
+  await expect(
+    page.getByText('The upload stopped before it finished: the connection to Postbox dropped or stalled. Check your connection, then attach the file again.'),
+  ).toBeVisible();
   await expect(page.locator('.main .composer .attachments .att'), 'nothing left attached').toHaveCount(0);
 });
