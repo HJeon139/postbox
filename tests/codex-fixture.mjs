@@ -30,7 +30,16 @@ function answerStart(child, req, { hold, error, then }) {
 
 export function fakeAppServer(
   seen,
-  { hold = false, error = null, then = 'complete', mcpServers = [], threadError = (_req) => null, cut = (_req) => false, beforeStarted = null } = {},
+  {
+    hold = false,
+    error = null,
+    then = 'complete',
+    mcpServers = [],
+    threadError = (_req) => null,
+    cut = (_req) => false,
+    beforeStarted = null,
+    skillsError = null,
+  } = {},
 ) {
   const child = new EventEmitter();
   child.stdout = new PassThrough();
@@ -50,7 +59,9 @@ export function fakeAppServer(
       if (!line) continue;
       const req = JSON.parse(line);
       seen.push(req);
-      if (req.method === 'initialize' || req.method === 'skills/extraRoots/set') child.stdout.write(`${JSON.stringify({ id: req.id, result: {} })}\n`);
+      // skillsError: Codex refusing the skills root, as a JSON-RPC error (#2017).
+      if (req.method === 'skills/extraRoots/set' && skillsError) child.stdout.write(`${JSON.stringify({ id: req.id, error: skillsError })}\n`);
+      else if (req.method === 'initialize' || req.method === 'skills/extraRoots/set') child.stdout.write(`${JSON.stringify({ id: req.id, result: {} })}\n`);
       if (req.method === 'mcpServerStatus/list')
         child.stdout.write(
           `${JSON.stringify({

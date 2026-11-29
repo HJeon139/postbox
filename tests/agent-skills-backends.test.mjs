@@ -166,3 +166,43 @@ test('#2017 Codex: a failed skills/extraRoots/set is logged with its error, and 
   await addPostboxSkills(failing, { env: {}, persona: { handle: 'critic' }, log });
   assert.equal(logged.length, 1, 'logged once');
 });
+
+// Critic’s review of #2055: the same, through the adapter. Codex’s app-server answers skills/extraRoots/set with an
+// error; Postbox logs it, opens the thread anyway, and the turn completes.
+test('#2017 Codex: a turn whose app-server refuses the skills root logs why, and still completes', async () => {
+  const seen = [];
+  const skillsError = { code: -32602, message: 'invalid skills root: not a directory' };
+  const adapter = new CodexAdapter({ workRoot: tempDir('pb-codex-skills-refused-'), spawnImpl: () => fakeAppServer(seen, { skillsError }) });
+  /** @type {string[]} */
+  const said = [];
+  const ctx = {
+    persona: { handle: 'critic', permissionMode: 'acceptEdits' },
+    handles: ['critic'],
+    state: {},
+    signal: new AbortController().signal,
+    mcpUrl: 'http://127.0.0.1:1/mcp?session=s1',
+    text: (/** @type {string} */ t) => said.push(t),
+    activity: () => {},
+    status: () => {},
+    saveState: () => {},
+    checkpoint: () => {},
+    pathOf: () => null,
+  };
+  /** @type {string[]} */
+  const logged = [];
+  const error = console.error;
+  console.error = (/** @type {any[]} */ ...a) => logged.push(a.join(' '));
+  try {
+    await adapter.deliver({}, { kind: 'user', text: 'Hi.' }, ctx);
+  } finally {
+    console.error = error;
+  }
+  const methods = seen.map((x) => x.method);
+  assert.ok(methods.includes('thread/start') && methods.includes('turn/start'), `the turn went on: ${methods.join(', ')}`);
+  assert.deepEqual(
+    logged.filter((l) => /skills\/extraRoots\/set/.test(l)),
+    [
+      'Postbox couldn’t give @critic’s Codex turn its skills: skills/extraRoots/set failed (“invalid skills root: not a directory (-32602)”), so the turn runs without them.',
+    ],
+  );
+});
