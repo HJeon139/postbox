@@ -2,6 +2,18 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.5 (2026-11-29)
+
+### Fixes
+
+- **server:** drop a Claude Code session's messaging socket and token as Postbox starts
+- **composer:** a stalled upload says the connection dropped, not that the file was too big
+- **server:** lift the 300 s whole-request limit, and give each request body a deadline of its own
+- **delivery:** keep the posted-since index when an item moves
+- **claude-code:** refuse other sessions' messages in every session Postbox starts
+- **delivery:** index final posts for queued turns
+- **delivery:** derive posted-since context when an entry is taken
+
 ## 5.15.4 (2026-11-29)
 
 ### Fixes
