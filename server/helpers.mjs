@@ -8,6 +8,13 @@ import { partEnd } from '../shared/text-parts.mjs';
 export function httpError(status, message) {
   return Object.assign(new Error(message), { status, userMessage: message });
 }
+
+/**
+ * A refusal of an answer that already went through: a double click, or a second tab (#2003). The page skips its alarm
+ * for this code, since the card redraws from the first answer’s own write, and there’s nothing for the person to do.
+ * @param {string} message
+ */
+export const answeredAlready = (message) => Object.assign(httpError(409, message), { code: 'answered' });
 /** s cut to n characters with an ellipsis, never inside a surrogate pair (partEnd, #1052). */
 export const clipText = (s, n) => (s.length > n ? `${s.slice(0, partEnd(s, n - 1))}…` : s);
 /** An id an agent sent, cut to 40 characters, for a refusal that names it: a reply never echoes one whole (#895). @param {unknown} id */

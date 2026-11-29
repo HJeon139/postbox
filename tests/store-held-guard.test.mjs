@@ -3,8 +3,10 @@
 // pending reads (store.pending, and the ledger's entries(), which uses it) show what is held behind a commit too. The
 // rule: a reader whose result decides a write the turn or a sweep makes reads pending; a reader whose result leaves
 // the process (the page, a read tool, a prompt, an HTTP answer), or a write the person aims at one item they can see,
-// reads published. Every site is placed here by file and enclosing function, so a new reader of either kind fails until
-// it is placed (the integrator's review of #611: a guard of pending sites alone let a new published reader through).
+// reads published. A person’s answer to a card reads both: the card as they saw it, published, and as written, pending,
+// to refuse a second answer held behind a commit (#2003). Every site is placed here by file and enclosing function, so
+// a new reader of either kind fails until it is placed (the integrator's review of #611: a guard of pending sites alone
+// let a new published reader through).
 // Production commits are placed too: a commit in front of held emits that touches these lists makes a pending read
 // inexact (§5). Lines the formatter split (`rt.store\n  .items(`) are joined before matching. Forms it can't follow
 // fail outright: destructuring `pending`, `items`, `work`, `apps` or `schedules` out of the store or the state, reaching them by a
@@ -32,7 +34,7 @@ const PUBLISHED = {
   'diagram-check.mjs': ['diagramCheck'], // the page’s report on a diagram the person sees
   'item-lines.mjs': ['topicRootLine', 'answerLine'], // a read tool and a prompt
   'catch-up.mjs': ['catchUp', 'turnTail'], // the prompt for a later turn
-  'denial-answer.mjs': ['resolveDenial'], // the person’s answer to a card they see
+  'denial-answer.mjs': ['answerDenial'], // the person’s answer to a card they see
   'permission-cards.mjs': ['resolvePermission'], // the person’s answer to a card they see
   'permission-expiry.mjs': ['dismissPermission'], // the person’s Dismiss on a card they see (#721)
   'reactions.mjs': ['toggleReaction', 'reactTool'], // a reaction aimed at an item the person or the agent sees
@@ -53,7 +55,7 @@ const PUBLISHED = {
   'view-app/view-app.mjs': ['viewApp'], // the app’s item, to render as the person sees it: the picture leaves the process
   'turn-marks.mjs': ['askedAgain', 'askedAgain'], // the person’s Retry of a reply they see
   'wake-cards.mjs': ['resolveHop', 'heldFor'], // the person’s answer to a hop card they see; the catch-up’s held lines, what the person sees (#693)
-  'write-intent.mjs': ['requestOf', 'stopRequested', 'stopRequested'], // the request the person made, and their Stop on a line they see
+  'write-intent.mjs': ['requestOf', 'stopRequested'], // the request the person made, and their Stop on a line they see
 };
 
 /** Direct reads of state.items, state.work, state.apps or state.schedules: published reads. */

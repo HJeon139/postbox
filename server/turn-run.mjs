@@ -7,7 +7,7 @@ import { attachedFiles } from './adapters/attached-files.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
-import { httpError, retiredError } from './helpers.mjs';
+import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
@@ -311,11 +311,17 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
  */
 export function retry(rt, threadId, itemId, onSend) {
   const it = rt.store.item(threadId, itemId);
+  // Retried already, as the person saw it: a repeat, which the page shows no error for (#2003).
+  if (it?.status === 'retried') throw answeredAlready('That reply is already being retried.');
   if (it?.status !== 'failed') throw httpError(409, 'Only a failed reply can be retried.');
+  // A second Retry sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'failed') throw answeredAlready('That reply is already being retried.');
   // With run clocks on: a clock that holds the agent would only hold the retry, so it’s refused (#1526).
   if (rt.runClock) refuseWhileHeld(rt, it.sessionId, 'retry');
   // What it was asked (turn-marks.mjs): refused, with nothing sent, when it was kept and can’t be read back exactly.
   return askedAgain(rt, threadId, it, (asked) => {
+    // Again here: two Retries can both pass the checks above before either one’s kept message is read back (#2003).
+    if (rt.store.pending.item(threadId, itemId)?.status !== 'failed') return;
     onSend?.();
     rt.threads.patchItem(threadId, itemId, { status: 'retried' });
     // Only the cards that wait until answered can take the need: the failed turn's own asks would flash until the

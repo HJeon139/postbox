@@ -3,8 +3,8 @@
 // change.
 
 import { releaseNeed } from './card-needs.mjs';
-import { httpError } from './helpers.mjs';
-import { addAllowRule } from './permission-rules.mjs';
+import { answeredAlready, httpError } from './helpers.mjs';
+import { addAllowRule, takeBackRule } from './permission-rules.mjs';
 
 /** Why a refusal card on a host offers no Always allow (recordDenial), nor a host card with Claude Code’s own updates. */
 export const ON_HOST =
@@ -19,9 +19,45 @@ function noRuleWhy(why) {
   return 'Claude Code checks each part of a chained command on its own, so no one rule can allow this call. Ask the agent to run the parts as separate commands.';
 }
 
+/** The answer in progress on each refusal card, per runtime (#2003). */
+const answering = new WeakMap();
+
+/**
+ * The person’s answer on a refusal card, one at a time per card. Always allow awaits the settings write before it
+ * patches the card, so a second answer to the same card (a double click, a second tab, or Leave refused) waits for
+ * the first and makes no write. If the first landed, the second is a repeat, which the page shows no error for; if it
+ * failed, the person hears to answer again. Other cards and the permissions panel claim rules as before (#2003).
+ */
 export async function resolveDenial(rt, threadId, itemId, action) {
+  const busy = answering.get(rt) ?? new Map();
+  answering.set(rt, busy);
+  const first = busy.get(itemId);
+  if (first) {
+    // The first lost to another writer that closed the card (code answered) counts as landed: nothing is left to answer.
+    const landed = await first.then(
+      () => true,
+      (e) => e?.code === 'answered',
+    );
+    if (landed) throw answeredAlready('That refusal was already answered.');
+    throw httpError(409, 'Another answer to that refusal didn’t go through. If it’s still open, answer it again.');
+  }
+  const answer = answerDenial(rt, threadId, itemId, action);
+  busy.set(itemId, answer);
+  try {
+    return await answer;
+  } finally {
+    busy.delete(itemId);
+  }
+}
+
+/** The answer itself, once this call holds the card. */
+async function answerDenial(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
-  if (it?.kind !== 'denial' || it.status !== 'open') throw httpError(409, 'That refusal was already answered.');
+  if (it?.kind !== 'denial') throw httpError(409, 'That refusal was already answered.');
+  // Answered already, as the person saw it: a repeat (a double click, a second tab), which the page shows no error for (#2003).
+  if (it.status !== 'open') throw answeredAlready('That refusal was already answered.');
+  // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw answeredAlready('That refusal was already answered.');
   if (!['once', 'always', 'leave'].includes(action)) throw httpError(400, 'A refusal takes “once”, “always” or “leave”.');
   if (action === 'always' && it.remote) throw httpError(409, ON_HOST);
   // A chained command, or one with a *, has no rule that can allow just it (permission-rules.mjs), so neither is
@@ -41,7 +77,13 @@ export async function resolveDenial(rt, threadId, itemId, action) {
     const adapter = persona && rt.placement.requestAdapter(se.handle, persona);
     if (!adapter?.folderFor || !rt.readsRules(persona.backend)) throw httpError(409, 'Only Claude Code agents read permission rules.');
     const folder = await adapter.folderFor(persona, rt.s.projects[rt.s.threads[threadId]?.projectId]);
-    await addAllowRule(folder, it.rules.always);
+    const { file, added, claim } = await addAllowRule(folder, it.rules.always);
+    // Another writer may have closed the card during the settings write (a sweep, since resolveDenial’s claim refuses a
+    // second answer to this card): this answer loses, and takes back the rule it added, as allowAlways does (#2003).
+    if (rt.store.pending.item(threadId, itemId)?.status !== 'open') {
+      if (added) await takeBackRule(file, it.rules.always, claim);
+      throw answeredAlready('That refusal was already answered.');
+    }
     // Without the settings file’s path: the note is an inbox entry, which reaches the page, and the path is this computer’s.
     note = `[Postbox] The person now always allows \`${it.rules.always}\` (saved in your project’s permission rules). The step ${asked} tried, ${it.summary}, was refused before: try it again, then carry on.`;
   } else if (action === 'once') {

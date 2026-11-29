@@ -9,7 +9,7 @@ import { conversationRoot } from '../../shared/conversation.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { askAgain } from '../ask-again.mjs';
 import { releaseNeed } from '../card-needs.mjs';
-import { httpError } from '../helpers.mjs';
+import { answeredAlready, httpError } from '../helpers.mjs';
 import { STOPPED } from './browser.mjs';
 import { viewOf } from './view-of.mjs';
 
@@ -139,7 +139,11 @@ const settleAll = (rt, status, notice, reason = null) => {
  */
 export function resolveViewAsk(rt, threadId, itemId, action) {
   const it = rt.store.item(threadId, itemId);
-  if (it?.kind !== 'viewask' || it.status !== 'open') throw httpError(409, 'That was already answered.');
+  if (it?.kind !== 'viewask') throw httpError(409, 'That was already answered.');
+  // Answered already, as the person saw it: a repeat (a double click, a second tab), which the page shows no error for (#2003).
+  if (it.status !== 'open') throw answeredAlready('That was already answered.');
+  // A second answer sent before the first’s write is published (a double click, a second tab) finds it held (#2003).
+  if (rt.store.pending.item(threadId, itemId)?.status !== 'open') throw answeredAlready('That was already answered.');
   if (action !== 'download' && action !== 'decline') throw httpError(400, 'This card takes “download” or “decline”.');
   const view = viewOf(rt);
   if (action === 'decline') {

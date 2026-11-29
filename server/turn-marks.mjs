@@ -2,7 +2,7 @@
 // (#135), and the lint mark. A turn continued on a host (#120) carries what the turn it continues was asked
 // (server/remote/turns-origin.mjs), so it reads as that turn did.
 
-import { httpError, retiredError } from './helpers.mjs';
+import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { keptMessage, readRef } from './remote/turns-origin.mjs';
 
 /**
@@ -54,8 +54,10 @@ export function askedAgain(rt, threadId, it, sendNow) {
   if (!ref) throw lostError();
   return keptMessage(rt.blobs, ref, a.kind).then((message) => {
     if (!message) throw lostError();
-    // A second Retry that came while this one read.
-    if (rt.store.item(threadId, it.id)?.status !== 'failed') throw httpError(409, 'Only a failed reply can be retried.');
+    // A second Retry that came while this one read: a repeat, which the page shows no error for (#2003).
+    const now = rt.store.item(threadId, it.id)?.status;
+    if (now === 'retried') throw answeredAlready('That reply is already being retried.');
+    if (now !== 'failed') throw httpError(409, 'Only a failed reply can be retried.');
     return send({ message, summarizeTo: a.summarizeTo ?? null, backTo: a.backTo });
   });
 }

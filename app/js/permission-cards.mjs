@@ -53,9 +53,13 @@ export function permissionBlock(it, ctx) {
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values })
       .then(focusComposer)
       .catch((e) => {
+        // A repeat (a double click, another tab) is answered already, and the card redraws from that (#2003).
+        if (e.code === 'answered') return;
         toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' });
         throw e;
       });
+  // A button whose failure the toast above has said: nothing else waits on it.
+  const press = (action) => () => act(action).catch(() => null);
   const titleId = `pm-${it.id}`;
   const by = it.who ? `${it.handle}’s subagent (${it.who})` : it.handle;
   const bash = it.tool === 'Bash';
@@ -63,8 +67,8 @@ export function permissionBlock(it, ctx) {
   const form = h('div.perm-form');
   const foot = h('div.block-foot');
   const buttons = () => [
-    h('button.btn', { type: 'button', onclick: () => act('allow') }, 'Allow'),
-    it.always ? h('button.btn', { type: 'button', 'aria-describedby': `${titleId}-always`, onclick: () => act('always') }, 'Always allow') : null,
+    h('button.btn', { type: 'button', onclick: press('allow') }, 'Allow'),
+    it.always ? h('button.btn', { type: 'button', 'aria-describedby': `${titleId}-always`, onclick: press('always') }, 'Always allow') : null,
     // Edit needs the call’s whole input: one too large to keep here can only be allowed as it is.
     it.input ? h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: (e) => showEdit(e.currentTarget) }, 'Edit…') : null,
     h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: (e) => showDeny(e.currentTarget) }, 'Don’t allow…'),
@@ -242,7 +246,7 @@ export function toolAskBlock(it, ctx) {
   const act = (action) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action })
       .then(focusComposer)
-      .catch((e) => toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
+      .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   const titleId = `ta-${it.id}`;
   return h(
     'div.col.block',

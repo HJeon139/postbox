@@ -23,7 +23,7 @@ export function failedActions(threadId, itemId, { dismissed = false, name, focus
     {
       type: 'button',
       'aria-label': name ? `Retry ${name}` : null,
-      onclick: () => api(`${at}/retry`, {}).catch((e) => toast({ title: 'Retry didn’t start', text: e.message, level: 'blocking' })),
+      onclick: () => api(`${at}/retry`, {}).catch((e) => e.code === 'answered' || toast({ title: 'Retry didn’t start', text: e.message, level: 'blocking' })),
     },
     icon('retry', 'i-sm'),
     'Retry',

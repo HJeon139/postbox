@@ -7,7 +7,7 @@ import { adapterOf } from './adapters/adapter.mjs';
 import { POSTBOX_TIMEOUT_MS } from './adapters/setup.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
 import { ON_HOST } from './denial-answer.mjs';
-import { httpError } from './helpers.mjs';
+import { answeredAlready, httpError } from './helpers.mjs';
 import { changeHostRule } from './host-rules.mjs';
 import { editedInput, MAX_EDIT_INPUT, MAX_REASON } from './permission-edit.mjs';
 import { closeCard, dismissPermission } from './permission-expiry.mjs';
@@ -161,6 +161,9 @@ export function settlePermission(rt, itemId, status, message, answer = {}, patch
 export function resolvePermission(rt, threadId, itemId, action, values = {}) {
   if (action === 'dismiss') return dismissPermission(rt, threadId, itemId);
   const it = rt.store.item(threadId, itemId);
+  // An answer held behind a commit is still an answer: a second one (a double click, another tab) is a repeat (#2003).
+  const held = rt.store.pending.item(threadId, itemId)?.status;
+  if (it?.kind === 'permission' && (held?.startsWith('allowed') || held === 'denied')) throw answeredAlready('That request was already answered.');
   if (it?.kind !== 'permission' || it.status !== 'open' || !rt.permissionWaits.has(itemId))
     throw httpError(409, 'That request was already answered, or the turn that asked has ended.');
   if (!['allow', 'always', 'edit', 'deny'].includes(action)) throw httpError(400, 'A permission request takes “allow”, “always”, “edit” or “deny”.');
