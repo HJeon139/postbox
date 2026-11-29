@@ -30,15 +30,17 @@ export const BODY_PROGRESS = Object.freeze({ ms: 30_000, minBytes: 64 * 1024 });
  * didn’t stop a slow client, which only had to open a new connection. Each body has a deadline of its own instead:
  * a JSON body’s whole time (request-body.mjs), and an upload’s progress (upload.mjs). Set as properties: given to
  * createServer, `requestTimeout: 0` also zeroes headersTimeout’s default.
- * A body still arriving once its answer has gone out, a refused upload’s or one no route read (a 403, a 404), must
- * keep moving (BODY_PROGRESS) as Node reads it for the next request; a real browser does, and reads its answer.
+ * Every request whose body is still arriving must keep it moving (BODY_PROGRESS) from the moment it arrives until all of it
+ * has: one a route reads, one no route reads (a 403, a 404, a refused upload, which Node still reads for the next
+ * request on the connection), and one sent to a route that never answers, such as the event stream. A bodyless
+ * request, the event stream’s own included, isn’t watched.
  * @param {import('node:http').RequestListener} handle
  * @param {{ headersTimeoutMs?: number, checkIntervalMs?: number, progress?: { ms: number, minBytes: number } }} [opts]
  *   for tests: the limits, scaled down, and how often Node checks the headers’
  */
 export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, checkIntervalMs, progress = BODY_PROGRESS } = {}) {
   const server = createServer(checkIntervalMs ? { connectionsCheckingInterval: checkIntervalMs } : {}, (req, res) => {
-    res.once('finish', () => drainOrClose(req, progress));
+    watchBody(req, progress);
     return handle(req, res);
   });
   server.keepAliveTimeout = KEEP_ALIVE_MS;
@@ -58,14 +60,15 @@ export function closeServer(server) {
 }
 
 /**
- * Once an answer has gone out, a request body that hasn’t ended must move on by `minBytes` each window, read from the
- * socket’s own count, or the connection is closed. @param {import('node:http').IncomingMessage} req
+ * A request whose body is still arriving must move it on by `minBytes` each window, read from the socket’s own count, until
+ * all of it has arrived, or the connection is closed. @param {import('node:http').IncomingMessage} req
  * @param {{ ms: number, minBytes: number }} progress
  */
-function drainOrClose(req, progress) {
-  if (req.complete || req.destroyed) return;
+function watchBody(req, progress) {
   let seen = req.socket.bytesRead;
   const watch = setInterval(() => {
+    // Arrived whole, read or not: a bodyless request, the event stream’s GET included, is at its first tick.
+    if (req.complete) return clearInterval(watch);
     if (req.socket.bytesRead - seen < progress.minBytes) req.destroy();
     seen = req.socket.bytesRead;
   }, progress.ms);

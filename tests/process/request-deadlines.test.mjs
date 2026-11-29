@@ -21,13 +21,19 @@ const BODY_MS = 1000;
 
 /**
  * Postbox’s server, with the times above, on a free loopback port: /upload is the upload route, /json the reader, and
- * /refuse answers 403 at once without reading its body, as the token check and a 404 do.
+ * /refuse answers 403 at once without reading its body, as the token check and a 404 do, and /stream answers at once
+ * and never ends, as the event stream does.
  */
 async function server(t) {
   const blobs = new Blobs(tempDir('pb-deadlines-'));
   const roomy = async () => ({ bsize: 1, bavail: 10 * 1024 ** 3 });
   const s = httpServer(
     async (req, res) => {
+      if (req.url === '/stream') {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(': open\n\n');
+        return;
+      }
       if (req.url === '/refuse') {
         res.writeHead(403);
         res.end('refused');
@@ -125,12 +131,13 @@ test('#2022 an upload that drips too slowly to hold a connection is cut off too'
   assert.ok(ms < 4 * PROGRESS.ms, `closed after ${ms} ms`);
 });
 
-test('#2022 a JSON body sent slowly is cut off at its deadline, on a route other than the upload', async (t) => {
+test('#2022 a JSON body that keeps moving but takes too long is cut off at its deadline, on a route other than the upload', async (t) => {
   const port = await server(t);
-  const head = 'POST /json HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n';
-  const { answer, ms } = await client(port, [[head, 0], ...Array.from({ length: 50 }, () => [' ', 100])]);
+  // 64 KB at 2 KB every 100 ms: always past the progress rule, but 3.2 s against the JSON body’s 1 s.
+  const head = `POST /json HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-type: application/json\r\ncontent-length: ${32 * 2048}\r\n\r\n`;
+  const { answer, ms } = await client(port, [[head, 0], ...Array.from({ length: 32 }, () => [' '.repeat(2048), 100])]);
   assert.doesNotMatch(answer, /^HTTP\/1\.1 200/);
-  assert.ok(ms >= BODY_MS - 100 && ms < 3 * BODY_MS, `closed after ${ms} ms`);
+  assert.ok(ms >= BODY_MS - 100 && ms < 2.5 * BODY_MS, `closed after ${ms} ms`);
 });
 
 // The security pre-review of PR #2060: a body no route reads (a 403 before the token, a 404) was still read by Node for
@@ -151,4 +158,31 @@ test('#2022 a body that keeps moving after a refusal is read to its end, and the
   const next = 'GET /refuse HTTP/1.1\r\nHost: 127.0.0.1\r\nconnection: close\r\n\r\n';
   const { answer } = await client(port, [[head, 0], ...Array.from({ length: 16 }, () => [chunk, 100]), [next, 3 * PROGRESS.ms]]);
   assert.equal(answer.match(/HTTP\/1\.1 403/g)?.length, 2, `both requests answered: ${answer.slice(0, 120)}`);
+});
+
+// Critic’s review of PR #2060: the watch started when an answer finished, and the event stream’s answer never does, so
+// a body sent to it had no deadline. It starts when the request arrives now, and a bodyless request isn’t watched.
+test('#2022 an ordinary bodyless event stream stays open past every window', async (t) => {
+  const port = await server(t);
+  const { answer, ms } = await client(port, [['GET /stream HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n', 4 * PROGRESS.ms]]);
+  assert.match(answer, /^HTTP\/1\.1 200/);
+  assert.ok(ms >= 4 * PROGRESS.ms, `open for ${ms} ms, until the client ended it`);
+});
+
+test('#2022 a body dripped to the event stream, which never reads it or ends its answer, is cut off', async (t) => {
+  const port = await server(t);
+  const head = 'POST /stream HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-length: 1000000\r\n\r\n';
+  const { ms } = await client(port, [[head, 0], ...Array.from({ length: 100 }, () => ['x'.repeat(10), 100])]);
+  assert.ok(ms < 4 * PROGRESS.ms, `closed after ${ms} ms`);
+});
+
+test('#2022 a small body sent whole to the event stream, which never reads it, doesn’t close the stream', async (t) => {
+  const port = await server(t);
+  const head = 'POST /stream HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-length: 10\r\n\r\n';
+  const { answer, ms } = await client(port, [
+    [head, 0],
+    ['x'.repeat(10), 4 * PROGRESS.ms],
+  ]);
+  assert.match(answer, /^HTTP\/1\.1 200/);
+  assert.ok(ms >= 4 * PROGRESS.ms, `open for ${ms} ms, until the client ended it`);
 });
