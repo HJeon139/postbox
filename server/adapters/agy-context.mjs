@@ -123,11 +123,14 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
       lines.close();
       child.stdin.end();
     };
+    const ended = () => resolve(signal?.aborted ? null : outcome);
     const finish = (result) => {
       if (settled) return;
       outcome = result;
       clear();
       acp.stop();
+      // Stopped: done once the group is gone, or stopTurn gives up on it, even if agy never exits.
+      void acp.gone().then(ended);
     };
     const abort = () => finish(null);
     const timer = setTimeout(abort, timeoutMs);
@@ -140,7 +143,7 @@ export function agyContextLookup(bin, { cwd, env, sessionId, model, signal, spaw
         if (!settled) clear();
         return acp.gone();
       })
-      .then(() => resolve(signal?.aborted ? null : outcome));
+      .then(ended);
     child.stdout.prependListener('data', (chunk) => {
       bytes += chunk.length;
       if (bytes > REPLAY_BYTES) abort();
@@ -188,11 +191,14 @@ export class AgyWindows {
     const key = `${version}|${model}`;
     if (!sessionId || !model || !hasLookup(version) || agyWindowFor(model) || this.sizes.has(key) || this.running.has(key)) return;
     const { bin, ...opts } = this.opts;
-    const done = agyContextLookup(bin, { ...opts, cwd, sessionId, model }).then((found) => {
-      this.sizes.set(key, found?.size ?? null);
-      this.running.delete(key);
-      if (this.reading.get(sessionId) === done) this.reading.delete(sessionId);
-    });
+    // A lookup that throws counts as one that found nothing, so no later turn waits on a rejection.
+    const done = agyContextLookup(bin, { ...opts, cwd, sessionId, model })
+      .catch(() => null)
+      .then((found) => {
+        this.sizes.set(key, found?.size ?? null);
+        this.running.delete(key);
+        if (this.reading.get(sessionId) === done) this.reading.delete(sessionId);
+      });
     this.running.set(key, done);
     this.reading.set(sessionId, done);
   }
