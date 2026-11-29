@@ -67,6 +67,7 @@ import { commitTurn } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff } from './agy-args.mjs';
 import { HOOK_REFUSES, whoHolds } from './agy-bypass.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
+import { agyWindowOf, reportAgyContext } from './agy-context.mjs';
 import { exitError, resetIn } from './agy-errors.mjs';
 import { HOOK_SCRIPT } from './agy-hook.mjs';
 import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from './agy-hook-check.mjs';
@@ -78,7 +79,7 @@ import { agyStartError, clip, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFol
 import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
 import { stepId, toolOf } from './agy-tools.mjs';
-import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
+import { agyContextPercent } from './context-usage.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { noCompaction } from './no-compaction.mjs';
@@ -263,15 +264,15 @@ function refusalReason(why, refused, quiet, mode) {
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, version?: string|null }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run)
  */
-export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false } = {}) {
+export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, version = null } = {}) {
   const emit = new HarnessEvents(ctx, { now, wrote }).event;
   const st = {
     sessionId: /** @type {string|null} */ (null),
     model: /** @type {string|null} */ (null),
-    contextWindow: agyWindowFor(ctx?.persona?.model),
+    contextWindow: agyWindowOf(ctx.state, { sessionId: resumed, model: ctx?.persona?.model, version }),
     finished: /** @type {any} */ (null),
     error: /** @type {string|null} */ (null),
     quota: /** @type {{ until: number | null }|null} */ (null),
@@ -378,6 +379,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   };
 
   return {
+    reportContext: (percent) => emit({ kind: 'context', percent }),
     get sessionId() {
       return st.sessionId;
     },
@@ -420,7 +422,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           const model = typeof e.init?.model === 'string' && e.init.model ? e.init.model : null;
           if (model) {
             st.model = model;
-            st.contextWindow = agyWindowFor(model);
+            st.contextWindow = agyWindowOf(ctx.state, { sessionId: id, model, version });
             if (!st.contextWindow) emit({ kind: 'context', percent: null });
             const ran = effortRun(model, effort);
             ctx.reported?.({ model, ...(ran ? { effort: ran } : {}) });
@@ -621,7 +623,7 @@ export class AntigravityCliAdapter {
     const model = agyModel(persona, this.capabilities.models);
     const effort = agyEffort(model, effortOf(persona));
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed });
-    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote });
+    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, version: this.version });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
     const env = hookConfirmed ? { ...this.env, ...hookVars } : this.env;
     return new Promise((resolve, reject) => {
@@ -667,17 +669,30 @@ export class AntigravityCliAdapter {
           ctx.saveState({ agySessionId: mapper.sessionId });
         }
       });
-      const finish = (code) => {
+      const finish = async (code) => {
         stop.off();
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota));
         if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));
+        await reportAgyContext(
+          ctx,
+          {
+            bin: this.bin,
+            cwd,
+            env: this.env,
+            spawnImpl: this.spawn,
+            version: this.version,
+            sessionId: mapper.sessionId,
+            model: mapper.model,
+          },
+          mapper.reportContext,
+        );
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
       };
       // A stopped turn ends once agy's whole group has exited, so the next turn can’t resume beside it (#126).
-      child.on('close', (code) => stop.settle(() => finish(code)));
+      child.on('close', (code) => stop.settle(() => finish(code).catch(reject)));
     });
   }
 }
