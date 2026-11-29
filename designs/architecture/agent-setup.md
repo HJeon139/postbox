@@ -18,7 +18,7 @@ Part of [the architecture](../architecture.md). Everything Postbox passes to a t
 
 ## Other sessions’ messages refused
 
-From [#2056](https://github.com/HJeon139/postbox/issues/2056). The same overlay carries `crossSessionInbound: "refuse"`, and so does a model listing’s, on this computer and on a host ([`shared/claude-inbound.mjs`](../../shared/claude-inbound.mjs)). Claude Code then drops every line that reaches the session’s messaging socket rather than put it into the turn, so a process running as the person can’t reach an agent past the room. Postbox delivers through stdin, never the socket. [backends.md](../backends.md), “Other sessions’ messages”, says what was checked live.
+From [#2056](https://github.com/HJeon139/postbox/issues/2056). The same overlay carries `crossSessionInbound: "refuse"`, and so do a model listing’s settings, on this computer and on a host ([`shared/claude-inbound.mjs`](../../shared/claude-inbound.mjs)). Claude Code then drops every line that reaches the session’s messaging socket rather than put it into the turn, so a process running as the person can’t reach an agent past the room. Postbox delivers through stdin, never the socket. [backends.md](../backends.md), “Other sessions’ messages”, says what was checked live.
 
 ## Publishing tools
 

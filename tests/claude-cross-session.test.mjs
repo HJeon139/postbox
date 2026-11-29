@@ -1,7 +1,7 @@
-// #2056: every Claude Code session Postbox starts, a turn here or on a host and a host’s model listing, refuses
-// messages from other sessions on the machine (crossSessionInbound: "refuse", the docs’ cross-session messaging page),
-// so the room stays the one way into an agent. Set in the --settings flag layer, it holds over the person’s user
-// settings; only managed settings rank above it.
+// #2056: every Claude Code turn Postbox runs, here or on a host, and every model listing refuses messages from other
+// sessions on the machine (crossSessionInbound: "refuse", the docs’ cross-session messaging page), so the room stays
+// the one way into an agent.
+// Set in the --settings flag layer, it holds over the person’s user settings; only managed settings rank above it.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
