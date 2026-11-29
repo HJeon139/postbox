@@ -19,21 +19,31 @@ function noRuleWhy(why) {
   return 'Claude Code checks each part of a chained command on its own, so no one rule can allow this call. Ask the agent to run the parts as separate commands.';
 }
 
-/** The refusal cards an answer is in progress on, per runtime (#2003). */
+/** The answer in progress on each refusal card, per runtime (#2003). */
 const answering = new WeakMap();
 
 /**
  * The person’s answer on a refusal card, one at a time per card. Always allow awaits the settings write before it
- * patches the card, so a second answer to the same card (a double click, a second tab, or Leave refused) is refused
- * while one is in progress, before any write. Other cards and the permissions panel claim rules as before (#2003).
+ * patches the card, so a second answer to the same card (a double click, a second tab, or Leave refused) waits for
+ * the first and makes no write. If the first landed, the second is a repeat, which the page shows no error for; if it
+ * failed, the person hears to answer again. Other cards and the permissions panel claim rules as before (#2003).
  */
 export async function resolveDenial(rt, threadId, itemId, action) {
-  const busy = answering.get(rt) ?? new Set();
+  const busy = answering.get(rt) ?? new Map();
   answering.set(rt, busy);
-  if (busy.has(itemId)) throw httpError(409, 'That refusal is already being answered. If it’s still open afterward, answer it again.');
-  busy.add(itemId);
+  const first = busy.get(itemId);
+  if (first) {
+    const landed = await first.then(
+      () => true,
+      () => false,
+    );
+    if (landed) throw answeredAlready('That refusal was already answered.');
+    throw httpError(409, 'Another answer to that refusal didn’t go through. If it’s still open, answer it again.');
+  }
+  const answer = answerDenial(rt, threadId, itemId, action);
+  busy.set(itemId, answer);
   try {
-    return await answerDenial(rt, threadId, itemId, action);
+    return await answer;
   } finally {
     busy.delete(itemId);
   }
