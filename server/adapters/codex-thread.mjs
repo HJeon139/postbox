@@ -8,22 +8,40 @@ import { toolsDown } from './tools-down.mjs';
  * Gives this turn’s app-server Postbox’s skills (agent-plugin.mjs) as an extra skills root, which that process holds
  * only in memory: nothing is written to ~/.codex or the project. Checked with codex-cli 0.167.0: after
  * skills/extraRoots/set, skills/list named postbox:visual-explainer from agent-plugin/skills, before any thread, and no
- * file in ~/.codex changed. A Codex without the method answers with an error, and the turn goes on without them. A
+ * file in ~/.codex changed. A Codex without the method answers with an error, and the turn goes on without them, the
+ * error logged once (#2017). A
  * turn on a host gets the copy its install ships there (#207). A root is a whole folder, so a persona that turned any
  * of Postbox’s skills off gets none of them (#207). Says whether Codex took them.
  * @param {(method: string, params?: any) => Promise<any>} request
- * @param {{ remote?: import('./adapter.mjs').RemoteContext | null, env?: NodeJS.ProcessEnv, persona?: any }} [turn]
- *   remote: ctx.remote, for a turn on a host
+ * @param {{ remote?: import('./adapter.mjs').RemoteContext | null, env?: NodeJS.ProcessEnv, persona?: any,
+ *   log?: (line: string) => void }} [turn]  remote: ctx.remote, for a turn on a host; log: where a failure is said
  */
-export async function addPostboxSkills(request, { remote = null, env = process.env, persona = null } = {}) {
+export async function addPostboxSkills(
+  request,
+  { remote = null, env = process.env, persona = null, log = (/** @type {string} */ l) => console.error(l) } = {},
+) {
   const allOn = postboxSkillsOn(persona).length === POSTBOX_SKILLS.length;
   const root = allOn ? agentSkills(env, remote) : null;
   if (!root) return false;
   return request('skills/extraRoots/set', { extraRoots: [root] }).then(
     () => true,
-    () => false,
+    (/** @type {any} */ e) => {
+      // The turn goes on without the skills, as before, but says why in the server log (#2017): once for each error,
+      // so a Codex without the call doesn’t log it on every turn.
+      const why = `${e?.message ?? e}${e?.code === undefined ? '' : ` (${e.code})`}`;
+      if (!skillsFailures.has(why)) {
+        skillsFailures.add(why);
+        log(
+          `Postbox couldn’t give ${persona?.handle ? `@${persona.handle}’s` : 'a'} Codex turn its skills: skills/extraRoots/set failed (“${why}”), so the turn runs without them.`,
+        );
+      }
+      return false;
+    },
   );
 }
+
+/** The skills/extraRoots/set errors already logged in this process, by their text (#2017). */
+const skillsFailures = new Set();
 
 /**
  * What thread/start, thread/resume and thread/fork carry besides their own ids: the guide, as developerInstructions,
