@@ -33,9 +33,10 @@ export async function resolveDenial(rt, threadId, itemId, action) {
   answering.set(rt, busy);
   const first = busy.get(itemId);
   if (first) {
+    // The first lost to another writer that closed the card (code answered) counts as landed: nothing is left to answer.
     const landed = await first.then(
       () => true,
-      () => false,
+      (e) => e?.code === 'answered',
     );
     if (landed) throw answeredAlready('That refusal was already answered.');
     throw httpError(409, 'Another answer to that refusal didn’t go through. If it’s still open, answer it again.');

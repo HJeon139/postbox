@@ -46,7 +46,7 @@ const card = (page, text) => page.locator('.transcript .block', { hasText: text 
 /** Clicks `button` twice in one task, before the first answer comes back to redraw its card, as a fast double click does. */
 async function doubleClick(page, button) {
   const answers = [];
-  page.on('response', async (r) => r.url().endsWith('/act') && answers.push([r.status(), (await r.json()).code ?? null]));
+  page.on('response', async (r) => r.url().endsWith('/act') && answers.push([r.status(), (await r.json().catch(() => ({}))).code ?? null]));
   allowPageError(page, /status of 409/); // the browser logs the refused repeat itself
   await button.evaluate((b) => {
     b.click();

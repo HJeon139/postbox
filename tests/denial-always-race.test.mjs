@@ -106,3 +106,13 @@ test('#2003 an answer that waited on a refusal card’s failed Always allow is t
   assert.match(second.message, /answer it again/);
   assert.equal(f.rt.store.item(f.t.id, it.id).status, 'open', 'the card still asks');
 });
+
+test('#2003 an answer that waited on an Always allow whose card another writer closed is a repeat, not an error', async () => {
+  const f = await setup(async () => {});
+  const it = alwaysCard(f, tempDir('pb-always-closed-twice-'));
+  const answers = [resolveDenial(f.rt, f.t.id, it.id, 'always'), resolveDenial(f.rt, f.t.id, it.id, 'always')];
+  f.rt.threads.patchItem(f.t.id, it.id, { status: 'expired' }); // a sweep, while the first awaits the settings write
+  const results = await Promise.allSettled(answers);
+  const codes = results.map((x) => /** @type {any} */ (x).reason?.code);
+  assert.deepEqual(codes, ['answered', 'answered'], 'nothing is left to answer, so the page shows no error for either');
+});
