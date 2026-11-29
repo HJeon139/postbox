@@ -4,6 +4,7 @@
 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { REFUSE_OTHER_SESSIONS } from '../../../shared/claude-inbound.mjs';
 import { claudeModelIds, isModelId, kiroModelIds, MAX_MODELS } from '../../../shared/model-ids.mjs';
 import { stopProbe } from './probe-stop.mjs';
 
@@ -13,9 +14,9 @@ export const LIST_TIMEOUT_MS = 15_000;
 /**
  * Settings for a listing, over the person’s own: no hooks run, so a listing never runs their SessionStart hooks, up to
  * once a minute for each open sheet. Hooks an organization manages still run. Claude Code’s listing passes them with
- * --settings (#1302, #1486).
+ * --settings (#1302, #1486). Other sessions’ messages are refused, as in a turn (#2056).
  */
-export const LISTING_SETTINGS = Object.freeze({ disableAllHooks: true });
+export const LISTING_SETTINGS = Object.freeze({ disableAllHooks: true, ...REFUSE_OTHER_SESSIONS });
 
 /**
  * Claude Code’s models: `claude -p` in stream-json, asked with an initialize request and nothing else, then stopped
