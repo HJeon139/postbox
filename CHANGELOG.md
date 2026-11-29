@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.6 (2026-11-29)
+
+### Fixes
+
+- **antigravity:** keep a failed context lookup that a turn stopped late
+- **antigravity:** give way to the next turn even after a lookup has answered, and bound the wait
+- **antigravity:** have a context lookup give way to its session's next turn
+- **antigravity:** settle a context lookup whose process outlives its stop
+- **antigravity:** stop the context lookup as a process group, and test its guards
+- **antigravity:** look up the context window off the turn, once per CLI version and model
+- **antigravity:** wait for the context lookup process to exit
+- **antigravity:** read session context windows from agy
+
 ## 5.15.5 (2026-11-29)
 
 ### Fixes
