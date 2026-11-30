@@ -7,7 +7,11 @@ export const SHOWN = String.raw`(n) => {
   if (text.trim() || !n.textContent.trim()) return text;
   const box = Object.assign(document.createElement('div'), { className: n.parentElement.className.replace(/\bcv-skip\b/, '') });
   box.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + n.getBoundingClientRect().width + 'px;contain:strict;height:1px;overflow:hidden';
-  box.append(n.cloneNode(true));
+  const copy = n.cloneNode(true);
+  // A frame loads its page when it joins the document, so an app’s copy would ask the server for the app again. A
+  // frame adds nothing to the text.
+  for (const f of copy.querySelectorAll('iframe')) for (const a of ['src', 'srcdoc']) f.removeAttribute(a);
+  box.append(copy);
   document.body.append(box);
   try { return box.firstChild.innerText; } finally { box.remove(); }
 }`;

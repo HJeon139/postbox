@@ -5,6 +5,8 @@
 
 import { expect, test } from '@playwright/test';
 import { driver } from '../../tools/uat/driver.mjs';
+import { lookStep } from '../../tools/uat/look-step.mjs';
+import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 import { runnerPage } from './runner-page.mjs';
 import { LONG, open as openIn, room as roomIn } from './view-read-fixture.mjs';
@@ -51,4 +53,38 @@ test('the tester reads the text of replies below the view, which the transcript 
     items.filter((i) => i.text === ''),
     'no item reads as blank',
   ).toEqual([]);
+});
+
+test('reading an app below the view doesn’t load the app again', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the UAT driver works the page through Chromium’s DevTools protocol');
+  const { rt } = app;
+  const { t, say } = roomIn(app, 'An app below the view');
+  await openIn(app, page, t);
+  const id = `app-${t.id}`;
+  const code = '<!doctype html><html><body><h1>Tally</h1><button>Count</button></body></html>';
+  rt.toolsFor(arrange.sessionsIn(rt, t.id)[0].id).show_app({ id, title: 'Tally', code, permissions: [] });
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  say(LONG(921));
+  await synced(page, app);
+  await expect(page.locator('iframe.app-iframe'), 'the app to load').toHaveAttribute('data-sized', '1');
+  await page.evaluate(() => /** @type {Element} */ (document.scrollingElement).scrollTo(0, 0));
+  await settled(page);
+  const appItem = page.locator('.transcript > .item', { has: page.locator('.appframe') });
+  expect(
+    await appItem.evaluate((n) => n.getBoundingClientRect().top - innerHeight),
+    'the app’s item is far below the view, where the browser skips it',
+  ).toBeGreaterThan(400);
+
+  /** @type {string[]} */
+  const loads = [];
+  page.on('request', (r) => r.url().includes('/sandbox/') && loads.push(new URL(r.url()).pathname));
+  const d = driver(await runnerPage(page));
+  const items = await d.items();
+  const look = await lookStep({ d });
+  // A request the copy started has left the page by the next frame; the app’s own state follows it to the server.
+  await settled(page);
+  await synced(page, app);
+  expect(items.find((i) => i.app)?.text, 'the app’s item is read').toContain('Tally');
+  expect(look, 'the look reads it too').toContain('Tally');
+  expect(loads, 'neither read asks the server for the app').toEqual([]);
 });
