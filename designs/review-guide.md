@@ -9,7 +9,9 @@ The integrator’s guide, written from what its reviews of #508’s pull request
 3. Probe like an adversary. Go through the checks below. For each one, try to build the input that breaks the change: a probe script, a mutant, a restart.
 4. Check the PR against the others in flight. Look at what merged since it branched, and at the other open PRs: conflicts, duplicated helpers, seams.
 5. Read for legibility and size. Compare Biome’s counts for main and the head, then read the new modules as a newcomer would.
-6. Write it up and swap the label. Use the format in “The review comment”, below. Every claim cites a command and its exit code. Replace `ready for integrator` with `integrator approved` or `changes requested`. An approved PR then merges in the next batch (“Merging: batches”, below).
+6. Write it up and swap the label. Use the format in “The review comment”, below, and post it as “Posting a review” says. Every claim cites a command and its exit code. Replace `ready for integrator` with `integrator approved` or `changes requested`. An approved PR then merges in the next batch (“Merging: batches”, below).
+
+Each time the integrator looks for work, it lists the open PRs labeled `integrator approved` as well as `ready for integrator`. An approved PR that isn’t in an open batch goes into the next one: once its label is swapped, nothing else brings it back.
 
 ## Review rounds
 
@@ -76,6 +78,22 @@ Most rounds after the first were spent on the fixes, not on the original diff. O
 - How: A promise that rejects before any handler is attached counts as unhandled in Node, even if a .then is added later. The server has no unhandledRejection handler, so one brings it down. Attach the handler where the promise is created.
 - Caught while writing #638. The three CLI adapters kept a stop’s promise and only read it when the CLI closed. A failed stop also left its turn waiting forever. The new spec caught it, even though the first fix had looked right.
 
+**Does a spec’s wait slow the page it waits on?**
+
+- How: When a Playwright locator assertion such as `toBeAttached` misses, it takes an accessibility snapshot of the page, on every retry. In a large room that lays out every item the transcript skips, which holds the page back from the very event the spec waits for. A spec that waits on a large page waits with `page.waitForFunction`, polled each frame, as `newestShown()` in `tests/browser/postbox.mjs` does.
+- Found in #2048: a wait in a 1,000-item room failed every run on main with the CPU slowed, and the reply it waited for arrived in under half a second once the wait didn’t snapshot.
+
+### Waits and waste
+
+**Does it make anyone wait, or spend tokens or time for nothing?**
+
+- How: Look for a wait the change adds or keeps: turns that run one after another when they could run at once, a turn held open on background work, a hand-off queued behind a running turn, an agent shown waiting behind another, or a fixed sleep or poll where an event would do. Look for waste: prompt text sent again on every turn, a lint, retry or wake turn with nothing to do, context the agent already has sent again, or an uncached rebuild on a path every turn takes. Measure the prompt’s size and the wall time against main where they apply.
+- Either is blocking, whatever risk the change says the wait protects against. Ask for a design that keeps the protection without the wait or the waste (#1975, and intent.md’s principle “Agents work together without waiting on you; Postbox shows what they did”).
+
+**Does a transfer block anyone?**
+
+- How: An upload or a download never blocks the person or an agent. The person can send while files upload, and an agent gets a file when it lands, never waiting on one that stalled. A transfer has no total time limit; a stalled one is cut off by a deadline on its progress. Memory stays bounded whatever the file’s size: measure the peak for a large file against main (#2064).
+
 ### The pull request among the others
 
 **Does it conflict with, or duplicate, work that just landed?**
@@ -104,6 +122,24 @@ Most rounds after the first were spent on the fixes, not on the original diff. O
 - Separation of concerns: One concern per module, one decision in one place, nothing compressed, and the size comparison.
 - Checked and sound: What you tried that held up. This shows what was covered, so the next reviewer doesn’t redo it.
 
+## Posting a review
+
+The repository is public, and so is every review, comment and commit message.
+
+- A security finding never goes in the public review. It goes in a section the reviewer marks private, which the integrator sends to the owner, or to the session that wrote the PR, and leaves out of what it posts. The public review may say that a private finding exists.
+- No login, real name, email address, home or temporary path, or machine name appears in the text of a review, a commit message or a PR body. Name an issue or a PR instead of a person. The one exception is the title GitHub gives a merge commit, `Merge pull request #n from <owner>/<branch>`, which names the owner of the PR’s branch (“Build the batch”, below). A handle in the text, such as an agent’s, goes in backticks, so GitHub doesn’t notify someone with that login.
+- Before posting, read the text for a security finding and for anything that names a person or a machine. An edited review keeps its earlier version in GitHub’s history.
+- GitHub doesn’t let an account approve its own PR, so a review of a PR the owner’s account opened is posted as a comment, and the label carries the verdict.
+
+## Who reviews, and what a reviewer may run
+
+The integrator may hand each review to a separate reviewer session, given this guide and the PR. The reviewer drafts the review and posts nothing; the integrator posts it. A reviewer:
+
+- never runs the real agent CLIs or `tools/uat-run.mjs`, unless the owner asked for that run (AGENTS.md, “Scope”);
+- gives every adapter a probe builds its own home and config folders in a temporary folder, never the person’s own (`~/.claude`, `~/.codex`, `~/.kiro`, `~/.gemini`);
+- starts Postbox only with a port and a `--data` folder of its own, and stops what it starts by its process ID (AGENTS.md, “Servers, ports and data”);
+- removes its worktrees when it’s done.
+
 ## Merging: batches
 
 The integrator merges approved pull requests into `main` in batches: it merges several into one branch, CI runs once on the branch, and the branch merges into `main`. The review above is unchanged. Each PR is reviewed and approved on its own first.
@@ -125,6 +161,8 @@ stateDiagram-v2
 - Branch `batch/N` from `main`’s current head.
 - Take approved PRs that merge cleanly with `main` and with each other (`git merge-tree`), or whose conflicts the integrator can resolve (“Resolve conflicts for the authors”, below). Take five to eight: a batch fails when any one of its PRs does, so its chance of failing grows with its size. 7 of 196 finished pull request runs of check.yml failed on 22 November (3.6%), so a batch of eight fails about a quarter of the time.
 - Merge each PR at the head SHA the integrator approved, not its branch’s tip, with its own merge commit titled exactly `Merge pull request #n from <owner>/<branch>`. Then each PR’s commits and its `Fixes #n` land on `main` as they would have alone, GitHub marks the PR merged and closes its issues, and the release reads each commit.
+- A PR whose history holds commits that were reverted, or commits that say the opposite of what ships, is squashed into one commit on the batch branch instead, with an accurate Conventional Commits header and the PR’s `Fixes` or `Refs`. Then GitHub doesn’t mark the PR merged, so close it with a comment that names the batch.
+- A `Fixes #n` in any commit message closes issue `n` when the commit lands on `main`, whatever the PR body says. When an issue must stay open, check the commits as well as the body, and reopen the issue if it closed.
 - The next batch may be built on top of one whose CI is still running: `batch/N+1` from `batch/N`. Once batch N lands, merge `main` into it. When `batch/N` is rebuilt, rebuild `batch/N+1` on the new `batch/N`, or on `main`: merging `main` into the old one later would bring the dropped PR back.
 
 ### Resolve conflicts for the authors
@@ -156,7 +194,7 @@ When a review’s finding is a few lines and the review already spells out the f
 
 - A failure only in CI is real until CI’s traces, counts or throttling explain it. A rerun that passes isn’t a flake verdict on its own.
 - Find the PR that broke it: from the failing spec’s path, from the batch’s diff, or by running the spec on the batch and on `main`. Drop that PR, rebuild `batch/N` without it and force-push the batch branch, then rebuild any batch built on it (“Build the batch”, above). Force-push only a batch branch, never `main` or a PR’s branch.
-- When the failure is `main`’s own (a flaky test, or a bug no PR in the batch touched), fix it at its cause, in its own PR with an issue, as #1627, #1633 and #1637 did.
+- When the failure is `main`’s own (a flaky test, or a bug no PR in the batch touched), fix it at its cause, in its own PR with an issue, as #1627, #1633 and #1637 did. Until it’s fixed, record each time it fails on its issue: the job, the spec, the error, and why the batch’s changes can’t reach it. A rerun of the failed job may then let the batch merge.
 
 ### After the merge
 
@@ -167,6 +205,8 @@ When a review’s finding is a few lines and the review already spells out the f
 ### Batch UAT
 
 Once a batch merges, the integrator tests its changes on `main` with real agents and real clicks, PR by PR. Batch 2’s UAT (#1650) found what its specs didn’t: #1653 and #1654.
+
+Agentic runs spend real usage, so each needs the owner’s go-ahead (AGENTS.md, “Scope”). Without it, do the manual part, and name in the batch’s results what a paid run would still cover.
 
 **Agentic.**
 - A run is `tools/uat-run.mjs` with a scenario: its tester plays the person through the page. A room where an agent plays the person isn’t a UAT (tests/uat/e2e/README.md, “The person is whoever drives the page”).
