@@ -16,6 +16,7 @@ import { review } from './driver-review.mjs';
 import { pickOption } from './driver-select.mjs';
 import { keeper, shots } from './driver-shots.mjs';
 import { pressKey } from './keys.mjs';
+import { SHOWN } from './read-shown.mjs';
 import { byOption, byText, ITEM, JUMP, THREAD_LINK } from './selectors.mjs';
 
 // The answers to Stop’s question about background jobs, in the decision’s words (#126), with “Stop them too” for more
@@ -258,10 +259,11 @@ export function driver(page, hooks = {}) {
         `document.getElementById('uat-reading') ?? document.head.append(Object.assign(document.createElement('style'), { id: 'uat-reading', textContent: '.katex-mathml, .sr-only, [hidden] { display: none !important; }' }))`,
       );
       return ev(`(() => {
+        const shown = ${SHOWN};
         const read = (root, where) => [...root.querySelectorAll(':scope > .item')].map((n) => ({
           key: n.dataset.key,
           where,
-          text: n.innerText.replace(/\\n{3,}/g, '\\n\\n').slice(0, 3000),
+          text: shown(n).replace(/\\n{3,}/g, '\\n\\n').slice(0, 3000),
           block: n.querySelector('.block-head .kind')?.textContent ?? null,
           app: !!n.querySelector('.appframe'),
           diagram: !!n.querySelector('figure.diagram'),

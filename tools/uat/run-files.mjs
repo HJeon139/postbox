@@ -8,6 +8,7 @@ import { parseSnapshotText } from '../../server/store-snapshot-lines.mjs';
 import { patchSession } from '../../shared/state.mjs';
 import { claudeTranscriptFile } from './claude-transcript-file.mjs';
 import { lines } from './history.mjs';
+import { SHOWN } from './read-shown.mjs';
 
 export function userSetup(workspace) {
   const out = { userMcpServers: [], userRulesMarker: null };
@@ -213,6 +214,10 @@ export const transcriptsFor = (dir, facts) => savedTranscripts(dir) ?? readTrans
 
 const transcriptOf = (cwd, id) => claudeTranscriptFile(join(homedir(), '.claude', 'projects'), cwd, id);
 
+// Page source: how many rows of each review block show as raw “| … |” text, by item. A review the view isn’t on is
+// read as it would show (read-shown.mjs): read where it is, it has no rows, and the check that counts them can’t fail.
+export const REVIEW_RAW_ROWS = `Object.fromEntries([...document.querySelectorAll('[data-key]')].filter((n) => n.querySelector(':scope .rv-doc')).map((n) => [n.dataset.key, (${SHOWN})(n, '.rv-doc').split('\\n').filter((l) => /^\\s*\\|.*\\|\\s*$/.test(l)).length]))`;
+
 /**
  * What the page shows that the checks read (#105, #146): the Agents section’s text and rows, whether the top bar cuts
  * its title or project, and the raw table rows each review block shows.
@@ -232,11 +237,9 @@ export async function readUi(page) {
     ),
     // Each refusal card’s buttons and text (#238): what the allow-once scenario’s chained-command trigger reads.
     denialCards: await page.evaluate(
-      `Object.fromEntries([...document.querySelectorAll('[data-key]')].filter((n) => /^Refused/.test(n.querySelector('.block-head .kind')?.textContent ?? '')).map((n) => [n.dataset.key, { buttons: [...n.querySelectorAll('.block-foot button')].map((b) => b.textContent.trim()), text: n.querySelector('.block-body')?.innerText ?? '' }]))`,
+      `Object.fromEntries([...document.querySelectorAll('[data-key]')].filter((n) => /^Refused/.test(n.querySelector('.block-head .kind')?.textContent ?? '')).map((n) => [n.dataset.key, { buttons: [...n.querySelectorAll('.block-foot button')].map((b) => b.textContent.trim()), text: (${SHOWN})(n, '.block-body') }]))`,
     ),
-    reviewRawRows: await page.evaluate(
-      `Object.fromEntries([...document.querySelectorAll('[data-key]')].filter((n) => n.querySelector(':scope .rv-doc')).map((n) => [n.dataset.key, n.querySelector('.rv-doc').innerText.split('\\n').filter((l) => /^\\s*\\|.*\\|\\s*$/.test(l)).length]))`,
-    ),
+    reviewRawRows: await page.evaluate(REVIEW_RAW_ROWS),
   };
 }
 
