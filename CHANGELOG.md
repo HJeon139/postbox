@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.7 (2026-11-30)
+
+### Fixes
+
+- **uat:** the run's reading of cards and reviews holds off screen, too
+- **uat:** reading an app below the view doesn't load the app again
+- **uat:** the tester's look reads replies below the view, too
+- **uat:** the tester reads replies below the view, which the transcript skips
+
 ## 5.15.6 (2026-11-29)
 
 ### Fixes
