@@ -127,7 +127,7 @@ Most rounds after the first were spent on the fixes, not on the original diff. O
 The repository is public, and so is every review, comment and commit message.
 
 - A security finding never goes in the public review. It goes in a section the reviewer marks private, which the integrator sends to the owner, or to the session that wrote the PR, and leaves out of what it posts. The public review may say that a private finding exists.
-- No login, real name, email address, home or temporary path, or machine name appears in a review, a commit or a PR body. Name an issue or a PR instead of a person. A handle in the text, such as an agent’s, goes in backticks, so GitHub doesn’t notify someone with that login.
+- No login, real name, email address, home or temporary path, or machine name appears in the text of a review, a commit message or a PR body. Name an issue or a PR instead of a person. The one exception is the title GitHub gives a merge commit, `Merge pull request #n from <owner>/<branch>`, which names the repository’s owner (“Build the batch”, below). A handle in the text, such as an agent’s, goes in backticks, so GitHub doesn’t notify someone with that login.
 - Read the text for both before posting. An edited review keeps its earlier version in GitHub’s history.
 - GitHub doesn’t let an account approve its own PR, so a review of a PR the owner’s account opened is posted as a comment, and the label carries the verdict.
 
