@@ -1,0 +1,13 @@
+// An item’s text as a person sees it, as page source for ev(). An item off screen is skipped by the browser
+// (content-visibility: auto, #712), and Chromium gives a skipped item’s innerText as "", so a reply below the view read
+// as blank. Such an item is read from a copy laid out out of view, which reads as the item would on screen and leaves
+// the page’s own layout, and the view, alone. items() and the tester’s look (look-step.mjs) both read with it.
+export const SHOWN = String.raw`(n) => {
+  const text = n.innerText;
+  if (text.trim() || !n.textContent.trim()) return text;
+  const box = Object.assign(document.createElement('div'), { className: n.parentElement.className.replace(/\bcv-skip\b/, '') });
+  box.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + n.getBoundingClientRect().width + 'px;contain:strict;height:1px;overflow:hidden';
+  box.append(n.cloneNode(true));
+  document.body.append(box);
+  try { return box.firstChild.innerText; } finally { box.remove(); }
+}`;

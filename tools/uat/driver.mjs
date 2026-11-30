@@ -16,6 +16,7 @@ import { review } from './driver-review.mjs';
 import { pickOption } from './driver-select.mjs';
 import { keeper, shots } from './driver-shots.mjs';
 import { pressKey } from './keys.mjs';
+import { SHOWN } from './read-shown.mjs';
 import { byOption, byText, ITEM, JUMP, THREAD_LINK } from './selectors.mjs';
 
 // The answers to Stop’s question about background jobs, in the decision’s words (#126), with “Stop them too” for more
@@ -258,18 +259,7 @@ export function driver(page, hooks = {}) {
         `document.getElementById('uat-reading') ?? document.head.append(Object.assign(document.createElement('style'), { id: 'uat-reading', textContent: '.katex-mathml, .sr-only, [hidden] { display: none !important; }' }))`,
       );
       return ev(`(() => {
-        // An item off screen is skipped by the browser (content-visibility: auto, #712), and Chromium gives a skipped
-        // item's innerText as "", so a reply below the view read as blank. Such an item is read from a copy laid out
-        // out of view, which reads as the item would on screen and leaves the page's own layout, and the view, alone.
-        const shown = (n) => {
-          const text = n.innerText;
-          if (text.trim() || !n.textContent.trim()) return text;
-          const box = Object.assign(document.createElement('div'), { className: n.parentElement.className.replace(/\\bcv-skip\\b/, '') });
-          box.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + n.getBoundingClientRect().width + 'px;contain:strict;height:1px;overflow:hidden';
-          box.append(n.cloneNode(true));
-          document.body.append(box);
-          try { return box.firstChild.innerText; } finally { box.remove(); }
-        };
+        const shown = ${SHOWN};
         const read = (root, where) => [...root.querySelectorAll(':scope > .item')].map((n) => ({
           key: n.dataset.key,
           where,
