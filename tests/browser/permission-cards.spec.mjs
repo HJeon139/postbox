@@ -114,6 +114,11 @@ test('#238 a refused chained command offers no Allow once or Always allow, and s
   // The UAT runner reads these cards from the page the same way, for the allow-once scenario’s trigger (readUi).
   const facts = { threads: [thread.id], state: rt.store.state, ui: { denialCards: (await readUi(page)).denialCards } };
   expect(ALLOW_ONCE_TRIGGERS['chained-refusal-no-allow'].run(facts).length, 'the trigger sees the chained card only').toBe(1);
+  // A card’s text is its body, without its buttons.
+  expect(
+    Object.values(facts.ui.denialCards).filter((c) => c.text.includes('Allow once and retry')),
+    'no card’s text holds a button’s label',
+  ).toEqual([]);
   // And from wherever the view is: the browser skips a card off screen, where its text read as "" (#2078).
   for (let i = 0; i < 30; i++) arrange.post(rt, thread.id, { kind: 'user', text: `A later line, ${i}.` });
   await synced(page, app);

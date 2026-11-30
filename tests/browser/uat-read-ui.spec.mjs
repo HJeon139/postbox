@@ -35,9 +35,10 @@ test('the runner counts a review’s raw table rows from wherever the view is, s
   const t = rt.createThread({ projectId: 'pr_ui', title: 'A review off screen', personaIds: [rt.createPersona({ handle: 'drafter' }).id] });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  // A table the review shows as it was written: inside a code fence, its rows stay “| … |” text.
+  // A table the review shows as it was written: inside a code fence, its rows stay “| … |” text. Its title is a row
+  // of pipes too, outside the document, which isn’t counted.
   const content = ['# Costs', '', '```', '| Name | Cost |', '|---|---|', '| Alpha | low |', '```'].join('\n');
-  const block = { id: 'costs', type: 'review', version: 1, title: 'costs.md', fallback: 'The costs', format: 'markdown', content };
+  const block = { id: 'costs', type: 'review', version: 1, title: '| costs |', fallback: 'The costs', format: 'markdown', content };
   const shown = rt.toolsFor(arrange.agentIn(rt, t.id).id).show_block({ block });
   expect(shown.ok, shown.message).toBe(true);
   await synced(page, app);
