@@ -17,7 +17,7 @@ import { newProbes } from './probes.mjs';
 import { presetFindings } from './regressions.mjs';
 import { writeReport } from './report.mjs';
 import { reviewFindings } from './review.mjs';
-import { readStore, readStreams, transcriptsFor, userSetup } from './run-files.mjs';
+import { REVIEW_RAW_ROWS, readStore, readStreams, transcriptsFor, userSetup } from './run-files.mjs';
 import { readRun, runsRoot, writeJsonAtomic } from './runs.mjs';
 import { isTargeted, parseScenario, phaseCap } from './scenario.mjs';
 import { withItems } from './state-items.mjs';
@@ -164,9 +164,7 @@ export async function recheck(dir, { root, opt, review }) {
     facts.transcripts = transcriptsFor(dir, facts);
     for (const it of await d.items()) if (it.app) facts.apps[it.key] = await d.appInside(it.key);
     facts.ui.headerText = await page.evaluate(`document.querySelector('.rail .agents-sec')?.innerText ?? ''`);
-    facts.ui.reviewRawRows = await page.evaluate(
-      `Object.fromEntries([...document.querySelectorAll('[data-key]')].filter((n) => n.querySelector(':scope .rv-doc')).map((n) => [n.dataset.key, n.querySelector('.rv-doc').innerText.split('\\n').filter((l) => /^\\s*\\|.*\\|\\s*$/.test(l)).length]))`,
-    );
+    facts.ui.reviewRawRows = await page.evaluate(REVIEW_RAW_ROWS);
     const kept = saved.findings.filter((f) => f.source === 'tester');
     const checks = runChecks(facts)
       .filter((f) => !LIVE_ONLY.has(f.check))

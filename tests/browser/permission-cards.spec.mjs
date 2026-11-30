@@ -17,7 +17,7 @@ import { expect, test } from '@playwright/test';
 import { ALLOW_ONCE_TRIGGERS } from '../../tools/uat/allowonce-triggers.mjs';
 import { readUi } from '../../tools/uat/run-files.mjs';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -114,6 +114,13 @@ test('#238 a refused chained command offers no Allow once or Always allow, and s
   // The UAT runner reads these cards from the page the same way, for the allow-once scenario’s trigger (readUi).
   const facts = { threads: [thread.id], state: rt.store.state, ui: { denialCards: (await readUi(page)).denialCards } };
   expect(ALLOW_ONCE_TRIGGERS['chained-refusal-no-allow'].run(facts).length, 'the trigger sees the chained card only').toBe(1);
+  // And from wherever the view is: the browser skips a card off screen, where its text read as "" (#2078).
+  for (let i = 0; i < 30; i++) arrange.post(rt, thread.id, { kind: 'user', text: `A later line, ${i}.` });
+  await synced(page, app);
+  await page.evaluate(() => /** @type {Element} */ (document.scrollingElement).scrollTo(0, 1e9));
+  await expect.poll(() => chained.evaluate((n) => n.getBoundingClientRect().bottom), { message: 'the cards far above the view' }).toBeLessThan(-400);
+  await settled(page);
+  expect((await readUi(page)).denialCards, 'the cards read the same off screen').toEqual(facts.ui.denialCards);
 });
 
 test('a refused call, the agent’s or a subagent’s, shows what happened and never needs you', async ({ page }) => {
