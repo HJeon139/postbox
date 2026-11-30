@@ -135,7 +135,7 @@ The repository is public, and so is every review, comment and commit message.
 
 The integrator may hand each review to a separate reviewer session, given this guide and the PR. The reviewer drafts the review and posts nothing; the integrator posts it. A reviewer:
 
-- never runs the real agent CLIs or `tools/uat-run.mjs`, unless the owner asked for that run;
+- never runs the real agent CLIs or `tools/uat-run.mjs`, unless the owner asked for that run (AGENTS.md, “Scope”);
 - gives every adapter a probe builds its own home and config folders in a temporary folder, never the person’s own (`~/.claude`, `~/.codex`, `~/.kiro`, `~/.gemini`);
 - starts Postbox only with a port and a `--data` folder of its own, stops what it starts by its process ID, and removes its worktrees when it’s done (AGENTS.md, “Servers, ports and data”).
 
