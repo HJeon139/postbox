@@ -14,7 +14,7 @@ export const SHOWN = String.raw`(n, inside) => {
   const copy = n.cloneNode(true);
   // A frame loads its page when it joins the document, so an app’s copy would ask the server for the app again. A
   // frame adds nothing to the text.
-  for (const f of copy.querySelectorAll('iframe')) for (const a of ['src', 'srcdoc']) f.removeAttribute(a);
+  for (const f of copy.querySelectorAll('iframe')) f.removeAttribute('src');
   box.append(copy);
   document.body.append(box);
   try { return part(copy)?.innerText ?? ''; } finally { box.remove(); }
