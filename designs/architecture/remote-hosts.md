@@ -38,7 +38,7 @@ flowchart TD
 | | Claude Code | Kiro CLI | Codex |
 |---|---|---|---|
 | Process per turn | `claude -p`, stream-json | `kiro-cli chat --output-format stream-json` | `codex app-server --listen stdio://`, JSON-RPC |
-| stdin | A file: one message, then end of file | A file: the message, with `--no-interactive` | Held: a pipe the runner keeps open until `turn/completed` |
+| stdin | A file: one message, then end of file | A file: the message, with `--no-interactive` | Held: a pipe the runner keeps open until `turn/completed`, when the laptop stops the app-server; the host stops it too, from its own log, if the laptop doesn’t ([#2081](https://github.com/HJeon139/postbox/issues/2081)) |
 | Postbox’s server | `--mcp-config`, as `stdio` | The custom agent file’s `mcpServers` | `-c mcp_servers.postbox.*` |
 | Permission prompts | The shim’s `permission_prompt` | None headless ([#136](https://github.com/HJeon139/postbox/issues/136)) | JSON-RPC requests, answered on stdin |
 | Resume | `--resume <session>` | `--resume-id <session>` | `thread/resume` |
