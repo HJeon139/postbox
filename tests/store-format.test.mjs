@@ -65,7 +65,10 @@ test('#683 a folder this Postbox loads records its data format and version', asy
  * Each released format’s list, by the SHA-256 of the list as JSON, in its order, which is sorted. Never change a released
  * format’s list: a new event type goes in the next format’s, with DATA_FORMAT raised, and its hash added here.
  */
-const RELEASED = { 1: 'f14fcd144b66da406cd71342390e7b4a8f62c117de85275135930ca25767343f' };
+const RELEASED = {
+  1: 'f14fcd144b66da406cd71342390e7b4a8f62c117de85275135930ca25767343f',
+  2: 'a1122a16a6de0b96d7446a77615bdb4182be5ec9b5e2149f16ff08ecad834aa3',
+};
 
 test('#683 DATA_FORMAT goes up with the event types: every type in EVENTS is in the newest format’s list', () => {
   const formats = JSON.parse(readFileSync(new URL('./store-format-events.json', import.meta.url), 'utf8'));

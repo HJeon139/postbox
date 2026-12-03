@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 export const FORMAT_FILE = 'format.json';
 
 /** The data format this Postbox reads and writes. */
-export const DATA_FORMAT = 1;
+export const DATA_FORMAT = 2;
 
 /** This Postbox’s version, from its package.json, for the refusal to name. */
 const OURS = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;

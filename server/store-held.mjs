@@ -21,6 +21,7 @@
 
 import { itemOf, positionOf } from '../shared/item-index.mjs';
 import { apply, patchSession } from '../shared/state.mjs';
+import { withReply } from '../shared/state-replies.mjs';
 import { Fifo } from './fifo.mjs';
 import { pendingGlossary } from './store-held-glossary.mjs';
 
@@ -43,7 +44,7 @@ const ENTITIES = /** @type {const} */ ({
   threads: { event: 'thread', removed: 'thread', patched: null },
   // A session just made, or changed, behind a held commit: its writes diff against it, and its turn waits for it to be
   // published (#796's class in sessions, server/sessions.mjs).
-  sessions: { event: 'session', removed: 'session', patched: 'session.patch' },
+  sessions: { event: 'session', removed: 'session', patched: 'session.patch', replied: 'session.reply' },
   // A persona just made behind a held commit, which a session joining it reads (POST /api/personas with join, and an
   // attached Claude Code session, #1247’s class).
   personas: { event: 'persona', removed: 'persona', patched: null },
@@ -54,6 +55,11 @@ const ENTITIES = /** @type {const} */ ({
   // per-agent limit read (#623). One is removed by its own event, with `removed: true`, not by `remove`.
   schedules: { event: 'schedule', removed: null, patched: null, removedFlag: true },
 });
+/** Whether an event puts, patches, adds a kept reply to (#2083) or removes an entity of a collection. @param {any} e @param {any} ev */
+function changesEntity(e, ev) {
+  return ev.type === e.event || ev.type === e.patched || ev.type === e.replied || (ev.type === 'remove' && ev.data?.kind === e.removed);
+}
+
 /**
  * The names of what a held event touches, as the views are named: each list it changes (`items:<threadId>`) and each
  * collection (`entities:sessions`). @param {any} ev
@@ -62,8 +68,7 @@ function touchedBy(ev) {
   const names = [];
   for (const [list, { events, key }] of Object.entries(LISTS))
     if (/** @type {readonly string[]} */ (events).includes(ev.type)) names.push(`${list}:${ev.data?.[key]}`);
-  for (const [coll, { event, removed, patched }] of Object.entries(ENTITIES))
-    if (ev.type === event || ev.type === patched || (ev.type === 'remove' && ev.data?.kind === removed)) names.push(`entities:${coll}`);
+  for (const [coll, e] of Object.entries(ENTITIES)) if (changesEntity(e, ev)) names.push(`entities:${coll}`);
   return names;
 }
 
@@ -212,10 +217,10 @@ function collectionView(store, coll) {
     v = { version: store.version, state: store.state, seen: 0, entries: null, changes: 0, copy: null, copiedAt: -1 };
     store.views.set(name, v);
   }
-  const { event, removed, patched } = ENTITIES[coll];
+  const { event, patched, replied } = ENTITIES[coll];
   for (; v.seen < store.heldLog.length; v.seen++) {
     const { held, json } = store.heldLog.at(v.seen);
-    if (held.type !== event && held.type !== patched && !(held.type === 'remove' && held.data?.kind === removed)) continue;
+    if (!changesEntity(ENTITIES[coll], held)) continue;
     v.entries ??= { ...(store.state[coll] ?? {}) };
     v.changes++;
     const { type, data } = JSON.parse(json);
@@ -225,6 +230,8 @@ function collectionView(store, coll) {
       // As the reducer applies it: a patch for a session that's gone changes nothing.
       else if (type === patched) {
         if (v.entries[data.id]) v.entries[data.id] = patchSession(v.entries[data.id], data);
+      } else if (type === replied) {
+        if (v.entries[data.id]) v.entries[data.id] = withReply(v.entries[data.id], data);
       } else delete v.entries[data.id];
     } catch {
       // the reducer rejects it the same way (missing data), and the release holds it as rejected (#609): skipped

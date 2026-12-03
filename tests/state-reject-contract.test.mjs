@@ -48,6 +48,7 @@ export const VALID = {
   thread: { id: 't2', members: [] },
   session: { id: 'se2', threadId: 't', handle: 'two' },
   'session.patch': { id: 'se', patch: { handle: 'dev2' }, unset: ['threadId'] },
+  'session.reply': { id: 'se', reply: { turn: 'ht', id: 'call', ok: true, text: 'Done.' } },
   app: { id: 'a', title: 'A', versions: [] },
   'app.publish': { id: 'a', data: { n: 1 }, at: 1 },
   'app.note': { id: 'a', note: { action: 'x', values: {}, at: 1 } },

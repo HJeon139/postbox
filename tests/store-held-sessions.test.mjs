@@ -240,3 +240,15 @@ test('a form shown while a commit holds its agent’s state keeps that state (#6
   await env.store.flush();
   await env.close();
 });
+
+test('a kept reply added while a commit is held is in the pending session, and lands once (#2083, session.reply)', async () => {
+  const env = await heldRoom();
+  const release = await env.hold();
+  const reply = { turn: 'ht_1', id: 'call_1', ok: true, text: 'Done.' };
+  env.store.emit('session.reply', { id: env.se.id, reply });
+  assert.deepEqual(env.store.pending.session(env.se.id).remoteReplies, [reply], 'the pending read has it');
+  assert.equal(env.store.state.sessions[env.se.id].remoteReplies, undefined, 'the published session doesn’t, yet');
+  await release();
+  assert.deepEqual(env.store.state.sessions[env.se.id].remoteReplies, [reply], 'released once');
+  await env.close();
+});

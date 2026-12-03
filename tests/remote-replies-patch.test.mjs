@@ -8,10 +8,10 @@ import { test } from 'node:test';
 import { offsetAt } from '../server/remote/turns-start.mjs';
 import { rig, running, settled, until } from './remote-turns-helpers.mjs';
 
-/** The session.patch events the store logs from now on, as the log writes them. @param {any} store */
+/** The session events the store logs from now on, as the log writes them. @param {any} store */
 function patches(store) {
   const seen = [];
-  store.subscribe((ev) => ev.type === 'session.patch' && seen.push({ data: ev.data, bytes: Buffer.byteLength(JSON.stringify(ev.data)) }));
+  store.subscribe((ev) => ev.type.startsWith('session.') && seen.push({ type: ev.type, data: ev.data, bytes: Buffer.byteLength(JSON.stringify(ev.data)) }));
   return seen;
 }
 
@@ -33,7 +33,7 @@ test('#2083 a host turn’s offset write doesn’t carry its kept replies', asyn
   const seen = patches(r.store);
   const rts = /** @type {any} */ (r.rt).remote;
   offsetAt(rts, rts.byTurn.get(turn), turn, 10_000, true);
-  const offset = seen.filter((p) => p.data.patch.remoteTurn?.offset === 10_000);
+  const offset = seen.filter((p) => p.data.patch?.remoteTurn?.offset === 10_000);
   assert.equal(offset.length, 1, 'the offset was written once');
   assert.ok(offset[0].bytes < 1500, `the offset’s patch is ${offset[0].bytes} bytes, not the kept replies again`);
   r.d.end(turn);
@@ -75,6 +75,21 @@ test('#2083 replies a Postbox from before kept in the turn still answer repeats,
     [old.id, id],
   );
   assert.equal(r.se().remoteTurn.replies, undefined, 'the turn no longer holds the list');
+  r.d.end(turn);
+  await settled(r);
+});
+
+test('#2083 a kept reply logs only itself, not the list it joins', async () => {
+  const r = rig();
+  const turn = await running(r);
+  await keepReplies(r, turn, 40);
+  const seen = patches(r.store);
+  await keepReplies(r, turn, 1);
+  const kept = seen.filter((p) => p.type === 'session.reply');
+  assert.equal(kept.length, 1, 'one reply event');
+  assert.ok(kept[0].bytes < 600, `the reply’s event is ${kept[0].bytes} bytes`);
+  assert.ok(!seen.some((p) => p.data.patch && Object.hasOwn(p.data.patch, 'remoteReplies')), 'no patch carries the list');
+  assert.equal(r.se().remoteReplies.length, 41, 'the session holds all 41');
   r.d.end(turn);
   await settled(r);
 });
