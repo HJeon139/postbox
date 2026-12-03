@@ -174,6 +174,9 @@ function daemonBroker(d) {
     attached: () => attached(d),
     interrupted: (turn) => d.dead.has(turn),
     writeStdin: (turn, line) => writeHeld(d, turn, line),
+    // The laptop normally stops the remote app-server after it reads turn/completed. The host sees the same record
+    // directly, so it closes a completed Codex process even if the laptop's stream reader or connection stalls.
+    codexCompleted: (turn) => void stopTurn(d, turn),
     codexPollMs: d.pollMs,
   });
 }
