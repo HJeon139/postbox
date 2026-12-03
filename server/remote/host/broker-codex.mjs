@@ -59,6 +59,7 @@ export async function watchCodex(b, turn) {
     tried: new Set(),
     timer: null,
     busy: false,
+    completed: false,
   };
   b.watches.set(turn, w);
   await pollCodex(b, w);
@@ -155,8 +156,13 @@ function fromCodex(b, w, l) {
     return;
   }
   // Requests a turn left unanswered end with it: the app-server no longer waits on them.
-  if (msg.method === 'turn/completed') w.pending.clear();
-  else if (msg.method === 'serverRequest/resolved' && msg.params?.requestId != null) w.pending.delete(JSON.stringify(msg.params.requestId));
+  if (msg.method === 'turn/completed') {
+    w.pending.clear();
+    if (!w.completed) {
+      w.completed = true;
+      b.codexCompleted(w.turn);
+    }
+  } else if (msg.method === 'serverRequest/resolved' && msg.params?.requestId != null) w.pending.delete(JSON.stringify(msg.params.requestId));
 }
 /**
  * A line of the held stdin: Codex got this answer, so its request is settled, and the first answer is the one it
