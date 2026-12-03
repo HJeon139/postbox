@@ -94,13 +94,8 @@ test('a queued call is recorded, answered at once, sent to Postbox, and dropped 
     s.close();
     s2.close();
     assert.deepEqual((await k.post('reply', { turn: 't1', id: 'c1', ok: false, text: 'Block pick is already shown.' })).errors, []);
-    assert.deepEqual(
-      lines(h.p.turn('t1', TURN_FILES.tools)).map((x) => [x.op, x.id]),
-      [
-        ['call', 'c1'],
-        ['reply', 'c1'],
-      ],
-    );
+    const onDisk = lines(h.p.turn('t1', TURN_FILES.tools)).map((x) => `${x.op} ${x.id}`);
+    assert.deepEqual(onDisk, ['call c1', 'reply c1'], 'the reply is recorded after the shims are gone');
     assert.match(k.logs.join('\n'), /refused turn t1’s show_block \(c1\): Block pick is already shown/);
     assert.deepEqual(
       (await k.hello()).map((m) => [m.turn, m.id]),

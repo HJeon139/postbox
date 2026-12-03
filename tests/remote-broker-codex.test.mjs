@@ -67,14 +67,7 @@ test('Codex: a request nobody answers is declined on the held stdin at permissio
     const out = h.p.turn('cx', TURN_FILES.out);
     const inn = h.p.turn('cx', TURN_FILES.in);
     const wait = 60_000;
-    const completed = [];
-    const k = makeBroker(h, {
-      now: clock.now,
-      timers: clock.timers,
-      codexPollMs: 1000,
-      settings: () => ({ ...HOST_DEFAULTS, permissionWaitMax: wait }),
-      codexCompleted: (turn) => completed.push(turn),
-    });
+    const k = makeBroker(h, { now: clock.now, timers: clock.timers, codexPollMs: 1000, settings: () => ({ ...HOST_DEFAULTS, permissionWaitMax: wait }) });
     writeFileSync(out, RECORDED);
     await k.b.started('cx');
     assert.deepEqual(k.b.pending.watches, ['cx']);
@@ -113,8 +106,29 @@ test('Codex: a request nobody answers is declined on the held stdin at permissio
     await appendFile(out, '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}\n');
     await clock.tick(wait);
     assert.equal(k.writes.length, 2);
-    assert.deepEqual(completed, ['cx'], 'completion asks the host to close the lingering app-server once');
     await codexRestarted(h, clock, k, out, wait);
+  } finally {
+    await h.done();
+  }
+});
+
+test('Codex: turn/completed asks the host to close the app-server once, though the log may say it twice', async () => {
+  const h = makeHome();
+  const clock = fakeClock();
+  try {
+    h.turn('cx', { harness: 'codex', stdin: 'held' });
+    const out = h.p.turn('cx', TURN_FILES.out);
+    const completed = [];
+    const k = makeBroker(h, { now: clock.now, timers: clock.timers, codexPollMs: 1000, codexCompleted: (turn) => completed.push(turn) });
+    writeFileSync(out, RECORDED);
+    await k.b.started('cx');
+    await clock.tick(1000);
+    assert.deepEqual(completed, [], 'not before the turn completes');
+    const done = '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}\n';
+    await appendFile(out, done + done);
+    await clock.tick(1000);
+    await clock.tick(1000);
+    assert.deepEqual(completed, ['cx'], 'completion asks the host to close the lingering app-server once');
   } finally {
     await h.done();
   }
