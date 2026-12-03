@@ -42,7 +42,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  * @typedef {{ rpcId: unknown, method: string, id: string | null, seen: number }} CodexRequest
  * @typedef {{ turn: string, out: LogPos, in: LogPos, requests: Map<string, CodexRequest>, pending: Map<string, CodexRequest>,
  *   answering: Map<string, 'write' | 'decline'>, settled: Set<string>, declined: Set<string>, tried: Set<string>,
- *   timer: any, busy: boolean }} CodexWatch
+ *   timer: any, busy: boolean, completed: boolean }} CodexWatch
  *   by JSON-RPC ID as JSON: requests, every approval request seen; pending, those still unanswered; answering, a
  *   Postbox write or the daemon’s decline on its way to the held stdin; settled, answered in in.jsonl or by a line
  *   that went; declined, by the daemon; tried, those Postbox wrote (or tried to) through this daemon
@@ -52,6 +52,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   log?: (line: string) => void, settings?: () => Record<string, any>,
  *   toPostbox: (type: string, body: Record<string, unknown>) => boolean, attached: () => boolean,
  *   interrupted?: (turn: string) => boolean, writeStdin?: (turn: string, line: string) => Promise<unknown>, codexPollMs?: number,
+ *   codexCompleted?: (turn: string) => void,
  *   queueLimits?: { calls: number, bytes: number, recordBytes: number } }} BrokerOptions
  *   toPostbox: sends to the attached Postbox, false if none is; interrupted: the daemon found the turn’s runner isn’t
  *   the one runner.json names; writeStdin: one line for a turn’s held stdin, through its runner
@@ -79,6 +80,7 @@ export function brokerState({
   writeStdin = async () => {
     throw new Error('this daemon can’t write to a held stdin');
   },
+  codexCompleted = () => {},
   codexPollMs = CODEX_POLL_MS,
   queueLimits = { calls: REMOTE_LIMITS.waitingCalls, bytes: REMOTE_LIMITS.waitingCallBytes, recordBytes: REMOTE_LIMITS.callRecordBytes },
 }) {
@@ -94,6 +96,7 @@ export function brokerState({
     attached,
     interrupted,
     writeStdin,
+    codexCompleted,
     codexPollMs,
     /** @type {Map<string, Tool>} every call seen, by (turn, id); a replied one keeps no args */
     tools: new Map(),

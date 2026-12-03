@@ -20,7 +20,8 @@ export { attachmentPaths } from './remote-turn.mjs';
 /**
  * How Codex runs on a remote host (CODEX_CAPABILITIES.remote): stdin stays open for the JSON-RPC until turn/completed,
  * it sets no variable of its own, Postbox’s server goes in -c mcp_servers.postbox.* overrides, and while a background
- * command runs the model’s checks on it are its sign of work. Its sign-in error isn’t recorded yet.
+ * command runs the model’s checks on it are its sign of work. Its sign-in error isn’t recorded yet. The host also stops
+ * the app-server once its own log shows turn/completed (server/remote/host/broker-codex.mjs), in case this side never reads it.
  */
 export const CODEX_REMOTE = Object.freeze({ stdin: 'held', env: Object.freeze([]), server: 'codex-config', work: 'model-checks', signInError: null });
 
