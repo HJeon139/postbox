@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.8 (2026-12-03)
+
+### Fixes
+
+- **remote:** stop a lingering remote Codex process after its turn completes
+
 ## 5.15.7 (2026-11-30)
 
 ### Fixes
