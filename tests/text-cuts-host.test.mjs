@@ -39,7 +39,7 @@ test('#1686 a host call’s reply, the reply kept for its repeats, and the refus
   await until(reply, 'the call’s reply');
   assert.equal(reply().text.length, REMOTE_LIMITS.replyChars - 1, 'cut one short, before the emoji');
   whole(reply().text, 'the reply');
-  const kept = r.store.state.sessions[r.se().id].remoteTurn?.replies?.find((x) => x.id === 'long');
+  const kept = r.store.state.sessions[r.se().id].remoteReplies?.find((x) => x.id === 'long');
   whole(kept?.text, 'the kept reply');
   // Told at the agent’s next turn, through its session’s context.
   whole(

@@ -156,9 +156,9 @@ test('#516 S3b: a read the host sends again is read again, whole, and no part of
     await until(() => repliesTo(id).length === 2, `the repeat of ${name}’s reply`);
     const [first, again] = repliesTo(id);
     assert.equal(again.text, first.text, `${name}: the repeat is the whole answer, not a kept cut`);
-    assert.ok(!(r.se().remoteTurn.replies ?? []).some((x) => x.id === id), `${name}: its answer isn’t kept in the session`);
+    assert.ok(!(r.se().remoteReplies ?? []).some((x) => x.id === id), `${name}: its answer isn’t kept in the session`);
   }
-  assert.ok(!JSON.stringify(r.se().remoteTurn.replies ?? []).includes('x'.repeat(100)), 'no part of the asset is in the session');
+  assert.ok(!JSON.stringify(r.se().remoteReplies ?? []).includes('x'.repeat(100)), 'no part of the asset is in the session');
   r.d.end(turn);
   await settled(r);
 });
