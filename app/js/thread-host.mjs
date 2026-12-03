@@ -5,6 +5,7 @@
 
 import { api, busy, client, itemIn, sessionsOf } from './client.mjs';
 import { h, icon, syncList } from './dom.mjs';
+import { dismissButton } from './failed-actions.mjs';
 import { heldLine } from './held-line.mjs';
 import { hostOf, ranOnHost, resumeHint } from './remote.mjs';
 import { say, toast } from './ui.mjs';
@@ -120,9 +121,9 @@ export const remoteSig = (it) => {
  * “Sign-in needed on host.example.com”, “Interrupted on host.example.com”, each with Resume while it waits for it, or
  * “Lost: Postbox can’t reach host.example.com”, which has nothing to resume: the turn may still run there, and
  * Postbox attaches to it again when the host is back. Retry isn’t offered: it would start over, not resume.
- * @param {any} it @param {NonNullable<ReturnType<typeof remoteFailure>>} f
+ * @param {any} it @param {NonNullable<ReturnType<typeof remoteFailure>>} f @param {string} [threadId]  for Dismiss
  */
-function remoteCallout(it, f) {
+function remoteCallout(it, f, threadId) {
   const title =
     f.state === 'signin' ? `Sign-in needed on ${f.name}` : f.state === 'interrupted' ? `Interrupted on ${f.name}` : `Lost: Postbox can’t reach ${f.name}`;
   const msg = String(it.error ?? '');
@@ -140,28 +141,46 @@ function remoteCallout(it, f) {
         toast({ title: `Couldn’t resume ${f.se.handle}`, text: err.message, level: 'blocking' });
       });
   };
+  // Dismiss on each, until it's dismissed, so the card never counts as needing you with nothing to press (#2087); a
+  // dismissed one reads quietly, with no alert, as a dismissed failed reply does (failed-actions.mjs).
+  const dismissed = it.dismissed === true;
   return h(
-    'div.callout.host-callout',
-    { role: 'alert', dataset: { remote: f.state } },
+    dismissed ? 'div.callout.quiet.host-callout' : 'div.callout.host-callout',
+    { role: dismissed ? null : 'alert', dataset: { remote: f.state } },
     h('span.g.g-failed', { 'aria-hidden': 'true' }),
-    h('div.grow', heldLine(it), h('b', title), rest ? ` · ${rest}` : '', f.canResume ? ` ${resumeHint(f.se)}` : ''),
+    h(
+      'div.grow',
+      heldLine(it),
+      h('b', title),
+      rest ? ` · ${rest}` : '',
+      f.canResume ? ` ${resumeHint(f.se)}` : '',
+      dismissed ? h('span.dim', ' Dismissed.') : null,
+    ),
     f.canResume
       ? h('button.btn.sm', { type: 'button', 'aria-label': `Resume ${f.se.handle} on ${f.name}`, onclick: resume }, icon('retry', 'i-sm'), 'Resume')
       : null,
+    dismissed || !threadId ? null : dismissButton(threadId, it.id, { focusAfter: '.host-callout button' }),
   );
 }
 
-/** A failed reply’s callout when its turn on a host ended in a state the design names, else null. @param {any} it */
-export function failedOnHost(it) {
+/**
+ * A failed reply’s callout when its turn on a host ended in a state the design names, else null.
+ * @param {any} it @param {string} [threadId]  the transcript's thread, for its Dismiss
+ */
+export function failedOnHost(it, threadId) {
   const f = remoteFailure(it);
-  return f ? remoteCallout(it, f) : null;
+  return f ? remoteCallout(it, f, threadId) : null;
 }
 
 /**
  * How a reply’s turn on a host ended, under the reply: a turn Postbox stopped because it hung says why, with the last
- * output’s time, and Sign-in needed, Interrupted or Lost has a callout of its own. @param {any} it
+ * output’s time, and Sign-in needed, Interrupted or Lost has a callout of its own, with Dismiss.
+ * @param {any} it @param {string} threadId
  */
-export const hostEnd = (it) => [it.note ? h('span.stopped-tag.hung-note', it.note) : null, it.status === 'failed' ? failedOnHost(it) : null];
+export const hostEnd = (it, threadId) => [
+  it.note ? h('span.stopped-tag.hung-note', it.note) : null,
+  it.status === 'failed' ? failedOnHost(it, threadId) : null,
+];
 
 /**
  * A reply’s steps without the obsolete Kiro CLI argv warning that older stored turns may carry.
