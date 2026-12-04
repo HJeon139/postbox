@@ -90,3 +90,13 @@ test('an item that arrives while you read and can’t be drawn shows as its line
   await expect(page.locator('.transcript [data-key="arrives_broken"]')).toContainText(LINE);
   expect(logged, 'the console hears of it once').toHaveLength(1);
 });
+
+test('an item with no kind shows as the line an unknown kind does, and the conversation loads', async ({ page }) => {
+  const t = room('No kind', 'namer');
+  store(t.id, 'no_kind', {});
+  const after = arrange.post(app.rt, t.id, { kind: 'user', text: 'The message after it.' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator(`.transcript [data-key="${after.id}"]`), 'the conversation draws').toContainText('The message after it.');
+  await expect(page.locator('.transcript [data-key="no_kind"]')).toHaveText('Unknown item “undefined”.');
+});
