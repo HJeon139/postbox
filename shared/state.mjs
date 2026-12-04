@@ -243,8 +243,11 @@ function moveItem(s, d) {
   list.push(Object.assign(it, d.patch));
 }
 
+// Found through the list’s index, as an item is (item-index.mjs), not by walking the conversation’s work: every step an
+// agent takes patches an entry, and a walk cost each one the room’s whole history (#2083). A work list only grows, and an
+// archived turn’s summary comes as a new list (state-archive.mjs), so the index holds.
 function patchWork(s, d) {
-  const e = s.work?.[d.convId]?.find((x) => x.id === d.id);
+  const e = itemOf(s.work?.[d.convId] ?? [], d.id);
   if (e) Object.assign(e, d.patch);
 }
 
