@@ -16,6 +16,8 @@ const TYPES = [
   'thread',
   'session',
   'session.patch',
+  // One kept reply of a host turn (#2083).
+  'session.reply',
   'app',
   'file',
   'schedule',

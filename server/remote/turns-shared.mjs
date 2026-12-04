@@ -15,8 +15,6 @@ export const OFFSET_SAVE_MS = 5000;
 export const SIGN_IN_RECHECK_MS = 5 * 60_000;
 /** Resumes in a row Postbox starts on its own after Interrupted, before it waits for the person. */
 export const AUTO_RESUMES = 3;
-/** Queued tool calls whose replies the session keeps, for the daemon’s repeats. */
-export const KEPT_REPLIES = 200;
 export const KEPT_REPLY_CHARS = 2000;
 /** Messages held for a turn being attached after a restart, at most. */
 export const EARLY_MESSAGES = 500;
@@ -104,17 +102,17 @@ export function keptReplies(se) {
 }
 
 /**
- * Keeps a tool call’s reply on the session, the newest KEPT_REPLIES of them, added to those as written so one kept
- * behind a held commit isn’t dropped (#623). A remoteTurn that still holds the list (keptReplies) gives it up here, so
- * it’s moved once. A session with no remoteTurn isn’t written, as updateRemote.
+ * Keeps a tool call’s reply on the session, the newest KEPT_REPLIES of them, with an event that carries only this reply
+ * (session.reply, shared/state-replies.mjs), so the log doesn’t take the whole list again with each one (#2083). It’s
+ * added to the list as written, a held one included (#623). A remoteTurn that still holds the list (keptReplies) gives
+ * it up first, in one patch, so it’s moved once. A session with no remoteTurn isn’t written, as updateRemote.
  * @param {RemoteTurns} rts @param {string} sessionId @param {{ turn: string, id: string, ok: boolean, text: string }} kept
  */
 export function keepReply(rts, sessionId, kept) {
-  if (!remoteOf(rts, sessionId)?.remoteTurn) return;
-  rts.rt.sessions.update(sessionId, (se) => ({
-    remoteReplies: [...keptReplies(se), kept].slice(-KEPT_REPLIES),
-    ...(se.remoteTurn.replies ? { remoteTurn: withoutReplies(se.remoteTurn) } : {}),
-  }));
+  const se = remoteOf(rts, sessionId);
+  if (!se?.remoteTurn) return;
+  if (se.remoteTurn.replies) rts.rt.sessions.update(sessionId, (s) => ({ remoteReplies: keptReplies(s), remoteTurn: withoutReplies(s.remoteTurn) }));
+  rts.rt.store.emit('session.reply', { id: sessionId, reply: kept });
 }
 
 /** A remoteTurn without the replies a Postbox from before #2083 kept in it. @param {any} remoteTurn */
