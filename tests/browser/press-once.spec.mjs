@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { held } from './held-route.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { posts, twiceAtOnePoint } from './press-place.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -101,6 +102,21 @@ test('#2102 Retry, Dismiss, Stop and Send now each show the press at once and se
   expect.soft(await pressedTwice(page, stop, '**/sessions/*/stop'), 'Stop').toEqual({ busy: 'true', seen: 1 });
   state.release();
   await expect(page.locator('.composer button.send'), 'the composer’s button is Send again, and free').not.toHaveAttribute('aria-busy', 'true');
+});
+
+test('#2102 Dismiss pressed twice on a failed reply dismisses it and retries nothing, when Retry has slid under the pointer', async ({ page }) => {
+  // No route is held: Dismiss goes when it’s pressed, and what stands at its place then takes the second press
+  // (found by hand in a long room, 2 of 2 in Chromium and WebKit; the same as a host card’s, press-place-host.spec.mjs).
+  const { state } = await failedThenHeld(page);
+  const callout = page.locator('#main .callout');
+  const retries = posts(page, /\/items\/[^/]+\/retry$/);
+  const dismisses = posts(page, /\/items\/[^/]+\/dismiss$/);
+  const pressed = await twiceAtOnePoint(page, callout.getByRole('button', { name: 'Dismiss' }));
+  expect(pressed.second, 'the second press was on another control').not.toBe('Dismiss');
+  await synced(page, app);
+  expect(dismisses(), 'dismissed once').toBe(1);
+  expect(retries(), 'nothing retried').toBe(0);
+  expect(state.turns, 'and no second turn ran').toBe(1);
 });
 
 test('#2102 a button whose write the server refuses is free again at once, beside what went wrong', async ({ page }) => {
