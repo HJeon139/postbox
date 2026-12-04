@@ -1,6 +1,12 @@
 // The conversation snapshot a remote turn’s host keeps (#120, server/remote/turns.mjs): it goes before the adapter’s
 // `start`, so the reading tools on the host never find it missing, again in full at each welcome, and as
-// snapshot-items while the turn runs.
+// snapshot-items while the turn runs. What snapshot-items can’t say goes in full then too: a moved item, and a change
+// to the list of the conversation’s threads.
+//
+// What changes while the turn runs gathers for SNAPSHOT_FLUSH_MS, and then waits for the link to empty (#2086): a
+// snapshot is up to REMOTE_LIMITS.lineBytes, and the link holds what ssh hasn’t taken yet on the heap, so one sent each
+// second over a link that takes less than that grew the heap until Postbox ran out. Each says how the conversation is
+// when it’s built, so waiting loses nothing: the next one sent has every change since.
 
 import { encodedBytes, REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
@@ -53,11 +59,16 @@ export function sendSnapshot(rts, live, turn) {
   const se = rts.rt.s.sessions[live.sessionId];
   const link = live.link ?? linkOf(rts, live.hostId);
   if (!se || !link) return false;
-  const sent = send(link, 'snapshot', { turn, ...snapshotOf(rts, se) });
+  const snapshot = snapshotOf(rts, se);
+  const sent = send(link, 'snapshot', { turn, ...snapshot });
   // Not sent: it goes in full at the next welcome.
   if (!sent) markDirty(rts, live.sessionId, null, null);
+  else live.snapshotThreads = listOf(snapshot.threads.map((t) => t.id));
   return sent;
 }
+
+/** A conversation’s threads as one string, to tell whether the list a host has is still the list. @param {string[]} ids */
+const listOf = (ids) => ids.join('\n');
 
 /** @param {RemoteTurns} rts @param {any} ev */
 export function onStoreEvent(rts, ev) {
@@ -66,10 +77,13 @@ export function onStoreEvent(rts, ev) {
   if (ev.type === 'item.add' || ev.type === 'item.patch' || ev.type === 'item.text' || ev.type === 'app') {
     const id = ev.type === 'app' ? d.itemId : ev.type === 'item.add' ? d.item?.id : d.id;
     for (const live of rts.live.values()) if (inConversation(rts, live, d.threadId)) markDirty(rts, live.sessionId, d.threadId, id);
-  } else if (ev.type === 'item.move' || ev.type === 'thread') {
-    // A moved item changes the order, and a new thread the list: snapshot-items can say neither, so it goes in full.
-    const threadId = ev.type === 'thread' ? d.id : d.threadId;
-    for (const live of rts.live.values()) if (inConversation(rts, live, threadId)) markDirty(rts, live.sessionId, null, null);
+  } else if (ev.type === 'item.move') {
+    // A moved item changes the order, which snapshot-items can’t say, so it goes in full.
+    for (const live of rts.live.values()) if (inConversation(rts, live, d.threadId)) markDirty(rts, live.sessionId, null, null);
+  } else if (ev.type === 'thread') {
+    // A new thread changes the list, which snapshot-items can’t say either. Most writes of a thread leave the list as
+    // it is (each message and each reply writes one: its hops, its last speaker), so the flush looks (flushSnapshots).
+    for (const live of rts.live.values()) if (inConversation(rts, live, d.id)) noteThread(rts, live.sessionId);
   }
 }
 
@@ -91,32 +105,70 @@ function markDirty(rts, sessionId, threadId, itemId) {
     set.add(itemId);
     d.items.set(threadId, set);
   }
-  if (!rts.flushTimer && !rts.closed) {
-    rts.flushTimer = rts.setTimer(() => flushSnapshots(rts), SNAPSHOT_FLUSH_MS);
-    rts.flushTimer?.unref?.();
-  }
+  flushLater(rts);
 }
 
-/** Sends what changed in each live turn’s conversation: snapshot-items per thread, or the whole snapshot. @param {RemoteTurns} rts */
+/**
+ * A thread of the session’s conversation was written: its next flush sees whether the conversation’s threads changed.
+ * @param {RemoteTurns} rts @param {string} sessionId
+ */
+function noteThread(rts, sessionId) {
+  if (!rts.dirty.has(sessionId)) rts.dirty.set(sessionId, { full: false, items: new Map() });
+  flushLater(rts);
+}
+
+/** The next flush, SNAPSHOT_FLUSH_MS from now, unless one is due. @param {RemoteTurns} rts */
+function flushLater(rts) {
+  if (rts.flushTimer || rts.closed) return;
+  rts.flushTimer = rts.setTimer(() => flushSnapshots(rts), SNAPSHOT_FLUSH_MS);
+  rts.flushTimer?.unref?.();
+}
+
+/**
+ * Whether a live turn’s link still holds something ssh hasn’t taken (server/remote/link.mjs, `queued`). A link that
+ * can’t say holds nothing. @param {RemoteTurns} rts @param {Live} live
+ */
+function linkHolds(rts, live) {
+  return ((live.link ?? linkOf(rts, live.hostId))?.queued ?? 0) > 0;
+}
+
+/**
+ * Sends what changed in each live turn’s conversation: snapshot-items per thread, or the whole snapshot. A turn whose
+ * link still holds what was sent before keeps its changes for the next flush (the header, #2086).
+ * @param {RemoteTurns} rts
+ */
 export function flushSnapshots(rts) {
   rts.flushTimer = null;
   const dirty = [...rts.dirty];
   rts.dirty.clear();
+  // Each live turn with changes, and whether its link is behind. Asked of every link before anything is sent: what
+  // this flush sends doesn’t count, so the turns on one host are all sent their changes in the same flush.
+  const turns = [];
   for (const [sessionId, d] of dirty) {
     const live = rts.live.get(sessionId);
     const se = rts.rt.s.sessions[sessionId];
-    if (!live?.current || !se) continue;
-    if (d.full) {
-      sendSnapshot(rts, live, live.current);
+    if (live?.current && se) turns.push({ sessionId, d, live, se, turn: live.current, behind: linkHolds(rts, live) });
+  }
+  for (const { sessionId, d, live, se, turn, behind } of turns) {
+    if (behind) {
+      rts.dirty.set(sessionId, d);
+      flushLater(rts);
       continue;
     }
     const threads = rts.rt.threads.conversationThreads(se.threadId);
+    // Whole when its threads are no longer the ones the host was last sent, in their order: a thread was added, or
+    // one’s parent changed. A write of a thread that leaves the list alone sends nothing: sending the conversation
+    // whole for each one filled the link (#2086) and held the event loop while each was built (#2083).
+    if (d.full || listOf(threads.slice(0, REMOTE_LIMITS.snapshotThreads)) !== live.snapshotThreads) {
+      sendSnapshot(rts, live, turn);
+      continue;
+    }
     for (const [threadId, ids] of d.items) {
       if (!threads.includes(threadId)) continue;
       const items = readable(rts, threadId)
         .filter((/** @type {any} */ i) => ids.has(i.id))
         .map((/** @type {any} */ i) => itemOf(rts, i, se));
-      if (items.length && !send(live.link, 'snapshot-items', { turn: live.current, thread: threadId, items })) markDirty(rts, sessionId, null, null);
+      if (items.length && !send(live.link, 'snapshot-items', { turn, thread: threadId, items })) markDirty(rts, sessionId, null, null);
     }
   }
 }
