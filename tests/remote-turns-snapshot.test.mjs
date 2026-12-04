@@ -1,11 +1,12 @@
 // A remote turn’s snapshots and its link (server/remote/turns-snapshot.mjs, #2086): what changed in the conversation
 // waits while the link still holds what was sent before, so a link slower than the room doesn’t fill the heap with
-// snapshots. The rig is tests/remote-turns-helpers.mjs, whose link here says what waits on it, as server/remote/link.mjs’s
-// `queued` does. Nothing here starts a process or opens a connection.
+// snapshots; and the conversation goes whole only when its threads changed, not at each write of one. The rig is
+// tests/remote-turns-helpers.mjs, whose link here says what waits on it, as server/remote/link.mjs’s `queued` does.
+// Nothing here starts a process or opens a connection.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { encode } from '../shared/remote-protocol.mjs';
+import { encode, REMOTE_LIMITS } from '../shared/remote-protocol.mjs';
 import * as arrange from './arrange.mjs';
 import { rig, running, settled, starts, until } from './remote-turns-helpers.mjs';
 
@@ -161,6 +162,68 @@ test('#2086: a turn with no link of its own waits on its host’s, as its snapsh
   openTopic(r, 2);
   r.rt.remote.flushSnapshots();
   assert.deepEqual(link.sent(), [], 'the host’s link is behind, so this waits');
+  r.d.end(turn);
+  await settled(r);
+});
+
+/** The snapshots the rig’s link was sent after `from` messages. @param {any} r @param {number} from */
+const snapshotsSince = (r, from) => r.link.sent.slice(from).filter((/** @type {any} */ m) => SNAPSHOTS.has(m.type));
+
+test('#2086: a write of a thread that leaves the conversation’s threads as they are sends no whole snapshot', async () => {
+  const r = rig();
+  const turn = await running(r);
+  r.rt.remote.flushSnapshots();
+  const from = r.link.sent.length;
+  // As each message and each reply writes the room’s thread (server/message-queue.mjs, server/reply-segment.mjs).
+  for (let n = 1; n <= 5; n++) {
+    arrange.setThread(r.rt, r.t.id, { hops: n, lastSpeaker: r.se().id });
+    r.rt.remote.flushSnapshots();
+  }
+  assert.deepEqual(snapshotsSince(r, from), [], 'the host has these threads already');
+  // An item that changes with such a write still goes, as its own.
+  const it = arrange.post(r.rt, r.t.id, { kind: 'user', text: 'one more thing' });
+  arrange.setThread(r.rt, r.t.id, { hops: 0 });
+  r.rt.remote.flushSnapshots();
+  assert.deepEqual(
+    snapshotsSince(r, from).map((m) => [m.type, m.items.map((/** @type {any} */ i) => i.id)]),
+    [['snapshot-items', [it.id]]],
+  );
+  r.d.end(turn);
+  await settled(r);
+});
+
+test('#2086: a new thread in the conversation sends the snapshot whole, once, with the thread in it', async () => {
+  const r = rig();
+  const turn = await running(r);
+  r.rt.remote.flushSnapshots();
+  const from = r.link.sent.length;
+  const topic = openTopic(r, 1);
+  assert.ok(r.rt.remote.flushTimer, 'a thread’s write is flushed on the timer');
+  r.rt.remote.flushSnapshots();
+  const [whole, ...more] = snapshotsSince(r, from);
+  assert.equal(whole.type, 'snapshot');
+  assert.deepEqual(
+    whole.threads.map((/** @type {any} */ t) => t.id),
+    [r.t.id, topic.id],
+  );
+  assert.deepEqual(more, []);
+  // The host has the new list now: a write of the new thread sends nothing more.
+  arrange.setThread(r.rt, topic.id, { hops: 1 });
+  r.rt.remote.flushSnapshots();
+  assert.equal(snapshotsSince(r, from).length, 1);
+  r.d.end(turn);
+  await settled(r);
+});
+
+test('#2086: a conversation with more threads than a snapshot carries isn’t sent whole at each write of one', async () => {
+  const r = rig();
+  for (let n = 1; n <= REMOTE_LIMITS.snapshotThreads; n++) openTopic(r, n);
+  const turn = await running(r);
+  r.rt.remote.flushSnapshots();
+  const from = r.link.sent.length;
+  arrange.setThread(r.rt, r.t.id, { hops: 1 });
+  r.rt.remote.flushSnapshots();
+  assert.deepEqual(snapshotsSince(r, from), [], 'the threads the host can be sent are the ones it has');
   r.d.end(turn);
   await settled(r);
 });
