@@ -39,6 +39,7 @@ export function settleInterrupted(rt) {
     rt.sessions.update(se.id, { ...settledNeed(rt, se), subagents: [], currentStep: 'Interrupted by a restart', stopAsk: null, finishedAt: Date.now() });
   }
   settleRetiredNeeds(rt);
+  dropUnlabeled(rt);
   foldCutOff(rt);
   settleFixing(rt);
 }
@@ -57,6 +58,21 @@ function settleFixing(rt) {
       .some((e) => e.message?.kind === 'app-check' && e.message.appId === app.id && (e.state === 'waiting' || (e.state === 'taken' && !e.resend)));
     if (!comes) rt.store.emit('app', { ...app, check: { ...app.check, status: fixEnded(app) } });
   }
+}
+
+/**
+ * A stored step with no label is only the fields of a patch that reached the store before its step did, which a crash
+ * left that way (#2091). It has nothing to show, and the page couldn’t draw the reply that held one, so each such reply
+ * keeps its real steps and loses that one. Whatever its turn: one that goes on on its host stores each step again, whole.
+ * @param {any} rt
+ */
+function dropUnlabeled(rt) {
+  const labeled = (/** @type {any} */ s) => typeof s.label === 'string';
+  for (const [threadId, list] of Object.entries(rt.s.items))
+    for (const it of list) {
+      if (it.kind !== 'agent' || !it.activity?.steps || it.activity.steps.every(labeled)) continue;
+      rt.threads.patchItem(threadId, it.id, { activity: { ...it.activity, steps: it.activity.steps.filter(labeled) } });
+    }
 }
 
 /**

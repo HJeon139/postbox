@@ -128,7 +128,8 @@ export const PENDING = {
   // held commit (#623).
   'remote/turns-shared.mjs': ['remoteOf', 'remotes'],
   'remote/turns.mjs': ['noteAttach', 'noteAttach'], // the session and the persona: whether it awaits attach, which decides a delivery’s wait, with the persona as written (#1135)
-  'reply-segment.mjs': ['wordsSegment', 'placeStep'], // whether the turn’s open part is still its thread’s last decides where its next words and steps go
+  // moveUnplaced: whether the reply as written holds a moved step decides what is written of it, its move or the whole step (#2091).
+  'reply-segment.mjs': ['wordsSegment', 'placeStep', 'moveUnplaced'], // whether the turn’s open part is still its thread’s last decides where its next words and steps go
   // The conversation createThread just wrote, with the agents it joined: its route’s answer is its own write, which a
   // held commit keeps out of the published state (#1247’s class). And the agent deletePersona deletes, with its sessions,
   // any of them maybe made behind a held commit. The constructor binds Delivery's sizeOf, which reads the item an entry
