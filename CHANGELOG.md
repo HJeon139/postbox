@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.14 (2026-12-04)
+
+### Fixes
+
+- **antigravity:** a new agent's default model is one agy lists, and an agent on the old one runs it
+
 ## 5.15.13 (2026-12-04)
 
 ### Fixes

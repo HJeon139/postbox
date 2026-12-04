@@ -2,7 +2,7 @@
 
 - persona: A lead who comes back to a long room and asks each agent to find one thing that was said far back. Sends exactly the messages the phases give, one at a time, and adds nothing to them.
 - agents: researcher, critic, developer, alpha
-- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-3.8-flash-high, alpha=kiro-cli:qwen3-coder-next
+- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-4-hydrogen-high, alpha=kiro-cli:qwen3-coder-next
 - seed: big-room
 - steps: 20
 - conversation: The release, in a long room

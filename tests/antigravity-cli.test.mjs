@@ -248,7 +248,7 @@ test('the models agy lists: the ids, not the names, the progress line or an erro
 
 test('the model: a persona that names none runs Gemini, not Claude’s default; one it names passes as it is', () => {
   assert.equal(agyModel({}), AGY_DEFAULT_MODEL);
-  assert.equal(agyModel({ model: 'claude-opus-5-5' }, ['gemini-3.8-flash-high', 'gpt-oss-120b-medium']), AGY_DEFAULT_MODEL);
+  assert.equal(agyModel({ model: 'claude-opus-5-5' }, [AGY_DEFAULT_MODEL, 'gpt-oss-120b-medium']), AGY_DEFAULT_MODEL);
   assert.equal(agyModel({ model: 'claude-opus-5-5' }, ['gpt-oss-120b-medium']), 'gpt-oss-120b-medium');
   assert.equal(agyModel({ model: 'gemini-3.8-flash-low' }, ['gemini-3.8-flash-high']), 'gemini-3.8-flash-low');
   assert.equal(agyModel({ model: 'mock' }), AGY_DEFAULT_MODEL);
