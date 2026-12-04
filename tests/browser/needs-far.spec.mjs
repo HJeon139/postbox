@@ -186,3 +186,82 @@ test('#2100 a message whose load fails says the load failed, not that the messag
   await expect(page.locator('.toast').filter({ hasText: 'That message didn’t load' })).toBeVisible();
   await expect(notHere(page)).toHaveCount(0);
 });
+
+/** A card that asks, far back in a topic thread of a long room, and a short room to come from; only it needs you. */
+async function cardInAThread(handle) {
+  const { room, other } = await roomWith(handle);
+  scripts.set(handle, (ctx) => asks(ctx, handle));
+  await fill(room.id, BEFORE, 8);
+  const topic = app.rt.startTopic(room.id, app.store.items(room.id)[700].id);
+  await written();
+  await fill(topic.threadId, 400, 9);
+  app.rt.sendMessage(topic.threadId, { text: `@${handle} where do we start?` });
+  await idle();
+  await fill(topic.threadId, 600, 10);
+  onlyNeed(handle);
+  return { room, other, topic, need: sessionOf(handle).needs };
+}
+
+/** Holds every load of items until let go. */
+async function heldLoads(page) {
+  const waiting = [];
+  let open = false;
+  await page.route('**/api/threads/*/items*', async (route) => {
+    if (!open) await new Promise((go) => waiting.push(go));
+    await route.continue();
+  });
+  return {
+    asked: () => waiting.length,
+    letGo: () => {
+      open = true;
+      for (const go of waiting.splice(0)) go(undefined);
+    },
+  };
+}
+
+const onScreen = (page, itemId) =>
+  page.evaluate((id) => {
+    const b = document.querySelector(`[data-key="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+    return !!b && b.bottom > 0 && b.top < innerHeight && b.height > 0;
+  }, itemId);
+
+test('#2100 a jump that waits on a load runs no frame loop, however often it’s pressed, and ends when you go elsewhere', async ({ page }) => {
+  // Each frame callback the jump’s own modules ask for, counted in the page from before it loads.
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.jumpFrames = 0;
+    const raf = requestAnimationFrame;
+    window.requestAnimationFrame = (fn) => {
+      if (/needs-nav\.mjs|open-threads\.mjs/.test(new Error().stack ?? '')) w.jumpFrames++;
+      return raf(fn);
+    };
+  });
+  const { other, need } = await cardInAThread(`loop${rooms + 1}`);
+  const third = app.rt.createThread({ projectId: 'pr_far', title: 'A third room', personaIds: [] });
+  await written();
+  await open(page, other);
+  const loads = await heldLoads(page);
+  /** How many of the jump’s frame callbacks were asked for over the next 30 frames. */
+  const framesIn30 = () =>
+    page.evaluate(async () => {
+      const w = /** @type {any} */ (window);
+      const before = w.jumpFrames;
+      // The test’s own frames aren’t counted: the count is of calls made from the jump’s modules.
+      for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(r));
+      return w.jumpFrames - before;
+    });
+  await page.locator('#next-needs').click();
+  await expect.poll(loads.asked).toBeGreaterThan(0);
+  expect(await framesIn30(), 'frames asked for while one jump waits on its load').toBe(0);
+  for (let i = 0; i < 5; i++) await page.locator('#next-needs').click();
+  expect(await framesIn30(), 'and after five more presses').toBe(0);
+  // Elsewhere, then the load arrives: nothing lands, nothing is said, and nothing goes on running.
+  await page.evaluate((id) => (location.hash = `#/t/${id}`), third.id);
+  loads.letGo();
+  await synced(page, app);
+  await expect(page.locator('#composer-input')).toBeVisible();
+  expect(await framesIn30(), 'frames asked for once you’re elsewhere').toBe(0);
+  expect(await onScreen(page, need.itemId), 'the card isn’t brought up').toBe(false);
+  await expect(notHere(page)).toHaveCount(0);
+  expect(new URL(page.url()).hash, 'you stay where you went').toBe(`#/t/${third.id}`);
+});

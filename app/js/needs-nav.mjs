@@ -22,9 +22,6 @@ function here() {
   return { at: r.sideId ?? r.threadId, conv: conversationOf(S(), r.threadId) };
 }
 
-/** Counts the jumps, so one that waits knows when a later one has taken its place. */
-let jumps = 0;
-
 /** Whether the page’s address still shows a thread, in the main pane or beside it. @param {string | null} thread */
 function showing(thread) {
   const r = route();
@@ -32,12 +29,30 @@ function showing(thread) {
 }
 
 /**
+ * A jump to a thread is wanted while the address shows it: `ended` resolves at the first change of address that
+ * doesn’t. @param {string | null} thread @returns {import('./open-threads.mjs').Wanted}
+ */
+function wantedAt(thread) {
+  const still = () => showing(thread);
+  const ended = new Promise((done) => {
+    const moved = () => {
+      if (still()) return;
+      removeEventListener('hashchange', moved);
+      done(undefined);
+    };
+    addEventListener('hashchange', moved);
+    moved();
+  });
+  return { still, ended };
+}
+
+/**
  * Scrolls an item into view, focuses what can be answered in it, and outlines it for a moment. It waits for the item
  * to be drawn, and for its transcript to settle at its end first, so the transcript doesn’t pull it back off screen.
  * An item the page hasn’t loaded is loaded first, with the range around it, in its conversation or the one on screen
- * (#1155). It waits for as long as the jump is wanted, the address still showing its thread and no later jump made,
- * not for a fixed time: a slow load of a long room then lands late rather than not at all (#2100). Resolves true once
- * it lands; 'gone' when the server has no such item there, 'failed' when its load failed; false when the jump was given up.
+ * (#1155). It waits for as long as the address still shows its thread, not for a fixed time: a slow load of a long room
+ * then lands late rather than not at all (#2100). Resolves true once it lands; 'gone' when the server has no such item
+ * there, 'failed' when its load failed; false when the jump was given up.
  * @param {string} itemId @param {string | null} [threadId]
  * @returns {Promise<boolean | 'gone' | 'failed'>}
  */
@@ -45,16 +60,15 @@ export async function focusItem(itemId, threadId = null) {
   // With no conversation named, the one on screen: an item the page doesn’t hold elsewhere is in no view to jump in.
   const r = route();
   const thread = threadId ?? (r.view === 'thread' ? r.threadId : null);
-  const mine = ++jumps;
-  const going = () => mine === jumps && showing(thread);
-  const held = await reach(thread, itemId, going);
+  const wanted = wantedAt(thread);
+  const held = await reach(thread, itemId, wanted);
   // A window holding the item off the page mounts it first (window.mjs, #866).
   const find = () => mountFor(itemId ?? '') ?? document.querySelector(`[data-key="${CSS.escape(itemId ?? '')}"]`);
   let node = find();
   // Not held, and not on the page: the server has no such item there (#168), its load failed, or the jump was given up.
   if (!node && held !== true) return held;
   // Held, and drawn once its view is: for as long as the page still holds it and the jump is wanted.
-  for (; !node && going() && itemIn(thread ?? '', itemId); node = find()) await frame();
+  for (; !node && wanted.still() && itemIn(thread ?? '', itemId); node = find()) await frame();
   if (!node) return false;
   // A transcript just mounted settles at its end on its first frame (thread.mjs, settle()).
   await frame();
