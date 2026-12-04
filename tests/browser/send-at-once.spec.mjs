@@ -95,11 +95,12 @@ test('#2102 another message goes while the first waits, and each posts once', as
   await expect(input, 'the composer is free at once').toHaveValue('');
   await input.fill('the second, typed meanwhile');
   await input.press('Enter');
-  await expect.poll(post.seen).toBe(2);
-  await expect(page.locator('.composer .queued')).toHaveCount(2);
+  await expect(page.locator('.composer .queued'), 'both show as being sent').toHaveCount(2);
+  // One after another for a conversation (app/js/send-chain.mjs): the second goes once the first is answered.
+  expect(post.seen(), 'the second waits its turn').toBe(1);
   post.letGo();
-  await synced(page, app);
-  await expect.poll(() => mine(t.id).sort()).toEqual(['the first, held', 'the second, typed meanwhile']);
+  await expect.poll(() => mine(t.id), { message: 'each posted once, in the order sent' }).toEqual(['the first, held', 'the second, typed meanwhile']);
+  expect(post.seen()).toBe(2);
 });
 
 test('#2102 a send the server refuses comes back to the composer, ahead of what was typed since, and says why', async ({ page }) => {
@@ -116,6 +117,8 @@ test('#2102 a send the server refuses comes back to the composer, ahead of what 
   post.letGo();
   await expect(page.locator('.toast').filter({ hasText: 'Your message didn’t send' }), 'what happened, and what to do').toContainText('@-mention one');
   await expect(input, 'the refused message is back, with what was typed since after it').toHaveValue('a message the server refuses\ntyped since');
+  // Once: the composer took it, so it isn’t written to the kept draft a second time.
+  expect(await page.evaluate((id) => localStorage.getItem(`pb-draft-${id}`), t.id), 'the kept draft').toBe('a message the server refuses\ntyped since');
   await expect(page.locator('.composer .queued')).toHaveCount(0);
   expect(mine(t.id)).toEqual([]);
 });
@@ -197,4 +200,29 @@ test('#2102 a ! command the server refuses comes back to the composer', async ({
   post.letGo();
   await expect(page.locator('.toast').filter({ hasText: 'The command didn’t run' })).toBeVisible();
   await expect(input, 'the line is back').toHaveValue('!echo refused');
+});
+
+test('#2102 the sending row goes at the answer when the page will never draw the message: its room isn’t open, or the view is far up', async ({ page }) => {
+  const t = await room(page);
+  // A conversation the page has never opened: nothing of it reaches this page’s stream.
+  const elsewhere = app.rt.createThread({ projectId: Object.keys(app.store.state.projects)[0], title: 'Never opened', personaIds: [] });
+  app.rt.ensureSession(elsewhere.id, arrange.sessionsIn(app.rt, t.id)[0].personaId, {});
+  await synced(page, app);
+  const rows = () => page.evaluate(async () => (await import('/app/js/outbox.mjs')).sending.length);
+  await page.evaluate(async (id) => void (await import('/app/js/outbox.mjs')).sendMessage(id, 'to a room that isn’t open'), elsewhere.id);
+  await expect.poll(() => mine(elsewhere.id)).toEqual(['to a room that isn’t open']);
+  await expect.poll(rows, { message: 'no row waits for a message this page won’t be sent', timeout: 3000 }).toBe(0);
+  // And a long room read from its start: the message is added past the range the page holds.
+  for (let i = 0; i < 450; i++) app.store.emit('item.add', { threadId: t.id, item: { id: `it_far_${i}`, at: Date.now(), kind: 'user', text: `Line ${i}` } });
+  await page.reload();
+  await synced(page, app);
+  const input = page.locator('#composer-input');
+  await expect(page.locator('#main > .item').last()).toBeVisible();
+  await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
+  await page.keyboard.press('Home');
+  await expect(page.locator('#main > [data-key="it_far_0"]'), 'the room’s first items').toBeVisible();
+  await input.fill('sent from far up');
+  await input.press('Enter');
+  await expect.poll(() => mine(t.id).at(-1)).toBe('sent from far up');
+  await expect(page.locator('.composer .queued'), 'the row goes, though the message is past what the page holds').toHaveCount(0, { timeout: 3000 });
 });

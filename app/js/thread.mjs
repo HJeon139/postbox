@@ -12,7 +12,7 @@ import { allowedCallLine } from './allowed-call.mjs';
 import { enhanceMarkdown, releaseApps, renderAppItem } from './apps.mjs';
 import { attChip } from './attachment-chip.mjs';
 import { renderBlock } from './blocks.mjs';
-import { api, busy, client, hrefOf, itemsOf, placeIn, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
+import { api, ask, busy, client, hrefOf, itemsOf, placeIn, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
@@ -963,7 +963,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   /** Runs a skill or command as an agent’s turn: the line is the whole prompt. */
   async function runAgentCommand(se, line) {
     try {
-      await api(`/api/threads/${threadId}/agent-command`, { sessionId: se.id, text: line });
+      await ask(`/api/threads/${threadId}/agent-command`, { sessionId: se.id, text: line });
       return true;
     } catch (e) {
       toast({ title: `${se.handle} couldn’t run ${line.split(/\s/)[0]}`, text: e.message, level: 'blocking' });
@@ -982,7 +982,7 @@ export function mountComposer(threadId, { side = false } = {}) {
         server: true,
         run: async () => {
           try {
-            await api(`/api/threads/${threadId}/shell`, { command: text.slice(1).trim() });
+            await ask(`/api/threads/${threadId}/shell`, { command: text.slice(1).trim() });
             return true;
           } catch (e) {
             toast({ title: 'The command didn’t run', text: e.message, level: 'blocking' });

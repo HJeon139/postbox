@@ -254,12 +254,9 @@ async function write(path, init) {
  * API calls. Errors carry the server’s plain-English message, and for a host’s failure what to do next (#120). A write
  * made by a click holds its control until it’s answered, so one press is one request (#2102, press-once.mjs).
  */
-export function api(path, body, method = 'POST') {
-  const going = ask(path, body, method);
-  return method === 'GET' ? going : holdPress(going, client);
-}
+export const api = (path, body, method = 'POST') => (method === 'GET' ? ask(path, body, method) : holdPress(ask(path, body, method), client));
 
-/** A request api() makes, with no control held: for a POST that only reads, as a backend’s list of models does. */
+/** A request api() makes, with no control held: a POST that only reads, and the composer’s own send (outbox.mjs). */
 export async function ask(path, body, method = 'POST') {
   let r;
   try {

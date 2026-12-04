@@ -1,10 +1,11 @@
 // The outbox (#427, #1126, #1138): the person’s messages on their way to the server. One the browser couldn’t send is
 // kept and tried again on its own, with the id the server stores one message by. Moved from thread.mjs.
 
-import { api, client, itemIn } from './client.mjs';
+import { ask, client, itemIn } from './client.mjs';
 import { putBack } from './draft-back.mjs';
 import { heard } from './go-when-there.mjs';
 import { beyondItem } from './item-ranges.mjs';
+import { inOrder } from './send-chain.mjs';
 import { say, toast } from './ui.mjs';
 
 /**
@@ -37,7 +38,8 @@ function gone(row) {
 const onPage = (threadId, itemId) => !client.open.has(threadId) || !!itemIn(threadId, itemId) || !!beyondItem(client.ranges.get(threadId), threadId, itemId);
 
 /**
- * Runs a `/` or `!` line that goes to the server, with its row shown from the press until the answer (#2102). Resolves
+ * Runs a `/` or `!` line that goes to the server, with its row shown from the press until the answer (#2102). Its
+ * request holds no control (ask, client.mjs), as a message’s doesn’t: the composer has handed the line off. Resolves
  * what `run` does: whether it went. @param {string} threadId @param {string} text @param {() => Promise<boolean>} run
  */
 export async function handOff(threadId, text, run) {
@@ -97,7 +99,9 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
   /** @type {string | null} the posted message’s id, once the server has it */
   let posted = null;
   try {
-    const r = await api(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId });
+    // With no control held (ask): the composer has emptied itself, so its Send takes the next message at once. And one
+    // after another for a conversation (send-chain.mjs), so two sent quickly post in the order they were sent.
+    const r = await inOrder(`send ${threadId}`, () => ask(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId }));
     posted = r.item?.id ?? null;
     if (r.queued) say('Queued. It sends when the agent finishes.');
     retries = 0;
