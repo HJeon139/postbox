@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { pageWidth } from './page-width.mjs';
-import { PHONE, settled, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, PHONE, settled, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -12,6 +12,7 @@ test.beforeAll(async () => {
   app = await startPostbox('page-width');
 });
 test.afterAll(async () => app?.stop());
+failOnPageErrors(test);
 test.use({ viewport: { width: 375, height: 700 }, ...PHONE });
 
 test('#966 a box past the window’s edge widens the page as laid out, though its scrollWidth reads the window’s', async ({ page }) => {

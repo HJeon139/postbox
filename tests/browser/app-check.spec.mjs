@@ -9,6 +9,7 @@
 //   ghost Cancel aren’t reported.
 // Every app goes up in one conversation, which a page opened before the tests checks; each test reads what the check
 // found for its apps. Moved from tools/checks/app-check.mjs (#303).
+// lint-allow-file page-errors: its apps’ pages log errors on purpose, and it reads what they logged itself (`errors`).
 
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';

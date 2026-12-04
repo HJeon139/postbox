@@ -142,7 +142,7 @@ test('picking the Gemini boilerplate prefers its model when offered, then the mo
   applyBoilerplate(st, gemini, {
     ...config,
     adapters,
-    backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, models: ['gemini-2.5-pro', 'gemini-3.8-flash-high'] } },
+    backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, models: ['gemini-2.5-pro', GEMINI_MODEL] } },
   });
   assert.deepEqual([st.bp, st.backend, st.model, st.effort], ['bp-gemini', 'antigravity-cli', GEMINI_MODEL, 'high']);
   assert.deepEqual([...st.tools], ['shell', 'web.fetch']);

@@ -270,3 +270,27 @@ test('remoteSpawn over a host link: a file-stdin turn starts, streams, survives 
     link.close();
   }
 });
+
+test('#2086 host link: queued is what was sent that ssh hasn’t taken yet, and nothing with no session', async () => {
+  const d = createFakeDaemon({ autoEnd: false });
+  const { link, ssh } = linkTo(d);
+  try {
+    assert.equal(link.queued, 0, 'no session, so nothing waits on one');
+    link.on('message', () => {}); // something listens, so the host is needed
+    const connected = next(link, 'connected');
+    link.need();
+    await connected;
+    assert.equal(link.queued, 0, 'a session nothing was sent on');
+    // ssh stops reading its stdin, as it does while the network takes less than it’s given.
+    const stdin = ssh.children[0].stdin;
+    stdin.pause();
+    const text = 'x'.repeat(500_000);
+    const snapshot = message('postbox-to-daemon', 'snapshot', { turn: 't1', home: 'th_1', threads: [{ id: 'th_1', items: [{ id: 'it_1', line: '', text }] }] });
+    assert.equal(link.send(snapshot), true, 'written, though ssh hasn’t taken it');
+    assert.ok(link.queued >= text.length, `the snapshot waits on the link: ${link.queued}`);
+    stdin.resume();
+    await until(() => link.queued === 0, 'ssh to take what waited');
+  } finally {
+    link.close();
+  }
+});

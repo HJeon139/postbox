@@ -2,7 +2,7 @@
 
 - persona: A designer who sends agents pictures and expects them to look. Writes short messages.
 - agents: researcher, critic, developer, alpha
-- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-3.8-flash-high, alpha=kiro-cli:claude-haiku-4.5
+- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-4-hydrogen-high, alpha=kiro-cli:claude-haiku-4.5
 - permission_modes: researcher=auto, critic=auto, developer=auto, alpha=auto
 - project: Picture check
 - conversation: What’s in the picture, four ways

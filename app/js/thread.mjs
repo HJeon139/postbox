@@ -27,6 +27,7 @@ import { appSig, drawnApp } from './drawn-app.mjs';
 import { failedCallout } from './failed-actions.mjs';
 import { goToItem } from './go-to-item.mjs';
 import { focusComposer, hopBlock } from './hop-card.mjs';
+import { drawnOr } from './item-boundary.mjs';
 import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
 import { beyondItem } from './item-ranges.mjs';
 import { messageActions } from './message-actions.mjs';
@@ -107,7 +108,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   // Above them, a turn on a host Postbox asked to stop and the host hasn’t confirmed it stopped (#120).
   const hostTurns = hostTurnsList(threadId);
 
-  const render = (it, prev) => {
+  const draw = (it, prev) => {
     const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => rerender(it.id) };
     const node = renderItem(it, prev, ctx);
     messageActions(node, it, ctx);
@@ -121,6 +122,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     if (!inPanel) asArticle(node);
     return node;
   };
+  // An item whose drawing throws shows as a line that says so, and the rest draw (item-boundary.mjs).
+  const render = (it, prev) => drawnOr(it, () => draw(it, prev), { article: !inPanel });
   const rerender = (id) => {
     const list = itemsOf(threadId);
     const i = placeIn(threadId, id);

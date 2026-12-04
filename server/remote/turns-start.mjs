@@ -125,6 +125,8 @@ export async function prepare(rts, turn, ctx, message) {
   if (attach) attachTo(rts, live, se, turn, attach, remote);
   else {
     remote.turn = allocate(rts, live, folder);
+    // Sent again, so the host’s turn-exists means it has the turn, not a failure (process-receive.mjs, #2088).
+    if (live.resent) remote.resent = true;
     if (resume?.why === 'interrupted') remote.resumeInterrupted = true;
   }
   ctx.remote = remote;
@@ -184,7 +186,7 @@ function attachTo(rts, live, se, turn, attach, remote) {
   remote.attach = { turn: attach };
   if (rts.restoring.delete(attach)) releaseHost(rts, live.hostId);
   rts.noteAttach(se.id);
-  updateRemote(rts, se.id, { state: 'running', rtTurn: turn.id, at: rts.now() });
+  updateRemote(rts, se.id, { state: 'running', rtTurn: turn.id, started: true, at: rts.now() });
   // The wake it continues names it as its own now, so a second restart leaves the wake to it too (rearmWakes, #466).
   noteScheduledTurn(rts.rt, turn);
   // Before the prompts that came meanwhile: a card shown before the restart still holds its call.
@@ -233,7 +235,11 @@ export function leaveMoved(rts, sessionId, hostId) {
 
 /** A new host turn for a live turn: its ID, persisted on the session, and its snapshot. @param {RemoteTurns} rts @param {Live} live @param {string} folder */
 function allocate(rts, live, folder) {
-  const id = randomUUID();
+  // A start the host never confirmed before a restart goes again as the same host turn (#2088), once.
+  const again = rts.startAgain.get(live.sessionId);
+  rts.startAgain.delete(live.sessionId);
+  live.resent = again?.hostId === live.hostId;
+  const id = live.resent ? /** @type {any} */ (again).turn : randomUUID();
   adopt(rts, live, id);
   leaveMoved(rts, live.sessionId, live.hostId);
   // A turn that doesn’t continue the last one there ends the resume that carried a wake (#466). Not this turn’s own
@@ -253,6 +259,9 @@ function allocate(rts, live, folder) {
         threadId: live.rt.threadId,
         folder,
         state: 'running',
+        // Until the host says started (sawStarted, turns-messages.mjs): a restart before that can’t tell a start that
+        // never left from a turn that was lost, so it starts it again rather than calling it Interrupted (#2088).
+        started: false,
         at: rts.now(),
         autoResumes: prior.resume?.auto ? (prior.autoResumes ?? 0) : 0,
         stopping: prior.stopping ?? [],

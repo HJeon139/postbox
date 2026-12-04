@@ -3,7 +3,10 @@
 // edge with nothing to scroll it into view still is, and so is text an overflow: hidden box cuts.
 
 import { expect, test } from '@playwright/test';
+import { failOnPageErrors } from './postbox.mjs';
 import { textLayout } from './text-layout.mjs';
+
+failOnPageErrors(test);
 
 const STYLE = '<style>body { margin: 0; font: 16px/1.4 sans-serif; background: #fff; color: #111; }</style>';
 

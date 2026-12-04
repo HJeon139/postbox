@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { client } from '../../tools/demo-client.mjs';
 import { replay, replayTitle, SHOWCASE, story } from '../../tools/demo-showcase.mjs';
-import { startPostbox } from './postbox.mjs';
+import { failOnPageErrors, startPostbox } from './postbox.mjs';
 
 /** An app id as a CSS attribute value: the recordings’ ids are plain, but quotes and backslashes are escaped. */
 const CSS_ESCAPE = (/** @type {string} */ id) => id.replace(/["\\]/g, '\\$&');
@@ -16,6 +16,7 @@ test.beforeAll(async () => {
   app = await startPostbox('showcase');
 });
 test.afterAll(() => app?.stop());
+failOnPageErrors(test);
 
 test('each replayed turn is the real turn its rule names, with that turn’s words, version and cost', () => {
   for (const key of SHOWCASE) {

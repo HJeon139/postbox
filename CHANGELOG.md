@@ -2,6 +2,37 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.13 (2026-12-04)
+
+### Fixes
+
+- **remote:** build no snapshot for a remote turn whose link has no session
+- **server:** Postbox starts when a stored record stops one pass of its start
+- **app:** a stored quota report with no windows no longer stops its conversations from opening
+- **app:** a stored session whose subagents is null no longer stops the page from loading
+- **app:** a stored conversation with no list of members opens
+- **app:** a stored persona with no handle no longer stops every conversation from opening
+- **app:** a view that can’t be drawn says so, in place of “Loading Postbox…”
+- **app:** a listener that throws on a change no longer stops the listeners after it
+- **app:** an item with no kind no longer stops its conversation from loading
+- **app:** one item that can’t be drawn shows as a line, and the rest of the conversation draws
+- **remote:** start a never-confirmed host turn again after a restart, not Interrupted (#2088)
+
+## 5.15.12 (2026-12-04)
+
+### Fixes
+
+- **remote:** send a turn's conversation whole only when its threads changed
+- **remote:** hold a remote turn's next snapshot until its link has emptied
+
+## 5.15.11 (2026-12-04)
+
+### Fixes
+
+- **restart:** drop a step with no label that an earlier crash left in a reply
+- **turns:** a step that moves to a later part is stored whole, never as a bare patch
+- **app:** the page loads when a stored reply holds a step with no label
+
 ## 5.15.10 (2026-12-04)
 
 ### Fixes

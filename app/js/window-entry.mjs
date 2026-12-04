@@ -8,8 +8,12 @@ import { createHeights } from './window-heights.mjs';
 // measurements replace them.
 const SEEDS = { user: 48, agent: 96, sys: 28 };
 
-/** An item’s kind for its height estimate: a block by its type, as a choice and a review differ most. @param {any} it */
-export const kindOf = (it) => (it.kind === 'block' ? `block:${it.block?.type ?? ''}` : it.kind);
+/**
+ * An item’s kind for its height estimate: a block by its type, as a choice and a review differ most. Always text: a
+ * stored item with no kind had none, and the estimate’s read of it stopped the page from loading (#2094).
+ * @param {any} it
+ */
+export const kindOf = (it) => (it.kind === 'block' ? `block:${it.block?.type ?? ''}` : String(it.kind ?? ''));
 
 /** Each conversation’s heights, kept across switches so measurements aren’t lost; keyed as `kept` is in thread.mjs. */
 const cache = new Map();

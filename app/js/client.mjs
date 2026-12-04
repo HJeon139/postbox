@@ -42,8 +42,16 @@ export const client = {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   },
+  // Each listener apart: one that throws on a change is logged, and the rest still hear it (#2094). Unguarded, one
+  // part of the page that couldn’t take a change stopped every part after it, and a load’s or a range’s own promise.
   emit(change) {
-    for (const fn of this.listeners) fn(change);
+    for (const fn of this.listeners) {
+      try {
+        fn(change);
+      } catch (e) {
+        console.error(`A part of the page couldn’t take the change “${change?.type}”:`, e);
+      }
+    }
   },
 };
 

@@ -53,7 +53,7 @@ import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { AGY_DEFAULT_MODEL, modelDefault } from '../../shared/agent-facts.mjs';
+import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS, modelDefault } from '../../shared/agent-facts.mjs';
 import { TOOL_DEFS } from '../../shared/mcp-tools.mjs';
 import { cleanSaid } from '../../shared/text-parts.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
@@ -95,13 +95,16 @@ export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL, agyModels, agyVersion, exitError, 
 
 /**
  * The model to pass. A persona that names none gets Postbox’s default, Claude’s, which agy may not offer: then it
- * runs the model a new Antigravity agent starts on (modelDefault, #390). A model the persona named is passed as it
- * is, and agy says if it doesn’t know it.
+ * runs the model a new Antigravity agent starts on (modelDefault, #390). So does one still on a default Postbox
+ * filled in before, once agy’s list no longer holds it (AGY_RETIRED_DEFAULTS, #1977). Any other model the persona
+ * named is passed as it is, and agy says if it doesn’t know it.
  * @param {any} persona @param {string[]} [offered]  the models agy last listed
  */
 export function agyModel(persona, offered = []) {
   const model = modelOf(persona);
-  if (model !== DEFAULT_MODEL || offered.includes(model)) return model;
+  // A default Postbox once filled in, which agy’s list no longer holds, is Postbox’s to replace (#1977).
+  const retired = AGY_RETIRED_DEFAULTS.includes(model) && offered.length > 0;
+  if (offered.includes(model) || (model !== DEFAULT_MODEL && !retired)) return model;
   return modelDefault('antigravity-cli', { defaultModel: DEFAULT_MODEL, backends: { 'antigravity-cli': AGY_CAPABILITIES } }, offered);
 }
 
