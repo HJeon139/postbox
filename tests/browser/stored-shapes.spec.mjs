@@ -22,6 +22,7 @@ const STORED = [
       return 't_bare';
     },
   ],
+  ['a session whose subagents is null', ({ app, se }) => void app.store.emit('session.patch', { id: se.id, patch: { subagents: null } })],
 ];
 
 for (const [name, store] of STORED) {
