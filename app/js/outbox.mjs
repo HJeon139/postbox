@@ -100,7 +100,8 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
   let posted = null;
   try {
     // With no control held (ask): the composer has emptied itself, so its Send takes the next message at once. And one
-    // after another for a conversation (send-chain.mjs), so two sent quickly post in the order they were sent.
+    // after another for a conversation (send-chain.mjs), so two sent quickly post in the order they were sent. One
+    // that fails offline leaves the chain for the outbox, and a later one may post ahead of it.
     const r = await inOrder(`send ${threadId}`, () => ask(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId }));
     posted = r.item?.id ?? null;
     if (r.queued) say('Queued. It sends when the agent finishes.');
