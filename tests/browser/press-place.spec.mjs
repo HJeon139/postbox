@@ -69,7 +69,8 @@ test('#2102 a second message goes by the Send button while the first is unanswer
   await send.click();
   await expect(input).toHaveValue('');
   await input.fill('second by button');
-  await send.click();
+  // At once: a Send held for the first message would take this click only once its hold ran out.
+  await send.click({ timeout: 2000 });
   await expect(input, 'the second left the composer too').toHaveValue('');
   await expect(page.locator('.composer .queued')).toHaveCount(2);
   post.letGo();
@@ -119,4 +120,28 @@ test('#2102 Send now pressed twice sends one queued message, when the next one h
   await synced(page, app);
   expect(sends(), 'one message sent ahead').toBe(1);
   expect(arrange.personWaiting(app.rt, thread.id).length, 'the other still waits').toBe(1);
+});
+
+test('#2102 a press that wrote nothing guards nothing: what opens under the pointer takes the next press at once', async ({ page }) => {
+  await room(page);
+  // As a button that opens a menu or a dialog where it stands: pressed, another control is under the pointer, and
+  // nothing was written. Two controls of the page’s own kind, put there for the test.
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.chosen = 0;
+    const at = { position: 'fixed', top: '120px', left: '120px', zIndex: '99' };
+    const item = Object.assign(document.createElement('button'), { type: 'button', textContent: 'The first item', onclick: () => w.chosen++ });
+    const opener = Object.assign(document.createElement('button'), {
+      type: 'button',
+      id: 'opener',
+      textContent: 'Open the menu',
+      onclick: () => opener.replaceWith(item),
+    });
+    Object.assign(item.style, at);
+    Object.assign(opener.style, at);
+    document.body.append(opener);
+  });
+  const pressed = await twiceAtOnePoint(page, page.locator('#opener'));
+  expect(pressed.second).toBe('The first item');
+  expect(await page.evaluate(() => /** @type {any} */ (window).chosen), 'the item took the second press').toBe(1);
 });
