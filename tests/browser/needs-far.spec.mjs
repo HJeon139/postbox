@@ -225,6 +225,28 @@ const onScreen = (page, itemId) =>
     return !!b && b.bottom > 0 && b.top < innerHeight && b.height > 0;
   }, itemId);
 
+test('#2100 a jump that lands after you went on typing shows the card and leaves the keyboard alone', async ({ page }) => {
+  const { other, need } = await cardInAThread(`late${rooms + 1}`);
+  await open(page, other);
+  const loads = await heldLoads(page);
+  await page.locator('#next-needs').click();
+  await expect.poll(loads.asked, { message: 'the card’s room is asked for, and held' }).toBeGreaterThan(0);
+  // The page still shows the room you were in: you go on writing there.
+  const input = page.locator('#composer-input');
+  await input.click();
+  await input.pressSequentially('still writing');
+  loads.letGo();
+  await expect.poll(() => onScreen(page, need.itemId), { message: 'the card on screen', timeout: 15_000 }).toBe(true);
+  const card = page.locator(`[data-key="${need.itemId}"]`);
+  await expect(card, 'outlined, so you see where it is').toHaveClass(/arrived/);
+  expect(await card.evaluate((n) => n.contains(document.activeElement)), 'the keyboard isn’t in the card').toBe(false);
+  // The next keys answer nothing.
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
+  await synced(page, app);
+  expect(app.store.items(need.threadId).find((it) => it.id === need.itemId)?.answered ?? false, 'the card is still open').toBe(false);
+});
+
 test('#2100 a jump that waits on a load runs no frame loop, however often it’s pressed, and ends when you go elsewhere', async ({ page }) => {
   // Each frame callback the jump’s own modules ask for, counted in the page from before it loads.
   await page.addInitScript(() => {

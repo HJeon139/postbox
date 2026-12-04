@@ -22,6 +22,14 @@ function here() {
   return { at: r.sideId ?? r.threadId, conv: conversationOf(S(), r.threadId) };
 }
 
+/**
+ * How often the person has pressed a key or the pointer: a jump that lands after they went on to something else shows
+ * its item and leaves the keyboard where it is. A key held down counts once.
+ */
+let acts = 0;
+addEventListener('keydown', (e) => e.repeat || acts++, true);
+addEventListener('pointerdown', () => acts++, true);
+
 /** Whether the page’s address still shows a thread, in the main pane or beside it. @param {string | null} thread */
 function showing(thread) {
   const r = route();
@@ -51,8 +59,10 @@ function wantedAt(thread) {
  * to be drawn, and for its transcript to settle at its end first, so the transcript doesn’t pull it back off screen.
  * An item the page hasn’t loaded is loaded first, with the range around it, in its conversation or the one on screen
  * (#1155). It waits for as long as the address still shows its thread, not for a fixed time: a slow load of a long room
- * then lands late rather than not at all (#2100). Resolves true once it lands; 'gone' when the server has no such item
- * there, 'failed' when its load failed; false when the jump was given up.
+ * then lands late rather than not at all (#2100). Landing late, after the person pressed a key or the pointer, it
+ * shows and outlines the item and leaves the keyboard where it is: taken to the item’s first control, the next key
+ * answered a card they hadn’t looked at (developing.md, “Design habits”, 12). Resolves true once it lands; 'gone' when
+ * the server has no such item there, 'failed' when its load failed; false when the jump was given up.
  * @param {string} itemId @param {string | null} [threadId]
  * @returns {Promise<boolean | 'gone' | 'failed'>}
  */
@@ -60,6 +70,7 @@ export async function focusItem(itemId, threadId = null) {
   // With no conversation named, the one on screen: an item the page doesn’t hold elsewhere is in no view to jump in.
   const r = route();
   const thread = threadId ?? (r.view === 'thread' ? r.threadId : null);
+  const pressed = acts;
   const wanted = wantedAt(thread);
   const held = await reach(thread, itemId, wanted);
   // A window holding the item off the page mounts it first (window.mjs, #866).
@@ -82,7 +93,7 @@ export async function focusItem(itemId, threadId = null) {
   // What it asks, if it asks: never the reactions and actions under every message, where Enter would react to it (#168).
   const control = [...node.querySelectorAll('button:not([disabled]), input, textarea, select')].find((c) => !c.closest('.msg-actions'));
   if (!control && !node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
-  (control ?? node).focus({ preventScroll: true });
+  if (acts === pressed) (control ?? node).focus({ preventScroll: true });
   node.classList.remove('arrived');
   void node.offsetWidth;
   node.classList.add('arrived');
