@@ -6,10 +6,8 @@
 // It says so with aria-busy, and aria-disabled, which dims it as a disabled button is dimmed (workbench.css): not with
 // `disabled`, which would drop the keyboard’s focus from the control you used.
 //
-// And a press guards its place, not only its control (press-place.mjs): the page redraws on a press, and a second
-// press at the same point then lands on whatever slid under it.
-
-import { changedUnder, sliddenUnder } from './press-place.mjs';
+// What a press’s redraw puts under the pointer is press-still.mjs’s: a pressed control keeps its place while the
+// pointer rests there.
 
 /** What a click that writes can land on. */
 const CONTROL = 'button, [role="button"], [role="menuitem"], [role="radio"], a.btn';
@@ -19,14 +17,13 @@ let clicked = null;
 /** How many writes each pressed control still waits on. @type {WeakMap<HTMLElement, number>} */
 const waits = new WeakMap();
 
-// Ahead of every handler: a press on a control still waiting on its last one goes nowhere, and neither does one on a
-// control that came under a pointer whose last press there wrote something.
+// Ahead of every handler: a press on a control still waiting on its last one goes nowhere.
 addEventListener(
   'click',
   (e) => {
     const b = e.target instanceof Element ? e.target.closest(CONTROL) : null;
     if (!(b instanceof HTMLElement)) return;
-    if (waits.get(b) || sliddenUnder(e, b)) {
+    if (waits.get(b)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -85,8 +82,6 @@ export function holdPress(write, stream) {
   waits.set(b, (waits.get(b) ?? 0) + 1);
   b.setAttribute('aria-busy', 'true');
   if (!wasDisabled) b.setAttribute('aria-disabled', 'true');
-  // The press wrote: its place is guarded from now, and again from when its change reaches the page (free).
-  changedUnder(b);
   let held = true;
   const free = () => {
     if (!held) return;
@@ -94,8 +89,6 @@ export function holdPress(write, stream) {
     clearTimeout(deadline);
     const left = (waits.get(b) ?? 1) - 1;
     waits.set(b, left);
-    // What’s under the pointer changes about now: the page has the write’s change.
-    changedUnder(b);
     if (left > 0) return;
     b.removeAttribute('aria-busy');
     if (wasDisabled) return;

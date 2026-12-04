@@ -1,22 +1,22 @@
-// A second press at the same point does nothing when what’s under the pointer changed since the first (#2102’s review).
-// A press redraws the page: Send becomes Stop, Stop becomes the next agent’s Stop, the next queued message’s Send now
-// slides up. Pressed twice quickly, the second press landed on a control the person hadn’t seen, and fired it: the reply
-// just started was stopped, a second agent was stopped, a second message was sent ahead. No route is held here; the
-// second press goes as soon as the control under the pointer has changed. And the composer’s own send holds no
-// control, so a second message can go by the button while the first is unanswered.
+// The layout stays still under a pointer that just pressed (#2102’s review, app/js/press-still.mjs). A press redraws
+// the page, and the composer’s Send became Stop where it stood: pressed twice quickly, the second press stopped the
+// reply the first had started. Send now stays Send while the pointer rests on it, and is Stop once the pointer has
+// left. Where the next press at a point is the same action on the next thing (the next agent’s Stop, the next queued
+// message’s Send now), it goes through: that is what pressing again there means. No route is held here. And the
+// composer’s own send holds no control, so a second message can go by the button while the first is unanswered.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { held } from './held-route.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
-import { posts, twiceAtOnePoint } from './press-place.mjs';
+import { controlAt, posts, twiceAtOnePoint } from './press-twice.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
 /** Each held turn’s release. @type {(() => void)[]} */
 const releases = [];
 test.beforeAll(async () => {
-  app = await startPostbox('press-place');
+  app = await startPostbox('press-still');
   arrange.withAdapter(app.rt, {
     name: 'claude-code',
     folderFor: async () => app.root,
@@ -78,31 +78,47 @@ test('#2102 a second message goes by the Send button while the first is unanswer
   await page.unrouteAll({ behavior: 'wait' });
 });
 
-test('#2102 Send pressed twice doesn’t stop the reply it started, when the button has turned into Stop under the pointer', async ({ page }) => {
+test('#2102 Send pressed twice doesn’t stop the reply it started: the button stays Send until the pointer leaves it', async ({ page }) => {
   const { thread } = await room(page);
   const stops = posts(page, /\/sessions\/[^/]+\/stop$/);
   await page.locator('#composer-input').fill('start working');
-  const pressed = await twiceAtOnePoint(page, page.getByRole('button', { name: 'Send', exact: true }));
-  expect(pressed.second, 'the second press was on Stop').toMatch(/^Stop /);
+  const working = async () => {
+    await expect.poll(() => running(thread), { message: 'the reply runs' }).toBe(1);
+    await synced(page, app);
+  };
+  const pressed = await twiceAtOnePoint(page, page.getByRole('button', { name: 'Send', exact: true }), working);
+  expect(pressed.second, 'the button under the resting pointer is still Send').toBe('Send');
   await synced(page, app);
   expect(stops(), 'no stop was asked for').toBe(0);
   expect(running(thread), 'the reply still runs').toBe(1);
+  expect(mine(thread.id), 'and one message was sent').toEqual(['start working']);
+  // The pointer leaves the button: it is Stop now, and pressing it is meant.
+  await page.mouse.move(pressed.at[0], pressed.at[1] - 200);
+  await expect.poll(() => controlAt(page, pressed.at), { message: 'Stop, once the pointer has left' }).toMatch(/^Stop /);
+  await page.mouse.click(...pressed.at);
+  await expect.poll(() => running(thread), { message: 'the reply is stopped' }).toBe(0);
+  expect(stops()).toBe(1);
 });
 
-test('#2102 Stop pressed twice stops one agent, when the button has turned into the next agent’s Stop', async ({ page }) => {
+test('#2102 Stop pressed again where the next agent’s Stop came up stops that agent too', async ({ page }) => {
   const { thread, handles } = await room(page, 2);
   app.rt.sendMessage(thread.id, { text: `@${handles[0]} @${handles[1]} start` });
   await expect.poll(() => running(thread), { message: 'both agents at work' }).toBe(2);
   await synced(page, app);
   const stops = posts(page, /\/sessions\/[^/]+\/stop$/);
-  const pressed = await twiceAtOnePoint(page, page.locator('.composer button.stop'));
+  const oneLeft = async () => {
+    await expect.poll(() => running(thread), { message: 'one agent stopped' }).toBe(1);
+    await synced(page, app);
+    await expect(page.locator('.composer button.stop')).not.toHaveAttribute('aria-busy', 'true');
+  };
+  const pressed = await twiceAtOnePoint(page, page.locator('.composer button.stop'), oneLeft);
   expect(pressed.second, 'the second press was on the other agent’s Stop').toMatch(/^Stop /);
-  await synced(page, app);
-  expect(stops(), 'one stop').toBe(1);
-  await expect.poll(() => running(thread), { message: 'the other agent still works' }).toBe(1);
+  expect(pressed.second).not.toBe(pressed.first);
+  await expect.poll(() => running(thread), { message: 'both stopped' }).toBe(0);
+  expect(stops(), 'two stops for two presses').toBe(2);
 });
 
-test('#2102 Send now pressed twice sends one queued message, when the next one has slid under the pointer', async ({ page }) => {
+test('#2102 Send now pressed again where the next queued message came up sends that one too', async ({ page }) => {
   const { thread, handles } = await room(page);
   app.rt.sendMessage(thread.id, { text: `@${handles[0]} start` });
   await expect.poll(() => running(thread)).toBe(1);
@@ -115,33 +131,14 @@ test('#2102 Send now pressed twice sends one queued message, when the next one h
     .click();
   const sends = posts(page, /\/queue\/[^/]+\/send$/);
   const dialog = page.getByRole('dialog');
-  const pressed = await twiceAtOnePoint(page, dialog.getByRole('button', { name: /Send now/ }).first());
+  const oneLeft = async () => {
+    await expect.poll(() => arrange.personWaiting(app.rt, thread.id).length, { message: 'one message sent ahead' }).toBe(1);
+    await synced(page, app);
+    await expect(dialog.getByRole('button', { name: /Send now/ })).toHaveCount(1);
+    await expect(dialog.getByRole('button', { name: /Send now/ })).not.toHaveAttribute('aria-busy', 'true');
+  };
+  const pressed = await twiceAtOnePoint(page, dialog.getByRole('button', { name: /Send now/ }).first(), oneLeft);
   expect(pressed.second, 'the second press was on the next message’s Send now').toMatch(/Send now/);
-  await synced(page, app);
-  expect(sends(), 'one message sent ahead').toBe(1);
-  expect(arrange.personWaiting(app.rt, thread.id).length, 'the other still waits').toBe(1);
-});
-
-test('#2102 a press that wrote nothing guards nothing: what opens under the pointer takes the next press at once', async ({ page }) => {
-  await room(page);
-  // As a button that opens a menu or a dialog where it stands: pressed, another control is under the pointer, and
-  // nothing was written. Two controls of the page’s own kind, put there for the test.
-  await page.evaluate(() => {
-    const w = /** @type {any} */ (window);
-    w.chosen = 0;
-    const at = { position: 'fixed', top: '120px', left: '120px', zIndex: '99' };
-    const item = Object.assign(document.createElement('button'), { type: 'button', textContent: 'The first item', onclick: () => w.chosen++ });
-    const opener = Object.assign(document.createElement('button'), {
-      type: 'button',
-      id: 'opener',
-      textContent: 'Open the menu',
-      onclick: () => opener.replaceWith(item),
-    });
-    Object.assign(item.style, at);
-    Object.assign(opener.style, at);
-    document.body.append(opener);
-  });
-  const pressed = await twiceAtOnePoint(page, page.locator('#opener'));
-  expect(pressed.second).toBe('The first item');
-  expect(await page.evaluate(() => /** @type {any} */ (window).chosen), 'the item took the second press').toBe(1);
+  await expect.poll(() => arrange.personWaiting(app.rt, thread.id).length, { message: 'both sent ahead' }).toBe(0);
+  expect(sends(), 'two sends for two presses').toBe(2);
 });

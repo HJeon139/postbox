@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { held } from './held-route.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
-import { posts, twiceAtOnePoint } from './press-place.mjs';
+import { posts, twiceAtOnePoint } from './press-twice.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -57,9 +57,6 @@ async function failedThenHeld(page) {
  */
 async function pressedTwice(page, button, glob) {
   const post = await held(page, glob);
-  // As a person who has looked: the pointer comes to the button from elsewhere. A press at the point of the last one,
-  // on a button that has just slid there, does nothing (app/js/press-place.mjs; tests/browser/press-place.spec.mjs).
-  await page.mouse.move(0, 0);
   await button.evaluate((b) => {
     b.addEventListener('click', () => requestAnimationFrame(() => /** @type {any} */ ((window.busyNextFrame = b.getAttribute('aria-busy')))), { once: true });
   });
@@ -104,15 +101,16 @@ test('#2102 Retry, Dismiss, Stop and Send now each show the press at once and se
   await expect(page.locator('.composer button.send'), 'the composer’s button is Send again, and free').not.toHaveAttribute('aria-busy', 'true');
 });
 
-test('#2102 Dismiss pressed twice on a failed reply dismisses it and retries nothing, when Retry has slid under the pointer', async ({ page }) => {
-  // No route is held: Dismiss goes when it’s pressed, and what stands at its place then takes the second press
-  // (found by hand in a long room, 2 of 2 in Chromium and WebKit; the same as a host card’s, press-place-host.spec.mjs).
+test('#2102 Dismiss pressed twice on a failed reply dismisses it and retries nothing: Retry doesn’t slide under the pointer', async ({ page }) => {
+  // No route is held: Dismiss goes when it’s pressed, and its place stays empty while the pointer rests there
+  // (found by hand in a long room, 2 of 2 in Chromium and WebKit; the same as a host card’s, press-still-host.spec.mjs).
   const { state } = await failedThenHeld(page);
   const callout = page.locator('#main .callout');
   const retries = posts(page, /\/items\/[^/]+\/retry$/);
   const dismisses = posts(page, /\/items\/[^/]+\/dismiss$/);
-  const pressed = await twiceAtOnePoint(page, callout.getByRole('button', { name: 'Dismiss' }));
-  expect(pressed.second, 'the second press was on another control').not.toBe('Dismiss');
+  const dismissed = () => expect(callout.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
+  const pressed = await twiceAtOnePoint(page, callout.getByRole('button', { name: 'Dismiss' }), dismissed);
+  expect(pressed.second, 'nothing to press where Dismiss was, while the pointer rests there').toBeNull();
   await synced(page, app);
   expect(dismisses(), 'dismissed once').toBe(1);
   expect(retries(), 'nothing retried').toBe(0);
@@ -157,7 +155,6 @@ test('#2102 a write answered with no change on the stream frees its button, and 
   await page.unrouteAll({ behavior: 'wait' });
   // And a write that is never answered: held until the bound, then free, as the button was before the hold existed.
   await page.route('**/items/*/dismiss', () => new Promise(() => {}));
-  await page.mouse.move(0, 0);
   await dismiss.click();
   await expect(dismiss).toHaveAttribute('aria-busy', 'true');
   await page.clock.fastForward(9000);

@@ -7,6 +7,7 @@ import { api, busy, client, itemIn, sessionsOf } from './client.mjs';
 import { h, icon, syncList } from './dom.mjs';
 import { dismissButton } from './failed-actions.mjs';
 import { heldLine } from './held-line.mjs';
+import { slot } from './press-still.mjs';
 import { hostOf, ranOnHost, resumeHint } from './remote.mjs';
 import { say, toast } from './ui.mjs';
 
@@ -158,7 +159,10 @@ function remoteCallout(it, f, threadId) {
     f.canResume
       ? h('button.btn.sm', { type: 'button', 'aria-label': `Resume ${f.se.handle} on ${f.name}`, onclick: resume }, icon('retry', 'i-sm'), 'Resume')
       : null,
-    dismissed || !threadId ? null : dismissButton(threadId, it.id, { focusAfter: bare ? '.host-callout' : '.host-callout button' }),
+    // Dismissed by a press whose pointer still rests there, its place stays empty: Resume doesn’t slide under it.
+    dismissed || !threadId
+      ? slot(`dismiss:${it.id}`, 'btn.sm.ghost', 'Dismiss')
+      : dismissButton(threadId, it.id, { focusAfter: bare ? '.host-callout' : '.host-callout button' }),
   );
 }
 
