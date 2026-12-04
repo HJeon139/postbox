@@ -2,9 +2,9 @@
 // join the window’s records where they are, ahead of the first or after the last, and nothing on the page is drawn
 // again. Before, each range landed as a rebuild of the transcript, which drew every mounted item again in one task.
 // And the next range is asked for ahead of need: while about a page of loaded items is still unmounted toward that
-// edge, not once the view has reached the last of them. Each function takes the window.
+// edge, not once the view has reached the last of them. Each function takes the window, and nothing here reads the
+// page but through it, so node can test it.
 
-import { holdView } from './view-jump.mjs';
 import { kindOf } from './window-entry.mjs';
 
 /**
@@ -66,19 +66,20 @@ function sameItems(w, list, ahead) {
  * A range joined the list past one of its edges: the window takes its items in, and says whether it could. Above, the
  * spacer that stands in for them grows, and the view is moved by as much, so what you read stays where it is.
  * @param {any} w the window @param {'before' | 'after'} how @param {any[]} list  the list as it is now
+ * @param {(el: HTMLElement) => void} held  tells the view it was moved, and not by the person (view-jump.mjs, holdView)
  */
-export function joined(w, how, list) {
+export function joined(w, how, list, held) {
   const n = list.length - w.total;
   if (n <= 0 || !w.el.isConnected || w.to <= w.from || !sameItems(w, list, how === 'before' ? n : 0)) return false;
-  if (how === 'before') joinAhead(w, list.slice(0, n));
+  if (how === 'before') joinAhead(w, list.slice(0, n), held);
   else joinAfter(w, list.slice(w.total));
   // On from where it is: toward the edge it grew at, and the range after this one, if it’s wanted already.
   w.scrolled();
   return true;
 }
 
-/** @param {any} w the window @param {any[]} items  the range, which comes before every item the window had */
-function joinAhead(w, items) {
+/** @param {any} w the window @param {any[]} items  the range, which comes before every item the window had @param {(el: HTMLElement) => void} held */
+function joinAhead(w, items, held) {
   const n = items.length;
   const kinds = items.map(kindOf);
   w.entry.ids.unshift(...items.map((it) => it.id));
@@ -97,7 +98,7 @@ function joinAhead(w, items) {
   if (Math.abs(moved) < 1) return;
   w.scroller().scrollBy(0, moved);
   // The view takes its anchor where this left it, and doesn’t take the move for yours (view-state.mjs).
-  holdView(w.el);
+  held(w.el);
 }
 
 /** @param {any} w the window @param {any[]} items  the range, which comes after every item the window had */

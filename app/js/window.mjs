@@ -273,7 +273,7 @@ class TranscriptWindow {
   }
   /** A range joined the list past an edge: whether the window took it in where it is (window-extend.mjs). @param {'before' | 'after'} how @param {any[]} list */
   joined(how, list) {
-    return joined(this, how, list);
+    return joined(this, how, list, holdView);
   }
   /** Measures a node the transcript mounted at the end itself. @param {Element} node */
   observe(node) {

@@ -121,3 +121,17 @@ test('#2101 a range that lands above leaves what’s on the page as it is: the s
   expect(after.kept, 'every item that was on the page is the node it was').toBeGreaterThanOrEqual(after.had - 1);
   expect(Math.abs(after.top - before.top), 'and it sits where it sat').toBeLessThan(1);
 });
+
+test('#2101 a room that opens at its end asks for no range above until the view moves up', async ({ page }) => {
+  const asked = [];
+  page.on('request', (r) => r.url().includes('/items?') && asked.push(new URL(r.url()).search));
+  await open(page, 'Opens and waits');
+  // Two frames at rest, then a turn of the wheel down, which goes nowhere at the end: the window has had its say.
+  await page.mouse.wheel(0, 300);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(
+    asked.filter((q) => q.includes('before=')),
+    'no range above was asked for',
+  ).toEqual([]);
+  expect(asked.length, 'the one load the room opened with').toBe(1);
+});

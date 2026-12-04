@@ -1,0 +1,127 @@
+// The transcript window taking a range loaded past an edge of its list (#2101, app/js/window-extend.mjs), on a window
+// made of plain records: the page is read only through it.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { AHEAD, ahead, joined, Places } from '../app/js/window-extend.mjs';
+import { createHeights } from '../app/js/window-heights-ends.mjs';
+
+const item = (/** @type {number} */ i) => ({ id: `it${i}`, kind: 'agent' });
+const range = (/** @type {number} */ from, /** @type {number} */ to) => Array.from({ length: to - from }, (_, k) => item(from + k));
+
+/**
+ * A window over `list` with items [from, to) mounted, each 50 px, on a page 0 px down: its first mounted item sits at
+ * the height of what’s before it, and scrolling moves it up by as much.
+ */
+function windowOver(list, from, to) {
+  const heights = createHeights({ agent: 50 });
+  for (const it of list) heights.push(it.kind);
+  const w = {
+    el: { isConnected: true },
+    entry: { ids: list.map((it) => it.id), kinds: list.map((it) => it.kind) },
+    heights,
+    indexOf: new Places(list.map((it) => it.id)),
+    islands: new Map(),
+    gaps: new Map(),
+    nodes: new Map(),
+    from,
+    to,
+    above: 0,
+    scrolledBy: 0,
+    painted: 0,
+    asked: /** @type {string[]} */ ([]),
+    get total() {
+      return this.entry.ids.length;
+    },
+    paintSpacers() {
+      this.above = this.heights.span(0, this.from);
+      this.painted++;
+    },
+    paintBelow() {
+      this.painted++;
+    },
+    scroller() {
+      return { scrollBy: (/** @type {number} */ _x, /** @type {number} */ y) => (w.scrolledBy += y) };
+    },
+    scrolled() {},
+    edges: { grow: (/** @type {string} */ side) => w.asked.push(side) },
+  };
+  w.above = heights.span(0, from);
+  for (let i = from; i < to; i++) w.nodes.set(list[i].id, { getBoundingClientRect: () => ({ top: w.above - w.scrolledBy }) });
+  return w;
+}
+const noView = () => {};
+
+test('a range that joins ahead moves every place on, and the view by the height it took', () => {
+  const had = range(200, 400);
+  const w = windowOver(had, 10, 50);
+  w.islands.set(120, 'an island');
+  w.gaps.set(120, 'its gap');
+  let told = 0;
+  const list = [...range(0, 200), ...had];
+  assert.equal(
+    joined(w, 'before', list, () => told++),
+    true,
+  );
+  assert.equal(w.total, 400);
+  assert.deepEqual([w.from, w.to], [210, 250]);
+  assert.equal(w.indexOf.get('it0'), 0);
+  assert.equal(w.indexOf.get('it199'), 199);
+  assert.equal(w.indexOf.get('it200'), 200, 'the item that was first');
+  assert.equal(w.indexOf.get('it399'), 399);
+  assert.deepEqual([...w.islands.keys()], [320], 'an island keeps its item');
+  assert.deepEqual([...w.gaps.keys()], [320]);
+  assert.equal(w.scrolledBy, 200 * 50, 'the view moved by the 200 items the spacer now stands for');
+  assert.equal(told, 1, 'and was told the move wasn’t the person’s');
+  assert.equal(w.entry.ids[210], 'it210');
+});
+
+test('a range that joins after adds its items at the end, and moves nothing', () => {
+  const had = range(0, 200);
+  const w = windowOver(had, 100, 140);
+  assert.equal(joined(w, 'after', [...had, ...range(200, 300)], noView), true);
+  assert.equal(w.total, 300);
+  assert.deepEqual([w.from, w.to], [100, 140]);
+  assert.equal(w.indexOf.get('it299'), 299);
+  assert.equal(w.heights.length, 300);
+  assert.equal(w.scrolledBy, 0);
+});
+
+test('a list that isn’t the window’s own with a range joined to it is left for a rebuild', () => {
+  const had = range(200, 400);
+  const fresh = () => windowOver(had, 10, 50);
+  // An item of the window’s gave way to a stub while the range loaded.
+  const stubbed = [...range(0, 200), ...had];
+  stubbed[300] = { id: 'a-stub', kind: 'sys' };
+  let w = fresh();
+  assert.equal(joined(w, 'before', stubbed, noView), false);
+  assert.deepEqual([w.total, w.from, w.to, w.painted], [200, 10, 50, 0], 'and nothing was touched');
+  // Nothing new came: every item of the load was held already.
+  w = fresh();
+  assert.equal(joined(w, 'before', had, noView), false);
+  // The transcript is off the page, or has nothing mounted to hold in place.
+  w = fresh();
+  w.el.isConnected = false;
+  assert.equal(joined(w, 'before', [...range(0, 200), ...had], noView), false);
+  w = windowOver(had, 10, 10);
+  assert.equal(joined(w, 'before', [...range(0, 200), ...had], noView), false);
+  // Asked to join after, with the new items ahead: not the window’s list from its start.
+  w = fresh();
+  assert.equal(joined(w, 'after', [...range(0, 200), ...had], noView), false);
+});
+
+test('the range past an edge is asked for only while fewer than a load’s worth of items are unmounted there', () => {
+  const list = range(0, 1000);
+  let w = windowOver(list, AHEAD, 900);
+  ahead(w, 'before');
+  assert.deepEqual(w.asked, [], 'a load’s worth still unmounted above');
+  w = windowOver(list, AHEAD - 1, 900);
+  ahead(w, 'before');
+  assert.deepEqual(w.asked, ['before']);
+  w = windowOver(list, 400, 1000 - AHEAD);
+  ahead(w, 'after');
+  assert.deepEqual(w.asked, []);
+  w = windowOver(list, 400, 1000 - AHEAD + 1);
+  ahead(w, 'after');
+  assert.deepEqual(w.asked, ['after']);
+});
