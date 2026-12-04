@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
+import { AntigravityCliAdapter, agyModel } from '../server/adapters/antigravity-cli.mjs';
 import { DEFAULT_MODEL } from '../server/adapters/setup.mjs';
+import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS } from '../shared/agent-facts.mjs';
 import { fakeCtx } from './kiro-cli-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -47,5 +48,20 @@ test('a persona on Claude’s default runs the first model agy listed when agy n
 });
 
 test('a persona on Claude’s default runs Gemini’s default while agy lists it', async () => {
-  assert.equal(await modelPassed(['gemini-4-argon-medium', 'gemini-3.8-flash-high']), 'gemini-3.8-flash-high');
+  assert.equal(await modelPassed(['gemini-4-argon-medium', AGY_DEFAULT_MODEL]), AGY_DEFAULT_MODEL);
+});
+
+test('#1977 an agent still on a default Postbox filled in before runs one agy lists, once agy no longer lists it', () => {
+  const listed = ['gemini-4-neon-high', 'gemini-4-hydrogen-high', 'claude-opus-5-5-low'];
+  for (const old of AGY_RETIRED_DEFAULTS) {
+    assert.ok(!listed.includes(old));
+    assert.equal(agyModel({ model: old }, listed), AGY_DEFAULT_MODEL, `${old} isn’t passed to agy, which would refuse it`);
+    // While agy still lists it, or hasn’t listed anything, it’s passed as it is: nothing says it’s gone.
+    assert.equal(agyModel({ model: old }, [...listed, old]), old);
+    assert.equal(agyModel({ model: old }, []), old);
+  }
+  // Today’s default isn’t a retired one, and agy lists it.
+  assert.ok(!AGY_RETIRED_DEFAULTS.includes(AGY_DEFAULT_MODEL));
+  // A model the person typed, which agy doesn’t list, is still passed as it is.
+  assert.equal(agyModel({ model: 'gemini-9-typed' }, listed), 'gemini-9-typed');
 });
