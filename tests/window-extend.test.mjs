@@ -45,9 +45,26 @@ function windowOver(list, from, to) {
     },
     scrolled() {},
     edges: { grow: (/** @type {string} */ side) => w.asked.push(side) },
+    /** The view is 900 px tall, and what it unmounts is noted, not done. */
+    viewH: () => 900,
+    get size() {
+      return this.to - this.from;
+    },
+    dropped: /** @type {[string, number][]} */ ([]),
+    dropBottom(/** @type {number} */ px) {
+      this.dropped.push(['bottom', px]);
+    },
+    dropTop(/** @type {number} */ px) {
+      this.dropped.push(['top', px]);
+    },
   };
   w.above = heights.span(0, from);
-  for (let i = from; i < to; i++) w.nodes.set(list[i].id, { getBoundingClientRect: () => ({ top: w.above - w.scrolledBy }) });
+  // Each mounted item, 50 px tall, where the items before it put it on the page.
+  const rect = (/** @type {number} */ k) => {
+    const top = w.above - w.scrolledBy + (w.indexOf.get(list[k].id) - w.from) * 50;
+    return { top, bottom: top + 50 };
+  };
+  for (let i = from; i < to; i++) w.nodes.set(list[i].id, { getBoundingClientRect: () => rect(i) });
   return w;
 }
 const noView = () => {};
@@ -124,4 +141,21 @@ test('the range past an edge is asked for only while fewer than a load’s worth
   w = windowOver(list, 400, 1000 - AHEAD + 1);
   ahead(w, 'after');
   assert.deepEqual(w.asked, ['after']);
+});
+
+test('a range that joins unmounts what’s beyond the margin on the far side, and nothing nearer', () => {
+  const had = range(200, 400);
+  // 100 items mounted from the top of the page: 5,000 px, the view 900 px and its margin two views more.
+  let w = windowOver(had, 0, 100);
+  assert.equal(joined(w, 'before', [...range(0, 200), ...had], noView), true);
+  assert.deepEqual(w.dropped, [['bottom', 5000 - 900 - 2 * 900]], 'from the bottom, down to the margin below the view');
+  // 40 items mounted: 2,000 px, all within the margin.
+  w = windowOver(had, 0, 40);
+  assert.equal(joined(w, 'before', [...range(0, 200), ...had], noView), true);
+  assert.deepEqual(w.dropped, []);
+  // After: the top of the range, 3,000 px above the view, is beyond the margin by 1,200.
+  w = windowOver(range(0, 200), 100, 200);
+  w.scrolledBy = 5000 + 3000;
+  assert.equal(joined(w, 'after', [...range(0, 200), ...range(200, 300)], noView), true);
+  assert.deepEqual(w.dropped, [['top', 3000 - 2 * 900]]);
 });

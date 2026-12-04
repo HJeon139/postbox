@@ -6,6 +6,7 @@
 // page but through it, so node can test it.
 
 import { kindOf } from './window-entry.mjs';
+import { MARGIN } from './window-limits.mjs';
 
 /**
  * How many loaded items may be left unmounted toward an edge before the range past it is asked for: a load’s worth
@@ -73,6 +74,7 @@ export function joined(w, how, list, held) {
   if (n <= 0 || !w.el.isConnected || w.to <= w.from || !sameItems(w, list, how === 'before' ? n : 0)) return false;
   if (how === 'before') joinAhead(w, list.slice(0, n), held);
   else joinAfter(w, list.slice(w.total));
+  trimFar(w, how);
   // On from where it is: toward the edge it grew at, and the range after this one, if it’s wanted already.
   w.scrolled();
   return true;
@@ -110,6 +112,27 @@ function joinAfter(w, items) {
     w.entry.kinds.push(kindOf(it));
   }
   w.paintBelow();
+}
+
+/**
+ * Unmounts what’s mounted beyond the margin on the side away from the edge that grew, as the rebuild each range used to
+ * land as left it: a range opened around the view. Without it, a long scroll kept every item up to the window’s
+ * ceiling mounted, and each frame’s layout cost more for it (27 to 39 frames over 50 ms against 16 to 21, at 4x CPU
+ * with agents streaming, #2101).
+ * @param {any} w the window @param {'before' | 'after'} how
+ */
+function trimFar(w, how) {
+  const reach = w.viewH() * MARGIN;
+  const all = { items: w.size, elements: 0 };
+  if (how === 'before') {
+    const last = /** @type {HTMLElement} */ (w.nodes.get(w.entry.ids[w.to - 1]));
+    const far = last.getBoundingClientRect().bottom - w.viewH() - reach;
+    if (far > 0) w.dropBottom(far, all);
+  } else {
+    const first = /** @type {HTMLElement} */ (w.nodes.get(w.entry.ids[w.from]));
+    const far = -first.getBoundingClientRect().top - reach;
+    if (far > 0) w.dropTop(far, all);
+  }
 }
 
 /**

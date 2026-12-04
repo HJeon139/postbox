@@ -99,7 +99,7 @@ test('#2101 a range that lands above leaves what’s on the page as it is: the s
       const b = n.getBoundingClientRect();
       return b.top <= innerHeight / 2 && b.bottom >= innerHeight / 2;
     });
-    w.mounted = new Set(document.querySelectorAll('#main > .item'));
+    w.mounted = new Map([...document.querySelectorAll('#main > .item')].map((n) => [/** @type {HTMLElement} */ (n).dataset.key, n]));
     return { top: w.midNode.getBoundingClientRect().top, key: w.midNode.dataset.key };
   });
   const had = await loadedCount(page, t);
@@ -108,17 +108,19 @@ test('#2101 a range that lands above leaves what’s on the page as it is: the s
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const after = await page.evaluate(() => {
     const w = /** @type {any} */ (window);
-    const now = new Set(document.querySelectorAll('#main > .item'));
+    const now = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#main > .item')]);
     return {
       sameNode: w.midNode.isConnected,
       top: w.midNode.getBoundingClientRect().top,
-      kept: [...w.mounted].filter((n) => now.has(n)).length,
-      had: w.mounted.size,
+      // The items on the page then and now that are no longer the node they were: drawn again.
+      redrawn: now.filter((n) => w.mounted.has(n.dataset.key) && w.mounted.get(n.dataset.key) !== n).length,
+      stayed: now.filter((n) => w.mounted.get(n.dataset.key) === n).length,
     };
   });
   expect(after.sameNode, `item ${before.key} is the node it was`).toBe(true);
+  expect(after.stayed, 'items stayed on the page').toBeGreaterThan(5);
   // But the one that was first in the list, when it’s on the page: it now follows another, so its speaker line is drawn again.
-  expect(after.kept, 'every item that was on the page is the node it was').toBeGreaterThanOrEqual(after.had - 1);
+  expect(after.redrawn, 'items on the page drawn again').toBeLessThanOrEqual(1);
   expect(Math.abs(after.top - before.top), 'and it sits where it sat').toBeLessThan(1);
 });
 
