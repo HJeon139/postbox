@@ -82,7 +82,7 @@ test('#2101 a range that lands above leaves what’s on the page as it is: the s
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
   }
   expect(above.seen()).toBe(1);
-  // The view at rest, then the item across its middle: its node and where it sits.
+  // The view at rest, then the item at its middle: its node and where it sits.
   await page.waitForFunction(
     () => {
       const w = /** @type {any} */ (window);
@@ -95,13 +95,12 @@ test('#2101 a range that lands above leaves what’s on the page as it is: the s
   );
   const before = await page.evaluate(() => {
     const w = /** @type {any} */ (window);
-    w.midNode = [...document.querySelectorAll('#main > .item')].find((n) => {
-      const b = n.getBoundingClientRect();
-      return b.top <= innerHeight / 2 && b.bottom >= innerHeight / 2;
-    });
+    // The first item that reaches below the middle: the one across it, or, with the middle in the gap between two, the next.
+    w.midNode = [...document.querySelectorAll('#main > .item')].find((n) => n.getBoundingClientRect().bottom > innerHeight / 2);
     w.mounted = new Map([...document.querySelectorAll('#main > .item')].map((n) => [/** @type {HTMLElement} */ (n).dataset.key, n]));
-    return { top: w.midNode.getBoundingClientRect().top, key: w.midNode.dataset.key };
+    return { top: w.midNode?.getBoundingClientRect().top ?? Number.NaN, key: w.midNode?.dataset.key ?? null };
   });
+  expect(before.top, 'an item at the middle of the view, on screen').toBeLessThan(900);
   const had = await loadedCount(page, t);
   above.letGo();
   await expect.poll(() => loadedCount(page, t), { message: 'the range above is placed' }).toBeGreaterThan(had);
