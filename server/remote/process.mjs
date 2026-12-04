@@ -93,20 +93,26 @@ export { ACK_LINES, ACK_MS } from './process-receive.mjs';
  * later call carries them again.
  * @param {{ connection: RemoteConnection, harness: import('../../shared/remote-protocol.mjs').Harness, folder: string,
  *           stdin: StdinKind, env?: Record<string, string>, files?: TurnFile[], agentFile?: AgentFile, turn?: string,
- *           attach?: { from?: number }, attachments?: Attachment[], claudeCheck?: { denyPrompts: boolean } }} o
+ *           attach?: { from?: number }, attachments?: Attachment[], claudeCheck?: { denyPrompts: boolean }, resent?: boolean }} o
+ *   resent: the first start goes again after a restart (#2088), so the host’s turn-exists means it has the turn
  * @returns {(bin: string, args?: readonly string[], opts?: object) => RemoteProcess}
  */
-export function remoteSpawn({ connection, harness, folder, stdin, env = {}, files = [], agentFile, turn, attach, attachments = [], claudeCheck }) {
+export function remoteSpawn({ connection, harness, folder, stdin, env = {}, files = [], agentFile, turn, attach, attachments = [], claudeCheck, resent }) {
   let first = turn;
   return (_bin, args = [], _opts) => {
     const id = first ?? randomUUID();
+    // Only the first: a later host turn of the same turn (nextTurn) has a new ID.
+    const again = resent === true && first !== undefined;
     first = undefined;
     if (attach) return attachRemote(connection, { turn: id, from: attach.from ?? 0, stdin });
     const agent = agentFile ? { agentFile: { ...agentFile } } : {};
     const carried = attachments.length ? { attachments: attachments.map((x) => ({ ...x })) } : {};
     const check = claudeCheck ? { claudeCheck: { ...claudeCheck } } : {};
     const start = { harness, folder, argv: [...args], env: { ...env }, stdin, files: [...files], ...agent, ...carried, ...check };
-    return new RemoteProcess(connection, { turn: id, start });
+    const p = new RemoteProcess(connection, { turn: id, start });
+    // A start sent again after a restart (#2088): the host’s turn-exists then means it has the turn.
+    if (again) p.startResent = true;
+    return p;
   };
 }
 
