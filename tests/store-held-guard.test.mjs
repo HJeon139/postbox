@@ -72,7 +72,7 @@ const DIRECT = {
   'old-app-sends.mjs': ['closeOldSendCards'], // at startup: app-send cards from before #1488 close
   'permission-expiry.mjs': ['expireStalePermissions'], // at startup
   'public-state.mjs': ['publicItems'], // a conversation’s items by range, an HTTP answer to the page (#1155)
-  'restart-sweep.mjs': ['foldCutOff', 'stopStreaming'], // at startup: the steps of turns a restart cut off, and their replies marked stopped
+  'restart-sweep.mjs': ['dropUnlabeled', 'foldCutOff', 'stopStreaming'], // at startup: a step with no label an earlier crash left (#2091), the steps of turns a restart cut off, and their replies marked stopped
   'sandbox-routes.mjs': ['sandboxRoute'], // an app version’s sandbox page: an HTTP answer to the page
   'scheduled-wakes.mjs': ['rearmWakes'], // at startup or a reload, when nothing is held (#623)
   'shell-runs.mjs': ['expireStaleCommands'], // at startup

@@ -1,7 +1,9 @@
 // A running turn’s live buffer (designs/architecture/live-progress.md, “Commit points” and “The buffer”): Turns’
 // module. Each update to a step goes to the pages as a live frame, with a rev that rises at each change, and is stored
 // only at a commit point: a new step of the agent’s own, which ends the words and step before it, the turn’s end, or
-// more changed steps than the buffer holds. A step is stored without the live view’s detail (its input, output and
+// more changed steps than the buffer holds. One other write stores a step: a step that moves to a later part before
+// the store holds it goes whole then, so the store never holds a step of its move’s fields alone (reply-segment.mjs,
+// #2091). A step is stored without the live view’s detail (its input, output and
 // diff), with its detail whole and `at` and `part`, which place it among the words; the fold at its end cuts the rest. The session’s
 // live fields (its tool calls, current step, glimpse and subagents) go as frames only; its state and context stay
 // stored, as do the writes at a turn’s edges. The buffer rides on the turn (turn.live), so it goes with the turn, and
@@ -94,7 +96,7 @@ const startsOwn = (live, step) => !live.rev.has(step.id) && step.state === 'runn
  * is shown whole while its turn runs, and a page merges the stored step over the live one); the fold at the turn’s end
  * cuts it, as it always has (shared/step-fold.mjs). @param {any} step
  */
-function storedStep(step) {
+export function storedStep(step) {
   const { input, output, diff, ...kept } = step;
   return kept;
 }
