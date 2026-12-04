@@ -112,6 +112,53 @@ test('Codex: a request nobody answers is declined on the held stdin at permissio
   }
 });
 
+test('Codex: turn/completed asks the host to close the app-server once, though the log may say it twice', async () => {
+  const h = makeHome();
+  const clock = fakeClock();
+  try {
+    h.turn('cx', { harness: 'codex', stdin: 'held' });
+    const out = h.p.turn('cx', TURN_FILES.out);
+    const completed = [];
+    const k = makeBroker(h, { now: clock.now, timers: clock.timers, codexPollMs: 1000, codexCompleted: (turn) => completed.push(turn) });
+    writeFileSync(out, RECORDED);
+    await k.b.started('cx');
+    await clock.tick(1000);
+    assert.deepEqual(completed, [], 'not before the turn completes');
+    const done = '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}\n';
+    await appendFile(out, done + done);
+    await clock.tick(1000);
+    await clock.tick(1000);
+    assert.deepEqual(completed, ['cx'], 'completion asks the host to close the lingering app-server once');
+  } finally {
+    await h.done();
+  }
+});
+
+test('Codex: a daemon restarted after turn/completed reads the log from its start, so a turn still running is closed', async () => {
+  const h = makeHome();
+  const clock = fakeClock();
+  try {
+    h.turn('cx', { harness: 'codex', stdin: 'held' });
+    const done = '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}\n';
+    writeFileSync(h.p.turn('cx', TURN_FILES.out), RECORDED + done);
+    const first = [];
+    const k = makeBroker(h, { now: clock.now, timers: clock.timers, codexPollMs: 1000, codexCompleted: (turn) => first.push(turn) });
+    await k.b.started('cx');
+    await clock.tick(1000);
+    assert.deepEqual(first, ['cx']);
+    await k.b.close();
+    // The stop didn't land before the restart: the turn is still running when the new daemon loads it.
+    const again = [];
+    const k2 = makeBroker(h, { now: clock.now, timers: clock.timers, codexPollMs: 1000, codexCompleted: (turn) => again.push(turn) });
+    await k2.b.load([{ turn: 'cx', state: 'running' }]);
+    await clock.tick(1000);
+    assert.deepEqual(again, ['cx'], 'the new watch starts at the log’s first byte and sees turn/completed again');
+    await k2.b.close();
+  } finally {
+    await h.done();
+  }
+});
+
 const ACCEPT_7 = '{"id":7,"result":{"decision":"accept"}}';
 const REQUEST_7 = '{"id":7,"method":"item/commandExecution/requestApproval","params":{"command":"ls"}}';
 
