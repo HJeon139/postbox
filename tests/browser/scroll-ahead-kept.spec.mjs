@@ -67,18 +67,16 @@ test('#2101 Home stays on the first items when a reload was queued behind the ra
 
 test('#2101 a jump to what an agent needs doesn’t wait for the range in flight, when its items were kept', async ({ page }) => {
   // The ask is 1,500 items back in a room of 3,000, so the page opens with the items around it kept apart.
-  let need;
-  const t = await open(app, page, 'A jump past the load', () => {});
   const persona = app.rt.createPersona({ handle: `asker${Date.now() % 10000}`, backend: 'claude-code', permissionMode: 'auto', tools: [] });
   const room = app.rt.createThread({ projectId: Object.keys(app.store.state.projects)[0], title: 'Asked far back', personaIds: [persona.id] });
   seedBigRoom(app.store, room.id, { count: COUNT / 2, seed: 21 });
   app.rt.sendMessage(room.id, { text: `@${persona.handle} where do we start?` });
   await expect.poll(() => arrange.liveTurns(app.rt) + arrange.exitingTurns(app.rt), { message: 'the agent to ask' }).toBe(0);
-  seedBigRoom(app.store, room.id, { count: COUNT / 2, seed: 22 });
+  // After it, as many again, each with an id of its own: a second seeded batch would repeat the first one’s ids.
+  for (let i = 0; i < COUNT / 2; i++) arrange.post(app.rt, room.id, { kind: 'user', text: `Note ${i}: nothing here needs anyone yet.` });
   await app.store.flush();
-  need = Object.values(app.store.state.sessions).find((se) => se.handle === persona.handle)?.needs;
+  const need = Object.values(app.store.state.sessions).find((se) => se.handle === persona.handle)?.needs;
   expect(need?.itemId, 'the agent needs an answer to its card').toBeTruthy();
-  expect(t.id).not.toBe(room.id);
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
   const last = app.store.items(room.id).at(-1).id;
