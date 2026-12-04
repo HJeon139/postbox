@@ -2,7 +2,7 @@
 
 - persona: A lead with four agents on a small release. Sends exactly the messages the phases give, word for word, and adds nothing to them. Declines any card as soon as it appears, so no agent is left waiting on one: in a run of 16 November 2026 an agent asked to run a command, the card went unanswered, and that agent took no further part.
 - agents: researcher, critic, developer, alpha
-- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-3.8-flash-high, alpha=kiro-cli:qwen3-coder-next
+- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-4-hydrogen-high, alpha=kiro-cli:qwen3-coder-next
 - steps: 30
 - conversation: Release 2.1
 
