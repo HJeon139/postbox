@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.9 (2026-12-04)
+
+### Fixes
+
+- **store:** log a host turn's kept reply as its own event
+- **remote:** keep a host turn's kept replies out of its remoteTurn
+
 ## 5.15.8 (2026-12-03)
 
 ### Fixes
