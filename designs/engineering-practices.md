@@ -13,7 +13,7 @@ npm run check
 It runs, in order:
 1. `lint`: Biome, with warnings as errors.
 2. `typecheck`: TypeScript over the JSDoc types, with `checkJs`.
-3. `lint:project`: Postbox’s own lints for design tokens, DOM safety and copy.
+3. `lint:project`: Postbox’s own lints for design tokens, DOM safety and copy, and that every browser spec fails on a page error.
 4. `check:contrast`: every color pair in both themes.
 5. `test`: `node:test`, with the network and process spawning blocked.
 6. `test:integration`: `node:test` over `tests/integration/*.test.mjs`, the real-process tests of the remote host’s programs (the daemon, the runner and the shim). They start local child processes and bind Unix sockets in temp folders, never the network, and run without the guard.
