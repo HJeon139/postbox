@@ -2,6 +2,7 @@
 // conversation's catch-up (server/catch-up.mjs) and a thread's (server/thread-summary.mjs, #507) keep them by the same
 // rules. Moved from server/catch-up.mjs, so the two summaries share it without importing each other.
 
+import { positionOf } from '../shared/item-index.mjs';
 import { parseMentions } from '../shared/text.mjs';
 import { CATCH_UP_CHARS } from './block-unread.mjs';
 
@@ -51,7 +52,11 @@ export function leftOut(kept, left, items, handle, thread = null) {
     kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
   }
   const named = [...kinds].map(([kind, n]) => `${n} ${KINDS[kind][n === 1 ? 0 : 1]}`).join(', ');
-  const newest = Math.max(-1, ...left.map((e) => (e.item ? items.indexOf(e.item) : -1)));
+  // Each item’s place through the list’s index, in one pass: spread into Math.max, an agent 300,000 items behind threw
+  // “Maximum call stack size exceeded”, and an indexOf for each walked the conversation once an item (#2083).
+  const at = (/** @type {any} */ e) => (e.item ? positionOf(items, e.item.id) : -1);
+  let newest = -1;
+  for (const e of left) newest = Math.max(newest, at(e));
   // Counted as read_conversation counts, which lists a system line only if it’s a wake.
   const after = items.slice(newest + 1).filter((i) => i.kind !== 'system' || i.variant === 'wake').length;
   const call = thread
@@ -59,7 +64,7 @@ export function leftOut(kept, left, items, handle, thread = null) {
     : `read_conversation${newest < 0 ? '' : ` with skip: ${after}`}`;
   const read = `${call} has them`;
   // A mention kept ahead of newer items left out means what’s kept isn’t the last N, so the line doesn't say it is.
-  const gap = kept.some((e) => e.item && items.indexOf(e.item) < newest);
+  const gap = kept.some((e) => e.item && at(e) < newest);
   const which = gap ? `${kept.length} kept, mentions of you first; ${left.length}` : `the last ${kept.length}; ${left.length} earlier`;
   return `(${which} ${left.length === 1 ? 'item is' : 'items are'} left out: ${named}, and ${read})`;
 }

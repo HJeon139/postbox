@@ -101,7 +101,8 @@ export const PENDING = {
   'turn-held.mjs': ['heldBy'], // a failed turn's jobs, maybe recorded behind a held commit, which its reply says it held (#623)
   // the ledger reads back its own entries; the turn’s blocks and apps; and convOf, the conversation whose work list a
   // turn’s entry goes in, through a topic maybe opened behind a held commit (#623)
-  'ledger.mjs': ['convOf', 'convOf', 'entries', 'recordPublishes', 'recordPublishes'],
+  // entry() reads one entry of the pending list through its view’s index (#2083), which entries() can’t give it.
+  'ledger.mjs': ['convOf', 'convOf', 'entries', 'entry', 'recordPublishes', 'recordPublishes'],
   // the folder a host turn works in, which its edits resolve against, from a turn started behind a held commit (#623)
   'ledger-remote.mjs': ['hostFolder'],
   // the turn’s replies, maybe held behind a commit: their diagrams decide its lint turn and the session’s diagramsLinted

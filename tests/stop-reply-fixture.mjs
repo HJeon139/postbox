@@ -56,11 +56,17 @@ export const until = async (pred, what) => {
 };
 export const replies = (store, t, se) => store.items(t.id).filter((i) => i.kind === 'agent' && i.sessionId === se.id);
 
-/** A Store on disk whose log sync can be held, so an emit made meanwhile is held behind the commit, unseen by items(). */
+/**
+ * A Store on disk whose log sync can be held, so an emit made meanwhile is held behind the commit, unseen by items().
+ * `atSync` resolves when the first held sync is reached. A test that holds a second time waits for `holding()` before
+ * it releases: `release` lets go the sync that is held now, and called before the second is reached it lets go nothing,
+ * so the second then waits for good (#2116’s review: 101 of 144 runs hung on a busy machine).
+ */
 export async function heldStore() {
   const dir = await mkdtemp(join(tmpdir(), 'pb-stop-held-'));
   folders.push(dir);
   let hold = false;
+  let holding = false;
   let release = (/** @type {Error | undefined} */ _e) => {};
   let reached = () => {};
   const atSync = new Promise((r) => {
@@ -74,10 +80,15 @@ export async function heldStore() {
         sync: async () => {
           if (hold) {
             hold = false;
+            holding = true;
             reached();
             // Released with an error, the held sync fails with it: the I/O failure path (store-retry.mjs, fail()).
             await new Promise((r, reject) => {
-              release = (/** @type {Error | undefined} */ e) => (e ? reject(e) : r(undefined));
+              release = (/** @type {Error | undefined} */ e) => {
+                holding = false;
+                if (e) reject(e);
+                else r(undefined);
+              };
             });
           }
           return fh.sync();
@@ -86,5 +97,5 @@ export async function heldStore() {
     },
   });
   const store = await new Store(dir, { io }).load();
-  return { store, hold: () => (hold = true), atSync, release: (/** @type {Error | undefined} */ e) => release(e) };
+  return { store, hold: () => (hold = true), holding: () => holding, atSync, release: (/** @type {Error | undefined} */ e) => release(e) };
 }

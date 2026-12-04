@@ -1,5 +1,6 @@
 // One index from an item's id to its place in its conversation's list (#712b, designs/508/712b-item-index.md), so the
-// reducer and every reader find an item in O(1), however long the conversation. It's kept outside the state, in a
+// reducer and every reader find an item in O(1), however long the conversation. A conversation's work list is indexed
+// the same way, by its entries' ids (#2111): the reducer's work.patch and the ledger's lookup of an entry. It's kept outside the state, in a
 // WeakMap keyed by the list itself: it's never in a snapshot, never sent to the page, and goes when its list goes.
 //
 // The contract: only the reducer writes a list (shared/state.mjs), by appending (item.add, and the item item.move puts
