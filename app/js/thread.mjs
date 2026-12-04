@@ -22,6 +22,7 @@ import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal
 import { chipNote, removeChip, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
 import { draftAttachments } from './draft-attachments.mjs';
+import { ahead, draftKey, putBack } from './draft-back.mjs';
 import { appSig, drawnApp } from './drawn-app.mjs';
 import { failedCallout } from './failed-actions.mjs';
 import { goToItem } from './go-to-item.mjs';
@@ -30,7 +31,7 @@ import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
 import { beyondItem } from './item-ranges.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
-import { outbox, outboxWait, sendMessage, sendOutboxNow } from './outbox.mjs';
+import { handOff, outbox, outboxWait, sending, sendMessage, sendOutboxNow } from './outbox.mjs';
 import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.mjs';
 import { openPermissions } from './permissions.mjs';
 import { hostOf } from './remote.mjs';
@@ -645,7 +646,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   const topic = S().threads[threadId]?.kind === 'topic';
   // / and ! (#67) live in a conversation’s own composer, not in a thread panel’s.
   const commands = !side && !topic;
-  const key = `pb-draft-${threadId}`;
+  const key = draftKey(threadId);
   // The draft’s files are kept with its text (#849): the list is the thread’s, shared by each composer mounted for it.
   const draft = draftAttachments(threadId);
   const attachments = draft.list();
@@ -966,29 +967,39 @@ export function mountComposer(threadId, { side = false } = {}) {
       return false;
     }
   }
-  /** What a line starting with / or ! does when sent, or null to send it as a message. */
+  /**
+   * What a line starting with / or ! does when sent, or null to send it as a message. `server`: it goes to the server,
+   * so it leaves the composer with the press (submit); Postbox’s own, and a refused one, act here and now.
+   * @returns {{ run: () => Promise<boolean>, server: boolean } | null}
+   */
   function commandFor(text) {
     if (!commands) return null;
     if (text.startsWith('!'))
-      return async () => {
-        try {
-          await api(`/api/threads/${threadId}/shell`, { command: text.slice(1).trim() });
-          return true;
-        } catch (e) {
-          toast({ title: 'The command didn’t run', text: e.message, level: 'blocking' });
-          return false;
-        }
+      return {
+        server: true,
+        run: async () => {
+          try {
+            await api(`/api/threads/${threadId}/shell`, { command: text.slice(1).trim() });
+            return true;
+          } catch (e) {
+            toast({ title: 'The command didn’t run', text: e.message, level: 'blocking' });
+            return false;
+          }
+        },
       };
     const r = resolved(text);
     if (!r || r.missing) return null;
     // Postbox’s own command typed with an argument it can’t go without: nothing is sent, as the hint says (#546).
-    if (r.refused) return refusal(r, threadId);
+    if (r.refused) return { server: false, run: refusal(r, threadId) };
     if (r.own)
-      return async () => {
-        POSTBOX.find(([n]) => n === r.name)?.[2](r.se ?? undefined, r.named);
-        return true;
+      return {
+        server: false,
+        run: async () => {
+          POSTBOX.find(([n]) => n === r.name)?.[2](r.se ?? undefined, r.named);
+          return true;
+        },
       };
-    return () => runAgentCommand(r.se, r.line);
+    return { server: true, run: () => runAgentCommand(r.se, r.line) };
   }
   /** Which command a line runs and for whom, with `@handle /name` aimed at that agent (#405). */
   const resolved = (text) =>
@@ -1002,7 +1013,12 @@ export function mountComposer(threadId, { side = false } = {}) {
       files: attachments.length > 0,
     });
 
-  async function submit(sendNow = false) {
+  /**
+   * Sends the draft. It leaves the composer with the press, not with the server’s answer, and shows as being sent
+   * (outbox.mjs): a second Enter while the answer is slow finds nothing to send, where it posted the message again
+   * (#2102). What doesn’t go comes back (draft-back.mjs).
+   */
+  function submit(sendNow = false) {
     const text = ta.value.trim();
     if (attachments.some((a) => a.uploading)) {
       toast({ title: 'Still uploading', text: 'Send once the files finish uploading.' });
@@ -1010,22 +1026,25 @@ export function mountComposer(threadId, { side = false } = {}) {
     }
     if (!text && !attachments.length) return;
     const command = !attachments.length || resolved(text)?.refused ? commandFor(text) : null;
-    if (command) {
-      if (await command()) clear();
+    if (command && !command.server) {
+      void command.run().then((done) => done && clear());
       return;
     }
-    const ok = await sendMessage(
-      threadId,
-      text,
-      attachments.map(({ uploading, ...a }) => a),
-      { sendNow },
-    );
-    if (ok) {
-      ta.value = '';
-      draft.clear();
-      save();
-      autosize();
+    if (command) {
+      const picked = slashTarget;
+      clear();
+      void handOff(threadId, text, command.run).then((went) => {
+        if (went) return;
+        putBack(threadId, text);
+        slashTarget = picked;
+        paint();
+      });
+      return;
     }
+    const files = attachments.map(({ uploading, ...a }) => a);
+    draft.clear();
+    clear();
+    void sendMessage(threadId, text, files, { sendNow });
   }
 
   // @-mention autocomplete, and # for a side or topic thread of this conversation (#121)
@@ -1277,7 +1296,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     paintPlaceholder(members, last);
     paintOfflineQueue(
       queue,
-      outbox.filter((x) => x.threadId === threadId),
+      [...sending, ...outbox].filter((x) => x.threadId === threadId),
       { wait: outboxWait(), sendNow: sendOutboxNow },
     );
     // An ask about a turn that has since ended goes with it.
@@ -1418,6 +1437,13 @@ export function mountComposer(threadId, { side = false } = {}) {
   autosize();
   const off = client.on((ch) => {
     if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host'].includes(ch.type)) paint();
+    // What didn’t go comes back ahead of what was typed since (draft-back.mjs).
+    if (ch.type !== 'draft' || ch.data.threadId !== threadId) return;
+    ch.data.taken = true;
+    ta.value = ahead(ch.data.text, ta.value);
+    save();
+    autosize();
+    paint();
   });
   const unwatch = draft.watch(paintAtt);
   return {

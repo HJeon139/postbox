@@ -1,8 +1,53 @@
 // The outbox (#427, #1126, #1138): the person’s messages on their way to the server. One the browser couldn’t send is
 // kept and tried again on its own, with the id the server stores one message by. Moved from thread.mjs.
 
-import { api, client } from './client.mjs';
+import { api, client, itemIn } from './client.mjs';
+import { putBack } from './draft-back.mjs';
+import { heard } from './go-when-there.mjs';
+import { beyondItem } from './item-ranges.mjs';
 import { say, toast } from './ui.mjs';
+
+/**
+ * What has left a composer and isn’t in its conversation yet (#2102): each shows as a row there from the press, so the
+ * press is answered on the page in its own frame, however long the server takes. A message, or a `/` or `!` line.
+ * @type {{ threadId: string, text: string, attachments?: any[], sending: true }[]}
+ */
+export const sending = [];
+/** How long a sent message’s row waits for the message itself to reach the page, when the stream is late or held. */
+const SHOWN_MS = 10_000;
+
+/** A row for what’s on its way, shown now. @param {string} threadId @param {string} text @param {any[]} [attachments] */
+function going(threadId, text, attachments = []) {
+  const row = /** @type {const} */ ({ threadId, text, attachments, sending: true });
+  sending.push(row);
+  client.emit({ type: 'outbox' });
+  return row;
+}
+/** The row goes: its message is on the page, or it went back to the composer. @param {(typeof sending)[number]} row */
+function gone(row) {
+  const at = sending.indexOf(row);
+  if (at < 0) return;
+  sending.splice(at, 1);
+  client.emit({ type: 'outbox' });
+}
+/**
+ * Whether the page has a posted message, or never will: its conversation isn’t open here, or it was added past the range
+ * the page holds (item-ranges.mjs, keepBeyond). @param {string} threadId @param {string} itemId
+ */
+const onPage = (threadId, itemId) => !client.open.has(threadId) || !!itemIn(threadId, itemId) || !!beyondItem(client.ranges.get(threadId), threadId, itemId);
+
+/**
+ * Runs a `/` or `!` line that goes to the server, with its row shown from the press until the answer (#2102). Resolves
+ * what `run` does: whether it went. @param {string} threadId @param {string} text @param {() => Promise<boolean>} run
+ */
+export async function handOff(threadId, text, run) {
+  const row = going(threadId, text);
+  try {
+    return await run();
+  } finally {
+    gone(row);
+  }
+}
 
 // Messages typed while offline. Kept in localStorage so a reload doesn’t lose them, and sent whenever the
 // connection returns, whether or not a composer is open.
@@ -44,11 +89,16 @@ function retrySoon() {
 
 /**
  * Sends the person’s message. `clientId` names it for the server, which stores one message per id, so a try sent again
- * after its response was lost isn’t posted twice (#1138): the outbox keeps it with the message.
+ * after its response was lost isn’t posted twice (#1138): the outbox keeps it with the message. It shows as being sent
+ * from the call until the page has the message (#2102); one the server refuses goes back to its composer’s draft.
  */
 export async function sendMessage(threadId, text, attachments = [], { sendNow = false, clientId = crypto.randomUUID() } = {}) {
+  const row = going(threadId, text, attachments);
+  /** @type {string | null} the posted message’s id, once the server has it */
+  let posted = null;
   try {
     const r = await api(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId });
+    posted = r.item?.id ?? null;
     if (r.queued) say('Queued. It sends when the agent finishes.');
     retries = 0;
     return true;
@@ -57,11 +107,16 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
       outbox.push({ threadId, text, attachments, clientId });
       saveOutbox();
       retrySoon(); // first, so the repaint knows which try comes next
-      client.emit({ type: 'outbox' });
       return true;
     }
     toast({ title: 'Your message didn’t send', text: e.message, level: 'blocking' });
+    putBack(threadId, text, attachments);
     return false;
+  } finally {
+    // Answered, the row stays until the stream brings the message: a store holding events for a snapshot answers first.
+    const id = posted;
+    if (id) void heard(() => onPage(threadId, id), SHOWN_MS).then(() => gone(row));
+    else gone(row);
   }
 }
 
