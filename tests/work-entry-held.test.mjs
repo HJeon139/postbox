@@ -74,6 +74,8 @@ test('an entry read while another list’s event is held is the published one, n
   assert.equal(ledger.entry('c', 'cmd1')?.state, 'done', 'and one patched after it');
   // The same read of an item, which had the flaw before work entries did.
   assert.equal(store.pending.item('t', 'i2')?.text, 'two');
+  // The second commit may not have reached its sync yet: released before it has, nothing would let it go.
+  await until(() => h.holding(), 'the second commit held at its sync');
   h.release();
   await second;
   await store.flush();

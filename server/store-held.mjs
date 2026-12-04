@@ -272,7 +272,9 @@ function pendingList(store, list, key) {
 
 /**
  * A list's view with every held event applied, or null when no held event touches the list, whose published array is
- * then what's pending. @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key
+ * then what's pending. The null is a saving, not the guard against a view left from an earlier hold: a view is made
+ * again here whenever the state has changed since it was (its version), so one read through this is never stale.
+ * What was stale was a view read without being brought up to date. @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key
  */
 function listView(store, list, key) {
   const name = `${list}:${key}`;
