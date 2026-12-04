@@ -9,7 +9,7 @@
 
 import { applyOnPage } from '/shared/inbox-page.mjs';
 import { itemOf, positionOf } from '/shared/item-index.mjs';
-import { needsYouNow, whereNeeds } from '/shared/needs.mjs';
+import { needsYouNow } from '/shared/needs.mjs';
 import { ownState, PUBLIC_EVENT_TYPES, STREAM } from '/shared/state.mjs';
 import { fetchRange, gate, loading, place } from './item-ranges.mjs';
 import { holdPress } from './press-once.mjs';
@@ -288,8 +288,6 @@ export const sessionsAt = (threadId) => [
   ...sessionsOf(threadId),
   ...Object.values(S().sessions).filter((se) => se.sideTurn?.threadId === threadId && !sessionsOf(threadId).includes(se)),
 ];
-/** Where a session needs you, or is at work: the side thread its ask or turn is in, else its own thread. */
-export const whereOf = (se) => whereNeeds(S(), se);
 // Side-thread sessions count with the rest (#121): one waiting on a permission prompt needs you as much as any.
 export const liveSessions = () =>
   Object.values(S().sessions).filter((se) => {

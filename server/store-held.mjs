@@ -111,6 +111,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  * @typedef {{ [K in PendingList]: (key: string) => readonly Entry[] } & {
  *   app: (id: string) => Entry | undefined,
  *   item: (threadId: string, id: string) => Entry | undefined,
+ *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   apps: () => Readonly<Record<string, Entry>>,
  *   thread: (id: string) => Entry | undefined,
  *   threads: () => Readonly<Record<string, Entry>>,
@@ -135,7 +136,8 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
 export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
-  reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingItem(store, threadId, id);
+  reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
+  reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.apps = () => pendingCollection(store, 'apps');
   reads.app = (/** @type {string} */ id) => pendingEntity(store, 'apps', id);
   reads.thread = (/** @type {string} */ id) => pendingEntity(store, 'threads', id);
@@ -241,14 +243,15 @@ function collectionView(store, coll) {
 }
 
 /**
- * One item as memory will hold it once what is held is released, in O(1) (#712b). It reads the view's own entries,
- * which the index keeps exact as held events apply, rather than its frozen copy, which is new after each held event.
- * @param {import('./store.mjs').Store} store @param {string} threadId @param {string} id
+ * One entry of a list as memory will hold it once what is held is released, in O(1) (#712b): an item of a thread, or a
+ * work entry of a conversation (#2083). It reads the view's own entries, which the index keeps exact as held events
+ * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make. And only
+ * while a held event touches this list: its view outlives its own held events while another list's are still held,
+ * and read then it missed what was published since its last read (an entry added, a command's end).
+ * @param {import('./store.mjs').Store} store @param {'items' | 'work'} list @param {string} key @param {string} id
  */
-function pendingItem(store, threadId, id) {
-  const list = pendingList(store, 'items', threadId);
-  const view = store.held ? store.views.get(`items:${threadId}`) : null;
-  return itemOf(view?.entries ?? list, id);
+function pendingEntry(store, list, key, id) {
+  return itemOf(listView(store, list, key)?.entries ?? store.state[list]?.[key] ?? [], id);
 }
 
 /**
@@ -257,22 +260,33 @@ function pendingItem(store, threadId, id) {
  * @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key @returns {readonly Entry[]}
  */
 function pendingList(store, list, key) {
-  const published = store.state[list]?.[key] ?? [];
-  const name = `${list}:${key}`;
-  if (!heldOn(store, name)) return published;
-  let v = store.views.get(name);
-  if (!v || v.version !== store.version || v.state !== store.state) {
-    v = { version: store.version, state: store.state, seen: 0, entries: [...published], own: new Set(), copy: null, copiedAt: -1 };
-    store.views.set(name, v);
-  }
-  // Held jobs leave heldLog only by release, which records, so a view whose version holds has seen a prefix of it.
-  applyHeld(store, v, list, key); // an event the reducer rejects is skipped, as the release holds it (#609)
+  const v = listView(store, list, key);
+  if (!v) return store.state[list]?.[key] ?? [];
   // One copy per change, shared by every read until the next held event: readers in a loop don't copy the list each time.
   if (v.copiedAt !== v.seen) {
     v.copy = Object.freeze([...v.entries]);
     v.copiedAt = v.seen;
   }
   return v.copy;
+}
+
+/**
+ * A list's view with every held event applied, or null when no held event touches the list, whose published array is
+ * then what's pending. The null is a saving, not the guard against a view left from an earlier hold: a view is made
+ * again here whenever the state has changed since it was (its version), so one read through this is never stale.
+ * What was stale was a view read without being brought up to date. @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key
+ */
+function listView(store, list, key) {
+  const name = `${list}:${key}`;
+  if (!heldOn(store, name)) return null;
+  let v = store.views.get(name);
+  if (!v || v.version !== store.version || v.state !== store.state) {
+    v = { version: store.version, state: store.state, seen: 0, entries: [...(store.state[list]?.[key] ?? [])], own: new Set(), copy: null, copiedAt: -1 };
+    store.views.set(name, v);
+  }
+  // Held jobs leave heldLog only by release, which records, so a view whose version holds has seen a prefix of it.
+  applyHeld(store, v, list, key); // an event the reducer rejects is skipped, as the release holds it (#609)
+  return v;
 }
 
 /** Applies to a view the held jobs it hasn’t seen. @param {import('./store.mjs').Store} store @param {any} v @param {PendingList} list @param {string} key */

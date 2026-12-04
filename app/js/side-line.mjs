@@ -1,6 +1,7 @@
 // The side-thread line in a conversation: who asked whom, the agent at work there, and how many messages it holds.
 
-import { liveSessions } from './client.mjs';
+import { whereNeeds } from '/shared/needs.mjs';
+import { client, liveSessions } from './client.mjs';
 import { h, icon, plural } from './dom.mjs';
 import { failedActions } from './failed-actions.mjs';
 import { reach } from './open-threads.mjs';
@@ -13,7 +14,9 @@ export function sideLine(it, ctx) {
   // what’s running there without opening it.
   const at = sideActive(it.sideThreadId);
   // What it waits on there, such as a failed turn’s card (#151): Open goes to it, and a failed turn has Retry here.
-  const card = at?.needs?.itemId ?? null;
+  // Only a card that is in this thread (whereNeeds): an agent at work here may have left one open in its own room,
+  // and Open looked for that one here, where the server has no such item (#2100’s review).
+  const card = at && whereNeeds(client.state, at) === it.sideThreadId ? (at.needs?.itemId ?? null) : null;
   const failed = at?.state === 'failed' && at.needs?.kind === 'failed' ? card : null;
   return h(
     'div.col.sys',
@@ -23,7 +26,7 @@ export function sideLine(it, ctx) {
       {
         href: `#/t/${ctx.threadId}/side/${it.sideThreadId}`,
         style: { textDecoration: 'none', borderColor: 'var(--accent)' },
-        onclick: () => card && goToCard(card, 180, at?.needs?.threadId ?? it.sideThreadId),
+        onclick: () => card && goToCard(card, 180, it.sideThreadId),
       },
       at ? ringFor(at, 'xs') : icon('thread', 'i-sm'),
       h('b', it.from),

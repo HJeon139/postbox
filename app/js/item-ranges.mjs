@@ -21,7 +21,11 @@ import { heldCopy, keepAsks, keepHead, keepTail, keptTail } from './kept-items.m
 /** A conversation’s items from the server: the latest, or before, after or around an item. @param {string} threadId @param {string} [query] */
 export async function fetchRange(threadId, query = '') {
   const r = await fetch(`/api/threads/${encodeURIComponent(threadId)}/items${query}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Postbox couldn’t load this conversation’s messages. Reload the page.');
+  if (!r.ok) {
+    const error = (await r.json().catch(() => ({}))).error ?? 'Postbox couldn’t load this conversation’s messages. Reload the page.';
+    // With the status: a jump tells an item the server doesn’t have (404) from a load that failed (#2100).
+    throw Object.assign(new Error(error), { status: r.status });
+  }
   return /** @type {Promise<Answer>} */ (r.json());
 }
 
