@@ -237,7 +237,11 @@ addEventListener('pageshow', (e) => {
  * API calls. Errors carry the server’s plain-English message, and for a host’s failure what to do next (#120). A write
  * made by a click holds its control until it’s answered, so one press is one request (#2102, press-once.mjs).
  */
-export const api = (path, body, method = 'POST') => (method === 'GET' ? ask(path, body, method) : holdPress(ask(path, body, method), client));
+export function api(path, body, method = 'POST') {
+  const answer = ask(path, body, method);
+  // A read holds nothing: only a write is a press that changes something.
+  return method === 'GET' ? answer : holdPress(answer, client);
+}
 
 export { ask };
 
