@@ -18,8 +18,8 @@
 // - setMaxListeners(0): every turn’s child listens.
 // And for the runtime and the UI: `welcome` (the latest, kept after a drop, so the host’s home and harnesses stay
 // known), `failure` (the current SshFailure, with its kind and next step; null once a session opens), `state` (the
-// reconnector’s), 'failure' (f) at each failure and 'state' (s) at each change, and need(), wake(), retry(), idle() and
-// close().
+// reconnector’s), `queued` (what send() wrote that ssh hasn’t taken yet), 'failure' (f) at each failure and 'state' (s)
+// at each change, and need(), wake(), retry(), idle() and close().
 //
 // When it’s needed: while `needed()` says so, or by default while anything listens for 'message' (a turn’s child, or
 // the runtime waiting on a prompt). The reconnector asks it before each attempt, so a host nobody needs isn’t redialed.
@@ -81,6 +81,11 @@ export function createHostLink({ host, version, token, instance, takeover = fals
       state: () => (k.closed ? 'closed' : k.rec.state),
       /** Whether a session with a welcome is open now. */
       connected: () => k.current !== null,
+      /**
+       * What send() has written that ssh hasn’t taken yet, 0 with no session: a link slower than what’s sent holds the
+       * rest on the heap, so what can be sent again later, newer, waits for it to empty (turns-snapshot.mjs, #2086).
+       */
+      queued: () => k.current?.queued ?? 0,
     },
     methods(k),
   );

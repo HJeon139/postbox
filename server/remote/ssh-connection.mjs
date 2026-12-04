@@ -110,7 +110,11 @@ export function createSshConnection({
   });
   return withGetters(
     c.events,
-    { state: () => c.state },
+    {
+      state: () => c.state,
+      /** What’s written and waits on ssh’s stdin, in the stream’s own count: on the heap until ssh takes it (#2086). */
+      queued: () => c.child?.stdin.writableLength ?? 0,
+    },
     {
       /** ssh’s arguments, for the person to see what runs. */
       args,

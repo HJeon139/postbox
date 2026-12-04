@@ -1,6 +1,11 @@
 // The conversation snapshot a remote turn’s host keeps (#120, server/remote/turns.mjs): it goes before the adapter’s
 // `start`, so the reading tools on the host never find it missing, again in full at each welcome, and as
 // snapshot-items while the turn runs.
+//
+// What changes while the turn runs gathers for SNAPSHOT_FLUSH_MS, and then waits for the link to empty (#2086): a
+// snapshot is up to REMOTE_LIMITS.lineBytes, and the link holds what ssh hasn’t taken yet on the heap, so one sent each
+// second over a link that takes less than that grew the heap until Postbox ran out. Each says how the conversation is
+// when it’s built, so waiting loses nothing: the next one sent has every change since.
 
 import { encodedBytes, REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
@@ -91,23 +96,49 @@ function markDirty(rts, sessionId, threadId, itemId) {
     set.add(itemId);
     d.items.set(threadId, set);
   }
-  if (!rts.flushTimer && !rts.closed) {
-    rts.flushTimer = rts.setTimer(() => flushSnapshots(rts), SNAPSHOT_FLUSH_MS);
-    rts.flushTimer?.unref?.();
-  }
+  flushLater(rts);
 }
 
-/** Sends what changed in each live turn’s conversation: snapshot-items per thread, or the whole snapshot. @param {RemoteTurns} rts */
+/** The next flush, SNAPSHOT_FLUSH_MS from now, unless one is due. @param {RemoteTurns} rts */
+function flushLater(rts) {
+  if (rts.flushTimer || rts.closed) return;
+  rts.flushTimer = rts.setTimer(() => flushSnapshots(rts), SNAPSHOT_FLUSH_MS);
+  rts.flushTimer?.unref?.();
+}
+
+/**
+ * Whether a live turn’s link still holds something ssh hasn’t taken (server/remote/link.mjs, `queued`). A link that
+ * can’t say holds nothing. @param {RemoteTurns} rts @param {Live} live
+ */
+function linkHolds(rts, live) {
+  return ((live.link ?? linkOf(rts, live.hostId))?.queued ?? 0) > 0;
+}
+
+/**
+ * Sends what changed in each live turn’s conversation: snapshot-items per thread, or the whole snapshot. A turn whose
+ * link still holds what was sent before keeps its changes for the next flush (the header, #2086).
+ * @param {RemoteTurns} rts
+ */
 export function flushSnapshots(rts) {
   rts.flushTimer = null;
   const dirty = [...rts.dirty];
   rts.dirty.clear();
+  // Each live turn with changes, and whether its link is behind. Asked of every link before anything is sent: what
+  // this flush sends doesn’t count, so the turns on one host are all sent their changes in the same flush.
+  const turns = [];
   for (const [sessionId, d] of dirty) {
     const live = rts.live.get(sessionId);
     const se = rts.rt.s.sessions[sessionId];
-    if (!live?.current || !se) continue;
+    if (live?.current && se) turns.push({ sessionId, d, live, se, turn: live.current, behind: linkHolds(rts, live) });
+  }
+  for (const { sessionId, d, live, se, turn, behind } of turns) {
+    if (behind) {
+      rts.dirty.set(sessionId, d);
+      flushLater(rts);
+      continue;
+    }
     if (d.full) {
-      sendSnapshot(rts, live, live.current);
+      sendSnapshot(rts, live, turn);
       continue;
     }
     const threads = rts.rt.threads.conversationThreads(se.threadId);
@@ -116,7 +147,7 @@ export function flushSnapshots(rts) {
       const items = readable(rts, threadId)
         .filter((/** @type {any} */ i) => ids.has(i.id))
         .map((/** @type {any} */ i) => itemOf(rts, i, se));
-      if (items.length && !send(live.link, 'snapshot-items', { turn: live.current, thread: threadId, items })) markDirty(rts, sessionId, null, null);
+      if (items.length && !send(live.link, 'snapshot-items', { turn, thread: threadId, items })) markDirty(rts, sessionId, null, null);
     }
   }
 }
