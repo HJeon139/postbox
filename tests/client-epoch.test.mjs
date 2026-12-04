@@ -54,8 +54,6 @@ async function pageWith(answer) {
     applyOnPage() {},
     needsYouNow() {},
     whereNeeds() {},
-    // What client.mjs hands on from requests.mjs: no case here makes a request through it.
-    ask() {},
     fetch: async () => answer(),
   });
   vm.runInContext(source, ctx);

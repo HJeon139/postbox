@@ -243,8 +243,6 @@ export function api(path, body, method = 'POST') {
   return method === 'GET' ? answer : holdPress(answer, client);
 }
 
-export { ask };
-
 // ── Selectors ───────────────────────────────────────────────────────────────────────────
 
 export const S = () => client.state;

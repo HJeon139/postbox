@@ -1,10 +1,11 @@
 // The outbox (#427, #1126, #1138): the person’s messages on their way to the server. One the browser couldn’t send is
 // kept and tried again on its own, with the id the server stores one message by. Moved from thread.mjs.
 
-import { ask, client, itemIn } from './client.mjs';
+import { client, itemIn } from './client.mjs';
 import { putBack } from './draft-back.mjs';
 import { heard } from './go-when-there.mjs';
 import { beyondItem } from './item-ranges.mjs';
+import { ask } from './requests.mjs';
 import { inOrder } from './send-chain.mjs';
 import { say, toast } from './ui.mjs';
 

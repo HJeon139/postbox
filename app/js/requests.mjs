@@ -1,6 +1,6 @@
 // A request to the server, as the page makes one: with the page’s token, tried again once after a restart made it
 // stale, and with an error that carries the server’s own words. Moved from app/js/client.mjs, which keeps api(), the
-// request a click makes.
+// request a click makes; what asks with no control held imports ask() from here.
 
 /**
  * A write with the page’s token (#74), which the browser sends as a cookie. The server makes a new token each time

@@ -7,8 +7,9 @@
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
-import { ask, client } from './client.mjs';
+import { client } from './client.mjs';
 import { ago, h } from './dom.mjs';
+import { ask } from './requests.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
 export const capsOf = (backend) => client.config.backends?.[backend] ?? {};
