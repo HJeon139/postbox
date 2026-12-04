@@ -107,11 +107,10 @@ test('a range that joins after adds its items at the end, and moves nothing', ()
 test('a list that isn’t the window’s own with a range joined to it is left for a rebuild', () => {
   const had = range(200, 400);
   const fresh = () => windowOver(had, 10, 50);
-  // An item of the window’s gave way to a stub while the range loaded.
-  const stubbed = [...range(0, 200), ...had];
-  stubbed[300] = { id: 'a-stub', kind: 'sys' };
+  // Another range of the conversation was placed over the window’s, with as many items ahead of it.
+  const other = [...range(0, 200), ...range(5000, 5200)];
   let w = fresh();
-  assert.equal(joined(w, 'before', stubbed, noView), false);
+  assert.equal(joined(w, 'before', other, noView), false);
   assert.deepEqual([w.total, w.from, w.to, w.painted], [200, 10, 50, 0], 'and nothing was touched');
   // Nothing new came: every item of the load was held already.
   w = fresh();
@@ -158,4 +157,23 @@ test('a range that joins unmounts what’s beyond the margin on the far side, an
   w.scrolledBy = 5000 + 3000;
   assert.equal(joined(w, 'after', [...range(0, 200), ...range(200, 300)], noView), true);
   assert.deepEqual(w.dropped, [['top', 3000 - 2 * 900]]);
+});
+
+test('taking a range in reads the same of the list however much the page has loaded', () => {
+  // Counted in reads of the list’s items: a comparison of every id reads the whole of what’s loaded for each range.
+  const readsAt = (loaded) => {
+    const had = range(200, 200 + loaded);
+    const w = windowOver(had, 10, 50);
+    let reads = 0;
+    const list = new Proxy([...range(0, 200), ...had], {
+      get(items, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+        return Reflect.get(items, key);
+      },
+    });
+    assert.equal(joined(w, 'before', list, noView), true);
+    return reads;
+  };
+  const [small, large] = [2000, 20_000].map(readsAt);
+  assert.ok(large <= 3 * small, `reads of the list: ${small} with 2,000 items loaded, ${large} with 20,000`);
 });

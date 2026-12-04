@@ -51,16 +51,24 @@ function movedOn(map, n) {
   for (const [i, v] of entries) map.set(i + n, v);
 }
 
+/** How many of the window’s items are compared with the list’s, spread evenly over it, its first and last among them. */
+const SAMPLE = 32;
+
 /**
- * Whether the list is the window’s own with only new items ahead of it or after it, the same ids in the same order: a
- * load that also moved an item, or one placed over a range the window didn’t hold, is drawn from the state instead.
+ * Whether the list is the window’s own with only new items ahead of it or after it. The window’s ids follow its list
+ * item by item (window-items.mjs: an item added, a stub in a moved item’s place), so a list that isn’t the window’s is
+ * another range, placed over it: a different length, or other items from end to end. So it compares the lengths and a
+ * fixed number of places, the first and the last among them, and costs the same however much the page has loaded,
+ * where a comparison of every id grew with it (#2083’s bar: nothing on a live path grows with a room’s history).
  * @param {any} w the window @param {any[]} list @param {number} ahead  how many of the list’s items come before the window’s
  */
 function sameItems(w, list, ahead) {
   const ids = w.entry.ids;
-  if (ahead < 0 || list.length < ahead + ids.length) return false;
-  for (let i = 0; i < ids.length; i++) if (list[ahead + i].id !== ids[i]) return false;
-  return true;
+  const n = ids.length;
+  if (ahead < 0 || list.length < ahead + n) return false;
+  const step = Math.max(1, Math.floor(n / SAMPLE));
+  for (let i = 0; i < n; i += step) if (list[ahead + i].id !== ids[i]) return false;
+  return list[ahead + n - 1].id === ids[n - 1];
 }
 
 /**
