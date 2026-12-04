@@ -23,6 +23,7 @@ const STORED = [
     },
   ],
   ['a session whose subagents is null', ({ app, se }) => void app.store.emit('session.patch', { id: se.id, patch: { subagents: null } })],
+  ['a quota report with no windows', ({ app }) => void app.store.emit('quota', { id: 'mock', backend: 'mock', status: 'ok' })],
 ];
 
 for (const [name, store] of STORED) {

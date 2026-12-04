@@ -25,10 +25,14 @@ let room = { width: 0, font: '' };
 /** A text’s width in the line’s font. @param {string} text */
 const measure = (text) => textWidth(text, room.font);
 
-/** The room’s quotas with a report, one per key, in the order its agents first use them. @param {string} threadId */
+/**
+ * The room’s quotas with a report, one per key, in the order its agents first use them. A stored report with no list of
+ * windows has nothing to show: drawing its bar stopped every conversation of its backend from opening (#2094).
+ * @param {string} threadId
+ */
 function quotasIn(threadId) {
   const keys = new Set(sessionsOf(threadId).flatMap((se) => (se.retiredFork ? [] : [quotaKeyOf(S().personas[se.personaId])])));
-  return [...keys].map((key) => S().quota?.[key]).filter(Boolean);
+  return [...keys].map((key) => S().quota?.[key]).filter((q) => Array.isArray(q?.windows));
 }
 
 /**
