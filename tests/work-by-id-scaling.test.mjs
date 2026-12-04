@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Ledger } from '../server/ledger.mjs';
 import { apply } from '../shared/state.mjs';
 
 /** `n` work entries whose reads of `field` are counted, one in nine of them a changed file. */
@@ -61,4 +62,13 @@ test('a work.patch finds its entry without walking the conversation’s work', (
     ['running', 'done'],
     'an id that isn’t there changes nothing',
   );
+});
+
+test('the ledger finds an entry by id without walking the conversation’s work', () => {
+  const ledgerOver = (list) =>
+    new Ledger({ store: /** @type {any} */ ({ state: { work: { c: list } }, pending: { work: () => list, thread: () => undefined }, emit() {} }) });
+  const find = (list, n) => assert.equal(ledgerOver(list).entry('c', `wk${n - 1}`)?.rel, `src/f${n - 1}.mjs`);
+  const [small, large] = readsAt('id', find, find);
+  bounded(small, large, 'a lookup of the newest entry');
+  assert.equal(ledgerOver([{ id: 'a' }]).entry('c', 'gone'), null);
 });

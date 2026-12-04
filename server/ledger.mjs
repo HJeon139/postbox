@@ -25,6 +25,7 @@
 
 import { homedir } from 'node:os';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
+import { itemOf } from '../shared/item-index.mjs';
 import {
   COMMAND_TOOLS,
   commandFacts,
@@ -82,8 +83,9 @@ export class Ledger {
   entries(convId) {
     return this.store.pending.work(convId);
   }
+  // By the list’s index, not a walk of the conversation’s work, which each step of a turn paid for (#2083).
   entry(convId, id) {
-    return this.entries(convId).find((e) => e.id === id) ?? null;
+    return itemOf(this.entries(convId), id) ?? null;
   }
   add(convId, entry) {
     if (!this.closing) this.store.emit('work.add', { convId, entry });
