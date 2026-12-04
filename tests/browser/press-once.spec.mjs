@@ -1,0 +1,114 @@
+// One press, one request (#2102, app/js/press-once.mjs). A button that writes to the server showed nothing between its
+// press and the answer, and took a second press: a second request, and for Send now an error about a send that had
+// worked. Each request here is held behind a latch: the button must say it’s busy in the frame after the press, a
+// second press must send nothing, and a refused write must leave a button that works.
+
+import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
+import { held } from './held-route.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+
+/** @type {Awaited<ReturnType<typeof startPostbox>>} */
+let app;
+/** What an agent’s turn does, by its handle. @type {Map<string, (ctx: any) => Promise<void>>} */
+const scripts = new Map();
+test.beforeAll(async () => {
+  app = await startPostbox('press-once');
+  arrange.withAdapter(app.rt, {
+    name: 'claude-code',
+    folderFor: async () => app.root,
+    async deliver(session, message, ctx) {
+      if (message.kind === 'lint') return;
+      await scripts.get(session.handle)?.(ctx);
+    },
+  });
+});
+test.afterAll(async () => app?.stop());
+failOnPageErrors(test);
+
+let count = 0;
+/** A conversation whose agent’s first turn fails, and whose later turns wait until let go: for Retry, Dismiss, Stop and Send now. */
+async function failedThenHeld(page) {
+  const n = ++count;
+  const persona = app.rt.createPersona({ handle: `presser-${n}`, backend: 'claude-code' });
+  const thread = app.rt.createThread({ projectId: Object.keys(app.store.state.projects)[0], title: `Press ${n}`, personaIds: [persona.id] });
+  const state = { fail: true, release: () => {}, turns: 0 };
+  scripts.set(persona.handle, async (ctx) => {
+    state.turns++;
+    if (state.fail) throw new Error('The scripted backend failed.');
+    await new Promise((go) => {
+      state.release = () => go(undefined);
+      ctx.signal.addEventListener('abort', () => go(undefined), { once: true });
+    });
+    ctx.text('Done.');
+  });
+  app.rt.sendMessage(thread.id, { text: `@${persona.handle} start` });
+  await expect.poll(() => arrange.liveTurns(app.rt) + arrange.exitingTurns(app.rt), { message: 'the first turn to fail' }).toBe(0);
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  return { thread, state, handle: persona.handle };
+}
+
+/**
+ * Presses a button twice while its request is held, and says what the page showed in the frame after the first press
+ * and how many requests went. @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').Locator} button @param {string} glob
+ */
+async function pressedTwice(page, button, glob) {
+  const post = await held(page, glob);
+  await button.evaluate((b) => {
+    b.addEventListener('click', () => requestAnimationFrame(() => /** @type {any} */ ((window.busyNextFrame = b.getAttribute('aria-busy')))), { once: true });
+  });
+  await button.click();
+  await expect.poll(post.seen, { message: 'the request reached the server’s door' }).toBe(1);
+  await page.waitForFunction(() => /** @type {any} */ (window).busyNextFrame !== undefined, null, { polling: 'raf' });
+  const busy = await page.evaluate(() => /** @type {any} */ (window).busyNextFrame);
+  await page.evaluate(() => delete (/** @type {any} */ (window).busyNextFrame));
+  // The second press, on a button that says it’s busy: Playwright’s click waits for an enabled one, so it’s forced.
+  await button.click({ force: true });
+  const seen = post.seen();
+  post.letGo();
+  await page.unrouteAll({ behavior: 'wait' });
+  return { busy, seen };
+}
+
+test('#2102 Retry, Dismiss, Stop and Send now each show the press at once and send one request for two presses', async ({ page }) => {
+  const { thread, state, handle } = await failedThenHeld(page);
+  const callout = page.locator('#main .callout');
+  // Dismiss first, on the failed reply: Retry stays after it.
+  expect.soft(await pressedTwice(page, callout.getByRole('button', { name: 'Dismiss' }), '**/items/*/dismiss'), 'Dismiss').toEqual({ busy: 'true', seen: 1 });
+  await expect(callout.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
+  state.fail = false;
+  expect.soft(await pressedTwice(page, callout.getByRole('button', { name: 'Retry' }), '**/items/*/retry'), 'Retry').toEqual({ busy: 'true', seen: 1 });
+  const stop = page.locator('.composer button.stop');
+  await expect(stop, 'the retried turn runs').toBeVisible();
+  expect.soft(state.turns, 'one turn for the two presses of Retry').toBe(2);
+  // A message for the busy agent waits in its queue: Send now, twice.
+  app.rt.sendMessage(thread.id, { text: `@${handle} a queued message` });
+  await synced(page, app);
+  await page
+    .getByRole('button', { name: new RegExp(`queued for ${handle}`) })
+    .first()
+    .click();
+  const sendNow = page.getByRole('dialog').getByRole('button', { name: /Send now/ });
+  expect.soft(await pressedTwice(page, sendNow, '**/queue/*/send'), 'Send now').toEqual({ busy: 'true', seen: 1 });
+  await expect(page.locator('.toast').filter({ hasText: 'Couldn’t send now' }), 'no error for a send that worked').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(stop, 'the queued message’s turn runs').toBeVisible();
+  expect.soft(await pressedTwice(page, stop, '**/sessions/*/stop'), 'Stop').toEqual({ busy: 'true', seen: 1 });
+  state.release();
+  await expect(page.locator('.composer button.send'), 'the composer’s button is Send again, and free').not.toHaveAttribute('aria-busy', 'true');
+});
+
+test('#2102 a button whose write the server refuses is free again at once, beside what went wrong', async ({ page }) => {
+  await failedThenHeld(page);
+  allowPageError(page, /500|Failed to load resource/);
+  const post = await held(page, '**/items/*/dismiss', { status: 500, body: { error: 'Something went wrong on the server. Try again.' } });
+  const dismiss = page.locator('#main .callout').getByRole('button', { name: 'Dismiss' });
+  await dismiss.click();
+  await expect(dismiss).toHaveAttribute('aria-busy', 'true');
+  post.letGo();
+  await expect(page.locator('.toast').filter({ hasText: 'It wasn’t dismissed' })).toBeVisible();
+  await expect(dismiss, 'free to press again').not.toHaveAttribute('aria-busy', 'true');
+  await expect(dismiss).not.toHaveAttribute('aria-disabled', 'true');
+});

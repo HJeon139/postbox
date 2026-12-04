@@ -1,5 +1,7 @@
-// #2003: a fast double click on a card’s answer sends it twice. The first answer lands; the second is refused as a
-// repeat (code `answered`), and the page shows no “That didn’t go through” for it, nor throws.
+// #2003: a fast double click on a card’s answer sent it twice. The first answer landed; the second was refused as a
+// repeat (code `answered`), and the page shows no “That didn’t go through” for it, nor throws. Since #2102 a button
+// takes one press until its answer, so a double click is one request; a repeat still comes from a second control on
+// the card, or from another page open on it, and is refused the same way.
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
@@ -43,15 +45,40 @@ async function agent(page, handle) {
 }
 const card = (page, text) => page.locator('.transcript .block', { hasText: text });
 
-/** Clicks `button` twice in one task, before the first answer comes back to redraw its card, as a fast double click does. */
-async function doubleClick(page, button) {
+/** The answers the page’s `act` requests get from now on, as [status, code]. */
+function watchAnswers(page) {
   const answers = [];
   page.on('response', async (r) => r.url().endsWith('/act') && answers.push([r.status(), (await r.json().catch(() => ({}))).code ?? null]));
-  allowPageError(page, /status of 409/); // the browser logs the refused repeat itself
+  return answers;
+}
+
+/**
+ * Clicks `button` twice in one task, before the first answer comes back to redraw its card, as a fast double click
+ * does. The button takes one press until its answer (#2102, app/js/press-once.mjs), so one request goes.
+ */
+async function doubleClick(page, button) {
+  const answers = watchAnswers(page);
   await button.evaluate((b) => {
     b.click();
     b.click();
   });
+  await expect.poll(() => answers.length, { message: 'the answer to come back' }).toBeGreaterThan(0);
+  await synced(page, app);
+  expect(answers, 'one request for the two clicks, answered').toEqual([[200, null]]);
+}
+
+/**
+ * Clicks two of a card’s answers in one task: two controls, so two requests, as two pages open on the card send. The
+ * second is refused as a repeat (code `answered`), which the page shows no error for.
+ */
+async function clickBoth(page, first, second) {
+  const answers = watchAnswers(page);
+  allowPageError(page, /status of 409/); // the browser logs the refused repeat itself
+  const b = await second.elementHandle();
+  await first.evaluate((a, b) => {
+    a.click();
+    /** @type {HTMLElement} */ (b).click();
+  }, b);
   await expect.poll(() => answers.length, { message: 'both answers to come back' }).toBe(2);
   expect(answers.sort(), 'the second is refused as a repeat, which the page shows no error for').toEqual([
     [200, null],
@@ -106,5 +133,22 @@ test('#2003 a double click on Always allow answers a refusal card once, while th
   await doubleClick(page, always);
   await idle();
   expect(lines(thread, 'Always allowed'), 'one “Always allowed” line').toBe(1);
+  await expect(page.getByRole('alert'), 'no “That didn’t go through” for a repeat').toHaveCount(0);
+});
+
+test('#2003 Allow once and then Always allow before the first is answered: the second is refused as a repeat, with no error', async ({ page }) => {
+  const { rt } = app;
+  const { thread, script, idle } = await agent(page, 'bothways');
+  script((ctx) =>
+    ctx.denied({ toolUseId: 'tu-both', tool: 'Bash', input: { command: 'npm run build' }, label: 'Run the build', reason: 'No.', reasonType: 'classifier' }),
+  );
+  rt.sendMessage(thread.id, { text: 'Run the build.' });
+  const block = card(page, 'tried to run the build');
+  const once = block.getByRole('button', { name: 'Allow once and retry' });
+  await expect(once).toBeVisible();
+  await idle();
+  await clickBoth(page, once, block.getByRole('button', { name: /^Always allow/ }));
+  await idle();
+  expect(lines(thread, 'Allowed once') + lines(thread, 'Always allowed'), 'one answer’s line').toBe(1);
   await expect(page.getByRole('alert'), 'no “That didn’t go through” for a repeat').toHaveCount(0);
 });

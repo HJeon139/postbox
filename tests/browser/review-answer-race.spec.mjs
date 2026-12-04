@@ -178,7 +178,8 @@ test('#518 an answer that failed leaves its comments as drafts after its revisio
 test('#518 a second answer refused as already answered leaves what the first one sent out of the draft', async ({ page }) => {
   const r = await room(page, 'Twice');
   allowPageError(page, /status of 409/);
-  // Submit clicked twice: the first answer lands, its reply held; the second is refused, and its refusal comes back first.
+  // Submit, then Dismiss before it’s answered: two controls, so two requests (one button takes one press until its
+  // answer, #2102). The first answer lands, its reply held; the second is refused, and its refusal comes back first.
   const first = gate();
   const second = gate();
   const reply = gate();
@@ -193,7 +194,7 @@ test('#518 a second answer refused as already answered leaves what the first one
   await r.block.getByRole('radio', { name: 'Lines' }).click();
   await comment(page, r.block, 3, 'Index the titles too.');
   await submit(r.block).click();
-  await submit(r.block).click();
+  await r.block.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect.poll(() => sent, { message: 'both answers are on their way' }).toBe(2);
   await away(page, app, r.projectId);
   first.open();

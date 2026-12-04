@@ -12,6 +12,7 @@ import { itemOf, positionOf } from '/shared/item-index.mjs';
 import { needsYouNow, whereNeeds } from '/shared/needs.mjs';
 import { ownState, PUBLIC_EVENT_TYPES, STREAM } from '/shared/state.mjs';
 import { fetchRange, gate, loading, place } from './item-ranges.mjs';
+import { holdPress } from './press-once.mjs';
 import { windowOn } from './window-flag.mjs';
 
 // The event types the page hears: every public type in shared/state.mjs's table, and the cursor the server sends in
@@ -241,8 +242,16 @@ async function write(path, init) {
   return fetch(path, init);
 }
 
-/** API calls. Errors carry the server’s plain-English message, and for a host’s failure what to do next (#120). */
-export async function api(path, body, method = 'POST') {
+/**
+ * API calls. Errors carry the server’s plain-English message, and for a host’s failure what to do next (#120). A write
+ * made by a click holds its control until it’s answered, so one press is one request (#2102, press-once.mjs).
+ */
+export function api(path, body, method = 'POST') {
+  const going = request(path, body, method);
+  return method === 'GET' ? going : holdPress(going, client);
+}
+
+async function request(path, body, method) {
   let r;
   try {
     r = await write(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
