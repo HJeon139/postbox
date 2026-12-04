@@ -48,7 +48,7 @@ export function dismissButton(threadId, itemId, { name, focusAfter }) {
       onclick: (/** @type {MouseEvent} */ ev) => {
         const used = /** @type {HTMLElement} */ (ev.currentTarget);
         const holder = used.closest('[data-key]');
-        holdStill(ev, `dismiss:${itemId}`, () => document.querySelector(`[data-key="${CSS.escape(itemId)}"]`));
+        holdStill(ev, `dismiss:${itemId}`);
         api(`/api/threads/${threadId}/items/${itemId}/dismiss`, {})
           .then(() => holder && focusWhenDrawn(/** @type {HTMLElement} */ (holder), used, focusAfter))
           .catch((e) => toast({ title: 'It wasn’t dismissed', text: e.message, level: 'blocking' }));

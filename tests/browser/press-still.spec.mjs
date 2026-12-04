@@ -1,15 +1,16 @@
-// The layout stays still under a pointer that just pressed (#2102’s review, app/js/press-still.mjs). A press redraws
-// the page, and the composer’s Send became Stop where it stood: pressed twice quickly, the second press stopped the
-// reply the first had started. Send now stays Send while the pointer rests on it, and is Stop once the pointer has
-// left. Where the next press at a point is the same action on the next thing (the next agent’s Stop, the next queued
-// message’s Send now), it goes through: that is what pressing again there means. No route is held here. And the
-// composer’s own send holds no control, so a second message can go by the button while the first is unanswered.
+// The layout stays still under a press, for as long as a double press takes (#2102’s review, app/js/press-still.mjs).
+// A press redraws the page, and the composer’s Send became Stop where it stood: pressed twice quickly, the second
+// press stopped the reply the first had started. Send now stays Send for a second after its press, or until the
+// pointer moves away. Where the next press at a point is the same action on the next thing (the next agent’s Stop, the
+// next queued message’s Send now), it goes through: that is what pressing again there means. And the composer’s own
+// send holds no control, so a second message can go by the button while the first is unanswered.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { held } from './held-route.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
-import { controlAt, posts, twiceAtOnePoint } from './press-twice.mjs';
+import { holdRules } from './press-still-rules.mjs';
+import { controlAt, posts, pressAndWatch } from './press-twice.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -53,6 +54,17 @@ async function room(page, n = 1) {
   await synced(page, app);
   return { thread, handles };
 }
+/** Two presses at one point, the second once `changed` says the first one’s change is on the page: what was under each. */
+async function twice(page, control, changed) {
+  const box = await control.boundingBox();
+  const at = /** @type {[number, number]} */ ([box.x + box.width / 2, box.y + box.height / 2]);
+  const first = await controlAt(page, at);
+  await page.mouse.click(...at);
+  await changed();
+  const second = await controlAt(page, at);
+  await page.mouse.click(...at);
+  return { first, second };
+}
 const running = (thread) => arrange.sessionsIn(app.rt, thread.id).filter((se) => arrange.running(app.rt, se.id)).length;
 const mine = (threadId) =>
   app.store
@@ -78,26 +90,54 @@ test('#2102 a second message goes by the Send button while the first is unanswer
   await page.unrouteAll({ behavior: 'wait' });
 });
 
-test('#2102 Send pressed twice doesn’t stop the reply it started: the button stays Send until the pointer leaves it', async ({ page }) => {
-  const { thread } = await room(page);
-  const stops = posts(page, /\/sessions\/[^/]+\/stop$/);
-  await page.locator('#composer-input').fill('start working');
-  const working = async () => {
+for (const by of /** @type {const} */ (['click', 'tap']))
+  test(`#2102 Send stays Send where it was pressed for as long as a double ${by} takes, then is Stop`, async ({ browser }) => {
+    const context = await browser.newContext({ hasTouch: by === 'tap' });
+    const page = await context.newPage();
+    const { thread } = await room(page);
+    const stops = posts(page, /\/sessions\/[^/]+\/stop$/);
+    await page.locator('#composer-input').fill('start working');
+    const pressed = await pressAndWatch(page, page.getByRole('button', { name: 'Send', exact: true }), by);
     await expect.poll(() => running(thread), { message: 'the reply runs' }).toBe(1);
-    await synced(page, app);
-  };
-  const pressed = await twiceAtOnePoint(page, page.getByRole('button', { name: 'Send', exact: true }), working);
-  expect(pressed.second, 'the button under the resting pointer is still Send').toBe('Send');
-  await synced(page, app);
-  expect(stops(), 'no stop was asked for').toBe(0);
-  expect(running(thread), 'the reply still runs').toBe(1);
-  expect(mine(thread.id), 'and one message was sent').toEqual(['start working']);
-  // The pointer leaves the button: it is Stop now, and pressing it is meant.
-  await page.mouse.move(pressed.at[0], pressed.at[1] - 200);
-  await expect.poll(() => controlAt(page, pressed.at), { message: 'Stop, once the pointer has left' }).toMatch(/^Stop /);
-  await page.mouse.click(...pressed.at);
-  await expect.poll(() => running(thread), { message: 'the reply is stopped' }).toBe(0);
-  expect(stops()).toBe(1);
+    expect(await pressed.seen(), 'what a second press within the second would have landed on').toEqual(['Send']);
+    expect(stops(), 'no stop was asked for').toBe(0);
+    expect(mine(thread.id), 'and one message was sent').toEqual(['start working']);
+    // The second has gone by with the pointer at rest: the button is Stop, and pressing it is meant.
+    await expect.poll(() => controlAt(page, pressed.at), { message: 'Stop, once the hold is over' }).toMatch(/^Stop /);
+    await page.mouse.click(...pressed.at);
+    await expect.poll(() => running(thread), { message: 'the reply is stopped' }).toBe(0);
+    expect(stops()).toBe(1);
+    await context.close();
+  });
+
+test('#2102 what ends a hold, what keeps it, and what never starts one', async ({ page }) => {
+  await room(page);
+  expect(await holdRules(page)).toEqual({
+    held: true,
+    againKeepsIt: true,
+    aSmallMoveKeepsIt: true,
+    aMoveOfNoneKeepsIt: true,
+    aMoveAwayEndsIt: true,
+    aPressElsewhereEndsIt: true,
+    aPressThereKeepsIt: true,
+    leavingThePageEndsIt: true,
+    losingTheWindowEndsIt: true,
+    anotherPlaceLetsTheLastGo: true,
+    theKeyboardHoldsNothing: true,
+    slot: ['hidden', 'true', true],
+    noSlotUnheld: true,
+    slotGoesWithTheHold: true,
+  });
+});
+
+test('#2102 a press on Send with nothing to send holds nothing, so the button is free to become Stop at once', async ({ page }) => {
+  await room(page);
+  const send = page.getByRole('button', { name: 'Send', exact: true });
+  await send.click();
+  expect(await send.evaluate(async (b) => (await import('/app/js/press-still.mjs')).still(b)), 'an empty Send holds its place').toBe(false);
+  await page.locator('#composer-input').fill('something to send');
+  await send.click();
+  expect(await send.evaluate(async (b) => (await import('/app/js/press-still.mjs')).still(b)), 'a Send that sent holds its place').toBe(true);
 });
 
 test('#2102 Stop pressed again where the next agent’s Stop came up stops that agent too', async ({ page }) => {
@@ -111,7 +151,7 @@ test('#2102 Stop pressed again where the next agent’s Stop came up stops that 
     await synced(page, app);
     await expect(page.locator('.composer button.stop')).not.toHaveAttribute('aria-busy', 'true');
   };
-  const pressed = await twiceAtOnePoint(page, page.locator('.composer button.stop'), oneLeft);
+  const pressed = await twice(page, page.locator('.composer button.stop'), oneLeft);
   expect(pressed.second, 'the second press was on the other agent’s Stop').toMatch(/^Stop /);
   expect(pressed.second).not.toBe(pressed.first);
   await expect.poll(() => running(thread), { message: 'both stopped' }).toBe(0);
@@ -137,7 +177,7 @@ test('#2102 Send now pressed again where the next queued message came up sends t
     await expect(dialog.getByRole('button', { name: /Send now/ })).toHaveCount(1);
     await expect(dialog.getByRole('button', { name: /Send now/ })).not.toHaveAttribute('aria-busy', 'true');
   };
-  const pressed = await twiceAtOnePoint(page, dialog.getByRole('button', { name: /Send now/ }).first(), oneLeft);
+  const pressed = await twice(page, dialog.getByRole('button', { name: /Send now/ }).first(), oneLeft);
   expect(pressed.second, 'the second press was on the next message’s Send now').toMatch(/Send now/);
   await expect.poll(() => arrange.personWaiting(app.rt, thread.id).length, { message: 'both sent ahead' }).toBe(0);
   expect(sends(), 'two sends for two presses').toBe(2);

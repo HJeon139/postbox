@@ -1293,7 +1293,7 @@ export function mountComposer(threadId, { side = false } = {}) {
           stopSession(b)
             .then((r) => (r?.ask ? askStop(b, r.ask) : say(`Stopped ${b.handle}.`)))
             .catch((e) => toast({ title: 'Couldn’t stop', text: e.message }))
-      : pressing(action, paint, () => submit());
+      : pressing(action, paint, submit, () => ta.value.trim() || attachments.length);
     action.setAttribute('aria-label', b ? `Stop ${b.handle}’s reply` : 'Send');
     const note = describeStop(action, b, threadId);
     const last = S().sessions[t.lastSpeaker];
