@@ -49,3 +49,19 @@ test('a listener that throws on a change is logged, and the listeners after it s
     await app.stop();
   }
 });
+
+test('a view that can’t be drawn says so, in place of “Loading Postbox…”', async ({ page }) => {
+  const { app, t, se } = await oneRoom();
+  try {
+    // A stored session whose list of subagents holds a null: its ring, on every surface, can’t be drawn.
+    app.store.emit('session.patch', { id: se.id, patch: { subagents: [null] } });
+    allowPageError(page, /Postbox couldn’t show this page/);
+    await page.goto(`${app.origin}/#/t/${t.id}`);
+    await expect(page.getByRole('alert')).toContainText('Postbox couldn’t show this page');
+    await expect(page.getByRole('alert'), 'with what to do').toContainText('Reload to try again.');
+    await expect(page.locator('#root')).not.toContainText('Loading Postbox…');
+  } finally {
+    await page.close(); // before its Postbox stops, so the page doesn’t log its stream’s end
+    await app.stop();
+  }
+});

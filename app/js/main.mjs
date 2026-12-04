@@ -22,6 +22,7 @@ import { mountEmptyProject, mountRail, mountThreads, railHidden, topbar } from '
 import { mountComposer, mountTranscript } from './thread.mjs';
 import { refreshTop, topbarChanged } from './topbar-refresh.mjs';
 import { initHoverCards, navigate, route, say, setAttention } from './ui.mjs';
+import { shownOr } from './view-boundary.mjs';
 
 const root = $('#root');
 let mounted = [];
@@ -41,7 +42,7 @@ function heldForItems(r, rebuild, waited) {
   if (r.view !== 'thread' || r.threadId === waited || !client.state.threads[r.threadId] || loaded(r.threadId)) return false;
   const id = r.threadId;
   void whenLoaded(id).then(() => {
-    if (route().threadId === id) render({ rebuild, waited: id });
+    if (route().threadId === id) shownOr(root, () => render({ rebuild, waited: id }));
     closeThread(id);
   });
   return true;
@@ -195,7 +196,7 @@ initHoverCards(hoverContent);
 // ── Boot ────────────────────────────────────────────────────────────────────────────────
 
 addEventListener('hashchange', () => {
-  render();
+  shownOr(root, render);
   focusAddressed();
 });
 // Asked to open what’s already open (Work at the same turn): go there again.
