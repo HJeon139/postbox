@@ -1,6 +1,6 @@
 # Harness mix: one contract for four harnesses
 
-- persona: A developer who hands four agents a small task each and wants to see what each one is doing while it works, without asking them. Writes short messages.
+- persona: A developer who hands a team of four agents one small piece of real work, says who does which part, and then leaves them to it, wanting to see what each one is doing while it works, without asking them. Writes short messages.
 - agents: researcher, critic, developer, alpha
 - backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-3.8-flash-high, alpha=kiro-cli:qwen3-coder-next
 - project: Word counts
@@ -11,7 +11,7 @@
 
 ## Phase 1: Four agents, each with tools to call
 
-In one message, ask @developer to write `wordcount.py`, which prints the number of words in a text file given as its argument, and run it on a short file it makes; ask @alpha to write a test file for it with three cases and run it once `wordcount.py` exists; ask @critic to read `wordcount.py` once it exists and run it on two edge cases of its choosing, one of them a file that doesn’t exist; and ask @researcher to list the files in the project folder and say in two lines what each holds. Give that message an interrupt `{after: 12, do: look}`, so you see the replies while they run, since the run otherwise waits for the agents before each step. Look at each running reply, for every backend, not only Claude’s: its words and steps should read in the order they happened, the newest step in full, and the older ones as one line each. The run on a missing file should be a failed step that says why.
+Give the team one piece of work, as you would in a room of your own, in one message. The project needs a small command-line tool, `wordcount.py`: it prints the words, lines and characters of each text file it’s given and a total, and says so plainly, with a non-zero exit, for a file that doesn’t exist. Say who does which part: @developer builds it and tries it on a short file it makes; @alpha writes its tests, at least three cases with the missing file among them, and runs them once the tool exists; @critic reviews the tool and the tests against this request, runs both, and sends what’s wrong straight to whoever owns it; @researcher writes a short README from what was actually built, once it’s reviewed. Ask them to hand the work to each other as each part is ready, and to tell you once, when it’s built, tested and reviewed. Add how you want the team to work, as a person does in a real room: a reply is for work, a question or a result, so nobody replies only to say they have nothing to add. Give that message an interrupt `{after: 12, do: look}`, so you see the replies while they run, since the run otherwise waits for the agents before each step. Look at each running reply, for every backend, not only Claude’s: its words and steps should read in the order they happened, the newest step in full, and the older ones as one line each. A run on the missing file should be a failed step that says why. Then stay out of it until they tell you it’s done: don’t relay between them, and don’t answer for one of them. If the team goes on trading replies with no work in them once the work is done, say how many, and whether anything in the room would have told a person the work was finished.
 
 ## Phase 2: Finished turns, and Work
 
