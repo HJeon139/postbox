@@ -4,7 +4,15 @@
 import { h, plural } from './dom.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 
-export function activityLabel(all) {
+/**
+ * The steps there is something to draw of. A stored step can hold no label: only the fields of a patch that reached
+ * the store before the step did, which a crash left that way (#2091). It has nothing to show, and one of them stopped
+ * the whole page from loading. @param {any[]} steps
+ */
+const drawable = (steps) => steps.filter((s) => typeof s.label === 'string');
+
+export function activityLabel(every) {
+  const all = drawable(every);
   const steps = all.filter((s) => s.kind !== 'thought' && s.kind !== 'said');
   const thoughts = all.filter((s) => s.kind === 'thought').length;
   const refused = steps.filter((s) => s.state === 'denied').length;
@@ -22,7 +30,8 @@ export function activityLabel(all) {
  * The activity list as a tree (#73): what a subagent did, said and thought nests under the step that started it, at
  * any depth, so a refused or failed step points at the subagent that took it.
  */
-export function stepTree(steps) {
+export function stepTree(every) {
+  const steps = drawable(every);
   const ids = new Set(steps.map((s) => s.id));
   /** @type {Map<string, any[]>} */
   const kids = new Map();
