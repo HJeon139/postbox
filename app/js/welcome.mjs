@@ -1,5 +1,5 @@
 // A conversation with no messages yet: its agent, ready, and its example prompts to start from. Moved from
-// thread.mjs, which hands it sendMessage, since importing thread.mjs from here would make a cycle.
+// thread.mjs, which hands it outbox.mjs’s sendMessage, since importing thread.mjs from here would make a cycle.
 
 import { client, sessionsOf } from './client.mjs';
 import { h } from './dom.mjs';
@@ -9,7 +9,7 @@ const S = () => client.state;
 
 /**
  * @param {string} threadId
- * @param {(threadId: string, text: string) => unknown} send  sends a prompt, as thread.mjs's sendMessage does
+ * @param {(threadId: string, text: string) => unknown} send  sends a prompt, as outbox.mjs's sendMessage does
  */
 export function welcome(threadId, send) {
   const se = sessionsOf(threadId)[0];

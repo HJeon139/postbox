@@ -24,16 +24,15 @@ export function paintOfflineQueue(container, messages, { wait = 'connection', se
   const slow = wait === 'slow' && messages.length > 0;
   const moreText = wait === 'connection' ? `and ${more} more waiting for the connection` : `and ${more} more not sent yet`;
   container.replaceChildren(
-    ...messages
-      .slice(0, OFFLINE_ROWS)
-      .map((message) =>
-        h(
-          'div.queued',
-          { dataset: { key: `offline-${message.threadId}-${message.text}-${message.attachments?.length ?? 0}` } },
-          icon('clock', 'dim'),
-          h('span.q-text', h('span.small.dim', message.sending ? SENDING : label), h('br'), message.text),
-        ),
+    ...messages.slice(0, OFFLINE_ROWS).map((message) =>
+      h(
+        // A row on its way has a class of its own: it isn’t a queued message, and has no Send now (tools/uat/driver.mjs).
+        message.sending ? 'div.queued.sending' : 'div.queued',
+        { dataset: { key: `offline-${message.threadId}-${message.text}-${message.attachments?.length ?? 0}` } },
+        icon('clock', 'dim'),
+        h('span.q-text', h('span.small.dim', message.sending ? SENDING : label), h('br'), message.text),
       ),
+    ),
     ...(more > 0 ? [h('div.queued.small.dim', { dataset: { key: 'offline-more' } }, moreText)] : []),
     ...(slow ? [slowLine(sendNow)] : []),
   );

@@ -11,7 +11,7 @@ A failure must be visible, explained, and recoverable; a stop must look differen
 ## Expected functionality
 
 - A failed reply shows the reason and Retry; the agent needs you until you retry or move on.
-- Retry and Dismiss dim from the press until the server answers, and take no second press meanwhile (#2102; `tests/browser/send-at-once.spec.mjs`).
+- Retry and Dismiss dim from the press until the server answers, and take no second press meanwhile (#2102; `tests/browser/press-once.spec.mjs`).
 - A reply lost to the network goes again on its own, once (#466): it shows “Retried below” with “The network dropped during this turn, so Postbox sent it again.”, no Retry, no blocking alert, and the agent isn’t failed. Lost again, it fails as any reply does.
 - A reply its backend refused for quota fails without an alert, and every agent of that backend on the same computer or host shows “out of quota”, in its row and its ring,, until the reset time when the backend gave one (#442). Nothing says needs you. One notice says the backend ran out, however many of its agents did, and says when Postbox doesn’t know the reset.
 - A stopped reply says why it stopped ([screenshot](../../screenshots/stopped-reply.png)):
