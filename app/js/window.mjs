@@ -14,8 +14,9 @@ import { restoreDetails } from './rerender-state.mjs';
 import { holdView } from './view-jump.mjs';
 import { holdSkipping } from './view-skip.mjs';
 import { budgetFor, elementsOf } from './window-cost.mjs';
-import { elementsIn, heightsFor, kindOf } from './window-entry.mjs';
+import { elementsIn, heightsFor } from './window-entry.mjs';
 import { windowOn } from './window-flag.mjs';
+import * as windowItems from './window-items.mjs';
 import { CEILING, CHUNK, FLOOR, MARGIN } from './window-limits.mjs';
 import { live } from './window-live.mjs';
 import * as windowShrink from './window-shrink.mjs';
@@ -257,36 +258,14 @@ class TranscriptWindow {
   gapOf() {
     return Number.parseFloat(getComputedStyle(this.el).rowGap) || 0;
   }
-  /** A new item at the end: whether to mount it, which it is when the range already reaches the end. @param {any} it */
   added(it) {
-    const atEnd = this.to === this.total;
-    this.indexOf.set(it.id, this.total);
-    this.heights.push(kindOf(it));
-    this.entry.ids.push(it.id);
-    this.entry.kinds.push(kindOf(it));
-    if (atEnd) this.to++;
-    else this.paintBelow();
-    this.scrolled();
-    return atEnd;
+    return windowItems.added(this, it);
   }
-  /** An item moved to the end, its stub in its old place (item.move). @param {any} stub @param {any} it */
   moved(stub, it) {
-    this.restub(stub, it.id);
-    return this.added(it);
+    return windowItems.moved(this, stub, it);
   }
-  /**
-   * An item's stub takes its place, the item gone past the end of what's loaded (item-ranges.mjs, #1155).
-   * @param {any} stub @param {string} id
-   */
   restub(stub, id) {
-    const at = this.indexOf.get(id);
-    if (at === undefined) return;
-    this.indexOf.delete(id);
-    this.indexOf.set(stub.id, at);
-    this.entry.ids[at] = stub.id;
-    this.entry.kinds[at] = kindOf(stub);
-    this.heights.retype(at, kindOf(stub));
-    windowShrink.dropMovedIsland(this, at, stub.id);
+    return windowItems.restub(this, stub, id);
   }
   /** Measures a node the transcript mounted at the end itself. @param {Element} node */
   observe(node) {
