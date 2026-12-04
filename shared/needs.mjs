@@ -16,11 +16,16 @@ export const NEEDS_KINDS = ['block', 'failed', 'hop', 'mention', 'permission', '
 export const needsYouNow = (se, me) => !!se?.needs && NEEDS_KINDS.includes(se.needs.kind) && (!me || !se.needsFor?.length || se.needsFor.includes(me));
 
 /**
- * The thread an agent’s ask is in: its side or topic thread when it asked there (#121), else where its turn runs.
+ * The thread an agent’s ask is in: the one its need names, which it does only when the ask is away from the agent’s own
+ * thread (#121; awayFrom, server/sessions.mjs), else the agent’s own, wherever its turn runs now. A turn another agent
+ * woke it for in a topic thread keeps the need, and read as where that turn runs, the jump to a card in the room went
+ * to the thread and found no card (#2100). With no need, it is where the agent is at work.
  * @param {any} state  @param {any} se
  */
-export const whereNeeds = (state, se) =>
-  (se.needs?.threadId && state.threads[se.needs.threadId] ? se.needs.threadId : null) ?? se.sideTurn?.threadId ?? se.threadId;
+export function whereNeeds(state, se) {
+  if (!se.needs) return se.sideTurn?.threadId ?? se.threadId;
+  return se.needs.threadId && state.threads[se.needs.threadId] ? se.needs.threadId : se.threadId;
+}
 
 /** The conversation a thread belongs to: itself, or the one its side or topic thread hangs off. */
 export function conversationOf(state, threadId) {

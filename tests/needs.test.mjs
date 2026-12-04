@@ -53,6 +53,14 @@ test('an ask is where it was posted, and a side or topic thread belongs to its c
   assert.equal(conversationOf(state, 'dm'), 'dm');
 });
 
+test('#2100 an ask that names no thread is in its agent’s own, wherever the agent’s turn runs now', () => {
+  // A card in the room, then another agent wakes its agent in a topic thread: the need stays, and so does its place.
+  const away = { ...state.sessions.c, sideTurn: { threadId: 'topic', by: 'beta' } };
+  assert.equal(whereNeeds(state, away), 'room');
+  // With no need, where an agent is at work is where its turn is.
+  assert.equal(whereNeeds(state, { ...state.sessions.e, sideTurn: { threadId: 'topic', by: 'beta' } }), 'topic');
+});
+
 test('the agents that need you come oldest first by their ask, and the open conversation’s first', () => {
   assert.deepEqual(
     needsOrder(state, all).map((se) => se.handle),
