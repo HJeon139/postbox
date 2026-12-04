@@ -127,6 +127,27 @@ for (const by of /** @type {const} */ (['click', 'tap']))
     await context.close();
   });
 
+test('#2102 two real taps on a failed reply’s Dismiss dismiss it and retry nothing', async ({ browser }) => {
+  // By touch the finger leaves the page at each lift, before its click: the second tap’s leave must not end the hold
+  // it is meant to meet (#2103’s fourth review). The second tap goes once Dismiss is gone, with the server fast.
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await context.newPage();
+  const { state } = await failedThenHeld(page);
+  const callout = page.locator('#main .callout');
+  const retries = posts(page, /\/items\/[^/]+\/retry$/);
+  const dismisses = posts(page, /\/items\/[^/]+\/dismiss$/);
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await callout.getByRole('button', { name: 'Dismiss' }).boundingBox());
+  const at = /** @type {[number, number]} */ ([box.x + box.width / 2, box.y + box.height / 2]);
+  await page.touchscreen.tap(...at);
+  await expect(callout.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
+  await page.touchscreen.tap(...at);
+  await synced(page, app);
+  expect(dismisses(), 'dismissed once').toBe(1);
+  expect(retries(), 'nothing retried').toBe(0);
+  expect(state.turns, 'and no second turn ran').toBe(1);
+  await context.close();
+});
+
 test('#2102 a button whose write the server refuses is free again at once, beside what went wrong', async ({ page }) => {
   await failedThenHeld(page);
   allowPageError(page, /500|Failed to load resource/);

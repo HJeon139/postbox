@@ -159,7 +159,7 @@ function remoteCallout(it, f, threadId) {
     f.canResume
       ? h('button.btn.sm', { type: 'button', 'aria-label': `Resume ${f.se.handle} on ${f.name}`, onclick: resume }, icon('retry', 'i-sm'), 'Resume')
       : null,
-    // Dismissed by a press whose pointer still rests there, its place stays empty: Resume doesn’t slide under it.
+    // Just dismissed by a press, its place stays empty for as long as a double press takes: Resume doesn’t slide under it.
     dismissed || !threadId
       ? slot(`dismiss:${it.id}`, 'btn.sm.ghost', 'Dismiss')
       : dismissButton(threadId, it.id, { focusAfter: bare ? '.host-callout' : '.host-callout button' }),

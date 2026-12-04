@@ -91,7 +91,8 @@ test('#2102 a second message goes by the Send button while the first is unanswer
 });
 
 for (const by of /** @type {const} */ (['click', 'tap']))
-  test(`#2102 Send stays Send where it was pressed for as long as a double ${by} takes, then is Stop`, async ({ browser }) => {
+  test(`#2102 Send stays Send under a ${by} for 100 ms at most, then is Stop where it was pressed`, async ({ browser }) => {
+    // The owner’s bound: Stop is out of reach for no longer than 100 ms after a press on Send (press-still.mjs, SEND_MS).
     const context = await browser.newContext({ hasTouch: by === 'tap' });
     const page = await context.newPage();
     const { thread } = await room(page);
@@ -99,10 +100,10 @@ for (const by of /** @type {const} */ (['click', 'tap']))
     await page.locator('#composer-input').fill('start working');
     const pressed = await pressAndWatch(page, page.getByRole('button', { name: 'Send', exact: true }), by);
     await expect.poll(() => running(thread), { message: 'the reply runs' }).toBe(1);
-    expect(await pressed.seen(), 'what a second press within the second would have landed on').toEqual(['Send']);
+    expect(await pressed.seen(90), 'under the press for its first 90 ms').toEqual(['Send']);
     expect(stops(), 'no stop was asked for').toBe(0);
     expect(mine(thread.id), 'and one message was sent').toEqual(['start working']);
-    // The second has gone by with the pointer at rest: the button is Stop, and pressing it is meant.
+    // With the pointer where it pressed: Stop, and pressing it is meant.
     await expect.poll(() => controlAt(page, pressed.at), { message: 'Stop, once the hold is over' }).toMatch(/^Stop /);
     await page.mouse.click(...pressed.at);
     await expect.poll(() => running(thread), { message: 'the reply is stopped' }).toBe(0);
@@ -115,6 +116,12 @@ test('#2102 what ends a hold, what keeps it, and what never starts one', async (
   expect(await holdRules(page)).toEqual({
     held: true,
     againKeepsIt: true,
+    aKeyEndsIt: true,
+    aFingerLiftingKeepsIt: true,
+    slotBound: true,
+    againDoesntRestartIt: true,
+    sendBound: true,
+    nothingToSendHoldsNothing: true,
     aSmallMoveKeepsIt: true,
     aMoveOfNoneKeepsIt: true,
     aMoveAwayEndsIt: true,

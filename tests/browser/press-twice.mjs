@@ -12,7 +12,7 @@ export const controlAt = (page, at) =>
     return c ? (c.getAttribute('aria-label') ?? c.textContent ?? '').trim() : null;
   }, at);
 
-/** For how long after a press what’s under it is read: just short of the hold’s bound (press-still.mjs, STILL_MS). */
+/** For how long after a press what’s under it is read by default: just short of an empty place’s bound (press-still.mjs, SLOT_MS). */
 const WATCHED_MS = 900;
 
 /**
@@ -45,11 +45,11 @@ export async function pressAndWatch(page, control, by = 'click') {
   }, at);
   if (by === 'tap') await page.touchscreen.tap(...at);
   else await page.mouse.click(...at);
-  /** @returns {Promise<(string | null)[]>} each name seen at the point within the watched time, once each */
-  const seen = async () => {
+  /** @returns {Promise<(string | null)[]>} each name seen at the point within `within` ms of the press, once each */
+  const seen = async (within = WATCHED_MS) => {
     await page.waitForFunction(() => /** @type {any} */ (window.underPress.at(-1)?.[0] ?? 0) >= 1000, null, { polling: 'raf' });
     const all = /** @type {[number, string | null][]} */ (await page.evaluate(() => /** @type {any} */ (window).underPress));
-    return [...new Set(all.filter(([ms]) => ms < WATCHED_MS).map(([, name]) => name))];
+    return [...new Set(all.filter(([ms]) => ms < within).map(([, name]) => name))];
   };
   return { at, seen };
 }

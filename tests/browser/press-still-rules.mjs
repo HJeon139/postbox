@@ -37,6 +37,38 @@ export const holdRules = (page) =>
     dispatchEvent(new Event('blur'));
     m.holdStill(press(100, 100, 0), 'keys');
     out.theKeyboardHoldsNothing = !m.still('keys');
+    hold();
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    out.aKeyEndsIt = !m.still('k');
+    hold();
+    document.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'touch' }));
+    out.aFingerLiftingKeepsIt = m.still('k');
+    dispatchEvent(new Event('blur'));
+    // The bounds: about a second for an empty place, 100 ms for the composer’s Send (pressing), and a press again on
+    // the place held doesn’t start its bound again.
+    hold('slotted');
+    out.slotBound = Math.round(m.heldUntil('slotted') - performance.now()) > m.SEND_MS && m.SLOT_MS === 1000;
+    const first = m.heldUntil('slotted');
+    hold('slotted');
+    out.againDoesntRestartIt = m.heldUntil('slotted') === first;
+    dispatchEvent(new Event('blur'));
+    const button = document.createElement('button');
+    m.pressing(
+      button,
+      () => {},
+      () => {},
+      () => true,
+    )(press());
+    const left = m.heldUntil(button) - performance.now();
+    out.sendBound = m.SEND_MS === 100 && left > 0 && left <= 100;
+    dispatchEvent(new Event('blur'));
+    m.pressing(
+      button,
+      () => {},
+      () => {},
+      () => false,
+    )(press());
+    out.nothingToSendHoldsNothing = !m.still(button);
     // The empty place: as wide as the button it stands for, nothing to see, and nothing read out.
     hold('slot');
     const empty = m.slot('slot', 'btn.sm.ghost', 'Dismiss');

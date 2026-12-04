@@ -29,7 +29,7 @@ export function failedActions(threadId, itemId, { dismissed = false, name, focus
     icon('retry', 'i-sm'),
     'Retry',
   );
-  // Dismissed by a press whose pointer still rests there: its place stays empty, so Retry doesn’t slide under it.
+  // Just dismissed by a press: its place stays empty for as long as a double press takes, so Retry doesn’t slide under it.
   if (dismissed) return [retry, slot(`dismiss:${itemId}`, 'btn.sm.ghost', 'Dismiss')];
   return [retry, dismissButton(threadId, itemId, { name, focusAfter })];
 }

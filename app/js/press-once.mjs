@@ -6,8 +6,8 @@
 // It says so with aria-busy, and aria-disabled, which dims it as a disabled button is dimmed (workbench.css): not with
 // `disabled`, which would drop the keyboard’s focus from the control you used.
 //
-// What a press’s redraw puts under the pointer is press-still.mjs’s: a pressed control keeps its place while the
-// pointer rests there.
+// What a press’s redraw puts under the pointer is press-still.mjs’s: a pressed control keeps its place for as long as
+// a double press takes.
 
 /** What a click that writes can land on. */
 const CONTROL = 'button, [role="button"], [role="menuitem"], [role="radio"], a.btn';
