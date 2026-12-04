@@ -150,6 +150,7 @@ export async function reattach(rts, sessionId) {
   const persona = rt.personas.forSession(now);
   const moved = hostOf(persona) !== r.hostId;
   const unregistered = !rt.placement.registeredAdapter(persona);
+  if (!listed && !moved && !unregistered && r.started === false && startAgain(rts, sessionId, r)) return;
   if (!listed || moved || unregistered) return giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregistered });
   // Running, ended or interrupted, it’s replayed from the start, so the reply is whole: what came before is replaced.
   for (const threadId of rt.threads.conversationThreads(now.threadId))
@@ -194,6 +195,28 @@ function giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregist
   endOrphanCards(rts, [r.turn]);
   // What waited for the attach goes now, unless the turn may still run there and waits for the person (#1135).
   if (!mayRun) rt.delivery.wake(sessionId);
+}
+
+/**
+ * A host turn whose start the host never confirmed, missing from its welcome after a restart (#2088): the start never
+ * became a turn there, as when Postbox stopped between sending it and the host's `started`. It isn't Interrupted:
+ * what it took goes again, as a resend, to the agent's next turn, which takes this host turn's ID (allocate), so a
+ * start that did reach the host after all is turn-exists and attaches rather than running twice. False, and it's
+ * Interrupted as before, when it took nothing that can go again (a wake, or a turn from before entries).
+ * @param {RemoteTurns} rts @param {string} sessionId @param {any} r  the session's remoteTurn
+ */
+function startAgain(rts, sessionId, r) {
+  const rt = rts.rt;
+  if (!r.rtTurn || !rt.delivery.takenBy(sessionId, r.rtTurn).length) return false;
+  rts.restoring.delete(r.turn);
+  rts.noteAttach(sessionId);
+  rts.early.delete(r.turn);
+  rts.startAgain.set(sessionId, { hostId: r.hostId, turn: r.turn });
+  updateRemote(rts, sessionId, { state: 'done', at: rts.now() });
+  releaseHost(rts, r.hostId);
+  rt.delivery.retry(r.rtTurn, []);
+  rt.delivery.wake(sessionId);
+  return true;
 }
 
 /**

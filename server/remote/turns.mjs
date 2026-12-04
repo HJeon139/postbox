@@ -93,6 +93,12 @@ export class RemoteTurns {
     this.restoring = new Map();
     /** @type {Map<string, any[]>} what came for a turn being attached, before its attach started */
     this.early = new Map();
+    /**
+     * @type {Map<string, { hostId: string, turn: string }>} session → a host turn whose start the host never
+     * confirmed before a restart (#2088): the session's next host turn there takes its ID, so a start that did arrive
+     * is turn-exists and attaches, and one that didn't runs once (startAgain, turns-resume.mjs)
+     */
+    this.startAgain = new Map();
     /** @type {Map<string, string>} host turn → session, for the last turns that ended here (#612): a late call’s agent */
     this.endedTurns = new Map();
     /** @type {Map<string, { refs: number, link: any, off: () => void }>} hosts Postbox needs now, with its listeners */
