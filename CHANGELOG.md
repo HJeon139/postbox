@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.11 (2026-12-04)
+
+### Fixes
+
+- **restart:** drop a step with no label that an earlier crash left in a reply
+- **turns:** a step that moves to a later part is stored whole, never as a bare patch
+- **app:** the page loads when a stored reply holds a step with no label
+
 ## 5.15.10 (2026-12-04)
 
 ### Fixes
