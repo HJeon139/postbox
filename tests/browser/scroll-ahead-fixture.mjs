@@ -21,18 +21,23 @@ export async function open(app, page, title, arranged = (/** @type {any} */ _t) 
   return t;
 }
 
-/** Holds each load of the range above until let go, and says how many were asked for. */
+/**
+ * Holds each load of the range above until let go, and says how many were asked for. Let go, it holds none asked for
+ * after: one held for good would leave a case waiting on a load that never lands (#2101’s review).
+ */
 export async function heldAbove(page) {
   const waiting = [];
   let seen = 0;
+  let holding = true;
   await page.route('**/api/threads/*/items?before=*', async (route) => {
     seen++;
-    await new Promise((go) => waiting.push(go));
+    if (holding) await new Promise((go) => waiting.push(go));
     await route.continue();
   });
   return {
     seen: () => seen,
     letGo: () => {
+      holding = false;
       for (const go of waiting.splice(0)) go(undefined);
     },
   };
@@ -60,3 +65,6 @@ export const atRest = (page) =>
     null,
     { polling: 'raf' },
   );
+
+/** How many loads of the open room are in flight. */
+export const loadsOf = (page, t) => page.evaluate(async (id) => (await import('/app/js/client.mjs')).client.ranges.get(id)?.loads, t.id);
