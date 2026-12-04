@@ -144,9 +144,12 @@ function remoteCallout(it, f, threadId) {
   // Dismiss on each, until it's dismissed, so the card never counts as needing you with nothing to press (#2087); a
   // dismissed one reads quietly, with no alert, as a dismissed failed reply does (failed-actions.mjs).
   const dismissed = it.dismissed === true;
+  // With no Resume, a dismissed card has no button left, so it takes the keyboard itself once Dismiss is gone
+  // (app/AGENTS.md, “Accessibility and keyboard”: focus stays on the control you used).
+  const bare = !f.canResume;
   return h(
     dismissed ? 'div.callout.quiet.host-callout' : 'div.callout.host-callout',
-    { role: dismissed ? null : 'alert', dataset: { remote: f.state } },
+    { role: dismissed ? null : 'alert', tabindex: dismissed && bare ? '-1' : null, dataset: { remote: f.state } },
     h('span.g.g-failed', { 'aria-hidden': 'true' }),
     h(
       'div.grow',
@@ -159,7 +162,7 @@ function remoteCallout(it, f, threadId) {
     f.canResume
       ? h('button.btn.sm', { type: 'button', 'aria-label': `Resume ${f.se.handle} on ${f.name}`, onclick: resume }, icon('retry', 'i-sm'), 'Resume')
       : null,
-    dismissed || !threadId ? null : dismissButton(threadId, it.id, { focusAfter: '.host-callout button' }),
+    dismissed || !threadId ? null : dismissButton(threadId, it.id, { focusAfter: bare ? '.host-callout' : '.host-callout button' }),
   );
 }
 

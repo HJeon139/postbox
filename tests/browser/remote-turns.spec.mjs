@@ -174,11 +174,14 @@ test('#2087 a host card with nothing to resume offers Dismiss, and once dismisse
   const { lost } = s.items;
   const card = item(page, lost).locator('.host-callout');
   await expect(card.getByRole('button', { name: 'Resume' }), 'Lost has nothing to resume').toHaveCount(0);
-  await card.getByRole('button', { name: 'Dismiss' }).click();
+  await card.getByRole('button', { name: 'Dismiss' }).focus();
+  await page.keyboard.press('Enter');
   await expect.poll(() => store.item(s.room.id, lost.id)?.dismissed, { message: 'the server records it' }).toBe(true);
   await expect(card).toHaveText(/ Dismissed\.$/);
   await expect(item(page, lost).getByRole('alert'), 'no alert once dismissed').toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
+  await expect(card, 'with no button left, the card keeps the keyboard').toBeFocused();
+  expect(await axe(page), 'axe on the dismissed card').toEqual([]);
 });
 
 // Last: it resumes @coder, so the room no longer shows Sign-in needed.
