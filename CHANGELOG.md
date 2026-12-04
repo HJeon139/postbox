@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.12 (2026-12-04)
+
+### Fixes
+
+- **remote:** send a turn's conversation whole only when its threads changed
+- **remote:** hold a remote turn's next snapshot until its link has emptied
+
 ## 5.15.11 (2026-12-04)
 
 ### Fixes
