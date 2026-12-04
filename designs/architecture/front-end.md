@@ -48,10 +48,10 @@ sequenceDiagram
 
 - **A message leaves the composer with the press** and shows as a “Sending” row above the input, where a message waiting for the connection already shows (`app/js/outbox.mjs`, `offline-queue.mjs`). The composer is free at once, so another message can go while the first waits. The row stays until the stream has brought the message, not only until the server answers: a store that holds its events while it writes a snapshot answers first and sends the message later.
 - **What doesn’t go comes back.** A message the server refuses returns to its thread’s draft, with its files, ahead of anything typed since, and the notice says why, as before (`app/js/draft-back.mjs`). A `/` or `!` line that goes to the server leaves and comes back the same way.
-- **A control that writes takes one press until its write is answered.** Every write goes through `api()` (`app/js/client.mjs`), which holds the control whose click made it (`app/js/press-once.mjs`): it says it’s busy (`aria-busy`) and is dimmed as a disabled control is (`aria-disabled`), keeps the keyboard’s focus, and a click on it meanwhile reaches no handler. A failed write frees it at once. An answered one frees it when the stream brings the change it made, or after 3 s.
+- **A control that writes takes one press until its write is answered.** Every write goes through `api()` (`app/js/client.mjs`), which holds the control whose click made it (`app/js/press-once.mjs`): it says it’s busy (`aria-busy`) and is dimmed as a disabled control is (`aria-disabled`), keeps the keyboard’s focus, and a click on it meanwhile reaches no handler. A failed write frees it at once. An answered one frees it when the stream brings the change it made, or after 1 s. A POST that only reads, such as a backend’s list of models asked for as a sheet opens, holds nothing (`ask`).
 - **The server still decides what is applied once:** a message by its client id, and every other action by its own state (a card already answered, a queue entry already sent). The page’s guard only stops the second request from being made.
 
-**Revisit when** a write’s change can take longer than 3 s to reach the page, or a control needs two writes in flight at once.
+**Revisit when** a write’s change takes longer than 1 s to reach the page often enough to matter, or a control needs two writes in flight at once.
 
 ## The right pane
 

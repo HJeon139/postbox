@@ -247,11 +247,12 @@ async function write(path, init) {
  * made by a click holds its control until it’s answered, so one press is one request (#2102, press-once.mjs).
  */
 export function api(path, body, method = 'POST') {
-  const going = request(path, body, method);
+  const going = ask(path, body, method);
   return method === 'GET' ? going : holdPress(going, client);
 }
 
-async function request(path, body, method) {
+/** A request api() makes, with no control held: for a POST that only reads, as a backend’s list of models does. */
+export async function ask(path, body, method = 'POST') {
   let r;
   try {
     r = await write(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });

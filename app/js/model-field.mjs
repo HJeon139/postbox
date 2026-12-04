@@ -7,7 +7,7 @@
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
-import { api, client } from './client.mjs';
+import { ask, client } from './client.mjs';
 import { ago, h } from './dom.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
@@ -35,7 +35,8 @@ function askModels(st, paint) {
   st.modelLists ??= {};
   if (Object.hasOwn(st.modelLists, source) || (!hostId && !capsOf(backend).local)) return;
   st.modelLists[source] = null;
-  api(`/api/backends/${encodeURIComponent(backend)}/models`, { hostId }).then(
+  // A POST that reads, made as the sheet opens: the control whose click opened it isn’t held for it (press-once.mjs).
+  ask(`/api/backends/${encodeURIComponent(backend)}/models`, { hostId }).then(
     (r) => {
       const models = Array.isArray(r?.models) ? r.models : [];
       st.modelLists[source] = { models, fresh: r?.fresh === true, why: r?.why ?? null, ran: r?.ran ?? null };

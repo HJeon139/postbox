@@ -35,7 +35,7 @@ addEventListener(
 );
 
 /** How long a pressed control waits for the stream to bring its write’s change, once the write is answered. */
-const HEARD_MS = 3000;
+const HEARD_MS = 1000;
 
 /**
  * Resolves once the stream has brought an event past `seq`, or after HEARD_MS: the change a write made, as the page

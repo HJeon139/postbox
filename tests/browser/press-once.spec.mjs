@@ -112,3 +112,15 @@ test('#2102 a button whose write the server refuses is free again at once, besid
   await expect(dismiss, 'free to press again').not.toHaveAttribute('aria-busy', 'true');
   await expect(dismiss).not.toHaveAttribute('aria-disabled', 'true');
 });
+
+test('#2102 a click that only asks the server for a list holds no control: an agent’s sheet opens, and its button stays free', async ({ page }) => {
+  const { handle } = await failedThenHeld(page);
+  // The sheet asks the backend’s harness for its models as it opens, with a POST that reads (model-field.mjs).
+  const models = await held(page, '**/api/backends/*/models', { status: 200, body: { models: [] } });
+  const name = page.locator('.rail .agent-row').filter({ hasText: handle }).locator('.agent-btn');
+  await name.click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await expect.poll(models.seen, { message: 'the sheet asked for the models' }).toBeGreaterThan(0);
+  await expect(name, 'the button that opened it isn’t held by that').not.toHaveAttribute('aria-busy', 'true');
+  models.letGo();
+});
