@@ -6,7 +6,7 @@ import { noteBackground } from './turns-background.mjs';
 import { onError, onPrompt, onPromptExpired } from './turns-prompts.mjs';
 import { onRelay } from './turns-relay.mjs';
 import { caughtUp } from './turns-replay.mjs';
-import { EARLY_MESSAGES, sessionOfTurn } from './turns-shared.mjs';
+import { EARLY_MESSAGES, remoteOf, sessionOfTurn, updateRemote } from './turns-shared.mjs';
 import { sendSnapshot } from './turns-snapshot.mjs';
 import { offsetAt } from './turns-start.mjs';
 import { saveStop, sendStop, stopConfirmed } from './turns-stops.mjs';
@@ -93,7 +93,11 @@ function hostOfTurn(rts, turn) {
 /** The daemon has the turn: its start is confirmed, for the live turn and for a stop waiting on it. @param {RemoteTurns} rts @param {string} turn */
 function sawStarted(rts, turn) {
   const live = rts.byTurn.get(turn);
-  if (live && turn === live.current) live.started = true;
+  if (live && turn === live.current) {
+    live.started = true;
+    // Kept, so a restart knows the host has it (#2088): one never confirmed is started again, not Interrupted.
+    if (remoteOf(rts, live.sessionId)?.remoteTurn?.turn === turn) updateRemote(rts, live.sessionId, { started: true });
+  }
   const s = rts.stopping.get(turn);
   if (s?.unconfirmed) {
     s.unconfirmed = false;

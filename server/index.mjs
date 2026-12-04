@@ -49,6 +49,7 @@ import { seed } from './seed.mjs';
 import { decodePath, file, mediaPath, servedFile } from './served-files.mjs';
 import { sessionRoute } from './session-routes.mjs';
 import { setupRoute } from './setup-routes.mjs';
+import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
 import { promptsFileFor } from './turn-prompt.mjs';
@@ -149,14 +150,15 @@ export async function start({
   startViewApp(rt, { dataDir, origin: () => `http://127.0.0.1:${/** @type {any} */ (server.address())?.port ?? port}` });
   const firstReal = ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'].find((b) => adapters.runsHere(b)) ?? 'mock';
   await seed(rt, { dataDir, backend: firstReal, demo });
-  settleInterrupted(rt);
-  stopStreaming(rt);
-  rt.rearmSchedules();
+  // Each pass over what’s stored apart (startup-pass.mjs): one a stored record stops is logged, and Postbox starts.
+  startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
+  startupPass('ending the replies still streaming', () => stopStreaming(rt));
+  startupPass('setting the schedules again', () => rt.rearmSchedules());
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
-  rt.expireStalePermissions();
-  rt.work.expireStale();
-  rt.expireStaleJobs();
-  rt.rearmMirrors();
+  startupPass('expiring the permission cards', () => rt.expireStalePermissions());
+  startupPass('expiring the commands', () => rt.work.expireStale());
+  startupPass('expiring the background jobs', () => rt.expireStaleJobs());
+  startupPass('watching the mirrored sessions again', () => rt.rearmMirrors());
   const agyQuota = askAgyQuota(rt, usage, agy); // its bar before its agent’s first turn (#1494), not waited on
   // Turns that went on on their hosts are attached again, each host’s status is kept for the page, and the hosts
   // reconnect when this computer wakes (#120).

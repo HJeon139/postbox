@@ -3,6 +3,7 @@
 // error and offers Reload and Ask to fix. An app that drew nothing real (nothing at all, only an error message, or a
 // blank canvas) still gets the “stopped working” card. app/kit/drawn.js decides which.
 // The apps throw on purpose, so these tests don’t fail on page errors.
+// lint-allow-file page-errors: its apps throw on purpose, as the line above says.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

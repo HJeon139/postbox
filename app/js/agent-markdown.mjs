@@ -10,9 +10,13 @@ import { writeMarkdown } from './md-patch.mjs';
 import { forgetStreaming, writeStreaming } from './md-stream.mjs';
 
 const S = () => client.state;
+/**
+ * The handles a mention can name. A stored persona with no handle has none to name: left in, it stopped every
+ * composer, and every message’s Markdown, in every conversation (#2094).
+ */
 export const handles = () =>
   Object.values(S().personas)
-    .filter((p) => !p.retired)
+    .filter((p) => !p.retired && typeof p.handle === 'string')
     .map((p) => p.handle);
 const glossaryOf = (threadId) => {
   const t = S().threads[threadId];

@@ -130,6 +130,7 @@ export function spawnRemoteCodex(remote, attach, cwd, bin, persona) {
     stdin: 'held',
     attachments: startAttachments(remote),
     turn,
+    resent: remote.resent === true,
     ...(attach ? { attach: { from: 0 } } : {}),
   });
   return spawnRemote(bin, args);

@@ -90,6 +90,7 @@ export function kiroRemoteSpawn(ctx, { agent, cwd, turn, attach, agentText }) {
     agentFile: { name: `${agent}.json`, text },
     attachments: startAttachments(ctx.remote),
     turn: hostTurn,
+    resent: ctx.remote.resent === true,
     ...(attach ? { attach: { from: 0 } } : {}),
   });
   return spawnFn;

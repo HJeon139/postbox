@@ -14,6 +14,7 @@
 //
 // It watches its pages’ errors itself rather than with failOnPageErrors, which can’t allow an exception: the demo’s
 // errors scene crashes an app and takes the server offline on purpose.
+// lint-allow-file page-errors: it watches its pages’ errors itself, as said above, since its errors scene throws on purpose.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
