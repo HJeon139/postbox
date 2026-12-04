@@ -35,6 +35,7 @@ import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast }
 import { handOff, outbox, outboxWait, sending, sendMessage, sendOutboxNow } from './outbox.mjs';
 import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.mjs';
 import { openPermissions } from './permissions.mjs';
+import { renamed } from './press-place.mjs';
 import { hostOf } from './remote.mjs';
 import { stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
@@ -1292,7 +1293,7 @@ export function mountComposer(threadId, { side = false } = {}) {
             .then((r) => (r?.ask ? askStop(b, r.ask) : say(`Stopped ${b.handle}.`)))
             .catch((e) => toast({ title: 'Couldn’t stop', text: e.message }))
       : () => submit();
-    action.setAttribute('aria-label', b ? `Stop ${b.handle}’s reply` : 'Send');
+    renamed(action, b ? `Stop ${b.handle}’s reply` : 'Send');
     const note = describeStop(action, b, threadId);
     const last = S().sessions[t.lastSpeaker];
     const members = sessionsOf(threadId).filter((x) => !x.retiredFork);

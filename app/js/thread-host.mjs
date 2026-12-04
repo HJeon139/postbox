@@ -131,15 +131,11 @@ function remoteCallout(it, f, threadId) {
   let rest = msg.startsWith(title) ? msg.slice(title.length).replace(/^[.:]\s*/, '') : msg;
   if (f.state === 'lost') rest = `${rest ? `${rest} ` : ''}The turn may still be running there. Postbox attaches to it again once the host is back.`;
   rest = rest ? `${rest[0].toUpperCase()}${rest.slice(1)}` : '';
-  const resume = (e) => {
-    const b = e.currentTarget;
-    b.disabled = true;
+  // Held from the press until its answer by api() itself, as every button that writes is (press-once.mjs).
+  const resume = () => {
     api(`/api/sessions/${f.se.id}/resume`, {})
       .then(() => say(`Resuming ${f.se.handle} on ${f.name}.`))
-      .catch((err) => {
-        b.disabled = false;
-        toast({ title: `Couldn’t resume ${f.se.handle}`, text: err.message, level: 'blocking' });
-      });
+      .catch((err) => toast({ title: `Couldn’t resume ${f.se.handle}`, text: err.message, level: 'blocking' }));
   };
   // Dismiss on each, until it's dismissed, so the card never counts as needing you with nothing to press (#2087); a
   // dismissed one reads quietly, with no alert, as a dismissed failed reply does (failed-actions.mjs).

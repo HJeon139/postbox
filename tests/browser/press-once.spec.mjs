@@ -56,6 +56,9 @@ async function failedThenHeld(page) {
  */
 async function pressedTwice(page, button, glob) {
   const post = await held(page, glob);
+  // As a person who has looked: the pointer comes to the button from elsewhere. A press at the point of the last one,
+  // on a button that has just slid there, does nothing (app/js/press-place.mjs; tests/browser/press-place.spec.mjs).
+  await page.mouse.move(0, 0);
   await button.evaluate((b) => {
     b.addEventListener('click', () => requestAnimationFrame(() => /** @type {any} */ ((window.busyNextFrame = b.getAttribute('aria-busy')))), { once: true });
   });
@@ -123,4 +126,46 @@ test('#2102 a click that only asks the server for a list holds no control: an ag
   await expect.poll(models.seen, { message: 'the sheet asked for the models' }).toBeGreaterThan(0);
   await expect(name, 'the button that opened it isn’t held by that').not.toHaveAttribute('aria-busy', 'true');
   models.letGo();
+});
+
+test('#2102 a write answered with no change on the stream frees its button, and one never answered frees it at the bound', async ({ page }) => {
+  await page.clock.install();
+  await failedThenHeld(page);
+  const dismiss = page.locator('#main .callout').getByRole('button', { name: 'Dismiss' });
+  // Answered by the test, so the server makes no change and the stream brings none.
+  const post = await held(page, '**/items/*/dismiss', { status: 200, body: {} });
+  await dismiss.click();
+  await expect(dismiss).toHaveAttribute('aria-busy', 'true');
+  post.letGo();
+  await expect(dismiss, 'free again without a change to wait for').not.toHaveAttribute('aria-busy', 'true');
+  await page.unrouteAll({ behavior: 'wait' });
+  // And a write that is never answered: held until the bound, then free, as the button was before the hold existed.
+  await page.route('**/items/*/dismiss', () => new Promise(() => {}));
+  await page.mouse.move(0, 0);
+  await dismiss.click();
+  await expect(dismiss).toHaveAttribute('aria-busy', 'true');
+  await page.clock.fastForward(9000);
+  await expect(dismiss, 'still held short of the bound').toHaveAttribute('aria-busy', 'true');
+  await page.clock.fastForward(1500);
+  await expect(dismiss, 'free at the bound').not.toHaveAttribute('aria-busy', 'true');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('#2102 a held control that says aria-disabled="false" dims while it’s held, and says false again after', async ({ page }) => {
+  await failedThenHeld(page);
+  const post = await held(page, '**/api/probe', { status: 200, body: {} });
+  // A control as manage-list.mjs draws its bar actions: aria-disabled always there, "false" while it can be pressed.
+  await page.evaluate(async () => {
+    const { api } = await import('/app/js/client.mjs');
+    const b = Object.assign(document.createElement('button'), { type: 'button', id: 'probe', textContent: 'Probe' });
+    b.setAttribute('aria-disabled', 'false');
+    b.onclick = () => void api('/api/probe', {}).catch(() => {});
+    Object.assign(b.style, { position: 'fixed', top: '80px', left: '80px', zIndex: '99' });
+    document.body.append(b);
+  });
+  const probe = page.locator('#probe');
+  await probe.click();
+  await expect(probe, 'dimmed while held').toHaveAttribute('aria-disabled', 'true');
+  post.letGo();
+  await expect(probe, 'as it was, once answered').toHaveAttribute('aria-disabled', 'false');
 });

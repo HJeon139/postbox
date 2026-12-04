@@ -5,6 +5,11 @@
 //
 // It says so with aria-busy, and aria-disabled, which dims it as a disabled button is dimmed (workbench.css): not with
 // `disabled`, which would drop the keyboard’s focus from the control you used.
+//
+// And a press guards its place, not only its control (press-place.mjs): the page redraws on a press, and a second
+// press at the same point then lands on whatever slid under it.
+
+import { changedUnder, sliddenUnder } from './press-place.mjs';
 
 /** What a click that writes can land on. */
 const CONTROL = 'button, [role="button"], [role="menuitem"], [role="radio"], a.btn';
@@ -14,13 +19,14 @@ let clicked = null;
 /** How many writes each pressed control still waits on. @type {WeakMap<HTMLElement, number>} */
 const waits = new WeakMap();
 
-// Ahead of every handler: a press on a control still waiting on its last one goes nowhere.
+// Ahead of every handler: a press on a control still waiting on its last one goes nowhere, and neither does one on a
+// control that came under a pointer whose last press there wrote something.
 addEventListener(
   'click',
   (e) => {
     const b = e.target instanceof Element ? e.target.closest(CONTROL) : null;
     if (!(b instanceof HTMLElement)) return;
-    if (waits.get(b)) {
+    if (waits.get(b) || sliddenUnder(e, b)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -36,6 +42,11 @@ addEventListener(
 
 /** How long a pressed control waits for the stream to bring its write’s change, once the write is answered. */
 const HEARD_MS = 1000;
+/**
+ * How long a control is held for a write with no answer: past it the control is free again, as it was before #2102,
+ * where a write the server never answers would hold it for good. The write itself isn’t canceled.
+ */
+export const HOLD_MS = 10_000;
 
 /**
  * Resolves once the stream has brought an event past `seq`, or after HEARD_MS: the change a write made, as the page
@@ -59,7 +70,8 @@ function heardPast(stream, seq) {
 /**
  * Holds the control whose click made this write until it’s answered: busy from the press; free at once when the write
  * fails, so what its handler says stands beside a control that works; and after it succeeds, once the stream has
- * brought the page the change the write made, which usually draws the control again or takes it away. Returns the write.
+ * brought the page the change the write made, which usually draws the control again or takes it away. Never longer
+ * than HOLD_MS. Returns the write.
  * @template T @param {Promise<T>} write @param {Stream} stream
  * @returns {Promise<T>}
  */
@@ -67,17 +79,30 @@ export function holdPress(write, stream) {
   const b = clicked;
   if (!b) return write;
   const seq = stream.seq;
-  const wasDisabled = b.hasAttribute('aria-disabled');
+  // By its value: a control that always carries aria-disabled="false" (manage-list.mjs) still dims while it’s held.
+  const wasDisabled = b.getAttribute('aria-disabled') === 'true';
+  const before = b.getAttribute('aria-disabled');
   waits.set(b, (waits.get(b) ?? 0) + 1);
   b.setAttribute('aria-busy', 'true');
   if (!wasDisabled) b.setAttribute('aria-disabled', 'true');
+  // The press wrote: its place is guarded from now, and again from when its change reaches the page (free).
+  changedUnder(b);
+  let held = true;
   const free = () => {
+    if (!held) return;
+    held = false;
+    clearTimeout(deadline);
     const left = (waits.get(b) ?? 1) - 1;
     waits.set(b, left);
+    // What’s under the pointer changes about now: the page has the write’s change.
+    changedUnder(b);
     if (left > 0) return;
     b.removeAttribute('aria-busy');
-    if (!wasDisabled) b.removeAttribute('aria-disabled');
+    if (wasDisabled) return;
+    if (before === null) b.removeAttribute('aria-disabled');
+    else b.setAttribute('aria-disabled', before);
   };
+  const deadline = setTimeout(free, HOLD_MS);
   write.then(() => heardPast(stream, seq).then(free), free);
   return write;
 }

@@ -84,6 +84,9 @@ for (const width of [375, 1280])
       await reply.locator('.callout').getByRole('button', { name: 'Dismiss' }).click();
       await expect(reply).toContainText('Dismissed');
       const before = held.turns.length;
+      // As a person who has read “Dismissed”: the pointer comes to Retry from elsewhere. Retry slides to where Dismiss
+      // was, and a press there right after the first does nothing (#2102, tests/browser/press-place.spec.mjs).
+      await page.mouse.move(0, 0);
       await reply.locator('.callout').getByRole('button', { name: 'Retry' }).click();
       await expect.poll(() => app.store.items(t.id).find((x) => x.id === it.id)?.status, { message: 'the reply is retried' }).toBe('retried');
       expect(held.turns.length, 'the turn ran again').toBeGreaterThan(before);
