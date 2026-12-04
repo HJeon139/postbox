@@ -122,11 +122,11 @@ test('#2101 the range above is asked for again once a load let go for Home and E
   await wheelToTop(page, 3);
   expect(above.seen(), 'only the held load, while it’s held').toBe(1);
   // It lands on a range that’s gone and is let go. At the top a wheel moves nothing and fires no scroll event, so
-  // the page asks for the range above again by itself, or the view sits at a wall.
+  // the page asks for the range above again by itself, or the view sits at a wall. Nothing here scrolls: once the
+  // range above joins, the view is no longer at the top, and a wheel would go on through the whole room.
   above.letGo();
-  await expect.poll(() => loadsOf(page, t)).toBe(0);
-  await wheelToTop(page, 5);
   await expect.poll(above.seen, { message: 'the range above asked for again' }).toBeGreaterThan(1);
+  await expect.poll(() => loadsOf(page, t)).toBe(0);
 });
 
 test('#2101 Home goes past the range in flight after a reload of the latest range has run', async ({ page }) => {
