@@ -14,7 +14,7 @@ import { heldCopy, keepAsks, keepHead, keepTail, keptTail } from './kept-items.m
 /**
  * @typedef {{ type: string, data: any, seq: number, applied: boolean }} Heard
  * @typedef {{ id: string, start: number, items: any[] }} AskRange
- * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[] }} Range
+ * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, replaces?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[] }} Range
  * @typedef {{ threadId: string, seq: number, start: number, total: number, items: any[], head?: any[], asks?: AskRange[] }} Answer
  */
 
@@ -58,10 +58,25 @@ export function gate(state, ranges, type, d, seq) {
  * would have to wait for. A load past an edge isn’t one. It’s in flight for most of a scroll up, now that the next
  * range is asked for ahead of need, and Home, End or a jump waited for it and for a load of their own behind it
  * (1,224 ms against 15, #2101). The kept items are current by their own events, so they’re placed at once, and the
- * load, asked for an edge the range no longer has, is let go when it lands (landed).
+ * load, asked for an edge the range no longer has, is let go when it lands (landed). A load that replaces the range
+ * counts from when it’s asked for (replaceAsked), not from when it starts: one waiting its turn behind a load past an
+ * edge would land after the kept items and put its own range back over them.
  * @param {Range} r
  */
-const replacing = (r) => r.loads > (r.joins ?? 0);
+const replacing = (r) => r.loads > (r.joins ?? 0) || (r.replaces ?? 0) > 0;
+/**
+ * A load that replaces a conversation’s range was asked for, and may wait its turn: it counts against kept items
+ * until the returned function says it’s over, landed or not.
+ * @param {Map<string, Range>} ranges @param {string} threadId @param {'replace' | 'before' | 'after'} how
+ */
+export function replaceAsked(ranges, threadId, how) {
+  const r = ranges.get(threadId);
+  if (!r || how !== 'replace') return () => {};
+  r.replaces = (r.replaces ?? 0) + 1;
+  return () => {
+    r.replaces = Math.max(0, (r.replaces ?? 0) - 1);
+  };
+}
 /** Kept items took the range’s place: a load past an edge that’s in flight was asked of a range that’s gone. @param {Range} r */
 const turned = (r) => {
   r.turn = (r.turn ?? 0) + 1;

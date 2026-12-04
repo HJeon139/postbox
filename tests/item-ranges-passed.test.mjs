@@ -14,7 +14,9 @@ for (const name of ['item-ranges.mjs', 'kept-items.mjs']) {
   const src = (await readFile(new URL(`../app/js/${name}`, import.meta.url), 'utf8')).replaceAll("'/shared/", `'${shared}`);
   await writeFile(join(dir, name), src);
 }
-const { gate, joining, landed, loading, place, placeAround, placeHead, placeTail } = await import(pathToFileURL(join(dir, 'item-ranges.mjs')).href);
+const { gate, joining, landed, loading, place, placeAround, placeHead, placeTail, replaceAsked } = await import(
+  pathToFileURL(join(dir, 'item-ranges.mjs')).href
+);
 
 const items = (a, b) => Array.from({ length: b - a }, (_, k) => ({ id: `i${a + k}`, kind: 'message', text: `m${a + k}` }));
 /** A room of 100 open on its last ten as of seq 11, with its first five kept as the head. */
@@ -88,4 +90,22 @@ test('Home, End and a jump still wait for a load that replaces the range', () =>
   range2.loads--;
   loading(r2, 't');
   assert.equal(placeHead(s2, r2, 't', 12), false);
+});
+
+test('a load that replaces the range makes Home, End and a jump wait from when it’s asked for, not from when it starts', () => {
+  // Asked for while a load past an edge is in flight, it waits its turn behind it and hasn’t started: placed past it,
+  // the kept items would be replaced by its range when it lands.
+  const { state, ranges, r } = opened();
+  edgeLoad(ranges, 'before');
+  const over = replaceAsked(ranges, 't', 'replace');
+  assert.equal(placeHead(state, ranges, 't', 12), false, 'Home waits for it');
+  assert.equal(placeAround(state, ranges, 't', 'i3', 12), false);
+  r.tail = items(95, 100);
+  assert.equal(placeTail(state, ranges, 't', 12), false);
+  over();
+  assert.equal(placeHead(state, ranges, 't', 12), true, 'and goes once it’s over, past the load past the edge');
+  // A load past an edge that’s asked for doesn’t count, nor a conversation with no range yet.
+  replaceAsked(ranges, 't', 'before');
+  assert.equal(r.replaces, 0);
+  assert.doesNotThrow(() => replaceAsked(ranges, 'none', 'replace')());
 });

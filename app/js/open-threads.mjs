@@ -5,15 +5,21 @@
 
 import { positionOf } from '/shared/item-index.mjs';
 import { client, reopen } from './client.mjs';
-import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail } from './item-ranges.mjs';
+import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail, replaceAsked } from './item-ranges.mjs';
 import { windowOn } from './window-flag.mjs';
 import { PAGE } from './window-limits.mjs';
 
 /** How many items are kept around each open ask, for ⌃J and the open-asks link: what the window mounts around one. */
 const AROUND_ASK = 100;
 
-/** @type {Map<string, Promise<unknown>>} */
+/**
+ * Each conversation’s last load that replaces its range, for whoever must wait for one (a view opening, a jump). A
+ * load past an edge isn’t one: a jump doesn’t wait for it before it looks at what’s kept (#2101).
+ * @type {Map<string, Promise<unknown>>}
+ */
 const queues = new Map();
+/** Each conversation’s last load of any kind: the next one runs after it. @type {Map<string, Promise<unknown>>} */
+const tails = new Map();
 
 /**
  * Runs a load for a conversation after the ones before it; places its answer and tells the page, unless the
@@ -45,8 +51,10 @@ function load(threadId, query, how) {
     client.emit({ type: 'range', data: { threadId, how } });
     if (stale) void load(threadId, `?limit=${PAGE}`, 'replace');
   };
-  const next = (queues.get(threadId) ?? Promise.resolve()).then(run);
-  queues.set(threadId, next);
+  const over = replaceAsked(client.ranges, threadId, how);
+  const next = (tails.get(threadId) ?? Promise.resolve()).then(run).finally(over);
+  tails.set(threadId, next);
+  if (how === 'replace') queues.set(threadId, next);
   return next;
 }
 
@@ -64,6 +72,7 @@ function release(threadId) {
   warm.delete(threadId);
   client.open.delete(threadId);
   queues.delete(threadId);
+  tails.delete(threadId);
   forget(client.state, client.ranges, threadId);
   reopen();
 }
