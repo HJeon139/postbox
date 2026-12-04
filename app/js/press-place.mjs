@@ -3,7 +3,8 @@
 // A second press at the same point, a moment later, then landed on a control the person hadn’t seen, and fired it. So
 // after a press that changed something on the server, the first press of the pointer at that point on a control that
 // came there since does nothing, and the one after it is the person’s, who has seen it. Moving the pointer ends the
-// guard at once.
+// guard at once, and so does an edit: a field changed between two presses is the person at work on the page, and the
+// press after it is meant (Save profile, a field cleared, Save profile again: profile.spec.mjs).
 //
 // Only after a press that wrote: a button that opens a menu or a dialog under the pointer changes nothing until its
 // next press, and that press is the point of it. And only for the pointer: the keyboard’s focus moves where a design
@@ -73,6 +74,15 @@ addEventListener(
   'pointermove',
   (e) => {
     if (last && Math.hypot(e.clientX - last.x, e.clientY - last.y) > SAME_PX) last = null;
+  },
+  { capture: true, passive: true },
+);
+
+// An edit since the press: the next press follows what the person just wrote, not the press before it.
+addEventListener(
+  'input',
+  () => {
+    last = null;
   },
   { capture: true, passive: true },
 );
