@@ -144,10 +144,13 @@ function trimFar(w, how) {
 
 /**
  * Asks for the range past an edge the range has just grown toward, while fewer than AHEAD loaded items are left
- * unmounted there. Only after the view has moved that way: a conversation that opens at its end asks for nothing more.
+ * unmounted there. Not above while the view follows the end (view-publish.mjs): a conversation that opens at its end
+ * asks for nothing more, though its window mounts more of what’s loaded to fill the view and its margins, as a room
+ * of one-line replies does at once (two loads for a room that opens, where one is enough).
  * @param {any} w the window @param {'before' | 'after'} side
  */
 export function ahead(w, side) {
+  if (side === 'before' && w.el.dataset.viewMode !== 'reading') return;
   const left = side === 'before' ? w.from : w.total - w.to;
   if (left < AHEAD) w.edges?.grow(side);
 }

@@ -17,7 +17,8 @@ function windowOver(list, from, to) {
   const heights = createHeights({ agent: 50 });
   for (const it of list) heights.push(it.kind);
   const w = {
-    el: { isConnected: true },
+    // Reading, as after a scroll up: a view that follows the end asks for nothing above (view-publish.mjs).
+    el: { isConnected: true, dataset: { viewMode: 'reading' } },
     entry: { ids: list.map((it) => it.id), kinds: list.map((it) => it.kind) },
     heights,
     indexOf: new Places(list.map((it) => it.id)),
@@ -168,6 +169,12 @@ test('the range past an edge is asked for only while fewer than a load’s worth
   ahead(w, 'after');
   assert.deepEqual(w.asked, []);
   w = windowOver(list, 400, 1000 - AHEAD + 1);
+  ahead(w, 'after');
+  assert.deepEqual(w.asked, ['after']);
+  // Following the end, the range above isn’t asked for, however few are left; the one below still is.
+  w = windowOver(list, 5, 1000 - 5);
+  w.el.dataset.viewMode = 'following';
+  ahead(w, 'before');
   ahead(w, 'after');
   assert.deepEqual(w.asked, ['after']);
 });

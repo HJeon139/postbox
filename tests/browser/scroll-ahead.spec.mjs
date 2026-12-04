@@ -5,7 +5,8 @@
 // above the view, and what’s on the page must stay the same nodes, in the same place, when it lands.
 
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors, startPostbox } from './postbox.mjs';
+import * as arrange from '../arrange.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { atRest, heldAbove, loadedCount, open, upUntilAsked } from './scroll-ahead-fixture.mjs';
 
 // Tracing is off: its snapshot of the page at each action lays out what the browser skips, in a room this long.
@@ -85,6 +86,30 @@ test('#2101 a room that opens at its end asks for no range above until the view 
     'no range above was asked for',
   ).toEqual([]);
   expect(asked.length, 'the one load the room opened with').toBe(1);
+});
+
+test('#2101 a room of one-line replies, whose opening range is shorter than the view, asks for no range above as it opens', async ({ page }) => {
+  // 250 one-line replies from one agent: the 40 items the window opens with don’t fill the view and its margins, so
+  // it mounts more of what’s loaded at once. That growth is the page’s own, not a move of the view toward the top.
+  const projectId = /** @type {any} */ (Object.values(app.store.state.projects)[0]).id;
+  const t = app.rt.createThread({ projectId, title: 'One line each', personaIds: [] });
+  for (let i = 0; i < 250; i++) arrange.post(app.rt, t.id, { kind: 'agent', handle: 'researcher', sessionId: 'se_none', text: `Line ${i}.` });
+  const asked = [];
+  page.on('request', (r) => r.url().includes('/items?') && asked.push(new URL(r.url()).search));
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('#main > .item').last()).toBeVisible();
+  await atRest(page);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await synced(page, app);
+  expect(asked, 'the one load the room opened with').toHaveLength(1);
+  // And it still asks ahead once the view moves up.
+  await page.mouse.move(640, 400);
+  for (let i = 0; i < 40 && asked.length < 2; i++) {
+    await page.mouse.wheel(0, -300);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+  expect(asked[1], 'the range above, asked for after a scroll up').toContain('before=');
 });
 
 test('#2101 down from the first items, the range below is asked for ahead too, and lands with the page as it is', async ({ page }) => {
