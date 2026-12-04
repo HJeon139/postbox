@@ -29,7 +29,16 @@ export function failedActions(threadId, itemId, { dismissed = false, name, focus
     'Retry',
   );
   if (dismissed) return [retry];
-  const dismiss = h(
+  return [retry, dismissButton(threadId, itemId, { name, focusAfter })];
+}
+
+/**
+ * A failed reply’s Dismiss: it stops being the agent’s need and shows quietly. A host turn’s callout (thread-host.mjs)
+ * offers it too, so no card that needs you is left without a button (#2087).
+ * @param {string} threadId @param {string} itemId @param {{ name?: string, focusAfter: string }} o
+ */
+export function dismissButton(threadId, itemId, { name, focusAfter }) {
+  return h(
     'button.btn.sm.ghost',
     {
       type: 'button',
@@ -37,14 +46,13 @@ export function failedActions(threadId, itemId, { dismissed = false, name, focus
       onclick: (/** @type {MouseEvent} */ ev) => {
         const used = /** @type {HTMLElement} */ (ev.currentTarget);
         const holder = used.closest('[data-key]');
-        api(`${at}/dismiss`, {})
+        api(`/api/threads/${threadId}/items/${itemId}/dismiss`, {})
           .then(() => holder && focusWhenDrawn(/** @type {HTMLElement} */ (holder), used, focusAfter))
           .catch((e) => toast({ title: 'It wasn’t dismissed', text: e.message, level: 'blocking' }));
       },
     },
     'Dismiss',
   );
-  return [retry, dismiss];
 }
 
 /**

@@ -169,11 +169,11 @@ Use the Claude Code persona in **Ask me**, placed on the host. Remove is the las
 
 **3.9 Interrupted, and resuming on its own**
 - **Steps:** as 3.8, but partway through kill the turn’s whole process group on the host: `kill -KILL -- -$pid`.
-- **You should see:** the reply reads “Interrupted on host.example.com · The agent’s process there ended without finishing its turn.”, with Resume and a line saying Postbox resumes it on its own once the host is back. Since the host is up, Postbox resumes it at once: the agent’s next turn is told its last one stopped, and carries on. After three interruptions in a row, it waits for **Resume** instead.
+- **You should see:** the reply reads “Interrupted on host.example.com · The agent’s process there ended without finishing its turn.”, with Resume, Dismiss and a line saying Postbox resumes it on its own once the host is back. Since the host is up, Postbox resumes it at once: the agent’s next turn is told its last one stopped, and carries on. Once that turn has started, the card stays as a record with Dismiss and no Resume, and no longer counts as “needs you”; pressing Dismiss leaves it reading quietly, with “Dismissed.” and no alert (#2087). After three interruptions in a row, it waits for **Resume** instead.
 
 **3.10 Sign-in needed, with no sign-in check**
 - **Steps:** make Claude Code’s sign-in fail on the host: with a subscription sign-in, `mv ~/.claude/.credentials.json ~/.claude/.credentials.json.uat`. Send the agent a message. Wait 10 minutes. Then move the file back (`mv ~/.claude/.credentials.json.uat ~/.claude/.credentials.json`) and press **Resume**. If you stop before moving it back, Clean up’s step 6 does it.
-- **You should see:** the reply reads “Sign-in needed on host.example.com · Sign in there, then resume @agent.”, then “Resume it once you’ve signed in.”, with **Resume**. Nothing resumes on its own in the 10 minutes. After Resume, the agent is told why its last turn stopped, and carries on.
+- **You should see:** the reply reads “Sign-in needed on host.example.com · Sign in there, then resume @agent.”, then “Resume it once you’ve signed in.”, with **Resume** and **Dismiss**. Nothing resumes on its own in the 10 minutes. After Resume, the agent is told why its last turn stopped, and carries on; the card stays as a record with Dismiss and no Resume, and no longer counts as “needs you” (#2087).
 - **If not:** the turn’s `out.jsonl`: Postbox recognizes a `result` with `is_error: true` and `error: "authentication_failed"`. If a missing sign-in ends the turn some other way, record the last lines; they’re not the expiry the probes recorded, so this is a finding about the check, not necessarily about Postbox.
 
 **3.11 Sign-in needed, with a sign-in check**

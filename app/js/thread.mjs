@@ -355,7 +355,7 @@ function renderItem(it, prev, ctx) {
         it.text || it.status === 'streaming' ? h('div.md') : null,
         // What the turn changed, ran and published, under its last reply (#132, #195), leading to Work.
         it.work ? workChip(it, ctx) : null,
-        hostEnd(it),
+        hostEnd(it, ctx.threadId),
         wentBackNote(it),
         it.status === 'stopped' && !it.note ? stoppedTag(it) : null,
         it.status === 'failed' && !failedOnHost(it) ? failedCallout(ctx.threadId, it, failureText(it.error)) : null,

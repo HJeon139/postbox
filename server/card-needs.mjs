@@ -15,6 +15,16 @@ const threadsOf = (rt, se) => [
     .map((t) => t.id),
 ];
 
+/** A host turn's states whose card waits for Resume (server/remote/turns-resume.mjs), not for Retry. */
+const RESUMED = new Set(['interrupted', 'signin']);
+
+/**
+ * Whether a host turn's Interrupted or Sign-in card can't be resumed any more: a later turn of the agent has started
+ * there, or the agent left the host, so Resume is gone (app/js/thread-host.mjs, canResume) and it would be a need with
+ * nothing to act on (#2087). It stays in the room as a record. @param {any} se @param {any} it
+ */
+const pastResume = (se, it) => RESUMED.has(it.remote?.state) && se.remoteTurn?.rtTurn !== it.turnId;
+
 /**
  * The need a card makes, or null if it doesn't wait. Wake requests and waiting permission cards wait until
  * answered; asking blocks, refusals and tool requests wait only from the agent's last ended turn, so older ones you
@@ -41,8 +51,8 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
       : null;
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
   // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
-  // one the person dismissed (#883) doesn't.
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed) {
+  // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087).
+  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !pastResume(se, it)) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
     return { kind: 'failed', itemId: it.id, text, ...where };
   }

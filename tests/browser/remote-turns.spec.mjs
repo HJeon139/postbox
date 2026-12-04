@@ -78,11 +78,11 @@ test('#120 the turn states read in words in the transcript: Sign-in needed and I
   const { signin, interrupted, unkilled, unregistered, hung, lost } = s.items;
   await expect
     .soft(item(page, signin).getByRole('alert'))
-    .toHaveText(/^Sign-in needed on host\.example\.com · Sign in there, then resume @coder\. Resume it once you’ve signed in\.\s*Resume$/);
+    .toHaveText(/^Sign-in needed on host\.example\.com · Sign in there, then resume @coder\. Resume it once you’ve signed in\.\s*ResumeDismiss$/);
   await expect
     .soft(item(page, interrupted).getByRole('alert'))
     .toHaveText(
-      /^Interrupted on host\.example\.com · The agent’s process there ended without finishing its turn\. It was interrupted again after Postbox resumed it, so it waits for you\.\s*Resume$/,
+      /^Interrupted on host\.example\.com · The agent’s process there ended without finishing its turn\. It was interrupted again after Postbox resumed it, so it waits for you\.\s*ResumeDismiss$/,
     );
   // #872: a turn whose process there didn’t stop when it was killed isn’t resumed on its own, and the hint says so.
   await expect
@@ -100,7 +100,7 @@ test('#120 the turn states read in words in the transcript: Sign-in needed and I
   await expect
     .soft(item(page, lost).getByRole('alert'))
     .toHaveText(
-      /^Lost: Postbox can’t reach build\.example\.com · The connection to build\.example\.com gave up\. The turn may still be running there\. Postbox attaches to it again once the host is back\.$/,
+      /^Lost: Postbox can’t reach build\.example\.com · The connection to build\.example\.com gave up\. The turn may still be running there\. Postbox attaches to it again once the host is back\.Dismiss$/,
     );
   // Retry would start over on the host, not resume: it isn’t offered for any of them.
   await expect.soft(page.locator('.host-callout').getByRole('button', { name: /Retry/ })).toHaveCount(0);
@@ -166,6 +166,24 @@ test('#120 axe finds no violations in the room at 1280 px', async ({ page }) => 
   expect(await axe(page)).toEqual([]);
 });
 
+// #2087: a host turn’s card that can’t be resumed (Lost has no Resume) still has a button: Dismiss, which the server
+// records, and the card then reads quietly, with no alert. After the axe pass, as it changes the Lost card.
+test('#2087 a host card with nothing to resume offers Dismiss, and once dismissed reads quietly', async ({ page }) => {
+  const { store } = s.app;
+  await open(page);
+  const { lost } = s.items;
+  const card = item(page, lost).locator('.host-callout');
+  await expect(card.getByRole('button', { name: 'Resume' }), 'Lost has nothing to resume').toHaveCount(0);
+  await card.getByRole('button', { name: 'Dismiss' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => store.item(s.room.id, lost.id)?.dismissed, { message: 'the server records it' }).toBe(true);
+  await expect(card).toHaveText(/ Dismissed\.$/);
+  await expect(item(page, lost).getByRole('alert'), 'no alert once dismissed').toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
+  await expect(card, 'with no button left, the card keeps the keyboard').toBeFocused();
+  expect(await axe(page), 'axe on the dismissed card').toEqual([]);
+});
+
 // Last: it resumes @coder, so the room no longer shows Sign-in needed.
 test('#120 Resume calls the runtime’s resume, which starts with why the last turn stopped, and Resume goes', async ({ page }) => {
   const { rt, store } = s.app;
@@ -183,4 +201,6 @@ test('#120 Resume calls the runtime’s resume, which starts with why the last t
   await expect(resume, 'Resume goes').toHaveCount(0);
   await expect.poll(() => arrange.running(rt, s.ses.coder.id), { message: 'the turn to end' }).toBe(false);
   expect(store.state.sessions[s.ses.coder.id].remoteTurn.state).toBe('done');
+  // #2087: the Sign-in card stays as a record with nothing to resume, and still has a button.
+  await expect(item(page, s.items.signin).getByRole('button', { name: 'Dismiss' })).toBeVisible();
 });
