@@ -15,6 +15,7 @@ import { holdView } from './view-jump.mjs';
 import { holdSkipping } from './view-skip.mjs';
 import { budgetFor, elementsOf } from './window-cost.mjs';
 import { elementsIn, heightsFor } from './window-entry.mjs';
+import { joined, Places } from './window-extend.mjs';
 import { windowOn } from './window-flag.mjs';
 import * as windowItems from './window-items.mjs';
 import { CEILING, CHUNK, FLOOR, MARGIN } from './window-limits.mjs';
@@ -59,8 +60,7 @@ class TranscriptWindow {
     this.anchorKey = anchorKey;
     this.entry = heightsFor(key, list);
     this.heights = this.entry.heights;
-    /** @type {Map<string, number>} */
-    this.indexOf = new Map(this.entry.ids.map((/** @type {string} */ id, /** @type {number} */ i) => [id, i]));
+    this.indexOf = new Places(this.entry.ids);
     this.above = h('div.win-spacer', { 'aria-hidden': 'true', dataset: { spacer: 'above' } });
     this.below = h('div.win-spacer', { 'aria-hidden': 'true', dataset: { spacer: 'below' } });
     this.gap = 0;
@@ -193,7 +193,7 @@ class TranscriptWindow {
     const reach = this.viewH() * MARGIN;
     const nearTop = this.above.getBoundingClientRect().bottom > -reach;
     if (this.from > 0 && nearTop) this.growUp();
-    // Past what’s loaded, the next range from the server; it lands as a rebuild around where you are (thread.mjs).
+    // Past what’s loaded, the next range from the server; it joins the window where it is (joined, thread.mjs).
     else if (nearTop) this.edges?.grow('before');
     if (this.to === this.total && this.below.getBoundingClientRect().top < this.viewH() + reach) this.edges?.grow('after');
     if (this.to < this.total && this.below.getBoundingClientRect().top < this.viewH() + reach) {
@@ -266,6 +266,10 @@ class TranscriptWindow {
   }
   restub(stub, id) {
     return windowItems.restub(this, stub, id);
+  }
+  /** A range joined the list past an edge: whether the window took it in where it is (window-extend.mjs). @param {'before' | 'after'} how @param {any[]} list */
+  joined(how, list) {
+    return joined(this, how, list);
   }
   /** Measures a node the transcript mounted at the end itself. @param {Element} node */
   observe(node) {

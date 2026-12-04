@@ -1,0 +1,105 @@
+// The transcript window taking a range the page loaded past an edge of its list (#2101, open-threads.mjs): the items
+// join the window’s records where they are, ahead of the first or after the last, and nothing on the page is drawn
+// again. Before, each range landed as a rebuild of the transcript, which drew every mounted item again in one task.
+// Each function takes the window.
+
+import { holdView } from './view-jump.mjs';
+import { kindOf } from './window-entry.mjs';
+
+/**
+ * Each item’s place in the list, by its id, for a list that takes items at its start too: a Map, read and written as
+ * one, whose places all move on by n when n items come in ahead, without a write to any of them.
+ */
+export class Places {
+  /** @param {string[]} ids  the list’s ids, in order */
+  constructor(ids) {
+    /** @type {Map<string, number>} each id’s place, less how many came in ahead since */
+    this.map = new Map(ids.map((id, i) => [id, i]));
+    this.ahead = 0;
+  }
+  /** @param {string} id */
+  get(id) {
+    const at = this.map.get(id);
+    return at === undefined ? undefined : at + this.ahead;
+  }
+  /** @param {string} id @param {number} i */
+  set(id, i) {
+    this.map.set(id, i - this.ahead);
+  }
+  /** @param {string} id */
+  delete(id) {
+    return this.map.delete(id);
+  }
+  /** n items came in ahead of every other. @param {number} n */
+  shift(n) {
+    this.ahead += n;
+  }
+}
+
+/** A map keyed by an item’s place, with every place n further on. @template T @param {Map<number, T>} map @param {number} n */
+function movedOn(map, n) {
+  const entries = [...map];
+  map.clear();
+  for (const [i, v] of entries) map.set(i + n, v);
+}
+
+/**
+ * Whether the list is the window’s own with only new items ahead of it or after it, the same ids in the same order: a
+ * load that also moved an item, or one placed over a range the window didn’t hold, is drawn from the state instead.
+ * @param {any} w the window @param {any[]} list @param {number} ahead  how many of the list’s items come before the window’s
+ */
+function sameItems(w, list, ahead) {
+  const ids = w.entry.ids;
+  if (ahead < 0 || list.length < ahead + ids.length) return false;
+  for (let i = 0; i < ids.length; i++) if (list[ahead + i].id !== ids[i]) return false;
+  return true;
+}
+
+/**
+ * A range joined the list past one of its edges: the window takes its items in, and says whether it could. Above, the
+ * spacer that stands in for them grows, and the view is moved by as much, so what you read stays where it is.
+ * @param {any} w the window @param {'before' | 'after'} how @param {any[]} list  the list as it is now
+ */
+export function joined(w, how, list) {
+  const n = list.length - w.total;
+  if (n <= 0 || !w.el.isConnected || w.to <= w.from || !sameItems(w, list, how === 'before' ? n : 0)) return false;
+  if (how === 'before') joinAhead(w, list.slice(0, n));
+  else joinAfter(w, list.slice(w.total));
+  // On from where it is: toward the edge it grew at, and the range after this one, if it’s wanted already.
+  w.scrolled();
+  return true;
+}
+
+/** @param {any} w the window @param {any[]} items  the range, which comes before every item the window had */
+function joinAhead(w, items) {
+  const n = items.length;
+  const kinds = items.map(kindOf);
+  w.entry.ids.unshift(...items.map((it) => it.id));
+  w.entry.kinds.unshift(...kinds);
+  w.heights.unshift(kinds);
+  w.indexOf.shift(n);
+  for (let i = 0; i < n; i++) w.indexOf.set(items[i].id, i);
+  movedOn(w.islands, n);
+  movedOn(w.gaps, n);
+  w.from += n;
+  w.to += n;
+  const first = /** @type {HTMLElement} */ (w.nodes.get(w.entry.ids[w.from]));
+  const top = first.getBoundingClientRect().top;
+  w.paintSpacers();
+  const moved = first.getBoundingClientRect().top - top;
+  if (Math.abs(moved) < 1) return;
+  w.scroller().scrollBy(0, moved);
+  // The view takes its anchor where this left it, and doesn’t take the move for yours (view-state.mjs).
+  holdView(w.el);
+}
+
+/** @param {any} w the window @param {any[]} items  the range, which comes after every item the window had */
+function joinAfter(w, items) {
+  for (const it of items) {
+    w.indexOf.set(it.id, w.total);
+    w.heights.push(kindOf(it));
+    w.entry.ids.push(it.id);
+    w.entry.kinds.push(kindOf(it));
+  }
+  w.paintBelow();
+}

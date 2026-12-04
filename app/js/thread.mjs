@@ -174,7 +174,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       grow: (/** @type {'before' | 'after'} */ side) => grow(threadId, side),
       edge: (/** @type {'before' | 'after'} */ side) => (side === 'before' ? toFirst(threadId) : toLast(threadId)),
     };
-    win = createWindow({ el, key: `${inPanel}:${threadId}`, list, anchorKey, inPanel, nodes, edges, mount: (i) => mountAt(list, i) });
+    // Each item is mounted from the list as it is then: a range that joins it makes a new one (item-ranges.mjs, place).
+    win = createWindow({ el, key: `${inPanel}:${threadId}`, list, anchorKey, inPanel, nodes, edges, mount: (i) => mountAt(itemsOf(threadId), i) });
     if (win) win.build();
     else for (let i = 0; i < list.length; i++) el.append(mountAt(list, i));
     // The nodes kept go in their places, then the item that had focus, in its range or as an island (window-keep.mjs).
@@ -183,6 +184,17 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     if (win) keepFocused(win, kept);
     hostTurns.paint();
     paintWorking();
+  };
+  /**
+   * A range loaded past an edge of the list joins the window where it is, with nothing on the page drawn again (#2101,
+   * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change.
+   * @param {'before' | 'after'} how
+   */
+  const joinedRange = (how) => {
+    const first = win?.entry.ids[0];
+    if (!win?.joined(how, itemsOf(threadId))) return false;
+    if (how === 'before' && first && nodes.has(first)) rerender(first);
+    return true;
   };
   openThread(threadId);
   all();
@@ -196,6 +208,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
     const partial = more(threadId, 'before') || more(threadId, 'after');
     if (ch.type === 'load' && (!loaded(threadId) || (!windowOn() && partial))) void refresh(threadId);
+    if (ch.type === 'range' && ch.data.threadId === threadId && ch.data.how !== 'replace' && joinedRange(ch.data.how)) return;
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
       const back = holdFocus();
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.
