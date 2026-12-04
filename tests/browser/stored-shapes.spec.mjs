@@ -14,6 +14,14 @@ failOnPageErrors(test);
 /** What’s stored, and the conversation to open, if not the room’s own. @type {[string, (r: Room) => string | undefined][]} */
 const STORED = [
   ['a persona with no handle', ({ app }) => void app.store.emit('persona', { id: 'p_bare', name: 'No handle' })],
+  [
+    'a conversation with no list of members',
+    ({ app }) => {
+      app.store.emit('thread', { id: 't_bare', projectId: 'pr_shapes', title: 'No members' });
+      arrange.post(app.rt, 't_bare', { kind: 'user', text: 'Hello, @reader.' });
+      return 't_bare';
+    },
+  ],
 ];
 
 for (const [name, store] of STORED) {
