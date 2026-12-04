@@ -85,3 +85,21 @@ test('a stub takes a moved item’s place at either end, and a width change forg
   h.forget();
   assert.equal(h.span(1, 2), 64, 'the kind’s estimate stays');
 });
+
+test('a width change forgets what was measured at both ends', () => {
+  const h = createHeights({ agent: 90 });
+  h.push('agent');
+  h.push('agent');
+  h.unshift(['agent', 'agent']);
+  // Two ahead and two after, each measured apart from the kind’s estimate.
+  h.measure(0, 100);
+  h.measure(1, 300);
+  h.measure(2, 500);
+  h.measure(3, 700);
+  h.forget();
+  const est = h.estimate('agent');
+  assert.equal(h.span(0, 1), est, 'an item that came in ahead stands at the estimate again');
+  assert.equal(h.span(1, 2), est);
+  assert.equal(h.span(2, 3), est, 'and so does one from the end');
+  assert.equal(h.span(0, 4), 4 * est);
+});

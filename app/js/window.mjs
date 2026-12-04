@@ -269,7 +269,7 @@ class TranscriptWindow {
   restub(stub, id) {
     return windowItems.restub(this, stub, id);
   }
-  /** A range joined the list past an edge: whether the window took it in where it is (window-extend.mjs). @param {'before' | 'after'} how @param {any[]} list */
+  /** A range joined the list past an edge: whether the window took it in where it is (window-extend.mjs). @param {'before' | 'after' | 'replace'} how @param {any[]} list */
   joined(how, list) {
     return joined(this, how, list, carryView);
   }

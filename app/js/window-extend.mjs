@@ -6,13 +6,13 @@
 // page but through it, so node can test it.
 
 import { kindOf } from './window-entry.mjs';
-import { MARGIN } from './window-limits.mjs';
+import { MARGIN, PAGE } from './window-limits.mjs';
 
 /**
- * How many loaded items may be left unmounted toward an edge before the range past it is asked for: a load’s worth
- * (open-threads.mjs, PAGE), so the next is on its way while the view crosses the last.
+ * How many loaded items may be left unmounted toward an edge before the range past it is asked for: a load’s worth,
+ * so the next is on its way while the view crosses the last.
  */
-export const AHEAD = 200;
+export const AHEAD = PAGE;
 
 /**
  * Each item’s place in the list, by its id, for a list that takes items at its start too: a Map, read and written as
@@ -57,15 +57,15 @@ const SAMPLE = 32;
 /**
  * Whether the list is the window’s own with only new items ahead of it or after it. The window’s ids follow its list
  * item by item (window-items.mjs: an item added, a stub in a moved item’s place), so a list that isn’t the window’s is
- * another range, placed over it: a different length, or other items from end to end. So it compares the lengths and a
- * fixed number of places, the first and the last among them, and costs the same however much the page has loaded,
- * where a comparison of every id grew with it (#2083’s bar: nothing on a live path grows with a room’s history).
+ * another range, placed over it: other items from end to end. So it compares a fixed number of places, the first
+ * and the last among them, and costs the same however much the page has loaded, where a comparison of every id grew
+ * with it (#2083’s bar: nothing on a live path grows with a room’s history). The list is longer than the window’s
+ * (joined), by `ahead` when the new items come before.
  * @param {any} w the window @param {any[]} list @param {number} ahead  how many of the list’s items come before the window’s
  */
 function sameItems(w, list, ahead) {
   const ids = w.entry.ids;
   const n = ids.length;
-  if (ahead < 0 || list.length < ahead + n) return false;
   const step = Math.max(1, Math.floor(n / SAMPLE));
   for (let i = 0; i < n; i += step) if (list[ahead + i].id !== ids[i]) return false;
   return list[ahead + n - 1].id === ids[n - 1];
@@ -74,12 +74,14 @@ function sameItems(w, list, ahead) {
 /**
  * A range joined the list past one of its edges: the window takes its items in, and says whether it could. Above, the
  * spacer that stands in for them grows, and the view is moved by as much, so what you read stays where it is.
- * @param {any} w the window @param {'before' | 'after'} how @param {any[]} list  the list as it is now
+ * A range placed over the window’s (‘replace’: a jump, Home, a load of the latest again) is never joined: the
+ * transcript is built again around where it goes.
+ * @param {any} w the window @param {'before' | 'after' | 'replace'} how @param {any[]} list  the list as it is now
  * @param {(el: HTMLElement, px: number) => void} carry  scrolls the view by that much, its anchor kept (view-jump.mjs, carryView)
  */
 export function joined(w, how, list, carry) {
   const n = list.length - w.total;
-  if (n <= 0 || !w.el.isConnected || w.to <= w.from || !sameItems(w, list, how === 'before' ? n : 0)) return false;
+  if (how === 'replace' || n <= 0 || !w.el.isConnected || w.to <= w.from || !sameItems(w, list, how === 'before' ? n : 0)) return false;
   if (how === 'before') joinAhead(w, list.slice(0, n), carry);
   else joinAfter(w, list.slice(w.total));
   trimFar(w, how);

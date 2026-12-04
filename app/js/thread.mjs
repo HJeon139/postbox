@@ -193,7 +193,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   /**
    * A range loaded past an edge of the list joins the window where it is, with nothing on the page drawn again (#2101,
    * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change.
-   * @param {'before' | 'after'} how
+   * @param {'before' | 'after' | 'replace'} how
    */
   const joinedRange = (how) => {
     const first = win?.entry.ids[0];
@@ -213,7 +213,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
     const partial = more(threadId, 'before') || more(threadId, 'after');
     if (ch.type === 'load' && (!loaded(threadId) || (!windowOn() && partial))) void refresh(threadId);
-    if (ch.type === 'range' && ch.data.threadId === threadId && ch.data.how !== 'replace' && joinedRange(ch.data.how)) return;
+    if (ch.type === 'range' && ch.data.threadId === threadId && joinedRange(ch.data.how)) return;
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
       const back = holdFocus();
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.

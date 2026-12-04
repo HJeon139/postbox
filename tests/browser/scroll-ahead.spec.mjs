@@ -249,3 +249,54 @@ test('#2101 the item that was first keeps its node when a range lands above it, 
   expect(after.line, 'after the other part of its reply, it has no line of its own').toBe(false);
   expect(after.same, 'and it is the node it was, not one drawn in its place').toBe(true);
 });
+
+test('#2101 down from the first items, the range below is asked for ahead too, and lands with the page as it is', async ({ page }) => {
+  const t = await open(page, 'Down from the top');
+  const first = app.store.items(t.id)[0].id;
+  await page.keyboard.press('Home');
+  await page.waitForFunction((k) => !!document.querySelector(`#main > [data-key="${k}"]`) && scrollY < 5, first, { polling: 'raf' });
+  const waiting = [];
+  let seen = 0;
+  await page.route('**/api/threads/*/items?after=*', async (route) => {
+    seen++;
+    await new Promise((go) => waiting.push(go));
+    await route.continue();
+  });
+  for (let i = 0; i < 400 && !seen; i++) {
+    await page.mouse.wheel(0, 300);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+  expect(seen, 'the range below was asked for').toBe(1);
+  const left = await page.evaluate(() => {
+    const last = /** @type {HTMLElement} */ ([...document.querySelectorAll('#main > .item')].at(-1));
+    const main = /** @type {HTMLElement} */ (document.querySelector('#main'));
+    return (main.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) / innerHeight;
+  });
+  expect(left, 'screens of loaded items below the mounted range when it was asked for').toBeGreaterThan(AHEAD_SCREENS);
+  await page.waitForFunction(
+    () => {
+      const w = /** @type {any} */ (window);
+      const was = w.restY;
+      w.restY = scrollY;
+      return was === scrollY;
+    },
+    null,
+    { polling: 'raf' },
+  );
+  const before = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.midNode = [...document.querySelectorAll('#main > .item')].find((n) => n.getBoundingClientRect().bottom > innerHeight / 2);
+    return { top: w.midNode.getBoundingClientRect().top, tall: document.documentElement.scrollHeight };
+  });
+  const had = await loadedCount(page, t);
+  for (const go of waiting.splice(0)) go(undefined);
+  await expect.poll(() => loadedCount(page, t), { message: 'the range below is placed' }).toBeGreaterThan(had);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const after = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    return { same: w.midNode.isConnected, top: w.midNode.getBoundingClientRect().top, tall: document.documentElement.scrollHeight };
+  });
+  expect(after.same, 'the item at the middle is the node it was').toBe(true);
+  expect(Math.abs(after.top - before.top), 'where it sat').toBeLessThan(1);
+  expect(after.tall, 'and the page is taller by the items that joined below').toBeGreaterThan(before.tall);
+});

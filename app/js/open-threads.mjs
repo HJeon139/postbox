@@ -7,9 +7,8 @@ import { positionOf } from '/shared/item-index.mjs';
 import { client, reopen } from './client.mjs';
 import { atEnd, fetchRange, forget, loading, passed, place, placeAround, placeHead, placeTail, settled } from './item-ranges.mjs';
 import { windowOn } from './window-flag.mjs';
+import { PAGE } from './window-limits.mjs';
 
-/** How many items a load asks for: about what the transcript window mounts as it opens. */
-const PAGE = 200;
 /** How many items are kept around each open ask, for ⌃J and the open-asks link: what the window mounts around one. */
 const AROUND_ASK = 100;
 

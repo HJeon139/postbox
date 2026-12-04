@@ -40,7 +40,10 @@ function windowOver(list, from, to) {
     paintBelow() {
       this.painted++;
     },
-    scrolled() {},
+    wakes: 0,
+    scrolled() {
+      this.wakes++;
+    },
     edges: { grow: (/** @type {string} */ side) => w.asked.push(side) },
     /** The view is 900 px tall, and what it unmounts is noted, not done. */
     viewH: () => 900,
@@ -106,6 +109,29 @@ test('a range that joins after adds its items at the end, and moves nothing', ()
   assert.equal(w.indexOf.get('it299'), 299);
   assert.equal(w.heights.length, 300);
   assert.equal(w.scrolledBy, 0);
+  assert.equal(w.painted, 1, 'the spacer below stands for the new items');
+  assert.equal(w.wakes, 1, 'and the window goes on from where it is: toward them, if the view is near');
+});
+
+test('a range placed over the window’s is never joined, whatever its list', () => {
+  // A load of the latest range again, as the window’s own with new items after it: built again, around where it goes.
+  const had = range(0, 200);
+  const w = windowOver(had, 100, 140);
+  assert.equal(joined(w, 'replace', [...had, ...range(200, 300)], noView), false);
+  assert.deepEqual([w.total, w.painted, w.wakes], [200, 0, 0], 'and nothing was touched');
+});
+
+test('a list is the window’s own only with its first, its last and the places between as they were', () => {
+  const had = range(200, 400);
+  const join = (/** @type {any[]} */ list) => joined(windowOver(had, 10, 50), 'before', list, noView);
+  const whole = [...range(0, 200), ...had];
+  assert.equal(join(whole), true);
+  // One item other than the window’s, each where only one of the comparisons reads: the last, which no sample
+  // lands on (200 items, every sixth); the first; and one in the middle that a sample does land on.
+  const withOther = (/** @type {number} */ at) => whole.map((it, i) => (i === 200 + at ? { id: 'other', kind: 'agent' } : it));
+  assert.equal(join(withOther(199)), false, 'its last item is another');
+  assert.equal(join(withOther(0)), false, 'its first item is another');
+  assert.equal(join(withOther(96)), false, 'an item between is another');
 });
 
 test('a list that isn’t the window’s own with a range joined to it is left for a rebuild', () => {
