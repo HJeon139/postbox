@@ -30,7 +30,7 @@ export const SWITCH_TARGETS = {
   'codex-auto-high': { backend: 'codex', model: 'auto', effort: 'high' },
   'cc-backend-only': { backend: 'claude-code', model: 'opus', effort: null },
   'kiro-auto-high': { backend: 'kiro-cli', model: 'auto', effort: 'high' },
-  'agy-flash-high': { backend: 'antigravity-cli', model: 'gemini-3.8-flash-high', effort: 'high' },
+  'agy-flash-high': { backend: 'antigravity-cli', model: 'gemini-4-hydrogen-high', effort: 'high' },
   'cc-haiku-max': { backend: 'claude-code', model: 'haiku', effort: 'max' },
 };
 

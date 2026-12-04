@@ -22,8 +22,17 @@ export const BACKENDS = [
   ['codex', 'Codex', 'Runs the Codex app-server with your local Codex sign-in and configuration.'],
   ['mock', 'Mock agent', 'Scripted replies for trying Postbox out.'],
 ];
-/** The model an Antigravity CLI persona runs when it names none, and when the CLI didn’t report its list (#143). */
-export const AGY_DEFAULT_MODEL = 'gemini-3.8-flash-high';
+/**
+ * The model an Antigravity CLI persona runs when it names none, and when the CLI didn’t report its list (#143). With a
+ * list, a new agent starts on one the list holds (modelDefault), so this only decides before agy has listed any.
+ */
+export const AGY_DEFAULT_MODEL = 'gemini-4-hydrogen-high';
+/**
+ * Earlier values of AGY_DEFAULT_MODEL, which agy has since stopped listing (#1977). An agent still on one didn’t choose
+ * it: Postbox filled it in. So when agy’s list no longer holds it, its turn runs today’s default (agyModel), where it
+ * failed before its first step with “invalid model selection”.
+ */
+export const AGY_RETIRED_DEFAULTS = Object.freeze(['gemini-3.8-flash-high']);
 export const GEMINI_MODEL = AGY_DEFAULT_MODEL;
 export const EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 export const PERMISSIONS = [

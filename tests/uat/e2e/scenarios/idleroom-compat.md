@@ -2,7 +2,7 @@
 
 - persona: A product owner who is also the team’s customer. Hands a scrum team a product, its backlog and its acceptance tests, expects it to run its own sprints by the book, and comes back only for the demo, which they accept or send back. Sends each message as this scenario words it. While away they send nothing, relay nothing and prompt nobody; they answer only what’s theirs to decide: the demo, or a permission card.
 - agents: alpha, developer, critic, researcher
-- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-3.8-flash-high, alpha=kiro-cli:qwen3-coder-next
+- backends: critic=codex:gpt-6-luna, developer=antigravity-cli:gemini-4-hydrogen-high, alpha=kiro-cli:qwen3-coder-next
 - permission_modes: alpha=auto, developer=auto, critic=auto, researcher=auto
 - files: sprint
 - project: Titles

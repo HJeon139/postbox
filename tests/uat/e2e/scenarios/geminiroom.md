@@ -2,7 +2,7 @@
 
 - persona: A data engineer deduplicating a nightly import of about 40 million customer records from three source systems, where the same person can appear with different spellings, emails and addresses. Skeptical of fuzzy matching, and wants a second opinion from a reviewer that doesn’t think like the first. Writes short messages.
 - agents: researcher
-- backends: critic=antigravity-cli:gemini-3.8-flash-high
+- backends: critic=antigravity-cli:gemini-4-hydrogen-high
 - project: Customer dedup
 - conversation: Deduplicating the nightly import
 
@@ -14,4 +14,4 @@ Tell @researcher you’ve chosen probabilistic record linkage, with exact keys f
 
 ## Phase 2: A topic thread, and what the Antigravity agent may do
 
-Start a topic thread from @critic’s most important comment, and ask @critic there which comment the thread is about and to check one of its numbers with a one-line Python command on this computer. It should know the comment it branched from. Its command should either run or be refused; if it’s refused, the step should say why, and @critic should say so in the thread. Then open @critic’s settings under Personas: it should say it runs on the Antigravity CLI with gemini-3.8-flash-high, that it always uses your Antigravity setup, and that an unticked tool is only a request. It shouldn’t list Claude Code’s MCP servers. Open the permissions panel for @critic: it should explain what it honors instead of showing Claude Code’s rules.
+Start a topic thread from @critic’s most important comment, and ask @critic there which comment the thread is about and to check one of its numbers with a one-line Python command on this computer. It should know the comment it branched from. Its command should either run or be refused; if it’s refused, the step should say why, and @critic should say so in the thread. Then open @critic’s settings under Personas: it should say it runs on the Antigravity CLI with gemini-4-hydrogen-high, that it always uses your Antigravity setup, and that an unticked tool is only a request. It shouldn’t list Claude Code’s MCP servers. Open the permissions panel for @critic: it should explain what it honors instead of showing Claude Code’s rules.

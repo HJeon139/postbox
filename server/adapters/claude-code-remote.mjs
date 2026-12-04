@@ -116,6 +116,7 @@ export function remoteTurn(remote, folder, turn, resumeInterrupted, attach = fal
         attachments: startAttachments(remote),
         ...(welcome?.claudeChecks === true ? { claudeCheck: { denyPrompts: !!remote.settings?.denyPrompts } } : {}),
         turn,
+        resent: remote.resent === true,
         ...(attach ? { attach: { from: 0 } } : {}),
       })
     )

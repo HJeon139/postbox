@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AGY_CAPABILITIES, AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
+import { AGY_DEFAULT_MODEL } from '../shared/agent-facts.mjs';
 
 test('the capabilities: resumes, can’t fork, reads no Claude Code rules, can’t deny tools or isolate, loads only Postbox’s skills, prefers Gemini, asks through permission_prompt from its hook', () => {
   assert.deepEqual(
@@ -14,7 +15,7 @@ test('the capabilities: resumes, can’t fork, reads no Claude Code rules, can�
       tools: 'none',
       isolation: false,
       skills: 'postbox',
-      preferModel: { id: 'gemini-3.8-flash-high', prefix: 'gemini-' },
+      preferModel: { id: AGY_DEFAULT_MODEL, prefix: 'gemini-' },
       promptTool: true,
       promptHook: true,
     },

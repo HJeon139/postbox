@@ -43,8 +43,8 @@ test('#120 L5: a remote turn gets its host turn ID persisted and the conversatio
   // The host is needed for the turn’s life.
   assert.deepEqual(r.hosts.calls.need, [[r.host.id, 'turn']]);
   assert.equal(r.f.calls.length, 0);
-  // Kept current while it runs: a new item goes as snapshot-items. What changed as the turn started (the thread’s
-  // lastSpeaker, a full snapshot) goes first, so only the new item is left to send.
+  // Kept current while it runs: a new item goes as snapshot-items. What changed as the turn started goes first, so
+  // only the new item is left to send.
   r.rt.remote.flushSnapshots();
   const it = arrange.post(r.rt, r.t.id, { kind: 'user', text: 'one more thing' });
   r.rt.remote.flushSnapshots();
