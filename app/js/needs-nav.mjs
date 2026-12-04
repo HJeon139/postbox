@@ -23,23 +23,76 @@ function here() {
 }
 
 /**
+ * How often the person has pressed a key or the pointer: a jump that lands after they went on to something else shows
+ * its item and leaves the keyboard where it is. A key held down counts once. A key or a press inside a frame (an
+ * agent’s app) never reaches this window, which hears only that focus left it: that counts too, or the jump took the
+ * keyboard out of the app being typed in.
+ */
+let acts = 0;
+addEventListener('keydown', (e) => e.repeat || acts++, true);
+addEventListener('pointerdown', () => acts++, true);
+addEventListener('blur', () => acts++);
+
+/** Whether the page’s address still shows a thread, in the main pane or beside it. @param {string | null} thread */
+function showing(thread) {
+  const r = route();
+  return !!thread && r.view === 'thread' && (r.threadId === thread || r.sideId === thread);
+}
+
+/**
+ * A jump to a thread is wanted while the address shows it: `ended` resolves at the first change of address that
+ * doesn’t, or when the jump is over (`over`), which lets its listener go.
+ * @param {string | null} thread @returns {import('./open-threads.mjs').Wanted & { over: () => void }}
+ */
+function wantedAt(thread) {
+  const still = () => showing(thread);
+  let over = () => {};
+  const ended = new Promise((done) => {
+    over = () => {
+      removeEventListener('hashchange', moved);
+      done(undefined);
+    };
+    const moved = () => still() || over();
+    addEventListener('hashchange', moved);
+    moved();
+  });
+  return { still, ended, over };
+}
+
+/**
  * Scrolls an item into view, focuses what can be answered in it, and outlines it for a moment. It waits for the item
  * to be drawn, and for its transcript to settle at its end first, so the transcript doesn’t pull it back off screen.
  * An item the page hasn’t loaded is loaded first, with the range around it, in its conversation or the one on screen
- * (#1155).
+ * (#1155). It waits for as long as the address still shows its thread, not for a fixed time: a slow load of a long room
+ * then lands late rather than not at all (#2100). Landing late, after the person pressed a key or the pointer, it
+ * shows and outlines the item and leaves the keyboard where it is: taken to the item’s first control, the next key
+ * answered a card they hadn’t looked at (developing.md, “Design habits”, 12). Resolves true once it lands; 'gone' when
+ * the server has no such item there, 'failed' when its load failed; false when the jump was given up.
  * @param {string} itemId @param {string | null} [threadId]
+ * @returns {Promise<boolean | 'gone' | 'failed'>}
  */
-export async function focusItem(itemId, threadId = null) {
+export function focusItem(itemId, threadId = null) {
   // With no conversation named, the one on screen: an item the page doesn’t hold elsewhere is in no view to jump in.
   const r = route();
   const thread = threadId ?? (r.view === 'thread' ? r.threadId : null);
-  const held = await reach(thread, itemId);
+  const wanted = wantedAt(thread);
+  return landIn(itemId, thread, wanted, acts).finally(wanted.over);
+}
+
+/**
+ * focusItem’s jump, while it’s wanted. @param {string} itemId @param {string | null} thread
+ * @param {import('./open-threads.mjs').Wanted} wanted @param {number} pressed  how often the person had acted at the press
+ * @returns {Promise<boolean | 'gone' | 'failed'>}
+ */
+async function landIn(itemId, thread, wanted, pressed) {
+  const held = await reach(thread, itemId, wanted);
   // A window holding the item off the page mounts it first (window.mjs, #866).
   const find = () => mountFor(itemId ?? '') ?? document.querySelector(`[data-key="${CSS.escape(itemId ?? '')}"]`);
   let node = find();
-  // Its open thread loaded, and the server has no such item there: no frame will draw it, so it isn’t waited for (#168).
-  if (!node && !held && thread && client.open.has(thread)) return false;
-  for (const end = Date.now() + 3000; !node && Date.now() < end; node = find()) await frame();
+  // Not held, and not on the page: the server has no such item there (#168), its load failed, or the jump was given up.
+  if (!node && held !== true) return held;
+  // Held, and drawn once its view is: for as long as the page still holds it and the jump is wanted.
+  for (; !node && wanted.still() && itemIn(thread ?? '', itemId); node = find()) await frame();
   if (!node) return false;
   // A transcript just mounted settles at its end on its first frame (thread.mjs, settle()).
   await frame();
@@ -53,7 +106,7 @@ export async function focusItem(itemId, threadId = null) {
   // What it asks, if it asks: never the reactions and actions under every message, where Enter would react to it (#168).
   const control = [...node.querySelectorAll('button:not([disabled]), input, textarea, select')].find((c) => !c.closest('.msg-actions'));
   if (!control && !node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
-  (control ?? node).focus({ preventScroll: true });
+  if (acts === pressed) (control ?? node).focus({ preventScroll: true });
   node.classList.remove('arrived');
   void node.offsetWidth;
   node.classList.add('arrived');
@@ -89,13 +142,16 @@ function goToAddress(itemId, threadId) {
 }
 
 /**
- * Goes to a message, and says so when the thread doesn’t have it. One loaded but not drawn in time is a slow page, not
- * a missing message. @param {string} itemId @param {string} threadId
+ * Goes to a message, and says so when it can’t: the thread doesn’t have it, as the server says, or its load failed. A
+ * jump given up for a later one, or because the person went elsewhere, says nothing.
+ * @param {string} itemId @param {string} threadId
  */
 async function landOn(itemId, threadId) {
   const found = await focusItem(itemId, threadId);
-  if (!found && !itemIn(threadId, itemId)) toast({ title: 'That message isn’t here', text: 'It may have been deleted, or it’s in another conversation.' });
-  return found;
+  if (found === 'gone') toast({ title: 'That message isn’t here', text: 'It may have been deleted, or it’s in another conversation.' });
+  if (found === 'failed')
+    toast({ title: 'That message didn’t load', text: 'Postbox couldn’t load its conversation. Check that Postbox is running, then try again.' });
+  return found === true;
 }
 
 /**

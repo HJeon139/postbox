@@ -187,7 +187,8 @@ export class Sessions {
   needAt(se, patch) {
     if (!Object.hasOwn(patch, 'needs')) return {};
     const need = patch.needs;
-    const where = need?.threadId ?? (patch.sideTurn ?? se.sideTurn)?.threadId ?? se.threadId;
+    // A need names its thread only when it’s away from the agent’s own (awayFrom), wherever its turn runs (#2100).
+    const where = need?.threadId ?? se.threadId;
     const at = need?.itemId ? itemOf(this.store.pending.items(where), need.itemId)?.at : undefined;
     return { needsAt: at === undefined ? undefined : { itemId: need.itemId, at }, needsFor: this.needFor(need, where) };
   }
