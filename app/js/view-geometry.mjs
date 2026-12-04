@@ -102,9 +102,11 @@ export function heldBy(v) {
 /**
  * The window put items above what you see and moves the page by as much, so nothing you see moves (window.mjs, growUp;
  * window-extend.mjs, a range joining above). The view makes the move and counts it as its own: where the last scroll
- * event left it moves on by that much, and a scroll of yours it hasn’t heard of stays one. The anchor keeps its item
- * and its place: taken again here, it lost a correction it still owed for an item above the view that changed height
- * in the same frame, and the line you read moved by that much (858 px in scroll-ahead.spec.mjs, #2101).
+ * event left it moves on by that much, so a scroll of yours it hasn’t heard of stays one, and the next scroll event
+ * takes it for yours (scroll-ahead-held.spec.mjs: 120 px scrolled in the task a range lands in were undone otherwise).
+ * The anchor and what the pointer holds keep their item and their place: taken again here, they lost a correction
+ * still owed for an item above the view that changed height in the same frame, and the line you read moved by that
+ * much (858 px in the same spec, #2101).
  * @param {View} v @param {number} px
  */
 export function carry(v, px) {
@@ -112,13 +114,9 @@ export function carry(v, px) {
   if (!s) return;
   const was = s.scrollTop;
   s.scrollTop += px;
-  // By what the browser moved it: it lands on a place of its own choosing within a pixel of the one asked for.
-  const by = s.scrollTop - was;
   // Following the end, or pinned by a jump, the view is where something other than you put it, and the anchor is kept
   // whatever moved: as heldBy has it, a jump’s own scrolls among them (window-w3.spec.mjs, Alt+↑ as the range grows).
   if (v.stuck || v.pinned) v.lastTop = s.scrollTop;
-  else v.lastTop += by;
-  v.seenTop += by;
-  if (v.stuck || v.pinned || (v.anchor && v.nodes.get(v.anchor.key)?.isConnected)) return;
-  v.anchor = findAnchor(v);
+  // By what the browser moved it: it lands on a place of its own choosing within a pixel of the one asked for.
+  else v.lastTop += s.scrollTop - was;
 }

@@ -76,40 +76,74 @@ test('#2101 Home shows the first item at once while the range above is still in 
   await expect(page.locator(`#main > [data-key="${first}"]`)).toBeInViewport();
 });
 
-test('#2101 the item that was first keeps its node when a range lands above it, and loses the speaker line it no longer needs', async ({ page }) => {
-  // The first item the room opens with and the one before it: two parts of one agent’s reply, so the later one names
-  // its speaker only while nothing is loaded above it.
-  const t = await open(app, page, 'Speaker line', (t) => {
-    const list = app.store.items(t.id);
-    for (const it of [list[COUNT - 201], list[COUNT - 200]])
-      arrange.setItem(app.rt, t.id, it.id, { kind: 'agent', handle: 'researcher', sessionId: 'se_none', text: `Part of one reply, ${it.id}.` });
+for (const kind of /** @type {const} */ (['agent', 'user']))
+  test(`#2101 the item that was first loses the speaker line it no longer needs when a range lands above it (${kind})`, async ({ page }) => {
+    // The first item the room opens with and the one before it: two parts of one reply, or two messages of yours, so
+    // the later one names its speaker only while nothing is loaded above it.
+    const t = await open(app, page, 'Speaker line', (t) => {
+      const list = app.store.items(t.id);
+      for (const it of [list[COUNT - 201], list[COUNT - 200]])
+        arrange.setItem(app.rt, t.id, it.id, {
+          kind,
+          handle: kind === 'agent' ? 'researcher' : undefined,
+          sessionId: kind === 'agent' ? 'se_none' : undefined,
+          text: `Part of one reply, ${it.id}.`,
+        });
+    });
+    const first = app.store.items(t.id)[COUNT - 200].id;
+    const above = await heldAbove(page);
+    // Up to the top of what’s loaded, with the range above held: the first loaded item is on the page.
+    await page.waitForFunction(
+      (k) => {
+        scrollBy(0, -600);
+        return !!document.querySelector(`#main > [data-key="${k}"]`) && scrollY < 400;
+      },
+      first,
+      { polling: 'raf' },
+    );
+    const before = await page.evaluate((k) => {
+      const w = /** @type {any} */ (window);
+      w.firstNode = document.querySelector(`#main > [data-key="${k}"]`);
+      return { line: !!w.firstNode.querySelector(':scope > .who') };
+    }, first);
+    expect(before.line, 'with nothing above it, it names its speaker').toBe(true);
+    const had = await loadedCount(page, t);
+    above.letGo();
+    await expect.poll(() => loadedCount(page, t), { message: 'the range above is placed' }).toBeGreaterThan(had);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const after = await page.evaluate((k) => {
+      const w = /** @type {any} */ (window);
+      const now = document.querySelector(`#main > [data-key="${k}"]`);
+      return { same: now === w.firstNode, line: !!now?.querySelector(':scope > .who') };
+    }, first);
+    expect(after.line, 'after the other part of its reply, it has no line of its own').toBe(false);
+    // An agent’s reply changes its line in place and keeps its node; a message of yours is drawn again (speaker-who.mjs).
+    expect(after.same, 'whether it is the node it was').toBe(kind === 'agent');
   });
-  const first = app.store.items(t.id)[COUNT - 200].id;
+
+test('#2101 a scroll the view hasn’t heard of yet is kept when a range lands above in the same task', async ({ page }) => {
+  const t = await open(app, page, 'An unheard scroll');
   const above = await heldAbove(page);
-  // Up to the top of what’s loaded, with the range above held: the first loaded item is on the page.
-  await page.waitForFunction(
-    (k) => {
-      scrollBy(0, -600);
-      return !!document.querySelector(`#main > [data-key="${k}"]`) && scrollY < 400;
-    },
-    first,
-    { polling: 'raf' },
-  );
-  const before = await page.evaluate((k) => {
+  await upUntilAsked(page, above);
+  await atRest(page);
+  // You scroll up 120 px in the very task the range lands in: the scroll’s event comes a frame later, after the page
+  // has moved itself by what the range took. The move is the page’s; the 120 px are still yours.
+  const top = await page.evaluate(async () => {
     const w = /** @type {any} */ (window);
-    w.firstNode = document.querySelector(`#main > [data-key="${k}"]`);
-    return { line: !!w.firstNode.querySelector(':scope > .who') };
-  }, first);
-  expect(before.line, 'with nothing above it, it names its speaker').toBe(true);
+    const { client } = await import('/app/js/client.mjs');
+    w.midNode = [...document.querySelectorAll('#main > .item')].find((n) => n.getBoundingClientRect().bottom > innerHeight / 2);
+    const emit = client.emit.bind(client);
+    client.emit = (/** @type {any} */ ch) => {
+      if (ch.type === 'range' && ch.data.how === 'before') scrollBy(0, -120);
+      emit(ch);
+    };
+    return w.midNode.getBoundingClientRect().top;
+  });
   const had = await loadedCount(page, t);
   above.letGo();
   await expect.poll(() => loadedCount(page, t), { message: 'the range above is placed' }).toBeGreaterThan(had);
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const after = await page.evaluate((k) => {
-    const w = /** @type {any} */ (window);
-    const now = document.querySelector(`#main > [data-key="${k}"]`);
-    return { same: now === w.firstNode, line: !!now?.querySelector(':scope > .who') };
-  }, first);
-  expect(after.line, 'after the other part of its reply, it has no line of its own').toBe(false);
-  expect(after.same, 'and it is the node it was, not one drawn in its place').toBe(true);
+  await synced(page, app);
+  await settled(page);
+  const after = await page.evaluate(() => /** @type {any} */ (window).midNode.getBoundingClientRect().top);
+  expect(Math.abs(after - top - 120), `the item moved ${after - top} px down the view, for a scroll of 120 px up`).toBeLessThan(2);
 });
