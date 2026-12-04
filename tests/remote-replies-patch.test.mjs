@@ -79,6 +79,29 @@ test('#2083 replies a Postbox from before kept in the turn still answer repeats,
   await settled(r);
 });
 
+test('#2083 replies a Postbox from before kept in the turn move out at the session’s next host turn, and still answer repeats', async () => {
+  const r = rig();
+  const turn = await running(r);
+  const se = r.se();
+  const old = { turn, id: 'call_before', ok: true, text: 'Kept by the Postbox before.' };
+  r.rt.sessions.update(se.id, { remoteTurn: { ...se.remoteTurn, replies: [old] } });
+  r.d.end(turn);
+  await settled(r);
+  assert.deepEqual(r.se().remoteTurn.replies, [old], 'the ended turn still holds the list');
+  const next = await running(r, 'again');
+  assert.deepEqual(r.se().remoteReplies, [old], 'the session holds the list');
+  assert.equal(r.se().remoteTurn.replies, undefined, 'the new turn doesn’t');
+  const applied = [];
+  r.store.subscribe((ev) => ev.type === 'glossary' && applied.push(ev));
+  const repliesTo = () => r.link.sent.filter((m) => m.type === 'reply' && m.id === old.id);
+  r.link.hear({ type: 'tool', turn, id: old.id, name: 'define_term', args: { term: 'before', definition: 'Not applied again.' } });
+  await until(() => repliesTo().length === 1, 'the repeat’s reply');
+  assert.equal(repliesTo()[0].text, old.text, 'answered from the kept reply');
+  assert.equal(applied.length, 0, 'the repeat wasn’t applied again: no glossary write');
+  r.d.end(next);
+  await settled(r);
+});
+
 test('#2083 a kept reply logs only itself, not the list it joins', async () => {
   const r = rig();
   const turn = await running(r);
