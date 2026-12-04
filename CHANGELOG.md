@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.15 (2026-12-04)
+
+### Fixes
+
+- **store:** an entry read while held is never a view its list’s held events have left
+- **catch-up:** an agent far behind in a long room is told what was left out
+- **work:** the ledger reads a held entry through its view, not a new index each step
+- **work:** the index of changed files takes in new entries, and isn't built again
+- **work:** the ledger finds an entry by the list's index, not a walk of the work
+- **store:** a work.patch finds its entry by the list's index, not a walk of the work
+
 ## 5.15.14 (2026-12-04)
 
 ### Fixes
