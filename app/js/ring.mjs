@@ -148,9 +148,13 @@ const parseSubs = (spec) =>
       return { state, ctx: ctx === '' || ctx === undefined || Number.isNaN(+ctx) ? null : Math.max(0, Math.min(100, +ctx)), name: name || 'subagent' };
     });
 
-/** Builds the subs attribute from a session’s subagents. */
-export const subsAttr = (subagents = []) =>
-  subagents.map((s) => `${s.state}:${Number.isFinite(s.ctx) ? Math.round(s.ctx) : ''}:${String(s.name).replace(/[,:]/g, ' ')}`).join(',');
+/**
+ * Builds the subs attribute from a session’s subagents. A stored session can hold null there, which is none: its ring
+ * is on every surface, and reading it as a list stopped the page from loading (#2094).
+ * @param {any[] | null} [subagents]
+ */
+export const subsAttr = (subagents) =>
+  (subagents ?? []).map((s) => `${s.state}:${Number.isFinite(s.ctx) ? Math.round(s.ctx) : ''}:${String(s.name).replace(/[,:]/g, ' ')}`).join(',');
 
 class PbRing extends HTMLElement {
   static observedAttributes = ['state', 'ctx', 'subs', 'size', 'name', 'where', 'needs', 'theirs'];

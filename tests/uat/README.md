@@ -36,6 +36,7 @@ Screenshots are regenerated with `node tools/shoot-uat.mjs` (all) or `ONLY=rail,
     - [Empty conversation](conversation/transcript/empty-conversation.md)
     - [Your message](conversation/transcript/user-message.md)
     - [Agent reply](conversation/transcript/agent-reply.md)
+    - [An item or a page that can’t be drawn](conversation/transcript/undrawn-item.md)
     - [Activity line](conversation/transcript/activity-line.md)
     - [Working row](conversation/transcript/working-row.md)
     - [Following the newest message](conversation/transcript/following.md)
