@@ -37,4 +37,6 @@ test('#2097 a stated reason in the first 20 lines allows it; one with no reason,
   assert.equal(found(`// lint-allow-file page-errors: it opens no page.\ntest('a', () => {});\n`), 0);
   assert.equal(found(`// lint-allow-file page-errors:\ntest('a', () => {});\n`), 1);
   assert.equal(found(`${'\n'.repeat(25)}// lint-allow-file page-errors: too far down.\ntest('a', () => {});\n`), 1);
+  assert.equal(found(`// lint-allow page-errors: the line-level form says nothing of a file.\ntest('a', () => {});\n`), 1);
+  assert.equal(found(`const said = 'lint-allow-file page-errors: in a string';\ntest('a', () => {});\n`), 1);
 });

@@ -8,11 +8,12 @@
 // `lint-allow-file page-errors: <reason>`. `npm run lint:project` runs it.
 
 import { fileURLToPath } from 'node:url';
-import { allowed, codeOnly, files, isEntry, read, report } from './lint-lib.mjs';
+import { codeOnly, files, isEntry, read, report } from './lint-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const RULE = 'page-errors';
 const CHECK = 'failOnPageErrors';
+const ALLOW = new RegExp(`//.*lint-allow-file ${RULE}:\\s*\\S`);
 const MESSAGE = `This spec never calls ${CHECK}(test), nor a fixture that does, so an error its page throws or logs passes. Call it, or say why not with “lint-allow-file ${RULE}: <reason>” in the first 20 lines (#2097).`;
 
 /**
@@ -38,7 +39,12 @@ export function installers(sources) {
  */
 export function checkSpec(text, file, names) {
   const called = new RegExp(`\\b(?:${[...names].join('|')})\\s*\\(`).test(codeOnly(text));
-  if (called || allowed(text.split('\n'), 1, RULE)) return [];
+  // Only the file’s own allow, with its reason: an allow for one line says nothing of a whole spec.
+  const excused = text
+    .split('\n')
+    .slice(0, 20)
+    .some((l) => ALLOW.test(l));
+  if (called || excused) return [];
   return [{ file, line: 1, message: MESSAGE }];
 }
 
