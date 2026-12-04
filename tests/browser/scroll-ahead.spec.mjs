@@ -180,3 +180,33 @@ test('#2101 a range that lands as an item above the view grows leaves the line y
   expect(after.same, `item ${marks.mid} is still on the page`).toBe(true);
   expect(Math.abs(after.top - marks.top), `item ${marks.mid} moved, in px`).toBeLessThan(2);
 });
+
+test('#2101 Home shows the first item at once while the range above is still in flight, and stays there when it lands', async ({ page }) => {
+  const t = await open(page, 'Home in flight');
+  const above = await heldAbove(page);
+  for (let i = 0; i < 400 && !above.seen(); i++) {
+    await page.mouse.wheel(0, -300);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+  expect(above.seen()).toBe(1);
+  const first = app.store.items(t.id)[0].id;
+  await page.keyboard.press('Home');
+  // The range above is still held: the first items are the ones kept since the room opened, with no load to wait for.
+  await page.waitForFunction((k) => (document.querySelector(`#main > [data-key="${k}"]`)?.getBoundingClientRect().bottom ?? -1) > 0, first, {
+    polling: 'raf',
+    timeout: 2000,
+  });
+  expect(above.seen(), 'no load was asked for behind the one in flight').toBe(1);
+  // The held range lands on a list it was no part of: it’s let go, and the latest range isn’t loaded in its place.
+  const latest = [];
+  page.on('request', (r) => {
+    if (/\/items\?limit=/.test(r.url())) latest.push(r.url());
+  });
+  above.letGo();
+  await expect.poll(() => page.evaluate(async (id) => (await import('/app/js/client.mjs')).client.ranges.get(id)?.loads, t.id)).toBe(0);
+  await synced(page, app);
+  await settled(page);
+  expect(latest, 'loads of the latest range').toEqual([]);
+  expect(await page.evaluate(async (id) => (await import('/app/js/client.mjs')).client.state.items[id][0].id, t.id)).toBe(first);
+  await expect(page.locator(`#main > [data-key="${first}"]`)).toBeInViewport();
+});

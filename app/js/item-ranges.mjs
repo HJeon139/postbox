@@ -14,7 +14,7 @@ import { heldCopy, keepAsks, keepHead, keepTail, keptTail } from './kept-items.m
 /**
  * @typedef {{ type: string, data: any, seq: number, applied: boolean }} Heard
  * @typedef {{ id: string, start: number, items: any[] }} AskRange
- * @typedef {{ start: number, total: number, seq: number, loads: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[] }} Range
+ * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[] }} Range
  * @typedef {{ threadId: string, seq: number, start: number, total: number, items: any[], head?: any[], asks?: AskRange[] }} Answer
  */
 
@@ -54,18 +54,44 @@ export function gate(state, ranges, type, d, seq) {
 }
 
 /**
+ * Whether a load is in flight that kept items can’t be placed past: one that replaces the range, whose events they
+ * would have to wait for. A load past an edge isn’t one. It’s in flight for most of a scroll up, now that the next
+ * range is asked for ahead of need, and Home, End or a jump waited for it and for a load of their own behind it
+ * (1,224 ms against 15, #2101). The kept items are current by their own events, so they’re placed at once, and the
+ * load, asked for an edge the range no longer has, is let go when it lands (passed).
+ * @param {Range} r
+ */
+const replacing = (r) => r.loads > (r.joins ?? 0);
+/** Kept items took the range’s place: a load past an edge that’s in flight was asked of a range that’s gone. @param {Range} r */
+const turned = (r) => {
+  r.turn = (r.turn ?? 0) + 1;
+};
+/**
+ * A load past an edge has its answer: whether the range it was asked of is gone, kept items placed in its stead, so
+ * the answer is let go, with what was heard for it. @param {Range} r @param {number} turn  the range’s turn when it was asked
+ */
+export function passed(r, turn) {
+  if ((r.turn ?? 0) === turn) return false;
+  r.loads = Math.max(0, r.loads - 1);
+  r.joins = Math.max(0, (r.joins ?? 0) - 1);
+  if (!r.loads) r.heard = [];
+  return true;
+}
+
+/**
  * Puts the kept head in place as the range, as a load of the first items would, with no load: says whether it could
- * (there's a head, and no load in flight whose events it would have to wait for). The range it replaces, if it held
- * the newest items, is kept as the tail, for End.
+ * (there's a head, and no load in flight whose events it would have to wait for, replacing). The range it replaces, if
+ * it held the newest items, is kept as the tail, for End.
  * @param {any} state @param {Map<string, Range>} ranges @param {string} threadId @param {number} seq  the page's place
  */
 export function placeHead(state, ranges, threadId, seq) {
   const r = ranges.get(threadId);
-  if (!r?.head || r.loads > 0) return false;
+  if (!r?.head || replacing(r)) return false;
   const list = state.items[threadId] ?? [];
   const tail = atEnd(list, r) ? keptTail(list) : r.tail;
   state.items[threadId] = r.head;
   Object.assign(r, { start: 0, seq, head: undefined, tail });
+  turned(r);
   return true;
 }
 
@@ -77,7 +103,7 @@ export function placeHead(state, ranges, threadId, seq) {
  */
 export function placeAround(state, ranges, threadId, itemId, seq) {
   const r = ranges.get(threadId);
-  if (!r || r.loads > 0) return false;
+  if (!r || replacing(r)) return false;
   if (r.head && positionOf(r.head, itemId) >= 0) return placeHead(state, ranges, threadId, seq);
   if (r.tail && positionOf(r.tail, itemId) >= 0) return placeTail(state, ranges, threadId, seq);
   const ask = r.asks?.find((a) => positionOf(a.items, itemId) >= 0);
@@ -88,6 +114,7 @@ export function placeAround(state, ranges, threadId, itemId, seq) {
   // A copy: the kept items stay current from their own events, and the range's from the state's.
   state.items[threadId] = structuredClone(ask.items);
   Object.assign(r, { start: ask.start, seq });
+  turned(r);
   return true;
 }
 
@@ -98,11 +125,12 @@ export function placeAround(state, ranges, threadId, itemId, seq) {
  */
 export function placeTail(state, ranges, threadId, seq) {
   const r = ranges.get(threadId);
-  if (!r?.tail || r.loads > 0) return false;
+  if (!r?.tail || replacing(r)) return false;
   const list = state.items[threadId] ?? [];
   const head = r.start === 0 ? list : r.head;
   state.items[threadId] = r.tail;
   Object.assign(r, { start: r.total - r.tail.length, seq, tail: undefined, head, beyond: undefined });
+  turned(r);
   return true;
 }
 
@@ -160,15 +188,25 @@ function moveIn(list, end, d) {
   return 'moved';
 }
 
-/** Starts a load for a conversation: its events are kept until it lands. @param {Map<string, Range>} ranges @param {string} threadId */
-export function loading(ranges, threadId) {
+/**
+ * Starts a load for a conversation: its events are kept until it lands.
+ * @param {Map<string, Range>} ranges @param {string} threadId @param {'replace' | 'before' | 'after'} [how]
+ */
+export function loading(ranges, threadId, how = 'replace') {
   let r = ranges.get(threadId);
   if (!r) {
     r = { start: 0, total: 0, seq: Number.POSITIVE_INFINITY, loads: 0, heard: [] };
     ranges.set(threadId, r);
   }
   r.loads++;
+  if (how !== 'replace') r.joins = (r.joins ?? 0) + 1;
   return r;
+}
+
+/** A load is in flight no more. @param {Range} r @param {'replace' | 'before' | 'after'} how */
+export function settled(r, how) {
+  r.loads = Math.max(0, r.loads - 1);
+  if (how !== 'replace') r.joins = Math.max(0, (r.joins ?? 0) - 1);
 }
 
 /**
@@ -183,7 +221,7 @@ export function loading(ranges, threadId) {
 export function place(state, ranges, answer, how) {
   const r = ranges.get(answer.threadId);
   if (!r) return false;
-  r.loads = Math.max(0, r.loads - 1);
+  settled(r, how);
   const list = state.items[answer.threadId] ?? [];
   // A load past an edge joins only where it touches the range: one asked for an edge the range no longer has (a
   // replace landed first) would leave a hole in it. The latest range is loaded again instead.
