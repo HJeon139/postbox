@@ -19,7 +19,8 @@ const queues = new Map();
 /**
  * Runs a load for a conversation after the ones before it; places its answer and tells the page, unless the
  * conversation was closed, or the state replaced (a resync, which loads its ranges itself), meanwhile.
- * The query is read when the load runs, if it's a function: null then loads nothing.
+ * The query is read when the load runs, if it's a function: null then loads nothing. Resolves why a load brought
+ * nothing, when the server said: 'gone' for a 404, 'failed' for any other failure.
  * @param {string} threadId @param {string | (() => string | null)} query @param {'replace' | 'before' | 'after'} how
  */
 function load(threadId, query, how) {
@@ -30,13 +31,18 @@ function load(threadId, query, how) {
     if (q === null) return;
     const ranges = client.ranges;
     const range = loading(ranges, threadId);
-    const answer = await fetchRange(threadId, q).catch(() => null);
+    /** @type {'gone' | 'failed' | undefined} why there's no answer: the server has no such item there (404), or the load failed */
+    let refused;
+    const answer = await fetchRange(threadId, q).catch((e) => {
+      refused = e.status === 404 ? 'gone' : 'failed';
+      return null;
+    });
     // Closed meanwhile, and maybe opened again with a range of its own: this answer is for the range it was asked for.
     if (client.ranges !== ranges || !client.open.has(threadId) || ranges.get(threadId) !== range) return;
     if (!answer || (answer.epoch ?? client.epoch) !== client.epoch) {
       const r = ranges.get(threadId);
       if (r) r.loads = Math.max(0, r.loads - 1);
-      return;
+      return refused;
     }
     const stale = place(client.state, ranges, answer, how);
     client.emit({ type: 'range', data: { threadId, how } });
@@ -164,15 +170,28 @@ function edgeQuery(threadId, side) {
   return edge && more(threadId, side) ? `?${side}=${encodeURIComponent(edge.id)}&limit=${PAGE}` : null;
 }
 
+/** A wait that’s wanted for `ms` from now: how long a jump waits for its conversation to open when it doesn’t say. @param {number} ms */
+const soon = (ms) => {
+  const end = Date.now() + ms;
+  return () => Date.now() < end;
+};
+
 /**
  * Makes sure an item is loaded before a jump to it: waits for its conversation to open (a jump may navigate there
- * first), then loads the range around it if the page doesn’t hold it. Resolves whether it’s held.
- * @param {string | null | undefined} threadId @param {string} itemId
+ * first), then loads the range around it if the page doesn’t hold it. It waits while `going` says the jump is still
+ * wanted, with no bound of its own: a thread of another room opens only once that room has loaded, and a slow load ran
+ * past a fixed 3 s, leaving the jump to say the item wasn’t there (#2100). Resolves true once it’s held; 'gone' when the
+ * server has no such item there; 'failed' when its load failed; false when the jump stopped being wanted.
+ * @param {string | null | undefined} threadId @param {string} itemId @param {() => boolean} [going]
+ * @returns {Promise<boolean | 'gone' | 'failed'>}
  */
-export async function reach(threadId, itemId) {
+export async function reach(threadId, itemId, going = soon(3000)) {
   if (!threadId) return false;
   const held = () => positionOf(client.state.items[threadId] ?? [], itemId) >= 0;
-  for (const end = Date.now() + 3000; !client.open.has(threadId) && Date.now() < end; ) await new Promise((r) => requestAnimationFrame(r));
+  while (!client.open.has(threadId)) {
+    if (!going() || !client.state.threads[threadId]) return false;
+    await new Promise((r) => requestAnimationFrame(r));
+  }
   await queues.get(threadId);
   if (held() || !client.open.has(threadId)) return held();
   // Kept since the conversation opened, around an ask or at an end: placed with no load.
@@ -180,8 +199,8 @@ export async function reach(threadId, itemId) {
     client.emit({ type: 'range', data: { threadId, how: 'replace', anchor: itemId } });
     return true;
   }
-  await load(threadId, `?around=${encodeURIComponent(itemId)}&limit=${PAGE}`, 'replace');
-  return held();
+  const refused = await load(threadId, `?around=${encodeURIComponent(itemId)}&limit=${PAGE}`, 'replace');
+  return held() || (refused ?? false);
 }
 
 // An item moved to an end the range holds, from a place it doesn’t: the latest range again (item-ranges.mjs).
