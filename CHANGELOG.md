@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.10 (2026-12-04)
+
+### Fixes
+
+- **app:** a dismissed host card with no Resume keeps the keyboard
+- **app:** Dismiss on every host turn's Interrupted, Sign-in and Lost card (#2087)
+- **remote:** a host turn's card that can't be resumed any more isn't the agent's need (#2087)
+
 ## 5.15.9 (2026-12-04)
 
 ### Fixes
