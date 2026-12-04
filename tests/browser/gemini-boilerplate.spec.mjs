@@ -1,5 +1,5 @@
 // The Gemini boilerplate in the new-agent sheet: picking it selects the Antigravity CLI backend, its first reported
-// Gemini model (or gemini-3.8-flash-high when none was reported), its prompt and its tools; picking a generic
+// Gemini model (or Postbox’s pick when none was reported), its prompt and its tools; picking a generic
 // boilerplate restores the default backend and model; creating the agent stores the Gemini persona. The Scrum master
 // boilerplate (#690) stays on the default backend with its own prompt and the web.
 

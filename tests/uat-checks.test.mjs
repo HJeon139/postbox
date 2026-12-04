@@ -586,7 +586,7 @@ test('the Antigravity CLI is a compatibility backend like the others, no longer 
   // It’s still a compatibility run, which needs --compat: Antigravity is never one of Claude’s backends.
   assert.ok(!CLAUDE_BACKENDS.has('antigravity-cli'));
   const gemini = parseScenario(readFileSync(new URL('uat/e2e/scenarios/geminiroom.md', import.meta.url), 'utf8'));
-  assert.deepEqual(gemini.backends, { critic: { backend: 'antigravity-cli', model: 'gemini-3.8-flash-high' } });
+  assert.deepEqual(gemini.backends, { critic: { backend: 'antigravity-cli', model: 'gemini-4-hydrogen-high' } });
   assert.deepEqual(compatBackends(gemini), ['antigravity-cli']);
   assert.equal(releaseGate(gemini).error, null);
 });

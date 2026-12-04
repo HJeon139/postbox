@@ -1,5 +1,6 @@
 // A port taken between picking it and binding it (#367): start() throws EADDRINUSE having closed what it opened, so
 // startPostbox() can try another port, and a later start on the same data folder works.
+// lint-allow-file page-errors: it opens no page: it starts and stops servers.
 
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';

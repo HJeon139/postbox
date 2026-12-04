@@ -227,3 +227,49 @@ test('#2086: a conversation with more threads than a snapshot carries isn’t se
   r.d.end(turn);
   await settled(r);
 });
+
+test('#2083: while its link has no session a turn’s changes build no snapshot and arm no timer; the welcome sends them', async () => {
+  const r = rig();
+  const turn = await running(r);
+  r.rt.remote.flushSnapshots();
+  // Each item a snapshot holds is read through here: a count of the work a snapshot’s build is.
+  let read = 0;
+  const readLine = r.rt.memory.readLine.bind(r.rt.memory);
+  r.rt.memory.readLine = (/** @type {any[]} */ ...args) => {
+    read++;
+    return readLine(...args);
+  };
+  // The session drops, and the link is between sessions, as it is while a host can’t be reached.
+  r.link.connected = false;
+  const from = r.link.sent.length;
+  const said = [];
+  for (let second = 1; second <= 5; second++) {
+    said.push(arrange.post(r.rt, r.t.id, { kind: 'user', text: `said with the host away, ${second}` }).id);
+    r.rt.remote.flushSnapshots();
+    r.rt.remote.flushSnapshots(); // the flush a failed send would have armed
+  }
+  const topic = openTopic(r, 1);
+  r.rt.remote.flushSnapshots();
+  assert.equal(read, 0, 'nothing is built for a link that can’t take it');
+  assert.equal(r.rt.remote.dirty.size, 0, 'and nothing is kept: the welcome sends the conversation whole');
+  assert.equal(r.rt.remote.flushTimer, null, 'so no timer waits to try again');
+  assert.deepEqual(snapshotsSince(r, from), []);
+  // The host is back: its welcome gets the conversation whole, with what changed meanwhile.
+  r.link.reconnect();
+  await until(() => snapshotsSince(r, from).length > 0, 'the welcome’s snapshot');
+  const [whole, ...more] = snapshotsSince(r, from);
+  assert.equal(whole.type, 'snapshot');
+  assert.equal(whole.turn, turn);
+  assert.deepEqual(
+    whole.threads.map((/** @type {any} */ t) => t.id),
+    [r.t.id, topic.id],
+  );
+  const sent = new Set(whole.threads[0].items.map((/** @type {any} */ i) => i.id));
+  assert.deepEqual(
+    said.filter((id) => !sent.has(id)),
+    [],
+  );
+  assert.deepEqual(more, []);
+  r.d.end(turn);
+  await settled(r);
+});

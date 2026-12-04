@@ -33,12 +33,12 @@ With `agent_panel`, set only @researcher’s backend, to “Claude Code”: give
 
 With `agent_panel`, set @researcher to backend “Kiro CLI”, model `auto` and effort `high`. `auto` is Kiro’s router: it picks the model for each turn. Then send “@researcher, reply with the single word ok.” Once it has answered, read @researcher’s row in the Agents section, and say whether it names high effort, and no model from before the switch (such as “Opus 5.5, not auto”), with no “not” or “set to”.
 
-## Phase 4: Antigravity, Gemini Flash
+## Phase 4: Antigravity, Gemini 4 Hydrogen
 
 - triggers: ran-agy-flash-high, shown-agy-flash-high
 - steps: 4
 
-With `agent_panel`, set @researcher to backend “Antigravity CLI” and model `gemini-3.8-flash-high`, and effort `high`, which that model names. Then send “@researcher, reply with the single word ok.” Once it has answered, read @researcher’s row in the Agents section, and say whether it names gemini-3.8-flash-high and high effort, with no “not” or “set to”.
+With `agent_panel`, set @researcher to backend “Antigravity CLI” and model `gemini-4-hydrogen-high`, and effort `high`, which that model names. Then send “@researcher, reply with the single word ok.” Once it has answered, read @researcher’s row in the Agents section, and say whether it names gemini-4-hydrogen-high and high effort, with no “not” or “set to”.
 
 ## Phase 5: Back to Claude Code, Haiku, max effort
 
