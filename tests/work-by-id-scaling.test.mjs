@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Ledger } from '../server/ledger.mjs';
+import { hasRefs, refLookup } from '../shared/room-refs.mjs';
 import { apply } from '../shared/state.mjs';
 
 /** `n` work entries whose reads of `field` are counted, one in nine of them a changed file. */
@@ -71,4 +72,30 @@ test('the ledger finds an entry by id without walking the conversation’s work'
   const [small, large] = readsAt('id', find, find);
   bounded(small, large, 'a lookup of the newest entry');
   assert.equal(ledgerOver([{ id: 'a' }]).entry('c', 'gone'), null);
+});
+
+test('an entry added to the work costs the page’s index of changed files that entry, not the whole list', () => {
+  const state = (list) => ({ threads: { c: { id: 'c' } }, assetRooms: {}, assets: {}, work: { c: list } });
+  const reads = { n: 0 };
+  const look = (list) => {
+    assert.equal(hasRefs(state(list), 'c'), true);
+    return refLookup(state(list), 'c');
+  };
+  const [small, large] = readsAt('kind', look, (list, n) => {
+    list.push(entry(n, 'kind', reads));
+    look(list);
+  });
+  bounded(small, large, 'the index after one entry more');
+  // The index is the one a build from nothing gives: by path, by path in the project, and by a file name only one has.
+  const c = counted(40, 'kind');
+  look(c.list);
+  c.list.push({ id: 'wkx', kind: 'file', path: '/p/new.mjs', rel: 'src/new.mjs' }, { id: 'wky', kind: 'file', path: '/q/f0.mjs', rel: 'lib/f0.mjs' });
+  const find = look(c.list);
+  assert.deepEqual(find('src/new.mjs'), { at: 'wkx', kind: 'file' });
+  assert.deepEqual(find('new.mjs'), { at: 'wkx', kind: 'file' });
+  assert.deepEqual(find('/p/f9.mjs'), { at: 'wk9', kind: 'file' });
+  assert.equal(find('f0.mjs'), null, 'a file name two files share names neither');
+  // A list that got shorter is another list: indexed again from its start.
+  c.list.length = 5;
+  assert.equal(look(c.list)('src/new.mjs'), null);
 });
