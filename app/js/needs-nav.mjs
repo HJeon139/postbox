@@ -24,11 +24,14 @@ function here() {
 
 /**
  * How often the person has pressed a key or the pointer: a jump that lands after they went on to something else shows
- * its item and leaves the keyboard where it is. A key held down counts once.
+ * its item and leaves the keyboard where it is. A key held down counts once. A key or a press inside a frame (an
+ * agent’s app) never reaches this window, which hears only that focus left it: that counts too, or the jump took the
+ * keyboard out of the app being typed in.
  */
 let acts = 0;
 addEventListener('keydown', (e) => e.repeat || acts++, true);
 addEventListener('pointerdown', () => acts++, true);
+addEventListener('blur', () => acts++);
 
 /** Whether the page’s address still shows a thread, in the main pane or beside it. @param {string | null} thread */
 function showing(thread) {
@@ -38,20 +41,22 @@ function showing(thread) {
 
 /**
  * A jump to a thread is wanted while the address shows it: `ended` resolves at the first change of address that
- * doesn’t. @param {string | null} thread @returns {import('./open-threads.mjs').Wanted}
+ * doesn’t, or when the jump is over (`over`), which lets its listener go.
+ * @param {string | null} thread @returns {import('./open-threads.mjs').Wanted & { over: () => void }}
  */
 function wantedAt(thread) {
   const still = () => showing(thread);
+  let over = () => {};
   const ended = new Promise((done) => {
-    const moved = () => {
-      if (still()) return;
+    over = () => {
       removeEventListener('hashchange', moved);
       done(undefined);
     };
+    const moved = () => still() || over();
     addEventListener('hashchange', moved);
     moved();
   });
-  return { still, ended };
+  return { still, ended, over };
 }
 
 /**
@@ -66,12 +71,20 @@ function wantedAt(thread) {
  * @param {string} itemId @param {string | null} [threadId]
  * @returns {Promise<boolean | 'gone' | 'failed'>}
  */
-export async function focusItem(itemId, threadId = null) {
+export function focusItem(itemId, threadId = null) {
   // With no conversation named, the one on screen: an item the page doesn’t hold elsewhere is in no view to jump in.
   const r = route();
   const thread = threadId ?? (r.view === 'thread' ? r.threadId : null);
-  const pressed = acts;
   const wanted = wantedAt(thread);
+  return landIn(itemId, thread, wanted, acts).finally(wanted.over);
+}
+
+/**
+ * focusItem’s jump, while it’s wanted. @param {string} itemId @param {string | null} thread
+ * @param {import('./open-threads.mjs').Wanted} wanted @param {number} pressed  how often the person had acted at the press
+ * @returns {Promise<boolean | 'gone' | 'failed'>}
+ */
+async function landIn(itemId, thread, wanted, pressed) {
   const held = await reach(thread, itemId, wanted);
   // A window holding the item off the page mounts it first (window.mjs, #866).
   const find = () => mountFor(itemId ?? '') ?? document.querySelector(`[data-key="${CSS.escape(itemId ?? '')}"]`);
