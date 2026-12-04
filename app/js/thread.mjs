@@ -137,9 +137,11 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     back();
     // An item that now draws nothing, or something again, moves the speaker line to or from the one after it (#1654),
     // in place where it can, so an app there keeps its frame.
-    const next = list[i + 1];
-    if (old && old.hidden !== n.hidden && next && !moveSpeakerLine(nodes.get(next.id), next, list[i], threadId)) rerender(next.id);
+    if (old && old.hidden !== n.hidden && list[i + 1]) speakerLine(list, i + 1);
   };
+  /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
+  const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
+    moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId) || rerender(list[i].id);
   // The nodes a rebuild keeps where they are, while it runs (resync-keep.mjs, #987).
   let held = new Map();
   const mountAt = (/** @type {any[]} */ list, /** @type {number} */ i) => {
@@ -196,7 +198,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const joinedRange = (how) => {
     const first = win?.entry.ids[0];
     if (!win?.joined(how, itemsOf(threadId))) return false;
-    if (how === 'before' && first && nodes.has(first)) rerender(first);
+    if (how === 'before' && first && nodes.has(first)) speakerLine(itemsOf(threadId), placeIn(threadId, first));
     return true;
   };
   openThread(threadId);
