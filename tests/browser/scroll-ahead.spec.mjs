@@ -1,6 +1,8 @@
-// Scrolling up a long room (#2101). Each range loaded above what the page holds landed as a rebuild of the transcript,
-// which drew every mounted item again in one task. Here the range’s request is held behind a latch, never a timer:
-// what’s on the page must stay the same nodes, in the same place, when it lands.
+// Scrolling up a long room doesn’t stop at the top of what the page has loaded (#2101). The next range was asked for
+// only once the window had mounted the first loaded item and the view was within two screens of it, so a load slower
+// than the scroll left the view at a wall, and each range landed as a rebuild that drew every mounted item again. Here
+// the range’s request is held behind a latch, never a timer: it must go out while screens of loaded items are still
+// above the view, and what’s on the page must stay the same nodes, in the same place, when it lands.
 
 import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
@@ -10,6 +12,9 @@ import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 test.use({ trace: 'off' });
 
 const COUNT = 3000;
+/** How many screens of loaded items must still be above the view when the next range is asked for. */
+const AHEAD_SCREENS = 4;
+
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
 test.beforeAll(async () => {
@@ -51,6 +56,23 @@ async function heldAbove(page) {
 
 /** How many items the page holds of the open room. */
 const loadedCount = (page, t) => page.evaluate(async (id) => (await import('/app/js/client.mjs')).client.state.items[id].length, t.id);
+
+test('#2101 the next range is asked for while screens of loaded items are still above the view', async ({ page }) => {
+  await open(page, 'Asked ahead');
+  const above = await heldAbove(page);
+  // Up by the wheel, a third of a screen at a time, until the page asks for the range above.
+  for (let i = 0; i < 400 && !above.seen(); i++) {
+    await page.mouse.wheel(0, -300);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+  expect(above.seen(), 'the range above was asked for').toBe(1);
+  const left = await page.evaluate(() => {
+    const first = /** @type {HTMLElement} */ (document.querySelector('#main > .item'));
+    return (first.getBoundingClientRect().top + scrollY) / innerHeight;
+  });
+  expect(left, `screens of loaded items above the mounted range when it was asked for`).toBeGreaterThan(AHEAD_SCREENS);
+  above.letGo();
+});
 
 test('#2101 a range that lands above leaves what’s on the page as it is: the same nodes, where they were', async ({ page }) => {
   const t = await open(page, 'Lands in place');

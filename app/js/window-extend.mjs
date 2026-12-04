@@ -1,10 +1,17 @@
 // The transcript window taking a range the page loaded past an edge of its list (#2101, open-threads.mjs): the items
 // join the window’s records where they are, ahead of the first or after the last, and nothing on the page is drawn
 // again. Before, each range landed as a rebuild of the transcript, which drew every mounted item again in one task.
-// Each function takes the window.
+// And the next range is asked for ahead of need: while about a page of loaded items is still unmounted toward that
+// edge, not once the view has reached the last of them. Each function takes the window.
 
 import { holdView } from './view-jump.mjs';
 import { kindOf } from './window-entry.mjs';
+
+/**
+ * How many loaded items may be left unmounted toward an edge before the range past it is asked for: a load’s worth
+ * (open-threads.mjs, PAGE), so the next is on its way while the view crosses the last.
+ */
+export const AHEAD = 200;
 
 /**
  * Each item’s place in the list, by its id, for a list that takes items at its start too: a Map, read and written as
@@ -102,4 +109,14 @@ function joinAfter(w, items) {
     w.entry.kinds.push(kindOf(it));
   }
   w.paintBelow();
+}
+
+/**
+ * Asks for the range past an edge the range has just grown toward, while fewer than AHEAD loaded items are left
+ * unmounted there. Only after the view has moved that way: a conversation that opens at its end asks for nothing more.
+ * @param {any} w the window @param {'before' | 'after'} side
+ */
+export function ahead(w, side) {
+  const left = side === 'before' ? w.from : w.total - w.to;
+  if (left < AHEAD) w.edges?.grow(side);
 }

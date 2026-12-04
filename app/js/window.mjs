@@ -15,7 +15,7 @@ import { holdView } from './view-jump.mjs';
 import { holdSkipping } from './view-skip.mjs';
 import { budgetFor, elementsOf } from './window-cost.mjs';
 import { elementsIn, heightsFor } from './window-entry.mjs';
-import { joined, Places } from './window-extend.mjs';
+import { ahead, joined, Places } from './window-extend.mjs';
 import { windowOn } from './window-flag.mjs';
 import * as windowItems from './window-items.mjs';
 import { CEILING, CHUNK, FLOOR, MARGIN } from './window-limits.mjs';
@@ -192,15 +192,19 @@ class TranscriptWindow {
     if (windowShrink.leap(this)) return holdView(this.el);
     const reach = this.viewH() * MARGIN;
     const nearTop = this.above.getBoundingClientRect().bottom > -reach;
-    if (this.from > 0 && nearTop) this.growUp();
-    // Past what’s loaded, the next range from the server; it joins the window where it is (joined, thread.mjs).
-    else if (nearTop) this.edges?.grow('before');
+    // Toward an edge, the next range from the server is asked for ahead of need (window-extend.mjs, #2101), and at the
+    // edge itself; it joins the window where it is (joined, thread.mjs).
+    if (this.from > 0 && nearTop) {
+      this.growUp();
+      ahead(this, 'before');
+    } else if (nearTop) this.edges?.grow('before');
     if (this.to === this.total && this.below.getBoundingClientRect().top < this.viewH() + reach) this.edges?.grow('after');
     if (this.to < this.total && this.below.getBoundingClientRect().top < this.viewH() + reach) {
       const b = this.to + this.runLength(this.to, 1);
       this.mountRun(this.to, b, this.below);
       this.to = b;
       this.paintBelow();
+      ahead(this, 'after');
     }
     this.shrink();
   }
