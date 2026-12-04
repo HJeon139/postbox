@@ -2,11 +2,10 @@
 // black was #0b0b0b, and on light --s1 neither reached 4.5:1, so the app check (#997) held the app back for the kit’s
 // own label. Pure black reaches at least 4.58:1 on any fill. A stacked chart with every series color, --s1 to --s8,
 // passes the app check in both themes, at 375 and 1280 px, with every segment wide enough labeled.
-// lint-allow-file page-errors: its pages are ones it opens from `browser`, which failOnPageErrors doesn’t watch; what the app check found is what it reads.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnServerErrors, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 // Eight series, one per palette color, wide enough in a 1280 px window that every segment carries a label. The second row
 // gives each series a different share, so the labels differ.
@@ -20,7 +19,7 @@ postbox.charts.stacked(document.getElementById('c'), {
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
-failOnServerErrors(test);
+failOnPageErrors(test);
 test.beforeAll(async () => {
   app = await startPostbox('kit-stacked-contrast');
   // The agent hears a failed check and doesn’t answer, so the app keeps what its first check found.
@@ -31,7 +30,7 @@ test.afterAll(async () => {
 });
 
 for (const colorScheme of /** @type {const} */ (['light', 'dark']))
-  test(`#1014 a stacked chart with every series color passes the app check in the ${colorScheme} theme`, async ({ browser }) => {
+  test(`#1014 a stacked chart with every series color passes the app check in the ${colorScheme} theme`, async ({ page }) => {
     test.setTimeout(60_000);
     const { rt } = app;
     const t = rt.createThread({
@@ -41,7 +40,8 @@ for (const colorScheme of /** @type {const} */ (['light', 'dark']))
     });
     const id = `stacked-${colorScheme}`;
     rt.toolsFor(arrange.agentIn(rt, t.id).id).show_app({ id, title: 'Hours by activity', code: CHART });
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme });
     await page.goto(`${app.origin}/#/t/${t.id}`);
     await synced(page, app);
     const check = () => rt.store.state.apps[id].check;
@@ -54,5 +54,4 @@ for (const colorScheme of /** @type {const} */ (['light', 'dark']))
     // Each label is in one of the two inks.
     const inks = await labels.evaluateAll((ts) => [...new Set(ts.map((t) => t.getAttribute('fill')))]);
     for (const ink of inks) expect(['#000000', '#ffffff'], `a label’s ink, ${ink}`).toContain(ink);
-    await page.close();
   });

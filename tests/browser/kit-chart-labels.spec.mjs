@@ -4,11 +4,10 @@
 // the chart draws it (tabular figures: dates measured on a canvas came out too narrow and were cut), up to half the
 // chart’s width, and a label longer than that ends in “…” on a whole character, with its full name in a title and in
 // the table view. Both charts pass the app check, at 375 and 1280 px, with every label inside its chart.
-// lint-allow-file page-errors: its page is one it opens from `browser`, which failOnPageErrors doesn’t watch; what the app check found is what it reads.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnServerErrors, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 const NOTES = ['notes/harbor-town.md', 'notes/letters-from-the-coast.md', 'notes/sayings.md'];
 // Digits, which the charts draw as tabular figures, wider than a canvas measures them.
@@ -62,7 +61,7 @@ const CHARTS = (CHART.match(/<div id=/g) ?? []).length;
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
-failOnServerErrors(test);
+failOnPageErrors(test);
 test.beforeAll(async () => {
   app = await startPostbox('kit-chart-labels');
   // The agent hears a failed check and doesn’t answer, so the app keeps what its first check found.
@@ -72,7 +71,7 @@ test.afterAll(async () => {
   await app?.stop();
 });
 
-test('long category labels on the kit’s bar chart and heatmap stay inside the page and pass the app check', async ({ browser }) => {
+test('long category labels on the kit’s bar chart and heatmap stay inside the page and pass the app check', async ({ page }) => {
   test.setTimeout(60_000);
   const { rt } = app;
   const t = rt.createThread({
@@ -81,7 +80,7 @@ test('long category labels on the kit’s bar chart and heatmap stay inside the 
     personaIds: [arrange.persona(rt, 'researcher').id],
   });
   rt.toolsFor(arrange.agentIn(rt, t.id).id).show_app({ id: 'labels', title: 'Passages per asset', code: CHART });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   const check = () => rt.store.state.apps.labels.check;
@@ -127,7 +126,6 @@ test('long category labels on the kit’s bar chart and heatmap stay inside the 
     if (width === 1280)
       await expect(frame.locator('#capped svg text title'), 'a series name past 40% of the chart is cut, its full name in a title').toHaveText(CAPPED);
   }
-  await page.close();
 });
 
 /**
