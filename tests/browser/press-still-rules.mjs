@@ -1,8 +1,8 @@
 // The rules of app/js/press-still.mjs, each tried in the page in one task, so no clock is in it (#2102’s review):
 // what ends a hold, what keeps it, what never starts one, and the empty place a held control leaves.
 
-/** Runs each rule in the page and says whether it held. @param {import('@playwright/test').Page} page */
-export const holdRules = (page) =>
+/** What ends a hold, what keeps it, and what never starts one. @param {import('@playwright/test').Page} page */
+const endsAndKeeps = (page) =>
   page.evaluate(async () => {
     const m = await import('/app/js/press-still.mjs');
     const press = (x = 100, y = 100, detail = 1) => /** @type {any} */ ({ detail, clientX: x, clientY: y });
@@ -44,6 +44,17 @@ export const holdRules = (page) =>
     document.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'touch' }));
     out.aFingerLiftingKeepsIt = m.still('k');
     dispatchEvent(new Event('blur'));
+    return out;
+  });
+
+/** The bounds of each hold, and the empty place a held control leaves. @param {import('@playwright/test').Page} page */
+const boundsAndPlace = (page) =>
+  page.evaluate(async () => {
+    const m = await import('/app/js/press-still.mjs');
+    const press = (x = 100, y = 100, detail = 1) => /** @type {any} */ ({ detail, clientX: x, clientY: y });
+    let redrawn = 0;
+    const hold = (key = 'k') => m.holdStill(press(), key, () => redrawn++);
+    const out = {};
     // The bounds: about a second for an empty place, 100 ms for the composer’s Send (pressing), and a press again on
     // the place held doesn’t start its bound again.
     hold('slotted');
@@ -81,3 +92,6 @@ export const holdRules = (page) =>
     real.remove();
     return out;
   });
+
+/** Runs each rule in the page and says whether it held. @param {import('@playwright/test').Page} page */
+export const holdRules = async (page) => ({ ...(await endsAndKeeps(page)), ...(await boundsAndPlace(page)) });
