@@ -176,7 +176,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // more on the server than is loaded has a window too, which loads the next range at its edges.
     const edges = {
       more: (/** @type {'before' | 'after'} */ side) => more(threadId, side),
-      grow: (/** @type {'before' | 'after'} */ side) => grow(threadId, side),
+      // Let go (Home, End or a jump placed kept items meanwhile), the edge is still to load: the window on the page now goes on.
+      grow: (/** @type {'before' | 'after'} */ side) => void grow(threadId, side).then((passed) => passed && win?.scrolled()),
       edge: (/** @type {'before' | 'after'} */ side) => (side === 'before' ? toFirst(threadId) : toLast(threadId)),
     };
     // Each item is mounted from the list as it is then: a range that joins it makes a new one (item-ranges.mjs, place).

@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
-import { COUNT, heldAbove, open, upUntilAsked } from './scroll-ahead-fixture.mjs';
+import { COUNT, heldAbove, loadsOf, open, upUntilAsked } from './scroll-ahead-fixture.mjs';
 
 // Tracing is off: its snapshot of the page at each action lays out what the browser skips, in a room this long.
 test.use({ trace: 'off' });
@@ -93,4 +93,58 @@ test('#2101 a jump to what an agent needs doesn’t wait for the range in flight
   await expect.poll(() => page.evaluate(async (id) => (await import('/app/js/client.mjs')).client.ranges.get(id)?.loads, room.id)).toBe(0);
   await synced(page, app);
   expect(await onScreen(page, need.itemId), 'the card stays on screen when the held range lands').toBe(true);
+});
+
+/** Turns of the wheel up, a frame apart, until the view is at the top and then `more` turns past it, which move nothing. */
+async function wheelToTop(page, more = 0) {
+  for (let i = 0; i < 400 && (await page.evaluate(() => scrollY)) > 0; i++) {
+    await page.mouse.wheel(0, -600);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+  for (let i = 0; i < more; i++) {
+    await page.mouse.wheel(0, -300);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+}
+
+test('#2101 the range above is asked for again once a load let go for Home and End has landed, with the view at the top', async ({ page }) => {
+  const t = await open(app, page, 'Asked again');
+  const above = await heldAbove(page);
+  await upUntilAsked(page, above);
+  // Home, then End, while the range above is held: the newest items are kept ones, placed past it.
+  const first = app.store.items(t.id)[0].id;
+  await page.keyboard.press('Home');
+  await expect.poll(() => firstLoaded(page, t)).toBe(first);
+  await page.keyboard.press('End');
+  await expect.poll(() => firstLoaded(page, t), { message: 'the newest range, from what End kept' }).not.toBe(first);
+  await synced(page, app);
+  // By the wheel to the top of the newest range: the range above is the one held, so nothing more is asked for.
+  await wheelToTop(page, 3);
+  expect(above.seen(), 'only the held load, while it’s held').toBe(1);
+  // It lands on a range that’s gone and is let go. At the top a wheel moves nothing and fires no scroll event, so
+  // the page asks for the range above again by itself, or the view sits at a wall.
+  above.letGo();
+  await expect.poll(() => loadsOf(page, t)).toBe(0);
+  await wheelToTop(page, 5);
+  await expect.poll(above.seen, { message: 'the range above asked for again' }).toBeGreaterThan(1);
+});
+
+test('#2101 Home goes past the range in flight after a reload of the latest range has run', async ({ page }) => {
+  const t = await open(app, page, 'Home after a reload');
+  const list = app.store.items(t.id);
+  // An item the page doesn’t hold moves to the end: the latest range is loaded again, and done with.
+  const latest = [];
+  page.on('requestfinished', (r) => {
+    if (/\/items\?limit=/.test(r.url())) latest.push(r.url());
+  });
+  arrange.moveToEnd(app.rt, t.id, list[1000].id, { id: 'it_stub_reload', kind: 'moved' }, {});
+  await expect.poll(() => latest.length, { message: 'the reload ran' }).toBe(1);
+  await expect.poll(() => loadsOf(page, t)).toBe(0);
+  // Then up until the range above is asked for, and held: Home doesn’t wait for it, nor for the reload long done.
+  const above = await heldAbove(page);
+  await upUntilAsked(page, above);
+  await page.keyboard.press('Home');
+  await expect(page.locator(`#main > [data-key="${list[0].id}"]`), 'the first item, while the range above is held').toBeInViewport({ timeout: 3000 });
+  above.letGo();
+  await expect.poll(() => loadsOf(page, t)).toBe(0);
 });

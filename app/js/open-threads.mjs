@@ -40,8 +40,8 @@ function load(threadId, query, how) {
     const answer = await fetchRange(threadId, q).catch(() => null);
     // Closed meanwhile, and maybe opened again with a range of its own: this answer is for the range it was asked for.
     if (client.ranges !== ranges || !client.open.has(threadId) || ranges.get(threadId) !== range) return;
-    // Home, End or a jump put kept items in the range’s place while this was in flight: it joins nothing.
-    if (landed(range, how, turn)) return;
+    // Home, End or a jump put kept items in the range’s place while this was in flight: it joins nothing, and says so.
+    if (landed(range, how, turn)) return 'passed';
     if (!answer || (answer.epoch ?? client.epoch) !== client.epoch) {
       const r = ranges.get(threadId);
       if (r) r.loads = Math.max(0, r.loads - 1);
@@ -157,13 +157,20 @@ export function more(threadId, side) {
 
 /** @type {Set<string>} */
 const growing = new Set();
-/** Loads the next range past an edge of what’s loaded, once at a time per edge. @param {string} threadId @param {'before' | 'after'} side */
-export function grow(threadId, side) {
+/**
+ * Loads the next range past an edge of what’s loaded, once at a time per edge. Resolves true when the load was let go
+ * (Home, End or a jump put kept items in the range’s place meanwhile): the edge it was for is still to load, and the
+ * window that asked must ask again, since nothing else will while the view sits at that edge, where a wheel fires no
+ * scroll event (#2101’s review). @param {string} threadId @param {'before' | 'after'} side
+ * @returns {Promise<boolean>}
+ */
+export async function grow(threadId, side) {
   const key = `${threadId}\n${side}`;
-  if (growing.has(key) || !edgeQuery(threadId, side)) return;
+  if (growing.has(key) || !edgeQuery(threadId, side)) return false;
   growing.add(key);
   // The edge is read when the load runs: a load queued before it may replace the range (a reload, Home, a jump).
-  void load(threadId, () => edgeQuery(threadId, side), side).finally(() => growing.delete(key));
+  const passed = await load(threadId, () => edgeQuery(threadId, side), side).finally(() => growing.delete(key));
+  return passed === 'passed';
 }
 
 /**
