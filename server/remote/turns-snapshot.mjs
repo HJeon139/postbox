@@ -1,7 +1,8 @@
 // The conversation snapshot a remote turn’s host keeps (#120, server/remote/turns.mjs): it goes before the adapter’s
 // `start`, so the reading tools on the host never find it missing, again in full at each welcome, and as
 // snapshot-items while the turn runs. What snapshot-items can’t say goes in full then too: a moved item, and a change
-// to the list of the conversation’s threads.
+// to the list of the conversation’s threads. While the link has no session nothing is built or kept: the welcome’s
+// snapshot has it all (#2083).
 //
 // What changes while the turn runs gathers for SNAPSHOT_FLUSH_MS, and then waits for the link to empty (#2086): a
 // snapshot is up to REMOTE_LIMITS.lineBytes, and the link holds what ssh hasn’t taken yet on the heap, so one sent each
@@ -133,6 +134,14 @@ function linkHolds(rts, live) {
 }
 
 /**
+ * Whether a live turn’s link has no session now (server/remote/link.mjs, `connected`): between a drop and the next
+ * welcome, or after it gave up; or the manager has no link to give. @param {RemoteTurns} rts @param {Live} live
+ */
+function linkAway(rts, live) {
+  return !(live.link ?? linkOf(rts, live.hostId))?.connected;
+}
+
+/**
  * Sends what changed in each live turn’s conversation: snapshot-items per thread, or the whole snapshot. A turn whose
  * link still holds what was sent before keeps its changes for the next flush (the header, #2086).
  * @param {RemoteTurns} rts
@@ -147,7 +156,10 @@ export function flushSnapshots(rts) {
   for (const [sessionId, d] of dirty) {
     const live = rts.live.get(sessionId);
     const se = rts.rt.s.sessions[sessionId];
-    if (live?.current && se) turns.push({ sessionId, d, live, se, turn: live.current, behind: linkHolds(rts, live) });
+    // A turn whose link has no session keeps nothing: nothing could be sent, the welcome sends the conversation whole
+    // (turns-messages.mjs, onConnected), and building it to find that out held the event loop each second (#2083).
+    if (!live?.current || !se || linkAway(rts, live)) continue;
+    turns.push({ sessionId, d, live, se, turn: live.current, behind: linkHolds(rts, live) });
   }
   for (const { sessionId, d, live, se, turn, behind } of turns) {
     if (behind) {
