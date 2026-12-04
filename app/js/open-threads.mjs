@@ -5,7 +5,7 @@
 
 import { positionOf } from '/shared/item-index.mjs';
 import { client, reopen } from './client.mjs';
-import { atEnd, fetchRange, forget, loading, passed, place, placeAround, placeHead, placeTail, settled } from './item-ranges.mjs';
+import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail } from './item-ranges.mjs';
 import { windowOn } from './window-flag.mjs';
 import { PAGE } from './window-limits.mjs';
 
@@ -27,16 +27,18 @@ function load(threadId, query, how) {
     if (!client.open.has(threadId) || !client.state.threads[threadId]) return;
     const q = typeof query === 'function' ? query() : query;
     if (q === null) return;
+    // A load past an edge says so before it starts, so Home, End and a jump needn’t wait for it (item-ranges.mjs).
+    const turn = joining(client.ranges, threadId, how);
     const ranges = client.ranges;
-    const range = loading(ranges, threadId, how);
-    const turn = range.turn ?? 0;
+    const range = loading(ranges, threadId);
     const answer = await fetchRange(threadId, q).catch(() => null);
     // Closed meanwhile, and maybe opened again with a range of its own: this answer is for the range it was asked for.
     if (client.ranges !== ranges || !client.open.has(threadId) || ranges.get(threadId) !== range) return;
-    // Home, End or a jump put kept items in the range’s place while this was in flight: it joins nothing (item-ranges.mjs).
-    if (how !== 'replace' && passed(range, turn)) return;
+    // Home, End or a jump put kept items in the range’s place while this was in flight: it joins nothing.
+    if (landed(range, how, turn)) return;
     if (!answer || (answer.epoch ?? client.epoch) !== client.epoch) {
-      settled(range, how);
+      const r = ranges.get(threadId);
+      if (r) r.loads = Math.max(0, r.loads - 1);
       return;
     }
     const stale = place(client.state, ranges, answer, how);

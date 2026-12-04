@@ -58,7 +58,7 @@ export function gate(state, ranges, type, d, seq) {
  * would have to wait for. A load past an edge isn’t one. It’s in flight for most of a scroll up, now that the next
  * range is asked for ahead of need, and Home, End or a jump waited for it and for a load of their own behind it
  * (1,224 ms against 15, #2101). The kept items are current by their own events, so they’re placed at once, and the
- * load, asked for an edge the range no longer has, is let go when it lands (passed).
+ * load, asked for an edge the range no longer has, is let go when it lands (landed).
  * @param {Range} r
  */
 const replacing = (r) => r.loads > (r.joins ?? 0);
@@ -67,13 +67,25 @@ const turned = (r) => {
   r.turn = (r.turn ?? 0) + 1;
 };
 /**
- * A load past an edge has its answer: whether the range it was asked of is gone, kept items placed in its stead, so
- * the answer is let go, with what was heard for it. @param {Range} r @param {number} turn  the range’s turn when it was asked
+ * A load is about to start: one past an edge is counted as such until its answer comes (landed), and takes the range’s
+ * turn with it. @param {Map<string, Range>} ranges @param {string} threadId @param {'replace' | 'before' | 'after'} how
  */
-export function passed(r, turn) {
+export function joining(ranges, threadId, how) {
+  const r = ranges.get(threadId);
+  if (!r || how === 'replace') return 0;
+  r.joins = (r.joins ?? 0) + 1;
+  return r.turn ?? 0;
+}
+/**
+ * A load’s answer came, or it failed. For one past an edge: whether the range it was asked of is gone, kept items
+ * placed in its stead, so the answer is let go, with what was heard for it.
+ * @param {Range} r @param {'replace' | 'before' | 'after'} how @param {number} turn  the range’s turn when it started (joining)
+ */
+export function landed(r, how, turn) {
+  if (how === 'replace') return false;
+  r.joins = Math.max(0, (r.joins ?? 0) - 1);
   if ((r.turn ?? 0) === turn) return false;
   r.loads = Math.max(0, r.loads - 1);
-  r.joins = Math.max(0, (r.joins ?? 0) - 1);
   if (!r.loads) r.heard = [];
   return true;
 }
@@ -188,25 +200,15 @@ function moveIn(list, end, d) {
   return 'moved';
 }
 
-/**
- * Starts a load for a conversation: its events are kept until it lands.
- * @param {Map<string, Range>} ranges @param {string} threadId @param {'replace' | 'before' | 'after'} [how]
- */
-export function loading(ranges, threadId, how = 'replace') {
+/** Starts a load for a conversation: its events are kept until it lands. @param {Map<string, Range>} ranges @param {string} threadId */
+export function loading(ranges, threadId) {
   let r = ranges.get(threadId);
   if (!r) {
     r = { start: 0, total: 0, seq: Number.POSITIVE_INFINITY, loads: 0, heard: [] };
     ranges.set(threadId, r);
   }
   r.loads++;
-  if (how !== 'replace') r.joins = (r.joins ?? 0) + 1;
   return r;
-}
-
-/** A load is in flight no more. @param {Range} r @param {'replace' | 'before' | 'after'} how */
-export function settled(r, how) {
-  r.loads = Math.max(0, r.loads - 1);
-  if (how !== 'replace') r.joins = Math.max(0, (r.joins ?? 0) - 1);
 }
 
 /**
@@ -221,7 +223,7 @@ export function settled(r, how) {
 export function place(state, ranges, answer, how) {
   const r = ranges.get(answer.threadId);
   if (!r) return false;
-  settled(r, how);
+  r.loads = Math.max(0, r.loads - 1);
   const list = state.items[answer.threadId] ?? [];
   // A load past an edge joins only where it touches the range: one asked for an edge the range no longer has (a
   // replace landed first) would leave a hole in it. The latest range is loaded again instead.
