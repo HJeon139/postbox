@@ -75,12 +75,12 @@ function sameItems(w, list, ahead) {
  * A range joined the list past one of its edges: the window takes its items in, and says whether it could. Above, the
  * spacer that stands in for them grows, and the view is moved by as much, so what you read stays where it is.
  * @param {any} w the window @param {'before' | 'after'} how @param {any[]} list  the list as it is now
- * @param {(el: HTMLElement) => void} held  tells the view it was moved, and not by the person (view-jump.mjs, holdView)
+ * @param {(el: HTMLElement, px: number) => void} carry  scrolls the view by that much, its anchor kept (view-jump.mjs, carryView)
  */
-export function joined(w, how, list, held) {
+export function joined(w, how, list, carry) {
   const n = list.length - w.total;
   if (n <= 0 || !w.el.isConnected || w.to <= w.from || !sameItems(w, list, how === 'before' ? n : 0)) return false;
-  if (how === 'before') joinAhead(w, list.slice(0, n), held);
+  if (how === 'before') joinAhead(w, list.slice(0, n), carry);
   else joinAfter(w, list.slice(w.total));
   trimFar(w, how);
   // On from where it is: toward the edge it grew at, and the range after this one, if it’s wanted already.
@@ -88,8 +88,8 @@ export function joined(w, how, list, held) {
   return true;
 }
 
-/** @param {any} w the window @param {any[]} items  the range, which comes before every item the window had @param {(el: HTMLElement) => void} held */
-function joinAhead(w, items, held) {
+/** @param {any} w the window @param {any[]} items  the range, which comes before every item the window had @param {(el: HTMLElement, px: number) => void} carry */
+function joinAhead(w, items, carry) {
   const n = items.length;
   const kinds = items.map(kindOf);
   w.entry.ids.unshift(...items.map((it) => it.id));
@@ -105,10 +105,7 @@ function joinAhead(w, items, held) {
   const top = first.getBoundingClientRect().top;
   w.paintSpacers();
   const moved = first.getBoundingClientRect().top - top;
-  if (Math.abs(moved) < 1) return;
-  w.scroller().scrollBy(0, moved);
-  // The view takes its anchor where this left it, and doesn’t take the move for yours (view-state.mjs).
-  held(w.el);
+  if (Math.abs(moved) >= 1) carry(w.el, moved);
 }
 
 /** @param {any} w the window @param {any[]} items  the range, which comes after every item the window had */

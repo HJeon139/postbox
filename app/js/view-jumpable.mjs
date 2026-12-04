@@ -2,7 +2,7 @@
 // view-state.mjs.
 
 import { inSight, measure } from './view-box.mjs';
-import { atEnd, box, gapOf, heldBy, viewTop } from './view-geometry.mjs';
+import { atEnd, box, carry, gapOf, heldBy, viewTop } from './view-geometry.mjs';
 import { PILL_ROOM, seen, showJump } from './view-pill.mjs';
 import { publish } from './view-publish.mjs';
 import { halt } from './view-smooth.mjs';
@@ -34,4 +34,5 @@ export const jumpable = (v) => ({
   halt: () => halt(v),
   pin: (/** @type {HTMLElement} */ item) => pin(v, item),
   held: () => heldBy(v),
+  carry: (/** @type {number} */ px) => carry(v, px),
 });

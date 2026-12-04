@@ -11,7 +11,7 @@
 
 import { h } from './dom.mjs';
 import { restoreDetails } from './rerender-state.mjs';
-import { holdView } from './view-jump.mjs';
+import { carryView, holdView } from './view-jump.mjs';
 import { holdSkipping } from './view-skip.mjs';
 import { budgetFor, elementsOf } from './window-cost.mjs';
 import { elementsIn, heightsFor } from './window-entry.mjs';
@@ -229,10 +229,8 @@ class TranscriptWindow {
     this.from = a;
     this.paintSpacers();
     const moved = first.getBoundingClientRect().top - top;
-    if (Math.abs(moved) < 1) return;
-    this.scroller().scrollBy(0, moved);
-    // The view takes its anchor where this left it, now, and doesn’t take the move for yours (view-state.mjs).
-    holdView(this.el);
+    // The view moves by as much, as a move of its own and not yours, and keeps its anchor (view-geometry.mjs, carry).
+    if (Math.abs(moved) >= 1) carryView(this.el, moved);
   }
   /** Mounts the opening range between its spacers, then grows as you scroll. */
   build() {
@@ -273,7 +271,7 @@ class TranscriptWindow {
   }
   /** A range joined the list past an edge: whether the window took it in where it is (window-extend.mjs). @param {'before' | 'after'} how @param {any[]} list */
   joined(how, list) {
-    return joined(this, how, list, holdView);
+    return joined(this, how, list, carryView);
   }
   /** Measures a node the transcript mounted at the end itself. @param {Element} node */
   observe(node) {

@@ -6,7 +6,8 @@
 
 import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import * as arrange from '../arrange.mjs';
+import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 
 // Tracing is off: its snapshot of the page at each action lays out what the browser skips, in a room this long.
 test.use({ trace: 'off' });
@@ -135,4 +136,47 @@ test('#2101 a room that opens at its end asks for no range above until the view 
     'no range above was asked for',
   ).toEqual([]);
   expect(asked.length, 'the one load the room opened with').toBe(1);
+});
+
+test('#2101 a range that lands as an item above the view grows leaves the line you read where it is', async ({ page }) => {
+  const t = await open(page, 'Lands as one grows');
+  const above = await heldAbove(page);
+  for (let i = 0; i < 400 && !above.seen(); i++) {
+    await page.mouse.wheel(0, -300);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  }
+  expect(above.seen()).toBe(1);
+  await page.waitForFunction(
+    () => {
+      const w = /** @type {any} */ (window);
+      const was = w.restY;
+      w.restY = scrollY;
+      return was === scrollY;
+    },
+    null,
+    { polling: 'raf' },
+  );
+  // The item at the middle of the view, and a mounted one above the view that is about to grow.
+  const marks = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    const items = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#main > .item')]);
+    w.midNode = items.find((n) => n.getBoundingClientRect().bottom > innerHeight / 2);
+    const grows = items.filter((n) => n.getBoundingClientRect().bottom < 0).at(-1);
+    return { top: w.midNode.getBoundingClientRect().top, mid: w.midNode.dataset.key, grows: grows?.dataset.key ?? null };
+  });
+  expect(marks.grows, 'a mounted item above the view').not.toBeNull();
+  const had = await loadedCount(page, t);
+  // The range lands and the item above grows by 30 paragraphs, in one step: the view owes a correction for the growth
+  // when the landing moves the page for its own.
+  above.letGo();
+  arrange.setItem(app.rt, t.id, marks.grows, { text: Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1} of a reply that grew.`).join('\n\n') });
+  await expect.poll(() => loadedCount(page, t), { message: 'the range above is placed' }).toBeGreaterThan(had);
+  await synced(page, app);
+  await settled(page);
+  const after = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    return { same: w.midNode.isConnected, top: w.midNode.getBoundingClientRect().top };
+  });
+  expect(after.same, `item ${marks.mid} is still on the page`).toBe(true);
+  expect(Math.abs(after.top - marks.top), `item ${marks.mid} moved, in px`).toBeLessThan(2);
 });

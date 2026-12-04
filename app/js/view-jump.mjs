@@ -9,9 +9,10 @@ import { drawUntilPainted } from './view-skip.mjs';
 /**
  * What a view gives a jump: its scroll box; the page's y where what you can see of it starts and ends, below the top
  * bar in the main pane; halt(), which ends a smooth jump to the end and says whether one ran; and pin(), which makes
- * an item its anchor; and held(), which takes the anchor where the view is now, after a move that wasn’t you.
+ * an item its anchor; held(), which takes the anchor where the view is now, after a move that wasn’t you; and
+ * carry(), which scrolls the view by as much as the window put above it, its anchor kept.
  * @typedef {{ box: () => Element | null, seen: () => { top: number, bottom: number }, halt: () => boolean,
- *   pin: (item: HTMLElement) => void, held: () => void }} Jumpable
+ *   pin: (item: HTMLElement) => void, held: () => void, carry: (px: number) => void }} Jumpable
  */
 
 /** Each mounted transcript's view, so a jump from anywhere on the page finds the one its target is in. */
@@ -22,6 +23,8 @@ export const register = (el, view) => views.set(el, view);
 export const unregister = (el) => views.delete(el);
 /** The transcript el’s view takes its anchor where it is now, as a move by the page, not by you (window.mjs). */
 export const holdView = (/** @type {Element} */ el) => views.get(el)?.held();
+/** The transcript el’s view scrolls by px, for what the window put above it, and keeps its anchor (view-geometry.mjs, carry). */
+export const carryView = (/** @type {Element} */ el, /** @type {number} */ px) => views.get(el)?.carry(px);
 
 /**
  * Where el should start in the view for that block, or null when it needn't move ('nearest', already in view).

@@ -40,9 +40,6 @@ function windowOver(list, from, to) {
     paintBelow() {
       this.painted++;
     },
-    scroller() {
-      return { scrollBy: (/** @type {number} */ _x, /** @type {number} */ y) => (w.scrolledBy += y) };
-    },
     scrolled() {},
     edges: { grow: (/** @type {string} */ side) => w.asked.push(side) },
     /** The view is 900 px tall, and what it unmounts is noted, not done. */
@@ -67,6 +64,10 @@ function windowOver(list, from, to) {
   for (let i = from; i < to; i++) w.nodes.set(list[i].id, { getBoundingClientRect: () => rect(i) });
   return w;
 }
+/** The view’s part (view-geometry.mjs, carry): it scrolls the page by what the window asks. @param {any} w */
+const carryOf = (w) => (/** @type {any} */ _el, /** @type {number} */ px) => {
+  w.scrolledBy += px;
+};
 const noView = () => {};
 
 test('a range that joins ahead moves every place on, and the view by the height it took', () => {
@@ -74,10 +75,14 @@ test('a range that joins ahead moves every place on, and the view by the height 
   const w = windowOver(had, 10, 50);
   w.islands.set(120, 'an island');
   w.gaps.set(120, 'its gap');
-  let told = 0;
+  /** @type {number[]} */
+  const carried = [];
   const list = [...range(0, 200), ...had];
   assert.equal(
-    joined(w, 'before', list, () => told++),
+    joined(w, 'before', list, (el, px) => {
+      carried.push(px);
+      carryOf(w)(el, px);
+    }),
     true,
   );
   assert.equal(w.total, 400);
@@ -88,8 +93,7 @@ test('a range that joins ahead moves every place on, and the view by the height 
   assert.equal(w.indexOf.get('it399'), 399);
   assert.deepEqual([...w.islands.keys()], [320], 'an island keeps its item');
   assert.deepEqual([...w.gaps.keys()], [320]);
-  assert.equal(w.scrolledBy, 200 * 50, 'the view moved by the 200 items the spacer now stands for');
-  assert.equal(told, 1, 'and was told the move wasn’t the person’s');
+  assert.deepEqual(carried, [200 * 50], 'the view carries the page by the 200 items the spacer now stands for');
   assert.equal(w.entry.ids[210], 'it210');
 });
 
@@ -146,11 +150,11 @@ test('a range that joins unmounts what’s beyond the margin on the far side, an
   const had = range(200, 400);
   // 100 items mounted from the top of the page: 5,000 px, the view 900 px and its margin two views more.
   let w = windowOver(had, 0, 100);
-  assert.equal(joined(w, 'before', [...range(0, 200), ...had], noView), true);
+  assert.equal(joined(w, 'before', [...range(0, 200), ...had], carryOf(w)), true);
   assert.deepEqual(w.dropped, [['bottom', 5000 - 900 - 2 * 900]], 'from the bottom, down to the margin below the view');
   // 40 items mounted: 2,000 px, all within the margin.
   w = windowOver(had, 0, 40);
-  assert.equal(joined(w, 'before', [...range(0, 200), ...had], noView), true);
+  assert.equal(joined(w, 'before', [...range(0, 200), ...had], carryOf(w)), true);
   assert.deepEqual(w.dropped, []);
   // After: the top of the range, 3,000 px above the view, is beyond the margin by 1,200.
   w = windowOver(range(0, 200), 100, 200);

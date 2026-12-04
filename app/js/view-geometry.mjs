@@ -1,5 +1,5 @@
 // Where a transcript’s view is: its scroll box, how far it is from the end, and the message it reads at (the anchor),
-// taken again when the window moves the page (heldBy).
+// taken again when the window moves the range (heldBy), or kept as the window moves the page under it (carry).
 // Moved from view-state.mjs, which is at its length limit (#866). The View type is view-state.mjs’s.
 
 /** @typedef {import('./view-state.mjs').View} View */
@@ -96,5 +96,29 @@ export function heldBy(v) {
   // What view-hold.mjs held moved with the page: it’s taken again once the view next holds its place.
   v.hold = null;
   if (v.stuck || v.pinned) return;
+  v.anchor = findAnchor(v);
+}
+
+/**
+ * The window put items above what you see and moves the page by as much, so nothing you see moves (window.mjs, growUp;
+ * window-extend.mjs, a range joining above). The view makes the move and counts it as its own: where the last scroll
+ * event left it moves on by that much, and a scroll of yours it hasn’t heard of stays one. The anchor keeps its item
+ * and its place: taken again here, it lost a correction it still owed for an item above the view that changed height
+ * in the same frame, and the line you read moved by that much (858 px in scroll-ahead.spec.mjs, #2101).
+ * @param {View} v @param {number} px
+ */
+export function carry(v, px) {
+  const s = box(v);
+  if (!s) return;
+  const was = s.scrollTop;
+  s.scrollTop += px;
+  // By what the browser moved it: it lands on a place of its own choosing within a pixel of the one asked for.
+  const by = s.scrollTop - was;
+  // Following the end, or pinned by a jump, the view is where something other than you put it, and the anchor is kept
+  // whatever moved: as heldBy has it, a jump’s own scrolls among them (window-w3.spec.mjs, Alt+↑ as the range grows).
+  if (v.stuck || v.pinned) v.lastTop = s.scrollTop;
+  else v.lastTop += by;
+  v.seenTop += by;
+  if (v.stuck || v.pinned || (v.anchor && v.nodes.get(v.anchor.key)?.isConnected)) return;
   v.anchor = findAnchor(v);
 }
