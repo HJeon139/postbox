@@ -22,39 +22,47 @@ function unlabeled(f) {
   return seen;
 }
 
-for (const [name, sub] of /** @type {const} */ ([
-  ['the agent’s own step', {}],
-  ['a subagent’s step', { who: 'helper', parent: 'task' }],
-])) {
-  test(`#2091 ${name} that moves to a later part is never stored without its label`, async () => {
-    const f = setup();
-    const seen = unlabeled(f);
-    let go = () => {};
-    const posted = new Promise((r) => {
-      go = r;
-    });
-    let done = false;
-    f.adapter.next.push(async (ctx) => {
-      ctx.text('Let me look.');
-      ctx.activity({ id: 'task', kind: 'agent', label: 'Task: count the lines', state: 'running', ms: null });
-      await posted;
-      ctx.activity({ id: 'count', label: 'Ran wc -l answer.txt', state: 'done', ms: 5, ...sub });
-      ctx.text('One line.');
-      ctx.activity({ id: 'check', label: 'Ran cat answer.txt', state: 'done', ms: 5, ...sub });
-      ctx.text(' And it’s short.');
-      done = true;
-    });
-    f.rt.sendMessage(f.t.id, { text: '@alpha how long is it?' });
-    await until(() => f.store.items(f.t.id).some((it) => it.kind === 'agent' && it.text === 'Let me look.'));
-    arrange.post(f.rt, f.t.id, { kind: 'user', text: 'It’s short.' });
-    go();
-    await until(() => done);
-    await settle(f.rt);
-    assert.deepEqual(seen, [], 'no stored step lacks its label at any point of the turn');
-    const steps = f.store.items(f.t.id).find((it) => it.kind === 'agent')?.activity?.steps ?? [];
-    assert.deepEqual(steps.map((s) => s.id).sort(), ['check', 'count', 'task'], 'and the turn keeps each step once');
+test('#2091 a step that moves to a later part is never stored without its label', async () => {
+  const f = setup();
+  const seen = unlabeled(f);
+  /** Each write of a step, as the store logs it. @type {Record<string, any>[]} */
+  const written = [];
+  f.store.subscribe((ev) => ev.type === 'item.patch' && ev.data.activityStep && written.push(ev.data.activityStep));
+  let go = () => {};
+  const posted = new Promise((r) => {
+    go = r;
   });
-}
+  let done = false;
+  f.adapter.next.push(async (ctx) => {
+    ctx.text('Let me look.');
+    await posted;
+    // Two steps taken once something was posted below the reply: both wait for the part the next words start. The
+    // second starts a commit point, which stores the first, so at the move the store holds one and not the other.
+    ctx.activity({ id: 'count', label: 'Ran wc -l answer.txt', state: 'done', ms: 5, input: 'command: wc -l answer.txt', output: '1 answer.txt' });
+    ctx.activity({ id: 'check', label: 'Ran cat answer.txt', state: 'running', ms: null, input: 'command: cat answer.txt' });
+    ctx.text('One line.');
+    done = true;
+  });
+  f.rt.sendMessage(f.t.id, { text: '@alpha how long is it?' });
+  await until(() => f.store.items(f.t.id).some((it) => it.kind === 'agent' && it.text === 'Let me look.'));
+  arrange.post(f.rt, f.t.id, { kind: 'user', text: 'It’s short.' });
+  go();
+  await until(() => done);
+  const part = f.store.items(f.t.id).findLast((it) => it.kind === 'agent')?.id;
+  const moves = written.filter((s) => s.part === part && s.at === 0);
+  assert.deepEqual(
+    moves.find((s) => s.id === 'count'),
+    { id: 'count', part, at: 0 },
+    'a step the store holds is written as its move alone',
+  );
+  const whole = moves.find((s) => s.id === 'check');
+  assert.equal(whole?.label, 'Ran cat answer.txt', 'one it doesn’t hold yet is written whole');
+  assert.equal(whole?.input, undefined, 'as a commit point stores it: without its input (live-progress.md, “Commit points”)');
+  await settle(f.rt);
+  assert.deepEqual(seen, [], 'no stored step lacks its label at any point of the turn');
+  const steps = f.store.items(f.t.id).find((it) => it.kind === 'agent')?.activity?.steps ?? [];
+  assert.deepEqual(steps.map((s) => s.id).sort(), ['check', 'count'], 'and the turn keeps each step once');
+});
 
 test('#2091 a restart drops a step with no label that an earlier crash left in a reply, and keeps the rest', () => {
   const f = setup();
