@@ -94,7 +94,7 @@ export { ACK_LINES, ACK_MS } from './process-receive.mjs';
  * @param {{ connection: RemoteConnection, harness: import('../../shared/remote-protocol.mjs').Harness, folder: string,
  *           stdin: StdinKind, env?: Record<string, string>, files?: TurnFile[], agentFile?: AgentFile, turn?: string,
  *           attach?: { from?: number }, attachments?: Attachment[], claudeCheck?: { denyPrompts: boolean }, resent?: boolean }} o
- *   resent: the first start goes again after a restart (#2088), so the host's turn-exists means it has the turn
+ *   resent: the first start goes again after a restart (#2088), so the host’s turn-exists means it has the turn
  * @returns {(bin: string, args?: readonly string[], opts?: object) => RemoteProcess}
  */
 export function remoteSpawn({ connection, harness, folder, stdin, env = {}, files = [], agentFile, turn, attach, attachments = [], claudeCheck, resent }) {
@@ -110,7 +110,7 @@ export function remoteSpawn({ connection, harness, folder, stdin, env = {}, file
     const check = claudeCheck ? { claudeCheck: { ...claudeCheck } } : {};
     const start = { harness, folder, argv: [...args], env: { ...env }, stdin, files: [...files], ...agent, ...carried, ...check };
     const p = new RemoteProcess(connection, { turn: id, start });
-    // A start sent again after a restart (#2088): the host's turn-exists then means it has the turn.
+    // A start sent again after a restart (#2088): the host’s turn-exists then means it has the turn.
     if (again) p.startResent = true;
     return p;
   };

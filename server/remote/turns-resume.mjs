@@ -199,11 +199,11 @@ function giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregist
 
 /**
  * A host turn whose start the host never confirmed, missing from its welcome after a restart (#2088): the start never
- * became a turn there, as when Postbox stopped between sending it and the host's `started`. It isn't Interrupted:
- * what it took goes again, as a resend, to the agent's next turn, which takes this host turn's ID (allocate), so a
- * start that did reach the host after all is turn-exists and attaches rather than running twice. False, and it's
+ * became a turn there, as when Postbox stopped between sending it and the host’s `started`. It isn’t Interrupted:
+ * what it took goes again, as a resend, to the agent’s next turn, which takes this host turn’s ID (allocate), so a
+ * start that did reach the host after all is turn-exists and attaches rather than running twice. False, and it’s
  * Interrupted as before, when it took nothing that can go again (a wake, or a turn from before entries).
- * @param {RemoteTurns} rts @param {string} sessionId @param {any} r  the session's remoteTurn
+ * @param {RemoteTurns} rts @param {string} sessionId @param {any} r  the session’s remoteTurn
  */
 function startAgain(rts, sessionId, r) {
   const rt = rts.rt;

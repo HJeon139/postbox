@@ -125,7 +125,7 @@ export async function prepare(rts, turn, ctx, message) {
   if (attach) attachTo(rts, live, se, turn, attach, remote);
   else {
     remote.turn = allocate(rts, live, folder);
-    // Sent again, so the host's turn-exists means it has the turn, not a failure (process-receive.mjs, #2088).
+    // Sent again, so the host’s turn-exists means it has the turn, not a failure (process-receive.mjs, #2088).
     if (live.resent) remote.resent = true;
     if (resume?.why === 'interrupted') remote.resumeInterrupted = true;
   }
@@ -257,7 +257,7 @@ function allocate(rts, live, folder) {
         threadId: live.rt.threadId,
         folder,
         state: 'running',
-        // Until the host says started (sawStarted, turns-messages.mjs): a restart before that can't tell a start that
+        // Until the host says started (sawStarted, turns-messages.mjs): a restart before that can’t tell a start that
         // never left from a turn that was lost, so it starts it again rather than calling it Interrupted (#2088).
         started: false,
         at: rts.now(),
