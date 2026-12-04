@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { settleInterrupted } from '../server/restart-sweep.mjs';
 import * as arrange from './arrange.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
@@ -54,3 +55,25 @@ for (const [name, sub] of /** @type {const} */ ([
     assert.deepEqual(steps.map((s) => s.id).sort(), ['check', 'count', 'task'], 'and the turn keeps each step once');
   });
 }
+
+test('#2091 a restart drops a step with no label that an earlier crash left in a reply, and keeps the rest', () => {
+  const f = setup();
+  const se = arrange.agentIn(f.rt, f.t.id, 'alpha');
+  const reply = { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, status: 'done' };
+  const steps = [
+    { id: 'read', label: 'Read notes.md', state: 'done', ms: 12 },
+    { id: 'left_by_a_crash' },
+    { id: 'ran', label: 'Ran npm test', state: 'done', ms: 900 },
+  ];
+  const broken = arrange.post(f.rt, f.t.id, { ...reply, text: 'Both pass.', activity: { steps } });
+  arrange.post(f.rt, f.t.id, { ...reply, text: 'Nothing else.', activity: { steps: [steps[0]] } });
+  const patched = [];
+  f.store.subscribe((ev) => ev.type === 'item.patch' && patched.push(ev.data.id));
+  settleInterrupted(f.rt);
+  assert.deepEqual(
+    f.store.item(f.t.id, broken.id).activity.steps.map((s) => s.id),
+    ['read', 'ran'],
+    'the reply keeps its real steps',
+  );
+  assert.deepEqual(patched, [broken.id], 'and a reply with nothing wrong isn’t written');
+});
