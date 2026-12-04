@@ -2,6 +2,7 @@
 // black was #0b0b0b, and on light --s1 neither reached 4.5:1, so the app check (#997) held the app back for the kit’s
 // own label. Pure black reaches at least 4.58:1 on any fill. A stacked chart with every series color, --s1 to --s8,
 // passes the app check in both themes, at 375 and 1280 px, with every segment wide enough labeled.
+// lint-allow-file page-errors: its pages are ones it opens from `browser`, which failOnPageErrors doesn’t watch; what the app check found is what it reads.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

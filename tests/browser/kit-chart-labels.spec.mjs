@@ -4,6 +4,7 @@
 // the chart draws it (tabular figures: dates measured on a canvas came out too narrow and were cut), up to half the
 // chart’s width, and a label longer than that ends in “…” on a whole character, with its full name in a title and in
 // the table view. Both charts pass the app check, at 375 and 1280 px, with every label inside its chart.
+// lint-allow-file page-errors: its page is one it opens from `browser`, which failOnPageErrors doesn’t watch; what the app check found is what it reads.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
