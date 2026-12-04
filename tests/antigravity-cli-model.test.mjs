@@ -53,6 +53,9 @@ test('a persona on Claude’s default runs Gemini’s default while agy lists it
 
 test('#1977 an agent still on a default Postbox filled in before runs one agy lists, once agy no longer lists it', () => {
   const listed = ['gemini-4-neon-high', 'gemini-4-hydrogen-high', 'claude-opus-5-5-low'];
+  // The pick and the list, by name: a change to either is a decision, so it shows here (#1977).
+  assert.equal(AGY_DEFAULT_MODEL, 'gemini-4-hydrogen-high');
+  assert.deepEqual(AGY_RETIRED_DEFAULTS, ['gemini-3.8-flash-high']);
   for (const old of AGY_RETIRED_DEFAULTS) {
     assert.ok(!listed.includes(old));
     assert.equal(agyModel({ model: old }, listed), AGY_DEFAULT_MODEL, `${old} isn’t passed to agy, which would refuse it`);
