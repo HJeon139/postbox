@@ -7,6 +7,7 @@ import { CLOCK_EVENTS } from './run-clock.mjs';
 import { applyTurnArchive } from './state-archive.mjs';
 import { ASSET_EVENTS, ownAssetRooms } from './state-assets.mjs';
 import { putHost, putHostForget, putHostStatus } from './state-hosts.mjs';
+import { addReply } from './state-replies.mjs';
 import { foldedStep } from './step-fold.mjs';
 
 /**
@@ -177,6 +178,8 @@ export const EVENTS = Object.freeze({
     },
     public: true,
   },
+  // One kept reply of a host turn (#2083, shared/state-replies.mjs), so it logs only itself.
+  'session.reply': { apply: addReply, public: true },
   app: { apply: put('apps'), public: true },
   // What an app published for its agent (#1478): kept apart from the app, and private, as PRIVATE_STATE_KEYS says.
   'app.publish': { apply: put('published'), public: false },

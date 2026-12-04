@@ -15,8 +15,6 @@ export const OFFSET_SAVE_MS = 5000;
 export const SIGN_IN_RECHECK_MS = 5 * 60_000;
 /** Resumes in a row Postbox starts on its own after Interrupted, before it waits for the person. */
 export const AUTO_RESUMES = 3;
-/** Queued tool calls whose replies the session keeps, for the daemon’s repeats. */
-export const KEPT_REPLIES = 200;
 export const KEPT_REPLY_CHARS = 2000;
 /** Messages held for a turn being attached after a restart, at most. */
 export const EARLY_MESSAGES = 500;
@@ -83,12 +81,44 @@ export function remotes(rts) {
 /**
  * Patches the session’s remoteTurn, merged into the pending one, so a field a write held behind a commit left isn’t
  * overwritten (#623). `patch` is the fields to set, or a function of the pending remoteTurn that returns them, for a
- * field built from the turn’s own (its replies, its stops, its resume count). A session with no remoteTurn isn’t written.
+ * field built from the turn’s own (its stops, its resume count). A session with no remoteTurn isn’t written. The kept
+ * replies aren’t the turn’s: keepReply writes them.
  * @param {RemoteTurns} rts @param {string} sessionId @param {Record<string, any> | ((r: any) => Record<string, any>)} patch
  */
 export function updateRemote(rts, sessionId, patch) {
   if (!remoteOf(rts, sessionId)?.remoteTurn) return;
   rts.rt.sessions.update(sessionId, (se) => ({ remoteTurn: { ...se.remoteTurn, ...(typeof patch === 'function' ? patch(se.remoteTurn) : patch) } }));
+}
+
+/**
+ * The replies a session keeps for its host turns’ repeats (#439), newest last. They’re a field of the session of their
+ * own, remoteReplies, beside the turn rather than in it, so a write of the turn’s offset, state or stops doesn’t log the
+ * whole list again (#2083). A session a Postbox from before that wrote keeps them in its remoteTurn.
+ * @param {any} se  the session as written (remoteOf)
+ * @returns {{ turn: string, id: string, ok: boolean, text: string }[]}
+ */
+export function keptReplies(se) {
+  return se?.remoteReplies ?? se?.remoteTurn?.replies ?? [];
+}
+
+/**
+ * Keeps a tool call’s reply on the session, the newest KEPT_REPLIES of them, with an event that carries only this reply
+ * (session.reply, shared/state-replies.mjs), so the log doesn’t take the whole list again with each one (#2083). It’s
+ * added to the list as written, a held one included (#623). A remoteTurn that still holds the list (keptReplies) gives
+ * it up first, in one patch, so it’s moved once. A session with no remoteTurn isn’t written, as updateRemote.
+ * @param {RemoteTurns} rts @param {string} sessionId @param {{ turn: string, id: string, ok: boolean, text: string }} kept
+ */
+export function keepReply(rts, sessionId, kept) {
+  const se = remoteOf(rts, sessionId);
+  if (!se?.remoteTurn) return;
+  if (se.remoteTurn.replies) rts.rt.sessions.update(sessionId, (s) => ({ remoteReplies: keptReplies(s), remoteTurn: withoutReplies(s.remoteTurn) }));
+  rts.rt.store.emit('session.reply', { id: sessionId, reply: kept });
+}
+
+/** A remoteTurn without the replies a Postbox from before #2083 kept in it. @param {any} remoteTurn */
+function withoutReplies(remoteTurn) {
+  const { replies: _moved, ...rest } = remoteTurn;
+  return rest;
 }
 
 /** The session a host turn is (or was last) of. @param {RemoteTurns} rts @param {string} turn */
