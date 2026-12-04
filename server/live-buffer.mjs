@@ -94,7 +94,7 @@ const startsOwn = (live, step) => !live.rev.has(step.id) && step.state === 'runn
  * is shown whole while its turn runs, and a page merges the stored step over the live one); the fold at the turn’s end
  * cuts it, as it always has (shared/step-fold.mjs). @param {any} step
  */
-function storedStep(step) {
+export function storedStep(step) {
   const { input, output, diff, ...kept } = step;
   return kept;
 }

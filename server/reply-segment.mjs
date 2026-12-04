@@ -6,7 +6,7 @@
 // after a post below the reply show below it too, with the words they led to. replySegment moved from
 // server/runtime.mjs; its caller is adapterContext (server/turn-context.mjs).
 
-import { liveStored } from './live-buffer.mjs';
+import { liveStored, storedStep } from './live-buffer.mjs';
 import { replyMarks } from './turn-marks.mjs';
 
 /**
@@ -87,7 +87,12 @@ function moveUnplaced(rt, turn, part) {
     const i = turn.steps.findIndex((s) => s.id === id);
     if (i < 0) continue;
     turn.steps[i] = { ...turn.steps[i], part, at: 0 };
-    rt.store.emit('item.patch', { threadId: turn.threadId, id: turn.first, activityStep: { id, part, at: 0 } });
+    // The reducer makes a step of a patch for one the reply doesn’t hold, so a step the store doesn’t hold yet (it’s
+    // still in the live buffer) goes whole: patched with these fields alone it was a step with no label, which a crash
+    // before its commit point left for good, and the page couldn’t draw (#2091).
+    const held = rt.store.pending.item(turn.threadId, turn.first)?.activity?.steps?.some((/** @type {any} */ s) => s.id === id);
+    const activityStep = held ? { id, part, at: 0 } : storedStep(turn.steps[i]);
+    rt.store.emit('item.patch', { threadId: turn.threadId, id: turn.first, activityStep });
     liveStored(turn, turn.first, { id, part, at: 0 });
   }
 }
