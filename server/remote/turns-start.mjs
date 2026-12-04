@@ -17,7 +17,7 @@ import { listen, needHost, releaseHost } from './turns-need.mjs';
 import { continueAs, keepOrigin } from './turns-origin.mjs';
 import { claimShown, endOrphanCards } from './turns-prompts.mjs';
 import { replaying } from './turns-replay.mjs';
-import { abortError, OFFSET_SAVE_MS, remoteOf, updateRemote, whyLine } from './turns-shared.mjs';
+import { abortError, keptReplies, OFFSET_SAVE_MS, remoteOf, updateRemote, whyLine } from './turns-shared.mjs';
 import { warnSignIn } from './turns-signin.mjs';
 import { sendSnapshot } from './turns-snapshot.mjs';
 import { askStop } from './turns-stops.mjs';
@@ -239,10 +239,12 @@ function allocate(rts, live, folder) {
   // A turn that doesn’t continue the last one there ends the resume that carried a wake (#466). Not this turn’s own
   // second host turn (nextTurn, a fresh start after a missing session), whose wake is its own and still runs.
   if (!live.rt.origin && remoteOf(rts, live.sessionId)?.remoteTurn?.rtTurn !== live.rt.id) retryHostWake(rts.rt, live.sessionId);
-  // Built from the session as written, so a resume’s count, a kept reply or a stop held behind a commit carries over (#623).
+  // Built from the session as written, so a resume’s count or a stop held behind a commit carries over (#623). The kept
+  // replies are the session’s, not the turn’s (keptReplies): a list a Postbox from before kept in the turn moves out.
   rts.rt.sessions.update(live.sessionId, (se) => {
     const prior = se.remoteTurn ?? {};
     return {
+      ...(prior.replies ? { remoteReplies: keptReplies(se) } : {}),
       remoteTurn: {
         hostId: live.hostId,
         turn: id,
@@ -253,7 +255,6 @@ function allocate(rts, live, folder) {
         state: 'running',
         at: rts.now(),
         autoResumes: prior.resume?.auto ? (prior.autoResumes ?? 0) : 0,
-        replies: prior.replies ?? [],
         stopping: prior.stopping ?? [],
         // What it was asked, so a turn that continues it ends as it would have (prepare, turns-origin.mjs).
         origin: live.origin,
