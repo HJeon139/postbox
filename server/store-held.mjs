@@ -111,6 +111,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  * @typedef {{ [K in PendingList]: (key: string) => readonly Entry[] } & {
  *   app: (id: string) => Entry | undefined,
  *   item: (threadId: string, id: string) => Entry | undefined,
+ *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   apps: () => Readonly<Record<string, Entry>>,
  *   thread: (id: string) => Entry | undefined,
  *   threads: () => Readonly<Record<string, Entry>>,
@@ -135,7 +136,8 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
 export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
-  reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingItem(store, threadId, id);
+  reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
+  reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.apps = () => pendingCollection(store, 'apps');
   reads.app = (/** @type {string} */ id) => pendingEntity(store, 'apps', id);
   reads.thread = (/** @type {string} */ id) => pendingEntity(store, 'threads', id);
@@ -241,14 +243,15 @@ function collectionView(store, coll) {
 }
 
 /**
- * One item as memory will hold it once what is held is released, in O(1) (#712b). It reads the view's own entries,
- * which the index keeps exact as held events apply, rather than its frozen copy, which is new after each held event.
- * @param {import('./store.mjs').Store} store @param {string} threadId @param {string} id
+ * One entry of a list as memory will hold it once what is held is released, in O(1) (#712b): an item of a thread, or a
+ * work entry of a conversation (#2083). It reads the view's own entries, which the index keeps exact as held events
+ * apply, rather than its frozen copy, which is new after each held event.
+ * @param {import('./store.mjs').Store} store @param {'items' | 'work'} list @param {string} key @param {string} id
  */
-function pendingItem(store, threadId, id) {
-  const list = pendingList(store, 'items', threadId);
-  const view = store.held ? store.views.get(`items:${threadId}`) : null;
-  return itemOf(view?.entries ?? list, id);
+function pendingEntry(store, list, key, id) {
+  const entries = pendingList(store, list, key);
+  const view = store.held ? store.views.get(`${list}:${key}`) : null;
+  return itemOf(view?.entries ?? entries, id);
 }
 
 /**

@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Ledger } from '../server/ledger.mjs';
+import { pendingReads } from '../server/store-held.mjs';
 import { hasRefs, refLookup } from '../shared/room-refs.mjs';
 import { apply } from '../shared/state.mjs';
 
@@ -66,8 +67,12 @@ test('a work.patch finds its entry without walking the conversation’s work', (
 });
 
 test('the ledger finds an entry by id without walking the conversation’s work', () => {
-  const ledgerOver = (list) =>
-    new Ledger({ store: /** @type {any} */ ({ state: { work: { c: list } }, pending: { work: () => list, thread: () => undefined }, emit() {} }) });
+  // On a store with nothing held, whose pending reads are the published lists (server/store-held.mjs).
+  const ledgerOver = (list) => {
+    const store = /** @type {any} */ ({ state: { work: { c: list } }, held: 0, views: new Map(), heldLog: [] });
+    store.pending = pendingReads(store);
+    return new Ledger({ store });
+  };
   const find = (list, n) => assert.equal(ledgerOver(list).entry('c', `wk${n - 1}`)?.rel, `src/f${n - 1}.mjs`);
   const [small, large] = readsAt('id', find, find);
   bounded(small, large, 'a lookup of the newest entry');
