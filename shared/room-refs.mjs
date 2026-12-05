@@ -62,28 +62,32 @@ export function hasRefs(state, convId) {
  *   each changed file’s entry
  */
 
-/** Each conversation’s file index, kept while its work list is the same array at the same length. */
+/** Each conversation’s file index, by its work list, with how many of the list’s entries it has taken in. */
 const fileIndexes = new WeakMap();
 
 /**
- * The conversation’s changed files, by path, file name and id. Built once per change to its work list: a file’s path,
- * name and kind never change once recorded, so a list of the same length gives the same index.
+ * The conversation’s changed files, by path, file name and id. A work list only grows (shared/work-index.mjs), and a
+ * file’s path, name and kind never change once recorded, so the index takes in only the entries added since it last
+ * looked: built again from the start for each one, it cost every entry added the conversation’s whole work (#2083). A
+ * list that got shorter is indexed again from its start.
  * @param {any} state @param {string} convId @returns {FileIndex}
  */
 function filesOf(state, convId) {
   const entries = state.work?.[convId] ?? [];
-  const kept = fileIndexes.get(entries);
-  if (kept?.length === entries.length) return kept.index;
-  /** @type {FileIndex} */
-  const index = { paths: new Map(), names: new Map(), byId: new Map() };
-  for (const e of entries) {
+  let kept = fileIndexes.get(entries);
+  if (!kept || kept.seen > entries.length) {
+    kept = { seen: 0, index: /** @type {FileIndex} */ ({ paths: new Map(), names: new Map(), byId: new Map() }) };
+    fileIndexes.set(entries, kept);
+  }
+  const { index } = kept;
+  for (; kept.seen < entries.length; kept.seen++) {
+    const e = entries[kept.seen];
     if (e.kind !== 'file') continue;
     index.byId.set(e.id, e);
     for (const k of [e.path, e.rel]) if (k) index.paths.set(k, e.id);
     const base = e.rel?.replace(/^.*\//, '');
     if (base) index.names.set(base, index.names.has(base) && index.names.get(base) !== e.id ? null : e.id);
   }
-  if (entries.length) fileIndexes.set(entries, { length: entries.length, index });
   return index;
 }
 

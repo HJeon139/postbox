@@ -63,3 +63,11 @@ test('a session that needed you before needsAt gets its item’s time as the sto
   app = await boot(false);
   assert.deepEqual(app.store.state.sessions[se.id].needsAt, { itemId: card.id, at: card.at });
 });
+
+test('#2100 a need in the agent’s own conversation keeps its item’s time when a turn in another thread writes it again', () => {
+  const { se, card } = needing('Needs while away');
+  const topic = app.rt.startTopic(se.threadId, card.id);
+  // As a turn another agent woke it for there does: it sets where the turn runs, and keeps the need (turn-run.mjs, atWork).
+  arrange.setSession(app.rt, se.id, { sideTurn: { threadId: topic.threadId, by: 'critic' }, needs: app.store.state.sessions[se.id].needs });
+  assert.deepEqual(app.store.state.sessions[se.id].needsAt, { itemId: card.id, at: card.at }, 'read in its own conversation, not where the turn runs');
+});

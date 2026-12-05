@@ -82,8 +82,9 @@ export class Ledger {
   entries(convId) {
     return this.store.pending.work(convId);
   }
+  // By the list’s index, not a walk of the conversation’s work, which each step of a turn paid for (#2083).
   entry(convId, id) {
-    return this.entries(convId).find((e) => e.id === id) ?? null;
+    return this.store.pending.workEntry(convId, id) ?? null;
   }
   add(convId, entry) {
     if (!this.closing) this.store.emit('work.add', { convId, entry });
