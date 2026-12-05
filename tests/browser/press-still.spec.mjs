@@ -144,7 +144,14 @@ test('#2102 a press on Send with nothing to send holds nothing, so the button is
   const heldAfterClick = async () => {
     await send.evaluate(async (b) => {
       const { still } = await import('/app/js/press-still.mjs');
-      document.addEventListener('click', () => /** @type {any} */ ((window).heldAfter = still(b)), { once: true });
+      const w = /** @type {any} */ (window);
+      document.addEventListener(
+        'click',
+        () => {
+          w.heldAfter = still(b);
+        },
+        { once: true },
+      );
     });
     await send.click();
     return page.evaluate(() => /** @type {any} */ (window).heldAfter);
