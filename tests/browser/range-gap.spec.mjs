@@ -36,8 +36,9 @@ test('#1155 an app moved forward while you scroll back leaves the loaded range o
   // An app far back in the room is updated, which moves it to the newest point (runtime.bringForward).
   arrange.moveToEnd(app.rt, room, app.store.items(room)[10].id, { what: 'app', title: 'Chart' });
   await expect.poll(() => held).toBe(true);
-  // Meanwhile the window asks for the range before what's loaded, as a scroll to its top does.
-  await page.evaluate((t) => import('/app/js/open-threads.mjs').then((m) => m.grow(t, 'before')), room);
+  // Meanwhile the window asks for the range before what's loaded, as a scroll to its top does. grow() resolves once its
+  // load is over, which waits on the held reload: the window doesn’t wait for it, and neither does this.
+  await page.evaluate((t) => import('/app/js/open-threads.mjs').then((m) => void m.grow(t, 'before')), room);
   release();
   const holds = () =>
     page.evaluate(

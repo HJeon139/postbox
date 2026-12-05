@@ -11,11 +11,13 @@
 
 import { h } from './dom.mjs';
 import { restoreDetails } from './rerender-state.mjs';
-import { holdView } from './view-jump.mjs';
+import { carryView, holdView } from './view-jump.mjs';
 import { holdSkipping } from './view-skip.mjs';
 import { budgetFor, elementsOf } from './window-cost.mjs';
-import { elementsIn, heightsFor, kindOf } from './window-entry.mjs';
+import { elementsIn, heightsFor } from './window-entry.mjs';
+import { ahead, joined, Places } from './window-extend.mjs';
 import { windowOn } from './window-flag.mjs';
+import * as windowItems from './window-items.mjs';
 import { CEILING, CHUNK, FLOOR, MARGIN } from './window-limits.mjs';
 import { live } from './window-live.mjs';
 import * as windowShrink from './window-shrink.mjs';
@@ -58,8 +60,7 @@ class TranscriptWindow {
     this.anchorKey = anchorKey;
     this.entry = heightsFor(key, list);
     this.heights = this.entry.heights;
-    /** @type {Map<string, number>} */
-    this.indexOf = new Map(this.entry.ids.map((/** @type {string} */ id, /** @type {number} */ i) => [id, i]));
+    this.indexOf = new Places(this.entry.ids);
     this.above = h('div.win-spacer', { 'aria-hidden': 'true', dataset: { spacer: 'above' } });
     this.below = h('div.win-spacer', { 'aria-hidden': 'true', dataset: { spacer: 'below' } });
     this.gap = 0;
@@ -191,15 +192,19 @@ class TranscriptWindow {
     if (windowShrink.leap(this)) return holdView(this.el);
     const reach = this.viewH() * MARGIN;
     const nearTop = this.above.getBoundingClientRect().bottom > -reach;
-    if (this.from > 0 && nearTop) this.growUp();
-    // Past what’s loaded, the next range from the server; it lands as a rebuild around where you are (thread.mjs).
-    else if (nearTop) this.edges?.grow('before');
+    // Toward an edge, the next range from the server is asked for ahead of need (window-extend.mjs, #2101), and at the
+    // edge itself; it joins the window where it is (joined, thread.mjs).
+    if (this.from > 0 && nearTop) {
+      this.growUp();
+      ahead(this, 'before');
+    } else if (nearTop) this.edges?.grow('before');
     if (this.to === this.total && this.below.getBoundingClientRect().top < this.viewH() + reach) this.edges?.grow('after');
     if (this.to < this.total && this.below.getBoundingClientRect().top < this.viewH() + reach) {
       const b = this.to + this.runLength(this.to, 1);
       this.mountRun(this.to, b, this.below);
       this.to = b;
       this.paintBelow();
+      ahead(this, 'after');
     }
     this.shrink();
   }
@@ -224,10 +229,8 @@ class TranscriptWindow {
     this.from = a;
     this.paintSpacers();
     const moved = first.getBoundingClientRect().top - top;
-    if (Math.abs(moved) < 1) return;
-    this.scroller().scrollBy(0, moved);
-    // The view takes its anchor where this left it, now, and doesn’t take the move for yours (view-state.mjs).
-    holdView(this.el);
+    // The view moves by as much, as a move of its own and not yours, and keeps its anchor (view-geometry.mjs, carry).
+    if (Math.abs(moved) >= 1) carryView(this.el, moved);
   }
   /** Mounts the opening range between its spacers, then grows as you scroll. */
   build() {
@@ -257,36 +260,18 @@ class TranscriptWindow {
   gapOf() {
     return Number.parseFloat(getComputedStyle(this.el).rowGap) || 0;
   }
-  /** A new item at the end: whether to mount it, which it is when the range already reaches the end. @param {any} it */
   added(it) {
-    const atEnd = this.to === this.total;
-    this.indexOf.set(it.id, this.total);
-    this.heights.push(kindOf(it));
-    this.entry.ids.push(it.id);
-    this.entry.kinds.push(kindOf(it));
-    if (atEnd) this.to++;
-    else this.paintBelow();
-    this.scrolled();
-    return atEnd;
+    return windowItems.added(this, it);
   }
-  /** An item moved to the end, its stub in its old place (item.move). @param {any} stub @param {any} it */
   moved(stub, it) {
-    this.restub(stub, it.id);
-    return this.added(it);
+    return windowItems.moved(this, stub, it);
   }
-  /**
-   * An item's stub takes its place, the item gone past the end of what's loaded (item-ranges.mjs, #1155).
-   * @param {any} stub @param {string} id
-   */
   restub(stub, id) {
-    const at = this.indexOf.get(id);
-    if (at === undefined) return;
-    this.indexOf.delete(id);
-    this.indexOf.set(stub.id, at);
-    this.entry.ids[at] = stub.id;
-    this.entry.kinds[at] = kindOf(stub);
-    this.heights.retype(at, kindOf(stub));
-    windowShrink.dropMovedIsland(this, at, stub.id);
+    return windowItems.restub(this, stub, id);
+  }
+  /** A range joined the list past an edge: whether the window took it in where it is (window-extend.mjs). @param {'before' | 'after' | 'replace'} how @param {any[]} list */
+  joined(how, list) {
+    return joined(this, how, list, carryView);
   }
   /** Measures a node the transcript mounted at the end itself. @param {Element} node */
   observe(node) {

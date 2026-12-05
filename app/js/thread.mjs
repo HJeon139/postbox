@@ -137,9 +137,11 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     back();
     // An item that now draws nothing, or something again, moves the speaker line to or from the one after it (#1654),
     // in place where it can, so an app there keeps its frame.
-    const next = list[i + 1];
-    if (old && old.hidden !== n.hidden && next && !moveSpeakerLine(nodes.get(next.id), next, list[i], threadId)) rerender(next.id);
+    if (old && old.hidden !== n.hidden && list[i + 1]) speakerLine(list, i + 1);
   };
+  /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
+  const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
+    moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId) || rerender(list[i].id);
   // The nodes a rebuild keeps where they are, while it runs (resync-keep.mjs, #987).
   let held = new Map();
   const mountAt = (/** @type {any[]} */ list, /** @type {number} */ i) => {
@@ -174,10 +176,12 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // more on the server than is loaded has a window too, which loads the next range at its edges.
     const edges = {
       more: (/** @type {'before' | 'after'} */ side) => more(threadId, side),
-      grow: (/** @type {'before' | 'after'} */ side) => grow(threadId, side),
+      // Let go (Home, End or a jump placed kept items meanwhile), the edge is still to load: the window on the page now goes on.
+      grow: (/** @type {'before' | 'after'} */ side) => void grow(threadId, side).then((passed) => passed && win?.scrolled()),
       edge: (/** @type {'before' | 'after'} */ side) => (side === 'before' ? toFirst(threadId) : toLast(threadId)),
     };
-    win = createWindow({ el, key: `${inPanel}:${threadId}`, list, anchorKey, inPanel, nodes, edges, mount: (i) => mountAt(list, i) });
+    // Each item is mounted from the list as it is then: a range that joins it makes a new one (item-ranges.mjs, place).
+    win = createWindow({ el, key: `${inPanel}:${threadId}`, list, anchorKey, inPanel, nodes, edges, mount: (i) => mountAt(itemsOf(threadId), i) });
     if (win) win.build();
     else for (let i = 0; i < list.length; i++) el.append(mountAt(list, i));
     // The nodes kept go in their places, then the item that had focus, in its range or as an island (window-keep.mjs).
@@ -186,6 +190,17 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     if (win) keepFocused(win, kept);
     hostTurns.paint();
     paintWorking();
+  };
+  /**
+   * A range loaded past an edge of the list joins the window where it is, with nothing on the page drawn again (#2101,
+   * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change.
+   * @param {'before' | 'after' | 'replace'} how
+   */
+  const joinedRange = (how) => {
+    const first = win?.entry.ids[0];
+    if (!win?.joined(how, itemsOf(threadId))) return false;
+    if (how === 'before' && first && nodes.has(first)) speakerLine(itemsOf(threadId), placeIn(threadId, first));
+    return true;
   };
   openThread(threadId);
   all();
@@ -199,6 +214,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
     const partial = more(threadId, 'before') || more(threadId, 'after');
     if (ch.type === 'load' && (!loaded(threadId) || (!windowOn() && partial))) void refresh(threadId);
+    if (ch.type === 'range' && ch.data.threadId === threadId && joinedRange(ch.data.how)) return;
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
       const back = holdFocus();
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.
