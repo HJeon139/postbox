@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.17 (2026-12-05)
+
+### Fixes
+
+- **ranges:** an edge whose load was let go is asked for again, with the view at that edge
+- **view:** the page’s own move carries less, and each line of it has a case
+- **window:** a room that opens at its end asks for no range above until the view leaves the end
+- **ranges:** home holds against a queued reload, and a jump skips the range in flight
+- **thread:** the item a range lands above keeps its node, its speaker line moved in place
+- **ranges:** home, end and a jump to kept items don’t wait for a load past an edge
+- **view:** a range joining above keeps the anchor a height change still owes
+- **window:** a range joins at the same cost however much the page has loaded
+- **window:** a range that joins unmounts what's beyond the margin on the far side
+- **window:** ask for the next range while a page of loaded items is still unmounted
+- **window:** a range loaded past an edge joins the window where it is
+
 ## 5.15.16 (2026-12-04)
 
 ### Fixes
