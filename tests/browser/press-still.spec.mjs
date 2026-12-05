@@ -140,11 +140,18 @@ test('#2102 what ends a hold, what keeps it, and what never starts one', async (
 test('#2102 a press on Send with nothing to send holds nothing, so the button is free to become Stop at once', async ({ page }) => {
   await room(page);
   const send = page.getByRole('button', { name: 'Send', exact: true });
-  await send.click();
-  expect(await send.evaluate(async (b) => (await import('/app/js/press-still.mjs')).still(b)), 'an empty Send holds its place').toBe(false);
+  // Read in the click’s own task, after its handler: the hold lasts 100 ms, less than a round trip from the test.
+  const heldAfterClick = async () => {
+    await send.evaluate(async (b) => {
+      const { still } = await import('/app/js/press-still.mjs');
+      document.addEventListener('click', () => /** @type {any} */ ((window).heldAfter = still(b)), { once: true });
+    });
+    await send.click();
+    return page.evaluate(() => /** @type {any} */ (window).heldAfter);
+  };
+  expect(await heldAfterClick(), 'an empty Send holds its place').toBe(false);
   await page.locator('#composer-input').fill('something to send');
-  await send.click();
-  expect(await send.evaluate(async (b) => (await import('/app/js/press-still.mjs')).still(b)), 'a Send that sent holds its place').toBe(true);
+  expect(await heldAfterClick(), 'a Send that sent holds its place').toBe(true);
 });
 
 test('#2102 Stop pressed again where the next agent’s Stop came up stops that agent too', async ({ page }) => {
