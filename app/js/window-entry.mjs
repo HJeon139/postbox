@@ -2,7 +2,7 @@
 // items’ ids, kinds, heights and element costs (window-cost.mjs). Moved from window.mjs.
 
 import { Costs } from './window-cost.mjs';
-import { createHeights } from './window-heights.mjs';
+import { createHeights } from './window-heights-ends.mjs';
 
 // Rough first estimates by kind, in px, from prep-712’s 1,000-item room at 1280 px (median 71 px); a kind’s own
 // measurements replace them.

@@ -5,16 +5,21 @@
 
 import { positionOf } from '/shared/item-index.mjs';
 import { client, reopen } from './client.mjs';
-import { atEnd, fetchRange, forget, loading, place, placeAround, placeHead, placeTail } from './item-ranges.mjs';
+import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail, replaceAsked } from './item-ranges.mjs';
 import { windowOn } from './window-flag.mjs';
+import { PAGE } from './window-limits.mjs';
 
-/** How many items a load asks for: about what the transcript window mounts as it opens. */
-const PAGE = 200;
 /** How many items are kept around each open ask, for ⌃J and the open-asks link: what the window mounts around one. */
 const AROUND_ASK = 100;
 
-/** @type {Map<string, Promise<unknown>>} */
+/**
+ * Each conversation’s last load that replaces its range, for whoever must wait for one (a view opening, a jump). A
+ * load past an edge isn’t one: a jump doesn’t wait for it before it looks at what’s kept (#2101).
+ * @type {Map<string, Promise<unknown>>}
+ */
 const queues = new Map();
+/** Each conversation’s last load of any kind: the next one runs after it. @type {Map<string, Promise<unknown>>} */
+const tails = new Map();
 
 /**
  * Runs a load for a conversation after the ones before it; places its answer and tells the page, unless the
@@ -29,6 +34,8 @@ function load(threadId, query, how) {
     if (!client.open.has(threadId) || !client.state.threads[threadId]) return;
     const q = typeof query === 'function' ? query() : query;
     if (q === null) return;
+    // A load past an edge says so before it starts, so Home, End and a jump needn’t wait for it (item-ranges.mjs).
+    const turn = joining(client.ranges, threadId, how);
     const ranges = client.ranges;
     const range = loading(ranges, threadId);
     /** @type {'gone' | 'failed' | undefined} why there’s no answer: the server has no such item there (404), or the load failed */
@@ -39,6 +46,8 @@ function load(threadId, query, how) {
     });
     // Closed meanwhile, and maybe opened again with a range of its own: this answer is for the range it was asked for.
     if (client.ranges !== ranges || !client.open.has(threadId) || ranges.get(threadId) !== range) return;
+    // Home, End or a jump put kept items in the range’s place while this was in flight: it joins nothing, and says so.
+    if (landed(range, how, turn)) return 'passed';
     if (!answer || (answer.epoch ?? client.epoch) !== client.epoch) {
       const r = ranges.get(threadId);
       if (r) r.loads = Math.max(0, r.loads - 1);
@@ -48,8 +57,10 @@ function load(threadId, query, how) {
     client.emit({ type: 'range', data: { threadId, how } });
     if (stale) void load(threadId, `?limit=${PAGE}`, 'replace');
   };
-  const next = (queues.get(threadId) ?? Promise.resolve()).then(run);
-  queues.set(threadId, next);
+  const over = replaceAsked(client.ranges, threadId, how);
+  const next = (tails.get(threadId) ?? Promise.resolve()).then(run).finally(over);
+  tails.set(threadId, next);
+  if (how === 'replace') queues.set(threadId, next);
   return next;
 }
 
@@ -67,6 +78,7 @@ function release(threadId) {
   warm.delete(threadId);
   client.open.delete(threadId);
   queues.delete(threadId);
+  tails.delete(threadId);
   forget(client.state, client.ranges, threadId);
   reopen();
 }
@@ -156,13 +168,20 @@ export function more(threadId, side) {
 
 /** @type {Set<string>} */
 const growing = new Set();
-/** Loads the next range past an edge of what’s loaded, once at a time per edge. @param {string} threadId @param {'before' | 'after'} side */
-export function grow(threadId, side) {
+/**
+ * Loads the next range past an edge of what’s loaded, once at a time per edge. Resolves true when the load was let go
+ * (Home, End or a jump put kept items in the range’s place meanwhile): the edge it was for is still to load, and the
+ * window that asked must ask again, since nothing else will while the view sits at that edge, where a wheel fires no
+ * scroll event (#2101’s review). @param {string} threadId @param {'before' | 'after'} side
+ * @returns {Promise<boolean>}
+ */
+export async function grow(threadId, side) {
   const key = `${threadId}\n${side}`;
-  if (growing.has(key) || !edgeQuery(threadId, side)) return;
+  if (growing.has(key) || !edgeQuery(threadId, side)) return false;
   growing.add(key);
   // The edge is read when the load runs: a load queued before it may replace the range (a reload, Home, a jump).
-  void load(threadId, () => edgeQuery(threadId, side), side).finally(() => growing.delete(key));
+  const passed = await load(threadId, () => edgeQuery(threadId, side), side).finally(() => growing.delete(key));
+  return passed === 'passed';
 }
 
 /**
