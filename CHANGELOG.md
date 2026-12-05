@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.18 (2026-12-05)
+
+### Fixes
+
+- **app:** send holds for 100 ms at most, a finger lifting keeps a hold, and a key ends it
+- **app:** a held place lasts as long as a double press, for a tap too, and no longer
+- **app:** the layout stays still under a pointer that pressed, and no press is dropped by place
+- **app:** an edit between two presses ends the guard on the first one’s place
+- **composer:** the sending row has a class of its own, which the UAT driver leaves out
+- **app:** a press guards its place, and a held control frees at a bound
+- **composer:** the composer's own send holds no control, and sends go in order
+- **app:** a POST that only reads holds no control, and a held one frees within 1 s
+- **app:** a control that writes takes one press until its write is answered
+- **composer:** a message leaves the composer with the press and shows as sending
+
 ## 5.15.17 (2026-12-05)
 
 ### Fixes
