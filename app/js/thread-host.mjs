@@ -7,6 +7,7 @@ import { api, busy, client, itemIn, sessionsOf } from './client.mjs';
 import { h, icon, syncList } from './dom.mjs';
 import { dismissButton } from './failed-actions.mjs';
 import { heldLine } from './held-line.mjs';
+import { slot } from './press-still.mjs';
 import { hostOf, ranOnHost, resumeHint } from './remote.mjs';
 import { say, toast } from './ui.mjs';
 
@@ -131,15 +132,11 @@ function remoteCallout(it, f, threadId) {
   let rest = msg.startsWith(title) ? msg.slice(title.length).replace(/^[.:]\s*/, '') : msg;
   if (f.state === 'lost') rest = `${rest ? `${rest} ` : ''}The turn may still be running there. Postbox attaches to it again once the host is back.`;
   rest = rest ? `${rest[0].toUpperCase()}${rest.slice(1)}` : '';
-  const resume = (e) => {
-    const b = e.currentTarget;
-    b.disabled = true;
+  // Held from the press until its answer by api() itself, as every button that writes is (press-once.mjs).
+  const resume = () => {
     api(`/api/sessions/${f.se.id}/resume`, {})
       .then(() => say(`Resuming ${f.se.handle} on ${f.name}.`))
-      .catch((err) => {
-        b.disabled = false;
-        toast({ title: `Couldn’t resume ${f.se.handle}`, text: err.message, level: 'blocking' });
-      });
+      .catch((err) => toast({ title: `Couldn’t resume ${f.se.handle}`, text: err.message, level: 'blocking' }));
   };
   // Dismiss on each, until it's dismissed, so the card never counts as needing you with nothing to press (#2087); a
   // dismissed one reads quietly, with no alert, as a dismissed failed reply does (failed-actions.mjs).
@@ -162,7 +159,10 @@ function remoteCallout(it, f, threadId) {
     f.canResume
       ? h('button.btn.sm', { type: 'button', 'aria-label': `Resume ${f.se.handle} on ${f.name}`, onclick: resume }, icon('retry', 'i-sm'), 'Resume')
       : null,
-    dismissed || !threadId ? null : dismissButton(threadId, it.id, { focusAfter: bare ? '.host-callout' : '.host-callout button' }),
+    // Just dismissed by a press, its place stays empty for as long as a double press takes: Resume doesn’t slide under it.
+    dismissed || !threadId
+      ? slot(`dismiss:${it.id}`, 'btn.sm.ghost', 'Dismiss')
+      : dismissButton(threadId, it.id, { focusAfter: bare ? '.host-callout' : '.host-callout button' }),
   );
 }
 

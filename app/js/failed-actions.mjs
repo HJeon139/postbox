@@ -7,6 +7,7 @@
 import { api } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { heldLine } from './held-line.mjs';
+import { holdStill, slot } from './press-still.mjs';
 import { toast } from './ui.mjs';
 
 /**
@@ -28,7 +29,8 @@ export function failedActions(threadId, itemId, { dismissed = false, name, focus
     icon('retry', 'i-sm'),
     'Retry',
   );
-  if (dismissed) return [retry];
+  // Just dismissed by a press: its place stays empty for as long as a double press takes, so Retry doesn’t slide under it.
+  if (dismissed) return [retry, slot(`dismiss:${itemId}`, 'btn.sm.ghost', 'Dismiss')];
   return [retry, dismissButton(threadId, itemId, { name, focusAfter })];
 }
 
@@ -46,6 +48,7 @@ export function dismissButton(threadId, itemId, { name, focusAfter }) {
       onclick: (/** @type {MouseEvent} */ ev) => {
         const used = /** @type {HTMLElement} */ (ev.currentTarget);
         const holder = used.closest('[data-key]');
+        holdStill(ev, `dismiss:${itemId}`);
         api(`/api/threads/${threadId}/items/${itemId}/dismiss`, {})
           .then(() => holder && focusWhenDrawn(/** @type {HTMLElement} */ (holder), used, focusAfter))
           .catch((e) => toast({ title: 'It wasn’t dismissed', text: e.message, level: 'blocking' }));

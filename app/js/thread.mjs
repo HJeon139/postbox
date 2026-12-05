@@ -22,6 +22,7 @@ import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal
 import { chipNote, removeChip, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
 import { draftAttachments } from './draft-attachments.mjs';
+import { ahead, draftKey, putBack } from './draft-back.mjs';
 import { appSig, drawnApp } from './drawn-app.mjs';
 import { failedCallout } from './failed-actions.mjs';
 import { goToItem } from './go-to-item.mjs';
@@ -31,10 +32,13 @@ import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
 import { beyondItem } from './item-ranges.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
+import { handOff, outbox, outboxWait, sending, sendMessage, sendOutboxNow } from './outbox.mjs';
 import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.mjs';
 import { openPermissions } from './permissions.mjs';
+import { pressing, still } from './press-still.mjs';
 import { hostOf } from './remote.mjs';
 import { stoppedSaid, stoppedTag } from './reply-stop.mjs';
+import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
@@ -648,90 +652,6 @@ function proposalBlock(it, ctx, showWho) {
 
 // ── Composer ────────────────────────────────────────────────────────────────────────────
 
-// Messages typed while offline. Kept in localStorage so a reload doesn’t lose them, and sent whenever the
-// connection returns, whether or not a composer is open.
-const OUTBOX_KEY = 'pb-outbox';
-const outbox = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
-})();
-const saveOutbox = () => {
-  try {
-    localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox));
-  } catch {}
-};
-// A fresh connection is when a send is likeliest to work, so it starts the tries again from the quick ones.
-client.on((ch) => {
-  if (ch.type === 'connection' && client.connection === 'open') sendOutboxNow({ fresh: true });
-});
-
-// A send can fail while the stream stays open: Firefox doesn’t retry a POST on a keep-alive connection the server
-// has closed, and no reconnect follows to send the outbox (#1126). So, while the stream is open and the browser
-// online, it’s sent again: quickly a few times, then every 30 s, on its own, since sending it needs nothing from the
-// person. Offline, it waits for the connection, which sends it when it’s back.
-const RETRY_MS = [1000, 2000, 4000, 8000];
-const SLOW_RETRY_MS = 30_000;
-let retryTimer = 0;
-let retries = 0;
-function retrySoon() {
-  if (retryTimer || client.connection !== 'open' || navigator.onLine === false) return;
-  const delay = RETRY_MS[retries] ?? SLOW_RETRY_MS;
-  retries++;
-  retryTimer = window.setTimeout(() => {
-    retryTimer = 0;
-    flushOutbox();
-  }, delay);
-}
-
-/**
- * Sends the person’s message. `clientId` names it for the server, which stores one message per id, so a try sent again
- * after its response was lost isn’t posted twice (#1138): the outbox keeps it with the message.
- */
-export async function sendMessage(threadId, text, attachments = [], { sendNow = false, clientId = crypto.randomUUID() } = {}) {
-  try {
-    const r = await api(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId });
-    if (r.queued) say('Queued. It sends when the agent finishes.');
-    retries = 0;
-    return true;
-  } catch (e) {
-    if (e.offline) {
-      outbox.push({ threadId, text, attachments, clientId });
-      saveOutbox();
-      retrySoon(); // first, so the repaint knows which try comes next
-      client.emit({ type: 'outbox' });
-      return true;
-    }
-    toast({ title: 'Your message didn’t send', text: e.message, level: 'blocking' });
-    return false;
-  }
-}
-
-/** What the outbox waits on: the connection, a quick try, or the slow tries, past the quick ones. */
-function outboxWait() {
-  if (client.connection !== 'open' || navigator.onLine === false) return 'connection';
-  return retries > RETRY_MS.length ? 'slow' : 'soon';
-}
-/**
- * Sends the outbox now, in place of the pending try: Send now, past the quick tries, or a connection that opened,
- * which also counts the tries from the first (`fresh`).
- */
-function sendOutboxNow({ fresh = false } = {}) {
-  window.clearTimeout(retryTimer);
-  retryTimer = 0;
-  if (fresh) retries = 0;
-  flushOutbox();
-}
-
-export function flushOutbox() {
-  const items = outbox.splice(0);
-  saveOutbox();
-  for (const m of items) void sendMessage(m.threadId, m.text, m.attachments, { clientId: m.clientId });
-  if (items.length) client.emit({ type: 'outbox' });
-}
-
 /**
  * The plus menu’s “From the project folder”, for a project with a folder: a hosted one has none on the server to pick
  * from (designs/architecture/hosted.md, “What assumed one computer”).
@@ -747,7 +667,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   const topic = S().threads[threadId]?.kind === 'topic';
   // / and ! (#67) live in a conversation’s own composer, not in a thread panel’s.
   const commands = !side && !topic;
-  const key = `pb-draft-${threadId}`;
+  const key = draftKey(threadId);
   // The draft’s files are kept with its text (#849): the list is the thread’s, shared by each composer mounted for it.
   const draft = draftAttachments(threadId);
   const attachments = draft.list();
@@ -1061,36 +981,46 @@ export function mountComposer(threadId, { side = false } = {}) {
   /** Runs a skill or command as an agent’s turn: the line is the whole prompt. */
   async function runAgentCommand(se, line) {
     try {
-      await api(`/api/threads/${threadId}/agent-command`, { sessionId: se.id, text: line });
+      await ask(`/api/threads/${threadId}/agent-command`, { sessionId: se.id, text: line });
       return true;
     } catch (e) {
       toast({ title: `${se.handle} couldn’t run ${line.split(/\s/)[0]}`, text: e.message, level: 'blocking' });
       return false;
     }
   }
-  /** What a line starting with / or ! does when sent, or null to send it as a message. */
+  /**
+   * What a line starting with / or ! does when sent, or null to send it as a message. `server`: it goes to the server,
+   * so it leaves the composer with the press (submit); Postbox’s own, and a refused one, act here and now.
+   * @returns {{ run: () => Promise<boolean>, server: boolean } | null}
+   */
   function commandFor(text) {
     if (!commands) return null;
     if (text.startsWith('!'))
-      return async () => {
-        try {
-          await api(`/api/threads/${threadId}/shell`, { command: text.slice(1).trim() });
-          return true;
-        } catch (e) {
-          toast({ title: 'The command didn’t run', text: e.message, level: 'blocking' });
-          return false;
-        }
+      return {
+        server: true,
+        run: async () => {
+          try {
+            await ask(`/api/threads/${threadId}/shell`, { command: text.slice(1).trim() });
+            return true;
+          } catch (e) {
+            toast({ title: 'The command didn’t run', text: e.message, level: 'blocking' });
+            return false;
+          }
+        },
       };
     const r = resolved(text);
     if (!r || r.missing) return null;
     // Postbox’s own command typed with an argument it can’t go without: nothing is sent, as the hint says (#546).
-    if (r.refused) return refusal(r, threadId);
+    if (r.refused) return { server: false, run: refusal(r, threadId) };
     if (r.own)
-      return async () => {
-        POSTBOX.find(([n]) => n === r.name)?.[2](r.se ?? undefined, r.named);
-        return true;
+      return {
+        server: false,
+        run: async () => {
+          POSTBOX.find(([n]) => n === r.name)?.[2](r.se ?? undefined, r.named);
+          return true;
+        },
       };
-    return () => runAgentCommand(r.se, r.line);
+    return { server: true, run: () => runAgentCommand(r.se, r.line) };
   }
   /** Which command a line runs and for whom, with `@handle /name` aimed at that agent (#405). */
   const resolved = (text) =>
@@ -1104,7 +1034,12 @@ export function mountComposer(threadId, { side = false } = {}) {
       files: attachments.length > 0,
     });
 
-  async function submit(sendNow = false) {
+  /**
+   * Sends the draft. It leaves the composer with the press, not with the server’s answer, and shows as being sent
+   * (outbox.mjs): a second Enter while the answer is slow finds nothing to send, where it posted the message again
+   * (#2102). What doesn’t go comes back (draft-back.mjs).
+   */
+  function submit(sendNow = false) {
     const text = ta.value.trim();
     if (attachments.some((a) => a.uploading)) {
       toast({ title: 'Still uploading', text: 'Send once the files finish uploading.' });
@@ -1112,22 +1047,25 @@ export function mountComposer(threadId, { side = false } = {}) {
     }
     if (!text && !attachments.length) return;
     const command = !attachments.length || resolved(text)?.refused ? commandFor(text) : null;
-    if (command) {
-      if (await command()) clear();
+    if (command && !command.server) {
+      void command.run().then((done) => done && clear());
       return;
     }
-    const ok = await sendMessage(
-      threadId,
-      text,
-      attachments.map(({ uploading, ...a }) => a),
-      { sendNow },
-    );
-    if (ok) {
-      ta.value = '';
-      draft.clear();
-      save();
-      autosize();
+    if (command) {
+      const picked = slashTarget;
+      clear();
+      void handOff(threadId, text, command.run).then((went) => {
+        if (went) return;
+        putBack(threadId, text);
+        slashTarget = picked;
+        paint();
+      });
+      return;
     }
+    const files = attachments.map(({ uploading, ...a }) => a);
+    draft.clear();
+    clear();
+    void sendMessage(threadId, text, files, { sendNow });
   }
 
   // @-mention autocomplete, and # for a side or topic thread of this conversation (#121)
@@ -1362,7 +1300,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   function paint() {
     const t = thread();
     if (!t) return;
-    const b = busyOne();
+    const b = still(action) ? null : busyOne(); // Send stays Send under the pointer that pressed it (press-still.mjs)
     action.replaceChildren();
     action.className = b ? 'btn stop' : 'btn send';
     action.textContent = b ? 'Stop' : 'Send';
@@ -1371,7 +1309,7 @@ export function mountComposer(threadId, { side = false } = {}) {
           stopSession(b)
             .then((r) => (r?.ask ? askStop(b, r.ask) : say(`Stopped ${b.handle}.`)))
             .catch((e) => toast({ title: 'Couldn’t stop', text: e.message }))
-      : () => submit();
+      : pressing(action, paint, submit, () => ta.value.trim() || attachments.length);
     action.setAttribute('aria-label', b ? `Stop ${b.handle}’s reply` : 'Send');
     const note = describeStop(action, b, threadId);
     const last = S().sessions[t.lastSpeaker];
@@ -1379,7 +1317,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     paintPlaceholder(members, last);
     paintOfflineQueue(
       queue,
-      outbox.filter((x) => x.threadId === threadId),
+      [...sending, ...outbox].filter((x) => x.threadId === threadId),
       { wait: outboxWait(), sendNow: sendOutboxNow },
     );
     // An ask about a turn that has since ended goes with it.
@@ -1520,6 +1458,13 @@ export function mountComposer(threadId, { side = false } = {}) {
   autosize();
   const off = client.on((ch) => {
     if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host'].includes(ch.type)) paint();
+    // What didn’t go comes back ahead of what was typed since (draft-back.mjs).
+    if (ch.type !== 'draft' || ch.data.threadId !== threadId) return;
+    ch.data.taken = true;
+    ta.value = ahead(ch.data.text, ta.value);
+    save();
+    autosize();
+    paint();
   });
   const unwatch = draft.watch(paintAtt);
   return {

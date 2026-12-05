@@ -74,6 +74,8 @@ for (const width of [375, 1280])
       await page.keyboard.press('Enter');
       await expect(reply).toContainText('Dismissed');
       await expect(reply.locator('.callout').getByRole('button', { name: 'Retry' })).toBeFocused();
+      // The keyboard has no pointer to slide a button under: Dismiss leaves no empty place behind (press-still.mjs).
+      await expect(reply.locator('.press-still')).toHaveCount(0);
     });
 
     test(`#883 Retry after Dismiss runs the turn again and shows “Retried below”, not “Dismissed” (${width} px)`, async ({ page }) => {

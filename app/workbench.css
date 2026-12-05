@@ -501,6 +501,8 @@ details.activity > .work-record-link { display: inline-block; margin: 4px 0 0 22
 .btn.danger:hover { border-color: var(--alert); }
 .btn.danger .i { color: var(--alert-ink); }
 .btn[disabled], .btn[aria-disabled="true"], .chip[disabled] { opacity: .5; cursor: not-allowed; }
+/* The place a pressed control keeps for as long as a double press takes (press-still.mjs): its size, and nothing to see. */
+.press-still { visibility: hidden; }
 /* An answered choice is a record: the option chosen stays at full strength, and only the others are dimmed (#873). */
 .chip[disabled].on { opacity: 1; }
 

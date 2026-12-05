@@ -26,6 +26,35 @@ A page doesn’t hold every item of every conversation ([#508](https://github.co
 
 **Revisit when** a row the composer holds needs to be read over a busy message: then that row gets a card of its own, as the input has.
 
+## A press shows at once
+
+**Decision** (4 December 2026, [#2102](https://github.com/HJeon139/postbox/issues/2102), the owner’s rule: when an action is pressed, the page responds at once, even if the server takes longer). The page never waits for the server’s answer before it shows that a press was taken, and one press is one request.
+
+**What it rests on.** With the send route held 2 s, Enter changed nothing on the page, the text stayed in the composer, and a second Enter posted the message a second time, in a room of 60 items as in one of 28,000 ([#2083’s findings](https://github.com/HJeon139/postbox/issues/2083#issuecomment-7418538742)). The server’s own guard against a repeat keys on the message’s client id (#1138), and each press made a new one. Retry, Dismiss, Send now and Stop were applied once by the server, but showed nothing while they waited, and Send now’s second press ended in an error for a send that had worked.
+
+```mermaid
+sequenceDiagram
+  participant P as The person
+  participant C as The composer
+  participant S as The server
+  P->>C: Enter
+  C->>C: The draft leaves, and a “Sending” row shows, in the same frame
+  C->>S: POST the message, with its client id
+  P->>C: Enter again: nothing left to send
+  S-->>C: 201, or a refusal
+  S-->>C: The message, on the stream
+  C->>C: The row goes when the message is on the page; a refused draft comes back
+```
+
+- **A message leaves the composer with the press** and shows as a “Sending” row above the input, where a message waiting for the connection already shows (`app/js/outbox.mjs`, `offline-queue.mjs`). The composer is free at once, so another message can go while the first waits. The row stays until the stream has brought the message, not only until the server answers: a store that holds its events while it writes a snapshot answers first and sends the message later.
+- **What doesn’t go comes back.** A message the server refuses returns to its thread’s draft, with its files, ahead of anything typed since, and the notice says why, as before (`app/js/draft-back.mjs`). A `/` or `!` line that goes to the server leaves and comes back the same way.
+- **A control that writes takes one press until its write is answered.** Every write goes through `api()` (`app/js/client.mjs`), which holds the control whose click made it (`app/js/press-once.mjs`): it says it’s busy (`aria-busy`) and is dimmed as a disabled control is (`aria-disabled`), keeps the keyboard’s focus, and a click on it meanwhile reaches no handler. A failed write frees it at once. An answered one frees it when the stream brings the change it made, or after 1 s. One never answered frees it after 10 s, so nothing is held for good.
+- **The composer’s own send holds nothing.** It empties with the press, so its Send takes the next message at once, by the button as by Enter: its requests go through `ask()`, which holds no control, as does a POST that only reads (a backend’s list of models, asked for as a sheet opens). A conversation’s sends go one after another (`app/js/send-chain.mjs`), so two sent quickly post in the order they were sent, while the server answers each. Not one that fails for want of a connection: it waits in the outbox and is tried again a second later, and a message sent meanwhile posts ahead of it, as on `main`, where both went at once.
+- **The layout stays still under a press, for as long as a double press takes** (`app/js/press-still.mjs`; `designs/developing.md`, “Design habits”, 12: nothing moves a button under the pointer). A press redraws the page, and two redraws put another action where the pressed one was: a failed reply’s or a host card’s Dismiss went and Retry or Resume slid into its place, and the composer’s Send became Stop. The second press of a quick double then fired it (the review of [#2103](https://github.com/HJeon139/postbox/pull/2103): two real clicks 120 to 300 ms apart resumed a dismissed turn and stopped the reply just started). So Dismiss’s place stays empty for about a second (`SLOT_MS`), and the composer’s Send stays Send for 100 ms (`SEND_MS`, the owner’s ceiling on how long Stop may be out of reach), each ending sooner at a move of the pointer a few pixels from where it pressed, a press elsewhere, the mouse leaving the page or a key pressed. Then the page draws what it would have, and a press there is meant. A press of the mouse, a pen or a finger holds; the keyboard’s doesn’t, nor does a Send with nothing to send. What the 100 ms costs, by the owner’s choice: a second press on Send later than that (most double clicks are 150 to 300 ms apart) lands on Stop once the reply has started, and stops it. A list whose next row comes up with the same action (the queue’s Remove and Send now, the next agent’s Stop) isn’t held: pressing again there is what clearing the list means. No press is dropped by where or when it lands: an earlier guard by time and place dropped presses a person meant, with no sign, and was taken out.
+- **The server still decides what is applied once:** a message by its client id, and every other action by its own state (a card already answered, a queue entry already sent). The page’s guards only stop the second request from being made.
+
+**Revisit when** a write’s change takes longer than 1 s to reach the page often enough to matter, a control needs two writes in flight at once, or another pair of redraws turns up that puts a different action where a press just was: it gets a held place of its own (`press-still.mjs`), never a rule that drops a press.
+
 ## The right pane
 
 A thread and the Work view ([work-ledger.md](work-ledger.md)) are the conversation’s side views in the right pane ([`app/js/pane.mjs`](../../app/js/pane.mjs)), beside one another or alone, not pages of their own. What’s open is in the address after the conversation’s path, so a reload restores it and the views change in place without rebuilding the transcript:

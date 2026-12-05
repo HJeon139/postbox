@@ -451,7 +451,7 @@ export function driver(page, hooks = {}) {
         const input = panel ? `document.getElementById('side-input')` : `document.getElementById('composer-input')`;
         await typeInto(input, String(text), 'the composer');
         await press('Enter');
-        const row = `[...(${composer}?.querySelectorAll('.queued:not(.stop-ask)') ?? [])].find((r) => r.textContent.includes(${js(String(text).trim().slice(0, 60))}))`;
+        const row = `[...(${composer}?.querySelectorAll('.queued:not(.stop-ask):not(.sending)') ?? [])].find((r) => r.textContent.includes(${js(String(text).trim().slice(0, 60))}))`;
         for (let i = 0; i < 20 && !(await ev(`!!${row}`)); i++) await sleep(150);
         if (await ev(`!!${row}`)) {
           await clickAt(byText(row, 'button', 'Send now'), 'Send now on the queued message');

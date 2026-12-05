@@ -12,6 +12,8 @@ import { itemOf, positionOf } from '/shared/item-index.mjs';
 import { needsYouNow } from '/shared/needs.mjs';
 import { ownState, PUBLIC_EVENT_TYPES, STREAM } from '/shared/state.mjs';
 import { fetchRange, gate, loading, place } from './item-ranges.mjs';
+import { holdPress } from './press-once.mjs';
+import { ask } from './requests.mjs';
 import { windowOn } from './window-flag.mjs';
 
 // The event types the page hears: every public type in shared/state.mjs's table, and the cursor the server sends in
@@ -232,40 +234,13 @@ addEventListener('pageshow', (e) => {
 });
 
 /**
- * A write with the page’s token (#74), which the browser sends as a cookie. The server makes a new token each time
- * it starts, so after a restart this page’s cookie is stale: loading the page again (`/`) gets the new one, then
- * the write is tried once more.
- * @param {string} path @param {RequestInit} init
+ * API calls. Errors carry the server’s plain-English message, and for a host’s failure what to do next (#120). A write
+ * made by a click holds its control until it’s answered, so one press is one request (#2102, press-once.mjs).
  */
-async function write(path, init) {
-  const r = await fetch(path, init);
-  if (r.status !== 403 || init.method === 'GET') return r;
-  const data = await r
-    .clone()
-    .json()
-    .catch(() => ({}));
-  if (data.code !== 'token') return r;
-  await fetch('/', { cache: 'no-store' });
-  return fetch(path, init);
-}
-
-/** API calls. Errors carry the server’s plain-English message, and for a host’s failure what to do next (#120). */
-export async function api(path, body, method = 'POST') {
-  let r;
-  try {
-    r = await write(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
-    throw Object.assign(new Error('You’re offline, so that didn’t go through. It will work again once the connection is back.'), { offline: true });
-  }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok)
-    throw Object.assign(new Error(data.error ?? `The server answered ${r.status}.`), {
-      status: r.status,
-      fieldErrors: data.fieldErrors,
-      code: data.code,
-      next: data.next ?? null,
-    });
-  return data;
+export function api(path, body, method = 'POST') {
+  const answer = ask(path, body, method);
+  // A read holds nothing: only a write is a press that changes something.
+  return method === 'GET' ? answer : holdPress(answer, client);
 }
 
 // ── Selectors ───────────────────────────────────────────────────────────────────────────
