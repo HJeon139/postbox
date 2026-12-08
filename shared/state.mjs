@@ -240,7 +240,10 @@ function moveItem(s, d) {
   if (i < 0) return;
   const [it] = list.splice(i, 1, d.stub);
   noteReplaced(list, i);
-  noteTurn(list, i); // a stub with a turn of its own (#2113)
+  // The stub is indexed under a turn of its own, as noteReplaced tells the id index (#2113). No stub carries one today
+  // (carriedList in shared/work.mjs gives it workTurn), but the turn index’s random test found the case, and the call
+  // keeps the index exact for any stub. The item’s old turn keeps this position, which fails the read check and is skipped.
+  noteTurn(list, i);
   list.push(Object.assign(it, d.patch));
 }
 
