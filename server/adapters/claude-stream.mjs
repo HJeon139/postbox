@@ -80,25 +80,8 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     key: Math.random().toString(36).slice(2),
   };
   const emit = events.event;
-  /** Handles one parsed line of the stream. @param {any} e */
-  function push(e) {
-    if (!e || typeof e !== 'object') return;
-    const parent = e.parent_tool_use_id;
-    if (parent && e.type !== 'user') return subagentEvent(emit, st, parent, e);
-    if (e.type === 'system') return systemEvent(ctx, emit, st, e);
-    if (e.type === 'stream_event') return streamEvent(emit, st, e.event ?? {});
-    if (e.type === 'assistant') return assistantEvent(ctx, emit, st, e);
-    if (e.type === 'user') return userEvent(emit, st, e, parent);
-    if (e.type === 'result') return resultEvent(ctx, emit, st, e);
-    // Claude Code’s rate limits: one it rejected, with no overage to go on with, is the quota the turn ran out of,
-    // until its reset (#442). One that overage covers lets the turn go on, so a later failure isn’t quota.
-    const limit = e.type === 'rate_limit_event' ? e.rate_limit_info : null;
-    const overage = limit?.overageStatus === 'allowed' || limit?.overageStatus === 'allowed_warning';
-    if (limit?.status === 'rejected' && !overage) st.quota = { until: secondsToMs(limit.resetsAt) };
-    if (limit) emitQuota(emit, claudeQuota(limit)); // and its usage, for the composer’s quota line
-  }
   return {
-    push,
+    push: (/** @type {any} */ e) => pushEvent(ctx, emit, st, e),
     /**
      * The subagent behind a permission prompt (#66), by its agent id (a task id, as a refusal’s agent_id) or by
      * the call’s tool_use id. The CLI’s prompt tool sends only the call’s id (recorded:
@@ -134,6 +117,24 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
 }
 
 const isToolBlock = (/** @type {any} */ b) => b?.type === 'tool_use' || b?.type === 'server_tool_use' || b?.type === 'mcp_tool_use';
+
+/** Handles one parsed line of the stream. */
+function pushEvent(/** @type {any} */ ctx, /** @type {(e: any) => void} */ emit, /** @type {any} */ st, /** @type {any} */ e) {
+  if (!e || typeof e !== 'object') return;
+  const parent = e.parent_tool_use_id;
+  if (parent && e.type !== 'user') return subagentEvent(emit, st, parent, e);
+  if (e.type === 'system') return systemEvent(ctx, emit, st, e);
+  if (e.type === 'stream_event') return streamEvent(emit, st, e.event ?? {});
+  if (e.type === 'assistant') return assistantEvent(ctx, emit, st, e);
+  if (e.type === 'user') return userEvent(emit, st, e, parent);
+  if (e.type === 'result') return resultEvent(ctx, emit, st, e);
+  // Claude Code’s rate limits: one it rejected, with no overage to go on with, is the quota the turn ran out of,
+  // until its reset (#442). One that overage covers lets the turn go on, so a later failure isn’t quota.
+  const limit = e.type === 'rate_limit_event' ? e.rate_limit_info : null;
+  const overage = limit?.overageStatus === 'allowed' || limit?.overageStatus === 'allowed_warning';
+  if (limit?.status === 'rejected' && !overage) st.quota = { until: secondsToMs(limit.resetsAt) };
+  if (limit) emitQuota(emit, claudeQuota(limit)); // and its usage, for the composer’s quota line
+}
 
 /** Events from inside a subagent carry the call that started it; its calls, words and thoughts are its own (#73). */
 function subagentEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {string} */ parent, /** @type {any} */ e) {

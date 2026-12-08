@@ -2,6 +2,8 @@
 // whether a fork failed for want of the message it was asked to start at, and whether the session is too large to go
 // on. Moved from claude-stream.mjs.
 
+import { cleanTail } from '../../shared/text-parts.mjs';
+import { withNetwork, withQuota, withTransient } from '../harness-failure.mjs';
 import { clip } from '../harness-tools.mjs';
 
 /** Why a finished stream failed, in words for the person, or null if it didn’t. */
@@ -50,3 +52,15 @@ export function sessionTooLarge(result, also = '') {
 /** What a session started over for being too large tells the agent, as Kiro’s SIZE_LIMIT_START_TEXT does (#544). */
 export const SIZE_LIMIT_START_TEXT =
   'Your earlier conversation in this thread grew too large for Claude Code to send, so this is a fresh start. Read large files, images and tool results a few at a time.';
+
+/** The Error to reject a finished Claude Code run with, or null if it succeeded. */
+export function exitFailure(mapper, code, stderr) {
+  const failure = resultError(mapper.result);
+  if (!failure) return null;
+  // Its last three lines, cleaned as a CLI’s words are, and their end, where the newest words are (#1938).
+  const why = cleanTail(stderr.trim().split('\n').slice(-3).join(' '), 400);
+  const error = withQuota(new Error(mapper.result ? failure : `Claude Code exited with code ${code}${why ? `: ${why}` : ''}.`), mapper.quota);
+  // A provider error that passes, such as 529 Overloaded, by the result’s HTTP status (#1713); an API Claude
+  // Code couldn’t reach, by the result’s own word for it, so a scheduled wake retries (#466).
+  return withNetwork(withTransient(error, mapper.result?.api_error_status), mapper.result?.api_error === 'connection_failed');
+}
