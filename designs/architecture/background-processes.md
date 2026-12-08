@@ -49,6 +49,12 @@ The steps are built from these.
 
 This is where the pile-up was measured, and the owner’s decision is that live input goes first here. The CLI already stays alive while its background work runs. Postbox stops treating that as a turn still running, and hands the live process the next message.
 
+![Two timelines of agent A, today and with stdin held open. Today a 60-second foreground tool is followed by a 3-minute background job, and both of agent B’s messages wait until the job ends. With stdin held open, the first message is read when the tool ends and the second starts a new turn about a second after it’s sent, while the job runs on. Example timings, not a measurement.](figures/nonblocking-delivery/timeline.png)
+
+![Agent A’s mention goes to Postbox’s delivery queue, which wakes agent B; the message travels through the adapter channel to B’s harness; B’s reply returns through Postbox’s inbox and turns to A. Agents never write to each other directly, and this step changes only the adapter channel, which can now write into a live process.](figures/nonblocking-delivery/comms.png)
+
+![Two flows. Messages in: a peer message goes to the Postbox inbox, then to the live Claude process. Events out: the Claude process’s event stream updates a turn record and a separate job record, so a turn’s result frees the agent while its job runs on.](figures/nonblocking-delivery/turn-and-process.png)
+
 ```mermaid
 sequenceDiagram
   participant S as Postbox
