@@ -39,6 +39,8 @@ export function fakeAppServer(
     cut = (_req) => false,
     beforeStarted = null,
     skillsError = null,
+    injectError = null,
+    startError = null,
   } = {},
 ) {
   const child = new EventEmitter();
@@ -82,6 +84,15 @@ export function fakeAppServer(
         }
         const id = req.method === 'thread/fork' ? 'thr_branch' : req.method === 'thread/resume' ? req.params.threadId : 'thr_fake';
         child.stdout.write(`${JSON.stringify({ id: req.id, result: { thread: { id } } })}\n`);
+      }
+      // thread/inject_items: how Postbox gives a resumed or forked thread its current guide (#2006). injectError: an older
+      // Codex without the method, answering with a JSON-RPC error.
+      if (req.method === 'thread/inject_items')
+        child.stdout.write(`${JSON.stringify({ id: req.id, ...(injectError ? { error: injectError } : { result: {} }) })}\n`);
+      // startError: Codex refusing turn/start itself, so the turn never begins.
+      if (req.method === 'turn/start' && startError) {
+        child.stdout.write(`${JSON.stringify({ id: req.id, error: startError })}\n`);
+        continue;
       }
       if (req.method === 'turn/start') {
         // What Codex sends before turn/start's answer, such as turn/started: the test calls `answer` when it's done.
