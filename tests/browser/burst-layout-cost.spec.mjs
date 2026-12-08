@@ -30,10 +30,50 @@ test.beforeAll(async () => {
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
+// An agent left working, its reply still streaming, keeps the page restyling each frame for its indicators; the
+// counts start before a burst is sent, so with the stream late a later test counted those frames too.
+const toSettle = /** @type {(() => void)[]} */ ([]);
+test.afterEach(() => {
+  for (const settle of toSettle.splice(0)) settle();
+});
+
+/**
+ * Counts the page’s frames from the burst’s first event reaching it, not from its sending: with the stream late, the
+ * frames spent waiting would raise the bound until one layout an event passed (#2124’s review).
+ * @param {import('@playwright/test').Page} page
+ */
+const countFrames = (page) =>
+  page.evaluate(async () => {
+    const w = /** @type {any} */ (window);
+    const { client } = await import('/app/js/client.mjs');
+    // Each test’s burst says one of these; an event of an earlier test’s, late with the stream, says none.
+    const burst = /Burst \d|drawn again|word\d|Bash: step/;
+    w.pbFrames = 0;
+    w.pbArrived = null;
+    w.pbOff = client.on((/** @type {{ data?: unknown }} */ e) => {
+      if (w.pbArrived === null && burst.test(JSON.stringify(e.data ?? null))) w.pbArrived = w.pbFrames;
+    });
+    w.pbCounting = true;
+    const tick = () => {
+      w.pbFrames++;
+      if (w.pbCounting) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
+/** Stops counting, and gives the frames drawn since the burst arrived. @param {import('@playwright/test').Page} page */
+const framesSinceArrival = (page) =>
+  page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.pbCounting = false;
+    w.pbOff();
+    return w.pbFrames - (w.pbArrived ?? 0);
+  });
+
 /**
  * A followed room of n items, open in the page, and what a burst into it costs: `burst` sends it, and `cost` waits
  * until `done`, then two frames more, where the view follows what the burst changed, and gives the page’s layouts and
- * style recalculations over that time, and the frames it drew. With `agent`, the room has an agent, and its newest
+ * style recalculations over that time, and the frames it drew from the burst’s arrival. With `agent`, the room has an agent, and its newest
  * item is that agent’s reply, still streaming.
  * @param {import('@playwright/test').Page} page @param {string} title @param {number} n @param {{ agent?: boolean }} [o]
  */
@@ -46,6 +86,11 @@ async function followed(page, title, n, { agent = false } = {}) {
   const reply = se
     ? arrange.post(app.rt, room, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text: 'Starting. ', status: 'streaming' })
     : null;
+  if (se && reply)
+    toSettle.push(() => {
+      app.store.emit('item.patch', { threadId: room, id: reply.id, patch: { status: 'done' } });
+      arrange.setSession(app.rt, se.id, { state: 'idle', currentStep: '' });
+    });
   await page.goto(`${app.origin}/#/t/${room}`);
   await synced(page, app);
   await settled(page);
@@ -61,26 +106,13 @@ async function followed(page, title, n, { agent = false } = {}) {
     return { layouts: of('LayoutCount'), styles: of('RecalcStyleCount') };
   };
   const before = await metrics();
-  await page.evaluate(() => {
-    const w = /** @type {any} */ (window);
-    w.pbFrames = 0;
-    w.pbCounting = true;
-    const tick = () => {
-      w.pbFrames++;
-      if (w.pbCounting) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+  await countFrames(page);
   /** @param {() => Promise<boolean>} done */
   const cost = async (done) => {
     await expect.poll(done, { message: 'the burst reached the page' }).toBe(true);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const after = await metrics();
-    const frames = await page.evaluate(() => {
-      const w = /** @type {any} */ (window);
-      w.pbCounting = false;
-      return w.pbFrames;
-    });
+    const frames = await framesSinceArrival(page);
     return { layouts: after.layouts - before.layouts, styles: after.styles - before.styles, frames };
   };
   return { room, slug, cost, se, reply };
