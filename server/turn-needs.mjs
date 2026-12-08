@@ -3,6 +3,7 @@
 // from server/turn-finish.mjs.
 
 import { ASKING } from '../shared/catalog.mjs';
+import { positionOf } from '../shared/item-index.mjs';
 import { clip } from './helpers.mjs';
 
 /** The needs that ring the person with a notice at a turn’s end: an ask only they can answer (#1868 adds the view request). */
@@ -17,13 +18,13 @@ export function needsAfter(rt, se, turn, items) {
   // Only this turn’s asking blocks make the agent need you. Older ones you left open stay open, and the
   // client shows them quietly (“1 open review”), so moving on clears needs-you (#69). A turn you didn’t start
   // (a lint or app-check pass, another agent’s wake or review) isn’t moving on: the block it was waiting on still counts.
-  const open = items.filter(
-    (it) => it.kind === 'block' && it.turnId === turn.id && it.sessionId === se.id && it.valid && ASKING.has(it.block.type) && !it.answered,
-  );
+  const open = rt.store.pending
+    .turnItems(turn.threadId, turn.id)
+    .filter((it) => it.kind === 'block' && it.sessionId === se.id && it.valid && ASKING.has(it.block.type) && !it.answered);
   const waiting = rt.turnService.asks.keptBlock(se);
   // It counts as the need wherever it is (#647), but as this thread’s activity only when it’s here (#228).
-  if (!open.length && waiting && !waiting.answered && items.some((it) => it.id === waiting.id)) open.push(waiting);
-  const last = [...items].reverse().find((it) => it.kind === 'agent' && it.sessionId === se.id && it.text);
+  if (!open.length && waiting && !waiting.answered && positionOf(items, waiting.id) >= 0) open.push(waiting);
+  const last = items.findLast((it) => it.kind === 'agent' && it.sessionId === se.id && it.text);
   const viewing = rt.threads.isViewing(turn.threadId);
   const topic = turn.threadId !== se.threadId && rt.store.pending.thread(turn.threadId)?.kind === 'topic' ? turn.threadId : null;
   // The newest card that still waits (card-needs.mjs): this turn's asks, the kept turns' (a failed reply's Retry

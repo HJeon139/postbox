@@ -85,9 +85,9 @@ function summaryWriter(rt, t, handle) {
  * turn’s replies are what was sent, so they show “Sent to the conversation” and can’t be sent again (#93). Moved from
  * server/runtime.mjs to keep it under its ceiling; endTurn (server/turn-finish.mjs) calls it. Past SENDING.message it isn’t
  * posted, as bring_to_conversation’s text isn’t, and the thread says why (#362).
- * @param {any} rt @param {any} se  the session whose turn ended @param {any} turn @param {readonly any[]} items  the thread’s items
+ * @param {any} rt @param {any} se  the session whose turn ended @param {any} turn
  */
-export function postSummary(rt, se, turn, items) {
+export function postSummary(rt, se, turn) {
   if (!turn.summarizeTo || !turn.said.trim()) return;
   const tooLong = tooLongToSend('A summary', turn.said, 'Summarize back again for a shorter one.');
   if (tooLong) {
@@ -95,8 +95,8 @@ export function postSummary(rt, se, turn, items) {
     return;
   }
   rt.shareText(turn.summarizeTo, { fromThreadId: turn.threadId, handle: se.handle, text: turn.said, summary: true });
-  for (const it of items)
-    if (it.turnId === turn.id && it.kind === 'agent' && it.text && !it.sharedAt) rt.threads.patchItem(turn.threadId, it.id, { sharedAt: Date.now() });
+  for (const it of rt.store.pending.turnItems(turn.threadId, turn.id))
+    if (it.kind === 'agent' && it.text && !it.sharedAt) rt.threads.patchItem(turn.threadId, it.id, { sharedAt: Date.now() });
 }
 
 /** Whether a summarize turn is running or queued in a topic or side thread. * A request still waiting in its agent’s inbox counts too (#1425).

@@ -85,7 +85,7 @@ function failedProblem(error, scope) {
  * @param {any} checks @param {any} turn @param {Set<string>} before  the session’s diagramsLinted as the turn ended
  */
 export async function syntaxCheck(checks, turn, before) {
-  const replies = checks.store.pending.items(turn.threadId).filter((it) => it.kind === 'agent' && it.turnId === turn.id && !it.lintReply);
+  const replies = checks.store.pending.turnItems(turn.threadId, turn.id).filter((it) => it.kind === 'agent' && !it.lintReply);
   // Each diagram once: the same source twice in a reply is one diagram, as the session remembers it.
   const seen = new Set(before);
   const fresh = replies

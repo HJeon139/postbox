@@ -84,3 +84,62 @@ export function rebuildCount() {
 export function buildCount() {
   return builds;
 }
+
+// A second index on the same lists: each turn's positions, so a turn's own items are found without reading the thread
+// (#2113, designs/508/2113-turn-items.md). An item's turnId is set when it's added, except where a patch sets it
+// (askAgain, an asking block's update in place, an app's update when last): the reducer reports those with noteTurn.
+// Each turn's positions stay sorted, and each is checked on read, so a stale one is skipped, never returned.
+
+/** @typedef {{ by: Map<string, number[]>, seen: number }} TurnIndex */
+
+/** @type {WeakMap<readonly any[], TurnIndex>} */
+const TURNS = new WeakMap();
+
+/** Puts p in a turn's sorted positions, once. @param {TurnIndex} ix @param {string} turnId @param {number} p */
+function placeTurn(ix, turnId, p) {
+  const at = ix.by.get(turnId);
+  if (!at) return void ix.by.set(turnId, [p]);
+  if (at[at.length - 1] < p) return void at.push(p);
+  let lo = 0;
+  let hi = at.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (at[mid] < p) lo = mid + 1;
+    else hi = mid;
+  }
+  if (at[lo] !== p) at.splice(lo, 0, p);
+}
+
+/** The list's turn index, with any entries appended since the last read indexed by their turnId as it is now. */
+function turnIndexOf(/** @type {readonly any[]} */ list) {
+  let ix = TURNS.get(list);
+  if (!ix) {
+    ix = { by: new Map(), seen: 0 };
+    TURNS.set(list, ix);
+  }
+  for (; ix.seen < list.length; ix.seen++) {
+    const turnId = list[ix.seen]?.turnId;
+    if (turnId) placeTurn(ix, turnId, ix.seen);
+  }
+  return ix;
+}
+
+/**
+ * The list's items of a turn, in list order: as list.filter((x) => x?.turnId === turnId), in O(the turn's items) and
+ * amortized O(1) for each item appended. @param {readonly any[]} list @param {string} turnId
+ */
+export function turnItemsOf(list, turnId) {
+  const out = [];
+  for (const p of turnIndexOf(list).by.get(turnId) ?? []) if (list[p]?.turnId === turnId) out.push(list[p]);
+  return out;
+}
+
+/**
+ * Tells the turn index that a patch set the turnId of the entry at position p. One the index hasn't reached yet is
+ * read as it is when it does. @param {readonly any[]} list @param {number} p
+ */
+export function noteTurn(list, p) {
+  const ix = TURNS.get(list);
+  const turnId = list[p]?.turnId;
+  if (ix && p < ix.seen && turnId) placeTurn(ix, turnId, p);
+}

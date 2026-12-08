@@ -2,7 +2,7 @@
 // event { seq, type, data }; applying the same events in order gives the same state on both sides.
 
 import { addNote, dropNote, takeNotes } from './app-notes.mjs';
-import { itemOf, noteReplaced, positionOf } from './item-index.mjs';
+import { itemOf, noteReplaced, noteTurn, positionOf } from './item-index.mjs';
 import { CLOCK_EVENTS } from './run-clock.mjs';
 import { applyTurnArchive } from './state-archive.mjs';
 import { ASSET_EVENTS, ownAssetRooms } from './state-assets.mjs';
@@ -142,11 +142,11 @@ export const PRIVATE_STATE_KEYS = Object.freeze(['published', 'appNotes']);
 export const STREAM = Object.freeze({ cursor: 'cursor', status: 'status', epoch: 'epoch', resync: 'resync', header: 'header', live: 'live' });
 export const RESERVED = Object.freeze(Object.values(STREAM));
 
-/** Calls f with the item an event names, if it's there. */
+/** Calls f with the item an event names, if it's there, its list and its place. */
 const withItem = (s, d, f) => {
   const list = s.items[d.threadId];
-  const it = list && itemOf(list, d.id); // O(1), through the index (shared/item-index.mjs, #712b)
-  if (it) f(it);
+  const p = list ? positionOf(list, d.id) : -1; // O(1), through the index (shared/item-index.mjs, #712b)
+  if (p >= 0) f(list[p], list, p);
 };
 
 const put = (/** @type {string} */ key) => (/** @type {any} */ s, /** @type {any} */ d) => {
@@ -198,7 +198,7 @@ export const EVENTS = Object.freeze({
   },
   glossary: { apply: putGlossary, public: true },
   'item.add': { apply: (s, d) => (s.items[d.threadId] ??= []).push(d.item), public: true },
-  'item.patch': { apply: (s, d) => withItem(s, d, (it) => applyItemPatch(it, d)), public: true },
+  'item.patch': { apply: (s, d) => withItem(s, d, (it, list, p) => applyItemPatch(it, d, list, p)), public: true },
   'item.move': { apply: moveItem, public: true },
   'item.text': { apply: (s, d) => withItem(s, d, (it) => (it.text = (it.text ?? '') + d.text)), public: true },
   'work.add': { apply: (s, d) => ((s.work ??= map())[d.convId] ??= []).push(d.entry), public: true },
@@ -240,6 +240,10 @@ function moveItem(s, d) {
   if (i < 0) return;
   const [it] = list.splice(i, 1, d.stub);
   noteReplaced(list, i);
+  // The stub is indexed under a turn of its own, as noteReplaced tells the id index (#2113). No stub carries one today
+  // (carriedList in shared/work.mjs gives it workTurn), but the turn index’s random test found the case, and the call
+  // keeps the index exact for any stub. The item’s old turn keeps this position, which fails the read check and is skipped.
+  noteTurn(list, i);
   list.push(Object.assign(it, d.patch));
 }
 
@@ -308,7 +312,7 @@ export function patchSession(se, d) {
  * Apply an ordinary item patch, or one activity step without repeating its accumulated list (#452), or fold a finished
  * turn's steps to what it keeps (shared/step-fold.mjs).
  */
-function applyItemPatch(item, data) {
+function applyItemPatch(item, data, list, p) {
   if (data.foldSteps && item.activity?.steps) item.activity = { ...item.activity, steps: item.activity.steps.map(foldedStep) };
   if (data.activityStep) {
     const steps = (item.activity ??= { steps: [] }).steps;
@@ -317,4 +321,6 @@ function applyItemPatch(item, data) {
     else steps[index] = { ...steps[index], ...data.activityStep };
   }
   if (data.patch) Object.assign(item, data.patch);
+  // A patch that sets turnId tells the turn index (#2113), as a move tells the id index.
+  if (data.patch && Object.hasOwn(data.patch, 'turnId')) noteTurn(list, p);
 }

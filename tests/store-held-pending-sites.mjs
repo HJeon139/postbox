@@ -239,11 +239,16 @@ export const PENDING = {
   // the terms and apps it introduced, and the progress steps it stalls. roomTerms: the lineage’s items and apps, read
   // only for a reply with a coined term (#2113).
   // endChecks: the diagrams reported before, maybe written behind a held commit (#623).
-  'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'roomTerms', 'roomTerms', 'stallSteps'],
+  // checkTurn's blocks shown: the turn's own items, through the turn index (#2113).
+  'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'checkTurn', 'roomTerms', 'roomTerms', 'stallSteps'],
   'turn-context.mjs': ['text', 'compaction'], // a streamed chunk's state check and a compaction's number, from the session a held write left
   'turn-end-work.mjs': ['workLine'], // the turn’s own reply or block, to carry its line, maybe held behind a commit
-  'turn-finish.mjs': ['endTurn', 'endTurn'], // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623)
-  'turn-needs.mjs': ['needsAfter', 'needsAfter'], // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether it rang before (#1868)
+  // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623); settleReplies: the turn’s own
+  // items, through the turn index (#2113), whose status and checkpoint it writes
+  'turn-finish.mjs': ['endTurn', 'endTurn', 'settleReplies'],
+  // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
+  // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes
+  'turn-needs.mjs': ['needsAfter', 'needsAfter', 'needsAfter'],
   // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
   // behind a commit (#442).
   'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'quotaName', 'quotaMoved'],
@@ -271,7 +276,9 @@ export const PENDING = {
   'asset-tools.mjs': ['assetTools'], // the room write_asset files into, through a topic maybe opened behind a held commit (#623)
   // bring_to_conversation: the thread it’s called in and its conversation, where the post lands, maybe opened behind a held commit (#623)
   'bring.mjs': ['offersBring', 'bringToConversation', 'bringToConversation'],
-  'share-back.mjs': ['shareText'], // the title a shared post carries, of a topic maybe opened behind a held commit (#623)
+  // the title a shared post carries, of a topic maybe opened behind a held commit (#623); postSummary: the turn’s own
+  // replies, through the turn index (#2113), each marked as sent
+  'share-back.mjs': ['postSummary', 'shareText'],
   // define_term: the lineage and its glossaries, maybe held behind a commit, for whether the term overrides the
   // conversation’s definition (#1819).
   'ui-tools.mjs': ['defineTerm'],
