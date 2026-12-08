@@ -4,21 +4,30 @@
 
 import { mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { storedFolder } from '../folder-path.mjs';
 import { personaMemory } from './setup.mjs';
+
+/**
+ * An agent’s default local work folder when neither persona nor project names one: `workRoot/agent.<persona id>`,
+ * matching hosts’ `~/postbox-work/agent.<persona id>` (#1921, #2066). The dot keeps it apart from every legacy
+ * handle-named folder (no handle has a dot), which are left untouched on disk.
+ * @param {string} workRoot @param {{ id?: string, handle: string }} persona
+ */
+export const defaultLocalFolder = (workRoot, persona) => join(workRoot, `agent.${memoryFolderName(persona.id || persona.handle)}`);
 
 /**
  * The agent’s folder, made if it’s missing. A folder that can’t be made fails the turn with its reason: a CLI
  * started in it would fail as ENOENT, the same code as a CLI that isn’t installed, and say so. A persona’s folder
  * stored before it was checked (#990), a relative one say, fails the turn too, and isn’t made: it would be made
  * under the folder Postbox was started from (storedFolder).
- * @param {{ handle: string, folder?: string|null }} persona
+ * @param {{ id?: string, handle: string, folder?: string|null }} persona
  * @param {{ folder?: string|null } | null | undefined} project
  * @param {string} workRoot  where agents without a folder get one of their own
  * @returns {Promise<string>}
  */
 export async function agentFolder(persona, project, workRoot) {
-  const dir = storedFolder(persona) || project?.folder || join(workRoot, persona.handle);
+  const dir = storedFolder(persona) || project?.folder || defaultLocalFolder(workRoot, persona);
   try {
     await mkdir(dir, { recursive: true });
   } catch (e) {

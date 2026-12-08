@@ -215,9 +215,20 @@ test('an agent stored with a full-path folder, or none, still works where it did
   assert.equal(await agentFolder({ handle: 'alpha', folder: own }, { folder: root }, join(root, 'w')), own);
   assert.equal(existsSync(own), true);
   assert.equal(await agentFolder({ handle: 'alpha', folder: '' }, { folder: root }, join(root, 'w')), root);
-  assert.equal(await agentFolder({ handle: 'alpha', folder: '' }, null, join(root, 'w')), join(root, 'w', 'alpha'));
-  assert.equal(await agentFolder({ handle: 'beta' }, null, join(root, 'w')), join(root, 'w', 'beta'));
+  assert.equal(await agentFolder({ id: 'pe_alpha', handle: 'alpha', folder: '' }, null, join(root, 'w')), join(root, 'w', 'agent.pe_alpha'));
+  assert.equal(await agentFolder({ id: 'pe_beta', handle: 'beta' }, null, join(root, 'w')), join(root, 'w', 'agent.pe_beta'));
   assert.equal(await agentFolder({ handle: 'gamma', folder: null }, { folder: root }, join(root, 'w')), root);
+});
+
+test('#2066: two personas sharing a handle get distinct local work folders, apart from any legacy handle folder', async () => {
+  const workRoot = join(tempDir('pb-persona-2066-'), 'workspaces');
+  const first = await agentFolder({ id: 'pe_old', handle: 'coder' }, null, workRoot);
+  const second = await agentFolder({ id: 'pe_new', handle: 'coder' }, null, workRoot);
+  assert.notEqual(first, second);
+  assert.equal(first, join(workRoot, 'agent.pe_old'));
+  assert.equal(second, join(workRoot, 'agent.pe_new'));
+  // Even a legacy handle named like another persona’s id stays apart because no handle carries a dot.
+  assert.notEqual(second, join(workRoot, 'pe_new'));
 });
 
 test('an adapter’s folder for an agent refuses a stored relative folder', async () => {
