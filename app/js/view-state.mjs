@@ -15,6 +15,7 @@ import { browserMoved, clamped, measure } from './view-box.mjs';
  */
 import { changed, noteEnd, redrawn } from './view-changes.mjs';
 import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
+import { heard, sizeOf } from './view-heard.mjs';
 import { heldNode, holdNode, takeHold } from './view-hold.mjs';
 import { register, unregister } from './view-jump.mjs';
 import { jumpable } from './view-jumpable.mjs';
@@ -128,30 +129,6 @@ function follow(v) {
     holdAnchor(v);
   }
   showJump(v, s);
-}
-/** The scroll box’s size, to tell a scroll from the browser keeping the view in a box that changed size. @param {Element} s */
-const sizeOf = (s) => `${s.clientWidth}x${s.clientHeight}`;
-/**
- * A scroll the transcript hasn’t heard of yet: its event comes in the next frame, after this resize (#341). It moved
- * the anchor by that much, so the place to hold is there, not where the last scroll event left it. A box that changed
- * size (the window, the panel) moves the view itself, and that isn’t you: the anchor holds as before (#88).
- * @param {View} v @param {Element} s
- */
-function heard(v, s) {
-  const unheard = s.scrollTop - v.lastTop;
-  if (!v.anchor || Math.abs(unheard) < 1) return;
-  if (sizeOf(s) !== v.size) return;
-  // A move up that leaves the view at the end is the browser clamping it to an end that came up as what’s below
-  // shrank, never you: a scroll up doesn’t reach the end (onScroll’s rule). The anchor holds (#712a).
-  if (unheard < 0 && atEnd(s)) return;
-  v.anchor = { key: v.anchor.key, at: v.anchor.at - unheard };
-  if (v.hold) {
-    v.hold.at -= unheard;
-    v.hold.itemAt -= unheard;
-  }
-  v.lastTop = s.scrollTop;
-  // Its event then looks like the transcript’s own scroll: onScroll still counts it as one the transcript didn’t make.
-  v.heardYou = true;
 }
 // Only your own scrolling unsticks the view: content growing never scrolls, and the browser doesn’t anchor
 // (overflow-anchor is off), so the view moving up means you moved it, by wheel, keys or a drag, even over an app.
