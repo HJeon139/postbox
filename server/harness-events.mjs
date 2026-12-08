@@ -260,6 +260,11 @@ export class HarnessEvents {
     this.words.compacted();
   }
 
+  /** Whether a background command, Monitor, or subagent is still running (#2098). */
+  get hasBackground() {
+    return this.st.jobs.size > 0 || this.tools.asyncAgents().length > 0;
+  }
+
   /** The turn ended: a reply no event carried, the calls still open, and what runs on after it. @param {any} e */
   on_turn_end(e) {
     this.words.fromResult(e);

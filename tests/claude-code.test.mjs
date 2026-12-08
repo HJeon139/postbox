@@ -805,3 +805,106 @@ test('#60: a recorded turn with --model and --effort reports the model that answ
   m2.push({ type: 'assistant', message: { model: '<synthetic>', content: [] } });
   assert.deepEqual(fell.at(-1), { model: 'claude-haiku-5-5' });
 });
+
+// #2098: block.jsonl truncated before its final `result` line (end_turn already arrived) vs truncated at tool_use.
+test('#2098: exit 0 without a result succeeds only when end_turn already arrived, and never says “exited with code 0”', async () => {
+  const lines = fixture('block');
+  const afterEndTurn = lines.slice(0, -1); // stops after post_turn_summary, omitting the trailing `result` line
+  const atToolUse = lines.slice(0, 43); // stops right after message_delta stop_reason: "tool_use", before tool_result
+
+  // 1. Clean exit 0 after end_turn (missing result): succeeds and keeps the reply.
+  const ok = fakeSpawn(afterEndTurn, { code: 0 });
+  const okCtx = fakeCtx();
+  await new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: ok.spawnImpl }).deliver(
+    {},
+    { kind: 'user', text: 'Tea or coffee?' },
+    okCtx,
+  );
+  assert.equal(okCtx.calls.text, 'Tea or coffee? Pick one above.');
+  assert.equal(okCtx.calls.saved.claudeSessionId, lines[0].session_id);
+
+  // 2. Clean exit 0 at tool_use (no end_turn): rejects without calling code 0 a failure.
+  const mid = fakeSpawn(atToolUse, { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: mid.spawnImpl }).deliver(
+      {},
+      { kind: 'user', text: 'Tea or coffee?' },
+      fakeCtx(),
+    ),
+    /ended without finishing the turn/,
+  );
+
+  // 3. Nonzero exit after end_turn without result: still rejects with the exit code.
+  const nz = fakeSpawn(afterEndTurn, { code: 1 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: nz.spawnImpl }).deliver(
+      {},
+      { kind: 'user', text: 'Tea or coffee?' },
+      fakeCtx(),
+    ),
+    /exited with code 1/,
+  );
+
+  // 4. Explicit error result with exit 0: still rejects with the result’s error.
+  const err = fakeSpawn(fixture('connection-failed'), { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: err.spawnImpl }).deliver({}, { kind: 'user', text: 'Hi' }, fakeCtx()),
+    /Can't reach the API server/,
+  );
+});
+
+test('#2098: exit 0 while a background subagent runs or after task_notification / message_start rejects', async () => {
+  const bg = fixture('background-subagent');
+  // Cut inside the window after main end_turn (line 31): where only the running subagent holds the turn open (33),
+  // subagent still running (39), after task_notification (45), and after the real follow-up message_start (49).
+  // Each must reject on exit 0.
+  for (const cut of [33, 39, 45, 49]) {
+    const run = fakeSpawn(bg.slice(0, cut), { code: 0 });
+    await assert.rejects(
+      new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: run.spawnImpl }).deliver({}, { kind: 'user', text: 'Run' }, fakeCtx()),
+      /ended without finishing the turn/,
+      `cut at ${cut}`,
+    );
+  }
+  // Cut after the final end_turn (53) once the subagent finished and no result arrived: resolves cleanly.
+  const done = fakeSpawn(bg.slice(0, 57), { code: 0 });
+  await new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: done.spawnImpl }).deliver(
+    {},
+    { kind: 'user', text: 'Run' },
+    fakeCtx(),
+  );
+});
+
+test('#2098: subagent output, API-error end_turn, and open-step flush on clean exit 0', async () => {
+  // Subagent messages before main end_turn never count as main end_turn.
+  const sub = fakeSpawn(fixture('subagent-tree').slice(0, 84), { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: sub.spawnImpl }).deliver({}, { kind: 'user', text: 'Run' }, fakeCtx()),
+    /ended without finishing the turn/,
+  );
+
+  // An API-error assistant line never counts as end_turn even if its stop_reason is end_turn.
+  const apiLine = fixture('connection-failed')[10];
+  const apiErr = fakeSpawn([fixture('block')[0], { ...apiLine, message: { ...apiLine.message, stop_reason: 'end_turn' } }], { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: apiErr.spawnImpl }).deliver({}, { kind: 'user', text: 'Hi' }, fakeCtx()),
+    /ended without finishing the turn/,
+  );
+
+  // Clean exit 0 without result still calls finish() to close any open tool step.
+  const perm = fixture('permission-allow');
+  const openTool = [
+    ...perm.slice(
+      0,
+      perm.findIndex((e) => e.type === 'user'),
+    ),
+    ...fixture('block').slice(52, 56),
+  ];
+  const ctx = fakeCtx();
+  await new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: fakeSpawn(openTool, { code: 0 }).spawnImpl }).deliver(
+    {},
+    { kind: 'user', text: 'Run' },
+    ctx,
+  );
+  assert.equal(ctx.calls.activity.at(-1).state, 'done');
+});
