@@ -43,7 +43,6 @@ const PUBLISHED = {
   'review-comments.mjs': ['find'], // review_block on a block shown in the room
   'review-correct.mjs': ['correctComment'], // the person’s correction of their comment on a review they see (#858)
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
-  'search-conversation.mjs': ['searchConversation'], // a read tool (#1340): the hit’s item, as read_conversation reads it
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
   'share-back.mjs': ['shareToConversation', 'shareToConversation'], // the person’s Share of an item they see
   'shell-runs.mjs': ['stopShellCommand'], // the person’s Stop on a command they see
@@ -78,7 +77,7 @@ const DIRECT = {
   'shell-runs.mjs': ['expireStaleCommands'], // at startup
   'store-outage.mjs': ['dropsAtReload'], // at a reload, when nothing is held: which held messages a reload drops (#623)
   'thread-headers.mjs': ['itemsOf'], // each thread's header facts, sent to the page (#1155)
-  'thread-search.mjs': ['threadSearch'], // a conversation’s search, an HTTP answer to the page (#1155)
+  'thread-search.mjs': ['constructor'], // tracks published item changes for a conversation’s search (#1155)
   'tool-ask.mjs': ['settleToolAsks'], // only the thread ids; each thread is read through store.pending
   'view-app/view-app.mjs': ['viewApp'], // the app the agent named, to find its thread and version for the picture (#95)
   // The archive pass (#305) picks a turn from the published state; its commit function gathers it again from the state

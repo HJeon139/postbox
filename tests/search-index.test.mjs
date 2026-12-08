@@ -43,9 +43,53 @@ test('#866 W4 a dropped item, or one put with no words, leaves no entry and no c
   ix.put('b', '');
   ix.drop('a');
   assert.equal(ix.entries.size, 0);
-  assert.equal(ix.df.size, 0);
+  assert.equal(ix.postings.size, 0);
   assert.equal(ix.totalLen, 0);
   assert.deepEqual(ix.search('zeppelin'), []);
+});
+
+test('a search only reads entries that match its query, regardless of room history', () => {
+  for (const size of [3_000, 30_000]) {
+    const index = new SearchIndex();
+    for (let i = 0; i < size; i++) index.put(String(i), i < 2 ? 'rare needle' : 'ordinary room text');
+    const entries = index.entries;
+    const all = entries[Symbol.iterator].bind(entries);
+    const get = entries.get.bind(entries);
+    let visited = 0;
+    entries[Symbol.iterator] = function* () {
+      for (const row of all()) {
+        visited++;
+        yield row;
+      }
+    };
+    entries.get = (id) => {
+      visited++;
+      return get(id);
+    };
+    assert.deepEqual(
+      index.search('needle').map((hit) => hit.id),
+      ['0', '1'],
+    );
+    assert.equal(visited, 2, `${size} entries with two hits`);
+    visited = 0;
+    assert.deepEqual(index.search('absent'), []);
+    assert.equal(visited, 0, `${size} entries with no hits`);
+  }
+});
+
+test('ties follow the order entries were written, independent of query word order', () => {
+  const index = new SearchIndex();
+  index.put('a', 'walrus');
+  index.put('b', 'otter');
+  assert.deepEqual(
+    index.search('otter walrus').map((hit) => hit.id),
+    ['a', 'b'],
+  );
+  index.put('a', 'walrus');
+  assert.deepEqual(
+    index.search('walrus otter').map((hit) => hit.id),
+    ['b', 'a'],
+  );
 });
 
 test('#866 W4 what an item is searched by: what it shows, not tool output, and nothing while streaming or replaced', () => {
