@@ -160,13 +160,17 @@ async function openAndStart(ctx, request, send, cwd, session, message, platform)
   const sourceThreadId = threadOf(ctx.state);
   const compact = compacts(message);
   if (compact && !sourceThreadId) throw new Error('There’s nothing to compact yet: this agent has no Codex conversation.');
-  const { opened, fresh } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }).catch((e) => {
+  const {
+    opened,
+    fresh,
+    rememberGuide: rememberThreadGuide,
+  } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }).catch((e) => {
     throw codexRefusal(ctx, e);
   });
   const id = opened?.thread?.id ?? (fresh ? null : sourceThreadId);
   if (!id) throw new Error('Codex app-server did not return a thread id.');
   ctx.state.codexThreadId = id;
-  ctx.saveState({ codexThreadId: id, fork: null, forkFrom: null, ...(compact ? { codexBrowserGuide: null } : {}) });
+  ctx.saveState({ codexThreadId: id, fork: null, forkFrom: null, ...(compact ? { codexBrowserGuide: null, codexGuide: null } : {}) });
   // /compact is Codex’s own compaction of the thread, not a prompt (#425): it runs as a turn of its own.
   if (compact) return { started: await request('thread/compact/start', { threadId: id }), model: model ?? opened?.model ?? null };
   const { message: input, rememberGuide } = codexStartMessage(ctx, turnMessage, { id, fresh, platform, permissions });
@@ -180,6 +184,7 @@ async function openAndStart(ctx, request, send, cwd, session, message, platform)
     ...permissions,
   });
   rememberGuide();
+  rememberThreadGuide();
   ctx.prompt?.({ guide, text: inputText }); // turn/start accepted it (server/turn-prompt.mjs, #1528)
   // A persona on Codex’s default names none: the model Codex opened the thread with is the one that runs (#1315).
   return { started, model: model ?? opened?.model ?? null };

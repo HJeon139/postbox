@@ -41,7 +41,8 @@ export function codexTurnMapper(ctx, lines) {
       lines.close();
       try {
         // The start reply and compaction can share a batch. Wait until openAndStart has recorded delivery.
-        if (compacted) ctx.saveState({ codexBrowserGuide: null });
+        // Compaction can fold away a guide thread/inject_items added (codex-guide.mjs), so the next turn sends it again.
+        if (compacted) ctx.saveState({ codexBrowserGuide: null, codexGuide: null });
       } finally {
         await (await stop?.())?.gone;
       }

@@ -1,5 +1,6 @@
 import { cleanSaid } from '../../shared/text-parts.mjs';
 import { agentSkills } from './agent-plugin.mjs';
+import { deliverCodexGuide } from './codex-guide.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 import { POSTBOX_SKILLS, postboxSkillsOn } from './skill-config.mjs';
 import { toolsDown } from './tools-down.mjs';
@@ -56,15 +57,33 @@ export const codexOpenConfig = (guide, mcpConfig) => ({ developerInstructions: g
 // Postbox’s skills go on the app-server first, so the thread it opens has them.
 // #587: Codex can return a thread id before any rollout exists. Only the recorded missing-rollout resume error
 // permits a fresh thread; a failed fork must not silently discard the checkpoint the person requested.
-export async function openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }) {
+// Then the thread gets the guide Postbox built for this turn, which a resume or a fork doesn’t send (#2006):
+// rememberGuide saves that it did, once turn/start is accepted.
+export async function openCodexThread(ctx, request, open) {
+  const { opened, fresh, kind } = await openThread(ctx, request, open);
+  const id = opened?.thread?.id;
+  const guide = open.openConfig?.developerInstructions;
+  const rememberGuide = id && guide ? await deliverCodexGuide(ctx, request, { id, guide, opened: kind }) : () => {};
+  return { opened, fresh, rememberGuide };
+}
+
+/**
+ * Starts, forks or resumes the thread, and says which (`kind`), for the guide it still needs.
+ * @returns {Promise<{ opened: any, fresh: boolean, kind: 'start' | 'resume' | 'fork' }>}
+ */
+async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }) {
   await addPostboxSkills(request, { remote: ctx.remote, persona: ctx.persona });
   const start = () => request('thread/start', { cwd, ...(model ? { model } : {}), ...openConfig });
   if (fork?.turnId && sourceThreadId)
-    return { opened: await request('thread/fork', { threadId: sourceThreadId, lastTurnId: fork.turnId, excludeTurns: true, ...openConfig }), fresh: false };
-  if (!sourceThreadId) return { opened: await start(), fresh: false };
+    return {
+      opened: await request('thread/fork', { threadId: sourceThreadId, lastTurnId: fork.turnId, excludeTurns: true, ...openConfig }),
+      fresh: false,
+      kind: 'fork',
+    };
+  if (!sourceThreadId) return { opened: await start(), fresh: false, kind: 'start' };
   try {
     // Without excludeTurns the answer holds the thread's whole history: past a host's 8 MiB line it never arrives (#1705).
-    return { opened: await request('thread/resume', { threadId: sourceThreadId, cwd, excludeTurns: true, ...openConfig }), fresh: false };
+    return { opened: await request('thread/resume', { threadId: sourceThreadId, cwd, excludeTurns: true, ...openConfig }), fresh: false, kind: 'resume' };
   } catch (error) {
     // -32600 is a generic invalid request, with no missing-rollout discriminator. Match the recorded text and exact
     // thread id deliberately: a broader regex would discard saved history on unrelated resume errors (#587).
@@ -72,7 +91,7 @@ export async function openCodexThread(ctx, request, { sourceThreadId, fork, cwd,
     const cleared = { codexThreadId: null, fork: null, forkFrom: null };
     Object.assign(ctx.state, cleared);
     ctx.saveState(cleared);
-    return { opened: await start(), fresh: true };
+    return { opened: await start(), fresh: true, kind: 'start' };
   }
 }
 

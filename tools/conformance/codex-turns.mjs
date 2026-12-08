@@ -85,10 +85,13 @@ export function codexTurnsCheck({ bin, record }) {
         return { marker, guide: markedGuide('codex', marker) };
       };
       const steps = { start: step('start'), resume: step('resume'), fork: step('fork') };
-      const start = await turnAfter(probe, (rq) => openThread(rq, { cwd: home, guide: steps.start.guide }));
+      const state = {}; // the agent’s saved state, kept between its turns as Postbox keeps it
+      const start = await turnAfter(probe, (rq) => openThread(rq, { cwd: home, guide: steps.start.guide, state }));
       const { threadId } = start;
-      const resume = await turnAfter(probe, (rq) => openThread(rq, { cwd: home, guide: steps.resume.guide, sourceThreadId: threadId }));
-      const fork = await turnAfter(probe, (rq) => openThread(rq, { cwd: home, guide: steps.fork.guide, sourceThreadId: threadId, forkTurnId: resume.turnId }));
+      const resume = await turnAfter(probe, (rq) => openThread(rq, { cwd: home, guide: steps.resume.guide, sourceThreadId: threadId, state }));
+      const fork = await turnAfter(probe, (rq) =>
+        openThread(rq, { cwd: home, guide: steps.fork.guide, sourceThreadId: threadId, forkTurnId: resume.turnId, state }),
+      );
       const first = start.requests.find((r) => r.path.endsWith('/responses'));
       if (record && first) {
         const keep = (/** @type {string} */ text) => text === steps.start.guide || text === TURN_TEXT; // exactly the probe’s own texts

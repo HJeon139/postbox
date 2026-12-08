@@ -142,6 +142,8 @@ test('#425 after a Codex /compact, the next message resumes the compacted thread
     sent.filter((r) => r.method.startsWith('thread/') || r.method === 'turn/start').map((r) => [r.method, r.params.threadId]),
     [
       ['thread/resume', 'thr-1'],
+      // Compaction can fold away the guide thread/inject_items gave the thread, so the next turn sends it again (#2006).
+      ['thread/inject_items', 'thr-1'],
       ['turn/start', 'thr-1'],
     ],
     'the compacted thread, resumed, and an ordinary turn on it',
