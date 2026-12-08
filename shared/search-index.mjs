@@ -6,16 +6,16 @@
 
 import { tokenize } from './bm25.mjs';
 
-/** @typedef {{ word: string, first: string, count: number, more?: Map<string, number> }} Posting */
+/** @typedef {{ word: string, first: string | undefined, count: number, many?: Map<string, number> }} Posting */
 /** @typedef {{ len: number, words: Posting[], order: number, source?: any }} Entry */
 
 /** The most distinct words of a query that a search scores. */
 export const MOST_TERMS = 32;
 
 /** @param {Posting} posting */
-function* matchingIdsFrom({ first, more }) {
-  yield first;
-  if (more) yield* more.keys();
+function* matchingIdsFrom({ first, many }) {
+  if (many) yield* many.keys();
+  else if (first !== undefined) yield first;
 }
 
 /** @param {Posting[]} postings */
@@ -26,16 +26,15 @@ function matchingIds(postings) {
   return ids;
 }
 
-/** Removes a document and reports whether any remain. @param {Posting} posting @param {string} id */
-function removePosting(posting, id) {
-  if (posting.first === id) {
-    const next = posting.more?.entries().next().value;
-    if (!next) return false;
-    [posting.first, posting.count] = next;
-    posting.more?.delete(posting.first);
-  } else posting.more?.delete(id);
-  if (!posting.more?.size) posting.more = undefined;
-  return true;
+/** @param {Posting} posting @param {string} id @param {number} count */
+function addPosting(posting, id, count) {
+  const { first } = posting;
+  if (first !== undefined) {
+    // Promote once. Picking a replacement inline entry on every removal scans old map slots.
+    posting.many = new Map([[first, posting.count]]);
+    posting.first = undefined;
+  }
+  posting.many?.set(id, count);
 }
 
 export class SearchIndex {
@@ -56,13 +55,14 @@ export class SearchIndex {
     /** @type {Map<string, number>} */
     const tf = new Map();
     for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
-    const words = [];
+    const words = new Array(tf.size);
+    let position = 0;
     for (const [word, count] of tf) {
       let posting = this.postings.get(word);
       // Most rare words need only one inline posting. Repeated occurrences share one frequency per document.
       if (!posting) this.postings.set(word, (posting = { word, first: id, count }));
-      else (posting.more ??= new Map()).set(id, count);
-      words.push(posting);
+      else addPosting(posting, id, count);
+      words[position++] = posting;
     }
     this.entries.set(id, { len: toks.length, words, order: this.writes, source });
     this.totalLen += toks.length;
@@ -72,7 +72,13 @@ export class SearchIndex {
   drop(id) {
     const e = this.entries.get(id);
     if (!e) return;
-    for (const posting of e.words) if (!removePosting(posting, id)) this.postings.delete(posting.word);
+    for (const posting of e.words) {
+      if (posting.many) {
+        posting.many.delete(id);
+        if (posting.many.size) continue;
+      }
+      this.postings.delete(posting.word);
+    }
     this.totalLen -= e.len;
     this.entries.delete(id);
   }
@@ -92,7 +98,7 @@ export class SearchIndex {
       return posting ? [posting] : [];
     });
     const termsToScore = postings.map((posting) => {
-      const n = 1 + (posting.more?.size ?? 0);
+      const n = posting.many?.size ?? 1;
       return { posting, idf: Math.log(1 + (N - n + 0.5) / (n + 0.5)) };
     });
     const hits = [];
@@ -101,7 +107,7 @@ export class SearchIndex {
       let score = 0;
       const terms = [];
       for (const { posting, idf } of termsToScore) {
-        const f = id === posting.first ? posting.count : posting.more?.get(id);
+        const f = id === posting.first ? posting.count : posting.many?.get(id);
         if (!f) continue;
         terms.push(posting.word);
         score += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * e.len) / avgdl)));

@@ -92,12 +92,13 @@ test('ties follow the order entries were written, independent of query word orde
   );
 });
 
-test('dropping the first posting keeps the next frequency and releases the extra map', () => {
+test('dropping the first document keeps the remaining frequencies without picking a new first document', () => {
   const index = new SearchIndex();
   index.put('first', 'walrus');
   index.put('repeat', 'walrus walrus');
   index.put('later', 'walrus');
   index.drop('first');
+  assert.equal(index.postings.get('walrus')?.first, undefined);
   assert.deepEqual(
     index.search('walrus'),
     search(
@@ -109,8 +110,9 @@ test('dropping the first posting keeps the next frequency and releases the extra
     ),
   );
   index.drop('later');
-  assert.equal(index.postings.get('walrus')?.more, undefined);
   assert.deepEqual(index.search('walrus'), search(buildIndex([{ id: 'repeat', text: 'walrus walrus' }]), 'walrus'));
+  index.drop('repeat');
+  assert.equal(index.postings.has('walrus'), false);
 });
 
 test('#866 W4 what an item is searched by: what it shows, not tool output, and nothing while streaming or replaced', () => {
