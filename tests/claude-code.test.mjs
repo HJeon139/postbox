@@ -855,9 +855,10 @@ test('#2098: exit 0 without a result succeeds only when end_turn already arrived
 
 test('#2098: exit 0 while a background subagent runs or after task_notification / message_start rejects', async () => {
   const bg = fixture('background-subagent');
-  // Cut inside the window after main end_turn (line 31): subagent still running (39), after task_notification (45),
-  // and after the real follow-up message_start (49). Each must reject on exit 0.
-  for (const cut of [39, 45, 49]) {
+  // Cut inside the window after main end_turn (line 31): where only the running subagent holds the turn open (33),
+  // subagent still running (39), after task_notification (45), and after the real follow-up message_start (49).
+  // Each must reject on exit 0.
+  for (const cut of [33, 39, 45, 49]) {
     const run = fakeSpawn(bg.slice(0, cut), { code: 0 });
     await assert.rejects(
       new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: run.spawnImpl }).deliver({}, { kind: 'user', text: 'Run' }, fakeCtx()),
