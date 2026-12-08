@@ -1,20 +1,33 @@
 // A resumed or forked Codex thread gets the guide Postbox built for this turn (#2006). Codex drops the
-// developerInstructions that thread/resume and thread/fork accept, so the adapter injects a changed guide as one
-// developer message through thread/inject_items, and records which guide the thread has once turn/start is accepted.
+// developerInstructions that thread/resume and thread/fork accept, so the adapter injects a guide the thread doesn’t
+// have as one developer message through thread/inject_items, and records which guide the thread has.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
-import { deliverCodexGuide, GUIDE_CHANGED } from '../server/adapters/codex-guide.mjs';
+import { codexTurnMapper } from '../server/adapters/codex-browser-guide.mjs';
+import { deliverCodexGuide, GUIDE_CHANGED, guideAfterCompaction } from '../server/adapters/codex-guide.mjs';
+import { openCodexThread } from '../server/adapters/codex-thread.mjs';
 import { fakeAppServer } from './codex-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const CODEX_DIR = tempDir('postbox-codex-guide-');
 
-/** A context with only what deliverCodexGuide reads. @param {any} state */
-const guideCtx = (state = {}) => ({ state, saveState: (patch) => Object.assign(state, patch) });
+/** A context with only what deliverCodexGuide reads, counting its state writes. @param {any} state */
+function guideCtx(state = {}) {
+  const ctx = {
+    state,
+    persona: { handle: 'coder' },
+    writes: 0,
+    saveState(patch) {
+      ctx.writes++;
+      Object.assign(state, patch);
+    },
+  };
+  return ctx;
+}
 
 /** A request function that records each call, and answers or throws as `answer` says. */
-function recorder(answer = () => ({})) {
+function recorder(answer = (_method) => ({})) {
   const calls = [];
   const request = async (method, params) => {
     calls.push({ method, params });
@@ -23,60 +36,127 @@ function recorder(answer = () => ({})) {
   return { calls, request };
 }
 
-test('a new thread already has its guide, so nothing is injected, and the start records it', async () => {
+const injected = (calls) => calls.filter((c) => c.method === 'thread/inject_items');
+
+/** Starts thread `id` with `guide`, as a new thread records it. */
+async function started(ctx, guide, id = 'thr_a') {
+  await deliverCodexGuide(ctx, recorder().request, { id, guide, opened: 'start' });
+}
+
+test('a new thread already has its guide, so nothing is injected, and its start is recorded', async () => {
   const ctx = guideCtx();
   const { calls, request } = recorder();
-  const remember = await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide one.', opened: 'start' });
+  await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide one.', opened: 'start' });
   assert.deepEqual(calls, []);
-  assert.equal(ctx.state.codexGuide, undefined, 'nothing is recorded before turn/start is accepted');
-  remember();
-  assert.equal(typeof ctx.state.codexGuide, 'string');
+  assert.equal(ctx.state.codexGuide.thread, 'thr_a');
+  assert.equal(ctx.state.codexGuide.start, ctx.state.codexGuide.now);
 });
 
-test('a resume to the guide the thread last got injects nothing', async () => {
+test('a resume to the guide the thread has injects nothing and writes no state', async () => {
   const ctx = guideCtx();
+  await started(ctx, 'Guide one.');
+  const writes = ctx.writes;
   const { calls, request } = recorder();
-  (await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide one.', opened: 'start' }))();
   await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide one.', opened: 'resume' });
   assert.deepEqual(calls, []);
+  assert.equal(ctx.writes, writes, 'a turn with nothing new writes no state');
 });
 
-for (const [name, saved, opened] of [
-  ['a resume to a changed guide', 'Guide one.', 'resume'],
-  ['a resume with no guide on record', null, 'resume'],
-  ['a fork, even to the same guide', 'Guide two.', 'fork'],
+for (const [name, setup] of [
+  ['a resume to a changed guide', (ctx) => started(ctx, 'Guide one.')],
+  ['a resume with no record', async () => {}],
+  ['a resume of a thread the record isn’t for', (ctx) => started(ctx, 'Guide two.', 'thr_other')],
 ]) {
-  test(`${name} injects the guide as one developer message`, async () => {
+  test(`${name} injects the guide as one developer message, recorded once Codex answers`, async () => {
     const ctx = guideCtx();
+    await setup(ctx);
     const { calls, request } = recorder();
-    if (saved) (await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: saved, opened: 'start' }))();
-    const remember = await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide two.', opened });
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].method, 'thread/inject_items');
-    assert.equal(calls[0].params.threadId, 'thr_a');
-    assert.deepEqual(calls[0].params.items, [
-      { type: 'message', role: 'developer', content: [{ type: 'input_text', text: `${GUIDE_CHANGED}\n\nGuide two.` }] },
-    ]);
-    remember();
     await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide two.', opened: 'resume' });
-    assert.equal(calls.length, 1, 'once recorded, the next resume to the same guide injects nothing');
+    assert.deepEqual(calls, [
+      {
+        method: 'thread/inject_items',
+        params: {
+          threadId: 'thr_a',
+          items: [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: `${GUIDE_CHANGED}\n\nGuide two.` }] }],
+        },
+      },
+    ]);
+    await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide two.', opened: 'resume' });
+    assert.equal(injected(calls).length, 1, 'recorded when Codex answered, so the next resume sends nothing');
   });
 }
 
-test('a Codex without thread/inject_items runs on, records nothing, and logs each error once', async () => {
+test('a fork from a thread that never had a guide injected inherits its record, and sends the same guide nothing', async () => {
+  const ctx = guideCtx();
+  await started(ctx, 'Guide one.');
+  const { calls, request } = recorder();
+  await deliverCodexGuide(ctx, request, { id: 'thr_fork', guide: 'Guide one.', opened: 'fork', sourceThreadId: 'thr_a' });
+  assert.deepEqual(calls, []);
+  assert.equal(ctx.state.codexGuide.thread, 'thr_fork');
+  await deliverCodexGuide(ctx, request, { id: 'thr_fork2', guide: 'Guide two.', opened: 'fork', sourceThreadId: 'thr_fork' });
+  assert.equal(injected(calls).length, 1, 'a changed guide is injected into a fork');
+});
+
+test('a fork from a thread that had a guide injected injects, since the fork may be cut before it', async () => {
+  const ctx = guideCtx();
+  await started(ctx, 'Guide one.');
+  const { calls, request } = recorder();
+  await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide two.', opened: 'resume' });
+  await deliverCodexGuide(ctx, request, { id: 'thr_fork', guide: 'Guide two.', opened: 'fork', sourceThreadId: 'thr_a' });
+  assert.deepEqual(
+    injected(calls).map((c) => c.params.threadId),
+    ['thr_a', 'thr_fork'],
+  );
+});
+
+test('a /compact turn injects nothing, even with no record', async () => {
+  const ctx = guideCtx();
+  const { calls, request } = recorder();
+  await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide.', opened: 'resume', compact: true });
+  assert.deepEqual(calls, []);
+});
+
+test('after a compaction the thread has its start guide again: the same guide sends nothing, an edited one goes in', async () => {
+  const ctx = guideCtx();
+  await started(ctx, 'Guide one.');
+  const { calls, request } = recorder();
+  await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide two.', opened: 'resume' });
+  Object.assign(ctx.state, guideAfterCompaction(ctx.state));
+  await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide one.', opened: 'resume' });
+  assert.equal(injected(calls).length, 1, 'the start guide survives a compaction');
+  await deliverCodexGuide(ctx, request, { id: 'thr_a', guide: 'Guide two.', opened: 'resume' });
+  assert.equal(injected(calls).length, 2, 'an injected guide may not, so it goes in again');
+  assert.deepEqual(guideAfterCompaction({}), {}, 'no record, no patch');
+});
+
+test('a turn that completes a compaction applies it to the guide record', async () => {
+  const state = { codexGuide: { thread: 'thr_a', start: 'aaa', now: 'bbb' } };
+  const saved = [];
+  const lines = { close() {}, on() {} };
+  const mapper = codexTurnMapper(
+    { state, saveState: (patch) => saved.push(patch), text() {}, activity() {}, status() {}, compaction() {}, checkpoint() {} },
+    /** @type {any} */ (lines),
+  );
+  mapper.push({ method: 'item/completed', params: { item: { type: 'contextCompaction' } } });
+  await mapper.close();
+  assert.deepEqual(saved.at(-1).codexGuide, { thread: 'thr_a', start: 'aaa', now: 'aaa' });
+});
+
+test('a Codex that refuses inject_items runs on, records nothing, and logs each code once, naming the agent', async () => {
   const ctx = guideCtx();
   const lines = [];
   const log = (line) => lines.push(line);
   const { request } = recorder(() => {
     throw Object.assign(new Error('unknown method thread/inject_items'), { code: -32601 });
   });
-  for (const guide of ['Guide one.', 'Guide two.']) {
-    const remember = await deliverCodexGuide(ctx, request, { id: 'thr_a', guide, opened: 'resume', log });
-    remember();
-  }
+  for (const [guide, opened] of [
+    ['Guide one.', 'fork'],
+    ['Guide two.', 'resume'],
+  ])
+    await deliverCodexGuide(ctx, request, { id: 'thr_a', guide, opened, log });
   assert.equal(ctx.state.codexGuide, undefined, 'a guide that wasn’t delivered isn’t recorded');
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /thread\/inject_items failed .*unknown method thread\/inject_items \(-32601\)/);
+  assert.match(lines[0], /^Postbox couldn’t give coder’s forked Codex thread its current guide: .*unknown method thread\/inject_items”, -32601/);
 });
 
 test('an error that isn’t Codex’s JSON-RPC answer still fails the turn', async () => {
@@ -84,6 +164,13 @@ test('an error that isn’t Codex’s JSON-RPC answer still fails the turn', asy
     throw new Error('Codex app-server exited');
   });
   await assert.rejects(deliverCodexGuide(guideCtx(), request, { id: 'thr_a', guide: 'Guide.', opened: 'fork' }), /exited/);
+});
+
+test('a resume answered without a thread id still gets its guide, on the thread it resumed', async () => {
+  const ctx = { ...guideCtx(), remote: null, persona: { handle: 'coder', skillsOff: [] }, signal: new AbortController().signal };
+  const { calls, request } = recorder((method) => (method === 'thread/resume' ? {} : {}));
+  await openCodexThread(ctx, request, { sourceThreadId: 'thr_a', cwd: '/work', openConfig: { developerInstructions: 'Guide.' } });
+  assert.equal(injected(calls)[0]?.params.threadId, 'thr_a');
 });
 
 function context(state) {
@@ -103,21 +190,21 @@ function context(state) {
   };
 }
 
-const injects = (seen) => seen.filter((r) => r.method === 'thread/inject_items');
+const sent = (seen) => seen.filter((r) => r.method === 'thread/inject_items');
 
 test('through the adapter, an edited persona reaches the resumed thread once, before its turn', async () => {
   const seen = [];
   const ctx = context({});
   const adapter = new CodexAdapter({ spawnImpl: () => fakeAppServer(seen) });
   await adapter.deliver({}, { kind: 'user', text: 'First turn.' }, ctx);
-  assert.equal(injects(seen).length, 0, 'a new thread gets its guide as developerInstructions');
+  assert.equal(sent(seen).length, 0, 'a new thread gets its guide as developerInstructions');
 
   await adapter.deliver({}, { kind: 'user', text: 'Same guide.' }, ctx);
-  assert.equal(injects(seen).length, 0, 'an unchanged guide isn’t sent again');
+  assert.equal(sent(seen).length, 0, 'an unchanged guide isn’t sent again');
 
   ctx.persona.instructions = 'Use concise Markdown in every handoff.';
   await adapter.deliver({}, { kind: 'user', text: 'Continue.' }, ctx);
-  const [inject] = injects(seen);
+  const [inject] = sent(seen);
   assert.ok(inject, 'the changed guide is injected');
   assert.equal(inject.params.threadId, 'thr_fake');
   assert.match(inject.params.items[0].content[0].text, /Use concise Markdown in every handoff\./);
@@ -125,10 +212,10 @@ test('through the adapter, an edited persona reaches the resumed thread once, be
   assert.ok(order.lastIndexOf('thread/inject_items') < order.lastIndexOf('turn/start'), 'the guide goes in before the turn');
 
   await adapter.deliver({}, { kind: 'user', text: 'Again.' }, ctx);
-  assert.equal(injects(seen).length, 1, 'once delivered, it isn’t sent again');
+  assert.equal(sent(seen).length, 1, 'once delivered, it isn’t sent again');
 });
 
-test('through the adapter, a refused turn/start delivers the guide again next time', async () => {
+test('through the adapter, a refused turn/start doesn’t send the guide again: Codex kept the first copy', async () => {
   const seen = [];
   const ctx = context({ codexThreadId: 'thr_existing' });
   let refuse = true;
@@ -136,20 +223,20 @@ test('through the adapter, a refused turn/start delivers the guide again next ti
     spawnImpl: () => fakeAppServer(seen, refuse ? { startError: { code: -32600, message: 'turn/start refused' } } : {}),
   });
   await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'First.' }, ctx));
-  assert.equal(injects(seen).length, 1);
-  assert.equal(ctx.state.codexGuide, undefined, 'a guide whose turn never started isn’t recorded');
   refuse = false;
   await adapter.deliver({}, { kind: 'user', text: 'Second.' }, ctx);
-  assert.equal(injects(seen).length, 2, 'so it goes in again');
+  assert.equal(sent(seen).length, 1);
 });
 
-test('through the adapter, a turn that started and then failed keeps the guide it got', async () => {
+test('through the adapter, a Codex that refuses inject_items still runs the turn', async () => {
   const seen = [];
   const ctx = context({ codexThreadId: 'thr_existing' });
-  let fail = true;
-  const adapter = new CodexAdapter({ spawnImpl: () => fakeAppServer(seen, fail ? { error: 'model error' } : {}) });
-  await adapter.deliver({}, { kind: 'user', text: 'First.' }, ctx).catch(() => {});
-  fail = false;
-  await adapter.deliver({}, { kind: 'user', text: 'Second.' }, ctx);
-  assert.equal(injects(seen).length, 1, 'the injected guide is in the thread’s history, so it isn’t sent twice');
+  const adapter = new CodexAdapter({ spawnImpl: () => fakeAppServer(seen, { injectError: { code: -32602, message: 'not supported' } }) });
+  await adapter.deliver({}, { kind: 'user', text: 'Go.' }, ctx);
+  assert.equal(sent(seen).length, 1);
+  assert.ok(
+    seen.some((r) => r.method === 'turn/start'),
+    'the turn starts on the guide the thread has',
+  );
+  assert.equal(ctx.state.codexGuide, undefined);
 });

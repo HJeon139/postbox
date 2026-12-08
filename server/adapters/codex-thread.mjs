@@ -57,14 +57,15 @@ export const codexOpenConfig = (guide, mcpConfig) => ({ developerInstructions: g
 // Postbox’s skills go on the app-server first, so the thread it opens has them.
 // #587: Codex can return a thread id before any rollout exists. Only the recorded missing-rollout resume error
 // permits a fresh thread; a failed fork must not silently discard the checkpoint the person requested.
-// Then the thread gets the guide Postbox built for this turn, which a resume or a fork doesn’t send (#2006):
-// rememberGuide saves that it did, once turn/start is accepted.
+// Then the thread gets the guide Postbox built for this turn, which a resume or a fork doesn’t send (#2006), except on
+// a /compact turn (`compact`), which isn’t a prompt.
 export async function openCodexThread(ctx, request, open) {
   const { opened, fresh, kind } = await openThread(ctx, request, open);
-  const id = opened?.thread?.id;
+  // A resume answered without its thread’s id is still that thread, as openAndStart reads it.
+  const id = opened?.thread?.id ?? (kind === 'resume' ? open.sourceThreadId : null);
   const guide = open.openConfig?.developerInstructions;
-  const rememberGuide = id && guide ? await deliverCodexGuide(ctx, request, { id, guide, opened: kind }) : () => {};
-  return { opened, fresh, rememberGuide };
+  if (id && guide) await deliverCodexGuide(ctx, request, { id, guide, opened: kind, sourceThreadId: open.sourceThreadId, compact: open.compact });
+  return { opened, fresh };
 }
 
 /**
