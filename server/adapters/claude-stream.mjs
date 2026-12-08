@@ -70,6 +70,7 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     contextWindow,
     effort,
     result: null,
+    endTurn: false,
     quota: null, // the quota a rejected rate limit said the turn ran out of (#442)
     streamed: new Set(), // message ids whose text arrived as deltas
     thoughtMessages: new Set(), // message ids whose thinking arrived as deltas
@@ -113,6 +114,8 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     get lastUuid() {
       return st.lastUuid ?? null;
     },
+    endTurn: () => st.endTurn,
+    finish: () => !st.result && emit({ kind: 'turn_end', isError: false }),
   };
 }
 
@@ -224,6 +227,7 @@ const refusalOf = (d) => ({
 function streamEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {any} */ ev) {
   const block = `${st.current}:${ev.index}`;
   if (ev.type === 'message_start') {
+    st.endTurn = false;
     st.blocks.clear();
     st.lastUsage = ev.message?.usage ?? st.lastUsage;
     const pct = contextPercent(ev.message?.usage, st.contextWindow);
@@ -246,6 +250,7 @@ function streamEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @t
       emit({ kind: 'thinking', text: d.thinking, block });
     } else if (d.type === 'input_json_delta' && blk) blk.json += d.partial_json ?? '';
   } else if (ev.type === 'content_block_stop') blockStop(emit, st.blocks.get(ev.index), block);
+  else if (ev.type === 'message_delta' && ev.delta?.stop_reason) st.endTurn = ev.delta.stop_reason === 'end_turn';
 }
 
 /** A block ended: a thought is whole, and a call’s input is known. @param {Function} emit @param {any} blk @param {string} block */
@@ -271,7 +276,9 @@ function assistantEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /*
   }
   // Claude Code’s own API-error line, before its result, isn’t the agent’s reply: the result says the same as the turn’s
   // error (resultError), and as a reply part it read as the turn reaching its agent (#1904, takenBack).
-  const blocks = e.is_api_error_message === true ? [] : contentBlocks(m.content);
+  const isApiError = e.is_api_error_message === true;
+  st.endTurn = !isApiError && m.stop_reason === 'end_turn';
+  const blocks = isApiError ? [] : contentBlocks(m.content);
   blocks.forEach((b, i) => {
     if (isToolBlock(b)) emit({ kind: 'tool_call', id: b.id, name: b.name, input: b.input, final: true });
     else if (b.type === 'thinking' && b.thinking && !st.thoughtMessages.has(m.id)) emit({ kind: 'thinking', text: b.thinking, whole: true });
@@ -283,6 +290,7 @@ function assistantEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /*
 /** Tool results: each call ends, or goes on in the background (#129, #73), and the work ledger hears what it returned. */
 function userEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {any} */ e, /** @type {string|undefined} */ parent) {
   const results = contentBlocks(e.message?.content).filter((b) => b.type === 'tool_result');
+  if (!parent && results.length) st.endTurn = false;
   for (const b of results) {
     const text = resultText(b.content);
     // tool_use_result is the tool’s own record (a file before an edit, a command’s output, a commit), one per message.

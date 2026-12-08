@@ -805,3 +805,77 @@ test('#60: a recorded turn with --model and --effort reports the model that answ
   m2.push({ type: 'assistant', message: { model: '<synthetic>', content: [] } });
   assert.deepEqual(fell.at(-1), { model: 'claude-haiku-5-5' });
 });
+
+// #2098: block.jsonl truncated before its final `result` line (end_turn already arrived) vs truncated mid-turn.
+test('#2098: exit 0 without a result succeeds only when end_turn already arrived, and never says “exited with code 0”', async () => {
+  const lines = fixture('block');
+  const afterEndTurn = lines.slice(0, -1); // stops after post_turn_summary, omitting the trailing `result` line
+  const beforeEndTurn = lines.slice(0, 44); // stops after the second tool_result, before any final reply or end_turn
+
+  // 1. Clean exit 0 after end_turn (missing result): succeeds and keeps the reply.
+  const ok = fakeSpawn(afterEndTurn, { code: 0 });
+  const okCtx = fakeCtx();
+  await new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: ok.spawnImpl }).deliver(
+    {},
+    { kind: 'user', text: 'Tea or coffee?' },
+    okCtx,
+  );
+  assert.equal(okCtx.calls.text, 'Tea or coffee? Pick one above.');
+  assert.equal(okCtx.calls.saved.claudeSessionId, lines[0].session_id);
+
+  // 2. Clean exit 0 before end_turn (missing result): rejects without calling code 0 a failure.
+  const mid = fakeSpawn(beforeEndTurn, { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: mid.spawnImpl }).deliver(
+      {},
+      { kind: 'user', text: 'Tea or coffee?' },
+      fakeCtx(),
+    ),
+    /ended without finishing the turn/,
+  );
+
+  // 3. Nonzero exit after end_turn without result: still rejects with the exit code.
+  const nz = fakeSpawn(afterEndTurn, { code: 1 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: nz.spawnImpl }).deliver(
+      {},
+      { kind: 'user', text: 'Tea or coffee?' },
+      fakeCtx(),
+    ),
+    /exited with code 1/,
+  );
+
+  // 4. Explicit error result with exit 0: still rejects with the result’s error.
+  const err = fakeSpawn(fixture('connection-failed'), { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: err.spawnImpl }).deliver({}, { kind: 'user', text: 'Hi' }, fakeCtx()),
+    /Can't reach the API server/,
+  );
+});
+
+test('#2098: a new message_start or API error after end_turn clears endTurn before exit 0', async () => {
+  const lines = fixture('block');
+  const afterEndTurn = lines.slice(0, -1);
+
+  // A new message_start after an earlier end_turn resets endTurn so an unfinished follow-up rejects on exit 0.
+  const restarted = fakeSpawn([...afterEndTurn, lines[45]], { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: restarted.spawnImpl }).deliver(
+      {},
+      { kind: 'user', text: 'Tea or coffee?' },
+      fakeCtx(),
+    ),
+    /ended without finishing the turn/,
+  );
+
+  // An API error assistant line after end_turn without a result clears endTurn and rejects on exit 0.
+  const apiErr = fakeSpawn([...afterEndTurn, fixture('connection-failed')[10]], { code: 0 });
+  await assert.rejects(
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', spawnImpl: apiErr.spawnImpl }).deliver(
+      {},
+      { kind: 'user', text: 'Tea or coffee?' },
+      fakeCtx(),
+    ),
+    /ended without finishing the turn/,
+  );
+});
