@@ -5,6 +5,7 @@
 
 import { positionOf } from '../shared/item-index.mjs';
 import { READING } from '../shared/limits.mjs';
+import { reactedItemsOf } from '../shared/reacted-items.mjs';
 import { keepFor, leftOut, mentions } from './catch-up-keep.mjs';
 import { clipText } from './helpers.mjs';
 import { lineOf, SAID } from './thread-summary.mjs';
@@ -161,8 +162,8 @@ export function reactionLines(memory, se, threadId) {
   const was = now.reactionsTold?.[threadId] ?? { at: se.startedAt ?? 0, keys: [] };
   const key = (it, r) => `${it.id} ${r.emoji}${r.by ? ` ${r.by}` : ''}`;
   const hears = (it, r) => !r.by || (it.sessionId === se.id && r.by !== se.id);
-  const told = memory.store
-    .items(threadId)
+  // Only the items with reactions, through their index, not every item of the thread (#2113).
+  const told = reactedItemsOf(memory.store.items(threadId))
     .flatMap((it) =>
       (it.reactions ?? []).filter((r) => hears(it, r) && (r.at > was.at || (r.at === was.at && !was.keys.includes(key(it, r))))).map((r) => ({ it, r })),
     )

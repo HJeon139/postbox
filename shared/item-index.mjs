@@ -11,6 +11,9 @@
 // behind the index's back isn't found until the list is indexed again. Ids are unique (newId); among appended
 // duplicates the first wins, as find() did.
 
+import { noteReacted } from './reacted-items.mjs';
+import { placeSorted } from './sorted-positions.mjs';
+
 /** @typedef {{ at: Map<string, number>, seen: number }} ListIndex */
 
 /** @type {WeakMap<readonly any[], ListIndex>} */
@@ -98,16 +101,8 @@ const TURNS = new WeakMap();
 /** Puts p in a turn's sorted positions, once. @param {TurnIndex} ix @param {string} turnId @param {number} p */
 function placeTurn(ix, turnId, p) {
   const at = ix.by.get(turnId);
-  if (!at) return void ix.by.set(turnId, [p]);
-  if (at[at.length - 1] < p) return void at.push(p);
-  let lo = 0;
-  let hi = at.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (at[mid] < p) lo = mid + 1;
-    else hi = mid;
-  }
-  if (at[lo] !== p) at.splice(lo, 0, p);
+  if (!at) ix.by.set(turnId, [p]);
+  else placeSorted(at, p);
 }
 
 /** The list's turn index, with any entries appended since the last read indexed by their turnId as it is now. */
@@ -142,4 +137,14 @@ export function noteTurn(list, p) {
   const ix = TURNS.get(list);
   const turnId = list[p]?.turnId;
   if (ix && p < ix.seen && turnId) placeTurn(ix, turnId, p);
+}
+
+/**
+ * Tells the indexes beside the list what a patch of the entry at position p set: its turnId (the turn index) or its
+ * reactions (shared/reacted-items.mjs). The reducer's one call for an item patch. @param {readonly any[]} list
+ * @param {number} p @param {Record<string, unknown>} patch
+ */
+export function notePatched(list, p, patch) {
+  if (Object.hasOwn(patch, 'turnId')) noteTurn(list, p);
+  if (Object.hasOwn(patch, 'reactions')) noteReacted(list, p);
 }

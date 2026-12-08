@@ -2,7 +2,7 @@
 // event { seq, type, data }; applying the same events in order gives the same state on both sides.
 
 import { addNote, dropNote, takeNotes } from './app-notes.mjs';
-import { itemOf, noteReplaced, noteTurn, positionOf } from './item-index.mjs';
+import { itemOf, notePatched, noteReplaced, noteTurn, positionOf } from './item-index.mjs';
 import { CLOCK_EVENTS } from './run-clock.mjs';
 import { applyTurnArchive } from './state-archive.mjs';
 import { ASSET_EVENTS, ownAssetRooms } from './state-assets.mjs';
@@ -321,6 +321,6 @@ function applyItemPatch(item, data, list, p) {
     else steps[index] = { ...steps[index], ...data.activityStep };
   }
   if (data.patch) Object.assign(item, data.patch);
-  // A patch that sets turnId tells the turn index (#2113), as a move tells the id index.
-  if (data.patch && Object.hasOwn(data.patch, 'turnId')) noteTurn(list, p);
+  // A patch that sets turnId or reactions tells their index (#2113), as a move tells the id index.
+  if (data.patch) notePatched(list, p, data.patch);
 }
