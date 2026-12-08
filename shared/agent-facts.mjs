@@ -81,9 +81,18 @@ export const MCP_SCOPE = {
 const EFFORT_WORDS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' };
 const effortWord = (e) => (Object.hasOwn(EFFORT_WORDS, e) ? EFFORT_WORDS[e] : String(e));
 
+/** Strips a trailing context suffix (`[1m]`), a Bedrock prefix (`<region>.anthropic.` or `anthropic.`), and a Bedrock version (`-v1:0`). */
+const bareModel = (id) =>
+  String(id ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\[[^\]]*\]$/, '')
+    .replace(/^(?:[a-z0-9-]+\.)?anthropic\./, '')
+    .replace(/-v\d+:\d+$/, '');
+
 /** A short name where it’s unambiguous: “claude-opus-5-5” is “Opus 5.5”. Anything else stays as it is. */
 export function shortModel(id) {
-  const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(String(id ?? ''));
+  const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(bareModel(id));
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : String(id ?? '');
 }
 
@@ -101,17 +110,12 @@ export function modelName(backend, id) {
 
 /**
  * Whether the model that answered is the one set. The setting can be what the CLI takes: an id with a context
- * suffix (“claude-opus-5-5[1m]”) or a family alias (“opus”), while the stream reports the bare id, so only a
- * different model counts as different.
+ * suffix (“claude-opus-5-5[1m]”), a Bedrock inference-profile prefix (“global.anthropic.claude-opus-5-5[1m]”),
+ * or a family alias (“opus”), while the stream reports the bare id, so only a different model counts as different.
  */
 export function sameModel(answered, set) {
-  const bare = (id) =>
-    String(id ?? '')
-      .replace(/\[[^\]]*\]$/, '')
-      .trim()
-      .toLowerCase();
-  const a = bare(answered);
-  const s = bare(set);
+  const a = bareModel(answered);
+  const s = bareModel(set);
   if (a === s) return true;
   // A family alias is whichever model of that family Claude Code picks.
   return /^[a-z]+$/.test(s) && a.startsWith(`claude-${s}-`);
