@@ -29,14 +29,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { cleanTail } from '../../shared/text-parts.mjs';
-import { withNetwork, withQuota, withTransient } from '../harness-failure.mjs';
 import { claudeModels } from '../remote/host/harness-models.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteSaid, remoteTurn } from './claude-code-remote.mjs';
-import { SIZE_LIMIT_START_TEXT, sessionTooLarge } from './claude-result.mjs';
-import { createStreamMapper, forkPointMissing, resultError, windowFor } from './claude-stream.mjs';
+import { exitFailure, SIZE_LIMIT_START_TEXT, sessionTooLarge } from './claude-result.mjs';
+import { createStreamMapper, forkPointMissing, windowFor } from './claude-stream.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
@@ -253,15 +251,8 @@ export class ClaudeCodeAdapter {
         // One too large to go on: a resumed or forked one starts over (deliver); any other, or a replay, isn’t kept.
         if (tooLarge && (resume || fork) && !attach) return resolve({ tooLarge: true });
         if (tooLarge) ctx.saveState({ claudeSessionId: null });
-        const failure = resultError(mapper.result);
-        if (failure) {
-          // Its last three lines, cleaned as a CLI’s words are, and their end, where the newest words are (#1938).
-          const why = cleanTail(stderr().trim().split('\n').slice(-3).join(' '), 400);
-          const error = withQuota(new Error(mapper.result ? failure : `Claude Code exited with code ${code}${why ? `: ${why}` : ''}.`), mapper.quota);
-          // A provider error that passes, such as 529 Overloaded, by the result’s HTTP status (#1713); an API Claude
-          // Code couldn’t reach, by the result’s own word for it, so a scheduled wake retries (#466).
-          return reject(withNetwork(withTransient(error, mapper.result?.api_error_status), mapper.result?.api_error === 'connection_failed'));
-        }
+        const error = exitFailure(mapper, code, stderr());
+        if (error) return reject(error);
         resolve({});
       };
       // A stopped turn ends once its CLI’s whole group has exited, even if something it started still holds its output
