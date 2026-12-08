@@ -34,6 +34,6 @@ export function endWork(work, turn, status) {
 /** The turn’s last reply, or its last block, gets the list of its work (#195). @param {import('./work-service.mjs').Work} work @param {any} turn */
 export function workLine(work, turn) {
   const line = turn.work ? turnLine(work.ledger.entries(turn.work.convId), turn.id) : null;
-  const last = work.store.pending.items(turn.threadId).findLast((x) => x.turnId === turn.id && (x.kind === 'agent' || (x.kind === 'block' && x.valid)));
+  const last = work.store.pending.turnItems(turn.threadId, turn.id).findLast((x) => x.kind === 'agent' || (x.kind === 'block' && x.valid));
   if (line && last) work.threads.patchItem(turn.threadId, last.id, { work: line, workTurn: turn.id });
 }
