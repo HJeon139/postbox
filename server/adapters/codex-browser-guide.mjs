@@ -1,4 +1,5 @@
 // The Codex turn’s fresh-start prefix and local macOS browser advice (#2038).
+import { guideAfterCompaction } from './codex-guide.mjs';
 import { createCodexMapper } from './codex-mapper.mjs';
 import { FRESH_START_TEXT } from './guide.mjs';
 
@@ -41,7 +42,8 @@ export function codexTurnMapper(ctx, lines) {
       lines.close();
       try {
         // The start reply and compaction can share a batch. Wait until openAndStart has recorded delivery.
-        if (compacted) ctx.saveState({ codexBrowserGuide: null });
+        // Compaction can fold away a guide thread/inject_items added: guideAfterCompaction says what the thread keeps.
+        if (compacted) ctx.saveState({ codexBrowserGuide: null, ...guideAfterCompaction(ctx.state) });
       } finally {
         await (await stop?.())?.gone;
       }
