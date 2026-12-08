@@ -43,15 +43,21 @@ export function hearWork(state, type, data, seq) {
   return true;
 }
 
-/** @param {any} state @param {any} cache @param {any[]} patches @param {any} answer */
-export function placeWork(state, cache, patches, { convId, entries, seq }) {
+/** @param {any} state @param {string} convId @param {any} cache @param {any[]} patches @param {any[]} pages */
+export function placeWorkPages(state, convId, cache, patches, pages) {
   const newer = new Map();
   for (const heard of patches) {
-    if (heard.seq <= seq) continue;
     const list = newer.get(heard.id) ?? [];
     list.push(heard);
     newer.set(heard.id, list);
   }
+  for (const page of pages) applyPage(cache, newer, page);
+  const records = [...cache.byId.values()].sort((a, b) => (a.index === b.index ? a.order - b.order : a.index - b.index));
+  state.work[convId] = records.map(({ entry }) => entry);
+}
+
+/** @param {any} cache @param {Map<string, any[]>} newer @param {any} answer */
+function applyPage(cache, newer, { entries, seq }) {
   for (const { entry, index } of entries) {
     const known = cache.byId.get(entry.id);
     if (known && known.seq >= seq) {
@@ -60,11 +66,10 @@ export function placeWork(state, cache, patches, { convId, entries, seq }) {
     }
     const record = { entry, index, seq };
     for (const heard of newer.get(entry.id) ?? []) {
+      if (heard.seq <= seq) continue;
       Object.assign(record.entry, heard.patch);
       record.seq = heard.seq;
     }
     cache.byId.set(entry.id, record);
   }
-  const records = [...cache.byId.values()].sort((a, b) => (a.index === b.index ? a.order - b.order : a.index - b.index));
-  state.work[convId] = records.map(({ entry }) => entry);
 }

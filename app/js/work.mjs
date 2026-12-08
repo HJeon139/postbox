@@ -23,7 +23,7 @@ import { diffView } from './work-diff.mjs';
 import { paintWork, workTarget } from './work-focus.mjs';
 import { watchGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
-import { workLoaded } from './work-load.mjs';
+import { workLoaded, workLoadNotice } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
 import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
@@ -80,7 +80,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
 
   const paint = () =>
     keepFocus(el, () => {
-      if (!workLoaded(threadId, turnId)) return fill(el, h('p.empty-note', 'Loading Work…'));
+      if (!workLoaded(threadId, turnId)) return fill(el, workLoadNotice(threadId, turnId));
       const entries = S().work?.[threadId] ?? [];
       const s = summarize(entries, { git, handle, turnId });
       const turn = turnId ? entries.find((e) => e.kind === 'turn' && e.id === turnId) : null;
@@ -700,6 +700,7 @@ export function mountWorkPane(threadId) {
   const paint = () =>
     keepFocus(body, () => {
       if (full || viewer.open) return;
+      if (client.workRooms.has(threadId) && !workLoaded(threadId, null)) return fill(body, workLoadNotice(threadId));
       const entries = S().work?.[threadId] ?? [];
       const s = summarize(entries, { git });
       const showAll = () => {

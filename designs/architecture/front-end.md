@@ -57,6 +57,8 @@ sequenceDiagram
 
 ## The right pane
 
+A conversation’s ledger comes from its Work route ([#2112](https://github.com/HJeon139/postbox/issues/2112)). The page reads turn rows and linked entries by id, and places a multi-page ledger read after all of its pages arrive. It keeps stream patches newer than each answer and retries failed reads when the connection reopens.
+
 A thread and the Work view ([work-ledger.md](work-ledger.md)) are the conversation’s side views in the right pane ([`app/js/pane.mjs`](../../app/js/pane.mjs)), beside one another or alone, not pages of their own. What’s open is in the address after the conversation’s path, so a reload restores it and the views change in place without rebuilding the transcript:
 
 ```mermaid

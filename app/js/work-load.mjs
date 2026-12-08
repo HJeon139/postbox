@@ -2,20 +2,43 @@
 // neither an old answer nor an old load’s completed mark applies to the new history.
 
 import { client } from './client.mjs';
-import { holdsWork, placeWork, workCache } from './work-cache.mjs';
+import { h } from './dom.mjs';
+import { holdsWork, placeWorkPages, workCache } from './work-cache.mjs';
 
 const loads = new WeakMap();
 const completed = new WeakMap();
+const failures = new WeakMap();
 const queues = new WeakMap();
 const TURN_BATCH = 40;
 const turnKey = (turn) => new URLSearchParams({ turn }).toString();
 
 client.on(({ type, data }) => {
+  if (type === 'connection' && client.connection === 'open') {
+    for (const convId of client.open.keys()) retryWork(convId);
+  }
   if (type !== 'work.add' || data.entry.kind !== 'change') return;
   const { convId, entry } = data;
   // A live change can name a file from before this page loaded.
   if (!workCache(client.state, convId).byId.has(entry.fileId)) void loadWork(convId, { entry: entry.fileId });
 });
+
+/** @param {string} convId @param {string|null} turnId */
+function workFailed(convId, turnId) {
+  const failed = failures.get(workCache(client.state, convId));
+  return [...(failed?.values() ?? [])].some((scope) => !scope.entry && (scope.turns ?? [scope.turn ?? null]).includes(turnId));
+}
+
+/** @param {string} convId */
+function retryWork(convId) {
+  const failed = failures.get(workCache(client.state, convId));
+  if (failed) for (const scope of failed.values()) void loadWork(convId, scope);
+}
+
+/** @param {string} convId @param {string|null} turnId */
+export function workLoadNotice(convId, turnId = null) {
+  if (!workFailed(convId, turnId)) return h('p.empty-note', 'Loading Work…');
+  return h('p.empty-note', 'Work couldn’t load. ', h('button.btn.sm', { type: 'button', onclick: () => retryWork(convId) }, 'Retry'));
+}
 
 /** @param {string} convId @param {string|null} turnId */
 export function workLoaded(convId, turnId) {
@@ -39,34 +62,40 @@ export function loadWork(convId, scope = {}) {
   q.set('limit', '500');
   const current = () => state === client.state && epoch === client.epoch && holdsWork(state, convId, cache);
   const run = async () => {
-    do {
-      const heard = [];
-      cache.requests.add(heard);
-      try {
+    const pages = [];
+    const heard = [];
+    cache.requests.add(heard);
+    try {
+      while (current()) {
         const response = await fetch(`/api/threads/${encodeURIComponent(convId)}/work?${q}`, { cache: 'no-store' });
         if (!response.ok) return response.status === 404 ? 'gone' : 'failed';
         const answer = await response.json();
         if (!current() || answer.epoch !== epoch) return 'stale';
-        placeWork(state, cache, heard, answer);
-        if (!answer.before) {
-          if (!completed.has(cache)) completed.set(cache, new Set());
-          const done = completed.get(cache);
-          done.add(key);
-          for (const turn of turns) done.add(turnKey(turn));
-        }
-        client.emit({ type: 'work.load', data: { convId, ...scope } });
-        if (!answer.before) return 'loaded';
+        pages.push(answer);
+        if (!answer.before) break;
         q.set('before', answer.before);
-      } finally {
-        cache.requests.delete(heard);
       }
-    } while (current());
-    return 'stale';
+      if (!current()) return 'stale';
+      placeWorkPages(state, convId, cache, heard, pages);
+      if (!completed.has(cache)) completed.set(cache, new Set());
+      const done = completed.get(cache);
+      done.add(key);
+      for (const turn of turns) done.add(turnKey(turn));
+      return 'loaded';
+    } finally {
+      cache.requests.delete(heard);
+    }
   };
+  failures.get(cache)?.delete(key);
   const promise = run()
     .catch(() => 'failed')
     .then((status) => {
-      if (status === 'failed') asked.delete(key);
+      if (status === 'failed') {
+        asked.delete(key);
+        if (!failures.has(cache)) failures.set(cache, new Map());
+        failures.get(cache).set(key, scope);
+      }
+      if (current()) client.emit({ type: 'work.load', data: { convId, ...scope } });
       return status;
     });
   asked.set(key, promise);

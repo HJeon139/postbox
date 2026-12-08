@@ -32,6 +32,8 @@ export const client = {
   /** @type {Map<string, import('./item-ranges.mjs').Range>} */
   ranges: new Map(),
   workRooms: new Set(),
+  // File declarations change which inline references have a target, even when the page hasn’t loaded that ledger.
+  workFileSeq: new Map(),
   config: null,
   seq: 0,
   epoch: '',
@@ -67,6 +69,7 @@ export async function load() {
   client.state = next;
   client.headers = headers ?? {};
   client.workRooms = new Set(workRooms ?? []);
+  client.workFileSeq = new Map();
   client.config = config;
   client.seq = seq;
   client.epoch = epoch ?? '';
@@ -134,6 +137,7 @@ function hear(t, e) {
   if (verdict !== 'apply') return;
   const work = t === 'work.add' || t === 'work.patch';
   if (t === 'work.add') client.workRooms.add(data.convId);
+  if (t === 'work.add' && data.entry.kind === 'file') client.workFileSeq.set(data.convId, client.seq);
   if (work && !hearWork(client.state, t, data, client.seq)) return;
   if (!work) applyOnPage(client.state, t, data);
   // A session’s change comes as only its changed fields (designs/508, “Store events”); listeners hear the whole

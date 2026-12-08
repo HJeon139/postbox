@@ -14,10 +14,11 @@ import { openWork, paneHref } from './ui.mjs';
  * room mounts them as you scroll. `any` says whether the conversation has anything to link: with no live asset and no
  * changed file, a reply costs no DOM query at all (#1447 review: the pass slowed a scroll back in a room with none).
  */
-let cached = { key: '', any: false, find: (/** @type {string} */ _t) => /** @type {import('/shared/room-refs.mjs').Ref | null} */ (null) };
+let cached = { state: null, key: '', any: false, find: (/** @type {string} */ _t) => /** @type {import('/shared/room-refs.mjs').Ref | null} */ (null) };
 function lookupFor(convId) {
   const key = `${convId}\u0000${client.seq}`;
-  if (cached.key !== key) cached = { key, any: hasRefs(client.state, convId), find: refLookup(client.state, convId) };
+  if (cached.key !== key || cached.state !== client.state)
+    cached = { state: client.state, key, any: hasRefs(client.state, convId), find: refLookup(client.state, convId) };
   return cached;
 }
 
@@ -80,8 +81,8 @@ export function linkRoomRefs(root) {
   const files = [];
   for (const code of codes) {
     const ref = find(code.textContent ?? '');
-    if (ref?.kind === 'asset') linkCode(convId, ref.at, code);
-    else if (code.textContent?.trim()) files.push(code);
+    if (ref) linkCode(convId, ref.at, code);
+    else if (client.workRooms.has(convId) && code.textContent?.trim()) files.push(code);
   }
   if (files.length) queueFileLinks(convId, files);
   if (any) for (const n of plainText(root)) linkIds(convId, find, n);
@@ -94,6 +95,42 @@ function linkCode(convId, at, code) {
 }
 
 const waiting = new Map();
+const resolved = new WeakMap();
+const MAX_LOOKUPS = 500;
+const MAX_QUERY = 6000;
+
+function rememberedNames(state, convId) {
+  let rooms = resolved.get(state);
+  if (!rooms) resolved.set(state, (rooms = new Map()));
+  const seq = client.workFileSeq.get(convId);
+  let cache = rooms.get(convId);
+  if (!cache || cache.seq !== seq) rooms.set(convId, (cache = { seq, names: new Map() }));
+  return cache.names;
+}
+
+function* nameBatches(names) {
+  let batch = [];
+  let length = 0;
+  for (const name of names) {
+    const encoded = new URLSearchParams({ ref: name }).toString().length + 1;
+    if (encoded > MAX_QUERY) continue;
+    if (batch.length === 10 || length + encoded > MAX_QUERY) {
+      yield batch;
+      batch = [];
+      length = 0;
+    }
+    batch.push(name);
+    length += encoded;
+  }
+  if (batch.length) yield batch;
+}
+
+function linkFileNodes(convId, at, name, nodes) {
+  if (!at) return;
+  for (const node of nodes) {
+    if (node.isConnected && !node.closest('a') && node.textContent.trim() === name) linkCode(convId, at, node);
+  }
+}
 
 function queueFileLinks(convId, nodes) {
   if (!waiting.has(convId)) {
@@ -108,27 +145,29 @@ async function loadFileLinks(convId) {
   waiting.delete(convId);
   const { state, epoch } = client;
   const codes = new Map();
+  const known = rememberedNames(state, convId);
   for (const node of nodes) {
     const name = node.textContent.trim();
     if (name.length > 1000) continue;
+    if (known.has(name)) {
+      linkFileNodes(convId, known.get(name), name, [node]);
+      continue;
+    }
     if (!codes.has(name)) codes.set(name, []);
     codes.get(name).push(node);
   }
-  const names = [...codes.keys()];
   try {
-    for (let start = 0; start < names.length; start += 10) {
-      const batch = names.slice(start, start + 10);
+    for (const batch of nameBatches(codes.keys())) {
       const q = new URLSearchParams(batch.map((name) => ['ref', name]));
       const r = await fetch(`/api/threads/${encodeURIComponent(convId)}/work?${q}`, { cache: 'no-store' });
       if (!r.ok) return;
       const { refs, epoch: from } = await r.json();
-      if (client.state !== state || client.epoch !== epoch || from !== epoch) return;
+      if (client.state !== state || client.epoch !== epoch || from !== epoch || rememberedNames(state, convId) !== known) return;
       for (const [i, name] of batch.entries()) {
         const at = refs[i];
-        if (!at) continue;
-        for (const node of codes.get(name)) {
-          if (node.isConnected && !node.closest('a') && node.textContent.trim() === name) linkCode(convId, at, node);
-        }
+        known.set(name, at ?? null);
+        if (known.size > MAX_LOOKUPS) known.delete(known.keys().next().value);
+        linkFileNodes(convId, at, name, codes.get(name));
       }
     }
   } catch {
