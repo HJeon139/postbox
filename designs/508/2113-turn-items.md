@@ -27,11 +27,12 @@ Each is O(the thread’s items). The profile on #2113 (its comment of 8 December
 ## What’s true today that the design rests on
 
 - **Positions never shift** (`712b-item-index.md`, “What’s true today”): the reducer appends on `item.add`, `item.move` replaces one entry in place with a stub and appends the item, and nothing removes one item.
-- **An item’s `turnId` is set when it’s added**, with two exceptions, both at `main` `8bbff3b6c`:
+- **An item’s `turnId` is set when it’s added**, with three exceptions, all at `main` `8bbff3b6c`:
   - `askAgain` (`server/ask-again.mjs:16`) patches an open card’s `turnId` to the running turn’s (#1868).
+  - An asking block updated by its agent becomes the updating turn’s (`server/block-update.mjs:93`, #69). One that doesn’t follow the conversation is patched in place (`:96`); one that does comes forward with the patch.
   - An app’s update brings its item forward with the updating turn’s `turnId` (`server/apps.mjs:264`, `bringForward`). When the item isn’t last, `item.move` appends it with the new `turnId`, a new tail the index reads as it is. When it’s already last, `bringForward` patches it in place (`server/threads.mjs:174–175`).
 
-  No other `item.patch` sets `turnId`: the emits outside `threads.mjs` carry an activity step, reactions or a fetch line (`job-records.mjs:138`, `live-buffer.mjs:112`, `reactions.mjs:40`, `net-fetch-line.mjs:82`, `reply-segment.mjs:95`). The hook below covers any patch that does, so a new one needs no change here.
+  Nothing else sets `turnId`: the emits of `item.patch` outside `threads.mjs` carry an activity step, reactions or a fetch line (`job-records.mjs:138`, `live-buffer.mjs:112`, `reactions.mjs:40`, `net-fetch-line.mjs:82`, `reply-segment.mjs:95`). The hook below covers any patch that does, so a new one needs no change here.
 - **Every patch goes through `withItem`** in `shared/state.mjs` (`item.patch`), which already finds the item’s position through the index. Held views apply held events through the same table (`server/store-held.mjs`).
 
 ## The design
@@ -39,7 +40,9 @@ Each is O(the thread’s items). The profile on #2113 (its comment of 8 December
 In `shared/item-index.mjs`, beside the id index and under the same rules: a `WeakMap` keyed by the list, never in the state, never serialized, and built lazily from `seen` to the list’s end.
 
 - **`turnPositions(list, turnId)`**: the positions whose item had this `turnId` when indexed, each **checked on read** (`list[p]?.turnId === turnId`), in list order, without duplicates. A stale position costs a skipped entry, never a wrong item.
-- **`noteTurn(list, p)`**: called by `withItem` for any `item.patch` that sets `turnId` (both paths above), so the item is indexed under its new turn. Its old turn’s entry fails the read check and is skipped.
+- **`noteTurn(list, p)`**: called by `withItem` for any `item.patch` that sets `turnId` (the in-place paths above), so the item is indexed under its new turn. Its old turn’s entry fails the read check and is skipped.
+  - **A patch past the indexed part** (`p ≥ seen`): `noteTurn` does nothing, since the lazy build reads the item’s `turnId` as it is when it gets there. So a position is never added twice.
+  - **Order:** each turn’s positions are a sorted array. The lazy build appends, which keeps it sorted; `noteTurn`, whose position can be lower than ones already there, inserts at its place by binary search and skips one already present. The read returns the array as it is, so it needs no sort.
 - **`item.move`**: the moved item is appended, with any `turnId` its move sets, so it’s indexed as a new tail. The stub left in its place is checked on read like any entry, so an old position of the item’s turn that now holds the stub is skipped unless the stub carries that turn too.
 - **`store.pending.turnItems(threadId, turnId)`**: the turn’s items as written, from the held view while a commit is held, as `store.pending.item` reads one item.
 
@@ -55,7 +58,7 @@ flowchart LR
 
 ## Invariants
 
-- **T1. Exact:** for every list and turn, `turnItems` equals `list.filter((x) => x?.turnId === turnId)`, in order. A randomized stream of adds, patches (some setting `turnId`), moves, loads and held views checks it after each event.
+- **T1. Exact:** for every list and turn, `turnItems` equals `list.filter((x) => x?.turnId === turnId)`, in order, without duplicates. A randomized stream checks it after each event: adds, patches (some setting `turnId`, as `askAgain`, an asking block’s update in place and an app’s update when last do), moves with and without a `turnId`, loads and held views. The stream includes a patch setting `turnId` on a position the lazy build hasn’t reached, and one on a position lower than others of the same turn.
 - **T2. Not state:** as the id index’s I2: `JSON.stringify(state)` is unchanged by lookups.
 - **T3. The hook is needed:** T1’s test fails with `noteTurn`’s call removed from `withItem`.
 
