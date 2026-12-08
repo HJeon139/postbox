@@ -105,6 +105,21 @@ test('#2121: Kiro exit 0 without runFinished succeeds after turn_end (end_turn) 
   assert.equal(kiroExitError(0), 'Kiro ended without finishing the turn.');
 });
 
+test('#2121: Kiro clean exit 0 after turn_end calls finish() to close open tool steps', async () => {
+  const root = tempDir('pb-kiro-2121-finish-');
+  const shell = fixture('kiro-cli', 'auto-shell');
+  // Open tool_call (in_progress, omitting its completed update) followed by turn_end (end_turn) and exit 0.
+  const openTool = [...shell.slice(0, 19), shell[27]];
+  const ctx = fakeCtx(join(root, 'work'));
+  await new KiroCliAdapter({
+    workRoot: join(root, 'work'),
+    isolatedHome: join(root, 'home'),
+    spawnImpl: /** @type {any} */ (fakeSpawn(openTool, { code: 0 })),
+    env: {},
+  }).deliver({}, { kind: 'user', text: 'Run echo' }, ctx);
+  assert.equal(ctx.calls.activity.at(-1).state, 'done');
+});
+
 test('#2121: Antigravity exit 0 without result rejects without saying “exited with code 0”', async () => {
   const root = tempDir('pb-agy-2121-');
   const lines = fixture('antigravity-cli', 'first').slice(0, -1); // omits trailing result event

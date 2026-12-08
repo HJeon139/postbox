@@ -145,8 +145,7 @@ function sessionUpdate(/** @type {any} */ ctx, /** @type {any} */ emit, /** @typ
  * @param {any} ctx @param {{ now?: () => number, effort?: string|null }} [opts]
  */
 export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
-  const events = new HarnessEvents(ctx, { now });
-  const emit = events.event;
+  const emit = new HarnessEvents(ctx, { now }).event;
   const st = {
     sessionId: /** @type {string|null} */ (null),
     model: /** @type {string|null} */ (null),
@@ -185,14 +184,9 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
     get finished() {
       return st.finished;
     },
-    endTurn: () => st.endTurn && !events.st.jobs.size && !events.tools.asyncAgents().length,
-    finish: () => {
-      if (!st.finished) {
-        markup.letGo();
-        endThought();
-        emit({ kind: 'turn_end', isError: false });
-      }
-    },
+    // Kiro emits no background jobs or async subagents; turn_end (end_turn) alone marks completion (#2121).
+    endTurn: () => st.endTurn,
+    finish: () => emit({ kind: 'turn_end', isError: false }),
     get error() {
       return st.error;
     },
