@@ -39,6 +39,17 @@ test.beforeAll(async () => {
       handles: [se.handle],
       lastHandle: se.handle,
     });
+  add({
+    kind: 'file',
+    id: 'wf_live_change',
+    rel: 'src/older.js',
+    path: `${app.root}/src/older.js`,
+    existed: true,
+    added: 3,
+    deleted: 1,
+    handles: [se.handle],
+    lastHandle: se.handle,
+  });
   for (let t = 0; t < TURNS; t++) {
     const turnId = `tu_${t}`;
     add({ kind: 'turn', id: turnId, turnId, startedAt: 1, status: 'done', ms: 2000, toolCalls: COMMANDS + 2 });
@@ -124,4 +135,18 @@ test('#618: full-screen Work draws 50 of its 1,800 commands, around the one it o
   await expect(commands).toHaveCount(51);
   await expect(commands.last()).toContainText('npm run build');
   await expect(page.locator('#work-below-commands')).toHaveCount(0);
+});
+
+test('a live change under a reply loads the file from older ledger history', async ({ page }) => {
+  const fileId = 'wf_live_change';
+  const turnId = `tu_${TURNS - 1}`;
+  await open(page, '', '.transcript .work-list-turn');
+  const currentCommand = page.locator(`[id="wl-${turnId}-wc_${TURNS - 1}_0"]`);
+  await expect(currentCommand).toBeVisible();
+  app.store.emit('work.add', {
+    convId: conv,
+    entry: { kind: 'change', id: 'wd_live_change', turnId, fileId, added: 2, deleted: 0 },
+  });
+  await synced(page, app);
+  await expect(page.locator(`[id="wl-${turnId}-${fileId}"]`)).toContainText('older.js');
 });

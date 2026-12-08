@@ -34,7 +34,7 @@ export function workHistory(store, convId, q) {
   const entry = q.get('entry');
   if (entry !== null) {
     const index = positionOf(all, entry);
-    return { ...as, entries: index < 0 ? [] : [{ index, entry: all[index] }], before: null };
+    return { ...as, entries: index < 0 ? [] : withFiles(all, [{ index, entry: all[index] }]), before: null };
   }
 
   const turns = [...new Set(q.getAll('turn').slice(0, MOST_TURNS))];
@@ -45,13 +45,19 @@ export function workHistory(store, convId, q) {
   const end = before === null ? list.length : atEntry(list, before);
   const start = Math.max(0, end - limit);
   const page = list.slice(start, end);
-  const entries = new Map(page.map((entry, offset) => [entry.id, { index: index ? atEntry(all, entry.id) : start + offset, entry }]));
-  if (index)
-    for (const { fileId } of page) {
-      const file = index.files.get(fileId);
-      if (file && !entries.has(fileId)) entries.set(fileId, { index: atEntry(all, fileId), entry: file });
-    }
-  return { ...as, entries: [...entries.values()], before: start > 0 ? list[start].id : null };
+  const entries = page.map((entry, offset) => ({ index: index ? atEntry(all, entry.id) : start + offset, entry }));
+  return { ...as, entries: withFiles(all, entries), before: start > 0 ? list[start].id : null };
+}
+
+/** A change can arrive many pages ahead of the file that names it. @param {any[]} all @param {{ index: number, entry: any }[]} page */
+function withFiles(all, page) {
+  const entries = new Map(page.map((row) => [row.entry.id, row]));
+  for (const { entry } of page) {
+    if (entry.kind !== 'change' || entries.has(entry.fileId)) continue;
+    const index = positionOf(all, entry.fileId);
+    if (index >= 0 && all[index].kind === 'file') entries.set(entry.fileId, { index, entry: all[index] });
+  }
+  return [...entries.values()];
 }
 
 /** @param {any[]} all @param {ReturnType<typeof ledgerIndex>} index @param {string[]} turns */

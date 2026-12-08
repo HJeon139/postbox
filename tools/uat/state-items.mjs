@@ -14,16 +14,16 @@ export async function withItems(state, get) {
 /** @param {string} id @param {(path: string) => Promise<any>} get */
 async function workOf(id, get) {
   const query = new URLSearchParams({ limit: '500' });
-  const pages = [];
+  const entries = new Map();
   let before;
   do {
     const answer = await get(`/api/threads/${encodeURIComponent(id)}/work?${query}`);
     if (!Array.isArray(answer?.entries)) break;
-    pages.push(answer.entries.map(({ entry }) => entry));
+    for (const row of answer.entries) if (!entries.has(row.entry.id)) entries.set(row.entry.id, row);
     before = answer.before;
     if (before) query.set('before', before);
   } while (before);
-  return pages.reverse().flat();
+  return [...entries.values()].sort((a, b) => a.index - b.index).map(({ entry }) => entry);
 }
 
 /** @param {{ state: any, workRooms?: string[] }} answer @param {(path: string) => Promise<any>} get */

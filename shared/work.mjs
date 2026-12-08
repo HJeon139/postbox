@@ -193,9 +193,9 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   const inScope = (e) => turnIds.has(e.turnId);
   const changes = scope.filter((e) => e.kind === 'change' && inScope(e));
   const changedFiles = new Set(changes.map((c) => c.fileId));
-  // In one turn, a file shows what that turn did; otherwise, what all the agents’ turns left.
+  // In one turn, a file shows what that turn did once its record is loaded; otherwise, what all the agents’ turns left.
   const files = turnId
-    ? changes.map((c) => ({ ...fileById.get(c.fileId), ...c, id: c.fileId, changeId: c.id }))
+    ? changes.filter((c) => fileById.has(c.fileId)).map((c) => ({ ...fileById.get(c.fileId), ...c, id: c.fileId, changeId: c.id }))
     : [...fileById.values()].filter((f) => !handle || changedFiles.has(f.id));
   const byState = Object.fromEntries(STATES.map((s) => [s, zero()]));
   const total = zero();

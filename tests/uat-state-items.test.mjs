@@ -27,8 +27,9 @@ test('the runner restores work through range reads only for rooms with recorded 
   const get = async (path) => {
     if (path.includes('/items?')) return { items: [] };
     asked.push(path);
-    if (path.endsWith('before=wk_new')) return { entries: [{ entry: { id: 'wk_old' } }], before: null };
-    return { entries: [{ entry: { id: 'wk_new' } }], before: 'wk_new' };
+    const old = { index: 0, entry: { id: 'wk_old' } };
+    if (path.endsWith('before=wk_new')) return { entries: [old], before: null };
+    return { entries: [{ index: 1, entry: { id: 'wk_new' } }, old], before: 'wk_new' };
   };
   const answer = { state: { threads: { th_empty: {}, th_work: {} }, work: {} }, workRooms: ['th_work'] };
   const result = await withHistory(answer, get);

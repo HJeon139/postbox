@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { itemsRoute } from '../server/items-routes.mjs';
 
-function ledger() {
-  const work = Array.from({ length: 600 }, (_, index) => ({ id: `wk_${index}`, turnId: `tu_${index % 2}`, kind: 'file' }));
+function ledger(work = Array.from({ length: 600 }, (_, index) => ({ id: `wk_${index}`, turnId: `tu_${index % 2}`, kind: 'file' }))) {
   const store = { epoch: 'ep_work', state: { seq: 1234, threads: { th_work: {}, th_other: {} }, work: { th_work: work } } };
   const get = (query = '', convId = 'th_work') => {
     const url = new URL(`http://127.0.0.1/api/threads/${convId}/work${query}`);
@@ -11,6 +10,27 @@ function ledger() {
   };
   return get;
 }
+
+test('a page of changes includes each referenced file without counting it toward the page limit', () => {
+  const get = ledger([
+    { kind: 'file', id: 'file', rel: 'src/example.js' },
+    { kind: 'turn', id: 'turn' },
+    { kind: 'change', id: 'old', turnId: 'turn', fileId: 'file' },
+    { kind: 'change', id: 'new', turnId: 'turn', fileId: 'file' },
+  ]);
+  for (const query of ['?limit=1', '?turn=turn&limit=1', '?entry=new']) {
+    const page = get(query);
+    assert.deepEqual(
+      page.entries.map(({ index, entry }) => [index, entry.id]),
+      [
+        [3, 'new'],
+        [0, 'file'],
+      ],
+      query,
+    );
+    assert.equal(page.before, query.startsWith('?entry=') ? null : 'new');
+  }
+});
 
 test('work history gives bounded, nonoverlapping pages in ledger order', () => {
   const get = ledger();

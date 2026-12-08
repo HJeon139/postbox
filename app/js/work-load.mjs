@@ -10,6 +10,13 @@ const queues = new WeakMap();
 const TURN_BATCH = 40;
 const turnKey = (turn) => new URLSearchParams({ turn }).toString();
 
+client.on(({ type, data }) => {
+  if (type !== 'work.add' || data.entry.kind !== 'change') return;
+  const { convId, entry } = data;
+  // A live change can name a file from before this page loaded.
+  if (!workCache(client.state, convId).byId.has(entry.fileId)) void loadWork(convId, { entry: entry.fileId });
+});
+
 /** @param {string} convId @param {string|null} turnId */
 export function workLoaded(convId, turnId) {
   const done = completed.get(workCache(client.state, convId));
