@@ -7,7 +7,7 @@
 //   Agents section names that model and effort, with no “not …” or “set to …”.
 // A turn that ran right but shows wrong fires the first and not the second, which says the UI is at fault.
 
-import { codexDefault, shortModel } from '../../shared/agent-facts.mjs';
+import { codexDefault, sameModel, shortModel } from '../../shared/agent-facts.mjs';
 import { chosenText, FOLDER, switchesOf, unreported } from './switch-facts.mjs';
 import { clip } from './trigger-facts.mjs';
 
@@ -54,8 +54,7 @@ const FAMILY = /^[a-z]+$/;
  */
 function isModel(want, id, backend) {
   if (want === 'auto') return !codexDefault(backend, id);
-  if (FAMILY.test(want)) return new RegExp(`^claude-${want}-`).test(String(id ?? ''));
-  return String(id ?? '') === want;
+  return sameModel(id, want);
 }
 /** The sheet held the target: `auto` must be saved as `auto`, not as a model of the harness’s. */
 const chose = (/** @type {any} */ t, /** @type {import('./switch-facts.mjs').Switch} */ s) =>

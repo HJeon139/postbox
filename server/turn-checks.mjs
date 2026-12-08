@@ -7,6 +7,7 @@
 import { lintDiagrams } from '../shared/diagram-lint.mjs';
 import { blockProblems, diagramProblems, introducedTerms, personSaid, rawHtmlProblems, termProblems } from './checks.mjs';
 import { rememberDiagrams, syntaxCheck } from './diagram-check.mjs';
+import { lintTerms } from './lint.mjs';
 import { endLint, quietLint } from './lint-delivery.mjs';
 import { backTo } from './reply-back.mjs';
 
@@ -30,10 +31,10 @@ export function endChecks(checks, turn, se, took = []) {
 export function checkTurn(checks, turn, se, took = []) {
   // As written (#623): a topic opened behind a held commit is in the turn’s lineage.
   const written = (/** @type {string} */ id) => checks.store.pending.thread(id);
-  const lineage = checks.threads.lineage(turn.threadId, written);
-  const items = lineage.flatMap((id) => checks.store.pending.items(id));
-  const apps = Object.values(checks.store.pending.apps()).filter((a) => lineage.includes(a.threadId));
-  const problems = termProblems(turn.said, checks.threads.glossaryFor(turn.threadId, written), introducedTerms(items, apps), personSaid(items));
+  const glossary = checks.threads.glossaryFor(turn.threadId, written);
+  // What the person introduced and wrote is read from every item of the lineage, so only for a reply with a coined
+  // term to check against it (#2113): lintTerms without it finds every term that could be a problem.
+  const problems = lintTerms(turn.said, glossary).length ? termProblems(turn.said, glossary, ...roomTerms(checks, turn.threadId, written)) : [];
   // Diagrams too wide or too busy to read at the conversation’s width.
   const diagrams = lintDiagrams(turn.said);
   if (diagrams.length)
@@ -52,6 +53,19 @@ export function checkTurn(checks, turn, se, took = []) {
   const toAgent = Boolean(turn.addressed) || (turn.backTo ?? backTo(took)).length > 0;
   problems.push(...blockProblems(turn.said, shown, own.findLast((it) => it.kind === 'user')?.text ?? '', { toAgent }));
   return problems;
+}
+
+/**
+ * What the person introduced (introducedTerms) and wrote (personSaid) across the thread’s lineage and its apps.
+ * O(the lineage’s items). @param {import('./check-service.mjs').Checks} checks @param {string} threadId
+ * @param {(id: string) => any} written
+ * @returns {[Set<string>, string]}
+ */
+function roomTerms(checks, threadId, written) {
+  const lineage = checks.threads.lineage(threadId, written);
+  const items = lineage.flatMap((id) => checks.store.pending.items(id));
+  const apps = Object.values(checks.store.pending.apps()).filter((a) => lineage.includes(a.threadId));
+  return [introducedTerms(items, apps), personSaid(items)];
 }
 
 /**

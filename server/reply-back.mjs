@@ -85,11 +85,16 @@ export function replyBack(rt, turn, se, plan) {
  * @returns {string[]}  handles, without @
  */
 export function wroteOnlyTo(rt, se, threadId, turnId = null) {
-  const mine = rt.store.pending
-    .items(threadId)
-    .filter((/** @type {any} */ x) => x.kind === 'agent' && x.sessionId === se.id && x.turnId !== turnId && x.text?.trim());
-  const from = mine.findLastIndex((/** @type {any} */ x) => !Array.isArray(x.wordsOnly)) + 1;
-  return [...new Set(mine.slice(from).flatMap((/** @type {any} */ x) => x.wordsOnly))];
+  const items = rt.store.pending.items(threadId);
+  // Read back from the newest, to the agent’s last reply that did work: only the replies after it count (#2113).
+  const since = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const x = items[i];
+    if (x.kind !== 'agent' || x.sessionId !== se.id || x.turnId === turnId || !x.text?.trim()) continue;
+    if (!Array.isArray(x.wordsOnly)) break;
+    since.push(x);
+  }
+  return [...new Set(since.reverse().flatMap((x) => x.wordsOnly))];
 }
 
 /**

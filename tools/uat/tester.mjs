@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { REFUSE_OTHER_SESSIONS } from '../../shared/claude-inbound.mjs';
 import { sessionTotal } from './cost.mjs';
 import { STOP_AFTER_MAX_S, TESTER_WAIT_S, WAIT_MAX_S } from './turns.mjs';
 import { judgePrompt, VISUAL_SCHEMA } from './visual-judge.mjs';
@@ -41,31 +42,28 @@ export function signInSettings({ dir = process.env.CLAUDE_CONFIG_DIR || join(hom
   return out;
 }
 /**
- * `--settings` with the sign-in, when the person’s settings have one. It goes in a file only this user can read,
- * written once per run and removed when the run exits, not inline: an inline value shows in the process list for as
- * long as the tester runs, and `env` can hold a key.
+ * `--settings` with the sign-in, when the person’s settings have one, and always the refusal of other sessions’
+ * messages: an agent under test runs as the same user, and could otherwise write into the tester’s turn and sway its
+ * verdict (#2072). It goes in a file only this user can read, written once per run and removed when the run exits, not
+ * inline: an inline value shows in the process list for as long as the tester runs, and `env` can hold a key.
  */
 let signInFile;
 const signIn = () => {
   if (signInFile === undefined) {
-    const s = signInSettings();
-    signInFile = null;
-    if (Object.keys(s).length) {
-      const dir = mkdtempSync(join(tmpdir(), 'postbox-uat-'));
-      signInFile = join(dir, 'settings.json');
-      writeFileSync(signInFile, JSON.stringify(s), { mode: 0o600 });
-      const remove = () => rmSync(dir, { recursive: true, force: true });
-      process.once('exit', remove);
-      // Ctrl+C or a kill skips 'exit': remove it, then let the signal end the run as it would have, unless the
-      // run handles the signal itself (tools/uat/stop.mjs) and exits once it has cleaned up, which runs 'exit'.
-      for (const sig of ['SIGINT', 'SIGTERM'])
-        process.once(sig, () => {
-          remove();
-          if (!process.listenerCount(sig)) process.kill(process.pid, sig);
-        });
-    }
+    const dir = mkdtempSync(join(tmpdir(), 'postbox-uat-'));
+    signInFile = join(dir, 'settings.json');
+    writeFileSync(signInFile, JSON.stringify({ ...signInSettings(), ...REFUSE_OTHER_SESSIONS }), { mode: 0o600 });
+    const remove = () => rmSync(dir, { recursive: true, force: true });
+    process.once('exit', remove);
+    // Ctrl+C or a kill skips 'exit': remove it, then let the signal end the run as it would have, unless the
+    // run handles the signal itself (tools/uat/stop.mjs) and exits once it has cleaned up, which runs 'exit'.
+    for (const sig of ['SIGINT', 'SIGTERM'])
+      process.once(sig, () => {
+        remove();
+        if (!process.listenerCount(sig)) process.kill(process.pid, sig);
+      });
   }
-  return signInFile ? ['--settings', signInFile] : [];
+  return ['--settings', signInFile];
 };
 
 export const SCHEMA = {
