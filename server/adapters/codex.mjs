@@ -160,7 +160,7 @@ async function openAndStart(ctx, request, send, cwd, session, message, platform)
   const sourceThreadId = threadOf(ctx.state);
   const compact = compacts(message);
   if (compact && !sourceThreadId) throw new Error('There’s nothing to compact yet: this agent has no Codex conversation.');
-  const { opened, fresh } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }).catch((e) => {
+  const { opened, fresh } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig, compact }).catch((e) => {
     throw codexRefusal(ctx, e);
   });
   const id = opened?.thread?.id ?? (fresh ? null : sourceThreadId);
