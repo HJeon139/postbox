@@ -252,3 +252,12 @@ test('a shown- trigger can’t be checked from facts without the agents’ rows,
   assert.equal(TRIGGERS['shown-codex-auto-high'].recorded(f), false);
   assert.equal(TRIGGERS['shown-codex-auto-high'].recorded(r.facts()), true);
 });
+
+test('ran-cc-sonnet-low fires when the saved or reported model is a Bedrock inference-profile ID', async () => {
+  const r = room();
+  await r.save('claude-code', 'global.anthropic.claude-sonnet-5-5[1m]', 'low');
+  await r.turn('claude-code', { model: 'claude-sonnet-5-5', effort: 'low' });
+  const [hit, ...rest] = fired('ran-cc-sonnet-low', r.facts());
+  assert.deepEqual(rest, []);
+  assert.ok(hit.evidence.includes('global.anthropic.claude-sonnet-5-5[1m]'));
+});
