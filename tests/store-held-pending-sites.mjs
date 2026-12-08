@@ -236,9 +236,10 @@ export const PENDING = {
     'notify',
   ],
   // A finished turn’s checks: its lineage, through a topic maybe opened behind a held commit (#623), its own block and
-  // the terms and apps it introduced, and the progress steps it stalls.
+  // the terms and apps it introduced, and the progress steps it stalls. roomTerms: the lineage’s items and apps, read
+  // only for a reply with a coined term (#2113).
   // endChecks: the diagrams reported before, maybe written behind a held commit (#623).
-  'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'checkTurn', 'checkTurn', 'stallSteps'],
+  'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'roomTerms', 'roomTerms', 'stallSteps'],
   'turn-context.mjs': ['text', 'compaction'], // a streamed chunk's state check and a compaction's number, from the session a held write left
   'turn-end-work.mjs': ['workLine'], // the turn’s own reply or block, to carry its line, maybe held behind a commit
   'turn-finish.mjs': ['endTurn', 'endTurn'], // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623)

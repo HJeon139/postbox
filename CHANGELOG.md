@@ -2,6 +2,18 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.20 (2026-12-08)
+
+### Fixes
+
+- **agent-facts:** scope Bedrock version strip and reuse sameModel in switch triggers
+
+## 5.15.19 (2026-12-08)
+
+### Fixes
+
+- **agent-facts:** normalize Bedrock inference-profile IDs in sameModel and shortModel
+
 ## 5.15.18 (2026-12-05)
 
 ### Fixes
