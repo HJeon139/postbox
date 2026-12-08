@@ -25,12 +25,26 @@ export function skipOffscreen(el) {
  * item's innerText is empty: copy as text, an assistive tool or a find read nothing from it for that frame (#1246).
  * So the new node is drawn until it has painted when the one it replaces wasn't skipped, whether the browser drew it
  * or drawUntilPainted holds it, which the browser says nothing of. One that was skipped stays skipped, so a redraw off
- * screen lays nothing out. Asked of the old node's first child, as the item itself is the box the rule applies to.
+ * screen lays nothing out. Whether it was skipped is what the browser last said of it (DRAWN): asking it now, of the
+ * old node’s first child, laid the whole page out once per redraw (#2114). An item it said nothing of isn’t skipped:
+ * one in a transcript that doesn’t skip, or held drawn, as checkVisibility found.
  * @param {Element | undefined} old  @param {HTMLElement} next
  */
 export function keepDrawn(old, next) {
-  if (old?.firstElementChild?.checkVisibility({ contentVisibilityAuto: true })) drawUntilPainted(next);
+  if (old?.firstElementChild && !skippedNow.has(old)) drawUntilPainted(next);
 }
+
+/** The items the browser last said it skips. Every item gets DRAWN once it’s first laid out, skipped or drawn. */
+const skippedNow = /** @type {WeakSet<Element>} */ (new WeakSet());
+if (typeof document !== 'undefined')
+  document.addEventListener(
+    DRAWN,
+    (/** @type {any} */ e) => {
+      if (e.skipped) skippedNow.add(e.target);
+      else skippedNow.delete(e.target);
+    },
+    true,
+  );
 
 /**
  * A transcript the window holds (#866, window.mjs) mounts only the items near the view, and must measure them at their
