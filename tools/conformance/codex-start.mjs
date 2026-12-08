@@ -35,8 +35,9 @@ export function codexStartCheck({ bin, record }) {
     await writeFile(join(codexHome, 'config.toml'), baseConfigToml());
     let server = await openAppServer({ bin, cwd: home, env });
     let threadId;
+    const state = {}; // as Postbox keeps it between the two turns
     try {
-      threadId = (await openThread(server.request, { cwd: home, guide })).thread.id;
+      threadId = (await openThread(server.request, { cwd: home, guide, state })).thread.id;
       await server.request('thread/inject_items', { threadId, items: [ITEM] });
     } finally {
       await server.stop();
@@ -44,7 +45,7 @@ export function codexStartCheck({ bin, record }) {
     const started = await savedMarkers(codexHome, marker, guide);
     server = await openAppServer({ bin, cwd: home, env });
     try {
-      await openThread(server.request, { cwd: home, guide, sourceThreadId: threadId });
+      await openThread(server.request, { cwd: home, guide, sourceThreadId: threadId, state });
       await server.request('thread/inject_items', { threadId, items: [ITEM] });
     } finally {
       await server.stop();
