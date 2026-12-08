@@ -117,6 +117,8 @@ export const PENDING = {
   'permission-cards.mjs': ['resolvePermission', 'recordDenial'], // an answer held behind a commit, so a second is a repeat (#2003); the same refused call, once
   'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
+  'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
+  'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
   // behind a held commit, so the write doesn’t bring one back (#119).
