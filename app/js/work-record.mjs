@@ -8,6 +8,7 @@ import { firstPart, PARTS_WITHIN } from './activity-live.mjs';
 import { client, itemsOf, placeIn } from './client.mjs';
 import { fill, h } from './dom.mjs';
 import { openWork, paneHref } from './ui.mjs';
+import { loadTurnWork, workAffects } from './work-load.mjs';
 
 /** The conversation whose Work a thread’s turns are in: a side thread’s or a topic’s is its parent’s. @param {string} threadId */
 export function convOf(threadId) {
@@ -30,6 +31,7 @@ function words(line) {
  */
 export function recordWords(it, threadId, fallback) {
   const conv = convOf(threadId);
+  if (it.turnId) loadTurnWork(conv, it.turnId);
   const el = h('span.work-record');
   const paint = () => {
     const line = it.turnId ? turnLine(client.state.work?.[conv] ?? [], it.turnId) : null;
@@ -41,6 +43,7 @@ export function recordWords(it, threadId, fallback) {
   const off = client.on((ch) => {
     shownOnce ||= el.isConnected;
     if (shownOnce && !el.isConnected) return off();
+    if (ch.type === 'work.load' && workAffects(ch.data, conv, it.turnId)) return paint();
     if ((ch.type !== 'work.add' && ch.type !== 'work.patch') || ch.data.convId !== conv) return;
     if ((ch.data.entry ?? ledgerIndex(client.state.work?.[conv] ?? []).byId.get(ch.data.id))?.turnId === it.turnId) paint();
   });

@@ -1,6 +1,8 @@
 // The demo’s client of Postbox’s public API (tools/demo.mjs): its calls, with the page’s token for a write, and its
 // reads of the state, which a scene waits on.
 
+import { withHistory } from './uat/state-items.mjs';
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -29,13 +31,7 @@ export function client(origin) {
     if (!r.ok) throw new Error(`${method} ${path}: ${data.error ?? r.status}`);
     return data;
   };
-  // /api/state carries no conversation's items (#1155): the tour reads each one whole from its items route.
-  const state = async () => {
-    const s = (await call('/api/state')).state;
-    const ranges = await Promise.all(Object.keys(s.threads).map((id) => call(`/api/threads/${encodeURIComponent(id)}/items?limit=all`)));
-    s.items = Object.fromEntries(ranges.map((r) => [r.threadId, r.items]));
-    return s;
-  };
+  const state = async () => withHistory(await call('/api/state'), call);
   const until = async (fn, { timeout = 30000, label = 'the next step' } = {}) => {
     const end = Date.now() + timeout;
     while (Date.now() < end) {

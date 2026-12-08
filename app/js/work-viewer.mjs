@@ -10,6 +10,7 @@ import { formatBytes } from '/shared/work.mjs';
 import { client } from './client.mjs';
 import { fill, h, icon, timeOf } from './dom.mjs';
 import { mdNode, openWork, route } from './ui.mjs';
+import { loadWork } from './work-load.mjs';
 
 const MARKDOWN = /\.(md|markdown)$/i;
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
@@ -107,13 +108,13 @@ function content(v) {
  * @param {string} convId @param {string} at @param {{ back: () => void }} opts
  * @returns {{ el: HTMLElement, key: string, back: HTMLElement }}
  */
-export function mountViewer(convId, at, { back }) {
+export function mountViewer(convId, at, { back }, status = 'loaded') {
   const v = viewed(convId, at);
   const backBtn = h('button.btn.sm.ghost', { type: 'button', id: 'wv-back', onclick: back }, icon('back', 'i-sm'), 'Back to Work');
   if (!v)
     return {
-      el: h('section.wv', { 'aria-label': 'Not found' }, backBtn, h('p.empty-note', 'This conversation has no such asset or file. It may have been deleted.')),
-      key: `${at}:gone`,
+      el: h('section.wv', { 'aria-label': 'Changed file' }, backBtn, h('p.empty-note', missingEntry(status))),
+      key: `${at}:${status}`,
       back: backBtn,
     };
   const el = h(
@@ -131,6 +132,13 @@ export function mountViewer(convId, at, { back }) {
     content(v),
   );
   return { el, key: v.key, back: backBtn };
+}
+
+/** @param {string} status */
+function missingEntry(status) {
+  if (status === 'loading') return 'Loading the changed file…';
+  if (status === 'failed') return 'Postbox couldn’t load the changed file. Reload the page to try again.';
+  return 'This conversation has no such asset or file. It may have been deleted.';
 }
 
 /**
@@ -153,17 +161,23 @@ export function paneViewer(convId, pane, body, paint) {
   /** @type {{ at: string, key: string, opener: { el: HTMLElement, id: string } | null } | null} */
   let shown = null;
   const back = () => openWork(convId);
-  const show = (at) => {
-    if (shown?.key === (viewed(convId, at)?.key ?? `${at}:gone`)) return;
+  const show = (at, status = 'loading') => {
+    if (shown?.key === (viewed(convId, at)?.key ?? `${at}:${status}`)) return;
     const active = document.activeElement;
     const fromPane = active instanceof HTMLElement && pane.contains(active);
-    const v = mountViewer(convId, at, { back });
+    const v = mountViewer(convId, at, { back }, status);
     // The row or the reply’s link it opened from, kept while a newer version is shown in its place.
     const opener = shown ? shown.opener : openerOf(active, fromPane);
     shown = { at, key: v.key, opener };
     fill(body, v.el);
     body.scrollTop = 0;
     if (fromPane) v.back.focus();
+    if (v.key === `${at}:loading`) {
+      const waiting = shown;
+      void loadWork(convId, { entry: at }).then((result) => {
+        if (shown === waiting && result !== 'stale') show(at, result);
+      });
+    }
   };
   const close = () => {
     if (!shown) return;
@@ -182,7 +196,9 @@ export function paneViewer(convId, pane, body, paint) {
   };
   // A new version of what’s shown, or what’s shown gone.
   const off = client.on((ch) => {
-    if (shown && (ch.type === 'load' || ch.type.startsWith('asset') || ch.type.startsWith('work.'))) sync();
+    if (!shown) return;
+    if (ch.type === 'load') shown.key = '';
+    if (ch.type === 'load' || ch.type.startsWith('asset') || ch.type.startsWith('work.')) sync();
   });
   addEventListener('hashchange', sync);
   addEventListener('pb-pane', sync);

@@ -138,6 +138,48 @@ test('a changed file shows as the agents left it, as text, and Diff opens it ful
   expect(page.url()).toContain(`full=work&at=${ids.file}`);
 });
 
+test('#2112 a direct file link keeps a newer ledger patch through a stale history response and a resync', async ({ page }) => {
+  const { rt } = app;
+  const id = 'wf_history';
+  arrange.addWork(rt, conv.id, { id, kind: 'file', rel: 'history.txt', path: '/p/history.txt', handles: ['librarian'], after: { exists: false } });
+  const kept = await arrange.storeBlob(rt, Buffer.from('Current history\n'));
+  const captured = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const url = (url) => url.pathname === `/api/threads/${conv.id}/work` && url.searchParams.get('entry') === id;
+  await page.route(
+    url,
+    async (route) => {
+      const response = await route.fetch();
+      captured.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  try {
+    await open(page, `?work&at=${id}`);
+    await captured.promise;
+    arrange.patchWork(rt, conv.id, id, { after: { exists: true, size: kept.size, sha256: kept.sha256, binary: false } });
+    await synced(page, app);
+  } finally {
+    release.resolve();
+  }
+  const text = page.locator('#work-pane .wv pre.wv-pre');
+  await expect(text).toHaveText('Current history');
+  await page.evaluate(() => import('/app/js/client.mjs').then(({ resync }) => resync()));
+  await synced(page, app);
+  await expect(text).toHaveText('Current history');
+  expect(
+    await page.evaluate(
+      async ({ convId, id }) => {
+        const { client } = await import('/app/js/client.mjs');
+        return client.state.work[convId].filter((entry) => entry.id === id).length;
+      },
+      { convId: conv.id, id },
+    ),
+  ).toBe(1);
+});
+
 test('an image asset shows as an image', async ({ page }) => {
   await open(page, `?work&at=${ids.dot}`);
   const img = page.locator('#work-pane .wv img.wv-img');

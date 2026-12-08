@@ -5,6 +5,7 @@
 // here: one contract for a pane view, a compact form in the pane and a full form over the window. Where the window
 // has no room for the pane beside the conversation, the view opened last opens full screen instead (#197).
 
+import { client } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { refocusClosed } from './pane-focus.mjs';
 import { openLateThread } from './pane-late-thread.mjs';
@@ -13,8 +14,21 @@ import { mountWidth } from './pane-width.mjs';
 import { mountSidePanel } from './side-panel.mjs';
 import { navigate, paneHref, rememberWork, route, setPaneFull } from './ui.mjs';
 import { mountWorkPane } from './work.mjs';
+import { loadWork } from './work-load.mjs';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+
+function loadPaneWork(convId, r) {
+  if (r.at && r.full !== 'work') return;
+  const scope = r.turn && r.full === 'work' ? { turn: r.turn } : {};
+  void loadWork(convId, scope);
+}
+
+function reloadPaneWork(convId, ch) {
+  if (ch.type !== 'load') return;
+  const r = route();
+  if (r.threadId === convId && r.work) loadPaneWork(convId, r);
+}
 
 /** Back to the conversation, where it has no room for the pane beside it: what’s open there closes. */
 const closeAll = (convId) => {
@@ -41,6 +55,7 @@ export function mountPane(convId) {
     const r = route();
     if (r.threadId === convId) set(r);
   });
+
   // ── Full screen ───────────────────────────────────────────────────────────────────────
   // Either view goes full screen with the app frames’ icon (#45) in its head. It isn’t moved or rebuilt: the view
   // itself is fixed over the window (class pane-full), so a thread keeps its draft, where it was scrolled, and a
@@ -184,7 +199,10 @@ export function mountPane(convId) {
       else if (again && !r.turn) work.focus();
       lastTurn = r.turn;
     }
+    if (r.slot === 'work') loadPaneWork(convId, r);
   }
+
+  const offLoad = client.on((ch) => reloadPaneWork(convId, ch));
 
   // A thread whose event lands after its address did, as Reply in thread’s can (#887).
   const stopLate = openLateThread(convId, { mounted: () => thread !== null, set });
@@ -193,6 +211,7 @@ export function mountPane(convId) {
     el,
     set,
     destroy() {
+      offLoad();
       stopLate();
       leaveFull({ focus: false });
       width.destroy();

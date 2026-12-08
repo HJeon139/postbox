@@ -52,6 +52,7 @@ The person directs agents that edit code, run commands, commit, push and file is
 10. With a real agent in a git repository you can lose, ask it to edit a file, run a failing command, commit on a new branch and push to a local bare remote (`git init --bare /tmp/remote.git`). Open Work, and compare its files and lines with `git diff --stat` and `git show --stat`.
 11. In a room with a Codex agent and an Antigravity agent, ask each to edit a different file that already exists and to run a command. Open Work.
 12. Run `npx playwright test work-threads-press` (`tests/browser/work-threads-press.spec.mjs`): a press held on **Open this turn**, or on a command full screen, while Work updates.
+13. In a room with older work, copy a changed file’s viewer link and open it in a new tab. Reload the tab, then open **Diff** for that file.
 
 **Pass if:**
 - The pane leads with **In this chat** (the four files), then **Files** with “3 files to review” and “4 in In this chat”, then “5 commands · 2 failed” in view since the latest turn’s command failed, and **More** naming Outside Postbox, Spend and Turns; opened, the issue under **Outside Postbox** and two turns. In this chat keeps its rows while the pointer rests on one, and takes the reply’s once it leaves. `refs.bib` opens in the viewer with its text and focus on **Back to Work**; **Diff** opens it full screen, already open with its diff. `cite.mjs` in the reply is a link that opens its text in the viewer.
@@ -70,6 +71,7 @@ The person directs agents that edit code, run commands, commit, push and file is
 - In a conversation with more than 50 commands, a turn’s row for an early command opens full screen with that command drawn and focused, and **Show 50 earlier commands** and **Show 50 later commands** each draw 50 more.
 - With the Codex and Antigravity agents: each reply has its line (“1 file +1 −0 · 1 command · …”), and Work lists both files with lines that match `git diff --stat`, both commands as the agents wrote them with their exits, and both agents’ turns.
 - The spec passes: each held press opens what it was on, and the update it held shows after.
+- The old work link shows the right file after navigation and reload, and **Diff** opens the same entry. A newer file update is shown once, even if an older work response reaches the page later.
 
 ## Related
 

@@ -75,15 +75,63 @@ export function linkRoomRefs(root) {
   if (!threadId || !threads?.[threadId]) return;
   const convId = conversationOf(threads, threadId);
   const { any, find } = lookupFor(convId);
-  if (!any) return;
+  if (!any && !client.workRooms.has(convId)) return;
   const codes = [...root.querySelectorAll('code')].filter((c) => !c.closest('a, pre, .term'));
-  const ids = plainText(root);
+  const files = [];
   for (const code of codes) {
     const ref = find(code.textContent ?? '');
-    if (!ref) continue;
-    const a = link(convId, ref.at, null);
-    code.replaceWith(a);
-    a.append(code);
+    if (ref?.kind === 'asset') linkCode(convId, ref.at, code);
+    else if (code.textContent?.trim()) files.push(code);
   }
-  for (const n of ids) linkIds(convId, find, n);
+  if (files.length) queueFileLinks(convId, files);
+  if (any) for (const n of plainText(root)) linkIds(convId, find, n);
+}
+
+function linkCode(convId, at, code) {
+  const a = link(convId, at, null);
+  code.replaceWith(a);
+  a.append(code);
+}
+
+const waiting = new Map();
+
+function queueFileLinks(convId, nodes) {
+  if (!waiting.has(convId)) {
+    waiting.set(convId, []);
+    queueMicrotask(() => void loadFileLinks(convId));
+  }
+  waiting.get(convId).push(...nodes);
+}
+
+async function loadFileLinks(convId) {
+  const nodes = waiting.get(convId);
+  waiting.delete(convId);
+  const { state, epoch } = client;
+  const codes = new Map();
+  for (const node of nodes) {
+    const name = node.textContent.trim();
+    if (name.length > 1000) continue;
+    if (!codes.has(name)) codes.set(name, []);
+    codes.get(name).push(node);
+  }
+  const names = [...codes.keys()];
+  try {
+    for (let start = 0; start < names.length; start += 10) {
+      const batch = names.slice(start, start + 10);
+      const q = new URLSearchParams(batch.map((name) => ['ref', name]));
+      const r = await fetch(`/api/threads/${encodeURIComponent(convId)}/work?${q}`, { cache: 'no-store' });
+      if (!r.ok) return;
+      const { refs, epoch: from } = await r.json();
+      if (client.state !== state || client.epoch !== epoch || from !== epoch) return;
+      for (const [i, name] of batch.entries()) {
+        const at = refs[i];
+        if (!at) continue;
+        for (const node of codes.get(name)) {
+          if (node.isConnected && !node.closest('a') && node.textContent.trim() === name) linkCode(convId, at, node);
+        }
+      }
+    }
+  } catch {
+    // A reference that couldn’t be read stays as the code the agent wrote.
+  }
 }

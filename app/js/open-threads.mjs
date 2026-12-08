@@ -8,6 +8,7 @@ import { client, reopen } from './client.mjs';
 import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail, replaceAsked } from './item-ranges.mjs';
 import { windowOn } from './window-flag.mjs';
 import { PAGE } from './window-limits.mjs';
+import { forgetWork } from './work-cache.mjs';
 
 /** How many items are kept around each open ask, for ⌃J and the open-asks link: what the window mounts around one. */
 const AROUND_ASK = 100;
@@ -80,6 +81,7 @@ function release(threadId) {
   queues.delete(threadId);
   tails.delete(threadId);
   forget(client.state, client.ranges, threadId);
+  forgetWork(client.state, threadId);
   reopen();
 }
 

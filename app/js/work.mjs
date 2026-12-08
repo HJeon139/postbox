@@ -20,9 +20,10 @@ import { closeWork, keepFocus, openDialog, openWork, toast } from './ui.mjs';
 import { assetsSection } from './work-assets.mjs';
 import { COMMAND_WORDS, commandsSection, GLYPH } from './work-commands.mjs';
 import { diffView } from './work-diff.mjs';
-import { workTarget } from './work-focus.mjs';
+import { paintWork, workTarget } from './work-focus.mjs';
 import { watchGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
+import { workLoaded } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
 import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
@@ -79,6 +80,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
 
   const paint = () =>
     keepFocus(el, () => {
+      if (!workLoaded(threadId, turnId)) return fill(el, h('p.empty-note', 'Loading Work…'));
       const entries = S().work?.[threadId] ?? [];
       const s = summarize(entries, { git, handle, turnId });
       const turn = turnId ? entries.find((e) => e.kind === 'turn' && e.id === turnId) : null;
@@ -402,9 +404,9 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
   // ── Live ──────────────────────────────────────────────────────────────────────────────
 
   // What the server sends waits while a press is down, so its click lands on the button it started on (#1010).
-  const live = heldFrame(el, paint);
+  const live = heldFrame(el, () => paintWork(el, at, paint));
   const off = client.on((ch) => {
-    if (ch.type === 'load' || ((ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === threadId)) live.soon();
+    if (ch.type === 'load' || (ch.type.startsWith('work.') && ch.data.convId === threadId)) live.soon();
   });
   paint();
   return {
@@ -750,7 +752,7 @@ export function mountWorkPane(threadId) {
   const chat = chatList(threadId, el, () => live.soon());
   const shownNow = shownList(threadId, el, () => live.soon());
   const off = client.on((ch) => {
-    const work = (ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === threadId;
+    const work = ch.type.startsWith('work.') && ch.data.convId === threadId;
     // A message added or finished: In this chat reads the latest ones.
     const said = (ch.type === 'item.add' || ch.type === 'item.patch') && ch.data.threadId === threadId && chat.said();
     // An app retired or brought back: Apps and reviews draws its tag.

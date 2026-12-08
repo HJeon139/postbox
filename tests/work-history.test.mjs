@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { itemsRoute } from '../server/items-routes.mjs';
+
+function ledger() {
+  const work = Array.from({ length: 600 }, (_, index) => ({ id: `wk_${index}`, turnId: `tu_${index % 2}`, kind: 'file' }));
+  const store = { epoch: 'ep_work', state: { seq: 1234, threads: { th_work: {}, th_other: {} }, work: { th_work: work } } };
+  const get = (query = '', convId = 'th_work') => {
+    const url = new URL(`http://127.0.0.1/api/threads/${convId}/work${query}`);
+    return itemsRoute(store, { search: () => [] }, url.pathname, 'GET', url);
+  };
+  return get;
+}
+
+test('work history gives bounded, nonoverlapping pages in ledger order', () => {
+  const get = ledger();
+  const latest = get('?limit=1000');
+  assert.equal(latest.seq, 1234);
+  assert.equal(latest.epoch, 'ep_work');
+  assert.equal(latest.entries.length, 500);
+  assert.equal(latest.before, 'wk_100');
+  const earlier = get(`?before=${latest.before}`);
+  assert.equal(earlier.before, null);
+  assert.deepEqual(
+    [...earlier.entries, ...latest.entries].map(({ index }) => index),
+    Array.from({ length: 600 }, (_, index) => index),
+  );
+});
+
+test('work history loads only the requested turn, at the original ledger positions', () => {
+  const get = ledger();
+  const latest = get('?turn=tu_0&limit=2');
+  assert.deepEqual(
+    latest.entries.map(({ index }) => index),
+    [596, 598],
+  );
+  assert.equal(latest.before, 'wk_596');
+  assert.deepEqual(
+    get(`?turn=tu_0&limit=2&before=${latest.before}`).entries.map(({ index }) => index),
+    [592, 594],
+  );
+});
+
+test('turns requested together share the same bounded page and cursor', () => {
+  const get = ledger();
+  const query = '?turn=tu_1&turn=tu_0&turn=tu_1&limit=3';
+  const latest = get(query);
+  assert.deepEqual(
+    latest.entries.map(({ index }) => index),
+    [597, 598, 599],
+  );
+  assert.deepEqual(
+    get(`${query}&before=${latest.before}`).entries.map(({ index }) => index),
+    [594, 595, 596],
+  );
+});
+
+test('work history resolves a direct link only in the conversation that owns the entry', () => {
+  const get = ledger();
+  assert.deepEqual(get('?entry=wk_0').entries, [{ index: 0, entry: { id: 'wk_0', turnId: 'tu_0', kind: 'file' } }]);
+  assert.deepEqual(get('?entry=wk_0', 'th_other').entries, []);
+  assert.throws(() => get('', '__proto__'), /conversation doesn’t exist/);
+});

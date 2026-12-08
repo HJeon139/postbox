@@ -1,7 +1,7 @@
-// What reaches the browser (designs/architecture/security-boundaries.md, “What reaches the browser”). The state and the event stream go
-// through these: /api/state, and the live and backlog frames. Every other route that answers with a piece of state
-// does so directly, and carries only public keys’ data, which review holds until A2 adds the first private data, with
-// a check that holds it. The Store’s history, its snapshots and its other subscribers keep the raw state and events.
+// What reaches the browser (designs/architecture/security-boundaries.md, “What reaches the browser”). These
+// projections serve /api/state, the item and work routes, and the live and backlog stream frames. Other routes
+// that answer with a piece of state may carry only data from public keys. The store’s history, snapshots and
+// other subscribers keep the raw state and events.
 
 import { LIVE } from '../shared/live-kinds.mjs';
 import { EVENTS, PUBLIC_STATE_KEYS, STREAM } from '../shared/state.mjs';
@@ -54,6 +54,11 @@ export function publicHeaders(headers) {
  */
 export function publicItems(state, threadId) {
   return PUBLIC_STATE_KEYS.includes('items') ? (state.items[threadId] ?? []) : null;
+}
+
+/** A conversation’s work ledger, while its state key is public. @param {Record<string, any>} state @param {string} convId */
+export function publicWork(state, convId) {
+  return PUBLIC_STATE_KEYS.includes('work') ? (state.work?.[convId] ?? []) : null;
 }
 
 /** A value a frame may carry as is. @param {unknown} v */
