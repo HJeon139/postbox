@@ -40,7 +40,7 @@ function fakeClaude(out, seen = [], last = '') {
 
 const RESULT = { type: 'result', subtype: 'success', is_error: false, result: 'Offsets chosen over pages', total_cost_usd: 0.0004 };
 
-test('claudeOnce sends the prompt on the CLI’s input, for one turn with no tools, settings or saved session, and answers with its result and cost', async () => {
+test('claudeOnce sends the prompt on the CLI’s input, for one turn with no tools, none of the person’s settings, no other session’s messages and no saved session, and answers with its result and cost', async () => {
   const cli = fakeClaude(JSON.stringify(RESULT));
   const answer = await claudeOnce('/bin/claude', 'Summarize this.', { model: 'haiku', timeoutMs: 1000, spawnImpl: cli.spawnImpl });
   assert.deepEqual(answer, { text: 'Offsets chosen over pages', costUsd: 0.0004 });
@@ -49,7 +49,7 @@ test('claudeOnce sends the prompt on the CLI’s input, for one turn with no too
   assert.equal(run.prompt, 'Summarize this.');
   assert.equal(
     run.args.join(' '),
-    '-p --output-format json --verbose --system-prompt Answer the message exactly as it asks. --model haiku --max-turns 1 --tools= --setting-sources= --strict-mcp-config --no-session-persistence',
+    '-p --output-format json --verbose --system-prompt Answer the message exactly as it asks. --model haiku --max-turns 1 --tools= --setting-sources= --settings {"crossSessionInbound":"refuse"} --strict-mcp-config --no-session-persistence',
   );
   assert.ok(!run.args.includes('Summarize this.'), 'the prompt is never an argument, where a leading dash would read as an option');
 });
