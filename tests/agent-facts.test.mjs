@@ -48,6 +48,9 @@ test('#2119: Bedrock inference-profile IDs match the bare model that answers', (
   assert.equal(sameModel('claude-opus-5-5', 'global.anthropic.claude-opus-5-5[1m]'), true);
   assert.equal(sameModel('claude-opus-5-5', 'us.anthropic.claude-opus-5-5'), true);
   assert.equal(sameModel('claude-opus-5-5', 'eu.anthropic.claude-opus-5-5-v1:0[1m]'), true);
+  assert.equal(sameModel('claude-opus-5-5', 'anthropic.claude-opus-5-5-v1:0'), true);
+  assert.equal(sameModel('claude-opus-5-5', 'arn:aws:bedrock:us-east-1:123456789012:inference-profile/global.anthropic.claude-opus-5-5'), false);
+  assert.equal(sameModel('gpt-5-v1:0', 'gpt-5-v2:0'), false);
   assert.equal(sameModel('global.anthropic.claude-opus-5-5', 'global.anthropic.claude-opus-5-5[1m]'), true);
   assert.equal(sameModel('claude-sonnet-5-5', 'global.anthropic.claude-opus-5-5[1m]'), false);
   assert.equal(shortModel('global.anthropic.claude-opus-5-5[1m]'), 'Opus 5.5');

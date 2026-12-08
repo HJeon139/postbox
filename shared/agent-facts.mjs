@@ -81,14 +81,15 @@ export const MCP_SCOPE = {
 const EFFORT_WORDS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' };
 const effortWord = (e) => (Object.hasOwn(EFFORT_WORDS, e) ? EFFORT_WORDS[e] : String(e));
 
-/** Strips a trailing context suffix (`[1m]`), a Bedrock prefix (`<region>.anthropic.` or `anthropic.`), and a Bedrock version (`-v1:0`). */
-const bareModel = (id) =>
-  String(id ?? '')
+const BEDROCK_PREFIX = /^(?:[a-z0-9-]+\.)?anthropic\./;
+/** Strips a trailing context suffix (`[1m]`), and for Bedrock IDs an `<region>.anthropic.` or `anthropic.` prefix and `-v1:0` version. */
+const bareModel = (id) => {
+  const s = String(id ?? '')
     .trim()
     .toLowerCase()
-    .replace(/\[[^\]]*\]$/, '')
-    .replace(/^(?:[a-z0-9-]+\.)?anthropic\./, '')
-    .replace(/-v\d+:\d+$/, '');
+    .replace(/\[[^\]]*\]$/, '');
+  return BEDROCK_PREFIX.test(s) ? s.replace(BEDROCK_PREFIX, '').replace(/-v\d+:\d+$/, '') : s;
+};
 
 /** A short name where it’s unambiguous: “claude-opus-5-5” is “Opus 5.5”. Anything else stays as it is. */
 export function shortModel(id) {
