@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toggleReaction } from '../server/reactions.mjs';
 import { correctComment } from '../server/review-correct.mjs';
+import { shareToConversation } from '../server/share-back.mjs';
 import { heldStore, setup } from './stop-reply-fixture.mjs';
 
 async function withHeldCommit(seed, act) {
@@ -79,4 +80,25 @@ test('#2067: two review comment corrections behind a held commit both apply in o
     after.block.threads[0].comments.map((c) => c.text),
     ['original', 'first fix', 'second fix'],
   );
+});
+
+test('#2067: shareToConversation clicked twice behind a held commit shares the reply once and refuses the second', async () => {
+  const h = await heldStore();
+  const f = await setup(async () => {}, h.store);
+  const topic = f.rt.createThread({ projectId: f.t.projectId, kind: 'topic', parentId: f.t.id, title: 'Topic' });
+  const reply = f.rt.threads.addItem(topic.id, { kind: 'agent', sessionId: f.se.id, personaId: f.se.personaId, handle: f.se.handle, text: 'finding' });
+  await h.store.flush();
+  h.hold();
+  const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
+  await h.atSync;
+  try {
+    shareToConversation(f.rt, topic.id, reply.id);
+    assert.throws(() => shareToConversation(f.rt, topic.id, reply.id), { status: 409 });
+  } finally {
+    h.release();
+    await commit;
+    await h.store.flush();
+  }
+  const shared = f.rt.store.items(f.t.id).filter((i) => i.kind === 'shared');
+  assert.equal(shared.length, 1);
 });

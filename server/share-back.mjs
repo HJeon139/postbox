@@ -10,7 +10,7 @@ import { presentIn, sideSession, threadPersona } from './side-threads.mjs';
 export function shareToConversation(rt, topicId, itemId) {
   const topic = rt.thread(topicId);
   if (topic.kind !== 'topic' && topic.kind !== 'side') throw httpError(409, 'Only messages in a topic or side thread can be sent to the conversation.');
-  const it = rt.store.item(topicId, itemId);
+  const it = rt.store.pending.item(topicId, itemId);
   if (!it?.text) throw httpError(404, 'That reply has no text to send.');
   if (it.sharedAt) throw httpError(409, 'That reply is already in the conversation.');
   // Part of a summary still being written: the whole summary is posted when it’s done (#93).

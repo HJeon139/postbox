@@ -44,7 +44,7 @@ const PUBLISHED = {
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
   'search-conversation.mjs': ['searchConversation'], // a read tool (#1340): the hit’s item, as read_conversation reads it
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
-  'share-back.mjs': ['shareToConversation', 'shareToConversation'], // the person’s Share of an item they see
+  'share-back.mjs': ['shareToConversation'], // the topic’s question before the item; the item itself reads store.pending (#2067)
   'shell-runs.mjs': ['stopShellCommand'], // the person’s Stop on a command they see
   'store-outage.mjs': ['settleOrphanTurns'], // at a reload, when nothing is held
   'thread-catch-up.mjs': ['threadTail', 'threadCatchUp', 'threadLines', 'readUpTo', 'reactionLines'], // prompts for a later turn

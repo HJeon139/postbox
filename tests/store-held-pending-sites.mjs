@@ -273,7 +273,7 @@ export const PENDING = {
   'asset-tools.mjs': ['assetTools'], // the room write_asset files into, through a topic maybe opened behind a held commit (#623)
   // bring_to_conversation: the thread it’s called in and its conversation, where the post lands, maybe opened behind a held commit (#623)
   'bring.mjs': ['offersBring', 'bringToConversation', 'bringToConversation'],
-  'share-back.mjs': ['shareText'], // the title a shared post carries, of a topic maybe opened behind a held commit (#623)
+  'share-back.mjs': ['shareToConversation', 'shareText'], // the item’s sharedAt as written (#2067), and the title a shared post carries, of a topic maybe opened behind a held commit (#623)
   // define_term: the lineage and its glossaries, maybe held behind a commit, for whether the term overrides the
   // conversation’s definition (#1819).
   'ui-tools.mjs': ['defineTerm'],
