@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.22 (2026-12-08)
+
+### Fixes
+
+- **uat:** the tester refuses other sessions' messages
+- **claude-code:** require no running background work and cover #2098 mutants
+- **claude-code:** treat exit 0 after end_turn without result as complete
+
 ## 5.15.21 (2026-12-08)
 
 ### Fixes
