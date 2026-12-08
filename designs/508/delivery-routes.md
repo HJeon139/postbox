@@ -255,6 +255,23 @@ Calling a read tool later can still return historical transcript text when expli
 | Persona retired, or held Add not yet answered | Existing A1 expiry/authorization rules hold; persona-only records cannot be polled as session deliveries | No native/hook shortcut around Add, expiry or conversation binding |
 | Restart or Retry while dispatch callbacks exist | Recovery follows the approved store/runtime fencing order; old public view stays readable until recovery is installed | Old callbacks cannot activate a delivery in the recovered epoch; no delivery execution before the durability barrier |
 
+## The routes chosen, 8 December 2026
+
+The owner approved the reference design for [#1975](https://github.com/HJeon139/postbox/issues/1975#issuecomment-7528622216) and [#1614](https://github.com/HJeon139/postbox/issues/1614) after review by the team’s agents. It picks these routes, and designs/architecture/background-processes.md, “The first step”, carries the rules for a live process.
+
+| Backend | A message during a turn | A message while only background work runs |
+|---|---|---|
+| Claude Code, this computer | One stream-json user message on the live process’s stdin, with `priority: "next"`, set explicitly though an omitted priority behaves the same | The turn has ended at its `result`, and the live process takes the message as a new turn |
+| Codex | `turn/steer` with `expectedTurnId`. With no active turn, `turn/start`. With a turn that can’t be steered, such as `/review` or a manual `/compact`, the message waits for the turn’s end, as Codex’s own TUI does | Background work is kept at the turn’s end (#1614) |
+| Kiro and Antigravity | None headless: the message waits for the turn’s end | The turn ends at the harness’s terminal event (#1614) |
+| Claude Code on a host | As this computer, once recorded there | The turn ends at the reply, and the daemon keeps the job (#1614) |
+
+- **Delivery doesn’t name a backend.** Each adapter declares `capabilities.midTurn`, beside the capabilities `server/adapters/adapter.mjs` already lists, and its live run exposes a method that takes a message. `server/delivery.mjs` reads the capability and calls the method. One without it keeps the message for the turn’s end.
+- **Whose voice.** Every delivered message goes through the composer, never as raw text, and names its sender without a mention: “Message from critic, an agent in this room, in the main thread:”. On 2.1.339 the room’s own header, `[it_…] @critic, 19:05 UTC:`, was read by the model as naming the addressee.
+- **Evidence for sent to delivered.** For Claude Code, the CLI’s replay of the user message on stdout (`--replay-user-messages`), which R-6 counts as a consumed input event: on 2.1.339 a `"next"` message written during a 15 s foreground tool was replayed after the tool and answered in the same turn, with one result. The replay marks the entry accepted, and the turn’s settlement alone writes `delivered`, so A2’s recovery still sees it (background-processes.md, “When a message counts as delivered”).
+- **At a tool boundary only.** `priority: "now"` moves work to the background or interrupts the turn, so it’s never used, and Stop is never a message: it stays the harness’s signal. Context injected mid-reasoning cut accuracy by up to 60% in [Wu et al., arXiv 2510.11713](https://arxiv.org/abs/2510.11713), so delivery waits for the boundary.
+- **Not the cross-session socket.** It needs `crossSessionInbound: "accept"`, so any process running as the person could write into every agent, which #2056 closed. **Not channels:** the flag a custom channel needs is ignored under `-p`.
+
 ## Acceptance and implementation order
 
 Write failing specs before record/route code. The following are additions to A1/A2 acceptance, not claims that current main passes:
