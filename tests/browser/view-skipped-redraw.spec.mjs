@@ -21,13 +21,15 @@ failOnPageErrors(test);
 /**
  * Patches item id through the client, as an event from the server does, and reads the item’s new node in the same
  * task: its innerText, its textContent, and whether its content is skipped.
- * @param {any} page @param {string} threadId @param {string} id @param {string} text
+ * Scrolls it to the middle of the view first, in the same task, when scrollTo is set.
+ * @param {any} page @param {string} threadId @param {string} id @param {string} text @param {boolean} [scrollTo]
  */
-const patchAndRead = (page, threadId, id, text) =>
+const patchAndRead = (page, threadId, id, text, scrollTo = false) =>
   page.evaluate(
-    async ({ threadId, id, text }) => {
+    async ({ threadId, id, text, scrollTo }) => {
       const { client } = await import('/app/js/client.mjs');
       const { apply } = await import('/shared/state.mjs');
+      if (scrollTo) document.querySelector(`#main.transcript > [data-key="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
       const data = { threadId, id, patch: { text } };
       apply(client.state, 'item.patch', data);
       client.emit({ type: 'item.patch', data });
@@ -36,7 +38,7 @@ const patchAndRead = (page, threadId, id, text) =>
       // biome-ignore lint/performance/useDomNodeTextContent: the words as copy and a reader get them, which a skipped item doesn’t give
       return { inner: n.innerText, text: n.textContent ?? '', skipped: !first.checkVisibility({ contentVisibilityAuto: true }) };
     },
-    { threadId, id, text },
+    { threadId, id, text, scrollTo },
   );
 
 test('#1246: an item on screen drawn again has its words at once, and one off screen stays skipped', async ({ page }) => {
@@ -55,6 +57,22 @@ test('#1246: an item on screen drawn again has its words at once, and one off sc
   const offScreen = await patchAndRead(page, t.id, far.id, 'Drawn again, off screen.');
   expect.soft(offScreen.text, 'the new node off screen holds the words').toContain('Drawn again, off screen.');
   expect.soft(offScreen.skipped, 'an item off screen drawn again stays skipped, not laid out').toBe(true);
+});
+
+// The hold goes by what the browser last said of the old node (#2114), and it says nothing until the next frame. An
+// item scrolled on screen and drawn again in that frame, as when the person scrolls up while an agent’s reply is
+// redrawn, was still known as skipped, so its new node read empty for a frame (#2124’s review).
+test('#1246: an item scrolled on screen and drawn again in the same task has its words at once', async ({ page }) => {
+  const { t } = roomIn(app, 'Scrolled and redrawn');
+  await openIn(app, page, t);
+  const far = app.store.state.items[t.id][1];
+  const was = page.locator(`[data-key="${far.id}"]`);
+  await expect(was, 'the far item starts off screen').not.toBeInViewport();
+  // Two frames, so the browser has said the far item is skipped.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const got = await patchAndRead(page, t.id, far.id, 'Drawn again as it came on screen.', true);
+  expect.soft(got.skipped, 'the item that came on screen isn’t skipped once drawn again').toBe(false);
+  expect.soft(got.inner, 'its innerText has the words in the same task').toContain('Drawn again as it came on screen.');
 });
 
 // The newest item, appended while the view follows, is drawn by drawNewest until it has painted (view-skip.mjs), and
