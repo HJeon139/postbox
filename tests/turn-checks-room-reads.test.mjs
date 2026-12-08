@@ -28,6 +28,9 @@ function fakeChecks() {
           reads.push('apps');
           return {};
         },
+        // The turn’s own items, through the turn index (#2113): not a walk of the room, so not counted.
+        turnItems: (/** @type {'th_room' | 'th_topic'} */ id, /** @type {string} */ turnId) =>
+          items[id].filter((/** @type {{ turnId?: string }} */ it) => it.turnId === turnId),
         session: () => null,
       },
     },

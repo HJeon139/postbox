@@ -177,7 +177,7 @@ export const judgePrompt = (tag, asked, call) => `${PROMPT(tag)}\n\n<request-${t
 
 /** Whether this turn’s request still lets calls through: under the budget, and not stopped. */
 function stillOpen(rt, threadId, turn) {
-  const lines = rt.store.pending.items(threadId).filter((x) => x.kind === 'allowedcall' && x.turnId === turn.id);
+  const lines = rt.store.pending.turnItems(threadId, turn.id).filter((x) => x.kind === 'allowedcall');
   return lines.length < REQUESTED_MAX && !lines.some((x) => x.status === 'stopped');
 }
 
