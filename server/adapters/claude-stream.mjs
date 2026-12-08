@@ -114,7 +114,7 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     get lastUuid() {
       return st.lastUuid ?? null;
     },
-    endTurn: () => st.endTurn,
+    endTurn: () => st.endTurn && !events.hasBackground,
     finish: () => !st.result && emit({ kind: 'turn_end', isError: false }),
   };
 }
@@ -184,6 +184,7 @@ function systemEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
     case 'permission_denied':
       return emit({ kind: 'refused', ...refusalOf(e) });
     case 'task_notification': // a background command or subagent ended, maybe long after its call returned (#129)
+      st.endTurn = false;
       return emit({
         kind: 'tool_end',
         job: e.task_id,
@@ -290,7 +291,6 @@ function assistantEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /*
 /** Tool results: each call ends, or goes on in the background (#129, #73), and the work ledger hears what it returned. */
 function userEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {any} */ e, /** @type {string|undefined} */ parent) {
   const results = contentBlocks(e.message?.content).filter((b) => b.type === 'tool_result');
-  if (!parent && results.length) st.endTurn = false;
   for (const b of results) {
     const text = resultText(b.content);
     // tool_use_result is the tool’s own record (a file before an edit, a command’s output, a commit), one per message.
