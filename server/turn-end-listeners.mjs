@@ -22,8 +22,8 @@ export function listenTurnEnd(rt) {
   bus.on('turn.settled', ({ turn, err }) => rt.work.endWork(turn, endedAs(err)));
   // H, Summaries: a turn that went well posts its summary; posted or not, the summary isn’t pending any more, so
   // Summarize back works again, unless one waits behind this turn (#225). Any turn ending clears one a restart left.
-  bus.on('turn.replied', ({ turn, se, items, err }) => {
-    if (!err) postSummary(rt, se, turn, items);
+  bus.on('turn.replied', ({ turn, se, err }) => {
+    if (!err) postSummary(rt, se, turn);
     rt.clearSummaryPending(turn.threadId, turn);
   });
   // J, Checks: its progress steps still running show as failed, so an error isn’t read as a stall, unless the turn goes

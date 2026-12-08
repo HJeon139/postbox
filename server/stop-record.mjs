@@ -36,8 +36,8 @@ export function recordStopped(rt, turn, ended, { by, why }) {
     rt.threads.patchItem(turn.threadId, turn.openSegment, ended);
     marked = true;
   }
-  for (const it of rt.store.pending.items(turn.threadId)) {
-    if (it.turnId === turn.id && it.kind === 'agent' && it.status === 'streaming' && it.id !== turn.openSegment) {
+  for (const it of rt.store.pending.turnItems(turn.threadId, turn.id)) {
+    if (it.kind === 'agent' && it.status === 'streaming' && it.id !== turn.openSegment) {
       rt.threads.patchItem(turn.threadId, it.id, ended);
       marked = true;
     }

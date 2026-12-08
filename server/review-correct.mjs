@@ -15,7 +15,7 @@ export const CORRECT = '@correct';
  * @param {any} rt @param {string} threadId @param {string} itemId @param {any} values  { threadId, text }
  */
 export function correctComment(rt, threadId, itemId, values) {
-  const it = rt.store.item(threadId, itemId);
+  const it = rt.store.pending.item(threadId, itemId);
   if (it?.kind !== 'block' || !it.valid || it.block.type !== 'review') throw httpError(409, 'Only a comment on a review can be corrected.');
   if (it.closed?.by === 'agent') throw httpError(409, `@${it.closed.handle} withdrew this review, so it takes no corrections. Say it in a message instead.`);
   if (it.deletedAgent) throw httpError(409, 'That agent isn’t in this conversation any more, so it can’t hear a correction. Say it in a message instead.');
