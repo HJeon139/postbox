@@ -6,6 +6,7 @@
 // handler which throws changes nothing, is held by tests/state-reject-contract.test.mjs.
 
 import { apply, RESERVED } from '../shared/state.mjs';
+import { observeWrites } from '../shared/state-writes.mjs';
 
 /** @typedef {{ count: number, first: { seq: number, type: string, error: string }[] }} Rejected */
 
@@ -56,7 +57,9 @@ export function noteRejected(holder, seq, type, error) {
 export function applyOrHold(store, ev) {
   const line = JSON.stringify(ev);
   try {
-    apply(store.state, ev.type, ev.data);
+    const view = store.snapshotView;
+    if (view) observeWrites(view.remember, () => apply(store.state, ev.type, ev.data));
+    else apply(store.state, ev.type, ev.data);
     return { line, kept: line, heard: ev, error: null };
   } catch (error) {
     noteRejected(store, ev.seq, ev.type, error);

@@ -3,6 +3,7 @@
 // turn’s archive file, named by its SHA-256, which the server publishes before this event names it.
 
 import { itemOf } from './item-index.mjs';
+import { setField } from './state-writes.mjs';
 
 const isString = (v) => typeof v === 'string';
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -84,7 +85,7 @@ export function applyTurnArchive(s, d) {
   checkPayload(d);
   const list = s.work?.[d.convId];
   if (list && !list.some((e) => e.kind === 'turn-archive' && e.turnId === d.turnId)) {
-    s.work[d.convId] = withSummary(list, summaryEntry(d.summary));
+    setField(s.work, d.convId, withSummary(list, summaryEntry(d.summary)));
   }
   // Each reply by its own thread: a topic or side thread keeps its replies under its id, while work is the
   // conversation’s. `count`, not `steps`: the page reads `activity.steps` as a list.
@@ -92,7 +93,7 @@ export function applyTurnArchive(s, d) {
     const replies = s.items[threadId];
     const reply = replies && itemOf(replies, id);
     if (reply?.activity && !reply.activity.archived) {
-      reply.activity = { archived: d.sha256, count: reply.activity.steps?.length ?? 0 };
+      setField(reply, 'activity', { archived: d.sha256, count: reply.activity.steps?.length ?? 0 });
     }
   }
 }

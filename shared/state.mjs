@@ -9,6 +9,7 @@ import { ASSET_EVENTS, ownAssetRooms } from './state-assets.mjs';
 import { putHost, putHostForget, putHostStatus } from './state-hosts.mjs';
 import { applyItemPatch, moveItem, withItem } from './state-items.mjs';
 import { addReply } from './state-replies.mjs';
+import { appendField, assignFields, deleteField, insertField, setField } from './state-writes.mjs';
 
 /**
  * Records by id with nothing but their own keys (#352). An id comes from a request, a tool call or an agent, and in a
@@ -71,12 +72,12 @@ export function emptyState() {
 /** A glossary entry. Its key is read first, so missing data throws before anything changes (#609). */
 const putGlossary = (s, d) => {
   const { key } = d.entry;
-  (s.glossary[d.threadId] ??= map())[key] = d.entry;
+  setField(s.glossary[d.threadId] ?? setField(s.glossary, d.threadId, map()), key, d.entry);
 };
 
 const putBoilerplate = (s, d) => {
-  delete s.boilerplates[d.id];
-  s.boilerplates[d.id] = d;
+  deleteField(s.boilerplates, d.id);
+  setField(s.boilerplates, d.id, d);
 };
 
 /** The collections of records by id: every map() in an empty state. */
@@ -143,8 +144,13 @@ export const STREAM = Object.freeze({ cursor: 'cursor', status: 'status', epoch:
 export const RESERVED = Object.freeze(Object.values(STREAM));
 
 const put = (/** @type {string} */ key) => (/** @type {any} */ s, /** @type {any} */ d) => {
-  s[key][d.id] = d;
+  setField(s[key], d.id, d);
 };
+
+/** Adds one entry to a reducer list, creating it if this is its first entry. */
+function appendTo(record, key, value) {
+  return appendField(record[key] ?? setField(record, key, []), value);
+}
 
 /**
  * Every event type: how the reducer applies it, and whether the page may see it. The reducer, the server’s projection
@@ -155,7 +161,7 @@ const put = (/** @type {string} */ key) => (/** @type {any} */ s, /** @type {any
  * @type {Readonly<Record<string, { apply: (s: any, d: any) => void, public: boolean }>>}
  */
 export const EVENTS = Object.freeze({
-  settings: { apply: (s, d) => Object.assign(s.settings, d), public: true },
+  settings: { apply: (s, d) => assignFields(s.settings, d), public: true },
   project: { apply: put('projects'), public: true },
   persona: { apply: put('personas'), public: true },
   person: { apply: put('people'), public: true },
@@ -167,7 +173,7 @@ export const EVENTS = Object.freeze({
   // a patch for a session that’s gone changes nothing.
   'session.patch': {
     apply: (s, d) => {
-      if (s.sessions[d.id]) s.sessions[d.id] = patchSession(s.sessions[d.id], d);
+      if (s.sessions[d.id]) setField(s.sessions, d.id, patchSession(s.sessions[d.id], d));
     },
     public: true,
   },
@@ -184,19 +190,19 @@ export const EVENTS = Object.freeze({
   file: { apply: put('files'), public: true },
   schedule: {
     apply: (s, d) => {
-      if (d.removed) delete s.schedules[d.id];
-      else s.schedules[d.id] = d;
+      if (d.removed) deleteField(s.schedules, d.id);
+      else setField(s.schedules, d.id, d);
     },
     public: true,
   },
   glossary: { apply: putGlossary, public: true },
-  'item.add': { apply: (s, d) => (s.items[d.threadId] ??= []).push(d.item), public: true },
+  'item.add': { apply: (s, d) => appendTo(s.items, d.threadId, d.item), public: true },
   'item.patch': { apply: (s, d) => withItem(s, d, (it, list, p) => applyItemPatch(it, d, list, p)), public: true },
   'item.move': { apply: moveItem, public: true },
-  'item.text': { apply: (s, d) => withItem(s, d, (it) => (it.text = (it.text ?? '') + d.text)), public: true },
-  'work.add': { apply: (s, d) => ((s.work ??= map())[d.convId] ??= []).push(d.entry), public: true },
+  'item.text': { apply: (s, d) => withItem(s, d, (it) => setField(it, 'text', (it.text ?? '') + d.text)), public: true },
+  'work.add': { apply: (s, d) => appendTo((s.work ??= map()), d.convId, d.entry), public: true },
   'work.patch': { apply: patchWork, public: true },
-  'entry.add': { apply: (s, d) => (s.inbox[d.sessionId] ??= []).push(d.entry), public: true },
+  'entry.add': { apply: (s, d) => appendTo(s.inbox, d.sessionId, d.entry), public: true },
   'entry.patch': { apply: patchEntry, public: true },
   'entry.put': { apply: putEntry, public: true },
   // An old turn’s summary in place of its entries, and its replies’ step counts (#305, shared/state-archive.mjs).
@@ -230,24 +236,24 @@ export function apply(s, type, d) {
 // archived turn’s summary comes as a new list (state-archive.mjs), so the index holds.
 function patchWork(s, d) {
   const e = itemOf(s.work?.[d.convId] ?? [], d.id);
-  if (e) Object.assign(e, d.patch);
+  if (e) assignFields(e, d.patch);
 }
 
 function removeEntity(s, d) {
   if (d.kind === 'thread') {
-    delete s.threads[d.id];
-    delete s.items[d.id];
-    delete s.glossary[d.id];
-    if (s.work) delete s.work[d.id];
+    deleteField(s.threads, d.id);
+    deleteField(s.items, d.id);
+    deleteField(s.glossary, d.id);
+    if (s.work) deleteField(s.work, d.id);
   }
   const kept = { session: 'sessions', app: 'apps', persona: 'personas', project: 'projects', quota: 'quota' }[d.kind];
-  if (kept) delete s[kept][d.id];
-  if (d.kind === 'app' && s.published) delete s.published[d.id];
-  if (d.kind === 'app' && s.appNotes) delete s.appNotes[d.id];
+  if (kept) deleteField(s[kept], d.id);
+  if (d.kind === 'app' && s.published) deleteField(s.published, d.id);
+  if (d.kind === 'app' && s.appNotes) deleteField(s.appNotes, d.id);
   // Deleting a session deletes its entries; the messages they came from stay (designs/rooms-at-scale.md, “What an entry is”).
-  if (d.kind === 'session') delete s.inbox[d.id];
+  if (d.kind === 'session') deleteField(s.inbox, d.id);
   // And its run clock, where there are any (shared/run-clock.mjs).
-  if (d.kind === 'session') delete s.clocks?.[d.id];
+  if (d.kind === 'session') deleteField(s.clocks, d.id);
 }
 
 /**
@@ -256,21 +262,21 @@ function removeEntity(s, d) {
  */
 function putEntry(s, d) {
   const { id } = d.entry; // read first, so missing data throws before anything changes (#609)
-  const list = (s.inbox[d.sessionId] ??= []);
+  const list = s.inbox[d.sessionId] ?? setField(s.inbox, d.sessionId, []);
   const at = list.findIndex((/** @type {any} */ x) => x.id === id);
-  if (at >= 0) list[at] = d.entry;
+  if (at >= 0) setField(list, at, d.entry);
   else {
     // Where it arrived, as the server’s list keeps entries: by time, then by arrival within a millisecond (#733).
     const later = (/** @type {any} */ x) => x.at > d.entry.at || (x.at === d.entry.at && (x.seq ?? 0) > (d.entry.seq ?? 0));
     const before = list.findIndex(later);
-    list.splice(before < 0 ? list.length : before, 0, d.entry);
+    insertField(list, before < 0 ? list.length : before, d.entry);
   }
 }
 
 /** Sets fields on one of a session's entries, if it's there. */
 function patchEntry(s, d) {
   const e = s.inbox[d.sessionId]?.find((/** @type {any} */ x) => x.id === d.id);
-  if (e) Object.assign(e, d.patch);
+  if (e) assignFields(e, d.patch);
 }
 
 /**

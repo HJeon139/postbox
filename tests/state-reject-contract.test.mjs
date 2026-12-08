@@ -6,7 +6,10 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { snapshotLines } from '../server/store-snapshot-lines.mjs';
+import { SnapshotView } from '../server/store-snapshot-view.mjs';
 import { apply, EVENTS, emptyState, map } from '../shared/state.mjs';
+import { observeWrites } from '../shared/state-writes.mjs';
 
 const sha = (/** @type {string} */ c) => c.repeat(64);
 const version = (/** @type {number} */ v, /** @type {string} */ c) => ({
@@ -111,6 +114,24 @@ test('VALID has a payload for every EVENTS type, so a new type fails here until 
 
 test('every event type has a valid payload here, which applies without a throw', () => {
   for (const [type, d] of Object.entries(VALID)) assert.doesNotThrow(() => apply(base(), type, structuredClone(d)), type);
+});
+
+test('each reducer event leaves a snapshot in progress at its original sequence', () => {
+  for (const [type, data] of Object.entries(VALID)) {
+    const s = base();
+    apply(s, 'app.note', VALID['app.note']);
+    apply(s, 'boilerplate', VALID.boilerplate);
+    apply(s, 'boilerplate', { id: 'b2', text: 'Second' });
+    apply(s, 'clock.started', VALID['clock.started']);
+    if (type === 'clock.resumed' || type === 'clock.stopped') {
+      apply(s, 'clock.paused', { ...VALID['clock.paused'], stopping: ['host-turn-1'] });
+    }
+    const cut = { ...s };
+    const before = [...snapshotLines(s)];
+    const view = new SnapshotView();
+    observeWrites(view.remember, () => apply(s, type, structuredClone(data)));
+    assert.deepEqual([...snapshotLines(cut, view)], before, type);
+  }
 });
 
 test('a handler that throws leaves the state byte-equal: each key left out, and undefined, null and {}', () => {

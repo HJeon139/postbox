@@ -1,6 +1,7 @@
 // Item changes in the shared reducer. Their events are declared in state.mjs.
 
 import { notePatched, noteReplaced, noteTurn, positionOf } from './item-index.mjs';
+import { appendField, assignFields, setField } from './state-writes.mjs';
 import { foldedStep } from './step-fold.mjs';
 
 /** Calls f with the item an event names, if it's there, its list and its place. */
@@ -16,13 +17,14 @@ export function moveItem(s, d) {
   const list = s.items[d.threadId];
   const i = list ? positionOf(list, d.id) : -1;
   if (i < 0) return;
-  const [it] = list.splice(i, 1, d.stub);
+  const it = list[i];
+  setField(list, i, d.stub);
   noteReplaced(list, i);
   // The stub is indexed under a turn of its own, as noteReplaced tells the id index (#2113). No stub carries one today
   // (carriedList in shared/work.mjs gives it workTurn), but the turn index’s random test found the case, and the call
   // keeps the index exact for any stub. The item’s old turn keeps this position, which fails the read check and is skipped.
   noteTurn(list, i);
-  list.push(Object.assign(it, d.patch));
+  appendField(list, assignFields(it, d.patch));
 }
 
 /**
@@ -30,14 +32,16 @@ export function moveItem(s, d) {
  * turn's steps to what it keeps (shared/step-fold.mjs).
  */
 export function applyItemPatch(item, data, list, p) {
-  if (data.foldSteps && item.activity?.steps) item.activity = { ...item.activity, steps: item.activity.steps.map(foldedStep) };
+  if (data.foldSteps && item.activity?.steps) setField(item, 'activity', { ...item.activity, steps: item.activity.steps.map(foldedStep) });
   if (data.activityStep) {
-    const steps = (item.activity ??= { steps: [] }).steps;
+    const steps = (item.activity ?? setField(item, 'activity', { steps: [] })).steps;
     const index = steps.findIndex((step) => step.id === data.activityStep.id);
-    if (index < 0) steps.push(data.activityStep);
-    else steps[index] = { ...steps[index], ...data.activityStep };
+    if (index < 0) appendField(steps, data.activityStep);
+    else setField(steps, index, { ...steps[index], ...data.activityStep });
   }
-  if (data.patch) Object.assign(item, data.patch);
-  // A patch that sets turnId or reactions tells their index (#2113), as a move tells the id index.
-  if (data.patch) notePatched(list, p, data.patch);
+  if (data.patch) {
+    assignFields(item, data.patch);
+    // A patch that sets turnId or reactions tells their index (#2113), as a move tells the id index.
+    notePatched(list, p, data.patch);
+  }
 }
