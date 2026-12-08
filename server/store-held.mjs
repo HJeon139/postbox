@@ -19,7 +19,7 @@
 // per read. It is
 // rebuilt when the state changes (record()), and dropped when nothing is held.
 
-import { itemOf, positionOf } from '../shared/item-index.mjs';
+import { itemOf, positionOf, turnItemsOf } from '../shared/item-index.mjs';
 import { apply, patchSession } from '../shared/state.mjs';
 import { withReply } from '../shared/state-replies.mjs';
 import { Fifo } from './fifo.mjs';
@@ -111,6 +111,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  * @typedef {{ [K in PendingList]: (key: string) => readonly Entry[] } & {
  *   app: (id: string) => Entry | undefined,
  *   item: (threadId: string, id: string) => Entry | undefined,
+ *   turnItems: (threadId: string, turnId: string) => Entry[],
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   apps: () => Readonly<Record<string, Entry>>,
  *   thread: (id: string) => Entry | undefined,
@@ -137,6 +138,9 @@ export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
   reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
+  // A turn's own items, through the turn index on the view's own entries, as `item` reads one (#2113).
+  reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) =>
+    turnItemsOf(listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [], turnId);
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.apps = () => pendingCollection(store, 'apps');
   reads.app = (/** @type {string} */ id) => pendingEntity(store, 'apps', id);
