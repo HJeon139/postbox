@@ -186,3 +186,39 @@ test('the HTTP search refuses a room deleted while its response is pending', asy
   gate.resolve([]);
   await assert.rejects(pending, { status: 404, message: /conversation doesn’t exist/ });
 });
+
+test('a warm search returns the source fields of a newly added item', async () => {
+  const { store, emit } = fakeStore();
+  const search = threadSearch(store);
+  await found(search, 'walrus');
+  const item = { id: 'new', kind: 'agent', handle: 'harbor', text: 'an orca sighting' };
+  emit('item.add', { threadId: 't', item });
+  const [hit] = await search.search('t', 'orca', 5);
+  assert.equal(hit.id, 'new');
+  assert.deepEqual(hit.item, item);
+});
+
+test('the next search can build a new index after the first build fails', async () => {
+  const { store, emit } = fakeStore();
+  for (let i = 0; i < 256; i++) emit('item.add', { threadId: 't', item: { id: `filler_${i}`, kind: 'user', text: 'filler' } });
+  let attempts = 0;
+  const search = threadSearch(store, async () => {
+    if (++attempts === 1) throw new Error('the build failed at its first yield');
+  });
+  await assert.rejects(found(search, 'walrus'), /the build failed at its first yield/);
+  assert.deepEqual(await found(search, 'walrus'), ['a']);
+});
+
+test('when an item changes twice during a cold build its last change sets the tie order', async () => {
+  const { store, emit } = fakeStore();
+  for (let i = 0; i < 255; i++) emit('item.add', { threadId: 't', item: { id: `filler_${i}`, kind: 'user', text: 'filler' } });
+  emit('item.add', { threadId: 't', item: { id: 'b', kind: 'user', text: 'plan' } });
+  const pause = Promise.withResolvers();
+  const search = threadSearch(store, () => pause.promise);
+  const pending = found(search, 'walrus');
+  emit('item.patch', { threadId: 't', id: 'a', patch: { text: 'walrus first' } });
+  emit('item.patch', { threadId: 't', id: 'b', patch: { text: 'walrus second' } });
+  emit('item.patch', { threadId: 't', id: 'a', patch: { text: 'walrus third' } });
+  pause.resolve();
+  assert.deepEqual(await pending, ['b', 'a']);
+});
