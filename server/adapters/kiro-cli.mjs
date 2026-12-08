@@ -145,11 +145,13 @@ function sessionUpdate(/** @type {any} */ ctx, /** @type {any} */ emit, /** @typ
  * @param {any} ctx @param {{ now?: () => number, effort?: string|null }} [opts]
  */
 export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
-  const emit = new HarnessEvents(ctx, { now }).event;
+  const events = new HarnessEvents(ctx, { now });
+  const emit = events.event;
   const st = {
     sessionId: /** @type {string|null} */ (null),
     model: /** @type {string|null} */ (null),
     finished: /** @type {any} */ (null),
+    endTurn: false,
     error: /** @type {string|null} */ (null),
     missingSession: false,
     asked: new Map(), // toolCallId → what Kiro would have asked (“Write File”, “echo hi”)
@@ -182,6 +184,14 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
     },
     get finished() {
       return st.finished;
+    },
+    endTurn: () => st.endTurn && !events.st.jobs.size && !events.tools.asyncAgents().length,
+    finish: () => {
+      if (!st.finished) {
+        markup.letGo();
+        endThought();
+        emit({ kind: 'turn_end', isError: false });
+      }
     },
     get error() {
       return st.error;
@@ -402,6 +412,10 @@ export class KiroCliAdapter {
           if (sessionId && mapper.missingSession) return resolve({ missingSession: true });
           if (overSizeLimit(mapper.error)) return resolve({ tooLarge: mapper.error });
           if (mapper.error) return reject(kiroError(mapper.error, mapper.error));
+          if (code === 0 && !mapper.finished && mapper.endTurn()) {
+            mapper.finish();
+            return resolve({});
+          }
           if (code !== 0 || !mapper.finished) {
             const message = kiroExitError(code, stderr());
             return reject(kiroError(message, `${message} ${stderr()}`));
