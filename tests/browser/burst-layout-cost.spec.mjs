@@ -1,10 +1,12 @@
 // A burst of item events into a room you follow costs the page by frames, not by events (#2114). Each new item and
 // each reply drawn again read the gap to the end (follow(), the redraw’s note) or asked whether a node was drawn
 // (keepDrawn’s checkVisibility), and each read laid out or restyled the whole page: one event cost 6 to 7 ms, and ten
-// busy agents left the page no frame. Chromium counts the page’s layouts and style recalculations (the DevTools
+// busy agents left the page no frame. Streamed words and an agent’s steps already cost by frames: #2083’s audit timed
+// each at 25 events a second, about one a frame, where every event costs a frame’s layout. Chromium counts the page’s layouts and style recalculations (the DevTools
 // protocol’s Performance.getMetrics); with one task an event, as the stream delivers them, each event read once.
 
 import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 
 // Tracing is off: its snapshots lay out skipped items on their own, which Chromium counts (follow-layout-cost.spec.mjs).
@@ -31,13 +33,19 @@ failOnPageErrors(test);
 /**
  * A followed room of n items, open in the page, and what a burst into it costs: `burst` sends it, and `cost` waits
  * until `done`, then two frames more, where the view follows what the burst changed, and gives the page’s layouts and
- * style recalculations over that time, and the frames it drew.
- * @param {import('@playwright/test').Page} page @param {string} title @param {number} n
+ * style recalculations over that time, and the frames it drew. With `agent`, the room has an agent, and its newest
+ * item is that agent’s reply, still streaming.
+ * @param {import('@playwright/test').Page} page @param {string} title @param {number} n @param {{ agent?: boolean }} [o]
  */
-async function followed(page, title, n) {
+async function followed(page, title, n, { agent = false } = {}) {
   const slug = title.replace(/\W/g, '');
-  const room = app.rt.createThread({ projectId, title, personaIds: [] }).id;
+  const personaIds = agent ? [arrange.persona(app.rt, 'researcher').id] : [];
+  const room = app.rt.createThread({ projectId, title, personaIds }).id;
   for (let i = 0; i < n; i++) app.store.emit('item.add', { threadId: room, item: { id: `it_${slug}${i}`, at: Date.now(), kind: 'user', text: `Line ${i}` } });
+  const se = agent ? arrange.sessionsIn(app.rt, room)[0] : null;
+  const reply = se
+    ? arrange.post(app.rt, room, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text: 'Starting. ', status: 'streaming' })
+    : null;
   await page.goto(`${app.origin}/#/t/${room}`);
   await synced(page, app);
   await settled(page);
@@ -75,7 +83,7 @@ async function followed(page, title, n) {
     });
     return { layouts: after.layouts - before.layouts, styles: after.styles - before.styles, frames };
   };
-  return { room, slug, cost };
+  return { room, slug, cost, se, reply };
 }
 
 /** What a burst may cost: a layout and a style recalculation or two a frame, and a few more as it settles. */
@@ -120,5 +128,33 @@ for (const [kind, n] of ROOMS) {
     await settled(page);
     await expect(page.locator('#main')).toHaveAttribute('data-view-mode', 'following');
     await expect(page.locator(`[data-key="${id}"]`)).toBeInViewport();
+  });
+
+  test(`#2114 a burst of streamed words in a followed room costs the page by frames, not by word, ${kind}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the counts come from Chromium’s DevTools protocol');
+    const { room, cost, reply } = await followed(page, `words ${kind}`, n, { agent: true });
+    const id = /** @type {{ id: string }} */ (reply).id;
+    for (let i = 0; i < BURST; i++) app.store.emit('item.text', { threadId: room, id, text: `word${i} ` });
+    const c = await cost(() =>
+      page
+        .locator(`[data-key="${id}"]`)
+        .textContent()
+        .then((t) => !!t?.includes(`word${BURST - 1}`)),
+    );
+    bounded(c, `${BURST} streamed words`);
+    await settled(page);
+    await expect(page.locator('#main')).toHaveAttribute('data-view-mode', 'following');
+  });
+
+  test(`#2114 a burst of an agent’s steps in a followed room costs the page by frames, not by step, ${kind}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the counts come from Chromium’s DevTools protocol');
+    const { cost, se } = await followed(page, `steps ${kind}`, n, { agent: true });
+    const sid = /** @type {{ id: string }} */ (se).id;
+    // The rail, the top bar and the working rows each draw the agent’s current step (#2083’s row for session.patch).
+    for (let i = 0; i < BURST; i++) app.store.emit('session.patch', { id: sid, patch: { state: 'tool', currentStep: `Bash: step ${i}` } });
+    const c = await cost(() => page.evaluate((s) => document.body.textContent?.includes(s) ?? false, `step ${BURST - 1}`));
+    bounded(c, `${BURST} steps`);
+    await settled(page);
+    await expect(page.locator('#main')).toHaveAttribute('data-view-mode', 'following');
   });
 }
