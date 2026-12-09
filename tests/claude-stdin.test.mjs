@@ -153,18 +153,6 @@ for (const [name, line, why] of CLOSES)
     assert.equal(closedAt(anyFixture(name)), line);
   });
 
-test('#1975 an assistant’s words that look like a result don’t close stdin', () => {
-  const stdin = new PassThrough();
-  stdin.resume();
-  const read = holdStdin(stdin, 'Go', undefined);
-  read({ type: 'assistant', message: { content: [{ type: 'text', text: '{"type":"result"}' }] } });
-  read({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
-  assert.equal(stdin.writableEnded, false);
-  read({ type: 'result', subtype: 'success' });
-  assert.equal(stdin.writableEnded, true);
-  read({ type: 'result', subtype: 'success' });
-});
-
 // Recorded on 2.1.339 (tests/fixtures/delivery-routes/, #2153): a /loop that schedules its next run with ScheduleWakeup,
 // with stdin held open (every wakeup fired) and closed at the first result (the CLI exited with one pending).
 const recording = (/** @type {string} */ name) =>
@@ -299,23 +287,6 @@ test('#1975 the message written to stdin is the main conversation’s, and stdin
   read(result);
   read(result);
   assert.equal(ended, 1, 'a later result doesn’t end it again');
-});
-
-test('#1975 a background task no snapshot lists still owes its report, by its task_started (hand-written)', () => {
-  // In the shape of background-subagent’s task_started (line 21) and task_notification (45), with no snapshot at all.
-  const init = { type: 'system', subtype: 'init' };
-  const started = { type: 'system', subtype: 'task_started', task_id: 'b9', task_type: 'local_bash', is_backgrounded: true };
-  const notified = { type: 'system', subtype: 'task_notification', task_id: 'b9', status: 'completed' };
-  assert.equal(closedAt([init, started, notified, result, init, result]), 6, 'at the report turn’s result, not the first (4)');
-});
-
-test('#1975 a /loop wakeup’s turn doesn’t pay a report owed: stdin waits for the report turn (hand-written)', () => {
-  const init = { type: 'system', subtype: 'init' };
-  const listed = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash' }], waiting_task_ids: [] };
-  const empty = { type: 'system', subtype: 'background_tasks_changed', tasks: [], waiting_task_ids: [] };
-  // The job ends while a wakeup is pending; the wakeup’s turn stops the loop; then the CLI reports the job.
-  const events = [init, listed, ...schedule('scheduled'), result, empty, wakeupStarts, init, ...schedule('stopped'), result, init, result];
-  assert.equal(closedAt(events), 13, 'at the report turn’s result, not the wakeup turn’s (11)');
 });
 
 test('#1975 a fixed-interval /loop isn’t covered: a CronCreate call closes at the result, as the module comment says', () => {

@@ -100,3 +100,49 @@ test('#1975 a task’s end that changes only what’s owed starts the limit’s 
     mock.timers.tick(MINUTE);
     assert.equal(ends.n, 1);
   }));
+
+/** Reads `events` through holdStdin, and gives the line (from 1) at which stdin closed, or null. @param {any[]} events */
+function closedAt(events) {
+  const { stdin, read } = held();
+  for (const [i, e] of events.entries()) {
+    read(e);
+    if (stdin.writableEnded) return i + 1;
+  }
+  return null;
+}
+
+/** An agent’s ScheduleWakeup call and its result, as recorded in loop-held (tests/fixtures/delivery-routes/, 2.1.339). */
+const wakeupCall = (/** @type {string} */ id, /** @type {any} */ tool_use_result) => [
+  { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name: 'ScheduleWakeup', input: {} }] } },
+  { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id }] }, tool_use_result },
+];
+const wakeupStarts = { type: 'command_lifecycle', state: 'started', wakeup_source: 'loop_wakeup' };
+
+test('#1975 a background task no snapshot lists still owes its report, by its task_started (hand-written)', () => {
+  // In the shape of background-subagent’s task_started (line 21) and task_notification (45), with no snapshot at all.
+  const started = { type: 'system', subtype: 'task_started', task_id: 'b9', task_type: 'local_bash', is_backgrounded: true };
+  const notified = { type: 'system', subtype: 'task_notification', task_id: 'b9', status: 'completed' };
+  assert.equal(closedAt([init, started, notified, result, init, result]), 6, 'at the report turn’s result, not the first (4)');
+});
+
+test('#1975 a /loop wakeup’s turn doesn’t pay a report owed: stdin waits for the report turn (hand-written)', () => {
+  const listed = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash' }], waiting_task_ids: [] };
+  const empty = { type: 'system', subtype: 'background_tasks_changed', tasks: [], waiting_task_ids: [] };
+  const scheduled = wakeupCall('toolu_w1', { scheduledFor: 1796834940000 });
+  const stopped = wakeupCall('toolu_w2', { scheduledFor: 0, stopped: true });
+  // The job ends while a wakeup is pending; the wakeup’s turn stops the loop; then the CLI reports the job.
+  const events = [init, listed, ...scheduled, result, empty, wakeupStarts, init, ...stopped, result, init, result];
+  assert.equal(closedAt(events), 13, 'at the report turn’s result, not the wakeup turn’s (11)');
+});
+
+test('#1975 an assistant’s words that look like a result don’t close stdin', () => {
+  const stdin = new PassThrough();
+  stdin.resume();
+  const read = holdStdin(stdin, 'Go', undefined);
+  read({ type: 'assistant', message: { content: [{ type: 'text', text: '{"type":"result"}' }] } });
+  read({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
+  assert.equal(stdin.writableEnded, false);
+  read({ type: 'result', subtype: 'success' });
+  assert.equal(stdin.writableEnded, true);
+  read({ type: 'result', subtype: 'success' });
+});
