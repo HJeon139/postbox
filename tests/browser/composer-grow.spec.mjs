@@ -6,6 +6,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { clearance, composerHeight, LONG, open, room, sixLines } from './composer-fixture.mjs';
 import { failOnPageErrors, frames, settled, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -17,21 +18,6 @@ test.afterAll(async () => {
   await app?.stop();
 });
 failOnPageErrors(test);
-
-const LONG = (n) => `Reply ${n}. The observation is the only outside evidence in the loop, so it keeps the plan grounded while the agent reads the results.`;
-
-/** A room long enough to scroll, with @researcher. */
-function room(title) {
-  const { rt, store } = app;
-  const project = Object.values(store.state.projects)[0];
-  const t = rt.createThread({ projectId: project.id, title, personaIds: [arrange.persona(rt, 'researcher').id] });
-  const [se] = arrange.sessionsIn(rt, t.id);
-  for (let i = 1; i <= 24; i++) {
-    if (i % 3 === 1) arrange.post(rt, t.id, { kind: 'user', text: `Question ${i}?` });
-    else arrange.post(rt, t.id, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text: LONG(i), status: 'done' });
-  }
-  return { t, se };
-}
 
 /** Streams a reply a few words a frame, ends it, and waits for the page to draw its end. */
 async function stream(page, t, se, text) {
@@ -47,50 +33,17 @@ async function stream(page, t, se, text) {
   return it;
 }
 
-/** How far the newest message’s bottom is above the composer’s top: negative when the composer covers it. */
-const clearance = (page) =>
-  page.evaluate(() => {
-    const items = document.querySelectorAll('#main .item');
-    const last = items[items.length - 1];
-    const composer = document.querySelector('.composer');
-    return Math.round((composer?.getBoundingClientRect().top ?? 0) - (last?.getBoundingClientRect().bottom ?? 0));
-  });
-const composerHeight = (page) => page.locator('.composer').evaluate((c) => Math.round(c.getBoundingClientRect().height));
-
-/** Opens the conversation at the given width, at its end. */
-async function open(page, t, width) {
-  await page.setViewportSize({ width, height: 800 });
-  await page.goto(`${app.origin}/#/t/${t.id}`);
-  await synced(page, app);
-  await expect(page.locator(`.transcript[data-thread="${t.id}"] .item`).first()).toBeVisible();
-  await settled(page);
-  expect(await clearance(page), 'the newest message starts above the composer').toBeGreaterThanOrEqual(0);
-}
-
-/** Types a six-line draft with Shift+Enter, as a person does, and waits for the composer to have grown. */
-async function sixLines(page) {
-  const before = await composerHeight(page);
-  const input = page.locator('#composer-input');
-  await input.click();
-  for (let i = 1; i <= 6; i++) {
-    await input.pressSequentially(`Line ${i} of the draft`);
-    if (i < 6) await input.press('Shift+Enter');
-  }
-  await expect.poll(() => composerHeight(page), { message: 'the composer to grow with the draft' }).toBeGreaterThan(before + 60);
-  await settled(page);
-}
-
 for (const width of [1280, 375]) {
   test(`#422 at ${width} px: at the end, a six-line draft keeps the newest message above the composer`, async ({ page }) => {
-    const { t } = room(`Draft at the end, ${width}`);
-    await open(page, t, width);
+    const { t } = room(app, `Draft at the end, ${width}`);
+    await open(app, page, t, width);
     await sixLines(page);
     expect(await clearance(page), 'the newest message is still above the composer').toBeGreaterThanOrEqual(0);
   });
 
   test(`#422 at ${width} px: after a six-line draft, a reply that streams in is followed`, async ({ page }) => {
-    const { t, se } = room(`Reply after a draft, ${width}`);
-    await open(page, t, width);
+    const { t, se } = room(app, `Reply after a draft, ${width}`);
+    await open(app, page, t, width);
     await sixLines(page);
     await stream(page, t, se, LONG(99));
     expect(await clearance(page), 'the reply ends above the composer').toBeGreaterThanOrEqual(0);
@@ -98,8 +51,8 @@ for (const width of [1280, 375]) {
 }
 
 test('#422: scrolled up, a growing draft moves nothing you’re reading', async ({ page }) => {
-  const { t } = room('Draft while reading back');
-  await open(page, t, 1280);
+  const { t } = room(app, 'Draft while reading back');
+  await open(app, page, t, 1280);
   await page.mouse.move(640, 400);
   await page.mouse.wheel(0, -600);
   await settled(page);
@@ -115,20 +68,45 @@ test('#422: scrolled up, a growing draft moves nothing you’re reading', async 
 });
 
 test('#360: at the end, sending a six-line draft shrinks the composer, and the reply that streams in is followed', async ({ page }) => {
-  const { t, se } = room('Sending a long draft');
-  await open(page, t, 1280);
-  await sixLines(page);
-  const grown = await composerHeight(page);
-  await page.locator('#composer-input').press('Enter');
-  await expect.poll(() => composerHeight(page), { message: 'the composer to shrink once the draft is sent' }).toBeLessThan(grown - 60);
+  const { rt } = app;
+  const release = Promise.withResolvers();
+  const text = LONG(98);
+  arrange.withAdapter(rt, {
+    name: 'claude-code',
+    async folderFor() {
+      return app.root;
+    },
+    async deliver(_session, _message, ctx) {
+      // This turn is the only reply. Start its stream after the real send has shrunk the composer.
+      await release.promise;
+      for (const chunk of text.match(/\S+\s*/g) ?? []) {
+        ctx.text(chunk);
+        await frames(page);
+      }
+    },
+  });
+  const persona = rt.createPersona({ handle: 'draft-reviewer', backend: 'claude-code' });
+  const { t, se } = room(app, 'Sending a long draft', persona.id);
+  try {
+    await open(app, page, t, 1280);
+    await sixLines(page);
+    const grown = await composerHeight(page);
+    await page.locator('#composer-input').press('Enter');
+    await expect.poll(() => composerHeight(page), { message: 'the composer to shrink once the draft is sent' }).toBeLessThan(grown - 60);
+    await expect.poll(() => arrange.running(rt, se.id), { message: 'the draft to start a turn' }).toBe(true);
+  } finally {
+    release.resolve();
+  }
+  await expect.poll(() => arrange.running(rt, se.id), { message: 'the reply to finish streaming' }).toBe(false);
+  await synced(page, app);
+  await expect(page.locator('#main .item').last()).toContainText(text);
   await settled(page);
-  await stream(page, t, se, LONG(98));
   expect(await clearance(page), 'the reply ends above the composer').toBeGreaterThanOrEqual(0);
 });
 
 test('#422 in the thread panel: a six-line draft keeps the panel’s newest message above its composer', async ({ page }) => {
   const { rt } = app;
-  const { t, se } = room('Draft in the panel');
+  const { t, se } = room(app, 'Draft in the panel');
   const root = rt.store.items(t.id).find((i) => i.kind === 'agent');
   const { threadId } = rt.startTopic(t.id, root.id);
   for (let i = 1; i <= 30; i++)
@@ -182,8 +160,8 @@ const sendThenReply = (page, threadId, input) =>
   );
 
 test('#360: at the end, a composer that shrinks as a draft is sent leaves the view following the next reply', async ({ page }) => {
-  const { t } = room('Shrink, then a reply');
-  await open(page, t, 1280);
+  const { t } = room(app, 'Shrink, then a reply');
+  await open(app, page, t, 1280);
   await sixLines(page);
   await sendThenReply(page, t.id, '#composer-input');
   await settled(page);
@@ -218,8 +196,8 @@ const twoRepliesInAFrame = (page, threadId, sessionId) =>
   );
 
 test('#360: at the end, replies that come in the frame the composer’s room is released are followed', async ({ page }) => {
-  const { t, se } = room('Shrink, then two replies');
-  await open(page, t, 1280);
+  const { t, se } = room(app, 'Shrink, then two replies');
+  await open(app, page, t, 1280);
   arrange.setSession(app.rt, se.id, { state: 'think' });
   await expect(page.locator('#main .working .work-row')).toHaveCount(1);
   await sixLines(page);
@@ -239,7 +217,7 @@ test('#360: at the end, replies that come in the frame the composer’s room is 
 
 test('#360 in the thread panel: a composer that shrinks as a draft is sent leaves the panel following the next reply', async ({ page }) => {
   const { rt } = app;
-  const { t, se } = room('Shrink in the panel');
+  const { t, se } = room(app, 'Shrink in the panel');
   const root = rt.store.items(t.id).find((i) => i.kind === 'agent');
   const { threadId } = rt.startTopic(t.id, root.id);
   for (let i = 1; i <= 30; i++)
