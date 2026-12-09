@@ -89,7 +89,7 @@ sequenceDiagram
 - **What a later turn in the same process carries.** The CLI’s arguments are fixed when it starts: the model, effort and permission mode, the guide, and the MCP URL with the first turn’s token (`server/adapters/claude-code.mjs`’s opening comment, `server/turn-context.mjs`). Postbox runs a tool call only with the token of the session’s running turn (`server/mcp.mjs`, #54). So the token becomes the process’s, decided in one function `mcp.mjs` calls, and reviewed as a security change:
   - It’s minted when the process spawns, held by each turn in it, and revoked when the process retires: it exits, after the close below or a crash, or Postbox ends it with Stop, Retry or the agent’s removal (#54, #126). Nothing else revokes it.
   - A turn the CLI starts itself, for a job’s end or a Monitor event, becomes a Postbox turn from its `system` `init` and holds the token until its `result`, so its writes are accepted.
-  - Between turns, reads work and writes are refused with “Postbox shows this in your next turn; the job’s end wakes you”. That isn’t a security rule, since the process holds a valid token: a write between turns has no thread or reply-to to land on. It costs function (designs/intent.md, “Function first”): a background subagent can’t post progress until the job’s end wakes its agent. It’s a first step, and a follow-up issue proposes writes that land in the last turn’s thread.
+  - Between turns, reads work and writes are refused with “Postbox shows this in your next turn; the job’s end wakes you”. That isn’t a security rule, since the process holds a valid token: a write between turns has no thread or reply-to to land on. It costs function (designs/intent.md, “Function first”): a background subagent can’t post progress until the job’s end wakes its agent. It’s a first step: “Writes between turns”, below, replaces the refusal for what can land without a turn (#2146).
   - The token is in the CLI’s argv, readable with `ps` for as long as the process lives, as it is for a turn on `main`.
 - **A change of model, effort or mode waits for the process to drain.** While the process still runs work, its turns keep the settings it started with, and its token. The switch goes in this order: stdin closes by the rule below, the old process exits and its token is revoked, and only then does the next turn spawn a new process with the new settings and a new token. So an agent never has two live processes or two tokens, and no old completion is attributed to a new turn. Stop switches at once, at the cost of the jobs. While a change waits, the agent’s facts say “New model from the next process, after its running work”, and `modelDiffers` in `shared/agent-facts.mjs` raises no “not the model you set” for it: the person made the change on purpose (AGENTS.md, “No unactionable alarms”; the #2119 class). The same holds for effort and mode.
 - **A job’s end** is reported by the CLI itself, in a turn it starts (measured in #1614, and the third turn of the recorded run). Postbox opens a turn for it, and its reply is the agent’s like any other. That turn is the wake: Postbox sends none, the exit status is the harness’s own, and no resumed CLI calls the job stopped.
@@ -138,6 +138,58 @@ One pull request each, after #2114:
 1. **Stdin held open, no change in behavior:** `--input-format stream-json` and `--replay-user-messages`, the prompt as one user message, and stdin closed by the rule above. Its own test asserts the prompt is written as one stream-json user line and stdin closes at the first `result` with nothing running, and fails on `main`. The existing resume, fork, slash-command, attachment and permission tests pass unchanged, and `tests/claude-cross-session.test.mjs` shows the spawn still refuses other sessions.
 2. **A turn ends at its `result`, and the process lives on** while work runs: the process’s token, the state machine, the handoff and its settlement, the drain on a change of settings, and the crash and shutdown wakes.
 3. **A message during a turn,** for designs/508/delivery-routes.md: written with `priority: "next"` and read at the next tool boundary (#1975).
+
+## Writes between turns (#2146)
+
+The first step refuses every write a live process makes while no turn is open. A background subagent that runs for an hour can’t post progress or update its app until the job’s end wakes its agent, though the process holds a valid token. That costs function (designs/intent.md, “Function first”), and no risk calls for it: the refusal is there because a write needs a turn’s bookkeeping, not because the caller is untrusted. This section gives a write between turns the bookkeeping it needs, and keeps refused only what needs a turn to mean anything.
+
+**What a write takes from its turn today.** Every write tool already runs with no turn without failing: each reads the turn through a guard (`turn?.threadId ?? se.threadId` in `server/ui-tools.mjs`, `turn?.id ?? null` in `server/block-show.mjs`, and `notedTools` and `recordedTools`, which pass the tools through when there’s no turn). What a write with no turn loses:
+- **Where it lands.** It falls back to the session’s own thread, which isn’t where the agent was last speaking when its last turn ran in a topic thread.
+- **Its turn id.** The item gets `turnId: null`. Every check at a turn’s end finds its items by turn id (`turnItems` in `syntaxCheck`, the block check, `settleReplies`, `needsAfter`, the ledger’s `recordPublishes`, `endedWithoutReply`), so the item is never checked or recorded. Only `stallSteps`, which reads the session’s progress blocks in a thread, would see it.
+- **Its need.** An asking block is never offered as a need: `offerShown` (`server/card-needs.mjs`) returns when no turn runs, and `needOf` counts asking cards by turn id.
+- **Its sender line.** The room groups items under their turn’s sender line by turn id.
+
+**The rule.**
+- **A background period.** When a turn in a live process settles, the process records its thread and opens a background period with an id of its own, `<turn id>:bg`. A write while no turn is open lands in that thread, stamped with that id as its `turnId`. A thread that was deleted since refuses the write, with “Your last turn’s thread is gone; the job’s end wakes you”.
+- **Settled by the next turn, or at exit.** The next turn in the same process (a message, a job’s end, a Monitor event or a `/loop` wakeup) runs its end checks over the background period’s items in that thread as well as its own, once, and closes the period. If the process exits first, the settle owner (“One owner settles each turn, once”, above) runs them at exit, and their notes go in the agent’s next turn, as a finished turn’s do. So every item is checked and recorded once, by one owner.
+- **What it may write.** Anything that shows or keeps work: `show_block` with a block that asks nothing (card, table, progress, code, image), `update_block`, including an outcome, `show_app`, `update_app`, `retire_app`, `define_term`, `react`, the asset writes, and `schedule_wake` and `cancel_wake`. Reads work as in the first step.
+- **What stays refused,** each with “This needs a turn; the job’s end wakes you, and you can ask then”:
+  - **A block that asks the person** (choice, form, confirm, review) and `ask_for_tool`: their need is decided by a running turn (`offerShown`, `needOf`), and a need raised by a period no one settles at once could hang over the person with nothing to answer it. The answer path doesn’t need the turn (`act` in `server/blocks.mjs` sends an answer entry that starts a new turn), so a later step can lift this once needs count background periods.
+  - **`open_topic` and `propose_agent`,** which start a conversation or ask for a teammate, and `bring_to_conversation`, already offered only to a running turn.
+- **No one is woken.** Of the tools allowed, none wakes: a block’s @-mentions never wake (`wakeNamed` in `server/tool-post-mentions.mjs` serves only `open_topic` and `bring_to_conversation`), and a process writes no reply text between turns. So the chain rules have nothing new to count, and going back to a waker stays a turn’s end.
+- **The state machine is unchanged.** A write between turns happens while the process is *idle* or *writing* (“One owner per live process”, above), changes neither, and never opens a turn. A tool call that comes after an `init` belongs to the turn that `init` opened.
+- **Progress steps follow the work, not the turn.** At a turn’s end, `stallSteps` (`server/turn-checks.mjs`) marks every running step of the session’s progress blocks in the thread as stalled, unless `heldSteps` holds it, which today only a Stop that keeps jobs sets (#129). A subagent posting progress for an hour would show “stalled” at the next turn’s end, and its agent would be told, while the job still works. So while the process’s latest `background_tasks_changed` snapshot lists work (tasks or waiting ids), or a `/loop` wakeup is pending, a turn’s end holds the running steps of two kinds of progress block: those running when a turn ended with work listed, as Stop’s kept jobs hold theirs, and those a background period showed or updated. They stall, and the agent is told, at the first `result` after which the snapshot lists no work, which is when stdin closes, or at exit, from the settle owner. The hold is one rule in `stallSteps`, read from the process, beside `heldSteps`; it isn’t stored.
+- **Grants are checked when the call is made.** The process token outlives a settings save (“A change of model, effort or mode waits for the process to drain”, above), so nothing a call between turns may do is read from the turn that settled. Each call runs the same checks a turn’s call runs, against the persona and the room as they are at the call: the store’s write gate (`closedTo` in `server/tool-gate.mjs`), the tool list `Runtime.toolsFor` builds from the current persona, and the allowed list above, in that order, in `server/mcp.mjs` beside the token check. Postbox’s own tools have no per-persona grant today; the persona’s Tools turn off the CLI’s tools, which Postbox never sees a call to. A grant added to Postbox’s tools later (such as #1610’s) is read there too, at the call. Calls from a host go through `server/remote/turns-tools.mjs` and its own token; this section is for Claude Code on this computer, and doesn’t apply on hosts.
+- **The room.** A background period’s items sit under one sender line, “@agent, from background work”, beside the turns. A progress block that a background period updates moves as it does in a turn.
+
+```mermaid
+sequenceDiagram
+  participant P as Postbox
+  participant C as Claude Code process
+  participant S as Background subagent
+  C-->>P: result of turn T in thread X
+  Note over P: T settles; period T:bg opens in thread X
+  S->>P: update_block (progress), with the process token
+  P-->>S: accepted, turnId T:bg, in thread X
+  S->>P: show_block (choice)
+  P-->>S: refused: this needs a turn
+  C-->>P: init of the job-end turn U
+  C-->>P: result of U
+  Note over P: U’s end checks run over U and T:bg, and T:bg closes
+```
+
+**Tested with the recorded streams and a fake clock:**
+- With a recorded background subagent, a progress update between turns lands in the last turn’s thread with the period’s id, and `main`’s refusal fails the test.
+- A turn in a topic thread, then a write between turns: the item lands in the topic thread.
+- The next turn’s end runs `syntaxCheck`, the block check and `recordPublishes` over the period’s items once; an exit with no next turn runs them at exit, once. Removing the period from either fails a test.
+- A choice, a form, a confirm, a review, `ask_for_tool`, `open_topic` and `propose_agent` between turns are refused with the message, and nothing is added to the room.
+- A deleted last thread refuses the write.
+- A progress block a background period updates isn’t stalled at the next turn’s end while the snapshot lists a task, and stalls, with the agent told, at the result after which the snapshot is empty, and at exit. Removing the hold fails the first; holding past the empty snapshot fails the second.
+- A call between turns after the store closes is refused by `closedTo`. The tool list a call between turns runs from is built at the call (`Runtime.toolsFor`): a test saves the persona between the turn’s end and the call, and reading the list from the settled turn instead fails it. A call after the agent’s removal is refused, its token revoked.
+- A call after the process exits is refused, as in the first step.
+- A browser spec in both runs shows the period’s sender line.
+
+**Order.** It follows the first step’s slice 2, which brings the process token and the settle owner it builds on. It’s one pull request: the period and the settle in the adapter’s settle owner, the allowed list in `server/mcp.mjs` beside the token check, and the sender line.
 
 ## Ending the turn at the reply, where live input isn’t proven
 
