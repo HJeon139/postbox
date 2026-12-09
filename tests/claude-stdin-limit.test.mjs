@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { mock, test } from 'node:test';
-import { holdStdin, promptIn, waitCeiling } from '../server/adapters/claude-stdin.mjs';
+import { holdStdin, promptIn, REPORT_GRACE_MS, waitCeiling } from '../server/adapters/claude-stdin.mjs';
 
 const result = { type: 'result', subtype: 'success' };
 const init = { type: 'system', subtype: 'init' };
@@ -124,18 +124,21 @@ test('#1975 a snapshot that empties, then the report turn’s result, closes std
   }
 });
 
-test('#1975 a report owed that never comes: the limit counts while idle with nothing listed, then closes stdin', () => {
+test('#1975 a report owed that never comes: stdin closes after the report grace, not the work ceiling, and at 0 too', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const { stdin, read, ends } = limited(600_000);
-    read(tasks(['local_bash']));
-    read(result);
-    read(tasks([])); // the job was stopped while the agent was idle, and no turn reports it
-    mock.timers.tick(599_999);
-    assert.equal(stdin.writableEnded, false);
-    mock.timers.tick(1);
-    assert.equal(stdin.writableEnded, true, 'closed: nothing is listed, so there’s nothing to end');
-    assert.equal(ends.n, 0, 'and the process wasn’t ended');
+    for (const ceiling of [600_000, 0]) {
+      const { stdin, read, ends } = limited(ceiling);
+      read(init);
+      read(tasks(['local_bash']));
+      read(tasks([])); // the agent stopped its job itself, and the CLI reports no stopped task
+      read(result);
+      mock.timers.tick(REPORT_GRACE_MS - 1);
+      assert.equal(stdin.writableEnded, false, `ceiling ${ceiling}: still waiting for the report turn`);
+      mock.timers.tick(1);
+      assert.equal(stdin.writableEnded, true, `ceiling ${ceiling}: closed at the grace: nothing is listed, so there’s nothing to end`);
+      assert.equal(ends.n, 0);
+    }
   } finally {
     mock.timers.reset();
   }

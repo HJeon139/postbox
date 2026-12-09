@@ -76,6 +76,20 @@ export function waitCeiling(env) {
   return set > MAX_TIMER_MS ? 0 : set;
 }
 
+/**
+ * A turn’s start: a top-level `system` `init`. One that names a parent tool call would be a subagent’s, which no
+ * recording has; it starts no turn of the CLI’s, so it neither opens a turn nor pauses the limit. @param {any} e
+ */
+const turnStart = (e) => e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null;
+
+/**
+ * How long stdin waits, idle with nothing listed, for a report turn the CLI owes before it closes anyway. In every
+ * recording the report turn’s `init` is within two lines of the result before it, so this is generous; a report that
+ * never comes (a task the agent stopped itself, which the CLI doesn’t report: background-stopped) costs only this,
+ * never the work ceiling, and at a ceiling of 0 too.
+ */
+export const REPORT_GRACE_MS = 10_000;
+
 /** The longest delay a timer keeps. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -126,9 +140,14 @@ function monitorTasks() {
  * `task_notification` comes, whichever is first, so a subagent’s own background task, which no snapshot lists, counts
  * too. Each `init` after the process’s first pays one, except a /loop wakeup’s turn, which reports nothing. Turns are
  * open from `init` to `result`; a result can come after the next turn’s init (background-subagent, 47 and 58), so stdin
- * waits for every open turn’s. Replayed against every recording, this never closes stdin before a report turn; where
- * it counts one the CLI never runs (a stopped task’s), the limit bounds the wait. Returns what reads each event and its
- * snapshot, telling whether the count changed, and the counts.
+ * waits for every open turn’s. Replayed against every recording, this never closes stdin before a report turn, with
+ * one exception: background-subagent closes at 59, and the turn the CLI runs after it (60–61) is empty (num_turns 0).
+ * Where it counts one the CLI never runs (a task the agent stopped itself), REPORT_GRACE_MS bounds the wait.
+ * What stays assumed: one report turn per ended backgrounded task, none for a foreground one, and nothing else queued
+ * once the count is zero. Counting too many costs the grace, seconds. Counting too few closes stdin with a report
+ * queued, and if the CLI doesn’t drain its queue a reply is dropped; that needs an order no recording shows, such as a
+ * second Monitor event queued while the first one’s report runs, which pays for a report that hasn’t run.
+ * Returns what reads each event and its snapshot, telling whether the count changed, and the counts.
  */
 function reportsOwed() {
   const backgrounded = new Set();
@@ -160,7 +179,7 @@ function reportsOwed() {
       if (e?.type === 'system' && e.subtype === 'task_notification') changed = end(e.task_id) || changed;
       if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') wakeup = true;
       // Every turn after the process’s first is one the CLI started: a report pays one, a /loop wakeup’s doesn’t.
-      if (e?.type === 'system' && e.subtype === 'init') {
+      if (turnStart(e)) {
         if (started && !wakeup && owed > 0) owed--;
         started = true;
         wakeup = false;
@@ -175,10 +194,11 @@ function reportsOwed() {
 /**
  * Postbox’s copy of the CLI’s limit on a held-open process. Like the CLI’s, it counts only idle waiting: after a result,
  * and not while a turn the CLI started itself runs, from its `init` to its `result`. It counts from the last result or
- * snapshot change, so it is never shorter than the CLI’s own wait would be, and runs only while work is listed or a
- * report is owed: never while a shell task is listed (the CLI’s exemption, read wide, since the snapshot doesn’t say whose a command is) or a
+ * snapshot change, so it is never shorter than the CLI’s own wait would be, and runs only while work is listed: never
+ * while a shell task is listed (the CLI’s exemption, read wide, since the snapshot doesn’t say whose a command is) or a
  * /loop wakeup is pending, and not at all for `0`. When it runs out, `end` ends the process and what it runs, as the CLI
- * does at its ceiling, rather than closing stdin, which would start the CLI’s own wait on top.
+ * does at its ceiling, rather than closing stdin, which would start the CLI’s own wait on top. The same timer counts the
+ * report grace (REPORT_GRACE_MS), whose end closes stdin.
  * @param {number} ceiling @param {() => unknown} end
  */
 function heldLimit(ceiling, end) {
@@ -215,34 +235,40 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
   const reports = reportsOwed();
   let idle = false; // after a result, until a turn the CLI starts itself
   let listed = { ids: /** @type {string[]} */ ([]), working: false, shells: /** @type {string[]} */ ([]), key: '' };
-  // At the limit, a process with work listed ends, as the CLI ends it at its ceiling; one that only owes a report
-  // nobody runs has nothing to end, and its stdin closes.
-  const limit = heldLimit(ceiling, () => (listed.working ? end() : stdin.end()));
+  // At the limit, a process with work listed ends, as the CLI ends it at its ceiling. One that only owes a report has
+  // nothing to end: it waits a short grace of its own for the report turn, then its stdin closes.
+  const limit = heldLimit(ceiling, end);
+  const grace = heldLimit(REPORT_GRACE_MS, () => stdin.end());
+  const clear = () => {
+    limit.clear();
+    grace.clear();
+  };
   const exempt = () => listed.shells.some((id) => !tasks.monitors.has(id));
-  const counts = (/** @type {boolean} */ looping) => idle && !looping && (listed.working ? !exempt() : reports.owed() > 0);
+  const waiting = (/** @type {boolean} */ looping) => idle && !looping;
   const read = (/** @type {any} */ e) => {
-    if (stdin.writableEnded) return limit.clear();
+    if (stdin.writableEnded) return clear();
     const looping = pending(e);
     const monitor = tasks.read(e);
     const snapshot = snapshotOf(e);
     const changed = snapshot !== undefined && snapshot.key !== listed.key;
     if (snapshot) listed = snapshot;
     const owedChanged = reports.read(e, snapshot);
-    if (e?.type === 'system' && e.subtype === 'init') {
+    if (turnStart(e)) {
       idle = false; // a turn runs: the CLI isn’t waiting
-      return limit.clear();
+      return clear();
     }
     if (e?.type === 'result')
       idle = reports.open() === 0; // idle once no turn the CLI opened is still running
     else if (!changed && !monitor && !owedChanged) return;
     if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0 && reports.open() === 0) {
-      limit.clear();
+      clear();
       stdin.end();
       return;
     }
-    limit.restart(counts(looping));
+    limit.restart(waiting(looping) && listed.working && !exempt());
+    grace.restart(waiting(looping) && !listed.working && reports.owed() > 0);
   };
-  return Object.assign(read, { clear: limit.clear });
+  return Object.assign(read, { clear });
 }
 
 /**

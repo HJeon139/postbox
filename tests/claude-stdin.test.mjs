@@ -119,7 +119,7 @@ test('#1975 stdin stays open until the result, then closes, when no background t
 // Each recording replayed through the close rule (tests/fixtures/claude-code/, 2.1.296, the prompt as text as on main),
 // with the line where stdin closes, from #2158’s review: never before the report turn the CLI owes for a task that
 // ended, which on main reaches the room. Where the stream never lets it close (a report counted that never comes), the
-// limit bounds the idle wait (claude-stdin-limit.test.mjs).
+// report grace bounds the idle wait (claude-stdin-owed.test.mjs).
 const CLOSES = /** @type {const} */ ([
   ['block', 58, 'no background work: at the result, as on main'],
   ['background-done', 65, 'the job’s report turn (init 36), not the first result (32)'],
@@ -129,7 +129,7 @@ const CLOSES = /** @type {const} */ ([
   ['ledger-edits', 348, 'the report turn that starts at 293, not 292'],
   ['background-subagent', 59, 'the report turn’s result: its init (47) came before the first turn’s result (58); 61 is an empty turn (num_turns 0)'],
   ['subagent-tree', 274, 'the two background subagents’ report turns; the foreground one (70) gets none'],
-  ['background-stopped', null, 'stopped tasks the CLI doesn’t report: the limit closes it'],
+  ['background-stopped', null, 'a task the agent stopped itself, which the CLI doesn’t report: the report grace closes it (claude-stdin-owed)'],
   // A foreground subagent or tracked command sends task_notification too, and no turn reports it (critic’s review).
   ['denials', 229, 'a foreground subagent: at the result'],
   ['permission-subagent', 67, 'a foreground subagent: at the result'],
