@@ -121,16 +121,29 @@ const first = (lines, match) => lines.findIndex(match);
 const isResult = (/** @type {any} */ e) => e.type === 'result';
 const snapshot = (/** @type {any} */ e) => e.type === 'system' && e.subtype === 'background_tasks_changed';
 
+/** The line (from 1) of the first result after which the latest snapshot lists nothing: where stdin should close. */
+function quietResult(/** @type {any[]} */ lines) {
+  let working = false;
+  for (const [i, e] of lines.entries()) {
+    if (snapshot(e)) working = e.tasks.length > 0 || (e.waiting_task_ids ?? []).length > 0;
+    if (isResult(e) && !working) return i + 1;
+  }
+  return null;
+}
+
 for (const name of ['background-done', 'monitor'])
-  test(`#1975 a task still running at the result doesn’t hold stdin, so the CLI’s own limits end it as on main: ${name}`, { timeout: 10_000 }, async () => {
-    // Recorded: the first result comes while a background command (background-done) or a Monitor (monitor) is listed.
-    // On main stdin is closed by then, and the CLI’s idle ceiling and a Monitor’s timeout apply only once it is.
+  test(`#1975 a task still running at the result holds stdin open until a result after the snapshot empties: ${name}`, { timeout: 10_000 }, async () => {
+    // Recorded: the first result comes while a background command (background-done) or a Monitor (monitor) is listed,
+    // and the CLI starts a turn of its own once it ends. Closing at the first result would hand the work to the CLI’s
+    // own limits; held open, it runs on, and stdin closes at that later turn’s result.
     const lines = fixture(name);
     const result = first(lines, isResult);
     const listed = first(lines, snapshot);
     assert.ok(listed < result && lines[listed].tasks.length > 0, 'the recording lists a task before the first result');
+    const quiet = quietResult(lines);
+    assert.ok(quiet !== null && quiet > result + 1, 'a later result comes after the snapshot empties');
     const run = await deliver(lines);
-    assert.equal(run.closedAfter, result + 1, 'closed at the first result, with the task still listed');
+    assert.equal(run.closedAfter, quiet, 'open past the first result; closed at the first result with nothing listed');
   });
 
 test('#1975 a task that starts and ends before the result doesn’t close stdin before it', { timeout: 10_000 }, async () => {

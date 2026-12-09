@@ -1,10 +1,12 @@
-// Claude Code’s stdin, held open (#1975, its reference design’s slice 1, “Stdin held open, no behavior change”): the
-// turn’s message goes in as one stream-json user message, and stdin stays open until the CLI’s first `result` with no
-// self-paced /loop wakeup pending. From there the CLI is where it was when stdin closed after the prompt: it waits on
-// its background tasks under its own limits (an idle ceiling, a Monitor’s timeout), which apply only once stdin is
-// closed, then exits. A pending wakeup it doesn’t wait for with stream-json input, so stdin stays open for it. Holding
-// stdin past the result, while tasks run, is slice 2’s (#2158), which lands with this: with stream-json input, what the
-// CLI does with background work at a close isn’t recorded, and slice 2 holds stdin while the snapshot lists any.
+// Claude Code’s stdin, held open (#1975, its reference design’s first step; designs/architecture/background-processes.md,
+// “The first step”): the turn’s message goes in as one stream-json user message, and stdin stays open past the CLI’s
+// `result` while its work runs. It closes at the first `result` after which the latest `background_tasks_changed`
+// snapshot lists no task and no waiting id (a subagent’s own tasks included), and no self-paced /loop wakeup is pending;
+// at once if no snapshot ever listed one. Only the snapshot decides: `task_started` and the rest can be missed or
+// reordered, and closing early killed a subagent’s own background command (2.1.339). The turn still ends when the
+// process exits, as on `main`, where the CLI waits for its work with stdin closed.
+// With stdin open, the CLI’s own idle ceiling never starts, so Postbox keeps the same limit itself, never on top of it
+// (“The limit on a process held open past its result”): heldLimit below.
 // A fixed-interval /loop (a recurring cron, CronCreate) isn’t covered: the recorded stop says it outlives the stop call,
 // and none was recorded. Neither is a CLI that sends no `result` and waits on stdin, which none checked here did.
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
@@ -59,31 +61,142 @@ function loopState() {
   };
 }
 
+/** The CLI’s idle ceiling for background work once stdin is closed, by default (headless docs, “Background tasks at exit”). */
+const CLI_WAIT_CEILING_MS = 10 * 60 * 1000;
+
 /**
- * Writes `text` to the CLI’s stdin as one user message, and keeps stdin open. Returns what reads each parsed stdout
- * event, closing stdin at the first result with no /loop wakeup pending. `written` is the write’s callback
- * (prompt-sent.mjs). A wakeup pending at the close ends the loop: with stream-json input the CLI exits instead of
- * waiting for it (2.1.339). While the loop runs, its wakeups come as turns the CLI starts itself.
- * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
+ * The limit on a held-open process, the CLI’s own: CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS from the environment the CLI is
+ * given, `0` for none, as the CLI reads it; its default otherwise. @param {Record<string, string | undefined>} env
  */
-export function holdStdin(stdin, text, written) {
-  stdin.write(userLine(text), written);
-  const pending = loopState();
-  return (/** @type {any} */ e) => {
-    const looping = pending(e);
-    if (e?.type !== 'result' || looping || stdin.writableEnded) return;
-    stdin.end();
+export function waitCeiling(env) {
+  const raw = env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
+  const set = raw === undefined || raw.trim() === '' ? Number.NaN : Number(raw);
+  if (!(Number.isFinite(set) && set >= 0)) return CLI_WAIT_CEILING_MS;
+  // Past what a timer can hold it fires at once (Node clamps it to 1 ms), so it counts as no limit.
+  return set > MAX_TIMER_MS ? 0 : set;
+}
+
+/** The longest delay a timer keeps. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * What the latest `background_tasks_changed` snapshot lists: whether any work runs, its shell tasks’ ids (which the CLI
+ * exempts from its ceiling), and its key, to tell a change. Undefined for any other event.
+ * @param {any} e @returns {{ working: boolean, shells: string[], key: string } | undefined}
+ */
+function snapshotOf(e) {
+  if (e?.type !== 'system' || e.subtype !== 'background_tasks_changed' || !Array.isArray(e.tasks)) return undefined;
+  const waiting = Array.isArray(e.waiting_task_ids) ? e.waiting_task_ids : [];
+  return {
+    working: e.tasks.length > 0 || waiting.length > 0,
+    shells: e.tasks.filter((/** @type {any} */ t) => t?.task_type === 'local_bash').map((/** @type {any} */ t) => t?.task_id),
+    key: JSON.stringify([e.tasks.map((/** @type {any} */ t) => t?.task_id), waiting]),
   };
 }
 
 /**
- * Gives the CLI the turn’s message: held open as above, or, on a host, as the whole of stdin, as the daemon takes it.
- * Returns what reads each parsed stdout event.
- * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
- * @param {{ held: boolean }} o
+ * The tasks that are Monitors. A snapshot lists a Monitor as `local_bash`, like a shell command, but the CLI times a
+ * Monitor out by itself and doesn’t exempt it: its `task_started` names the tool call that started it, and that call’s
+ * name says Monitor. Only this exemption reads it; a missed event leaves the task exempt, which never ends work sooner
+ * than the CLI would. Returns what reads each event, and the set.
  */
-export function promptIn(stdin, text, written, { held }) {
-  if (held) return holdStdin(stdin, text, written);
-  stdin.end(text, written);
-  return () => {};
+function monitorTasks() {
+  const monitors = new Set();
+  const calls = new Map();
+  return {
+    monitors,
+    /** Whether this event made a task a Monitor. @param {any} e */
+    read(e) {
+      for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) if (c?.type === 'tool_use') calls.set(c.id, c.name);
+      if (e?.type !== 'system' || e.subtype !== 'task_started' || calls.get(e.tool_use_id) !== 'Monitor') return false;
+      monitors.add(e.task_id);
+      return true;
+    },
+  };
+}
+
+/**
+ * Postbox’s copy of the CLI’s limit on a held-open process. Like the CLI’s, it counts only idle waiting: after a result,
+ * and not while a turn the CLI started itself runs, from its `init` to its `result`. It counts from the last result or
+ * snapshot change, so it is never shorter than the CLI’s own wait would be, and runs only while work is listed: never
+ * while a shell task is listed (the CLI’s exemption, read wide, since the snapshot doesn’t say whose a command is) or a
+ * /loop wakeup is pending, and not at all for `0`. When it runs out, `end` ends the process and what it runs, as the CLI
+ * does at its ceiling, rather than closing stdin, which would start the CLI’s own wait on top.
+ * @param {number} ceiling @param {() => unknown} end
+ */
+function heldLimit(ceiling, end) {
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null;
+  const clear = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    clear,
+    /** Starts the count again, or stops it. @param {boolean} runs */
+    restart(runs) {
+      clear();
+      if (!runs || ceiling <= 0) return;
+      timer = setTimeout(end, ceiling);
+      timer.unref?.(); // a CLI that exits on its own isn’t waited on
+    },
+  };
+}
+
+/**
+ * Writes `text` to the CLI’s stdin as one user message, and keeps stdin open by the rule above. Returns what reads each
+ * parsed stdout event. `written` is the write’s callback (prompt-sent.mjs). A /loop wakeup pending at the close would
+ * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
+ * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
+ * @param {{ ceiling?: number, end?: () => unknown }} [o]  the limit (waitCeiling) and what ends the process at it
+ * @returns {((e: any) => void) & { clear: () => void }}  clear: stops the count, once the process has exited
+ */
+export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } = {}) {
+  stdin.write(userLine(text), written);
+  const pending = loopState();
+  const tasks = monitorTasks();
+  const limit = heldLimit(ceiling, end);
+  let idle = false; // after a result, until a turn the CLI starts itself
+  let listed = { working: false, shells: /** @type {string[]} */ ([]), key: '' };
+  const counts = (/** @type {boolean} */ looping) => idle && listed.working && !looping && !listed.shells.some((id) => !tasks.monitors.has(id));
+  const read = (/** @type {any} */ e) => {
+    if (stdin.writableEnded) return limit.clear();
+    const looping = pending(e);
+    const monitor = tasks.read(e);
+    const snapshot = snapshotOf(e);
+    const changed = snapshot !== undefined && snapshot.key !== listed.key;
+    if (snapshot) listed = snapshot;
+    if (e?.type === 'system' && e.subtype === 'init') {
+      idle = false; // a turn runs: the CLI isn’t waiting
+      return limit.clear();
+    }
+    if (e?.type === 'result') idle = true;
+    else if (!changed && !monitor) return;
+    if (e?.type === 'result' && !listed.working && !looping) {
+      limit.clear();
+      stdin.end();
+      return;
+    }
+    limit.restart(counts(looping));
+  };
+  return Object.assign(read, { clear: limit.clear });
+}
+
+/**
+ * Gives the CLI the turn’s message: held open as above, or, on a host, as the whole of stdin, as the daemon takes it.
+ * Returns what reads each parsed stdout event. The limit stops once the process exits, so it never signals a group
+ * whose id another process may have by then.
+ * @param {import('node:child_process').ChildProcess} child @param {string} text
+ * @param {((err?: unknown) => void) | undefined} written
+ * @param {{ held: boolean, end?: () => unknown }} o  end: ends the process at the limit (stopTurn with no jobs kept)
+ */
+export function promptIn(child, text, written, { held, end }) {
+  const stdin = /** @type {import('node:stream').Writable} */ (child.stdin);
+  if (!held) {
+    stdin.end(text, written);
+    return () => {};
+  }
+  const read = holdStdin(stdin, text, written, { ceiling: waitCeiling(process.env), end });
+  child.once('exit', read.clear);
+  return read;
 }
