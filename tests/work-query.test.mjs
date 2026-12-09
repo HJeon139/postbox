@@ -58,31 +58,66 @@ test('#2117: workQuery keeps first match for duplicate paths/toolUseIds, rebuild
     { id: 'b1', kind: 'branch', name: 'feat', cwd: '/p' },
     { id: 'cm1', kind: 'commit', sha: 'aaaaaaa1111111111' },
   ];
-  // First-match semantics match main’s Array.find.
+  // First-match semantics match main’s Array.find, and warming all four kinds exercises every kind’s hit check after reorder.
   assert.equal(workQuery(list).fileByPath('/p/dup.mjs')?.id, 'f1');
   assert.equal(workQuery(list).commandByToolUseId('tu_dup')?.id, 'c1');
-
-  // In-place reorder (same length, shifted positions): every lookup checks its hit and rebuilds instead of returning the wrong entry.
-  const beforeSplice = workIndexBuilds();
-  list.reverse();
-  assert.equal(workQuery(list).fileByPath('/p/dup.mjs')?.id, 'f2');
-  assert.equal(workIndexBuilds(), beforeSplice + 1);
-  list.unshift(list.pop());
-  assert.equal(workQuery(list).commandByToolUseId('tu_dup')?.id, 'c2');
-  list.unshift(list.pop());
   assert.deepEqual(
     workQuery(list)
       .branchesByName('feat')
       .map((e) => e.id),
     ['b1'],
   );
-  list.unshift(list.pop());
   assert.deepEqual(
     workQuery(list)
       .commitsMatching('aaaaaaa1111111111')
       .map((e) => e.id),
     ['cm1'],
   );
+
+  // In-place rotation (same length, every entry shifted to a different index): every kind’s warmed index checks its hit and rebuilds.
+  const beforeSplice = workIndexBuilds();
+  list.unshift(list.pop());
+  assert.equal(workQuery(list).fileByPath('/p/dup.mjs')?.id, 'f1');
+  assert.equal(workQuery(list).commandByToolUseId('tu_dup')?.id, 'c1');
+  assert.deepEqual(
+    workQuery(list)
+      .branchesByName('feat')
+      .map((e) => e.id),
+    ['b1'],
+  );
+  assert.deepEqual(
+    workQuery(list)
+      .commitsMatching('aaaaaaa1111111111')
+      .map((e) => e.id),
+    ['cm1'],
+  );
+  assert.equal(workIndexBuilds(), beforeSplice + 4);
+});
+
+test('#2117: each per-kind index takes in entries appended after its first build', () => {
+  const list = [
+    { id: 'f1', kind: 'file', path: '/p/a.mjs' },
+    { id: 'c1', kind: 'command', toolUseId: 'tu1' },
+    { id: 'b1', kind: 'branch', name: 'br1', cwd: '/p' },
+    { id: 'cm1', kind: 'commit', sha: 'aaaaaaa1111111111' },
+  ];
+  assert.equal(workQuery(list).fileByPath('/p/a.mjs')?.id, 'f1');
+  assert.equal(workQuery(list).commandByToolUseId('tu1')?.id, 'c1');
+  assert.equal(workQuery(list).branchesByName('br1')[0]?.id, 'b1');
+  assert.equal(workQuery(list).commitsMatching('aaaaaaa1111111111')[0]?.id, 'cm1');
+
+  const before = workIndexBuilds();
+  list.push(
+    { id: 'f2', kind: 'file', path: '/p/b.mjs' },
+    { id: 'c2', kind: 'command', toolUseId: 'tu2' },
+    { id: 'b2', kind: 'branch', name: 'br2', cwd: '/p' },
+    { id: 'cm2', kind: 'commit', sha: 'bbbbbbb2222222222' },
+  );
+  assert.equal(workQuery(list).fileByPath('/p/b.mjs')?.id, 'f2');
+  assert.equal(workQuery(list).commandByToolUseId('tu2')?.id, 'c2');
+  assert.equal(workQuery(list).branchesByName('br2')[0]?.id, 'b2');
+  assert.equal(workQuery(list).commitsMatching('bbbbbbb2222222222')[0]?.id, 'cm2');
+  assert.equal(workIndexBuilds(), before, 'appends are indexed incrementally without rebuilding');
 });
 
 test('#2117: workQuery rebuilds on shrink for all four kinds', () => {
