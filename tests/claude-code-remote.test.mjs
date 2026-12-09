@@ -211,6 +211,8 @@ test('Claude Code says how it runs on a remote host; the mock can’t', () => {
     images: true,
     // It loads Postbox’s skills and yours, so the persona sheet lists them (#207).
     skills: true,
+    // Its process on this computer can outlive its turn, and holds the MCP token in Running (#1975).
+    liveProcess: true,
     remote: {
       stdin: 'file',
       // The variables it sets on a host: a resume after an interrupted turn goes on with it (D2), and a turn may end
