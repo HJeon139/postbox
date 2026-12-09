@@ -2,6 +2,7 @@
 // the same answer and is never applied twice. Each is added by an event of its own, session.reply, which carries only
 // that reply: kept in the session’s patch, the whole list, about 44 KB on a busy turn, went to the log with every one.
 
+import { setField } from './state-writes.mjs';
 /** The replies a session keeps, at most: the newest stay. */
 export const KEPT_REPLIES = 200;
 
@@ -20,5 +21,5 @@ export function withReply(se, d) {
 export function addReply(s, d) {
   if (!s.sessions[d.id]) return;
   if (!d.reply || typeof d.reply !== 'object') throw new Error('A kept reply event needs its reply.');
-  s.sessions[d.id] = withReply(s.sessions[d.id], d);
+  setField(s.sessions, d.id, withReply(s.sessions[d.id], d));
 }

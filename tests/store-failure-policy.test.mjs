@@ -27,6 +27,7 @@ test('a failed snapshot warns and backs off; it does not close the store, and is
   for (let i = 0; i < 12; i++) s.emit('thread', { id: `t${i}`, members: [] });
   await s.flush();
   assert.equal(s.writable, true, 'a failed snapshot closes nothing');
+  assert.equal(s.snapshotView, null, 'a failed snapshot leaves no observer on further writes');
   assert.match(s.status.warning ?? '', /snapshot/);
   assert.equal(attempts, 1, 'one attempt, then the backoff window');
   assert.ok(s.nextSnapshotAt > Date.now(), 'a stored next-attempt time');
