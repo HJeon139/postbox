@@ -49,7 +49,10 @@ export function checkTurn(checks, turn, se, took = []) {
   // mention-entries.mjs from the replies alone, not by open_topic or a review), or one that goes back to the agents
   // whose mentions woke the turn, as reply-back decides it.
   const own = checks.store.pending.items(turn.threadId);
-  const shown = own.filter((it) => it.kind === 'block' && it.valid && it.turnId === turn.id).map((it) => it.block.type);
+  const shown = checks.store.pending
+    .turnItems(turn.threadId, turn.id)
+    .filter((it) => it.kind === 'block' && it.valid)
+    .map((it) => it.block.type);
   const toAgent = Boolean(turn.addressed) || (turn.backTo ?? backTo(took)).length > 0;
   problems.push(...blockProblems(turn.said, shown, own.findLast((it) => it.kind === 'user')?.text ?? '', { toAgent }));
   return problems;

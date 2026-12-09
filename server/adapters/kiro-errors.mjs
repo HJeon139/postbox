@@ -31,6 +31,7 @@ export function kiroExitError(code, stderr = '') {
       .join(' '),
     400,
   );
+  if (code === 0) return `Kiro ended without finishing the turn${why ? `: ${why}` : ''}.`;
   return `Kiro exited with code ${code}${why ? `: ${why}` : ''}.`;
 }
 

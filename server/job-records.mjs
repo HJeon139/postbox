@@ -148,8 +148,8 @@ export function settleJobs(rt, turn) {
   // kept counts though it’s been stopped since, from its row.
   if (turn.stopReason !== 'kept-jobs' || turn.keptAny || rt.store.pending.session(turn.sessionId)?.jobs?.some((j) => j.turnId === turn.id && j.kept)) return;
   turn.stopReason = 'stop';
-  for (const it of rt.store.pending.items(turn.threadId))
-    if (it.turnId === turn.id && it.stopReason === 'kept-jobs') rt.threads.patchItem(turn.threadId, it.id, { stopReason: 'stop' });
+  for (const it of rt.store.pending.turnItems(turn.threadId, turn.id))
+    if (it.stopReason === 'kept-jobs') rt.threads.patchItem(turn.threadId, it.id, { stopReason: 'stop' });
 }
 
 /** After a restart, no background job Postbox knew of is its to track any more. */

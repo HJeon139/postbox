@@ -17,6 +17,8 @@ export const measure = (v, s) => ({
   end: s.scrollHeight,
   last: (lastItem(v)?.getBoundingClientRect().top ?? 0) - viewTop(v, s) + s.scrollTop,
   width: v.el.clientWidth,
+  // The transcript’s own height, which a redraw holds it at until the frame (view-frame.mjs, floor).
+  height: v.el.offsetHeight,
 });
 /**
  * Where what you can see of the view starts and ends, in the page's y: the panel's scroll box, or the window below

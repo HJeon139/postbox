@@ -23,5 +23,6 @@ export function exitError(code, stderr = '') {
       .join(' '),
     400,
   );
+  if (code === 0) return `Antigravity ended without finishing the turn${why ? `: ${why}` : ''}.`;
   return `Antigravity exited with code ${code}${why ? `: ${why}` : ''}.`;
 }

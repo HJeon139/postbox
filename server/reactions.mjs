@@ -27,7 +27,7 @@ const whose = (r, by) => (r.by ?? null) === (by?.id ?? null);
  */
 export function toggleReaction(store, threadId, itemId, emoji, by = null) {
   if (typeof emoji !== 'string' || !OFFERED.has(emoji)) throw httpError(422, `React with one of ${[...OFFERED].join(' ')}.`);
-  const it = store.item(threadId, itemId);
+  const it = store.pending.item(threadId, itemId);
   if (!it) throw httpError(404, 'That message doesn’t exist any more.');
   if (!REACTABLE.has(it.kind) || (it.kind === 'block' && !it.valid)) throw httpError(409, 'You can react to a message, a block or an app.');
   if (it.status === 'streaming') throw httpError(409, 'That reply is still being written. React once it’s done.');
