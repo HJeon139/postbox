@@ -110,6 +110,11 @@ export const PENDING = {
   'diagram-check.mjs': ['rememberDiagrams', 'diagramCheck', 'syntaxCheck'],
   'app-animating.mjs': ['appAnimating'], // the app, maybe held behind a commit: whether its version was told decides the write that marks it (#438)
   'lint-delivery.mjs': ['sendLint'], // the apps the turn showed, still being checked
+  // A process that ran on past its turn (#1975): the session a turn the CLI starts itself works in, whether it shows the
+  // wait on background work, and at the exit, the session whose wait ends and whose held progress steps stall, each
+  // maybe written behind a held commit (#623).
+  'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone'],
+  'live-stop.mjs': ['processJobs'], // the jobs Stop keeps or stops with the process, maybe recorded behind a held commit
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
   // (#1896).

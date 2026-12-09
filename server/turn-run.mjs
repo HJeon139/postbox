@@ -7,6 +7,7 @@ import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
+import { liveHooks, waitingOnProcess } from './live-process.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
@@ -106,6 +107,12 @@ function waitsBehind(rt, sessionId, message, { summarizeTo, threadId }) {
     exiting.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
     return true;
   }
+  // A live process that outlived its turn: the next turn waits for its exit (live-process.mjs), as for a stopped one.
+  const live = rt.running.executionOf(sessionId);
+  if (live) {
+    live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
+    return true;
+  }
   // Shutting down: a new CLI would outlive Postbox. A message you sent waits in the queue (turnExited).
   return Boolean(rt.closing);
 }
@@ -191,6 +198,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
   const ctx = Object.assign(base, { rawTail: turn.rawTail, readFiles: hostId ? [] : attachedFiles(message, base.pathOf), plain: plainOf(turn, message) });
+  if (execution) ctx.live = liveHooks(rt, turn, execution, { adapter, persona });
   // A remote turn has its host’s welcome, its host turn and the conversation’s snapshot before the adapter starts.
   const run = Promise.resolve().then(async () => {
     if (!adapter) refuseUnregistered(se, persona);
@@ -202,13 +210,15 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
   // The process’s record goes as its run settles, before endTurn, whose end may start the session’s next turn at once
-  // (takePending), with a process of its own: these two handlers run in the order they’re added.
-  const gone = () => rt.running.closeExecution(turn.sessionId, execution);
+  // (takePending), with a process of its own: these two handlers run in the order they’re added. A process that outlived
+  // the turn goes at its own exit instead (live-process.mjs), and the turn has exited only then.
+  const gone = () => (execution?.outlived ? execution.gone : rt.running.closeExecution(turn.sessionId, execution));
   turn.exited = run.then(gone, gone);
-  run.then(
-    () => endTurn(rt, turn, null),
-    (err) => endTurn(rt, turn, err),
-  );
+  const ended = (/** @type {any} */ err) => {
+    endTurn(rt, turn, err);
+    if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
+  };
+  run.then(() => ended(null), ended);
   // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
   // exit’s own (turnExited), which also waits, so it runs after the session has left exiting and sees the chain ended.
   void turn.exited.then(() => turnExited(rt, turn)).then(() => whenWritable(rt, () => endChain(rt, turn.threadId)));

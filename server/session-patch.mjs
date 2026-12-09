@@ -30,8 +30,9 @@ export function sessionPatch(se, change) {
 
 /**
  * A change of state that doesn’t say the agent waits on background work ends that wait (#189). Only a running turn’s
- * waiting() says it does (harness-tools.mjs), so its next think, write or call clears it, and so do a turn’s start,
- * every way a turn ends and a restart’s sweep, each of which sets a state: none can leave the flag stale.
+ * waiting() says it does (harness-tools.mjs), or a process that ran on past its turn (live-process.mjs), so the next
+ * think, write or call clears it, and so do a turn’s start, every way a turn ends, the process’s exit and a restart’s
+ * sweep, each of which sets a state: none can leave the flag stale.
  * @param {Record<string, any>} se @param {Record<string, any>} change
  */
 function withBackground(se, change) {

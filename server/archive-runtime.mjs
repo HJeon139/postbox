@@ -87,11 +87,15 @@ export class ArchivePasses {
       console.warn(`An archive pass was still running after ${boundMs} ms; shutting down without it. It leaves at most an unused archive file.`);
   }
 
-  /** The turns that must stay hot: running, or with a job kept running after a Stop. Read at each check. O(sessions’ jobs). */
+  /**
+   * The turns that must stay hot: running, or with a job still running, kept after a Stop or running on after its turn
+   * ended at its result (#1975), since the job still writes to its turn. Read at each check. O(sessions’ jobs).
+   */
   running() {
     const running = new Set(this.live.all().map((t) => t.id));
     // Pending: a job kept behind a held commit keeps its turn hot too (#623).
-    for (const se of Object.values(this.store.pending.sessions())) for (const j of se.jobs ?? []) if (j.kept && j.turnId) running.add(j.turnId);
+    for (const se of Object.values(this.store.pending.sessions()))
+      for (const j of se.jobs ?? []) if (j.turnId && (j.kept || j.state === 'running')) running.add(j.turnId);
     return running;
   }
 

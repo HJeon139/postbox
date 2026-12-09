@@ -3,89 +3,15 @@
 // On a host, the message still goes in as a file.
 
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { holdStdin, userLine } from '../server/adapters/claude-stdin.mjs';
 import { forbidden, remoteCtx, starts } from './claude-code-remote-fixture.mjs';
+import { fakeCtx, fixture, lineSpawn } from './claude-stdin-fixture.mjs';
 import { createFakeDaemon, fixtureLines } from './fake-daemon.mjs';
 import { tempDir } from './temp-dirs.mjs';
-
-// Streams recorded from real Claude Code turns (tests/fixtures/claude-code/, claude 2.1.296), with local paths removed.
-const fixture = (/** @type {string} */ name) =>
-  readFileSync(new URL(`fixtures/claude-code/${name}.jsonl`, import.meta.url), 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
-
-const tick = () => new Promise((r) => setImmediate(r));
-
-/** A turn context with what these tests need. */
-function fakeCtx() {
-  const abort = new AbortController();
-  return {
-    abort,
-    signal: abort.signal,
-    mcpUrl: 'http://127.0.0.1:4280/mcp?session=se_1',
-    persona: { handle: 'coder', model: 'claude-opus-5-5', permissionMode: 'ask', folder: tempDir('pb-stdin-coder-'), description: '', instructions: '' },
-    project: null,
-    handles: ['coder'],
-    state: {},
-    saveState: () => {},
-    pathOf: () => null,
-    text: () => {},
-    activity: () => {},
-    status: () => {},
-    compaction: () => {},
-    denied: () => {},
-  };
-}
-
-/**
- * A spawn that plays a recorded stream one line at a time once anything arrives on stdin, as the CLI starts on its
- * first message, and exits only once its stream is played and its stdin is closed, as the CLI does. Keeps what stdin
- * got, and how many lines had been played when stdin closed.
- * @param {any[]} lines
- */
-function lineSpawn(lines) {
-  const run = { args: /** @type {string[]} */ ([]), stdin: '', closedAfter: -1 };
-  const spawnImpl = (/** @type {string} */ _bin, /** @type {string[]} */ args) => {
-    run.args = args;
-    const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), pid: 1 });
-    let played = 0;
-    let started = false;
-    let closed = false;
-    const exitIfDone = () => {
-      if (closed && played === lines.length) setImmediate(() => child.emit('close', 0));
-    };
-    const play = async () => {
-      if (started) return;
-      started = true;
-      for (const l of lines) {
-        child.stdout.write(`${JSON.stringify(l)}\n`);
-        played++;
-        await tick();
-        await tick();
-      }
-      child.stdout.end();
-      exitIfDone();
-    };
-    child.stdin.on('data', (d) => {
-      run.stdin += d;
-      void play();
-    });
-    child.stdin.on('finish', () => {
-      closed = true;
-      run.closedAfter = played;
-      void play();
-      exitIfDone();
-    });
-    return child;
-  };
-  return { spawnImpl, run };
-}
 
 const deliver = async (/** @type {any[]} */ lines) => {
   const { spawnImpl, run } = lineSpawn(lines);

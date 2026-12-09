@@ -74,7 +74,13 @@ export async function stopJob(rt, sessionId, jobId) {
     return { ok: true };
   }
   const turn = rt.turns.get(sessionId);
-  const stopJob = turn?.id === job.turnId ? turn.control?.stopJob : null;
+  // Under the CLI still running it: the job’s own turn’s, or, with no turn running, the live process it ran on in
+  // (live-process.mjs), whichever of its turns started it (#1975).
+  const live = turn ? null : rt.running.executionOf(sessionId);
+  /** @type {((job: { id: string, command: string }) => Promise<any>) | null} */
+  let stopJob = null;
+  if (turn?.id === job.turnId) stopJob = turn.control?.stopJob;
+  else if (live?.outlived && !live.retiring) stopJob = live.control.stopJob;
   if (typeof stopJob !== 'function') throw httpError(409, `Postbox can’t reach that job’s process. Stop @${se.handle} to stop it.`);
   const mark = (stopping) =>
     rt.sessions.update(sessionId, { jobs: (rt.s.sessions[sessionId]?.jobs ?? []).map((j) => (j.id === jobId ? { ...j, stopping } : j)) });

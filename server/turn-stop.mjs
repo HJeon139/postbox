@@ -4,6 +4,7 @@
 // takes the runtime first.
 
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
+import { processJobs, stopIdleProcess } from './live-stop.mjs';
 import * as queue from './message-queue.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
@@ -78,7 +79,8 @@ export function stop(rt, sessionId, opts) {
   const { silent = false, jobs = 'stop', by, why, sendNow = false } = opts ?? /** @type {any} */ ({});
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
   const turn = rt.turns.get(sessionId);
-  if (!turn) return false;
+  // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
+  if (!turn) return stopIdleProcess(rt, sessionId, { jobs });
   const keep = jobs === 'keep' && !turn.remote ? runningJobs(rt, sessionId, turn.id) : [];
   turn.keepJobs = new Set(keep.map((j) => j.id));
   turn.stopReason = stopReasonOf({ sendNow, by, kept: keep.length > 0 });
@@ -225,7 +227,7 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
   const turn = rt.turns.get(sessionId);
-  if (!turn) return { stopped: false };
+  if (!turn) return idleStop(rt, se, jobs);
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : runningJobs(rt, sessionId, turn.id);
@@ -235,6 +237,22 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
     return { ask };
   }
   return { stopped: rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
+}
+
+/**
+ * Your Stop with no turn running, for a process that ran on past its turn: it asks about the process’s running jobs, as
+ * for a turn, then stops it (live-stop.mjs). Nothing to stop otherwise.
+ * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs
+ */
+function idleStop(rt, se, jobs) {
+  if (!rt.running.executionOf(se.id)?.outlived) return { stopped: false };
+  const running = processJobs(rt, se.id);
+  if (running.length && jobs !== 'stop' && jobs !== 'keep') {
+    const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: null };
+    rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
+    return { ask };
+  }
+  return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop' }) };
 }
 
 /** You chose not to stop after all: the ask goes away, and the agent carries on. */
@@ -261,6 +279,14 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
       rt.stop(id, { silent: true, by: 'shutdown' });
     } catch (e) {
       failed(`the turn of session ${id}`, e);
+    }
+  }
+  // A process that ran on past its last turn, with no turn now: it and its jobs stop too, or they’d outlive Postbox.
+  for (const id of [...rt.running.executions.keys()]) {
+    try {
+      stopIdleProcess(rt, id);
+    } catch (e) {
+      failed(`the background process of session ${id}`, e);
     }
   }
   try {

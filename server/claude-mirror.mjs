@@ -106,8 +106,9 @@ export function pollMirror(rt, sessionId) {
   } catch {
     return; // the file is being rewritten; try again next time
   }
-  // Lines written during Postbox’s own turn are that turn, already in the thread.
-  if (rt.turns.has(sessionId) || !entries.length) return;
+  // Lines written during Postbox’s own turn are that turn, already in the thread; and so are those its process writes
+  // after it, while it runs on with its background work (#1975, live-process.mjs): the CLI’s own turns are Postbox’s.
+  if (rt.turns.has(sessionId) || rt.running.executionOf(sessionId) || !entries.length) return;
   for (const e of entries) {
     if (e.isSidechain) continue;
     const typed = typedText(e);

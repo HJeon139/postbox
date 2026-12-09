@@ -672,8 +672,9 @@ export class Runtime {
       // Read again each time: deleting one can erase others, as its conversation goes with it, side threads too.
       if (this.store.pending.session(sid)) this.deleteSession(sid);
     }
-    // Its backends forget it once its stopped turns have exited (#1797).
-    const removed = this.personas.remove(id, Promise.all(own.map((se) => this.running.afterExit(se.id))));
+    // Its backends forget it once its stopped turns, and any process that outlived its turn, have exited (#1797, #1975).
+    const exits = own.flatMap((se) => [this.running.afterExit(se.id), this.running.processExit(se.id)]);
+    const removed = this.personas.remove(id, Promise.all(exits));
     // Its memory on a host is that host’s to remove (#491).
     this.hostService.forgetPersona(id);
     return removed;

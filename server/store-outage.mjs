@@ -72,6 +72,8 @@ export function settleOrphanTurns(rt) {
   const recording = new Set(rt.storeWait.map((entry) => /** @type {any} */ (entry).stopOf).filter(Boolean));
   for (const se of Object.values(rt.s.sessions)) {
     if (!['think', 'gen', 'tool', 'stopping'].includes(se.state) || rt.turns.has(se.id) || recording.has(se.id)) continue;
+    // A process that ran on past its turn shows it waits on background work with no turn (live-process.mjs): not cut off.
+    if (rt.running.executionOf(se.id)?.outlived) continue;
     const exiting = rt.exiting.has(se.id);
     const step = exiting ? 'Stopping' : 'Interrupted: Postbox couldn’t save changes';
     // Its need as a restart settles it (restart-sweep.mjs): a card answered or gone isn't kept, and one that waits is.
