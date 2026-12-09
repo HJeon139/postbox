@@ -20,7 +20,7 @@ import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { askedAgain } from './turn-marks.mjs';
-import { newTurn } from './turn-new.mjs';
+import { atWork, newTurn } from './turn-new.mjs';
 import { turnExited } from './turn-stop.mjs';
 import { inputOf, withEntries } from './turns.mjs';
 
@@ -164,43 +164,6 @@ function turnMessage(rt, se, message, where, slash) {
     .map((/** @type {any} */ e) => e.itemId)
     .filter(Boolean);
   return rt.memory.turnContext(rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], where, message, slash, waiting);
-}
-
-/** Who a turn answers, for the side thread’s line that shows it at work: an agent by its handle, or you. @param {any} turn */
-function startedBy(turn) {
-  if (turn.kind === 'agent') return turn.from;
-  return turn.kind === 'user' ? 'you' : null;
-}
-
-/**
- * The session shows the agent at work on the turn, which takes the rules the person allowed once.
- * @param {any} rt @param {any} se @param {any} turn
- */
-function atWork(rt, se, turn) {
-  const where = turn.threadId;
-  // Rules the person allowed once (from a refusal card) apply to this turn only.
-  turn.allowOnce = se.allowOnce ?? [];
-  rt.sessions.update(se.id, {
-    allowOnce: [],
-    endingSubagents: [],
-    glimpse: '',
-    // Where the turn is, when it’s in a side thread (#121): the conversation shows the agent at work there.
-    sideTurn: where === se.threadId ? null : { threadId: where, by: startedBy(turn) },
-    state: 'think',
-    // Moving on clears a need tied to a turn; the cards that wait until answered stay (card-needs.mjs RANK).
-    needs: turn.movesOn && rt.turnService.asks.turnTied(se.needs?.kind) ? null : se.needs,
-    // This turn is the last turn from its start (card-needs.mjs turnsOf), so a restart that cuts it off, or a card
-    // released after it leaves the running turns, doesn't count a block from the turn before.
-    lastTurnId: turn.id,
-    // A turn that doesn't move on keeps the turns still asking you something, so their refusals and tool requests
-    // count until you move on (card-needs.mjs keptTurns). Read before this patch moves lastTurnId on.
-    keptTurnIds: turn.movesOn ? [] : rt.turnService.asks.keptTurns(se),
-    // A turn that doesn't move on keeps the block it found waiting (#69): it counts mid-turn, at the turn's end and
-    // after a restart (card-needs.mjs `keep`), even if a permission takes the need meanwhile. In the store, as above.
-    keptId: !turn.movesOn && se.needs?.kind === 'block' ? se.needs.itemId : null,
-    currentStep: 'Thinking',
-    finishedAt: null,
-  });
 }
 
 /**
