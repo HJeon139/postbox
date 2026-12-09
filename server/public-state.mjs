@@ -56,9 +56,9 @@ export function publicItems(state, threadId) {
   return PUBLIC_STATE_KEYS.includes('items') ? (state.items[threadId] ?? []) : null;
 }
 
-/** A conversation’s work ledger, while its state key is public. @param {Record<string, any>} state @param {string} convId */
-export function publicWork(state, convId) {
-  return PUBLIC_STATE_KEYS.includes('work') ? (state.work?.[convId] ?? []) : null;
+/** A conversation’s work ledger, while its state key is public. @param {readonly string[]} [keys] @param {Record<string, any>} state @param {string} convId */
+export function publicWork(state, convId, keys = PUBLIC_STATE_KEYS) {
+  return keys.includes('work') ? (state.work?.[convId] ?? []) : null;
 }
 
 /** A value a frame may carry as is. @param {unknown} v */

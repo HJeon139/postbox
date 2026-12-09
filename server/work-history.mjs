@@ -20,10 +20,10 @@ function atEntry(list, id) {
 
 /**
  * A page by ledger position, by turn, or one entry named in an existing Work link.
- * @param {{ state: any, epoch: string }} store @param {string} convId @param {URLSearchParams} q
+ * @param {{ state: any, epoch: string }} store @param {string} convId @param {URLSearchParams} q @param {readonly string[]} [keys]
  */
-export function workHistory(store, convId, q) {
-  const all = publicWork(store.state, convId);
+export function workHistory(store, convId, q, keys) {
+  const all = publicWork(store.state, convId, keys);
   if (!all) throw httpError(404, 'This conversation’s work isn’t available.');
   const as = { seq: store.state.seq, epoch: store.epoch, convId };
   if (q.has('ref')) {

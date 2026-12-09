@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { itemsRoute } from '../server/items-routes.mjs';
+import { workHistory } from '../server/work-history.mjs';
 
 function ledger(work = Array.from({ length: 600 }, (_, index) => ({ id: `wk_${index}`, turnId: `tu_${index % 2}`, kind: 'file' }))) {
   const store = { epoch: 'ep_work', state: { seq: 1234, threads: { th_work: {}, th_other: {} }, work: { th_work: work } } };
@@ -88,11 +89,19 @@ test('work history rejects an unknown or wrong-turn cursor', () => {
   assert.throws(() => get('?turn=tu_0&before=wk_1'), { status: 404 });
 });
 
-test('negative limits are floored and a room without a public ledger is refused', () => {
+test('negative Work page limits are floored', () => {
   assert.equal(ledger()('?limit=-5').entries.length, 1);
-  const state = { seq: 1, threads: {}, work: {} };
-  const url = new URL('http://localhost/api/threads/th/work');
-  assert.throws(() => itemsRoute({ state, epoch: '' }, { search: () => [] }, url.pathname, 'GET', url), { status: 404 });
+});
+
+test('an existing conversation’s private ledger is refused by the Work handler', () => {
+  const state = { seq: 1, threads: { th: { id: 'th' } }, work: { th: [{ id: 'private-file', kind: 'file' }] } };
+  const store = { state, epoch: 'ep' };
+  const query = new URLSearchParams({ entry: 'private-file' });
+  assert.equal(workHistory(store, 'th', query).entries[0].entry.id, 'private-file');
+  assert.throws(() => workHistory(store, 'th', query, ['threads']), {
+    status: 404,
+    message: 'This conversation’s work isn’t available.',
+  });
 });
 
 test('a Work request returns entries for no more than forty named turns', () => {
