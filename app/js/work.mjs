@@ -20,6 +20,7 @@ import { closeWork, keepFocus, openDialog, openWork, toast } from './ui.mjs';
 import { assetsSection } from './work-assets.mjs';
 import { COMMAND_WORDS, commandsSection, GLYPH } from './work-commands.mjs';
 import { diffView } from './work-diff.mjs';
+import { workTarget } from './work-focus.mjs';
 import { watchGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
@@ -410,9 +411,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
     el,
     /** What to put focus on when the view opens: the item or section it was opened at, else the view. */
     target() {
-      const sec = at ? el.querySelector(`#${CSS.escape(at)}`) : null;
-      sec?.setAttribute('tabindex', '-1');
-      return /** @type {HTMLElement} */ ((at && el.querySelector(`#wsum-${CSS.escape(at)}`)) || sec || el);
+      return workTarget(el, at);
     },
     destroy() {
       off();
