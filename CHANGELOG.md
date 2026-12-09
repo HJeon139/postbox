@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.23 (2026-12-09)
+
+### Fixes
+
+- **turns:** find the reactions an agent hasn't been told of through an index
+- **turns:** read a turn's own items through the turn index at its start and end
+- **store:** index a turn's own items, beside the item index
+- **share-back:** read pending item in shareToConversation
+- **store:** read pending item in toggleReaction and correctComment
+- **view:** ask the browser when a redrawn item was last said skipped
+- **kiro-cli:** drop unreachable background check and test finish() on exit 0
+- **adapters:** handle exit 0 without terminal result in Kiro and Antigravity
+- **view:** follow a burst of item events once a frame, not once an event
+
 ## 5.15.22 (2026-12-08)
 
 ### Fixes
