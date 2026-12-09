@@ -124,13 +124,28 @@ test('#2112 opening Work publishes the full read only once', async ({ page }) =>
   }
 });
 
+test('#2112 opening compact Work reads a bounded overview instead of paging the ledger', async ({ page }) => {
+  const reads = [];
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.pathname === `/api/threads/${conv}/work` && !url.searchParams.has('turn') && !url.searchParams.has('ref')) reads.push(response);
+  });
+  await open(page, '?work', '#wc-files-h');
+  expect(reads).toHaveLength(1);
+  expect(new URL(reads[0].url()).searchParams.has('overview')).toBe(true);
+  expect((await reads[0].body()).byteLength).toBeLessThan(48_000);
+  await page.evaluate(() => import('/app/js/client.mjs').then(({ load }) => load()));
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  expect(reads.map((r) => new URL(r.url()).searchParams.has('overview'))).toEqual([true, true]);
+});
+
 test('#2112 a failed Work page retries without reconnecting', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
   let unavailable = true;
   let refused = 0;
   await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
-    if (unavailable && query.has('before') && !query.has('turn')) {
+    if (unavailable && query.has('overview')) {
       refused++;
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
@@ -204,7 +219,7 @@ test('#2112 a turn archive replaces loaded entries and discards a late page', as
     }
     await route.continue();
   });
-  await page.goto(`${app.origin}/#/t/${conv}?work`);
+  await page.goto(`${app.origin}/#/t/${conv}?work&full=work`);
   await held.promise;
   const previous = await page.evaluateHandle(async (convId) => {
     const { loadWork } = await import('/app/js/work-load.mjs');
@@ -212,7 +227,7 @@ test('#2112 a turn archive replaces loaded entries and discards a late page', as
   }, conv);
   const pane = page.locator('#work-pane');
   await expect(pane).toContainText('Loading Work…');
-  await expect(pane.locator('#wc-files-h')).toHaveCount(0);
+  await expect(pane.locator('#work-commands')).toHaveCount(0);
   const id = 'wa_2112';
   const removed = 'wc_299_0';
   const turnId = 'tu_299';
@@ -227,7 +242,7 @@ test('#2112 a turn archive replaces loaded entries and discards a late page', as
       items: [],
     });
     await synced(page, app);
-    await expect(pane.locator('#wc-files-h')).toBeVisible();
+    await expect(pane.locator('#work-commands')).toBeVisible();
   } finally {
     release.resolve();
   }

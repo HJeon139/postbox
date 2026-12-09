@@ -54,8 +54,8 @@ export function chatList(convId, pane, repaint) {
   let key = chatKey(convId);
   return {
     /** The list to draw: the newest, or the one shown while the person reads. */
-    current() {
-      if (!hold.reading()) list = relevantNow(convId);
+    current(overview) {
+      if (!hold.reading()) list = overview ?? relevantNow(convId);
       return list;
     },
     /** Whether a message event changed what In this chat reads. */

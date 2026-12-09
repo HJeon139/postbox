@@ -4,7 +4,7 @@
 
 import { pushesIn } from './git-push.mjs';
 import { formatDuration } from './text.mjs';
-import { ledgerIndex } from './work-index.mjs';
+import { hasWorkLine, ledgerIndex } from './work-index.mjs';
 
 /** Files larger than this are listed with their sizes, but not copied, diffed or restored. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -267,9 +267,8 @@ export function carriedList(it) {
 
 /** One turn’s line for the transcript (“3 files +40 −12 · 2 commands · $0.31”), or null when it did no work. */
 export function turnLine(entries, turnId) {
+  if (!hasWorkLine(ledgerIndex(entries ?? []), turnId)) return null;
   const s = summarize(entries, { turnId });
-  if (!s.files.length && !s.edits.length && !s.commands.length && !s.external.length && !s.commits.length && !s.publishes.length && !s.reads.length)
-    return null;
   const parts = [];
   if (s.files.length) parts.push(`${s.files.length === 1 ? '1 file' : `${s.files.length} files`} ${signed(s.total.added, s.total.deleted)}`);
   if (s.edits.length) parts.push(`${s.edits.length === 1 ? '1 file' : `${s.edits.length} files`} edited on ${s.edits[0].host?.name ?? 'a host'}`);

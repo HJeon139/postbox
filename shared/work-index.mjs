@@ -32,3 +32,13 @@ export function ledgerIndex(entries) {
   }
   return ix;
 }
+
+// The ledger entries that give a turn its line, including a change only while its file is available.
+const LINE_KINDS = new Set(['command', 'commit', 'edit', 'external', 'publish', 'read']);
+
+/** @param {LedgerIndex} index @param {string} turnId */
+export function hasWorkLine(index, turnId) {
+  const entries = index.byTurn.get(turnId);
+  if (!entries?.some((e) => e.kind === 'turn' && e.id === turnId)) return false;
+  return entries.some((e) => e.turnId === turnId && (LINE_KINDS.has(e.kind) || (e.kind === 'change' && index.files.has(e.fileId))));
+}

@@ -117,6 +117,11 @@ test('an existing conversation’s private ledger is refused by the Work handler
     status: 404,
     message: 'This conversation’s work isn’t available.',
   });
+  const { workOverview } = await import('../server/work-overview.mjs?private-work');
+  await assert.rejects(
+    workOverview(store, 'th', new URLSearchParams(), async () => assert.fail('private work must be refused before asking git')),
+    { status: 404, message: 'This conversation’s work isn’t available.' },
+  );
 });
 
 test('a Work request returns entries for no more than forty named turns', () => {

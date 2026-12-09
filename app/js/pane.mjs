@@ -20,7 +20,8 @@ const FOCUSABLE = 'button, [href], input, select, textarea, summary, [tabindex]:
 
 function loadPaneWork(convId, r) {
   if (r.at && r.full !== 'work') return;
-  const scope = r.turn && r.full === 'work' ? { turn: r.turn } : {};
+  let scope = { overview: true, selected: r.turn ?? undefined };
+  if (r.full === 'work') scope = r.turn ? { turn: r.turn } : {};
   void loadWork(convId, scope);
 }
 

@@ -87,18 +87,39 @@ function workResult(state, convId, cache, key, scope, status) {
 }
 
 /** @param {string} convId @param {string|null} turnId */
+export function workOverview(convId, before = '') {
+  return workCache(client.state, convId).overviews?.get(before) ?? null;
+}
+
+export function refreshOverview(convId, scope) {
+  const cache = workCache(client.state, convId);
+  const asked = loads.get(cache);
+  if (scope) {
+    const key = overviewQuery(scope).toString();
+    if (asked?.get(key)?.done && !failures.get(cache)?.has(key)) asked.delete(key);
+    return loadWork(convId, scope);
+  }
+}
+
+function overviewQuery({ before, selected }) {
+  const query = new URLSearchParams({ overview: '' });
+  if (before) query.set('before', before);
+  if (selected) query.set('turn', selected);
+  return query;
+}
+
 export function workLoaded(convId, turnId) {
   const done = completed.get(workCache(client.state, convId));
   return Boolean(done?.has('') || (turnId && done?.has(turnKey(turnId))));
 }
 
-/** @param {string} convId @param {{ entry?: string, turn?: string, turns?: string[] }} [scope] */
+/** @param {string} convId @param {{ entry?: string, turn?: string, turns?: string[], overview?: boolean, before?: string, selected?: string }} [scope] */
 export function loadWork(convId, scope = {}) {
   const { state, epoch } = client;
   const cache = workCache(state, convId);
   if (!loads.has(cache)) loads.set(cache, new Map());
   const asked = loads.get(cache);
-  const q = new URLSearchParams();
+  const q = scope.overview ? overviewQuery(scope) : new URLSearchParams();
   if (scope.entry) q.set('entry', scope.entry);
   const turns = scope.turns ?? (scope.turn ? [scope.turn] : []);
   for (const turn of turns) q.append('turn', turn);
@@ -117,6 +138,11 @@ export function loadWork(convId, scope = {}) {
         if (!response.ok) return response.status === 404 ? 'gone' : 'failed';
         const answer = await response.json();
         if (!current() || answer.epoch !== epoch) return 'stale';
+        if (scope.overview) {
+          cache.overviews ??= new Map();
+          cache.overviews.set(scope.before ?? '', answer);
+          return 'loaded';
+        }
         pages.push(answer);
         if (!answer.before) break;
         q.set('before', answer.before);
@@ -136,6 +162,7 @@ export function loadWork(convId, scope = {}) {
     .catch(() => 'failed')
     .then((status) => {
       if (current()) {
+        asked.get(key).done = true;
         workResult(state, convId, cache, key, scope, status);
         client.emit({ type: 'work.load', data: { convId, ...scope } });
       }

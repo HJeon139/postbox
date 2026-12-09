@@ -45,6 +45,6 @@ flowchart LR
 
 ## Where it shows
 
-Work is one of the conversation’s side views in the right pane ([front-end.md](front-end.md), “The right pane”): a compact form beside the conversation (`mountWorkPane`) and a full form over the window (`mountWork`). Both forms read the same ledger through `summarize()` and ask git through the same endpoint; the compact form adds nothing to the store.
+Work is one of the conversation’s side views in the right pane ([front-end.md](front-end.md), “The right pane”): a compact form beside the conversation (`mountWorkPane`) and a full form over the window (`mountWork`). Both forms summarize the same public ledger. The compact form reads one overview of the current totals, a few files and commands, and the newest eight turns. It asks for a turn’s entries when you open the turn and for eight more lines when you ask for earlier turns. The full form reads the detail pages when you open full-screen Work. On a missed read, Postbox retries with a short, increasing delay and leaves a Retry button if the check still fails. The compact form adds nothing to the store.
 
 **Revisit when** the CLI reports files a command changed (then use that, in place of #240’s snapshot), or when Claude Code’s results stop carrying `tool_use_result`.

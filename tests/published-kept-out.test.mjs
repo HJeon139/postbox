@@ -148,6 +148,7 @@ const GET_ROUTES = {
       `/api/threads/${i.thread}/items?asks=20&head=20`,
       `/api/threads/${i.thread}/search?q=secret`,
       `/api/threads/${i.thread}/work`,
+      `/api/threads/${i.thread}/work?overview`,
       `/api/threads/${i.thread}/work?entry=${WORK_ENTRY}`,
       `/api/threads/${i.thread}/work?ref=${WORK_PATH}`,
       `/api/threads/${i.thread}/work?turn=${WORK_TURN}`,
