@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { snapshotLines } from '../server/store-snapshot-lines.mjs';
 import { SnapshotView } from '../server/store-snapshot-view.mjs';
 import { apply, EVENTS, emptyState, map } from '../shared/state.mjs';
-import { observeWrites } from '../shared/state-writes.mjs';
+import { observeWrites, setField } from '../shared/state-writes.mjs';
 
 const sha = (/** @type {string} */ c) => c.repeat(64);
 const version = (/** @type {number} */ v, /** @type {string} */ c) => ({
@@ -132,6 +132,108 @@ test('each reducer event leaves a snapshot in progress at its original sequence'
     observeWrites(view.remember, () => apply(s, type, structuredClone(data)));
     assert.deepEqual([...snapshotLines(cut, view)], before, type);
   }
+});
+
+/** @type {Record<string, { setup?: [string, any][], event: [string, any] }>} */
+const SNAPSHOT_BRANCHES = {
+  'a pause with a host turn still stopping': {
+    setup: [['clock.started', VALID['clock.started']]],
+    event: ['clock.paused', { ...VALID['clock.paused'], stopping: ['host-turn-1'] }],
+  },
+  'a forced clock stop with a reason': {
+    setup: [['clock.started', VALID['clock.started']]],
+    event: ['clock.stopped', { ...VALID['clock.stopped'], forced: true, why: 'the host disconnected' }],
+  },
+  'the release of the last copy of an asset file': {
+    event: ['asset.version', { id: 'as', version: { v: 2, at: 2, sha256: null }, prunes: [1], released: [sha('a')] }],
+  },
+  'an asset tombstone that takes its live name out of the room index': {
+    event: ['asset.version', { id: 'as', version: { v: 2, at: 2, sha256: null } }],
+  },
+  'a reply whose finished steps lose their live details': {
+    setup: [['item.patch', { threadId: 't', id: 'i', activityStep: { id: 'st', input: 'live detail' } }]],
+    event: ['item.patch', { threadId: 't', id: 'i', foldSteps: true }],
+  },
+  'removal of a session that has a clock': {
+    setup: [['clock.started', VALID['clock.started']]],
+    event: ['remove', { kind: 'session', id: 'se' }],
+  },
+  'removal of a host that has an unconfirmed stop': {
+    setup: [['host.forget', VALID['host.forget']]],
+    event: ['host', { id: 'h', removed: true }],
+  },
+};
+for (const [name, { setup = [], event }] of Object.entries(SNAPSHOT_BRANCHES)) {
+  test(`snapshot lines keep their original cut through ${name}`, () => {
+    const s = base();
+    for (const [type, data] of setup) apply(s, type, structuredClone(data));
+    const expected = [...snapshotLines(structuredClone(s))];
+    const view = new SnapshotView();
+    const lines = snapshotLines({ ...s }, view);
+    const header = lines.next().value;
+    observeWrites(view.remember, () => apply(s, event[0], structuredClone(event[1])));
+    assert.notDeepEqual([...snapshotLines(s)], expected, 'the event must actually change the state');
+    assert.deepEqual([header, ...lines], expected);
+  });
+}
+
+function drawFrom(seed) {
+  let value = seed;
+  return (size) => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+    return Math.floor((value / 2 ** 32) * size);
+  };
+}
+
+test('mixed reducer events between snapshot pulls preserve a deep copy of the cut', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 400; seed++) {
+    const s = base();
+    for (const type of ['app.note', 'boilerplate', 'clock.started', 'host.forget']) apply(s, type, structuredClone(VALID[type]));
+    const expected = [...snapshotLines(structuredClone(s))];
+    const view = new SnapshotView();
+    const lines = snapshotLines({ ...s }, view);
+    const draw = drawFrom(seed);
+    const left = Object.entries(VALID);
+    for (const line of expected) {
+      assert.equal(lines.next().value, line, `seed ${seed}`);
+      for (let count = draw(4); count > 0 && left.length; count--) {
+        const [[type, data]] = left.splice(draw(left.length), 1);
+        // An erased asset cannot get a version, and an archived reply cannot receive a live step.
+        if (type === 'asset.version' && s.assets?.as?.head !== data.version.v - 1) continue;
+        if (type === 'item.patch' && s.items.t?.some((item) => item.id === data.id && item.activity?.archived)) continue;
+        observeWrites(view.remember, () => apply(s, type, structuredClone(data)));
+        seen.add(type);
+      }
+    }
+    assert.equal(lines.next().done, true, `seed ${seed}`);
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(EVENTS).sort());
+});
+
+test('a failed nested reducer call restores the enclosing snapshot observer', () => {
+  const record = { phase: 'initial' };
+  const outer = [];
+  const inner = [];
+  observeWrites(
+    (_, key) => outer.push(key),
+    () => {
+      setField(record, 'phase', 'before');
+      assert.throws(() => {
+        observeWrites(
+          (_, key) => inner.push(key),
+          () => {
+            setField(record, 'phase', 'inside');
+            throw new Error('rejected event');
+          },
+        );
+      }, /rejected event/);
+      setField(record, 'phase', 'after');
+    },
+  );
+  setField(record, 'phase', 'outside');
+  assert.deepEqual(outer, ['phase', 'phase']);
+  assert.deepEqual(inner, ['phase']);
 });
 
 test('a handler that throws leaves the state byte-equal: each key left out, and undefined, null and {}', () => {

@@ -54,6 +54,7 @@ test('a paused snapshot publishes live events and replays them once after restar
     unsubscribeLive();
   }
   await store.flush();
+  assert.equal(store.snapshotView, null, 'a completed snapshot leaves no observer on further writes');
   assert.equal(store.sinceSnapshot, 2, 'only events newer than this snapshot count toward the next one');
   const pairs = (items) => items.slice(1).map(({ id, text }) => [id, text]);
   const saved = await readSnapshotFile(fs, join(dir, 'snapshot.json'));
