@@ -39,18 +39,26 @@ export function defaultLocalFolder(workRoot, persona) {
 }
 
 /**
- * Records each live pre-upgrade persona’s default local workspace folder once, by persona id (#2066): if a legacy
- * `workspaces/<handle>` folder already exists on disk, keep it at that path so Claude Code’s path-keyed conversations
- * stay intact; otherwise record `agent.<persona id>`. Skipped when hosted or when the store has no folder on disk.
+ * Records each pre-upgrade persona’s default local workspace folder once, by persona id (#2066): live personas first,
+ * then retired ones. If a legacy `workspaces/<handle>` folder exists on disk and no other persona has claimed it, keep
+ * it at that path so Claude Code’s path-keyed conversations stay intact; otherwise record `agent.<persona id>`. Every
+ * persona (retired included) gets a fixed record so none can later claim a shared folder on restart. Skipped when
+ * hosted or when the store has no folder on disk.
  * @param {import('../store.mjs').Store} store @param {boolean} [hosted]
  */
 export function carryOverWorkspaces(store, hosted = false) {
   if (hosted || !store.dir) return;
   const workRoot = join(store.dir, 'workspaces');
-  for (const p of Object.values(store.state.personas ?? {})) {
-    if (p.retired || p.workspace) continue;
-    const legacy = SAFE_WORKSPACE.test(p.handle) && isDir(join(workRoot, p.handle));
-    store.emit('persona', { ...p, workspace: legacy ? p.handle : idLocalFolderName(p) });
+  const personas = Object.values(store.state.personas ?? {});
+  const claimed = new Set();
+  for (const p of personas) if (p.workspace) claimed.add(p.workspace.toLowerCase());
+  const ordered = personas.filter((p) => !p.workspace).sort((a, b) => Number(Boolean(a.retired)) - Number(Boolean(b.retired)));
+  for (const p of ordered) {
+    const key = String(p.handle ?? '').toLowerCase();
+    const legacy = SAFE_WORKSPACE.test(p.handle) && !claimed.has(key) && isDir(join(workRoot, p.handle));
+    const workspace = legacy ? p.handle : idLocalFolderName(p);
+    claimed.add(workspace.toLowerCase());
+    store.emit('persona', { ...p, workspace });
   }
 }
 

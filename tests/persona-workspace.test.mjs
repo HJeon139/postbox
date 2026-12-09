@@ -82,24 +82,46 @@ test('#2066: after a carried-over persona is deleted, a new persona with the sam
   }
 });
 
-test('#2066: a fresh agent with no handle folder gets agent.<id>, and a retired persona is not carried over', async () => {
-  const data = tempDir('pb-2066-fresh-');
-  mkdirSync(join(data, 'workspaces', 'coder'), { recursive: true });
+test('#2066: a fresh agent with no handle folder gets agent.<id>, and a retired persona sharing a handle with a live one gets agent.<id> across restarts', async () => {
+  const data = tempDir('pb-2066-retired-');
+  const legacyDir = join(data, 'workspaces', 'coder');
+  mkdirSync(legacyDir, { recursive: true });
+  // Seed the retired persona before the live one so the live-first ordering is exercised.
   await seedLegacy(data, [
-    { id: 'pe_fresh', handle: 'writer' },
     { id: 'pe_ret', handle: 'coder', retired: true },
+    { id: 'pe_live', handle: 'coder', retired: false },
+    { id: 'pe_fresh', handle: 'writer', retired: false },
   ]);
 
-  const app = await openAt(data);
+  const first = await openAt(data);
   try {
-    const fresh = app.rt.personas.get('pe_fresh');
-    const retired = app.rt.personas.get('pe_ret');
+    const live = first.rt.personas.get('pe_live');
+    const retired = first.rt.personas.get('pe_ret');
+    const fresh = first.rt.personas.get('pe_fresh');
+    assert.equal(live.workspace, 'coder');
+    assert.equal(retired.workspace, 'agent.pe_ret');
     assert.equal(fresh.workspace, 'agent.pe_fresh');
-    assert.equal(await app.adapter.folderFor(fresh, null), join(app.workRoot, 'agent.pe_fresh'));
-    assert.equal(retired.workspace, undefined);
+    assert.equal(await first.adapter.folderFor(live, null), legacyDir);
+    assert.equal(await first.adapter.folderFor(retired, null), join(first.workRoot, 'agent.pe_ret'));
+    assert.equal(await first.adapter.folderFor(fresh, null), join(first.workRoot, 'agent.pe_fresh'));
+    // Bringing the retired persona back and restarting keeps them in separate folders.
+    first.rt.updatePersona('pe_ret', { retired: false });
+    await first.store.flush();
   } finally {
-    app.rt.stopMirrors();
-    await app.store.close();
+    first.rt.stopMirrors();
+    await first.store.close();
+  }
+
+  const second = await openAt(data);
+  try {
+    const live = second.rt.personas.get('pe_live');
+    const back = second.rt.personas.get('pe_ret');
+    assert.equal(live.workspace, 'coder');
+    assert.equal(back.workspace, 'agent.pe_ret');
+    assert.notEqual(await second.adapter.folderFor(live, null), await second.adapter.folderFor(back, null));
+  } finally {
+    second.rt.stopMirrors();
+    await second.store.close();
   }
 });
 
