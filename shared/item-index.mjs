@@ -11,7 +11,7 @@
 // behind the index's back isn't found until the list is indexed again. Ids are unique (newId); among appended
 // duplicates the first wins, as find() did.
 
-import { noteReacted } from './reacted-items.mjs';
+import { noteMarked } from './marked-items.mjs';
 import { placeSorted } from './sorted-positions.mjs';
 
 /** @typedef {{ at: Map<string, number>, seen: number }} ListIndex */
@@ -141,10 +141,10 @@ export function noteTurn(list, p) {
 
 /**
  * Tells the indexes beside the list what a patch of the entry at position p set: its turnId (the turn index) or its
- * reactions (shared/reacted-items.mjs). The reducer's one call for an item patch. @param {readonly any[]} list
+ * other marked fields (shared/marked-items.mjs). The reducer's one call for an item patch. @param {readonly any[]} list
  * @param {number} p @param {Record<string, unknown>} patch
  */
 export function notePatched(list, p, patch) {
   if (Object.hasOwn(patch, 'turnId')) noteTurn(list, p);
-  if (Object.hasOwn(patch, 'reactions')) noteReacted(list, p);
+  noteMarked(list, p, patch);
 }
