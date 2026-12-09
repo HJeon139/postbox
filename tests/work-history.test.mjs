@@ -81,3 +81,34 @@ test('work history resolves a direct link only in the conversation that owns the
   assert.deepEqual(get('?entry=wk_0', 'th_other').entries, []);
   assert.throws(() => get('', '__proto__'), /conversation doesn’t exist/);
 });
+
+test('work history rejects an unknown or wrong-turn cursor', () => {
+  const get = ledger();
+  assert.throws(() => get('?before=missing'), { status: 404 });
+  assert.throws(() => get('?turn=tu_0&before=wk_1'), { status: 404 });
+});
+
+test('negative limits are floored and a room without a public ledger is refused', () => {
+  assert.equal(ledger()('?limit=-5').entries.length, 1);
+  const state = { seq: 1, threads: {}, work: {} };
+  const url = new URL('http://localhost/api/threads/th/work');
+  assert.throws(() => itemsRoute({ state, epoch: '' }, { search: () => [] }, url.pathname, 'GET', url), { status: 404 });
+});
+
+test('a Work request returns entries for no more than forty named turns', () => {
+  const work = Array.from({ length: 41 }, (_, i) => ({ id: `entry_${i}`, kind: 'command', turnId: `turn_${i}` }));
+  const q = new URLSearchParams(work.map(({ turnId }) => ['turn', turnId]));
+  const { entries } = ledger(work)(`?${q}`);
+  assert.equal(entries.length, 40);
+  assert.equal(entries.at(-1).entry.id, 'entry_39');
+});
+
+test('a Work reference request bounds both the number and length of its names', () => {
+  const path = `src/${'a'.repeat(1000)}.js`;
+  const q = new URLSearchParams([['ref', path], ...Array.from({ length: 100 }, () => ['ref', 'good.js'])]);
+  const { refs } = ledger([
+    { id: 'long', kind: 'file', rel: path },
+    { id: 'short', kind: 'file', rel: 'good.js' },
+  ])(`?${q}`);
+  assert.deepEqual(refs, [null, ...Array(99).fill('short')]);
+});

@@ -98,6 +98,7 @@ const waiting = new Map();
 const resolved = new WeakMap();
 const MAX_LOOKUPS = 500;
 const MAX_QUERY = 6000;
+const MAX_NAMES = 100;
 
 function rememberedNames(state, convId) {
   let rooms = resolved.get(state);
@@ -114,7 +115,7 @@ function* nameBatches(names) {
   for (const name of names) {
     const encoded = new URLSearchParams({ ref: name }).toString().length + 1;
     if (encoded > MAX_QUERY) continue;
-    if (batch.length === 10 || length + encoded > MAX_QUERY) {
+    if (batch.length === MAX_NAMES || length + encoded > MAX_QUERY) {
       yield batch;
       batch = [];
       length = 0;

@@ -220,3 +220,54 @@ test('#2112 repeated draws reuse file-reference answers', async ({ page }) => {
   await expect(file).toBeVisible();
   expect(refs).toBe(1);
 });
+
+test('#2112 a turn archive replaces loaded entries and discards a late page', async ({ page }) => {
+  const held = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let pause = true;
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    if (pause && !q.has('turn') && !q.has('entry') && !q.has('ref')) {
+      pause = false;
+      const response = await route.fetch();
+      held.resolve();
+      await release.promise;
+      return route.fulfill({ response });
+    }
+    await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${conv}?work`);
+  await held.promise;
+  const pane = page.locator('#work-pane');
+  await expect(pane).toContainText('Loading Work…');
+  await expect(pane.locator('#wc-files-h')).toHaveCount(0);
+  const id = 'wa_2112';
+  const removed = 'wc_299_0';
+  const turnId = 'tu_299';
+  const sha256 = 'a'.repeat(64);
+  try {
+    await synced(page, app);
+    app.store.emit('turn.archive', {
+      convId: conv,
+      turnId,
+      sha256,
+      summary: { id, kind: 'turn-archive', turnId, at: 1, sha256, entryIds: [removed] },
+      items: [],
+    });
+    await synced(page, app);
+    await expect(pane.locator('#wc-files-h')).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async ({ conv, id, removed }) => {
+          const { client } = await import('/app/js/client.mjs');
+          return (client.state.work[conv] ?? []).filter((entry) => entry.id === id || entry.id === removed).map((entry) => entry.id);
+        },
+        { conv, id, removed },
+      ),
+    )
+    .toEqual([id]);
+});

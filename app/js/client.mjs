@@ -137,7 +137,7 @@ function hear(t, e) {
   if (verdict !== 'apply') return;
   const work = t === 'work.add' || t === 'work.patch';
   if (t === 'work.add') client.workRooms.add(data.convId);
-  if (t === 'work.add' && data.entry.kind === 'file') client.workFileSeq.set(data.convId, client.seq);
+  if (t === 'turn.archive' || (t === 'work.add' && data.entry.kind === 'file')) client.workFileSeq.set(data.convId, client.seq);
   if (work && !hearWork(client.state, t, data, client.seq)) return;
   if (!work) applyOnPage(client.state, t, data);
   // A session’s change comes as only its changed fields (designs/508, “Store events”); listeners hear the whole

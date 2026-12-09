@@ -3,7 +3,7 @@
 
 import { client } from './client.mjs';
 import { h } from './dom.mjs';
-import { holdsWork, placeWorkPages, workCache } from './work-cache.mjs';
+import { forgetWork, holdsWork, placeWorkPages, workCache } from './work-cache.mjs';
 
 const loads = new WeakMap();
 const completed = new WeakMap();
@@ -16,11 +16,25 @@ client.on(({ type, data }) => {
   if (type === 'connection' && client.connection === 'open') {
     for (const convId of client.open.keys()) retryWork(convId);
   }
+  if (type === 'turn.archive') return reloadArchivedRoom(data.convId);
   if (type !== 'work.add' || data.entry.kind !== 'change') return;
   const { convId, entry } = data;
   // A live change can name a file from before this page loaded.
   if (!workCache(client.state, convId).byId.has(entry.fileId)) void loadWork(convId, { entry: entry.fileId });
 });
+
+// Archive can remove entries and shift every later position. Neither a loaded page nor a reply
+// already in flight can be placed at those old positions.
+function reloadArchivedRoom(convId) {
+  const state = client.state;
+  const cache = workCache(state, convId);
+  const reads = [...(loads.get(cache)?.values() ?? [])];
+  const waiting = queues.get(cache);
+  forgetWork(state, convId);
+  for (const { scope } of reads) void loadWork(convId, scope);
+  for (const turn of waiting ?? []) loadTurnWork(convId, turn);
+  if (reads.length) client.emit({ type: 'work.load', data: { convId } });
+}
 
 /** @param {string} convId @param {string|null} turnId */
 function workFailed(convId, turnId) {
@@ -57,7 +71,7 @@ export function loadWork(convId, scope = {}) {
   const turns = scope.turns ?? (scope.turn ? [scope.turn] : []);
   for (const turn of turns) q.append('turn', turn);
   const key = q.toString();
-  if (asked.has(key)) return asked.get(key);
+  if (asked.has(key)) return asked.get(key).promise;
 
   q.set('limit', '500');
   const current = () => state === client.state && epoch === client.epoch && holdsWork(state, convId, cache);
@@ -98,7 +112,7 @@ export function loadWork(convId, scope = {}) {
       if (current()) client.emit({ type: 'work.load', data: { convId, ...scope } });
       return status;
     });
-  asked.set(key, promise);
+  asked.set(key, { scope, promise });
   return promise;
 }
 
