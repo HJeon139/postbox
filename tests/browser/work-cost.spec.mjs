@@ -271,3 +271,37 @@ test('#2112 a turn archive replaces loaded entries and discards a late page', as
     )
     .toEqual([id]);
 });
+
+test('#2112 a Work answer from another epoch cannot populate the ledger', async ({ page }) => {
+  await open(page, '', '.transcript .work-list-turn');
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    if (q.get('entry') !== 'wk_wrong_epoch') return route.continue();
+    await route.fulfill({
+      json: { epoch: 'old-epoch', seq: 1, entries: [{ index: 0, entry: { id: 'wk_wrong_epoch', kind: 'file' } }], before: null },
+    });
+  });
+  const result = await page.evaluate(async (id) => {
+    const { client } = await import('/app/js/client.mjs');
+    const { loadWork } = await import('/app/js/work-load.mjs');
+    const status = await loadWork(id, { entry: 'wk_wrong_epoch' });
+    return { status, hasEntry: client.state.work[id]?.some((entry) => entry.id === 'wk_wrong_epoch') ?? false };
+  }, conv);
+  expect(result).toEqual({ status: 'stale', hasEntry: false });
+});
+
+test('#2112 turn lookups from one draw fit the server’s per-read bound', async ({ page }) => {
+  await open(page, '', '.transcript .work-list-turn');
+  const batches = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== `/api/threads/${conv}/work`) return;
+    const names = url.searchParams.getAll('turn').filter((turn) => turn.startsWith('tu_bound_'));
+    if (names.length) batches.push(names.length);
+  });
+  await page.evaluate(async (id) => {
+    const { loadTurnWork } = await import('/app/js/work-load.mjs');
+    for (let i = 0; i < 41; i++) loadTurnWork(id, `tu_bound_${i}`);
+  }, conv);
+  await expect.poll(() => batches).toEqual([40, 1]);
+});
