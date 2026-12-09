@@ -92,27 +92,43 @@ test('ties follow the order entries were written, independent of query word orde
   );
 });
 
-test('dropping the first document keeps the remaining frequencies without picking a new first document', () => {
+test('a repeated word keeps its frequency when its posting gains a second document', () => {
   const index = new SearchIndex();
-  index.put('first', 'walrus');
-  index.put('repeat', 'walrus walrus');
-  index.put('later', 'walrus');
-  index.drop('first');
-  assert.equal(index.postings.get('walrus')?.first, undefined);
-  assert.deepEqual(
-    index.search('walrus'),
-    search(
-      buildIndex([
-        { id: 'repeat', text: 'walrus walrus' },
-        { id: 'later', text: 'walrus' },
-      ]),
-      'walrus',
-    ),
-  );
+  const first = { id: 'first', text: 'walrus walrus walrus' };
+  const second = { id: 'second', text: 'walrus river current' };
+  index.put(first.id, first.text);
+  assert.deepEqual(index.search('walrus'), search(buildIndex([first]), 'walrus'));
+  index.put(second.id, second.text);
+  assert.deepEqual(index.search('walrus'), search(buildIndex([first, second]), 'walrus'));
+});
+
+test('deleting and compacting postings preserves later frequencies and tie order', () => {
+  const index = new SearchIndex();
+  const docs = [
+    { id: 'first', text: 'walrus' },
+    { id: 'repeat', text: 'walrus walrus' },
+    { id: 'middle', text: 'walrus' },
+    { id: 'later', text: 'walrus' },
+  ];
+  for (const d of docs) index.put(d.id, d.text);
+  for (const id of ['middle', 'first']) index.drop(id);
+  assert.deepEqual(index.search('walrus'), search(buildIndex([docs[1], docs[3]]), 'walrus'));
   index.drop('later');
-  assert.deepEqual(index.search('walrus'), search(buildIndex([{ id: 'repeat', text: 'walrus walrus' }]), 'walrus'));
+  assert.deepEqual(index.search('walrus'), search(buildIndex([docs[1]]), 'walrus'));
   index.drop('repeat');
   assert.equal(index.postings.has('walrus'), false);
+});
+
+test('replacing many entries leaves a posting proportional to the number of live matches', () => {
+  const index = new SearchIndex();
+  for (let i = 0; i < 100; i++) index.put(String(i), 'walrus');
+  for (let i = 0; i < 99; i++) index.put(String(i), 'penguin');
+  const posting = index.postings.get('walrus');
+  assert.ok(typeof posting === 'number' || posting.docs.length <= 2);
+  assert.deepEqual(
+    index.search('walrus').map((hit) => hit.id),
+    ['99'],
+  );
 });
 
 test('#866 W4 what an item is searched by: what it shows, not tool output, and nothing while streaming or replaced', () => {
