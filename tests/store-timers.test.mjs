@@ -29,7 +29,7 @@ const PLACED = {
   'adapters/agy-hook.mjs': 1, // a request’s socket timeout: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-bin.mjs': 1, // kills a CLI probe: no store
-  'adapters/claude-stdin.mjs': 2, // ends a held-open Claude Code CLI at its wait limit (#1975): stopTurn, no store
+  'adapters/claude-stdin.mjs': 2, // ends a held-open Claude Code CLI at its wait limit (#1975), as the CLI ends itself at its ceiling on main, outage or not; the turn then settles as after any exit
   'adapters/codex-models.mjs': 1, // kills a CLI probe: no store
   'adapters/codex-remote.mjs': 1, // an interrupt’s reach: no store
   'adapters/kiro-cli-models.mjs': 1, // kills a CLI probe: no store

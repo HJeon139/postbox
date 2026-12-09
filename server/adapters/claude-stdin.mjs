@@ -1,8 +1,8 @@
 // Claude Code’s stdin, held open (#1975, its reference design’s first step; designs/architecture/background-processes.md,
 // “The first step”): the turn’s message goes in as one stream-json user message, and stdin stays open past the CLI’s
 // `result` while its work runs. It closes at the first `result` after which the latest `background_tasks_changed`
-// snapshot lists no task and no waiting id (a subagent’s own tasks included), and no self-paced /loop wakeup is pending;
-// at once if no snapshot ever listed one. Only the snapshot decides: `task_started` and the rest can be missed or
+// snapshot lists no task and no waiting id (a subagent’s own tasks included), no self-paced /loop wakeup is pending, and
+// no report of an ended task is still owed (reportsOwed); at once if none of these ever held. Only the snapshot decides: `task_started` and the rest can be missed or
 // reordered, and closing early killed a subagent’s own background command (2.1.339). The turn still ends when the
 // process exits, as on `main`, where the CLI waits for its work with stdin closed.
 // With stdin open, the CLI’s own idle ceiling never starts, so Postbox keeps the same limit itself, never on top of it
@@ -82,12 +82,13 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 /**
  * What the latest `background_tasks_changed` snapshot lists: whether any work runs, its shell tasks’ ids (which the CLI
  * exempts from its ceiling), and its key, to tell a change. Undefined for any other event.
- * @param {any} e @returns {{ working: boolean, shells: string[], key: string } | undefined}
+ * @param {any} e @returns {{ ids: string[], working: boolean, shells: string[], key: string } | undefined}
  */
 function snapshotOf(e) {
   if (e?.type !== 'system' || e.subtype !== 'background_tasks_changed' || !Array.isArray(e.tasks)) return undefined;
   const waiting = Array.isArray(e.waiting_task_ids) ? e.waiting_task_ids : [];
   return {
+    ids: [...e.tasks.map((/** @type {any} */ t) => t?.task_id), ...waiting],
     working: e.tasks.length > 0 || waiting.length > 0,
     shells: e.tasks.filter((/** @type {any} */ t) => t?.task_type === 'local_bash').map((/** @type {any} */ t) => t?.task_id),
     key: JSON.stringify([e.tasks.map((/** @type {any} */ t) => t?.task_id), waiting]),
@@ -116,10 +117,52 @@ function monitorTasks() {
 }
 
 /**
+ * The turns the CLI still owes to report tasks that ended. When a task ends, the CLI starts a turn of its own to report
+ * it, often after the turn that was running when it ended has sent its result: closing stdin at that result could cut
+ * the report off (#2158’s review: monitor, ledger-push, ledger-edits). Each task is counted once, when it leaves the
+ * snapshot or its task_notification comes, whichever is first, so a subagent’s own task, which no snapshot lists,
+ * counts too; each `init` after the process’s first pays one. Replayed against every recording, this never closes stdin before a
+ * report turn; where it counts one the CLI never runs (subagent-tree’s, a stopped task’s), the limit bounds the wait.
+ * Returns what reads each event and its snapshot, telling whether the count changed, and the count.
+ */
+function reportsOwed() {
+  const ended = new Set();
+  let listed = new Set();
+  let owed = 0;
+  let started = false;
+  const end = (/** @type {unknown} */ id) => {
+    if (typeof id !== 'string' || ended.has(id)) return false;
+    ended.add(id);
+    owed++;
+    return true;
+  };
+  return {
+    owed: () => owed,
+    /** @param {any} e @param {{ ids: string[] } | undefined} snapshot */
+    read(e, snapshot) {
+      let changed = false;
+      if (snapshot) {
+        const now = new Set(snapshot.ids);
+        for (const id of listed) if (!now.has(id)) changed = end(id) || changed;
+        listed = now;
+      }
+      if (e?.type === 'system' && e.subtype === 'task_notification') changed = end(e.task_id) || changed;
+      // Every turn after the process’s first is one the CLI started: a report, which pays one. Its init can come
+      // before the first turn’s result (background-subagent, init 47), so the order of results doesn’t decide it.
+      if (e?.type === 'system' && e.subtype === 'init') {
+        if (started && owed > 0) owed--;
+        started = true;
+      }
+      return changed;
+    },
+  };
+}
+
+/**
  * Postbox’s copy of the CLI’s limit on a held-open process. Like the CLI’s, it counts only idle waiting: after a result,
  * and not while a turn the CLI started itself runs, from its `init` to its `result`. It counts from the last result or
- * snapshot change, so it is never shorter than the CLI’s own wait would be, and runs only while work is listed: never
- * while a shell task is listed (the CLI’s exemption, read wide, since the snapshot doesn’t say whose a command is) or a
+ * snapshot change, so it is never shorter than the CLI’s own wait would be, and runs only while work is listed or a
+ * report is owed: never while a shell task is listed (the CLI’s exemption, read wide, since the snapshot doesn’t say whose a command is) or a
  * /loop wakeup is pending, and not at all for `0`. When it runs out, `end` ends the process and what it runs, as the CLI
  * does at its ceiling, rather than closing stdin, which would start the CLI’s own wait on top.
  * @param {number} ceiling @param {() => unknown} end
@@ -155,10 +198,14 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
   stdin.write(userLine(text), written);
   const pending = loopState();
   const tasks = monitorTasks();
-  const limit = heldLimit(ceiling, end);
+  const reports = reportsOwed();
   let idle = false; // after a result, until a turn the CLI starts itself
-  let listed = { working: false, shells: /** @type {string[]} */ ([]), key: '' };
-  const counts = (/** @type {boolean} */ looping) => idle && listed.working && !looping && !listed.shells.some((id) => !tasks.monitors.has(id));
+  let listed = { ids: /** @type {string[]} */ ([]), working: false, shells: /** @type {string[]} */ ([]), key: '' };
+  // At the limit, a process with work listed ends, as the CLI ends it at its ceiling; one that only owes a report
+  // nobody runs has nothing to end, and its stdin closes.
+  const limit = heldLimit(ceiling, () => (listed.working ? end() : stdin.end()));
+  const exempt = () => listed.shells.some((id) => !tasks.monitors.has(id));
+  const counts = (/** @type {boolean} */ looping) => idle && !looping && (listed.working ? !exempt() : reports.owed() > 0);
   const read = (/** @type {any} */ e) => {
     if (stdin.writableEnded) return limit.clear();
     const looping = pending(e);
@@ -166,13 +213,14 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
     const snapshot = snapshotOf(e);
     const changed = snapshot !== undefined && snapshot.key !== listed.key;
     if (snapshot) listed = snapshot;
+    const owedChanged = reports.read(e, snapshot);
     if (e?.type === 'system' && e.subtype === 'init') {
       idle = false; // a turn runs: the CLI isn’t waiting
       return limit.clear();
     }
     if (e?.type === 'result') idle = true;
-    else if (!changed && !monitor) return;
-    if (e?.type === 'result' && !listed.working && !looping) {
+    else if (!changed && !monitor && !owedChanged) return;
+    if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0) {
       limit.clear();
       stdin.end();
       return;

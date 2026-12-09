@@ -116,45 +116,26 @@ test('#1975 stdin stays open until the result, then closes, when no background t
   assert.equal(run.closedAfter, result + 1, 'closed once the result was read, not before');
 });
 
-/** The index of the first line `match` finds in a recording. @param {any[]} lines @param {(e: any) => boolean} match */
-const first = (lines, match) => lines.findIndex(match);
-const isResult = (/** @type {any} */ e) => e.type === 'result';
-const snapshot = (/** @type {any} */ e) => e.type === 'system' && e.subtype === 'background_tasks_changed';
+// Each recording replayed through the close rule (tests/fixtures/claude-code/, 2.1.296, the prompt as text as on main),
+// with the line where stdin closes, from #2158’s review: never before the report turn the CLI owes for a task that
+// ended, which on main reaches the room. Where the stream never lets it close (a report counted that never comes), the
+// limit bounds the idle wait (claude-stdin-limit.test.mjs).
+const CLOSES = /** @type {const} */ ([
+  ['block', 58, 'no background work: at the result, as on main'],
+  ['background-done', 65, 'the job’s report turn (init 36), not the first result (32)'],
+  ['background-failed', 68, 'the failed job’s report turn'],
+  ['monitor', 150, 'the report turn that starts at 137, not the turn already running when the Monitor ended (136)'],
+  ['ledger-push', 233, 'the report turn that starts at 214, not 213'],
+  ['ledger-edits', 348, 'the report turn that starts at 293, not 292'],
+  ['background-subagent', 61, 'the subagent’s own task’s report too (init 60), which no snapshot lists'],
+  ['subagent-tree', null, 'three tasks end and two report turns come: the limit closes it'],
+  ['background-stopped', null, 'stopped tasks the CLI doesn’t report: the limit closes it'],
+]);
 
-/** The line (from 1) of the first result after which the latest snapshot lists nothing: where stdin should close. */
-function quietResult(/** @type {any[]} */ lines) {
-  let working = false;
-  for (const [i, e] of lines.entries()) {
-    if (snapshot(e)) working = e.tasks.length > 0 || (e.waiting_task_ids ?? []).length > 0;
-    if (isResult(e) && !working) return i + 1;
-  }
-  return null;
-}
-
-for (const name of ['background-done', 'monitor'])
-  test(`#1975 a task still running at the result holds stdin open until a result after the snapshot empties: ${name}`, { timeout: 10_000 }, async () => {
-    // Recorded: the first result comes while a background command (background-done) or a Monitor (monitor) is listed,
-    // and the CLI starts a turn of its own once it ends. Closing at the first result would hand the work to the CLI’s
-    // own limits; held open, it runs on, and stdin closes at that later turn’s result.
-    const lines = fixture(name);
-    const result = first(lines, isResult);
-    const listed = first(lines, snapshot);
-    assert.ok(listed < result && lines[listed].tasks.length > 0, 'the recording lists a task before the first result');
-    const quiet = quietResult(lines);
-    assert.ok(quiet !== null && quiet > result + 1, 'a later result comes after the snapshot empties');
-    const run = await deliver(lines);
-    assert.equal(run.closedAfter, quiet, 'open past the first result; closed at the first result with nothing listed');
+for (const [name, line, why] of CLOSES)
+  test(`#1975 ${name}: stdin closes at ${line ?? 'no line of the stream'}: ${why}`, () => {
+    assert.equal(closedAt(fixture(name)), line);
   });
-
-test('#1975 a task that starts and ends before the result doesn’t close stdin before it', { timeout: 10_000 }, async () => {
-  // Recorded (background-subagent): a subagent is listed, the snapshot empties, and only then does the result come.
-  const lines = fixture('background-subagent');
-  const snapshots = lines.flatMap((e, i) => (snapshot(e) ? [i] : []));
-  const result = first(lines, isResult);
-  assert.ok(lines[snapshots[0]].tasks.length > 0 && lines[snapshots[1]].tasks.length === 0 && snapshots[1] < result, 'the snapshot empties before the result');
-  const run = await deliver(lines);
-  assert.equal(run.closedAfter, result + 1, 'still open at the empty snapshot; closed at the result');
-});
 
 test('#1975 an assistant’s words that look like a result don’t close stdin', () => {
   const stdin = new PassThrough();

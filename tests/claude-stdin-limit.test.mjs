@@ -10,6 +10,9 @@ import { mock, test } from 'node:test';
 import { holdStdin, promptIn, waitCeiling } from '../server/adapters/claude-stdin.mjs';
 
 const result = { type: 'result', subtype: 'success' };
+const init = { type: 'system', subtype: 'init' };
+const monitorCall = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_m', name: 'Monitor', input: {} }] } };
+const monitorStarted = { type: 'system', subtype: 'task_started', task_id: 't0', tool_use_id: 'toolu_m', task_type: 'local_bash' };
 /** A ScheduleWakeup call and its result saying it’s scheduled, as recorded in loop-held. */
 const scheduled = [
   { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_w', name: 'ScheduleWakeup', input: { delaySeconds: 60 } }] } },
@@ -95,21 +98,44 @@ test('#1975 a shell task, a pending /loop wakeup or a limit of 0 holds the limit
   }
 });
 
-test('#1975 a snapshot that empties, then a result, closes stdin and clears the limit', () => {
+test('#1975 a snapshot that empties, then the report turn’s result, closes stdin and clears the limit', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const { stdin, read, ends } = limited(600_000);
+    read(init); // every recorded stream opens with the first turn’s init
     read(tasks(['local_agent'], ['w1']));
     read(result);
     read(tasks([], ['w1']));
     read(result);
     assert.equal(stdin.writableEnded, false, 'a waiting id alone still holds it');
     read(tasks([]));
-    assert.equal(stdin.writableEnded, false, 'closed at a result, not at the snapshot');
     read(result);
-    assert.equal(stdin.writableEnded, true);
+    assert.equal(stdin.writableEnded, false, 'not at a result while the two ended tasks’ reports are owed');
+    read(init);
+    read(result);
+    read(init);
+    assert.equal(stdin.writableEnded, false, 'nor at the snapshot or an init');
+    read(result);
+    assert.equal(stdin.writableEnded, true, 'at the last report turn’s result');
     mock.timers.tick(10 * 600_000);
     assert.equal(ends.n, 0, 'the limit was cleared');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('#1975 a report owed that never comes: the limit counts while idle with nothing listed, then closes stdin', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { stdin, read, ends } = limited(600_000);
+    read(tasks(['local_bash']));
+    read(result);
+    read(tasks([])); // the job was stopped while the agent was idle, and no turn reports it
+    mock.timers.tick(599_999);
+    assert.equal(stdin.writableEnded, false);
+    mock.timers.tick(1);
+    assert.equal(stdin.writableEnded, true, 'closed: nothing is listed, so there’s nothing to end');
+    assert.equal(ends.n, 0, 'and the process wasn’t ended');
   } finally {
     mock.timers.reset();
   }
@@ -123,10 +149,6 @@ test('#1975 the limit is the CLI’s own, from the environment it’s given', ()
   assert.equal(waitCeiling({ CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: ' ' }), 600_000);
   assert.equal(waitCeiling({ CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(2 ** 31) }), 0, 'past what a timer holds, which would fire at once: no limit');
 });
-
-const init = { type: 'system', subtype: 'init' };
-const monitorCall = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_m', name: 'Monitor', input: {} }] } };
-const monitorStarted = { type: 'system', subtype: 'task_started', task_id: 't0', tool_use_id: 'toolu_m', task_type: 'local_bash' };
 
 test('#1975 the limit counts only idle waiting: not while a turn the CLI started itself runs', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
