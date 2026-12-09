@@ -75,7 +75,7 @@ test('fixtures privacy checker flags identifier, account, and email violations',
   assert.ok(checkContentPrivacy(json({ installation_id: ID })).length > 0, 'flags real installation_id');
 
   // Account metadata (camelCase and snake_case)
-  for (const field of ['planType', 'authMode', 'usedPercent', 'plan_type', 'auth_mode', 'used_percent']) {
+  for (const field of ['planType', 'authMode', 'usedPercent', 'credentialExpiresAt', 'plan_type', 'auth_mode', 'used_percent', 'credential_expires_at']) {
     assert.ok(checkContentPrivacy(json({ [field]: 'pro' })).length > 0, `flags ${field}`);
   }
 
