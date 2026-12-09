@@ -220,6 +220,10 @@ function plainOf(turn, message) {
  * @param {{ adapter: any, persona: any, hostId: string|null }} how
  */
 function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
+  // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
+  // the turn’s MCP URL (designs/508/1975-live-process.md).
+  const execution = !hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id) : undefined;
+  if (execution) turn.token = execution.token;
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
@@ -234,10 +238,10 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
-  turn.exited = run.then(
-    () => {},
-    () => {},
-  );
+  // The process’s record goes as its run settles, before endTurn, whose end may start the session’s next turn at once
+  // (takePending), with a process of its own: these two handlers run in the order they’re added.
+  const gone = () => rt.running.closeExecution(turn.sessionId, execution);
+  turn.exited = run.then(gone, gone);
   run.then(
     () => endTurn(rt, turn, null),
     (err) => endTurn(rt, turn, err),

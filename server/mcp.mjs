@@ -20,7 +20,7 @@ import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
 import { noteAnswer } from './empty-reply.mjs';
-import { sameToken } from './helpers.mjs';
+import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
 import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
 import { AgentFileError } from './runtime.mjs';
@@ -73,15 +73,10 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       return reply({ tools: TOOL_DEFS.filter((t) => offered(rt, sessionId, turnToken, t.name)) });
     case 'tools/call': {
       if (!rt.s.sessions[sessionId]) return fail(-32602, 'Unknown Postbox session. Connect with /mcp?session=<id>.');
-      if (turnToken === null)
-        return fail(
-          -32001,
-          'Postbox runs tool calls only from an agent turn it started, which carries its own token, so it didn’t run this one. Call the tool from your turn; for a large app, use codePath.',
-        );
-      if (!sameToken(rt.turns.get(sessionId)?.token, turnToken))
-        return fail(-32001, 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.');
       const name = msg.params?.name;
       const args = msg.params?.arguments ?? {};
+      const gated = gate(rt, sessionId, turnToken, name);
+      if (gated) return gated.refused ? fail(-32001, gated.refused) : reply(gated.result);
       if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
       const turn = rt.turns.get(sessionId) ?? null;
       const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, ownTools(rt, sessionId, turn)) };
@@ -108,13 +103,33 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
 }
 
 /**
+ * Whether a tool call may run, by whose it is (mcp-caller.mjs): null if it may, else why not, as a JSON-RPC refusal
+ * (no token, or no one’s), or as a tool result between turns: a write refused, a permission prompt denied.
+ * @param {any} rt @param {string} sessionId @param {string | null} token @param {string} name
+ * @returns {{ refused?: string, result?: any } | null}
+ */
+function gate(rt, sessionId, token, name) {
+  if (token === null)
+    return {
+      refused:
+        'Postbox runs tool calls only from an agent turn it started, which carries its own token, so it didn’t run this one. Call the tool from your turn; for a large app, use codePath.',
+    };
+  const caller = callerOf(rt, sessionId, token);
+  if (!caller) return { refused: 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.' };
+  if (!caller.between || READ_TOOLS.has(name)) return null;
+  if (name === 'permission_prompt')
+    return { result: { content: [{ type: 'text', text: JSON.stringify({ behavior: 'deny', message: BETWEEN_TURNS.prompt }) }] } };
+  return { result: { content: [{ type: 'text', text: BETWEEN_TURNS.write }], isError: true } };
+}
+
+/**
  * Whether tools/list offers a tool: bring_to_conversation only to a turn in a side or topic thread, not a summary
  * turn (#128, #382), permission_prompt only to a backend that asks through it (server/permission-prompt.mjs), and
  * every other tool always.
  */
 function offered(rt, sessionId, turnToken, name) {
   const turn = rt.turns.get(sessionId);
-  if (name === 'bring_to_conversation') return sameToken(turn?.token, turnToken) && offersBring(rt, turn);
+  if (name === 'bring_to_conversation') return Boolean(turn && callerOf(rt, sessionId, turnToken)?.turn) && offersBring(rt, turn);
   return name !== 'permission_prompt' || asksByPrompt(rt, sessionId);
 }
 

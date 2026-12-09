@@ -8,9 +8,17 @@
 // while the session’s stopped one is still exiting; once closing, nothing starts. A session awaiting attach is busy,
 // so the queue and wakes hold what’s for it, but begin doesn’t refuse it: Send now, a direct delivery and a scheduled
 // wake reach deliver without the queue and start a turn there, as they did before Running, a gap #1135 leaves open.
+//
+// It also keeps each live process that can outlive its turn, its execution (designs/508/1975-live-process.md): a Claude
+// Code CLI on this computer. The execution holds the process’s MCP token. It retires the moment Postbox decides to end
+// the process (exit() below, and the decisions part 2 adds), so its token is refused from then (mcp-caller.mjs), and it
+// goes when the process exits.
+
+import { randomUUID } from 'node:crypto';
 
 /** @typedef {any} Turn  a live turn, as turn-run.mjs’s newTurn makes it; Running reads only its sessionId */
 /** @typedef {{ turn: Turn, held: any[], silent: boolean }} Exiting  what waits for a stopped turn’s exit */
+/** @typedef {{ token: string, retiring: boolean }} Execution  a live process that can outlive its turn, and its token */
 
 export class Running {
   constructor() {
@@ -28,6 +36,8 @@ export class Running {
     this.left = new Map();
     /** @type {Map<string, (() => void)[]>} sessionId → what waits for its stopped turn to exit (afterExit) */
     this.exitWaits = new Map();
+    /** @type {Map<string, Execution>} sessionId → its live process that can outlive its turn */
+    this.executions = new Map();
     /** Whether a shutdown stopped waiting for stopped turns to exit (releaseWaits) */
     this.released = false;
     this.shuttingDown = false;
@@ -93,6 +103,37 @@ export class Running {
   exit(sessionId, entry) {
     if (this.turns.get(sessionId) !== entry.turn) throw new Error(`The turn exiting for session ${sessionId} isn’t its live turn.`);
     this.exiting.set(sessionId, entry);
+    this.retire(sessionId); // its process is being ended: its token is refused from now, not from its exit (#126)
+  }
+
+  /**
+   * A process that can outlive its turn starts for the session, with a token of its own. One per session.
+   * @param {string} sessionId @returns {Execution}
+   */
+  openExecution(sessionId) {
+    if (this.executions.has(sessionId)) throw new Error(`Session ${sessionId} already has a live process.`);
+    const execution = { token: randomUUID(), retiring: false };
+    this.executions.set(sessionId, execution);
+    return execution;
+  }
+
+  /** The session’s live process that can outlive its turn, if there is one. @param {string} sessionId */
+  executionOf(sessionId) {
+    return this.executions.get(sessionId);
+  }
+
+  /** Postbox has decided to end the session’s live process: its token is refused from now. @param {string} sessionId */
+  retire(sessionId) {
+    const execution = this.executions.get(sessionId);
+    if (execution) execution.retiring = true;
+  }
+
+  /**
+   * The session’s live process has exited: its record goes, if it’s still this one.
+   * @param {string} sessionId @param {Execution | undefined} execution  as openExecution gave it
+   */
+  closeExecution(sessionId, execution) {
+    if (execution && this.executions.get(sessionId) === execution) this.executions.delete(sessionId);
   }
 
   /** The session’s live turn leaves. @param {string} sessionId */
