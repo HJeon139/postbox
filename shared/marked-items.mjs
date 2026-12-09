@@ -1,17 +1,30 @@
 // The items of a list that pass a named test, kept beside the list so a turn finds them without reading every item of
-// the thread (#2113): the items with reactions (reactionLines, server/thread-catch-up.mjs), whatever their age. An
-// item's fields that a test reads come when it's added, or by a patch of one of the test's keys, which the reducer
-// reports (item-index.mjs, notePatched), as it reports a patched turnId to the turn index. Built lazily from the list,
-// kept beside it in a WeakMap, never in the state; each position is checked on read, so one that stopped passing (its
-// reactions all taken back) is skipped.
+// the thread (#2113): the items with reactions (reactionLines, server/thread-catch-up.mjs), whatever their age, and the
+// cards that may wait for the person (server/card-needs.mjs, designs/508/2113-open-cards.md). The fields a test reads
+// come when an item is added, or by a patch of one of the test's keys, which the reducer reports (item-index.mjs,
+// notePatched), as it reports a patched turnId to the turn index. Built lazily from the list, kept beside it in a
+// WeakMap, never in the state; each position is checked on read, so one that stopped passing (its reactions all taken
+// back, its card answered) is skipped.
 
 import { placeSorted } from './sorted-positions.mjs';
 
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
 
-/** Each index by name: the test an item passes, and the patch keys that can make it pass. */
+/** The kinds of item that are cards whatever their fields (server/card-needs.mjs, needOf). */
+const CARD_KINDS = new Set(['hop', 'permission', 'block', 'toolask', 'viewask']);
+
+/**
+ * Each index by name: the test an item passes, and the patch keys that can make it pass.
+ * - reacted: an item with reactions.
+ * - cards: an item needOf can make a need of, for some session and turns (designs/508/2113-open-cards.md): a card's
+ *   kind, or an agent's reply that failed or asks people. An empty `asks` still asks, the room's last person (needFor).
+ */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
+  cards: {
+    test: (/** @type {any} */ it) => CARD_KINDS.has(it?.kind) || (it?.kind === 'agent' && (it.status === 'failed' || Boolean(it.asks))),
+    keys: ['status', 'asks'],
+  },
 });
 
 /** @typedef {keyof typeof MARKS} MarkName */

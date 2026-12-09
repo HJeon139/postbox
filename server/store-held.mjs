@@ -20,6 +20,7 @@
 // rebuilt when the state changes (record()), and dropped when nothing is held.
 
 import { itemOf, positionOf, turnItemsOf } from '../shared/item-index.mjs';
+import { markedItemsOf } from '../shared/marked-items.mjs';
 import { apply, patchSession } from '../shared/state.mjs';
 import { withReply } from '../shared/state-replies.mjs';
 import { Fifo } from './fifo.mjs';
@@ -112,6 +113,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   app: (id: string) => Entry | undefined,
  *   item: (threadId: string, id: string) => Entry | undefined,
  *   turnItems: (threadId: string, turnId: string) => Entry[],
+ *   cards: (threadId: string) => Entry[],
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   apps: () => Readonly<Record<string, Entry>>,
  *   thread: (id: string) => Entry | undefined,
@@ -138,9 +140,11 @@ export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
   reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
-  // A turn's own items, through the turn index on the view's own entries, as `item` reads one (#2113).
-  reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) =>
-    turnItemsOf(listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [], turnId);
+  // A turn's own items, and the cards that may wait for the person, through their indexes on the view's own entries,
+  // as `item` reads one (#2113, designs/508/2113-open-cards.md).
+  const items = (/** @type {string} */ threadId) => listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [];
+  reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) => turnItemsOf(items(threadId), turnId);
+  reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.apps = () => pendingCollection(store, 'apps');
   reads.app = (/** @type {string} */ id) => pendingEntity(store, 'apps', id);
