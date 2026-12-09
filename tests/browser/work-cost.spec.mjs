@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, newestShown, settled, startPostbox, synced } from './postbox.mjs';
+import { COMMANDS, seedCostRoom, TURNS } from './work-cost-fixture.mjs';
 
 // Tracing is off: the trace's snapshot lays out each item the transcript skips (#712a) at every action. With it on, the
 // command case took 30.4 s in the gate against 3.7 s on main, and failed; with it off, 0.6 s, as on main. The page has
@@ -15,59 +16,9 @@ test.use({ colorScheme: 'light', trace: 'off' });
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
 let conv;
-const TURNS = 300;
-const COMMANDS = 6;
-
 test.beforeAll(async () => {
   app = await startPostbox('work-cost', { demo: false });
-  const { rt, store } = app;
-  store.emit('project', { id: 'pr_cost', name: 'Cost', folder: app.root });
-  const p = rt.createPersona({ handle: 'builder' });
-  conv = rt.createThread({ projectId: 'pr_cost', title: 'A long day', personaIds: [p.id] }).id;
-  const se = arrange.agentIn(rt, conv);
-  const base = { threadId: conv, sessionId: se.id, handle: se.handle };
-  const add = (entry) => store.emit('work.add', { convId: conv, entry: { ...base, at: 1, ...entry } });
-  for (let f = 0; f < 30; f++)
-    add({
-      kind: 'file',
-      id: `wf_${f}`,
-      path: `${app.root}/src/f${f}.js`,
-      rel: `src/f${f}.js`,
-      existed: true,
-      added: 3,
-      deleted: 1,
-      handles: [se.handle],
-      lastHandle: se.handle,
-    });
-  add({
-    kind: 'file',
-    id: 'wf_live_change',
-    rel: 'src/older.js',
-    path: `${app.root}/src/older.js`,
-    existed: true,
-    added: 3,
-    deleted: 1,
-    handles: [se.handle],
-    lastHandle: se.handle,
-  });
-  for (let t = 0; t < TURNS; t++) {
-    const turnId = `tu_${t}`;
-    add({ kind: 'turn', id: turnId, turnId, startedAt: 1, status: 'done', ms: 2000, toolCalls: COMMANDS + 2 });
-    add({ kind: 'change', id: `wd_${t}`, turnId, fileId: `wf_${t % 30}`, added: 2, deleted: 1 });
-    for (let c = 0; c < COMMANDS; c++)
-      add({ kind: 'command', id: `wc_${t}_${c}`, turnId, command: `npm test -- part ${c}`, startedAt: 1, state: 'done', exit: 0 });
-    add({ kind: 'read', id: `wg_${t}`, turnId, tool: 'Read', what: 'README.md' });
-    arrange.post(rt, conv, {
-      kind: 'agent',
-      sessionId: se.id,
-      personaId: se.personaId,
-      handle: se.handle,
-      text: `Turn ${t} is done.`,
-      status: 'done',
-      turnId,
-      work: 'Worked',
-    });
-  }
+  conv = seedCostRoom(app);
 });
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
