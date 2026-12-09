@@ -105,15 +105,15 @@ function content(v) {
 
 /**
  * The viewer for one asset or file, in place of the pane’s lists until Back.
- * @param {string} convId @param {string} at @param {{ back: () => void }} opts
+ * @param {string} convId @param {string} at @param {{ back: () => void, retry: () => void }} opts
  * @returns {{ el: HTMLElement, key: string, back: HTMLElement }}
  */
-export function mountViewer(convId, at, { back }, status = 'loaded') {
+export function mountViewer(convId, at, { back, retry }, status = 'loaded') {
   const v = viewed(convId, at);
   const backBtn = h('button.btn.sm.ghost', { type: 'button', id: 'wv-back', onclick: back }, icon('back', 'i-sm'), 'Back to Work');
   if (!v)
     return {
-      el: h('section.wv', { 'aria-label': 'Changed file' }, backBtn, h('p.empty-note', missingEntry(status))),
+      el: h('section.wv', { 'aria-label': 'Changed file' }, backBtn, missingEntry(status, retry)),
       key: `${at}:${status}`,
       back: backBtn,
     };
@@ -134,11 +134,13 @@ export function mountViewer(convId, at, { back }, status = 'loaded') {
   return { el, key: v.key, back: backBtn };
 }
 
-/** @param {string} status */
-function missingEntry(status) {
-  if (status === 'loading') return 'Loading the changed file…';
-  if (status === 'failed') return 'Postbox couldn’t load the changed file. Reload the page to try again.';
-  return 'This conversation has no such asset or file. It may have been deleted.';
+/** @param {string} status @param {() => void} retry */
+function missingEntry(status, retry) {
+  if (status === 'loading') return h('p.empty-note', 'Loading the changed file…');
+  if (status === 'failed') {
+    return h('p.empty-note', 'Postbox couldn’t load the changed file. ', h('button.btn.sm', { type: 'button', onclick: retry }, 'Retry'));
+  }
+  return h('p.empty-note', 'This conversation has no such asset or file. It may have been deleted.');
 }
 
 /**
@@ -165,7 +167,7 @@ export function paneViewer(convId, pane, body, paint) {
     if (shown?.key === (viewed(convId, at)?.key ?? `${at}:${status}`)) return;
     const active = document.activeElement;
     const fromPane = active instanceof HTMLElement && pane.contains(active);
-    const v = mountViewer(convId, at, { back }, status);
+    const v = mountViewer(convId, at, { back, retry: () => show(at) }, status);
     // The row or the reply’s link it opened from, kept while a newer version is shown in its place.
     const opener = shown ? shown.opener : openerOf(active, fromPane);
     shown = { at, key: v.key, opener };
