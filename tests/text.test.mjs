@@ -174,6 +174,12 @@ test('tokenize drops stop words and possessives', () => {
   assert.deepEqual(tokenize("The whale's soul, and the SEA"), ['whale', 'soul', 'sea']);
 });
 
+test('tokenize handles apostrophes, short words and combining marks within words', () => {
+  assert.deepEqual(tokenize("Tea o'clock"), ['tea']);
+  assert.deepEqual(tokenize('Tea o’clock'), ['tea']);
+  assert.deepEqual(tokenize('İstanbul x 7 archétype'), ['istanbul', 'archetype']);
+});
+
 test('tokenize keeps the same terms through accents, compatibility characters and curly apostrophes', () => {
   assert.deepEqual(tokenize('Café café’s oﬃce’s ma’am 123'), ['cafe', 'cafe', 'office', 'ma', '123']);
   assert.deepEqual(tokenize('Café oﬃce 123'), ['cafe', 'office', '123']);

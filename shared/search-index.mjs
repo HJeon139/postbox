@@ -1,5 +1,6 @@
 // Incremental BM25 search over a conversation’s items (#866, W4). Entries without searchable words
-// do not contribute to document count or average length. Search reads only the query words’ postings.
+// do not contribute to document count or average length. Tool rows, move stubs and replies that are still
+// streaming have no searchable words. Search reads only the query words’ postings.
 
 import { tokenize } from './bm25.mjs';
 import { addTerm, dropTerm, frequency, occurrences } from './search-postings.mjs';
@@ -7,6 +8,7 @@ import { addTerm, dropTerm, frequency, occurrences } from './search-postings.mjs
 /** @typedef {{ len: number, text: string, position: number, order: number, source?: any }} Entry */
 /** @typedef {import('./search-postings.mjs').Posting} Posting */
 /** @typedef {{ id: string, score: number, terms: string[], order: number, norm: number }} Hit */
+/** Maximum distinct words scored per query. A common word can match the whole index. */
 export const MOST_TERMS = 32;
 
 export class SearchIndex {
@@ -18,6 +20,7 @@ export class SearchIndex {
     /** @type {Map<number, string>} */
     this.ids = new Map();
     this.totalLen = 0;
+    // Successful puts of text with words, including unchanged text. This orders score ties and assigns new positions.
     this.writes = 0;
   }
 
@@ -56,6 +59,7 @@ export class SearchIndex {
    * @returns {{ id: string, score: number, terms: string[] }[]}
    */
   search(query, { k = 20, k1 = 1.2, b = 0.75 } = {}) {
+    // Thousands of query words could otherwise hold the event loop even when reading only their matches.
     const q = [...new Set(tokenize(query))].slice(0, MOST_TERMS);
     const N = this.entries.size;
     if (!q.length || !N) return [];

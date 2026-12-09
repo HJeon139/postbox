@@ -119,6 +119,24 @@ test('deleting and compacting postings preserves later frequencies and tie order
   assert.equal(index.postings.has('walrus'), false);
 });
 
+test('a query skips a deleted position before compaction and counts only live documents', () => {
+  const index = new SearchIndex();
+  const docs = [
+    { id: 'first', text: 'walrus' },
+    { id: 'repeat', text: 'walrus walrus' },
+    { id: 'last', text: 'walrus current' },
+    { id: 'other', text: 'penguin' },
+  ];
+  for (const d of docs) index.put(d.id, d.text);
+  const droppedPosition = index.entries.get('repeat').position;
+  index.drop('repeat');
+  assert.equal(index.ids.size, docs.length - 1);
+  const posting = index.postings.get('walrus');
+  assert.deepEqual(posting.docs, [1, -droppedPosition, 3]);
+  assert.equal(posting.counts.has(droppedPosition), false);
+  assert.deepEqual(index.search('walrus'), search(buildIndex([docs[0], docs[2], docs[3]]), 'walrus'));
+});
+
 test('replacing many entries leaves a posting proportional to the number of live matches', () => {
   const index = new SearchIndex();
   for (let i = 0; i < 100; i++) index.put(String(i), 'walrus');
