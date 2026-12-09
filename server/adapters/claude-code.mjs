@@ -35,10 +35,11 @@ import { createInterface } from 'node:readline';
 import { claudeModels } from '../remote/host/harness-models.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
-import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteSaid, remoteTurn } from './claude-code-remote.mjs';
-import { exitFailure, SIZE_LIMIT_START_TEXT, sessionTooLarge } from './claude-result.mjs';
+import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteTurn } from './claude-code-remote.mjs';
+import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
+import { runEnd } from './claude-run-end.mjs';
 import { promptIn, STREAM_INPUT_ARGS } from './claude-stdin.mjs';
-import { createStreamMapper, forkPointMissing, windowFor } from './claude-stream.mjs';
+import { createStreamMapper, windowFor } from './claude-stream.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
@@ -241,24 +242,9 @@ export class ClaudeCodeAdapter {
         if (finished) return;
         finished = true;
         stop.off();
-        // A fork whose branch point is gone keeps nothing from this run: no session id, no checkpoint.
-        if (fork?.uuid && !ctx.signal.aborted && forkPointMissing(mapper.result, stderr())) return resolve({ missingForkPoint: true });
-        ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
-        const current = mapper.sessionId ?? ctx.state.claudeSessionId;
-        // On a host, the result says what stderr does (remoteSaid). A session too large to go on (#674) keeps no
-        // checkpoint, so no thread branches into it.
-        const said = remote ? remoteSaid(stderr(), mapper.result) : stderr();
-        const tooLarge = sessionTooLarge(mapper.result, said);
-        if (mapper.lastUuid && current && !tooLarge) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
-        if (ctx.signal.aborted) return resolve({});
-        // A session to resume or fork that Claude Code no longer has.
-        if ((resume || fork) && /No conversation found|session .* not found/i.test(said)) return resolve({ missingSession: true });
-        // One too large to go on: a resumed or forked one starts over (deliver); any other, or a replay, isn’t kept.
-        if (tooLarge && (resume || fork) && !attach) return resolve({ tooLarge: true });
-        if (tooLarge) ctx.saveState({ claudeSessionId: null });
-        const error = exitFailure(mapper, code, stderr());
-        if (error) return reject(error);
-        resolve({});
+        const end = runEnd({ ctx, mapper, code, stderr: stderr(), fork, resume, attach, remote });
+        if (end.error) return reject(end.error);
+        resolve(end.value);
       };
       // A stopped turn ends once its CLI’s whole group has exited, even if something it started still holds its output
       // open, so the session’s next turn never runs beside it (#126).
