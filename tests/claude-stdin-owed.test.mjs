@@ -146,3 +146,29 @@ test('#1975 an assistant’s words that look like a result don’t close stdin',
   assert.equal(stdin.writableEnded, true);
   read({ type: 'result', subtype: 'success' });
 });
+
+test('#1975 the report grace doesn’t run while another task is still listed: stdin stays open past it', () =>
+  onFakeClock(() => {
+    const { stdin, read } = held();
+    read(init);
+    read(tasks(['local_agent', 'local_agent']));
+    read(tasks(['local_agent'])); // t1 ended and owes its report; t0 still runs
+    read(result);
+    mock.timers.tick(2 * REPORT_GRACE_MS);
+    assert.equal(stdin.writableEnded, false, 'work is still listed');
+  }));
+
+test('#1975 a report turn that starts clears the grace: a long one keeps stdin open until its result', () =>
+  onFakeClock(() => {
+    const { stdin, read } = held();
+    read(init);
+    read(tasks(['local_agent']));
+    read(tasks([]));
+    read(result);
+    mock.timers.tick(REPORT_GRACE_MS / 2);
+    read(init); // the report turn
+    mock.timers.tick(2 * REPORT_GRACE_MS);
+    assert.equal(stdin.writableEnded, false, 'the report turn still runs');
+    read(result);
+    assert.equal(stdin.writableEnded, true, 'at its result');
+  }));
