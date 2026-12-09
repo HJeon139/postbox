@@ -43,9 +43,10 @@ function loopState() {
     }
     const own = e?.type === 'user' && !e.parent_tool_use_id;
     const blocks = own && Array.isArray(e.message?.content) ? e.message.content : [];
-    // The message’s tool_use_result is its one result’s, as the stream mapper reads it.
-    for (const c of blocks.length === 1 ? blocks : [])
-      if (c?.type === 'tool_result' && calls.delete(c.tool_use_id) && !c.is_error) {
+    // The message’s tool_use_result is its one tool_result’s, as the stream mapper reads it: other blocks don’t count.
+    const results = blocks.filter((/** @type {any} */ c) => c?.type === 'tool_result');
+    for (const c of results.length === 1 ? results : [])
+      if (calls.delete(c.tool_use_id) && !c.is_error) {
         const result = e.tool_use_result;
         if (result?.stopped === true) looping = scheduled = false;
         else if (Number(result?.scheduledFor) > 0) looping = scheduled = true;

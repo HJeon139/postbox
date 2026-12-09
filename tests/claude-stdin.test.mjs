@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
-import { holdStdin } from '../server/adapters/claude-stdin.mjs';
+import { holdStdin, userLine } from '../server/adapters/claude-stdin.mjs';
 import { forbidden, remoteCtx, starts } from './claude-code-remote-fixture.mjs';
 import { createFakeDaemon, fixtureLines } from './fake-daemon.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -258,6 +258,37 @@ test('#1975 only the result of the agent’s own ScheduleWakeup call counts, and
 
 test('#1975 a subagent’s ScheduleWakeup doesn’t hold the main conversation’s stdin (hand-written)', () => {
   assert.equal(closedAt([...schedule('scheduled', { subagent: true }), result]), 3);
+});
+
+test('#1975 a wakeup counts only from a message with one tool_result, whatever else it holds (hand-written)', () => {
+  const [call, answer] = schedule('scheduled');
+  const withText = { ...answer, message: { content: [{ type: 'text', text: 'Scheduled.' }, ...answer.message.content] } };
+  assert.equal(closedAt([call, withText, result]), null, 'a text block beside its one result: still scheduled');
+  const other = { type: 'tool_result', tool_use_id: 'toolu_other' };
+  const twoResults = { ...answer, message: { content: [...answer.message.content, other] } };
+  assert.equal(closedAt([call, twoResults, result]), 3, 'two results: tool_use_result could be either’s, so none counts');
+});
+
+test('#1975 a command_lifecycle that completes a wakeup’s turn doesn’t start one (hand-written)', () => {
+  const completed = { ...wakeupStarts, state: 'completed' };
+  assert.equal(closedAt([...schedule('scheduled'), result, completed, said, result]), null, 'the wakeup is still pending');
+});
+
+test('#1975 the message written to stdin is the main conversation’s, and stdin is ended once', () => {
+  const line = JSON.parse(userLine('Go'));
+  assert.ok('parent_tool_use_id' in line && line.parent_tool_use_id === null, 'parent_tool_use_id: null, as the CLI reads a top-level message');
+  let ended = 0;
+  const stdin = {
+    write: () => true,
+    end: () => ended++,
+    get writableEnded() {
+      return ended > 0;
+    },
+  };
+  const read = holdStdin(/** @type {any} */ (stdin), 'Go', undefined);
+  read(result);
+  read(result);
+  assert.equal(ended, 1, 'a later result doesn’t end it again');
 });
 
 test('#1975 a fixed-interval /loop isn’t covered: a CronCreate call closes at the result, as the module comment says', () => {
