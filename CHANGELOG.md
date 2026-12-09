@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.24 (2026-12-09)
+
+### Fixes
+
+- **personas:** assign workspaces to retired personas too, live ones first
+- **personas:** carry over existing handle workspaces by persona id
+- **adapters:** key default local work folder by persona id (agent.<id>)
+
 ## 5.15.23 (2026-12-09)
 
 ### Fixes
