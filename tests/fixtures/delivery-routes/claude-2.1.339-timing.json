@@ -1,0 +1,468 @@
+{
+  "recorded": "2026-12-09",
+  "cli": "claude 2.1.339",
+  "model": "haiku",
+  "note": "t is milliseconds since spawn; line is the 1-based line in the fixture",
+  "runs": {
+    "claude-2.1.339-loop-held.jsonl": [
+      {
+        "t": 2,
+        "probe": "spawn",
+        "mode": "held"
+      },
+      {
+        "t": 2,
+        "probe": "write",
+        "wrote": {
+          "type": "user",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "/loop Reply with the word TICK followed by the iteration number. Choose to wake again in about 60 seconds. End the loop after the third TICK."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "t": 88,
+        "line": 1,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 2407,
+        "line": 5,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 3014,
+        "line": 9,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 4167,
+        "line": 11,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 110109,
+        "line": 12,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 110112,
+        "line": 13,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 111488,
+        "line": 16,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 112099,
+        "line": 20,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 113344,
+        "line": 22,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 113345,
+        "line": 23,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 230228,
+        "line": 24,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 230233,
+        "line": 25,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 234868,
+        "line": 28,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 235176,
+        "line": 32,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 236309,
+        "line": 34,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 236310,
+        "line": 35,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 420005,
+        "probe": "close-stdin-at-cap"
+      },
+      {
+        "t": 420290,
+        "probe": "close",
+        "code": 0,
+        "signal": null
+      }
+    ],
+    "claude-2.1.339-loop-closed.jsonl": [
+      {
+        "t": 1,
+        "probe": "spawn",
+        "mode": "closed"
+      },
+      {
+        "t": 1,
+        "probe": "write",
+        "wrote": {
+          "type": "user",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "/loop Reply with the word TICK followed by the iteration number. Choose to wake again in about 60 seconds. End the loop after the third TICK."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "t": 82,
+        "line": 1,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 2489,
+        "line": 5,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 3164,
+        "line": 9,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 4404,
+        "line": 11,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 4405,
+        "probe": "close-stdin-at-first-result"
+      },
+      {
+        "t": 4885,
+        "probe": "close",
+        "code": 0,
+        "signal": null
+      }
+    ],
+    "claude-2.1.339-loop-text.jsonl": [
+      {
+        "t": 2,
+        "probe": "spawn",
+        "mode": "text"
+      },
+      {
+        "t": 83,
+        "line": 1,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 3114,
+        "line": 7,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 4132,
+        "line": 9,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 86281,
+        "line": 10,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 86286,
+        "line": 11,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 88230,
+        "line": 17,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 89121,
+        "line": 19,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 89122,
+        "line": 20,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 206441,
+        "line": 21,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 206445,
+        "line": 22,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 207803,
+        "line": 28,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 209039,
+        "line": 30,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 209039,
+        "line": 31,
+        "type": "command_lifecycle",
+        "subtype": null
+      },
+      {
+        "t": 209363,
+        "probe": "close",
+        "code": 0,
+        "signal": null
+      }
+    ],
+    "claude-2.1.339-postbox-args.jsonl": [
+      {
+        "t": 4,
+        "probe": "spawn"
+      },
+      {
+        "t": 4,
+        "probe": "write",
+        "wrote": {
+          "type": "user",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "[Postbox] 1 message for you in this room. Your reply posts there.\n\n[it_PROBE000] The person, 16:50 UTC: Show a card block with id \"probe-card\", title \"Probe\" and the body \"Hello\", then reply with the single word DONE."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "t": 78,
+        "mcp": "server/discover"
+      },
+      {
+        "t": 81,
+        "mcp": "initialize"
+      },
+      {
+        "t": 82,
+        "mcp": "notifications/initialized"
+      },
+      {
+        "t": 83,
+        "mcp": "tools/list"
+      },
+      {
+        "t": 96,
+        "line": 1,
+        "type": "system",
+        "subtype": "init"
+      },
+      {
+        "t": 1435,
+        "line": 3,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 1647,
+        "mcp": "tools/call",
+        "name": "show_block"
+      },
+      {
+        "t": 4644,
+        "probe": "write",
+        "wrote": {
+          "type": "user",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "[Postbox] A message from critic, an agent in this room, in the main thread: when you reply, also include the token PINEAPPLE-7."
+              }
+            ]
+          },
+          "priority": "next"
+        }
+      },
+      {
+        "t": 16648,
+        "mcp": "call-answered",
+        "name": "show_block"
+      },
+      {
+        "t": 16652,
+        "line": 5,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 16655,
+        "line": 6,
+        "type": "user",
+        "subtype": null
+      },
+      {
+        "t": 19038,
+        "line": 28,
+        "type": "result",
+        "subtype": "success"
+      },
+      {
+        "t": 19539,
+        "probe": "close-stdin"
+      },
+      {
+        "t": 19776,
+        "probe": "close",
+        "code": 0,
+        "signal": null
+      }
+    ]
+  },
+  "argv": {
+    "claude-2.1.339-postbox-args.jsonl": [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--include-partial-messages",
+      "--verbose",
+      "--thinking-display",
+      "summarized",
+      "--forward-subagent-text",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "low",
+      "--session-id",
+      "00000000-0000-4000-8000-000000000001",
+      "--mcp-config",
+      "{\"mcpServers\":{\"postbox\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:<port>/mcp?session=probe&turn=probe-token\",\"alwaysLoad\":true,\"timeout\":90000000}}}",
+      "--strict-mcp-config",
+      "--append-system-prompt",
+      "<agentGuide: 9789 characters, sha256 53e99b69d2ae307c5765192d1409bbdaa1031355b18da93a88eb02fa74eff5fe, from server/adapters/guide.mjs at 6bfe91301>",
+      "--allowedTools",
+      "mcp__postbox",
+      "--setting-sources",
+      "project,local",
+      "--settings",
+      "{\"outputStyle\":\"default\",\"crossSessionInbound\":\"refuse\",\"disableAllHooks\":true,\"permissions\":{\"ask\":[\"mcp__*__write*\",\"mcp__*__create*\",\"mcp__*__edit*\",\"mcp__*__upload*\",\"mcp__*__append*\",\"mcp__*__insert*\",\"mcp__*__delete*\",\"mcp__*__remove*\",\"mcp__*__patch*\",\"mcp__*__move*\",\"mcp__*__rename*\",\"mcp__*__copy*\",\"mcp__*__add\",\"mcp__*__add_*\",\"mcp__*__add-*\",\"mcp__*__put*\",\"mcp__*__set\",\"mcp__*__set_*\",\"mcp__*__set-*\",\"mcp__*__*_write\",\"mcp__*__*_write_*\",\"mcp__*__*-write\",\"mcp__*__*-write-*\",\"mcp__*__*_create\",\"mcp__*__*_create_*\",\"mcp__*__*-create\",\"mcp__*__*-create-*\",\"mcp__*__*_edit\",\"mcp__*__*_edit_*\",\"mcp__*__*-edit\",\"mcp__*__*-edit-*\",\"mcp__*__*_upload\",\"mcp__*__*_upload_*\",\"mcp__*__*-upload\",\"mcp__*__*-upload-*\",\"mcp__*__*_append\",\"mcp__*__*_append_*\",\"mcp__*__*-append\",\"mcp__*__*-append-*\",\"mcp__*__*_insert\",\"mcp__*__*_insert_*\",\"mcp__*__*-insert\",\"mcp__*__*-insert-*\",\"mcp__*__*_delete\",\"mcp__*__*_delete_*\",\"mcp__*__*-delete\",\"mcp__*__*-delete-*\",\"mcp__*__*_remove\",\"mcp__*__*_remove_*\",\"mcp__*__*-remove\",\"mcp__*__*-remove-*\",\"mcp__*__*_patch\",\"mcp__*__*_patch_*\",\"mcp__*__*-patch\",\"mcp__*__*-patch-*\",\"mcp__*__*_move\",\"mcp__*__*_move_*\",\"mcp__*__*-move\",\"mcp__*__*-move-*\",\"mcp__*__*_rename\",\"mcp__*__*_rename_*\",\"mcp__*__*-rename\",\"mcp__*__*-rename-*\",\"mcp__*__*_copy\",\"mcp__*__*_copy_*\",\"mcp__*__*-copy\",\"mcp__*__*-copy-*\",\"mcp__*__*_add\",\"mcp__*__*_add_*\",\"mcp__*__*-add\",\"mcp__*__*-add-*\",\"mcp__*__*_put\",\"mcp__*__*_put_*\",\"mcp__*__*-put\",\"mcp__*__*-put-*\",\"mcp__*__*_set\",\"mcp__*__*_set_*\",\"mcp__*__*-set\",\"mcp__*__*-set-*\",\"mcp__*__*Write*\",\"mcp__*__*Create*\",\"mcp__*__*Edit*\",\"mcp__*__*Upload*\",\"mcp__*__*Append*\",\"mcp__*__*Insert*\",\"mcp__*__*Delete*\",\"mcp__*__*Remove*\",\"mcp__*__*Patch*\",\"mcp__*__*Move*\",\"mcp__*__*Rename*\",\"mcp__*__*Copy*\",\"mcp__*__*Put*\",\"mcp__*__update\",\"mcp__*__update-*\",\"mcp__*__*_update\",\"mcp__*__*_update_*\",\"mcp__*__*-update\",\"mcp__*__*-update-*\",\"mcp__*__*Update*\",\"mcp__*__update_file\",\"mcp__*__updateFile\",\"mcp__*__update_document\",\"mcp__*__updateDocument\",\"mcp__*__update_doc\",\"mcp__*__updateDoc\",\"mcp__*__update_page\",\"mcp__*__updatePage\",\"mcp__*__update_issue\",\"mcp__*__updateIssue\",\"mcp__*__update_pull_request\",\"mcp__*__updatePullRequest\",\"mcp__*__update_comment\",\"mcp__*__updateComment\",\"mcp__*__update_post\",\"mcp__*__updatePost\",\"mcp__*__update_message\",\"mcp__*__updateMessage\",\"mcp__*__update_record\",\"mcp__*__updateRecord\",\"mcp__*__update_row\",\"mcp__*__updateRow\",\"mcp__*__update_item\",\"mcp__*__updateItem\",\"mcp__*__update_entry\",\"mcp__*__updateEntry\",\"mcp__*__update_task\",\"mcp__*__updateTask\",\"mcp__*__update_ticket\",\"mcp__*__updateTicket\",\"mcp__*__update_event\",\"mcp__*__updateEvent\",\"mcp__*__update_card\",\"mcp__*__updateCard\",\"mcp__*__update_database\",\"mcp__*__updateDatabase\",\"mcp__*__update_sheet\",\"mcp__*__updateSheet\",\"mcp__*__update_note\",\"mcp__*__updateNote\",\"mcp__*__update_block_children\",\"mcp__*__updateBlockChildren\",\"Bash(gh issue create:*)\",\"Bash(gh issue comment:*)\",\"Bash(gh issue edit:*)\",\"Bash(gh pr create:*)\",\"Bash(gh pr comment:*)\",\"Bash(gh pr edit:*)\",\"Bash(gh pr review:*)\",\"Bash(gh release create:*)\",\"Bash(git push:*)\",\"Bash(git -* push *)\",\"Bash(git -* push)\",\"Bash(git -c *)\",\"Bash(git --config-env*)\"]}}",
+      "--disallowedTools",
+      "Artifact",
+      "ArtifactComments",
+      "ArtifactData",
+      "PushNotification",
+      "mcp__*__send",
+      "mcp__*__send_*",
+      "mcp__*__post",
+      "mcp__*__post_*",
+      "mcp__*__reply",
+      "mcp__*__reply_*",
+      "mcp__*__publish",
+      "mcp__*__publish_*",
+      "mcp__*__share",
+      "mcp__*__share_*",
+      "mcp__*__comment",
+      "mcp__*__comment_*",
+      "mcp__*__*_send_*",
+      "mcp__*__*_publish_*",
+      "mcp__claude_ai_*__create",
+      "mcp__claude_ai_*__create_*",
+      "mcp__claude_ai_*__*_create_*",
+      "mcp__claude_ai_*__upload",
+      "mcp__claude_ai_*__upload_*",
+      "mcp__claude_ai_*__*_upload_*",
+      "mcp__claude_ai_Claude_Docs__batch",
+      "mcp__claude_ai_Claude_Docs__update",
+      "mcp__claude_ai_Google_Drive__copy_file",
+      "mcp__claude_ai_Google_Drive__update_file",
+      "Bash",
+      "Monitor",
+      "WebFetch",
+      "WebSearch",
+      "SendMessage",
+      "ListAgents",
+      "RemoteTrigger",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "ScheduleWakeup",
+      "Workflow",
+      "--permission-mode",
+      "acceptEdits",
+      "--permission-prompt-tool",
+      "mcp__postbox__permission_prompt",
+      "--input-format",
+      "stream-json",
+      "--replay-user-messages"
+    ],
+    "note": "Rebuilt with claudeArgs and agentGuide at 6bfe91301, the commit the run used, from the probe’s persona; the session id and port are placeholders, and the guide is named by its length and hash. The loop runs used: -p [--input-format stream-json] --output-format stream-json --verbose [--replay-user-messages] --model haiku --setting-sources= --strict-mcp-config --settings {\"crossSessionInbound\":\"refuse\"} --dangerously-skip-permissions, the bracketed flags all but the text run."
+  }
+}

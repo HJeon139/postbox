@@ -92,7 +92,7 @@ test('Run everything with Web off and no hook never starts agy, says what to do,
     const { error, spawned, left } = await turn({ permissionMode: 'bypass' }, o);
     assert.match(String(error?.message), OPTIONS, JSON.stringify(o));
     assert.equal(spawned.length, 0, 'agy wasn’t started');
-    assert.deepEqual(left, ['gem'], 'the plugin is gone');
+    assert.deepEqual(left, ['agent.gem'], 'the plugin is gone');
   }
 });
 
@@ -102,7 +102,7 @@ test('the restart of a lost conversation checks the hook again, and stops when i
   const bypass = await turn({ permissionMode: 'bypass' }, { ...once, state: { ...state } });
   assert.match(String(bypass.error?.message), OPTIONS);
   assert.equal(bypass.spawned.length, 1, 'the restart didn’t start');
-  assert.deepEqual(bypass.left, ['gem']);
+  assert.deepEqual(bypass.left, ['agent.gem']);
   // In Auto the restart runs, in agy’s own mode, since the hook can’t ask.
   const auto = await turn({ permissionMode: 'auto' }, { ...once, state: { ...state } });
   assert.equal(auto.error, null);
@@ -121,7 +121,7 @@ test('the follow-up after a refusal checks the hook again, and stops when it no 
   const changed = await turn({ permissionMode: 'bypass' }, { onSpawn: tamper, state: state(), runs: ['refused', 'first'] });
   assert.match(String(changed.error?.message), OPTIONS);
   assert.equal(changed.spawned.length, 1, 'the follow-up didn’t start');
-  assert.deepEqual(changed.left, ['gem']);
+  assert.deepEqual(changed.left, ['agent.gem']);
 });
 
 // PR #1515’s second review: a hook whose import broke passed the check. The check runs it (the probe, run for real in
@@ -131,7 +131,7 @@ test('a hook that doesn’t answer stops Run everything with Web off, and other 
   const bypass = await turn({ permissionMode: 'bypass' }, { hookProbe: silent });
   assert.match(String(bypass.error?.message), OPTIONS);
   assert.equal(bypass.spawned.length, 0);
-  assert.deepEqual(bypass.left, ['gem']);
+  assert.deepEqual(bypass.left, ['agent.gem']);
   const auto = await turn({ permissionMode: 'auto' }, { hookProbe: silent });
   assert.equal(auto.error, null);
   assert.ok(!auto.spawned[0].includes('--dangerously-skip-permissions'));
@@ -167,13 +167,13 @@ test('#314 a turn’s plugin is noted beside the work root while agy runs, and d
 // turn runs without Postbox’s plugin, as with a hook that didn’t check out.
 test('a turn leaves a `postbox` plugin folder it didn’t write as it was, and runs without its own', async () => {
   const seed = (/** @type {string} */ work) => {
-    mkdirSync(join(work, 'gem', PLUGIN_DIR), { recursive: true });
-    writeFileSync(join(work, 'gem', PLUGIN_DIR, 'notes.md'), 'mine\n');
+    mkdirSync(join(work, 'agent.gem', PLUGIN_DIR), { recursive: true });
+    writeFileSync(join(work, 'agent.gem', PLUGIN_DIR, 'notes.md'), 'mine\n');
   };
   const said = mock.method(console, 'error', () => {});
   const { error, spawned, root } = await turn({ permissionMode: 'auto' }, { seed }).finally(() => said.mock.restore());
   assert.equal(error, null);
   assert.equal(spawned.length, 1, 'the turn ran');
   assert.ok(!spawned[0].includes('--dangerously-skip-permissions'), 'without the hook');
-  assert.deepEqual(readdirSync(join(root, 'work', 'gem', PLUGIN_DIR), { recursive: true }), ['notes.md'], 'nothing written there, nothing removed');
+  assert.deepEqual(readdirSync(join(root, 'work', 'agent.gem', PLUGIN_DIR), { recursive: true }), ['notes.md'], 'nothing written there, nothing removed');
 });

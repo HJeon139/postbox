@@ -2,7 +2,7 @@
 
 Part of [#2113](https://github.com/HJeon139/postbox/issues/2113) (a turn’s end and start read the whole room), and the third index beside the item index (`712b-item-index.md`), after the turn index (`2113-turn-items.md`) and the index of items with reactions ([#2142](https://github.com/HJeon139/postbox/pull/2142)). Cited at `main` `8c27254a6`.
 
-**Where it stands** (8 December 2026): a proposal, for review before any code. It depends on #2134 (the turn index and the reducer’s patch hook) and #2142 (the hook becoming one call, `notePatched`).
+**Where it stands** (9 December 2026): built in #2148, on #2134 (the turn index and the reducer’s patch hook) and #2142 (the hook becoming one call, `notePatched`). The integrator’s review of #2148 measured the first version slower than `main` once a third or more of a room’s items were blocks, so the index now holds only the cards that can still wait, and is kept exact at each write rather than checked at each read (“The design”, “Cost”).
 
 ## The problem
 
@@ -45,15 +45,16 @@ In `shared/`, beside the item index and under its rules: a `WeakMap` keyed by th
 
 - **One module for the indexes of items that pass a test,** `shared/marked-items.mjs`: each index is named, with the test an item passes and the patch keys that can make it pass.
   - `reacted`: has reactions; keys `reactions`. It replaces #2142’s `shared/reacted-items.mjs`, which is the same code for one test.
-  - `cards`: is a card, as above; keys `status` and `asks`.
-- **`markedItemsOf(list, name)`**: the items that pass the test now, in list order. The positions are a sorted array (`placeSorted`, `shared/sorted-positions.mjs`); the lazy build appends, and a patch inserts at its place by binary search, once.
-- **`notePatched(list, p, patch)`** marks the position in each index whose keys the patch sets. An item that stops passing (a card answered, reactions taken back) keeps its position and fails the read check.
+  - `cards`: a card that can still wait: a wake request, permission, tool request or view request while its status is open; a block that asks (an `ASKING` type, or AskUserQuestion’s, which `server/ask-question.mjs` always adds with `question: true`) until answered; an agent’s reply that failed and wasn’t dismissed, or that asks people who haven’t all read it (an empty `asks` still asks: the room’s last person). Its keys are every field the test reads but `kind`: `status`, `answered`, `block`, `question`, `dismissed`, `asks` and `asksSeen`. Apps, progress blocks and answered cards aren’t in it.
+- **`markedItemsOf(list, name)`**: the items that pass the test now, in list order. The positions are a sorted array (`shared/sorted-positions.mjs`); the lazy build appends, and a patch inserts or drops its position by binary search. The array of items is kept until the index changes, so a turn’s several reads of one thread build it once.
+- **`firstMarked(list, name, pick)`**: the first that passes and `pick`, stopping there, as a `find` over the list did.
+- **`notePatched(list, p, patch)`** marks the position again in each index whose keys the patch sets: in if its item passes now, out if not. A move’s stub marks its position again too (`noteReplaced`). So the index is exact without a check on read; a card that opens again (an asking block its agent updates, `answered: false`, `block-update.mjs`) comes back by the patch that opens it, which sets one of the keys. `askAgain` patches only an open card’s `turnId`, so its card never left.
 - **`store.pending.cards(threadId)`**: the cards as written, from the held view while a commit is held, as `store.pending.turnItems` reads a turn’s items.
 
 Then:
 
 - **`nextNeed` and `keptTurns`** read `store.pending.cards(threadId)` for each of `threadsOf`’s threads, in the same order as today, and call `needOf` on each as today. The order matters: on a tie of rank and time, `challengerWins` (`card-needs.mjs:265`) gives it to the card seen later, so keeping list order keeps the answers.
-- **`heldFor`** reads `markedItemsOf(store.items(conversation), 'cards')` and takes the first open wake card, as today’s `find`. It stays on published items.
+- **`heldFor`** takes `firstMarked(store.items(conversation), 'cards', open wake request)`, stopping at it, as today’s `find` does. It stays on published items.
 - **`releaseNeed`’s lookup of the card being released** (`card-needs.mjs:288`, a `find` by id over the thread) becomes `store.pending.item`, which the item index answers in O(1). That needs no new index.
 
 ```mermaid
@@ -70,13 +71,23 @@ flowchart LR
 - **C1. Exact:** for every list, `markedItemsOf(list, 'cards')` equals `list.filter(isCard)`, in order, without duplicates. A randomized stream checks it: adds of each kind, replies added failed or asking, patches setting `status` (to `failed` and back), `asks` (set and cleared, as `markAsks` does) and other fields, moves, loads and held views. It includes a patch on a position the lazy build hasn’t reached, and one lower than others already marked.
 - **C2. Same answers:** a randomized differential test keeps today’s full walks of `nextNeed`, `keptTurns` and `heldFor` as references, and over random rooms, sessions, turns, kept turns, `keep` and released cards, the indexed versions return the same answers.
 - **C3. Not state:** `JSON.stringify(state)` is unchanged by reads, as the id index’s I2.
-- **C4. The hook is needed:** C1’s and C2’s tests fail with the `status` or `asks` key taken out of the `cards` index’s keys.
+- **C4. The hook is needed:** the tests fail with any of `status`, `answered` or `asks` taken out of the keys, with the hook out of `notePatched`, with no drop of a position that stops passing, or with no new mark of a move’s stub. C2 reads between writes, so it sees the hook too.
 
 ## Cost
 
-- O(the cards ever in the agent’s threads) per read, amortized O(1) per append, O(n) once per loaded list, and one position per card, only for lists read this way.
-- **What isn’t measured:** how many items of a real room are cards. Blocks are counted whole, including apps and progress blocks that never ask, so a room of many apps keeps more positions. Narrowing `block` to `ASKING` types plus AskUserQuestion’s blocks would cut that, but AskUserQuestion’s block is decided by `rt.permissionWaits`, not by the item, so this design counts every block and leaves the narrowing out.
-- Cards that are answered stay marked. Dropping them on read would need the test to say a card can never wait again, which `askAgain` breaks (#1868), so they stay.
+- O(the cards that can still wait) for a read after the index changed, O(1) for one after it didn’t; amortized O(1) per append; O(n) once per loaded list; one position per open card, only for lists read this way. A patch that opens or closes a card at an old position costs a binary search and a splice, O(the open cards).
+- **Measured** (`nextNeed`, `keptTurns` and `heldFor` together, on a warm index, at 300,000 items; `main` and #2148 alternated, three runs each, in ms):
+
+  | Blocks in the room | `main` | #2148 |
+  |---|---|---|
+  | None | 7.0–8.8 | 0.003–0.005 |
+  | 10% to 100% of items, closed (answered choices, apps, progress blocks, a third each) | 7.2–9.0 | 0.003–0.005 |
+  | 10% of items, open asking blocks of the last turn | 8.7–9.6 | 2.1–2.4 |
+  | 50%, open | 11.2–13.6 | 8.6–12.4 |
+  | 100%, open | 11.2–13.5 | 11.8–12.5 |
+
+  An open asking block is a need, so every one of them is read either way; a room has few at a time.
+- **What isn’t measured:** how many cards a real room holds open at once.
 
 ## Tests that fail first
 

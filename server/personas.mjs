@@ -7,6 +7,7 @@
 // listeners do what that means for host turns, sessions, tool asks and the queue.
 
 import { modelDefault } from '../shared/agent-facts.mjs';
+import { carryOverWorkspaces, idLocalFolderName } from './adapters/folder.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, POSTBOX_SERVER } from './adapters/setup.mjs';
 import { placedFolder } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
@@ -44,6 +45,8 @@ export class Personas {
     this.bus = bus;
     this.placement = placement;
     this.adapters = adapters;
+    // Pin each live pre-upgrade persona’s default local workspace folder once by id (#2066).
+    carryOverWorkspaces(store, hosted);
   }
 
   // ── Finding ────────────────────────────────────────────────────────────────────────
@@ -118,8 +121,9 @@ export class Personas {
     checkSetup({ usesHostSetup, canPublish, mcpOff, skillsOff });
     const placed = this.placement.placement(remote, backend);
     if (!placed && !this.placement.runsHere(backend)) throw httpError(422, this.placement.notHere(backend));
+    const id = newId('pe');
     const p = {
-      id: newId('pe'),
+      id,
       handle,
       description,
       instructions,
@@ -132,6 +136,7 @@ export class Personas {
       mcpOff: serverNames(mcpOff),
       skillsOff: skillNames(skillsOff),
       folder: placedFolder(folder, placed, this.hosted),
+      workspace: idLocalFolderName({ id, handle }),
       tools: [...new Set(tools)],
       examples,
       createdBy,
