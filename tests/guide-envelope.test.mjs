@@ -14,6 +14,7 @@ import { test } from 'node:test';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { agentGuide, formatMessage, turnFacts } from '../server/adapters/guide.mjs';
 import { formatLint, lintMessage } from '../server/checks.mjs';
+import { sentText } from './claude-sent.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 // Fixed paths under /tmp outlive the run and collide between users (#823); each is a temp folder of this file’s.
@@ -187,7 +188,7 @@ test('CX-3: a tool turned off mid-session shows as off in a resumed Claude Code 
   // Claude Code would keep the first turn’s system prompt anyway; Postbox passes the same one, so nothing is lost.
   assert.equal(system(next), system(first));
   assert.doesNotMatch(system(next), /Turned off for you/);
-  assert.doesNotMatch(first.stdin, /Turned off for you/);
-  assert.ok(next.stdin.startsWith('Run them again.'), 'the request leads the turn');
-  assert.match(next.stdin, /## Turned off for you[\s\S]*running commands \(shell\)/);
+  assert.doesNotMatch(sentText(first.stdin), /Turned off for you/);
+  assert.ok(sentText(next.stdin).startsWith('Run them again.'), 'the request leads the turn');
+  assert.match(sentText(next.stdin), /## Turned off for you[\s\S]*running commands \(shell\)/);
 });
