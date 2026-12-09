@@ -1,13 +1,15 @@
 // Work pages and the live stream arrive independently (#2112). Keep the sequence of each loaded
 // entry and the patches heard during a request, including patches for entries the page didn’t have.
 
+import { applyWorkOverview } from './work-overview-live.mjs';
+
 const byState = new WeakMap();
 
 /** @param {any} state @param {string} convId */
 export function workCache(state, convId) {
   let rooms = byState.get(state);
   if (!rooms) byState.set(state, (rooms = new Map()));
-  if (!rooms.has(convId)) rooms.set(convId, { byId: new Map(), ordered: [], requests: new Set() });
+  if (!rooms.has(convId)) rooms.set(convId, { byId: new Map(), ordered: [], requests: new Set(), overviewRequests: new Set() });
   return rooms.get(convId);
 }
 
@@ -29,6 +31,19 @@ export function hearWork(state, type, data, seq) {
   if (!cache) return false;
   const id = type === 'work.add' ? data.entry.id : data.id;
   const known = cache.byId.get(id);
+  const overview = cache.overviews?.get('');
+  const watched = overview || cache.overviewRequests.size;
+  const was = watched && type === 'work.patch' && known && known.seq < seq ? { ...known.entry } : null;
+  const changed = applyLiveEntry(state, cache, type, data, id, known, seq);
+  if (!watched) return changed;
+  const event = { type, data: type === 'work.add' ? { ...data, entry: { ...data.entry } } : data, seq, known: was };
+  for (const pending of cache.overviewRequests) pending.push(event);
+  if (overview) applyWorkOverview(overview, event, state.work[convId] ?? []);
+  return changed || Boolean(watched);
+}
+
+function applyLiveEntry(state, cache, type, data, id, known, seq) {
+  const { convId } = data;
   if (known && known.seq >= seq) return false;
   if (type === 'work.add') {
     if (known) return false;
@@ -43,6 +58,16 @@ export function hearWork(state, type, data, seq) {
   Object.assign(known.entry, data.patch);
   known.seq = seq;
   return true;
+}
+
+export function placeWorkOverview(cache, before, answer, events, entries) {
+  cache.overviews ??= new Map();
+  const current = cache.overviews.get(before);
+  if (current && current.readSeq > answer.seq) return;
+  answer.readSeq = answer.seq;
+  answer.earlier = Boolean(before);
+  for (const event of events) applyWorkOverview(answer, event, entries);
+  cache.overviews.set(before, answer);
 }
 
 /** @param {any} state @param {string} convId @param {any} cache @param {any[]} patches @param {any[]} pages */

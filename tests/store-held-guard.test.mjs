@@ -91,7 +91,7 @@ const LEDGER = {
   'ledger-remote.mjs': ['hostEdit'], // a host edit the turn is recording
   'ledger-answers.mjs': ['restore'], // restore reads back the entry it just patched
   // entry() itself reads the store’s pending work entry (#2083), placed with the store’s pending reads.
-  'ledger.mjs': ['commandEnded', 'commandEnded', 'taskEnded', 'jobUpdate', 'recordChange'], // entries the ledger patches as the turn goes
+  'ledger.mjs': ['patch', 'commandEnded', 'commandEnded', 'taskEnded', 'jobUpdate', 'recordChange'], // entries the ledger patches as the turn goes
   'ledger-end.mjs': ['writeEnd', 'writeEnd', 'writeEnd'], // the turn’s entry and its commands’, patched at its end
   'turn-end-work.mjs': ['workLine'], // the turn’s line of its work
   'thread-summary.mjs': ['summarizeThread'], // the summary’s cost, patched on its entry

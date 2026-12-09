@@ -20,7 +20,7 @@ import { assetsSection } from './work-assets.mjs';
 import { COMMAND_WORDS, commandsSection, GLYPH } from './work-commands.mjs';
 import { diffView } from './work-diff.mjs';
 import { paintWork, workTarget } from './work-focus.mjs';
-import { watchGit } from './work-git.mjs';
+import { watchGit, workChangesGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
 import { loadWork, refreshOverview, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
@@ -744,9 +744,9 @@ export function mountWorkPane(threadId) {
     const said = (ch.type === 'item.add' || ch.type === 'item.patch') && ch.data.threadId === threadId && chat.said();
     // An app retired or brought back: Apps and reviews draws its tag.
     const retired = ch.type === 'app' && shownNow.appChanged(ch.data);
-    if (!full && (said || (ch.data?.convId === threadId && (ch.type === 'work.add' || ch.type === 'work.patch')))) {
+    if (!full && workChangesGit(ch, threadId)) {
       clearTimeout(overviewTimer);
-      overviewTimer = setTimeout(() => void refreshOverview(threadId, { overview: true, selected: target }), 150);
+      overviewTimer = setTimeout(() => void refreshOverview(threadId, { overview: true, selected: target }), 800);
     }
     if (ch.type === 'load' || (ch.type === 'turn.archive' && ch.data.convId === threadId)) earlier = [];
     if (ch.type === 'load' || ch.type.startsWith('asset') || work || said || retired) live.soon();

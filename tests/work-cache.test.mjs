@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { forgetWork, hearWork, holdsWork, placeWorkPages, workCache } from '../app/js/work-cache.mjs';
+import { forgetWork, hearWork, holdsWork, placeWorkOverview, placeWorkPages, workCache } from '../app/js/work-cache.mjs';
 
 const convId = 'th_room';
 const id = 'wk_old';
@@ -95,4 +95,38 @@ test('placing a live entry into its historical slot merges it with earlier pages
     ['first', 'known', 'middle', 'latest'],
   );
   assert.equal(state.work[convId].at(-1), latest);
+});
+
+test('overview installation applies work received after the read, once and in stream order', () => {
+  const state = { work: {} };
+  const cache = workCache(state, convId);
+  const delayed = [];
+  cache.overviewRequests.add(delayed);
+  const entry = { kind: 'command', id: 'early', turnId: 'tr', state: 'running', command: 'npm test' };
+  hearWork(state, 'work.add', { convId, entry }, 12);
+  hearWork(state, 'work.patch', { convId, id: entry.id, patch: { state: 'failed', exit: 11 } }, 13);
+  const overview = { seq: 11, latestTurn: 'tr', commandCount: 0, failedCount: 0, latestAlerts: 0, commands: [] };
+  placeWorkOverview(cache, '', overview, delayed, state.work[convId]);
+  assert.equal(overview.seq, 13);
+  assert.equal(overview.commandCount, 1);
+  assert.equal(overview.failedCount, 1);
+  assert.equal(overview.latestAlerts, 1);
+  assert.equal(overview.failedNow, true);
+  assert.equal(overview.commands[0].exit, 11);
+  placeWorkOverview(cache, '', { seq: 10 }, [], state.work[convId]);
+  assert.equal(cache.overviews.get(''), overview);
+});
+
+test('a patch can update an old command’s overview while its raw entry is absent', () => {
+  const state = { work: {} };
+  const cache = workCache(state, convId);
+  const overview = { seq: 11, latestTurn: 'tr', commandCount: 50, failedCount: 2, latestAlerts: 0, commands: [] };
+  placeWorkOverview(cache, '', overview, [], []);
+  const prior = { kind: 'command', id: 'older', turnId: 'previous', state: 'background', command: 'npm test' };
+  assert.equal(hearWork(state, 'work.patch', { convId, id: prior.id, prior, patch: { state: 'failed' } }, 12), true);
+  assert.equal(overview.commandCount, 50);
+  assert.equal(overview.failedCount, 3);
+  assert.equal(overview.latestAlerts, 0);
+  assert.equal(overview.commands[0].id, prior.id);
+  assert.equal(state.work[convId], undefined);
 });

@@ -3,7 +3,7 @@
 
 import { client } from './client.mjs';
 import { h } from './dom.mjs';
-import { forgetWork, holdsWork, placeWorkPages, workCache } from './work-cache.mjs';
+import { forgetWork, holdsWork, placeWorkOverview, placeWorkPages, workCache } from './work-cache.mjs';
 
 const loads = new WeakMap();
 const completed = new WeakMap();
@@ -94,11 +94,14 @@ export function workOverview(convId, before = '') {
 export function refreshOverview(convId, scope) {
   const cache = workCache(client.state, convId);
   const asked = loads.get(cache);
-  if (scope) {
-    const key = overviewQuery(scope).toString();
-    if (asked?.get(key)?.done && !failures.get(cache)?.has(key)) asked.delete(key);
-    return loadWork(convId, scope);
+  const key = overviewQuery(scope).toString();
+  const pending = asked?.get(key);
+  if (pending && !pending.done) {
+    pending.refresh = true;
+    return pending.promise;
   }
+  if (pending?.done && !failures.get(cache)?.has(key)) asked.delete(key);
+  return loadWork(convId, scope);
 }
 
 function overviewQuery({ before, selected }) {
@@ -131,7 +134,8 @@ export function loadWork(convId, scope = {}) {
   const run = async () => {
     const pages = [];
     const heard = [];
-    cache.requests.add(heard);
+    const requests = scope.overview ? cache.overviewRequests : cache.requests;
+    requests.add(heard);
     try {
       while (current()) {
         const response = await fetch(`/api/threads/${encodeURIComponent(convId)}/work?${q}`, { cache: 'no-store' });
@@ -139,8 +143,7 @@ export function loadWork(convId, scope = {}) {
         const answer = await response.json();
         if (!current() || answer.epoch !== epoch) return 'stale';
         if (scope.overview) {
-          cache.overviews ??= new Map();
-          cache.overviews.set(scope.before ?? '', answer);
+          placeWorkOverview(cache, scope.before ?? '', answer, heard, state.work[convId] ?? []);
           return 'loaded';
         }
         pages.push(answer);
@@ -155,16 +158,18 @@ export function loadWork(convId, scope = {}) {
       for (const turn of turns) done.add(turnKey(turn));
       return 'loaded';
     } finally {
-      cache.requests.delete(heard);
+      requests.delete(heard);
     }
   };
   const promise = run()
     .catch(() => 'failed')
     .then((status) => {
       if (current()) {
-        asked.get(key).done = true;
+        const request = asked.get(key);
+        request.done = true;
         workResult(state, convId, cache, key, scope, status);
         client.emit({ type: 'work.load', data: { convId, ...scope } });
+        if (request.refresh && status === 'loaded') void refreshOverview(convId, scope);
       }
       return status;
     });
@@ -199,6 +204,6 @@ async function loadTurns(state, convId, cache, waiting) {
 }
 
 /** Whether a work load can affect a turn’s record or rows. */
-export function workAffects({ convId, turn, turns }, conv, id) {
-  return convId === conv && (turns ? turns.includes(id) : !turn || turn === id);
+export function workAffects({ convId, turn, turns, overview }, conv, id) {
+  return !overview && convId === conv && (turns ? turns.includes(id) : !turn || turn === id);
 }

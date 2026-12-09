@@ -2,7 +2,7 @@
 // in its last messages or touched in its last turns (shared/room-refs.mjs, relevantRefs), newest first. Each opens in
 // the pane’s viewer. Names come with the ranking, so only the rows shown are drawn.
 
-import { relevantRefs, saidKey } from '/shared/room-refs.mjs';
+import { RELEVANT_MAX, relevantRefs, roomAsset, saidKey } from '/shared/room-refs.mjs';
 import { client } from './client.mjs';
 import { h } from './dom.mjs';
 import { latestItems } from './item-ranges.mjs';
@@ -55,7 +55,14 @@ export function chatList(convId, pane, repaint) {
   return {
     /** The list to draw: the newest, or the one shown while the person reads. */
     current(overview) {
-      if (!hold.reading()) list = overview ?? relevantNow(convId);
+      if (!hold.reading()) {
+        const refs = new Map();
+        for (const r of [...relevantNow(convId), ...(overview ?? [])]) {
+          if (r.kind === 'asset' && !roomAsset(client.state, convId, r.at)) continue;
+          if (!refs.has(r.at) || refs.get(r.at).when < r.when) refs.set(r.at, r);
+        }
+        list = [...refs.values()].sort((a, b) => b.when - a.when).slice(0, RELEVANT_MAX);
+      }
       return list;
     },
     /** Whether a message event changed what In this chat reads. */

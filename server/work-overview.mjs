@@ -6,6 +6,7 @@ import { fileState, flagged, summarize, turnLine } from '../shared/work.mjs';
 import { fileGroups } from '../shared/work-groups.mjs';
 import { hasWorkLine, ledgerIndex } from '../shared/work-index.mjs';
 import { appsAndReviews } from '../shared/work-list.mjs';
+import { workCommandPreview } from '../shared/work-live-fields.mjs';
 import { httpError } from './helpers.mjs';
 import { publicItems, publicState, publicWork } from './public-state.mjs';
 
@@ -74,6 +75,7 @@ function previewOf(entries, git, query) {
       added: f.added,
       deleted: f.deleted,
       binary: f.binary,
+      lastAt: f.lastAt,
       review: flagged(f, git),
     })),
     total: files.length,
@@ -85,11 +87,12 @@ function previewOf(entries, git, query) {
     total: s.total,
     byState: s.byState,
     flagged: s.flagged,
+    latestTurn: latest,
+    git: { files: git?.files },
     commandCount: commands.length,
     failedCount: commands.filter((c) => c.state === 'failed').length,
-    commands: [...errors, ...commands.filter((c) => !failed(c))]
-      .slice(0, PREVIEW)
-      .map(({ id, state, command, exit }) => ({ id, state, command: command.split('\n')[0], exit })),
+    commands: [...errors, ...commands.filter((c) => !failed(c))].slice(0, PREVIEW).map(workCommandPreview),
+    latestAlerts: errors.filter((c) => c.turnId === latest).length,
     failedNow: errors.some((c) => c.turnId === latest),
     shown: shown.slice(0, PREVIEW),
     shownCount: shown.length,
@@ -105,7 +108,12 @@ function previewOf(entries, git, query) {
 
 /** A bounded view of the same published ledger other Work reads use. */
 export async function workOverview(store, convId, query, getGit) {
-  ledgerOf(store, convId);
+  const listed = ledgerOf(store, convId);
+  const before = query.get('before');
+  if (before) {
+    const turns = listed.filter((row) => row.kind === 'turn');
+    return { seq: store.state.seq, epoch: store.epoch, ...latestTurns(listed, turns, before, null) };
+  }
   let git = null;
   let gitError = '';
   try {
