@@ -6,7 +6,8 @@
 // process exits, its record goes, every turn in it settles its jobs (turnExited), and what waited is released.
 
 import { workFolder } from './adapters/folder.mjs';
-import { releaseHeld } from './live-stop.mjs';
+import { processJobs, releaseHeld } from './live-stop.mjs';
+import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { atWork, newTurn } from './turn-new.mjs';
@@ -29,8 +30,12 @@ export function liveHooks(rt, turn, execution, how) {
     control: (/** @type {any} */ c) => Object.assign(execution.control, c),
     /** Whether Postbox has decided to end the process (Stop, the limit, shutdown). */
     retiring: () => execution.retiring,
-    /** Postbox has decided to end the process itself (the limit): its token is refused from now. */
-    retire: () => rt.running.retire(turn.sessionId),
+    /** Postbox has decided to end the process itself (the limit): its token is refused from now, and its jobs are kept
+     * for the wake at the exit. */
+    retire: () => {
+      rt.running.retire(turn.sessionId);
+      execution.atLimit = processJobs(rt, turn.sessionId);
+    },
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
   };
@@ -108,4 +113,6 @@ export function processGone(rt, sessionId, execution, threadId = null) {
       `Your background work ended while progress steps were running:\n${problems.map((/** @type {any} */ p) => `- Block “${p.scope.title ?? p.scope.id}” (id ${p.scope.id}): ${p.message}`).join('\n')}`,
     );
   releaseHeld(rt, sessionId, execution);
+  // The limit ended it with jobs running: the agent is woken once, and told which (live-wakes.mjs).
+  if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit, 'limit');
 }

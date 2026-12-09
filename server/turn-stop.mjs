@@ -5,6 +5,7 @@
 
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
 import { processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
+import { wakeAfterShutdown } from './live-wakes.mjs';
 import * as queue from './message-queue.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
@@ -293,7 +294,9 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
   // A process that ran on past its last turn, with no turn now: it and its jobs stop too, or they’d outlive Postbox.
   for (const id of [...rt.running.executions.keys()]) {
     try {
-      stopIdleProcess(rt, id);
+      // Its agent is idle, and nothing would start a turn after the restart: one wakes it there (live-wakes.mjs). Its
+      // jobs still read as running here, since the stop has only begun.
+      if (stopIdleProcess(rt, id)) wakeAfterShutdown(rt, id);
     } catch (e) {
       failed(`the background process of session ${id}`, e);
     }

@@ -25,6 +25,7 @@ import { listenInbox } from './inbox-listeners.mjs';
 import { endJob, expireStaleJobs, recordJob } from './job-records.mjs';
 import { keptJobs, pollKept, stopJob, stopKeptJobs, watchKept } from './kept-jobs.mjs';
 import { Ledger } from './ledger.mjs';
+import { wakeAfterCrash } from './live-wakes.mjs';
 import { Memory } from './memory-service.mjs';
 import * as queue from './message-queue.mjs';
 import { closeOldSendCards } from './old-app-sends.mjs';
@@ -414,6 +415,8 @@ export class Runtime {
     return endJob(this, sessionId, jobId, state, detail, opts);
   }
   expireStaleJobs() {
+    // A process that outlived its turn ended with the crash: its agent is woken once Postbox is up (live-wakes.mjs).
+    wakeAfterCrash(this);
     return expireStaleJobs(this);
   }
 
