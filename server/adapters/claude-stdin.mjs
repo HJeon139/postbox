@@ -117,42 +117,56 @@ function monitorTasks() {
 }
 
 /**
- * The turns the CLI still owes to report tasks that ended. When a task ends, the CLI starts a turn of its own to report
- * it, often after the turn that was running when it ended has sent its result: closing stdin at that result could cut
- * the report off (#2158’s review: monitor, ledger-push, ledger-edits). Each task is counted once, when it leaves the
- * snapshot or its task_notification comes, whichever is first, so a subagent’s own task, which no snapshot lists,
- * counts too; each `init` after the process’s first pays one. Replayed against every recording, this never closes stdin before a
- * report turn; where it counts one the CLI never runs (subagent-tree’s, a stopped task’s), the limit bounds the wait.
- * Returns what reads each event and its snapshot, telling whether the count changed, and the count.
+ * The turns the CLI still owes to report background tasks that ended, and the turns it has open. When a background
+ * task ends, the CLI starts a turn of its own to report it, often after the turn that was running when it ended has
+ * sent its result: closing stdin at that result could cut the report off (#2158’s review: monitor, ledger-push,
+ * ledger-edits). Only a task the CLI backgrounded is reported: its `task_started` says `is_backgrounded: true`, or a
+ * snapshot lists it. A foreground subagent or command also sends `task_notification`, but no turn reports it (denials,
+ * permission-subagent, thinking-subagent, the scenariob runs). Each is counted once, when it leaves the snapshot or its
+ * `task_notification` comes, whichever is first, so a subagent’s own background task, which no snapshot lists, counts
+ * too. Each `init` after the process’s first pays one, except a /loop wakeup’s turn, which reports nothing. Turns are
+ * open from `init` to `result`; a result can come after the next turn’s init (background-subagent, 47 and 58), so stdin
+ * waits for every open turn’s. Replayed against every recording, this never closes stdin before a report turn; where
+ * it counts one the CLI never runs (a stopped task’s), the limit bounds the wait. Returns what reads each event and its
+ * snapshot, telling whether the count changed, and the counts.
  */
 function reportsOwed() {
+  const backgrounded = new Set();
   const ended = new Set();
   let listed = new Set();
   let owed = 0;
+  let open = 0;
   let started = false;
+  let wakeup = false;
   const end = (/** @type {unknown} */ id) => {
-    if (typeof id !== 'string' || ended.has(id)) return false;
+    if (typeof id !== 'string' || !backgrounded.has(id) || ended.has(id)) return false;
     ended.add(id);
     owed++;
     return true;
   };
   return {
     owed: () => owed,
+    open: () => open,
     /** @param {any} e @param {{ ids: string[] } | undefined} snapshot */
     read(e, snapshot) {
       let changed = false;
+      if (e?.type === 'system' && e.subtype === 'task_started' && e.is_backgrounded === true) backgrounded.add(e.task_id);
       if (snapshot) {
+        for (const id of snapshot.ids) backgrounded.add(id);
         const now = new Set(snapshot.ids);
         for (const id of listed) if (!now.has(id)) changed = end(id) || changed;
         listed = now;
       }
       if (e?.type === 'system' && e.subtype === 'task_notification') changed = end(e.task_id) || changed;
-      // Every turn after the process’s first is one the CLI started: a report, which pays one. Its init can come
-      // before the first turn’s result (background-subagent, init 47), so the order of results doesn’t decide it.
+      if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') wakeup = true;
+      // Every turn after the process’s first is one the CLI started: a report pays one, a /loop wakeup’s doesn’t.
       if (e?.type === 'system' && e.subtype === 'init') {
-        if (started && owed > 0) owed--;
+        if (started && !wakeup && owed > 0) owed--;
         started = true;
+        wakeup = false;
+        open++;
       }
+      if (e?.type === 'result' && open > 0) open--;
       return changed;
     },
   };
@@ -218,9 +232,10 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
       idle = false; // a turn runs: the CLI isn’t waiting
       return limit.clear();
     }
-    if (e?.type === 'result') idle = true;
+    if (e?.type === 'result')
+      idle = reports.open() === 0; // idle once no turn the CLI opened is still running
     else if (!changed && !monitor && !owedChanged) return;
-    if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0) {
+    if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0 && reports.open() === 0) {
       limit.clear();
       stdin.end();
       return;

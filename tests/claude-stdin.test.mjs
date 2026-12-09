@@ -127,14 +127,30 @@ const CLOSES = /** @type {const} */ ([
   ['monitor', 150, 'the report turn that starts at 137, not the turn already running when the Monitor ended (136)'],
   ['ledger-push', 233, 'the report turn that starts at 214, not 213'],
   ['ledger-edits', 348, 'the report turn that starts at 293, not 292'],
-  ['background-subagent', 61, 'the subagent’s own task’s report too (init 60), which no snapshot lists'],
-  ['subagent-tree', null, 'three tasks end and two report turns come: the limit closes it'],
+  ['background-subagent', 59, 'the report turn’s result: its init (47) came before the first turn’s result (58); 61 is an empty turn (num_turns 0)'],
+  ['subagent-tree', 274, 'the two background subagents’ report turns; the foreground one (70) gets none'],
   ['background-stopped', null, 'stopped tasks the CLI doesn’t report: the limit closes it'],
+  // A foreground subagent or tracked command sends task_notification too, and no turn reports it (critic’s review).
+  ['denials', 229, 'a foreground subagent: at the result'],
+  ['permission-subagent', 67, 'a foreground subagent: at the result'],
+  ['thinking-subagent', 83, 'a foreground subagent: at the result'],
+  ['delivery-routes/scenariob-control-noinject', 9, 'a tracked foreground command: at the result'],
+  ['delivery-routes/scenariob-framing1-plain-30stool', 14, 'a tracked foreground command: at the result'],
+  ['delivery-routes/scenarioB-framing3-hook-refused', 12, 'a tracked foreground command: at the result'],
 ]);
+
+/** A recording from tests/fixtures/claude-code/, or, named with its folder, from tests/fixtures/. @param {string} name */
+const anyFixture = (name) =>
+  name.includes('/')
+    ? readFileSync(new URL(`fixtures/${name}.jsonl`, import.meta.url), 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l))
+    : fixture(name);
 
 for (const [name, line, why] of CLOSES)
   test(`#1975 ${name}: stdin closes at ${line ?? 'no line of the stream'}: ${why}`, () => {
-    assert.equal(closedAt(fixture(name)), line);
+    assert.equal(closedAt(anyFixture(name)), line);
   });
 
 test('#1975 an assistant’s words that look like a result don’t close stdin', () => {
@@ -283,6 +299,23 @@ test('#1975 the message written to stdin is the main conversation’s, and stdin
   read(result);
   read(result);
   assert.equal(ended, 1, 'a later result doesn’t end it again');
+});
+
+test('#1975 a background task no snapshot lists still owes its report, by its task_started (hand-written)', () => {
+  // In the shape of background-subagent’s task_started (line 21) and task_notification (45), with no snapshot at all.
+  const init = { type: 'system', subtype: 'init' };
+  const started = { type: 'system', subtype: 'task_started', task_id: 'b9', task_type: 'local_bash', is_backgrounded: true };
+  const notified = { type: 'system', subtype: 'task_notification', task_id: 'b9', status: 'completed' };
+  assert.equal(closedAt([init, started, notified, result, init, result]), 6, 'at the report turn’s result, not the first (4)');
+});
+
+test('#1975 a /loop wakeup’s turn doesn’t pay a report owed: stdin waits for the report turn (hand-written)', () => {
+  const init = { type: 'system', subtype: 'init' };
+  const listed = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash' }], waiting_task_ids: [] };
+  const empty = { type: 'system', subtype: 'background_tasks_changed', tasks: [], waiting_task_ids: [] };
+  // The job ends while a wakeup is pending; the wakeup’s turn stops the loop; then the CLI reports the job.
+  const events = [init, listed, ...schedule('scheduled'), result, empty, wakeupStarts, init, ...schedule('stopped'), result, init, result];
+  assert.equal(closedAt(events), 13, 'at the report turn’s result, not the wakeup turn’s (11)');
 });
 
 test('#1975 a fixed-interval /loop isn’t covered: a CronCreate call closes at the result, as the module comment says', () => {
