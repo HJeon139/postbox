@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { itemsRoute } from '../server/items-routes.mjs';
 import { threadSearch } from '../server/thread-search.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
 
@@ -102,4 +103,86 @@ test('a reload during a cold build uses the new history for its answer', async (
   reload();
   gate.resolve();
   assert.deepEqual(await pending, ['after']);
+});
+
+test('removing a room during a cold build discards the index even if the id is used again', async () => {
+  const { store, emit } = fakeStore();
+  for (let i = 0; i < 260; i++) emit('item.add', { threadId: 't', item: { id: `filler_${i}`, kind: 'user', text: 'filler' } });
+  const gate = Promise.withResolvers();
+  const search = threadSearch(store, () => gate.promise);
+  const pending = found(search, 'walrus');
+  emit('remove', { kind: 'thread', id: 't' });
+  gate.resolve();
+  assert.deepEqual(await pending, []);
+  assert.equal(search.indexOf('t'), null, 'the old build published no index after removal');
+  emit('thread', { id: 't', kind: 'room' });
+  emit('item.add', { threadId: 't', item: { id: 'new', kind: 'user', text: 'walrus' } });
+  assert.deepEqual(await found(search, 'walrus'), ['new']);
+});
+
+test('a reload while replaying changes against a cold index cannot install the old index', async () => {
+  const { store, emit, reload } = fakeStore();
+  for (let i = 0; i < 256; i++) emit('item.add', { threadId: 't', item: { id: `filler_${i}`, kind: 'user', text: 'filler' } });
+  const readPause = Promise.withResolvers();
+  const replayPause = Promise.withResolvers();
+  const replayReached = Promise.withResolvers();
+  let yields = 0;
+  const search = threadSearch(store, () => {
+    if (++yields === 1) return readPause.promise;
+    replayReached.resolve();
+    return replayPause.promise;
+  });
+  const pending = found(search, 'walrus');
+  for (let i = 0; i < 257; i++) emit('item.add', { threadId: 't', item: { id: `change_${i}`, kind: 'user', text: 'walrus' } });
+  readPause.resolve();
+  await Promise.race([replayReached.promise, pending.then(() => assert.fail('the build returned without yielding during replay'))]);
+  const next = emptyState();
+  apply(next, 'thread', { id: 't', kind: 'room' });
+  apply(next, 'item.add', { threadId: 't', item: { id: 'reloaded', kind: 'user', text: 'walrus' } });
+  store.state = next;
+  reload();
+  replayPause.resolve();
+  assert.deepEqual(await pending, ['reloaded']);
+});
+
+test('a search that captured a warm index before Retry reads the new index', async () => {
+  const { store, reload } = fakeStore();
+  const search = threadSearch(store);
+  await found(search, 'walrus');
+  const pending = found(search, 'walrus');
+  const next = emptyState();
+  apply(next, 'thread', { id: 't', kind: 'room' });
+  apply(next, 'item.add', { threadId: 't', item: { id: 'fresh', kind: 'user', text: 'walrus' } });
+  store.state = next;
+  reload();
+  assert.deepEqual(await pending, ['fresh']);
+});
+
+test('the HTTP search retries a response from a previous state', async () => {
+  const { store } = fakeStore();
+  const gate = Promise.withResolvers();
+  const hit = (id) => [{ id, terms: ['walrus'], item: { id, kind: 'user', text: `${id} walrus` } }];
+  let requests = 0;
+  const search = { search: () => (++requests === 1 ? gate.promise : Promise.resolve(hit('fresh'))) };
+  const url = new URL('http://localhost/api/threads/t/search?q=walrus');
+  const pending = itemsRoute(store, search, url.pathname, 'GET', url);
+  store.state = { ...store.state, seq: 20 };
+  gate.resolve(hit('old'));
+  const answer = await pending;
+  assert.equal(answer.seq, 20);
+  assert.deepEqual(
+    answer.hits.map(({ id }) => id),
+    ['fresh'],
+  );
+  assert.equal(requests, 2);
+});
+
+test('the HTTP search refuses a room deleted while its response is pending', async () => {
+  const { store, emit } = fakeStore();
+  const gate = Promise.withResolvers();
+  const url = new URL('http://localhost/api/threads/t/search?q=walrus');
+  const pending = itemsRoute(store, { search: () => gate.promise }, url.pathname, 'GET', url);
+  emit('remove', { kind: 'thread', id: 't' });
+  gate.resolve([]);
+  await assert.rejects(pending, { status: 404, message: /conversation doesn’t exist/ });
 });
