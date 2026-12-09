@@ -16,29 +16,46 @@ export function userLine(text) {
 }
 
 /**
- * Whether an event schedules a /loop's next run or stops the loop: the agent's ScheduleWakeup call, true for a wakeup
- * and false for `{ stop: true }`, or undefined when the event has none. @param {any} e @returns {boolean | undefined}
+ * A /loop the agent runs, as the stream marks it (designs/architecture/background-processes.md, “Pending /loop
+ * wakeups”; 2.1.339 lists a pending wakeup in no task snapshot). A ScheduleWakeup call other than `{ stop: true }` starts
+ * it. It ends at a ScheduleWakeup `{ stop: true }`, or at the result of a wakeup’s own turn (a `command_lifecycle` start
+ * with `wakeup_source: "loop_wakeup"`) that scheduled no new wakeup. Returns what reads each event, and whether a
+ * wakeup is still pending once it has.
  */
-function wakeupIn(e) {
-  if (e?.type !== 'assistant') return undefined;
-  let pending;
-  for (const c of e.message?.content ?? []) if (c?.type === 'tool_use' && c.name === 'ScheduleWakeup') pending = c.input?.stop !== true;
-  return pending;
+function loopState() {
+  let looping = false;
+  let wakeupTurn = false;
+  let scheduled = false;
+  return (/** @type {any} */ e) => {
+    if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') {
+      wakeupTurn = true;
+      scheduled = false;
+    }
+    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : [])
+      if (c?.type === 'tool_use' && c.name === 'ScheduleWakeup') {
+        looping = c.input?.stop !== true;
+        scheduled = looping;
+      }
+    if (e?.type === 'result') {
+      if (wakeupTurn && !scheduled) looping = false;
+      wakeupTurn = false;
+    }
+    return looping;
+  };
 }
 
 /**
  * Writes `text` to the CLI’s stdin as one user message, and keeps stdin open. Returns what reads each parsed stdout
  * event, closing stdin at the first result with no /loop wakeup pending. `written` is the write’s callback
  * (prompt-sent.mjs). A wakeup pending at the close ends the loop: with stream-json input the CLI exits instead of
- * waiting for it, and the run lists it in no task snapshot (2.1.339, designs/architecture/background-processes.md,
- * “The first step”). While the loop runs, its wakeups come as turns the CLI starts itself, until ScheduleWakeup stops it.
+ * waiting for it (2.1.339). While the loop runs, its wakeups come as turns the CLI starts itself.
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  */
 export function holdStdin(stdin, text, written) {
   stdin.write(userLine(text), written);
-  let looping = false;
+  const pending = loopState();
   return (/** @type {any} */ e) => {
-    looping = wakeupIn(e) ?? looping;
+    const looping = pending(e);
     if (e?.type !== 'result' || looping || stdin.writableEnded) return;
     stdin.end();
   };

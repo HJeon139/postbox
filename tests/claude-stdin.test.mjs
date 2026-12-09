@@ -195,6 +195,24 @@ test('#1975 a ScheduleWakeup call that stops the loop, or none at all, or anothe
   assert.equal(closedAt([bash, { type: 'result', subtype: 'success' }]), 2, 'another tool call isn’t a wakeup');
 });
 
+// Hand-written, after the recorded events’ shapes: no recorded run ended its loop either of these ways.
+const schedule = (/** @type {any} */ input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ScheduleWakeup', input }] } });
+const wakeupStarts = { type: 'command_lifecycle', state: 'started', wakeup_source: 'loop_wakeup' };
+const result = { type: 'result', subtype: 'success' };
+
+test('#1975 a loop whose wakeup turn schedules no new wakeup ends at that turn’s result (hand-written)', () => {
+  const said = { type: 'assistant', message: { content: [{ type: 'text', text: 'TICK 3, and that’s the last.' }] } };
+  assert.equal(closedAt([schedule({ delaySeconds: 60 }), result, wakeupStarts, said, result]), 5);
+  // Another turn the CLI starts, not a wakeup’s, that schedules nothing leaves the loop pending.
+  const other = { type: 'command_lifecycle', state: 'started' };
+  assert.equal(closedAt([schedule({ delaySeconds: 60 }), result, other, said, result]), null);
+});
+
+test('#1975 ScheduleWakeup with stop ends the loop in a turn the person started too (hand-written)', () => {
+  assert.equal(closedAt([schedule({ delaySeconds: 60 }), schedule({ stop: true }), result]), 3);
+  assert.equal(closedAt([schedule({ delaySeconds: 60 }), result]), null, 'without stop, the result leaves it pending');
+});
+
 test('#1975 on a host the message still goes to the daemon as a file, with no stream-json input', async () => {
   const d = createFakeDaemon({ lines: fixtureLines('block') });
   const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', ...forbidden() });
