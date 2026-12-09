@@ -59,9 +59,12 @@ A new record, kept beside the turns in `Running`, as `Running.executions`: sessi
 A message to a session whose execution is idle enters it only if a process started for that message now would be the same process:
 - it isn’t retiring;
 - it has no allow-once rules;
-- and the arguments `runArgs` builds for the message now equal the execution’s `args`.
+- the message’s turn runs in the process’s own Claude Code session: a turn that would fork (a topic thread’s first turn, `--fork-session`) or resume another session waits;
+- and the arguments `runArgs` builds for the message now, with the execution’s token in its MCP URL, equal the execution’s `args`, leaving out the session flags when they name the process’s own session: `--session-id <id>` at the start and `--resume <id>` after it describe the same process, not a grant (`claude-code-args.mjs:44–47`).
 
 Otherwise the message waits, as it waits behind a running turn today, and starts a new process once the execution exits. That one rule covers a model, effort or mode change (“waits for the process to drain”), a narrowed grant, and allow-once rules, with no drain machinery of its own. A narrowed grant also ends the process at the save (#2156), so its message waits only for that exit.
+
+**A changed guide waits for the exit too** (decided in review, 9 December 2026). `--append-system-prompt` holds the guide (`agentGuide`, `server/adapters/guide.mjs`): the persona’s handle, role and instructions and Postbox’s fixed text. What changes during a room goes in each message (`turnFacts`), so the guide changes only when the person edits the persona, and waiting can never leave an old instruction in force.
 
 While a message waits for a drain, the agent’s facts say “New model from the next process, after its running work”, and `modelDiffers` (`shared/agent-facts.mjs`) raises no “not the model you set” for it (#2119).
 
@@ -106,7 +109,7 @@ Each one pull request:
    - Stop a fake process that doesn’t exit, then any call carrying its token is refused, and so is one after Retry, removal and the limit;
    - a token is never reused across processes;
    - between turns a read runs, a write is refused and `permission_prompt` is denied, driven by a fake execution left idle.
-2. **A turn ends at its `result`, and the process lives on.** `openExecution` for Claude Code on this computer, the state machine, the settle function, the admission rule, turns the CLI starts itself, the readers above, the limit’s end with its jobs and wake, a narrowed grant ending the process at the save, and the progress-step hold. Tests through the normal turn path with the recorded streams of `tests/fixtures/delivery-routes/` and a fake CLI that holds stdin open; #1614’s recorded stream is the baseline that fails on `main`. Each of #2156’s tests is here: a model change, an allow-once rule, unticking Shell, a removed allow rule or read folder.
+2. **A turn ends at its `result`, and the process lives on.** `openExecution` for Claude Code on this computer, the state machine, the settle function, the admission rule, turns the CLI starts itself, the readers above, the limit’s end with its jobs and wake, a narrowed grant ending the process at the save, and the progress-step hold. Tests through the normal turn path with the recorded streams of `tests/fixtures/delivery-routes/` and a fake CLI that holds stdin open; #1614’s recorded stream is the baseline that fails on `main`. Each of #2156’s tests is here: a model change, an allow-once rule, unticking Shell, a removed allow rule or read folder. And the admission rule’s own: a second message to an unchanged idle process gets in, with `--resume` where the process started with `--session-id`; a changed grant waits; a changed instruction waits; and a topic thread’s first turn, which forks, waits.
 3. **The wakes after a shutdown or crash** (“Shutdown and restart”). It merges in the same batch as 2, stacked on it: with 2 alone, a restart would stop an idle agent’s jobs with no wake.
 
 ## Not here
