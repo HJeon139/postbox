@@ -65,6 +65,31 @@ test('#341 a reply that lands in the frame you scroll up in is counted, and Jump
   await expect(page.locator('.jump'), 'Jump to latest, for the reply below the view').toBeVisible();
 });
 
+test('#341 with #2114 a burst of replies, then a scroll up in the same frame, counts what the frame’s follow was for', async ({ page }) => {
+  const { t } = room('Burst, then a scroll up in its frame');
+  await open(page, t);
+  // A burst lands in one task, as a lagged stream delivers it: the first reply follows the end at once, and the rest
+  // wait for the frame’s one follow (view-frame.mjs). You scroll up before that frame, so by its follow the view no
+  // longer follows, and the replies it was for count as unseen. The first was followed to the end before you scrolled.
+  const BURST = 5;
+  await page.evaluate(
+    async ({ threadId, n }) => {
+      const { client } = await import('/app/js/client.mjs');
+      const { apply } = await import('/shared/state.mjs');
+      for (let i = 0; i < n; i++) {
+        const item = { id: `it_burst${i}`, kind: 'agent', handle: 'researcher', text: `Reply ${i} of a burst.`, status: 'done', at: Date.now() };
+        apply(client.state, 'item.add', { threadId, item });
+        client.emit({ type: 'item.add', data: { threadId, item } });
+      }
+      scrollBy(0, -240);
+    },
+    { threadId: t.id, n: BURST },
+  );
+  await settled(page);
+  await expect(page.locator('#main')).toHaveAttribute('data-view-mode', 'reading');
+  await expect(page.getByRole('button', { name: new RegExp(`Jump to latest · ${BURST - 1} new`) }), 'the replies the frame’s follow was for').toBeVisible();
+});
+
 test('#341 a scroll down while reading back isn’t taken back by a resize in the same frame', async ({ page }) => {
   const { t } = room('Scroll down, then a resize');
   await open(page, t);

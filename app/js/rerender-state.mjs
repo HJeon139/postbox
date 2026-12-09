@@ -23,8 +23,9 @@ function detailsState(root) {
 }
 
 /**
- * Replaces an item, restoring matching activity details. The view takes its note while the page has the new item’s
- * height (#903): a finished reply drawn again can be shorter, and the page can grow back before the frame.
+ * Replaces an item, restoring matching activity details. A finished reply drawn again can be shorter, and the page can
+ * grow back before the frame (#903), so the view holds the transcript’s height until the frame, where it follows
+ * (view-changes.mjs, redrawn; #2114).
  * @param {HTMLElement | undefined} old @param {HTMLElement} next @param {{ redrawn: () => void }} [view]
  */
 export function replaceTranscriptItem(old, next, view) {

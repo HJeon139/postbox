@@ -22,7 +22,7 @@ export function newView({ el, inPanel, nodes, was }) {
     dead: false,
     shown: -1,
     lastTop: 0,
-    held: { end: 0, last: 0, width: 0 },
+    held: { end: 0, last: 0, width: 0, height: 0 },
     jump: null,
     bound: null,
     size: '',

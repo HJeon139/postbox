@@ -9,12 +9,14 @@ import { browserMoved, clamped, measure } from './view-box.mjs';
 /**
  * @typedef {{ el: HTMLElement, inPanel: boolean, nodes: Map<string, HTMLElement>, unseen: number, stuck: boolean,
  *   anchor: { key: string, at: number, shown?: number, inView?: boolean } | null, pinned: boolean, smoothing: boolean, dead: boolean,
- *   shown: number, lastTop: number, seenTop: number, heardYou: boolean, held: { end: number, last: number, width: number },
+ *   shown: number, lastTop: number, seenTop: number, heardYou: boolean, held: { end: number, last: number, width: number, height: number },
  *   jump: ((n: number) => void) | null, bound: any, size: string, sizes: ResizeObserver, changes: MutationObserver,
  *   changed?: boolean, noted?: number, hold?: Hold | null, unpoint?: () => void }} View
  */
 import { changed, noteEnd, redrawn } from './view-changes.mjs';
+import { inFrame, waiting } from './view-frame.mjs';
 import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
+import { heard, sizeOf } from './view-heard.mjs';
 import { heldNode, holdNode, takeHold } from './view-hold.mjs';
 import { register, unregister } from './view-jump.mjs';
 import { jumpable } from './view-jumpable.mjs';
@@ -129,30 +131,6 @@ function follow(v) {
   }
   showJump(v, s);
 }
-/** The scroll box’s size, to tell a scroll from the browser keeping the view in a box that changed size. @param {Element} s */
-const sizeOf = (s) => `${s.clientWidth}x${s.clientHeight}`;
-/**
- * A scroll the transcript hasn’t heard of yet: its event comes in the next frame, after this resize (#341). It moved
- * the anchor by that much, so the place to hold is there, not where the last scroll event left it. A box that changed
- * size (the window, the panel) moves the view itself, and that isn’t you: the anchor holds as before (#88).
- * @param {View} v @param {Element} s
- */
-function heard(v, s) {
-  const unheard = s.scrollTop - v.lastTop;
-  if (!v.anchor || Math.abs(unheard) < 1) return;
-  if (sizeOf(s) !== v.size) return;
-  // A move up that leaves the view at the end is the browser clamping it to an end that came up as what’s below
-  // shrank, never you: a scroll up doesn’t reach the end (onScroll’s rule). The anchor holds (#712a).
-  if (unheard < 0 && atEnd(s)) return;
-  v.anchor = { key: v.anchor.key, at: v.anchor.at - unheard };
-  if (v.hold) {
-    v.hold.at -= unheard;
-    v.hold.itemAt -= unheard;
-  }
-  v.lastTop = s.scrollTop;
-  // Its event then looks like the transcript’s own scroll: onScroll still counts it as one the transcript didn’t make.
-  v.heardYou = true;
-}
 // Only your own scrolling unsticks the view: content growing never scrolls, and the browser doesn’t anchor
 // (overflow-anchor is off), so the view moving up means you moved it, by wheel, keys or a drag, even over an app.
 /** @param {View} v */
@@ -258,13 +236,25 @@ function pointed(v) {
 // scrolled up in this frame, before its scroll event told the transcript (#341).
 /** @param {View} v */
 function grew(v) {
-  // Following, the new message is drawn at its real size at once, so the view goes to the end once (#712a).
-  if (v.stuck) {
-    drawNewest(v.el);
+  // Following, the new message is drawn at its real size at once, so the view goes to the end once (#712a). The first
+  // in a frame follows now, so what it finds is published in the same task (view-read.spec.mjs, V1); the rest of the
+  // frame’s burst waits for its one follow, before it’s painted: each read laid the page out again (#2114).
+  const later = v.stuck && waiting(v);
+  if (v.stuck) drawNewest(v.el);
+  if (later) inFrame(v, followed, !v.hold);
+  else if (v.stuck) {
     follow(v);
+    inFrame(v, followed);
   }
   // Held short of the end for a click on its way, it counts too: a hold never hides what arrives (view-hold.mjs).
   if (!v.stuck || v.hold) countUnseen(v);
+}
+/** The frame’s follow, for the items and redraws since the last (view-frame.mjs). @param {View} v @param {number} [arrived] */
+function followed(v, arrived = 0) {
+  if (v.dead) return;
+  if (v.stuck) follow(v);
+  for (let i = 0; !v.stuck && i < arrived; i++) countUnseen(v);
+  publish(v);
 }
 
 /**
@@ -305,7 +295,7 @@ export function mountView({ el, inPanel, nodes, was }) {
     scrollToEnd: thenPublish((/** @type {boolean} */ smooth) => scrollToEnd(v, smooth)),
     grew: thenPublish(() => grew(v)),
     rebuilt: thenPublish((/** @type {string | null} */ to = null) => rebuilt(v, to)),
-    redrawn: () => redrawn(v),
+    redrawn: () => redrawn(v, followed),
     release: () => release(v),
     setJump: (/** @type {(n: number) => void} */ fn) => (v.jump = fn),
     /** An item moved to the end (item.move): if it was the anchor, its stub holds the place. */
