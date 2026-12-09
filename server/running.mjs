@@ -11,8 +11,8 @@
 //
 // It also keeps each live process that can outlive its turn, its execution (designs/508/1975-live-process.md): a Claude
 // Code CLI on this computer. The execution holds the process’s MCP token. It retires the moment Postbox decides to end
-// the process (exit() below, and the decisions part 2 adds), so its token is refused from then (mcp-caller.mjs), and it
-// goes when the process exits.
+// the process (exit() below; designs/508/1975-live-process.md, “Retiring is decided, not waited for”), so its token is
+// refused from then (mcp-caller.mjs), and it goes when the process exits, or when the Stop watchdog gives up on it.
 
 import { randomUUID } from 'node:crypto';
 

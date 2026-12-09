@@ -1,5 +1,5 @@
-// A new turn’s record, before it runs: what it answers, where, for whom, and its own MCP token. Moved from
-// turn-run.mjs at its size limit.
+// A new turn’s record, before it runs: what it answers, where, for whom, and its own MCP token. Its own module beside
+// turn-run.mjs, which starts the turn (designs/architecture/code-size.md, “Module and function size”).
 
 import { randomUUID } from 'node:crypto';
 import { newId } from './store.mjs';

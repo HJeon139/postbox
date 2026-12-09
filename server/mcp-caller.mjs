@@ -4,9 +4,9 @@
 // A call carries a token in its URL. It’s the running turn’s call if that turn holds the token: the turn’s own (#126),
 // or, on a backend whose process can outlive its turn, its process’s, which each turn in that process holds. Between
 // turns, a live process’s token is still its process’s, and may read but not write: a write has no turn, thread or
-// reply to land on (#2146 opens some). A process Postbox has decided to end (Stop, a store outage, and what part 2 of
-// #1975 adds) is retiring, and its token is no one’s from that moment, before the process exits, as a stopped turn’s
-// was on main. Any other token is no one’s.
+// reply to land on (#2146 opens some). A process Postbox has decided to end (designs/508/1975-live-process.md,
+// “Retiring is decided, not waited for”) is retiring, and its token is no one’s from that moment, before the process
+// exits, as a stopped turn’s was on main. Any other token is no one’s.
 
 import { sameToken } from './helpers.mjs';
 
