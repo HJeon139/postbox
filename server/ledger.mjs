@@ -86,6 +86,10 @@ export class Ledger {
   entry(convId, id) {
     return this.store.pending.workEntry(convId, id) ?? null;
   }
+  // Secondary lookups (file by path, command by toolUseId, branches, commits) on the pending list without copying (#2117).
+  workQuery(convId) {
+    return this.store.pending.workQuery(convId);
+  }
   add(convId, entry) {
     if (!this.closing) this.store.emit('work.add', { convId, entry });
     return entry;
@@ -374,7 +378,12 @@ export class Ledger {
     const facts = commandFacts(e.command, out);
     const op = r?.gitOperation && typeof r.gitOperation === 'object' ? r.gitOperation : null;
     for (const name of facts.branches) {
-      if (this.entries(w.convId).some((x) => x.kind === 'branch' && x.name === name && x.cwd === cwd)) continue;
+      if (
+        this.workQuery(w.convId)
+          .branchesByName(name)
+          .some((x) => x.cwd === cwd)
+      )
+        continue;
       this.add(w.convId, this.base(turn, { kind: 'branch', id: newId('wb'), commandId: cmdId, name: clip(name, 200), cwd }));
     }
     const commit = op?.commit && typeof op.commit.sha === 'string' ? { sha: op.commit.sha, branch: String(op.commit.branch ?? '') } : facts.commit;
@@ -441,7 +450,7 @@ export class Ledger {
    */
   jobUpdate(job, { kept = false, state = null, by = null }) {
     const convId = this.convOf(job.threadId);
-    const e = this.entries(convId).find((x) => x.kind === 'command' && x.toolUseId === job.toolUseId);
+    const e = this.workQuery(convId).commandByToolUseId(job.toolUseId);
     if (!e) return;
     if (kept) this.patch(convId, e.id, { keptRunning: true, ...(e.state === 'unknown' ? { state: 'background' } : {}) });
     else if (state && ['running', 'background', 'unknown'].includes(e.state)) {
@@ -515,7 +524,7 @@ export class Ledger {
     if (sameSnap(before, after) && known(before)) return; // touched, but left as it was
     const counts = await this.countBetween(before, after);
     const handle = w.se.handle;
-    let file = this.entries(w.convId).find((e) => e.kind === 'file' && e.path === f.path);
+    let file = this.workQuery(w.convId).fileByPath(f.path);
     if (!file) {
       file = this.add(w.convId, {
         kind: 'file',

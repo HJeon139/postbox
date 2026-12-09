@@ -105,7 +105,10 @@ async function compare(ledger, cmd, root) {
   for (const name of after.refs.keys()) {
     if (
       before.refs.has(name) ||
-      ledger.entries(convId).some((x) => x.kind === 'branch' && x.name === name && (x.commandId === cmd.id || [cmd.cwd, root].includes(x.cwd)))
+      ledger
+        .workQuery(convId)
+        .branchesByName(name)
+        .some((x) => x.commandId === cmd.id || [cmd.cwd, root].includes(x.cwd))
     )
       continue;
     ledger.add(convId, ledger.base(cmd.turn, { kind: 'branch', id: newId('wb'), commandId: cmd.id, name: clip(name, 200), cwd: cmd.cwd }));
@@ -132,7 +135,7 @@ async function newCommits(ledger, c, root, before, after, overlap) {
       if (Number(ct) >= c.at / 1000 - SKEW && !found.has(sha)) found.set(sha, name);
     }
   }
-  const known = (sha) => ledger.entries(conv).find((x) => x.kind === 'commit' && (x.sha.startsWith(sha) || sha.startsWith(x.sha)));
+  const known = (sha) => ledger.workQuery(conv).commitsMatching(sha)[0];
   for (const [sha, branch] of found) {
     if (known(sha)) continue;
     await ledger.recordCommit(c.turn, c.id, { sha, branch }, root, '');
@@ -148,8 +151,14 @@ async function leftBranch(ledger, cmd, root, before, after) {
   if (r.code !== 0) return;
   const gone = r.stdout.split('\n').filter(Boolean);
   const conv = cmd.turn.work.convId;
-  for (const x of ledger.entries(conv))
-    if (x.kind === 'commit' && !x.left && gone.some((s) => s.startsWith(x.sha) || x.sha.startsWith(s))) ledger.patch(conv, x.id, { left: true });
+  const q = ledger.workQuery(conv);
+  const patched = new Set();
+  for (const s of gone)
+    for (const x of q.commitsMatching(s)) {
+      if (x.left || patched.has(x.id)) continue;
+      patched.add(x.id);
+      ledger.patch(conv, x.id, { left: true });
+    }
 }
 
 /**
