@@ -6,7 +6,6 @@ import { after, before, test } from 'node:test';
 import { ALL_MOST, asksIn, rangeOf } from '../server/items-routes.mjs';
 import { threadSearch } from '../server/thread-search.mjs';
 import { MOST_TERMS, SearchIndex } from '../shared/search-index.mjs';
-import { apply, emptyState } from '../shared/state.mjs';
 import { fakeRequest } from './fake-http.mjs';
 import { tempDir } from './temp-dirs.mjs';
 

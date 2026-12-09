@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { searchOf } from '../server/thread-search.mjs';
 import { describeTool } from '../server/tool-labels.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { post } from './arrange.mjs';
@@ -62,6 +63,35 @@ test('#1340: a snippet of a long item shows the words that matched, not only its
   const found = await tools.search_conversation({ query: 'zephyrine' });
   assert.match(found.message, /…[^\n]*The zephyrine milestone ships in March/);
   assert.match(found.message, /read_message \{ id: "it_[^"]+" \} has all of it/);
+});
+
+test('the agent’s search retries a response from a previous state', async () => {
+  const { rt, tools, decision } = longRoom();
+  const gate = Promise.withResolvers();
+  const search = searchOf(rt.store);
+  const realSearch = search.search.bind(search);
+  let requests = 0;
+  search.search = (...args) => (++requests === 1 ? gate.promise : realSearch(...args));
+  const pending = tools.search_conversation({ query: 'retry limit' });
+  rt.store.state = { ...rt.store.state };
+  gate.resolve([]);
+  const result = await pending;
+  assert.ok(result.message.includes(decision.id));
+  assert.equal(requests, 2);
+});
+
+test('a hit from a thread deleted while the agent’s search waits is skipped', async () => {
+  const { rt, t, tools, decision } = longRoom();
+  const topic = rt.s.threads[rt.startTopic(t.id, decision.id).threadId];
+  const item = post(rt, topic.id, { kind: 'user', text: 'The walrus plan.' });
+  const gate = Promise.withResolvers();
+  const search = searchOf(rt.store);
+  search.search = (id) => (id === topic.id ? gate.promise : Promise.resolve([]));
+  const pending = tools.search_conversation({ query: 'walrus' });
+  rt.store.emit('remove', { kind: 'thread', id: topic.id });
+  gate.resolve([{ id: item.id, item, score: 1, terms: ['walrus'] }]);
+  const result = await pending;
+  assert.match(result.message, /^Nothing in this conversation matches/);
 });
 
 test('#1340: the tool is described to agents, with its limits', () => {
