@@ -129,15 +129,15 @@ export function keptBlock(rt, se) {
 /**
  * The turns a starting turn that doesn't move on keeps (runtime.mjs, the turn's start, where it already runs): of the
  * last turn and the turns kept before, those with a turn-tied card of the agent's still open, so the list holds only
- * turns still asking you something, however many wakes come between. One pass over the agent's threads' items, as
- * nextNeed makes.
+ * turns still asking you something, however many wakes come between. One pass over the cards in the agent's threads,
+ * as nextNeed makes.
  * @param {any} rt @param {any} se  the session as it was before the turn started @returns {string[]}
  */
 export function keptTurns(rt, se) {
   const counting = new Set([lastCounted(se), ...(se.keptTurnIds ?? [])].filter(Boolean));
   const asking = new Set();
   for (const threadId of threadsOf(rt, se))
-    for (const it of rt.store.pending.items(threadId)) {
+    for (const it of rt.store.pending.cards(threadId)) {
       if (!counting.has(it.turnId) || asking.has(it.turnId)) continue;
       if (TURN_TIED.has(needOf(rt, se, it, threadId, [it.turnId], null)?.kind)) asking.add(it.turnId);
     }
@@ -157,8 +157,9 @@ export function nextNeed(rt, se, o = {}) {
   const keep = o.keep === undefined ? runningKeep(rt, se) : o.keep;
   /** @type {{ at: number, need: any, it: any } | null} */
   let best = null;
+  // Only the items that can be cards, through their index, in list order, which challengerWins' tie-break keeps (#2113).
   for (const threadId of threadsOf(rt, se))
-    for (const it of rt.store.pending.items(threadId)) {
+    for (const it of rt.store.pending.cards(threadId)) {
       const need = needOf(rt, se, it, threadId, turnIds, keep);
       if (!need) continue;
       const at = it.at ?? 0;
@@ -285,7 +286,7 @@ export function releaseNeed(rt, caller, itemId, busy, { turnIds } = {}) {
   // new one, and a need or a state written behind a held commit is the one to release (#623).
   const se = caller && (rt.store.pending.session(caller.id) ?? rt.s.sessions[caller.id]);
   if (!se || se.needs?.itemId !== itemId) return;
-  const released = rt.store.pending.items(se.needs.threadId ?? se.threadId).find((/** @type {any} */ x) => x.id === itemId);
+  const released = rt.store.pending.item(se.needs.threadId ?? se.threadId, itemId);
   const need = nextNeed(rt, se, turnIds === undefined ? { released } : { released, turnIds });
   rt.sessions.update(se.id, { needs: need, state: rt.turns.has(se.id) ? (busy ?? se.state) : stateFor(need) });
 }
