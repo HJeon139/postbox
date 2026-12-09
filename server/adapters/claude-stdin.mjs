@@ -24,7 +24,9 @@ export function userLine(text) {
  * loop-held); a call that failed, was denied or scheduled nothing leaves none. A subagent’s call (a result with a
  * `parent_tool_use_id`) doesn’t count. The loop ends at a result that says it stopped, or at the result of a wakeup’s
  * own turn (a `command_lifecycle` start with `wakeup_source: "loop_wakeup"`) that scheduled no new wakeup. Returns what
- * reads each event, and whether a wakeup is still pending once it has.
+ * reads each event, and whether a wakeup is still pending once it has. If a CLI update changes the result’s shape, no
+ * wakeup reads as pending and stdin closes at the result, ending the loop where the room can see it, rather than holding
+ * a turn that blocks the agent’s queue.
  */
 function loopState() {
   const calls = new Set();
@@ -36,10 +38,14 @@ function loopState() {
       wakeupTurn = true;
       scheduled = false;
     }
-    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) if (c?.type === 'tool_use' && c.name === 'ScheduleWakeup') calls.add(c.id);
+    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) {
+      if (c?.type === 'tool_use' && c.name === 'ScheduleWakeup') calls.add(c.id);
+    }
     const own = e?.type === 'user' && !e.parent_tool_use_id;
-    for (const c of own && Array.isArray(e.message?.content) ? e.message.content : [])
-      if (c?.type === 'tool_result' && calls.delete(c.tool_use_id)) {
+    const blocks = own && Array.isArray(e.message?.content) ? e.message.content : [];
+    // The message’s tool_use_result is its one result’s, as the stream mapper reads it.
+    for (const c of blocks.length === 1 ? blocks : [])
+      if (c?.type === 'tool_result' && calls.delete(c.tool_use_id) && !c.is_error) {
         const result = e.tool_use_result;
         if (result?.stopped === true) looping = scheduled = false;
         else if (Number(result?.scheduledFor) > 0) looping = scheduled = true;

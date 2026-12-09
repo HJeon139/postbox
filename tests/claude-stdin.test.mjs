@@ -241,6 +241,21 @@ test('#1975 a ScheduleWakeup call that’s denied or fails schedules nothing, so
   assert.equal(closedAt([...noResult, result]), 2, 'a call with no result yet schedules nothing');
 });
 
+test('#1975 only the result of the agent’s own ScheduleWakeup call counts, and only one that says it’s scheduled (hand-written)', () => {
+  const other = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_bash', name: 'Bash', input: {} }] } };
+  const otherResult = {
+    type: 'user',
+    parent_tool_use_id: null,
+    message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_bash' }] },
+    tool_use_result: { scheduledFor: 1796834940000 },
+  };
+  assert.equal(closedAt([other, otherResult, result]), 3, 'another tool’s result with scheduledFor');
+  const [call, answer] = schedule('scheduled');
+  assert.equal(closedAt([call, { ...answer, tool_use_result: { scheduledFor: 0 } }, result]), 3, 'scheduledFor 0 schedules nothing');
+  const failed = { ...answer, message: { content: [{ ...answer.message.content[0], is_error: true }] } };
+  assert.equal(closedAt([call, failed, result]), 3, 'an error result, whatever tool_use_result says');
+});
+
 test('#1975 a subagent’s ScheduleWakeup doesn’t hold the main conversation’s stdin (hand-written)', () => {
   assert.equal(closedAt([...schedule('scheduled', { subagent: true }), result]), 3);
 });
