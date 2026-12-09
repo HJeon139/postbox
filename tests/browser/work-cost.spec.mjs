@@ -238,6 +238,10 @@ test('#2112 a turn archive replaces loaded entries and discards a late page', as
   });
   await page.goto(`${app.origin}/#/t/${conv}?work`);
   await held.promise;
+  const previous = await page.evaluateHandle(async (convId) => {
+    const { loadWork } = await import('/app/js/work-load.mjs');
+    return { done: loadWork(convId) };
+  }, conv);
   const pane = page.locator('#work-pane');
   await expect(pane).toContainText('Loading Work…');
   await expect(pane.locator('#wc-files-h')).toHaveCount(0);
@@ -258,6 +262,11 @@ test('#2112 a turn archive replaces loaded entries and discards a late page', as
     await expect(pane.locator('#wc-files-h')).toBeVisible();
   } finally {
     release.resolve();
+  }
+  try {
+    expect(await previous.evaluate(({ done }) => done)).toBe('stale');
+  } finally {
+    await previous.dispose();
   }
   await expect
     .poll(() =>
