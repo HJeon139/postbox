@@ -9,16 +9,7 @@ import { Store } from '../server/store.mjs';
 import { heldFor } from '../server/wake-cards.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
-import { heldStore } from './stop-reply-fixture.mjs';
-
-const ASKING = ['choice', 'form', 'confirm', 'review'];
-
-/** Whether a card can still wait, so needOf can make a need of it for some session and turns: the test written out again. */
-function isCard(/** @type {any} */ it) {
-  if (['hop', 'permission', 'toolask', 'viewask'].includes(it?.kind)) return it.status === 'open';
-  if (it?.kind === 'block') return !it.answered && (ASKING.includes(it.block?.type) || it.question === true);
-  return it?.kind === 'agent' && ((it.status === 'failed' && !it.dismissed) || (it.asks != null && !it.asksSeen));
-}
+import { isCard } from './open-cards-fixture.mjs';
 
 /** A small seeded generator, from the high bits of an exact LCG mod 2^31 (tests/seeded-random.mjs, #2150). @param {number} seed */
 function random(seed) {
@@ -191,40 +182,6 @@ test('#2113 C3: reading the cards leaves the state as it was', () => {
     ['it_1'],
     'and found again once it opens again',
   );
-});
-
-test('#2113 C1 in a held view: the cards as written, with a commit held', async () => {
-  const h = await heldStore();
-  const store = h.store;
-  store.emit('item.add', { threadId: 't1', item: { id: 'it_1', kind: 'hop', status: 'open' } });
-  store.emit('item.add', { threadId: 't1', item: { id: 'it_2', kind: 'agent', status: 'done' } });
-  store.emit('item.add', { threadId: 't1', item: { id: 'it_3', kind: 'block', valid: true, answered: false, block: { type: 'app' } } });
-  await store.flush();
-  const ids = () => store.pending.cards('t1').map((/** @type {any} */ x) => x.id);
-  assert.deepEqual(ids(), ['it_1']);
-  h.hold();
-  const commit = store.commit([{ type: 'settings', data: { theme: 'system' } }]);
-  await h.atSync;
-  store.emit('item.patch', { threadId: 't1', id: 'it_1', patch: { status: 'declined' } });
-  store.emit('item.patch', { threadId: 't1', id: 'it_2', patch: { status: 'failed' } });
-  store.emit('item.patch', { threadId: 't1', id: 'it_3', patch: { block: { type: 'choice' } } });
-  assert.deepEqual(ids(), ['it_2', 'it_3'], 'held, as written');
-  assert.deepEqual(
-    ids(),
-    store.pending
-      .items('t1')
-      .filter(isCard)
-      .map((/** @type {any} */ x) => x.id),
-  );
-  assert.deepEqual(
-    markedItemsOf(store.items('t1'), 'cards').map((x) => x.id),
-    ['it_1'],
-    'not yet published',
-  );
-  h.release();
-  await commit;
-  await store.flush();
-  assert.deepEqual(ids(), ['it_2', 'it_3']);
 });
 
 test('#2113 heldFor reads the conversation’s open wake card from a topic thread off it', () => {

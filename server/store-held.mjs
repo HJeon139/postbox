@@ -19,7 +19,7 @@
 // per read. It is
 // rebuilt when the state changes (record()), and dropped when nothing is held.
 
-import { itemOf, positionOf, turnItemsOf } from '../shared/item-index.mjs';
+import { itemOf, noteReplaced, positionOf, turnItemsOf } from '../shared/item-index.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { apply, patchSession } from '../shared/state.mjs';
 import { withReply } from '../shared/state-replies.mjs';
@@ -306,9 +306,12 @@ function applyHeld(store, v, list, key) {
     const { type, data } = JSON.parse(json); // what release() will apply, not the caller’s object, which may have changed
     if (type.endsWith('.add')) v.own.add(added(data));
     else {
-      // The published entry is never touched: the first held event on it takes a copy.
+      // The published entry is never touched: the first held event on it takes a copy, which replaces it in the view.
       const at = positionOf(v.entries, data.id);
-      if (at >= 0 && !v.own.has(data.id)) v.entries[at] = structuredClone(v.entries[at]);
+      if (at >= 0 && !v.own.has(data.id)) {
+        v.entries[at] = structuredClone(v.entries[at]);
+        noteReplaced(v.entries, at); // the copy replaces the entry: an index that kept the old object reads the copy (#2113)
+      }
       v.own.add(data.id);
     }
     try {
