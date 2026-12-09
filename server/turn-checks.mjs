@@ -108,7 +108,8 @@ export function stallSteps(checks, turn, se, to = 'stalled') {
   const problems = [];
   const runsOn = turn.keepJobs?.size || (se.jobs ?? []).some((j) => j.kept);
   const held = new Set(runsOn ? (se.heldSteps?.keys ?? []) : []);
-  for (const it of checks.store.pending.items(turn.threadId)) {
+  // Only the progress blocks with a step running, of whichever turn, through their index (#2113).
+  for (const it of checks.store.pending.running(turn.threadId)) {
     if (it.kind !== 'block' || !it.valid || it.sessionId !== se.id || it.block.type !== 'progress') continue;
     const stalls = (s) => s.state === 'running' && !held.has(`${it.id}:${s.id}`);
     const running = it.block.steps.filter(stalls);

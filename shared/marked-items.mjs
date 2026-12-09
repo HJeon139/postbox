@@ -34,10 +34,16 @@ function waits(it) {
  * test reads but `kind`, which no patch sets.
  * - reacted: an item with reactions.
  * - cards: a card that can still wait for the person.
+ * - running: a progress block with a step still running, which a turn's end marks stalled (stallSteps).
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
   cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen'] },
+  running: {
+    test: (/** @type {any} */ it) =>
+      it?.kind === 'block' && it.block?.type === 'progress' && (it.block.steps ?? []).some((/** @type {any} */ st) => st?.state === 'running'),
+    keys: ['block'],
+  },
 });
 
 /** @typedef {keyof typeof MARKS} MarkName */
