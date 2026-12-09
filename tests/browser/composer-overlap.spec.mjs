@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { clearance, composerHeight, LONG, open, room, sixLines } from './composer-fixture.mjs';
-import { failOnPageErrors, frames, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, frames, settled, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -60,5 +60,6 @@ test('#2145: sending a six-line draft follows the newest of two overlapping repl
   await synced(page, app);
   await expect(page.locator('#main .item .caret')).toHaveCount(0);
   await expect(page.locator('#main .item').last()).toContainText(text);
-  await expect.poll(() => clearance(page), { message: 'the newest reply ends above the composer' }).toBeGreaterThanOrEqual(0);
+  await settled(page);
+  expect(await clearance(page), 'the newest reply ends above the composer').toBeGreaterThanOrEqual(0);
 });
