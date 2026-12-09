@@ -262,9 +262,10 @@ export class Ledger {
   recordPublishes(turn) {
     const w = turn.work;
     const threads = [...new Set([turn.threadId, w.convId])];
+    // The turn's own items, through the turn index (#2113), not every item of the thread.
     for (const threadId of threads)
-      for (const it of this.store.pending.items(threadId)) {
-        if (it.kind !== 'block' || it.turnId !== turn.id || !it.valid) continue;
+      for (const it of this.store.pending.turnItems(threadId, turn.id)) {
+        if (it.kind !== 'block' || !it.valid) continue;
         const b = it.block;
         const app = b.type === 'app' ? this.store.pending.app(b.id) : null;
         const title = app?.title ?? b.title ?? b.statement ?? b.prompt ?? b.fallback ?? b.id;

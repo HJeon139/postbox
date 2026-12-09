@@ -6,12 +6,15 @@ import { reportDisplayError } from './kiro-display-error.mjs';
 
 /**
  * @param {any} k  the update’s _meta.kiro
- * @param {{ asked: Map<string, string>, refused: Set<string>, steering: string[] }} st  the mapper’s state
+ * @param {{ asked: Map<string, string>, refused: Set<string>, steering: string[], endTurn: boolean }} st  the mapper’s state
  * @param {{ ctx: any, contextUsed: (pct: unknown) => void, status: (s: { state: string, currentStep: string }) => void }} on
  */
 export function sessionInfo(k, st, { ctx, contextUsed, status }) {
   if (k?.kind === 'context_usage') contextUsed(k.usagePercentage);
-  else if (k?.kind === 'turn_start') status({ state: 'think', currentStep: 'Thinking' });
+  else if (k?.kind === 'turn_start') {
+    st.endTurn = false;
+    status({ state: 'think', currentStep: 'Thinking' });
+  } else if (k?.kind === 'turn_end') st.endTurn = k.stopReason === 'end_turn';
   else if (k?.kind === 'pending_interaction' && k.interactionType === 'tool_approval' && k.toolCallId) st.asked.set(k.toolCallId, String(k.question ?? ''));
   // lint-allow spelling: Kiro’s value.
   else if (k?.kind === 'interaction_resolved' && k.outcome === 'cancelled' && st.asked.has(k.toolCallId)) st.refused.add(k.toolCallId);

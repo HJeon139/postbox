@@ -102,6 +102,40 @@ export function kiroArgs({ persona, agent, sessionId = null, prompt, stdin = fal
   ];
 }
 
+/** Handles one ACP sessionUpdate inside createKiroMapper. */
+function sessionUpdate(/** @type {any} */ ctx, /** @type {any} */ emit, /** @type {any} */ st, /** @type {any} */ h, /** @type {any} */ u) {
+  const kind = u?.sessionUpdate;
+  if (kind !== 'agent_message_chunk') h.markup.letGo();
+  if (kind !== 'agent_thought_chunk') h.endThought();
+  switch (kind) {
+    case 'agent_message_chunk': {
+      return h.markup.chunk(u.content?.type === 'text' ? String(u.content.text ?? '') : '');
+    }
+    case 'agent_thought_chunk':
+      if (!st.thinking) st.thoughts += 1;
+      st.thinking = true;
+      return emit({ kind: 'thinking', text: u.content?.type === 'text' ? String(u.content.text ?? '') : '', block: `thought-${st.thoughts}` });
+    case 'tool_call':
+    case 'tool_call_update':
+      h.call(u);
+      if (u.status === 'completed' || u.status === 'failed') emit(kiroResult(u, st));
+      return;
+    case 'session_info_update':
+      sessionInfo(u._meta?.kiro, st, { ctx, contextUsed: h.contextUsed, status: h.status });
+      return;
+    case 'config_option_update': {
+      const opt = (Array.isArray(u.configOptions) ? u.configOptions : []).find((/** @type {any} */ o) => o?.id === 'model');
+      const model = postboxModel(opt?.currentValue);
+      if (model && model !== st.model) {
+        st.model = model;
+        ctx.reported?.({ model, ...(h.effort ? { effort: h.effort } : {}) });
+      }
+      return;
+    }
+    default:
+  }
+}
+
 /**
  * Turns kiro-cli’s stream-json output into Postbox’s turn context. Every line is { type, data }: runStarted, then
  * sessionUpdate (an ACP session/update: agentclientprotocol.com/protocol/prompt-turn), then runFinished or runError.
@@ -116,6 +150,7 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
     sessionId: /** @type {string|null} */ (null),
     model: /** @type {string|null} */ (null),
     finished: /** @type {any} */ (null),
+    endTurn: false,
     error: /** @type {string|null} */ (null),
     missingSession: false,
     asked: new Map(), // toolCallId → what Kiro would have asked (“Write File”, “echo hi”)
@@ -137,38 +172,7 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
   // DeepSeek’s tool-call marker, held back until it’s whole and dropped then (model-markup.mjs, #1916, #1934).
   const markup = markupHolder(emit);
   const call = (/** @type {any} */ u) => toolCall(emit, st.kinds, u);
-  const update = (/** @type {any} */ u) => {
-    const kind = u?.sessionUpdate;
-    if (kind !== 'agent_message_chunk') markup.letGo();
-    if (kind !== 'agent_thought_chunk') endThought();
-    switch (kind) {
-      case 'agent_message_chunk': {
-        return markup.chunk(u.content?.type === 'text' ? String(u.content.text ?? '') : '');
-      }
-      case 'agent_thought_chunk':
-        if (!st.thinking) st.thoughts += 1;
-        st.thinking = true;
-        return emit({ kind: 'thinking', text: u.content?.type === 'text' ? String(u.content.text ?? '') : '', block: `thought-${st.thoughts}` });
-      case 'tool_call':
-      case 'tool_call_update':
-        call(u);
-        if (u.status === 'completed' || u.status === 'failed') emit(kiroResult(u, st));
-        return;
-      case 'session_info_update':
-        sessionInfo(u._meta?.kiro, st, { ctx, contextUsed, status });
-        return;
-      case 'config_option_update': {
-        const opt = (Array.isArray(u.configOptions) ? u.configOptions : []).find((/** @type {any} */ o) => o?.id === 'model');
-        const model = postboxModel(opt?.currentValue);
-        if (model && model !== st.model) {
-          st.model = model;
-          ctx.reported?.({ model, ...(effort ? { effort } : {}) });
-        }
-        return;
-      }
-      default:
-    }
-  };
+  const update = (/** @type {any} */ u) => sessionUpdate(ctx, emit, st, { markup, endThought, call, contextUsed, status, effort }, u);
 
   return {
     get sessionId() {
@@ -180,6 +184,9 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
     get finished() {
       return st.finished;
     },
+    // Kiro emits no background jobs or async subagents; turn_end (end_turn) alone marks completion (#2121).
+    endTurn: () => st.endTurn,
+    finish: () => emit({ kind: 'turn_end', isError: false }),
     get error() {
       return st.error;
     },
@@ -399,6 +406,10 @@ export class KiroCliAdapter {
           if (sessionId && mapper.missingSession) return resolve({ missingSession: true });
           if (overSizeLimit(mapper.error)) return resolve({ tooLarge: mapper.error });
           if (mapper.error) return reject(kiroError(mapper.error, mapper.error));
+          if (code === 0 && !mapper.finished && mapper.endTurn()) {
+            mapper.finish();
+            return resolve({});
+          }
           if (code !== 0 || !mapper.finished) {
             const message = kiroExitError(code, stderr());
             return reject(kiroError(message, `${message} ${stderr()}`));

@@ -7,6 +7,7 @@
 import { stepOn, stepped, writeAll } from './store-commit.mjs';
 import { snapshotFailed, snapshotSucceeded } from './store-retry.mjs';
 import { snapshotLines } from './store-snapshot-lines.mjs';
+import { SnapshotView } from './store-snapshot-view.mjs';
 
 const PIECE = 1 << 20; // the snapshot’s text goes to the disk in pieces this long
 
@@ -15,8 +16,9 @@ const PIECE = 1 << 20; // the snapshot’s text goes to the disk in pieces this 
  * the whole text converts it to bytes in one go, which blocked the loop for about half the snapshot’s time, #508’s
  * storage design, “Snapshots and pruning”), fsynced, then renamed over the snapshot. The caller syncs the folder.
  * @param {{ io: typeof import('node:fs/promises'), at: (name: string) => string, state: any, retiring?: boolean, steppedAt?: number, step?: any }} store
+ * @param {Record<string, any>} [cut] @param {SnapshotView} [view]
  */
-export async function writeSnapshot(store) {
+export async function writeSnapshot(store, cut = store.state, view) {
   const path = store.at('snapshot.json');
   const tmp = `${path}.${process.pid}.tmp`;
   // As lines (store-snapshot-lines.mjs, #1180), always: no string holds the whole state, so no size of it fails, and
@@ -26,7 +28,7 @@ export async function writeSnapshot(store) {
   try {
     // The text goes out in pieces of PIECE, and a piece never splits a surrogate pair (gpt’s finding).
     let text = '';
-    for (const line of snapshotLines(store.state)) {
+    for (const line of snapshotLines(cut, view)) {
       text += `${line}\n`;
       if (text.length < PIECE) continue;
       while (text.length >= PIECE) text = await writePiece(store, fh, text, tmp);
@@ -99,16 +101,17 @@ export async function snapshotNow(store) {
  * the covered segments is at or below the snapshot’s seq.
  */
 async function takeSnapshot(store) {
-  const at = store.state.seq; // the snapshot’s seq: the new segment is named from it, not from a seq advanced meanwhile
-  // The lines are made from the live state while the write yields between pieces, so emits are held until it’s done
-  // (store.emit): one applied meanwhile would land in the snapshot after its seq, and again in events-(at+1), and a
-  // restart would apply it twice (#1180). Commits already wait, in the writer’s queue behind this job. Holding costs
-  // no copy of the state, which is what ran Postbox out of memory (#1210).
-  store.snapshotting = true;
+  const cut = { ...store.state };
+  const at = cut.seq;
+  const included = store.sinceSnapshot;
+  // Keep the old values of the slots a live event touches while a piece goes to disk. A full copy of the state
+  // ran Postbox out of memory (#1210), and reading live state at two sequences duplicates events on restart (#1180).
+  const view = new SnapshotView();
+  store.snapshotView = view;
   try {
-    await writeSnapshot(store);
+    await writeSnapshot(store, cut, view);
   } finally {
-    store.snapshotting = false;
+    store.snapshotView = null;
   }
   await syncDir(store);
   stepped(store);
@@ -118,7 +121,7 @@ async function takeSnapshot(store) {
   const covered = await store.segments();
   store.segment = `events-${at + 1}.jsonl`;
   store.freshSegment = true;
-  store.sinceSnapshot = 0;
+  store.sinceSnapshot -= included;
   store.ops.clear(); // opIds are remembered for the commits newer than the latest snapshot
   store.opsRejected.clear(); // and the rejected ones with them
   for (const seg of covered) {

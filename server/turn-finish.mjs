@@ -45,7 +45,7 @@ export function endTurn(rt, turn, err) {
   if (!err && endedWithoutReply(turn, items)) err = emptyReply(rt, se, turn);
   // How it ended, for the entries its replies’ mentions make as they settle (mention-entries.mjs).
   turn.endErr = err;
-  settleReplies(rt, turn, items, err);
+  settleReplies(rt, turn, err);
   rt.bus.emit('turn.replied', { turn, se, items, err });
   if (err && err.name !== 'AbortError') {
     // Only a turn that never reached the agent, as near as Postbox can tell, gives back what it took (#1171, #1904).
@@ -62,18 +62,18 @@ export function endTurn(rt, turn, err) {
 
 /**
  * The turn's replies show how it ended: its open part and any other still streaming are done or failed, and a turn
- * that went well marks its checkpoint. @param {any} rt @param {any} turn @param {any[]} items @param {any} err
+ * that went well marks its checkpoint. @param {any} rt @param {any} turn @param {any} err
  */
-function settleReplies(rt, turn, items, err) {
+function settleReplies(rt, turn, err) {
+  const own = rt.store.pending.turnItems(turn.threadId, turn.id);
   // The open segment by its id, even while held behind a commit; then any other still streaming in the visible state.
   if (turn.openSegment) rt.threads.patchItem(turn.threadId, turn.openSegment, { status: err ? 'failed' : 'done' });
-  for (const it of items)
-    if (it.turnId === turn.id && it.kind === 'agent' && it.status === 'streaming' && it.id !== turn.openSegment)
+  for (const it of own)
+    if (it.kind === 'agent' && it.status === 'streaming' && it.id !== turn.openSegment)
       rt.threads.patchItem(turn.threadId, it.id, { status: err ? 'failed' : 'done' });
   turn.openSegment = null;
   if (turn.checkpoint && !err)
-    for (const it of items)
-      if (it.turnId === turn.id && (it.kind === 'agent' || it.kind === 'block')) rt.threads.patchItem(turn.threadId, it.id, { checkpoint: turn.checkpoint });
+    for (const it of own) if (it.kind === 'agent' || it.kind === 'block') rt.threads.patchItem(turn.threadId, it.id, { checkpoint: turn.checkpoint });
 }
 
 /**

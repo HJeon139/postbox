@@ -2,6 +2,61 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.25 (2026-12-09)
+
+### Fixes
+
+- **turns:** find a turn's end's progress blocks and published blocks through the indexes
+- **store:** a held view's copy of an entry replaces it in the cards index
+- **turns:** index only the cards that can still wait, kept exact at each write
+- **store:** keep live events moving during snapshots
+- **turns:** find the cards that may wait for the person through an index
+
+## 5.15.24 (2026-12-09)
+
+### Fixes
+
+- **personas:** assign workspaces to retired personas too, live ones first
+- **personas:** carry over existing handle workspaces by persona id
+- **adapters:** key default local work folder by persona id (agent.<id>)
+
+## 5.15.23 (2026-12-09)
+
+### Fixes
+
+- **turns:** find the reactions an agent hasn't been told of through an index
+- **turns:** read a turn's own items through the turn index at its start and end
+- **store:** index a turn's own items, beside the item index
+- **share-back:** read pending item in shareToConversation
+- **store:** read pending item in toggleReaction and correctComment
+- **view:** ask the browser when a redrawn item was last said skipped
+- **kiro-cli:** drop unreachable background check and test finish() on exit 0
+- **adapters:** handle exit 0 without terminal result in Kiro and Antigravity
+- **view:** follow a burst of item events once a frame, not once an event
+
+## 5.15.22 (2026-12-08)
+
+### Fixes
+
+- **uat:** the tester refuses other sessions' messages
+- **claude-code:** require no running background work and cover #2098 mutants
+- **claude-code:** treat exit 0 after end_turn without result as complete
+
+## 5.15.21 (2026-12-08)
+
+### Fixes
+
+- **reply-back:** read an agent's words-only replies back from the end
+- **checks:** read the room's terms only for a reply with a coined term
+- **codex:** inject a thread's guide only when the thread lacks it
+- **codex:** give a resumed or forked thread its current guide
+
+## 5.15.20 (2026-12-08)
+
+### Fixes
+
+- **agent-facts:** scope Bedrock version strip and reuse sameModel in switch triggers
+
 ## 5.15.19 (2026-12-08)
 
 ### Fixes

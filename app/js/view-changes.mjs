@@ -1,7 +1,9 @@
 // Which changes to a followed transcript the view must note at once, rather than at the frame’s one note (#866,
 // #903): a change that shrinks the page can be undone before the frame, and only a read at the shrink sees the view at
-// the shrunk end (#297). The notes themselves, taken for view-state.mjs’s follow(), moved here from it at its size limit.
+// the shrunk end (#297). A redraw holds the page’s height until the frame instead (#2114). The notes themselves, taken
+// for view-state.mjs’s follow(), moved here from it at its size limit.
 
+import { floor, inFrame } from './view-frame.mjs';
 import { atEnd, box } from './view-geometry.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
@@ -40,10 +42,12 @@ export function changed(v, records) {
 }
 /**
  * An item drawn again whole, as a finished reply is: it may come out shorter, and the page may grow back before the
- * frame (#297), so the note is taken now, while it’s short. Once per redraw, not per streamed delta (#903).
- * @param {View} v
+ * frame (#297). Read at once, the note cost a layout of the whole page per redraw (#2114), so instead the transcript
+ * holds its height until the frame, where the view follows: a shorter page can’t clamp the view before then (#903).
+ * @param {View} v @param {(v: View) => void} follow
  */
-export function redrawn(v) {
-  v.changed = true;
-  noteEnd(v);
+export function redrawn(v, follow) {
+  if (!v.stuck || v.dead) return;
+  floor(v);
+  inFrame(v, follow);
 }

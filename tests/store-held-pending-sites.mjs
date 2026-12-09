@@ -117,6 +117,8 @@ export const PENDING = {
   'permission-cards.mjs': ['resolvePermission', 'recordDenial'], // an answer held behind a commit, so a second is a repeat (#2003); the same refused call, once
   'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
+  'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
+  'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
   // behind a held commit, so the write doesn’t bring one back (#119).
@@ -236,13 +238,19 @@ export const PENDING = {
     'notify',
   ],
   // A finished turn’s checks: its lineage, through a topic maybe opened behind a held commit (#623), its own block and
-  // the terms and apps it introduced, and the progress steps it stalls.
+  // the terms and apps it introduced, and the progress steps it stalls. roomTerms: the lineage’s items and apps, read
+  // only for a reply with a coined term (#2113).
   // endChecks: the diagrams reported before, maybe written behind a held commit (#623).
-  'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'checkTurn', 'checkTurn', 'stallSteps'],
+  // checkTurn's blocks shown: the turn's own items, through the turn index (#2113).
+  'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'checkTurn', 'roomTerms', 'roomTerms', 'stallSteps'],
   'turn-context.mjs': ['text', 'compaction'], // a streamed chunk's state check and a compaction's number, from the session a held write left
   'turn-end-work.mjs': ['workLine'], // the turn’s own reply or block, to carry its line, maybe held behind a commit
-  'turn-finish.mjs': ['endTurn', 'endTurn'], // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623)
-  'turn-needs.mjs': ['needsAfter', 'needsAfter'], // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether it rang before (#1868)
+  // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623); settleReplies: the turn’s own
+  // items, through the turn index (#2113), whose status and checkpoint it writes
+  'turn-finish.mjs': ['endTurn', 'endTurn', 'settleReplies'],
+  // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
+  // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes
+  'turn-needs.mjs': ['needsAfter', 'needsAfter', 'needsAfter'],
   // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
   // behind a commit (#442).
   'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'quotaName', 'quotaMoved'],
@@ -270,7 +278,10 @@ export const PENDING = {
   'asset-tools.mjs': ['assetTools'], // the room write_asset files into, through a topic maybe opened behind a held commit (#623)
   // bring_to_conversation: the thread it’s called in and its conversation, where the post lands, maybe opened behind a held commit (#623)
   'bring.mjs': ['offersBring', 'bringToConversation', 'bringToConversation'],
-  'share-back.mjs': ['shareText'], // the title a shared post carries, of a topic maybe opened behind a held commit (#623)
+  // shareToConversation: the item’s sharedAt as written (#2067); postSummary: the turn’s own replies, through the turn
+  // index (#2113), each marked as sent; shareText: the title a shared post carries, of a topic maybe opened behind a
+  // held commit (#623)
+  'share-back.mjs': ['shareToConversation', 'postSummary', 'shareText'],
   // define_term: the lineage and its glossaries, maybe held behind a commit, for whether the term overrides the
   // conversation’s definition (#1819).
   'ui-tools.mjs': ['defineTerm'],

@@ -10,6 +10,8 @@
 // handler reads and checks what it needs before it changes anything, so an event with missing or wrong-typed data
 // throws with the state as it was (#609, #702).
 
+import { appendField, deleteField, setField } from './state-writes.mjs';
+
 const map = () => Object.create(null);
 
 /** The key a name is unique by in its room: NFC, ignoring case, as the person chose (2 November 2026). @param {string} name */
@@ -45,7 +47,7 @@ export const emptyIndex = () => ({ count: 0, bytes: 0, ...Object.fromEntries(ROO
 /** A room’s index, made empty the first time the room has an asset. @param {any} s @param {string} room */
 function indexOf(s, room) {
   const rooms = (s.assetRooms ??= map());
-  if (!own(rooms, room)) rooms[room] = emptyIndex();
+  if (!own(rooms, room)) setField(rooms, room, emptyIndex());
   return rooms[room];
 }
 
@@ -57,12 +59,12 @@ const isLive = (asset) => Boolean(asset.versions[asset.head - 1]?.sha256);
  * @param {any} index @param {string} sha @param {number} size @param {1 | -1} by
  */
 function keep(index, sha, size, by) {
-  const file = own(index.files, sha) ?? (index.files[sha] = { n: 0, size });
-  file.n += by;
-  if (by > 0 && file.n === 1) index.bytes += file.size;
+  const file = own(index.files, sha) ?? setField(index.files, sha, { n: 0, size });
+  setField(file, 'n', file.n + by);
+  if (by > 0 && file.n === 1) setField(index, 'bytes', index.bytes + file.size);
   if (file.n > 0) return;
-  index.bytes -= file.size;
-  delete index.files[sha];
+  setField(index, 'bytes', index.bytes - file.size);
+  deleteField(index.files, sha);
 }
 
 /**
@@ -75,13 +77,13 @@ function putAsset(s, d) {
   const was = own(assetsOf(s), id);
   const index = indexOf(s, room);
   if (!was) {
-    index.count++;
-    index.ids[id] = true;
+    setField(index, 'count', index.count + 1);
+    setField(index.ids, id, true);
   } else if (isLive(was)) {
-    delete index.names[nameKey(was.name)];
-    index.names[nameKey(name)] = id;
+    deleteField(index.names, nameKey(was.name));
+    setField(index.names, nameKey(name), id);
   }
-  assetsOf(s)[id] = { id, room, name, created, head: was?.head ?? 0, versions: was?.versions ?? [] };
+  setField(assetsOf(s), id, { id, room, name, created, head: was?.head ?? 0, versions: was?.versions ?? [] });
 }
 
 /**
@@ -97,14 +99,14 @@ function addVersion(s, d) {
   if (!Array.isArray(prunes) || !Array.isArray(released)) throw new Error('An asset version lists the versions it prunes and the hashes it releases.');
   const index = indexOf(s, asset.room);
   const wasLive = isLive(asset);
-  asset.versions.push(version);
-  asset.head = version.v;
+  appendField(asset.versions, version);
+  setField(asset, 'head', version.v);
   indexVersion(index, asset, version, wasLive);
   for (const old of prunes.map((v) => asset.versions[v - 1]).filter((x) => x && !x.pruned)) {
-    old.pruned = version.at;
+    setField(old, 'pruned', version.at);
     keep(index, old.sha256, old.size, -1);
   }
-  for (const sha of released) releasesOf(s)[sha] = version.at;
+  for (const sha of released) setField(releasesOf(s), sha, version.at);
 }
 
 /**
@@ -112,13 +114,13 @@ function addVersion(s, d) {
  * @param {any} index @param {any} asset @param {any} version @param {boolean} wasLive  whether the head before kept bytes
  */
 function indexVersion(index, asset, version, wasLive) {
-  if (version.op) index.ops[opKey(asset.id, version.author, version.op)] = version.v;
+  if (version.op) setField(index.ops, opKey(asset.id, version.author, version.op), version.v);
   if (!version.sha256) {
-    if (wasLive) delete index.names[nameKey(asset.name)];
+    if (wasLive) deleteField(index.names, nameKey(asset.name));
     return;
   }
   keep(index, version.sha256, version.size, 1);
-  if (!wasLive) index.names[nameKey(asset.name)] = asset.id;
+  if (!wasLive) setField(index.names, nameKey(asset.name), asset.id);
 }
 
 /**
@@ -130,9 +132,9 @@ function eraseRoom(s, d) {
   if (!d.room) throw new Error('An asset erase names the room.');
   const index = own(s.assetRooms, d.room);
   if (!index) return;
-  for (const sha of Object.keys(index.files)) releasesOf(s)[sha] = d.at;
-  for (const id of Object.keys(index.ids)) delete assetsOf(s)[id];
-  delete s.assetRooms[d.room];
+  for (const sha of Object.keys(index.files)) setField(releasesOf(s), sha, d.at);
+  for (const id of Object.keys(index.ids)) deleteField(assetsOf(s), id);
+  deleteField(s.assetRooms, d.room);
 }
 
 /**
@@ -141,7 +143,7 @@ function eraseRoom(s, d) {
  */
 function unrelease(s, d) {
   if (!Array.isArray(d.hashes)) throw new Error('An asset release names its hashes.');
-  for (const sha of d.hashes) delete releasesOf(s)[sha];
+  for (const sha of d.hashes) deleteField(releasesOf(s), sha);
 }
 
 /**

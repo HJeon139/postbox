@@ -2,6 +2,7 @@
 // agent reads them with read_app (server/app-notes.mjs). An app keeps APP_NOTES_MAX unread; past that the server logs
 // only a count of the ones it dropped, with no payload, so a busy app can’t grow the log with notes nobody reads.
 
+import { deleteField, setField } from './state-writes.mjs';
 /** The unread notes an app keeps for its agent; later ones are dropped and counted, so the agent knows some are missing. */
 export const APP_NOTES_MAX = 50;
 
@@ -13,13 +14,13 @@ export function addNote(s, d) {
   const rec = recordOf(s, d.id);
   const notes = [...rec.notes, d.note];
   const over = Math.max(0, notes.length - APP_NOTES_MAX);
-  s.appNotes[d.id] = { id: d.id, notes: notes.slice(over), dropped: rec.dropped + over };
+  setField(s.appNotes, d.id, { id: d.id, notes: notes.slice(over), dropped: rec.dropped + over });
 }
 
 /** `app.notes.dropped`: a note past the cap, counted and not kept. @param {any} s @param {{ id: string }} d */
 export function dropNote(s, d) {
   const rec = recordOf(s, d.id);
-  s.appNotes[d.id] = { ...rec, dropped: rec.dropped + 1 };
+  setField(s.appNotes, d.id, { ...rec, dropped: rec.dropped + 1 });
 }
 
 /**
@@ -32,6 +33,6 @@ export function takeNotes(s, d) {
   if (!rec) return;
   const notes = typeof d.count === 'number' ? rec.notes.slice(d.count) : [];
   const dropped = typeof d.dropped === 'number' ? Math.max(0, rec.dropped - d.dropped) : 0;
-  if (notes.length || dropped) s.appNotes[d.id] = { id: d.id, notes, dropped };
-  else delete s.appNotes[d.id];
+  if (notes.length || dropped) setField(s.appNotes, d.id, { id: d.id, notes, dropped });
+  else deleteField(s.appNotes, d.id);
 }

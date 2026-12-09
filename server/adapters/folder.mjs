@@ -2,23 +2,78 @@
 // sessions start, per designs/intent.md, “Agents and sessions”), else a workspace of its own. Its permission mode
 // decides what it may change there.
 
+import { statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { storedFolder } from '../folder-path.mjs';
 import { personaMemory } from './setup.mjs';
+
+/** A single safe folder name under workRoot: no slashes, no leading/trailing dot, no `..`. */
+const SAFE_WORKSPACE = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
+
+/** @param {string} dir */
+function isDir(dir) {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The id-based workspace folder name for a persona: `agent.<persona id>`, matching hosts’
+ * `~/postbox-work/agent.<persona id>` (#1921, #2066). The dot keeps it apart from every legacy handle-named folder.
+ * @param {{ id?: string, handle: string }} persona
+ */
+export const idLocalFolderName = (persona) => `agent.${memoryFolderName(persona.id || persona.handle)}`;
+
+/**
+ * An agent’s default local work folder when neither persona nor project names one: its recorded `workspace` name when
+ * present and safe (either a carried-over legacy handle folder or its id folder, #2066), else `agent.<persona id>`.
+ * @param {string} workRoot @param {{ id?: string, handle: string, workspace?: string }} persona
+ */
+export function defaultLocalFolder(workRoot, persona) {
+  const saved = typeof persona?.workspace === 'string' && SAFE_WORKSPACE.test(persona.workspace) ? persona.workspace : '';
+  return join(workRoot, saved || idLocalFolderName(persona));
+}
+
+/**
+ * Records each pre-upgrade persona’s default local workspace folder once, by persona id (#2066): live personas first,
+ * then retired ones. If a legacy `workspaces/<handle>` folder exists on disk and no other persona has claimed it, keep
+ * it at that path so Claude Code’s path-keyed conversations stay intact; otherwise record `agent.<persona id>`. Every
+ * persona (retired included) gets a fixed record so none can later claim a shared folder on restart. Skipped when
+ * hosted or when the store has no folder on disk.
+ * @param {import('../store.mjs').Store} store @param {boolean} [hosted]
+ */
+export function carryOverWorkspaces(store, hosted = false) {
+  if (hosted || !store.dir) return;
+  const workRoot = join(store.dir, 'workspaces');
+  const personas = Object.values(store.state.personas ?? {});
+  const claimed = new Set();
+  for (const p of personas) if (p.workspace) claimed.add(p.workspace.toLowerCase());
+  const ordered = personas.filter((p) => !p.workspace).sort((a, b) => Number(Boolean(a.retired)) - Number(Boolean(b.retired)));
+  for (const p of ordered) {
+    const key = String(p.handle ?? '').toLowerCase();
+    const legacy = SAFE_WORKSPACE.test(p.handle) && !claimed.has(key) && isDir(join(workRoot, p.handle));
+    const workspace = legacy ? p.handle : idLocalFolderName(p);
+    claimed.add(workspace.toLowerCase());
+    store.emit('persona', { ...p, workspace });
+  }
+}
 
 /**
  * The agent’s folder, made if it’s missing. A folder that can’t be made fails the turn with its reason: a CLI
  * started in it would fail as ENOENT, the same code as a CLI that isn’t installed, and say so. A persona’s folder
  * stored before it was checked (#990), a relative one say, fails the turn too, and isn’t made: it would be made
  * under the folder Postbox was started from (storedFolder).
- * @param {{ handle: string, folder?: string|null }} persona
+ * @param {{ id?: string, handle: string, folder?: string|null }} persona
  * @param {{ folder?: string|null } | null | undefined} project
  * @param {string} workRoot  where agents without a folder get one of their own
  * @returns {Promise<string>}
  */
 export async function agentFolder(persona, project, workRoot) {
-  const dir = storedFolder(persona) || project?.folder || join(workRoot, persona.handle);
+  const dir = storedFolder(persona) || project?.folder || defaultLocalFolder(workRoot, persona);
   try {
     await mkdir(dir, { recursive: true });
   } catch (e) {

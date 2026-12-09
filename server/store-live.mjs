@@ -1,5 +1,5 @@
 // Live frames through the store (designs/architecture/live-progress.md, “Order”): a running turn’s progress, sent to
-// the pages unstored. An emit made while a commit is queued or in flight, or a snapshot is written, is held in one
+// the pages unstored. An emit made while a commit is queued or in flight is held in one
 // FIFO and released in its turn (server/store.mjs); a live frame made then joins that FIFO as an unnumbered job, so
 // the pages hear stored events and live frames in the order they were made. When it comes out it’s heard, never
 // numbered, applied or written. While any waits (store.heldLive), an emit is held behind it too (Store.emit), so a
@@ -12,7 +12,7 @@
  */
 export function sendLive(store, frame) {
   if (store.retiring) return;
-  const holding = store.waitingCommits || store.held || store.heldLive || store.snapshotting;
+  const holding = store.waitingCommits || store.held || store.heldLive;
   if (holding && (store.writable || store.reconciling)) {
     store.heldLive = (store.heldLive ?? 0) + 1;
     store.queue.push({ live: frame });

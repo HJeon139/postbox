@@ -46,7 +46,7 @@ export function planBack(rt, turn, se, took) {
   const open = asked.filter((h) => h !== se.handle && here(h) && !endedByReaction(rt, se, took, h, turn.startedAt));
   if (!open.length) return null;
   // Text with words: a harness may stream only whitespace around a tool call, such as a reaction, which is no reply.
-  const reply = rt.store.pending.items(turn.threadId).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.turnId === turn.id && x.text?.trim());
+  const reply = rt.store.pending.turnItems(turn.threadId, turn.id).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.text?.trim());
   if (!reply) return null;
   if (wordsOnly) rt.threads.patchItem(turn.threadId, reply.id, { wordsOnly: open });
   return { reply, to: open.filter((h) => !had.includes(h)) };
@@ -85,11 +85,16 @@ export function replyBack(rt, turn, se, plan) {
  * @returns {string[]}  handles, without @
  */
 export function wroteOnlyTo(rt, se, threadId, turnId = null) {
-  const mine = rt.store.pending
-    .items(threadId)
-    .filter((/** @type {any} */ x) => x.kind === 'agent' && x.sessionId === se.id && x.turnId !== turnId && x.text?.trim());
-  const from = mine.findLastIndex((/** @type {any} */ x) => !Array.isArray(x.wordsOnly)) + 1;
-  return [...new Set(mine.slice(from).flatMap((/** @type {any} */ x) => x.wordsOnly))];
+  const items = rt.store.pending.items(threadId);
+  // Read back from the newest, to the agent’s last reply that did work: only the replies after it count (#2113).
+  const since = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const x = items[i];
+    if (x.kind !== 'agent' || x.sessionId !== se.id || x.turnId === turnId || !x.text?.trim()) continue;
+    if (!Array.isArray(x.wordsOnly)) break;
+    since.push(x);
+  }
+  return [...new Set(since.reverse().flatMap((x) => x.wordsOnly))];
 }
 
 /**
@@ -137,7 +142,7 @@ export function markReacted(rt, turn, se, took) {
   if (!turn.mentioned?.length || !didNoWork(turn)) return;
   const to = turn.mentioned.filter((/** @type {string} */ h) => reactedTo(rt, se, took, h, turn.startedAt));
   if (!to.length) return;
-  const mine = rt.store.pending.items(turn.threadId).filter((/** @type {any} */ x) => x.kind === 'agent' && x.turnId === turn.id && x.text?.trim());
+  const mine = rt.store.pending.turnItems(turn.threadId, turn.id).filter((/** @type {any} */ x) => x.kind === 'agent' && x.text?.trim());
   for (const reply of mine) rt.threads.patchItem(turn.threadId, reply.id, { reactedOnly: to });
 }
 
