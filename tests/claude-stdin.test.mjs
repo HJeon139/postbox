@@ -155,6 +155,46 @@ test('#1975 an assistant’s words that look like a result don’t close stdin',
   read({ type: 'result', subtype: 'success' });
 });
 
+// Recorded on 2.1.339 (tests/fixtures/delivery-routes/, #2153): a /loop that schedules its next run with ScheduleWakeup,
+// with stdin held open (every wakeup fired) and closed at the first result (the CLI exited with one pending).
+const recording = (/** @type {string} */ name) =>
+  readFileSync(new URL(`fixtures/delivery-routes/claude-2.1.339-${name}.jsonl`, import.meta.url), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+
+/** Reads each event of a recording through holdStdin, and gives the line (from 1) at which stdin closed, or null. */
+function closedAt(/** @type {any[]} */ events) {
+  const stdin = new PassThrough();
+  stdin.resume();
+  const read = holdStdin(stdin, 'Go', undefined);
+  for (const [i, e] of events.entries()) {
+    read(e);
+    if (stdin.writableEnded) return i + 1;
+  }
+  return null;
+}
+
+test('#1975 a pending /loop wakeup keeps stdin open past each result, until ScheduleWakeup stops the loop', () => {
+  const held = recording('loop-held');
+  const results = held.flatMap((e, i) => (e.type === 'result' ? [i + 1] : []));
+  assert.equal(results.length, 3, 'the recording has the first turn and two wakeups’ results');
+  assert.equal(closedAt(held), results[2], 'stdin closes at the result after ScheduleWakeup {"stop": true}, not before');
+});
+
+test('#1975 a result with a wakeup pending doesn’t close stdin, so the CLI doesn’t exit and end the loop', () => {
+  // The run whose stdin was closed at its first result: the CLI exited 480 ms later, with the wakeup still pending.
+  assert.equal(closedAt(recording('loop-closed')), null);
+});
+
+test('#1975 a ScheduleWakeup call that stops the loop, or none at all, or another tool, leaves the first-result close as it was', () => {
+  const stop = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ScheduleWakeup', input: { stop: true } }] } };
+  assert.equal(closedAt([stop, { type: 'result', subtype: 'success' }]), 2);
+  assert.equal(closedAt([{ type: 'assistant', message: { content: [{ type: 'text', text: 'ScheduleWakeup' }] } }, { type: 'result' }]), 2);
+  const bash = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'sleep 60' } }] } };
+  assert.equal(closedAt([bash, { type: 'result', subtype: 'success' }]), 2, 'another tool call isn’t a wakeup');
+});
+
 test('#1975 on a host the message still goes to the daemon as a file, with no stream-json input', async () => {
   const d = createFakeDaemon({ lines: fixtureLines('block') });
   const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work', ...forbidden() });
