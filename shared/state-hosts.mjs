@@ -3,17 +3,18 @@
 // removals each still owes (#491), and the stops there of sessions since removed, which hold those removals (#1796).
 // Each is a record by id with only its own keys, as map() in shared/state.mjs makes them (#352).
 
+import { deleteField, setField } from './state-writes.mjs';
 /**
  * A 'host' event: a host with its settings, or its removal with its last reported status.
  * @param {any} s @param {any} d
  */
 export function putHost(s, d) {
   if (d.removed) {
-    delete s.hosts?.[d.id];
-    delete s.hostStatus?.[d.id];
-    delete s.hostForgets?.[d.id];
-    delete s.hostStops?.[d.id];
-  } else (s.hosts ??= Object.create(null))[d.id] = d;
+    deleteField(s.hosts, d.id);
+    deleteField(s.hostStatus, d.id);
+    deleteField(s.hostForgets, d.id);
+    deleteField(s.hostStops, d.id);
+  } else setField((s.hosts ??= Object.create(null)), d.id, d);
 }
 
 /**
@@ -21,8 +22,8 @@ export function putHost(s, d) {
  * @param {any} s @param {any} d
  */
 export function putHostStatus(s, d) {
-  if (d.status === null) delete s.hostStatus?.[d.id];
-  else (s.hostStatus ??= Object.create(null))[d.id] = d.status;
+  if (d.status === null) deleteField(s.hostStatus, d.id);
+  else setField((s.hostStatus ??= Object.create(null)), d.id, d.status);
 }
 
 /**
@@ -39,8 +40,8 @@ export function putHostForget(s, d) {
   const owed = new Set(s.hostForgets?.[d.id] ?? []);
   for (const p of d.add ?? []) owed.add(p);
   for (const p of d.drop ?? []) owed.delete(p);
-  if (owed.size) (s.hostForgets ??= Object.create(null))[d.id] = [...owed];
-  else delete s.hostForgets?.[d.id];
+  if (owed.size) setField((s.hostForgets ??= Object.create(null)), d.id, [...owed]);
+  else deleteField(s.hostForgets, d.id);
 }
 
 /**
@@ -54,6 +55,6 @@ function putHostStop(s, d) {
   const gone = d.stop?.turn ?? d.stopEnded;
   const kept = (s.hostStops?.[d.id] ?? []).filter((/** @type {any} */ x) => x.turn !== gone);
   if (d.stop) kept.push(d.stop);
-  if (kept.length) (s.hostStops ??= Object.create(null))[d.id] = kept;
-  else delete s.hostStops?.[d.id];
+  if (kept.length) setField((s.hostStops ??= Object.create(null)), d.id, kept);
+  else deleteField(s.hostStops, d.id);
 }

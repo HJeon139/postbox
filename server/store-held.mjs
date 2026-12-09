@@ -75,7 +75,7 @@ function touchedBy(ev) {
 /**
  * The held emits, in order, with a count of the held events that touch each list and collection: a pending read of
  * one that nothing held touches is the published one, with no view to build. A busy room reads every agent’s inbox
- * while a snapshot holds its writes, and most inboxes have nothing held. The names are taken when a job is held, and
+ * while a commit holds its writes, and most inboxes have nothing held. The names are taken when a job is held, and
  * kept on it, so its release takes back exactly what it added, whatever its caller does to its object meanwhile.
  * @extends {Fifo<any>}
  */

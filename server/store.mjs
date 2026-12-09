@@ -29,8 +29,8 @@ export const SNAPSHOT_EVERY = 5000; // events between snapshots
 export { newId }; // server/ids.mjs; its callers import it from here
 
 export class Store {
-  /** A snapshot is reading the state: emits are held until it’s written, as behind a commit, so it reads one view (#1180). */
-  snapshotting = false;
+  /** Holds the old values a snapshot needs while emits keep changing the live state. */
+  snapshotView = /** @type {import('./store-snapshot-view.mjs').SnapshotView | null} */ (null);
   /** When the disk last finished one of the writer’s steps: close() gives up the bound after it, not before (#1314). */
   steppedAt = 0;
   /** The disk step the writer began last, when, and whether it finished: close()’s error names it (#1314). @type {{ what: string, since: number, done: boolean } | null} */
@@ -192,7 +192,7 @@ export class Store {
   }
 
   /**
-   * Applies a change and broadcasts it, unless a commit is queued or in flight, or a snapshot is being written: then
+   * Applies a change and broadcasts it, unless a commit is queued or in flight: then
    * it’s held, and numbered, applied and broadcast in its turn once that settles. While writes are closed it’s applied and broadcast, not written.
    */
 
@@ -205,7 +205,7 @@ export class Store {
       this.warned = true;
       return ev;
     }
-    if (this.waitingCommits || this.held || /** @type {any} */ (this).heldLive || this.snapshotting) {
+    if (this.waitingCommits || this.held || /** @type {any} */ (this).heldLive) {
       this.held++;
       const job = { held: ev, json: JSON.stringify(ev) }; // as it is now: the caller may change its object later
       this.queue.push(job);

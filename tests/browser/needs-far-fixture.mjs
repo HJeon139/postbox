@@ -92,10 +92,10 @@ class FarRooms {
   idle() {
     return expect.poll(() => arrange.liveTurns(this.app.rt) + arrange.exitingTurns(this.app.rt), { message: 'the agents to finish' }).toBe(0);
   }
-  /** The store with nothing held behind a snapshot, so what was written is what a reader finds. */
+  /** Waits for the store to write its queued events. */
   async written() {
     await this.app.store.flush();
-    await expect.poll(() => this.app.store.snapshotting || this.app.store.held, { message: 'the store to settle' }).toBeFalsy();
+    await expect.poll(() => this.app.store.held, { message: 'the store to settle' }).toBeFalsy();
   }
   sessionOf(handle) {
     return /** @type {any} */ (Object.values(this.app.store.state.sessions).find((se) => se.handle === handle));
