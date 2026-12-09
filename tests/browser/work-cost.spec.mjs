@@ -124,7 +124,7 @@ test('#2112 opening Work publishes the full read only once', async ({ page }) =>
   }
 });
 
-test('#2112 a failed Work page shows recovery and reconnect retries the read', async ({ page }) => {
+test('#2112 a failed Work page retries without reconnecting', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
   let unavailable = true;
   let refused = 0;
@@ -138,12 +138,29 @@ test('#2112 a failed Work page shows recovery and reconnect retries the read', a
   await page.goto(`${app.origin}/#/t/${conv}?work`);
   const pane = page.locator('#work-pane');
   await expect(pane).toContainText('Work couldn’t load.');
-  expect(refused).toBe(1);
+  expect(refused).toBeGreaterThanOrEqual(1);
   await expect(pane.locator('#wc-files-h')).toHaveCount(0);
   unavailable = false;
-  await page.evaluate(async () => (await import('/app/js/client.mjs')).connect());
   await expect(pane.locator('#wc-files-h')).toBeVisible();
   await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+});
+
+test('#2112 a failed turn read is visible and retries while the stream stays open', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  let unavailable = true;
+  const turn = `tu_${TURNS - 1}`;
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (unavailable && query.getAll('turn').includes(turn)) await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${conv}`);
+  const command = page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`);
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.').first()).toBeVisible({ timeout: LOAD });
+  await expect(command).toHaveCount(0);
+  unavailable = false;
+  await expect(command).toBeVisible({ timeout: LOAD });
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
 });
 
 test('#2112 repeated draws reuse file-reference answers', async ({ page }) => {

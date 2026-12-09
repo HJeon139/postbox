@@ -10,7 +10,7 @@ import { formatBytes } from '/shared/work.mjs';
 import { client } from './client.mjs';
 import { fill, h, icon, timeOf } from './dom.mjs';
 import { mdNode, openWork, route } from './ui.mjs';
-import { loadWork } from './work-load.mjs';
+import { loadWork, retryWork } from './work-load.mjs';
 
 const MARKDOWN = /\.(md|markdown)$/i;
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
@@ -167,7 +167,7 @@ export function paneViewer(convId, pane, body, paint) {
     if (shown?.key === (viewed(convId, at)?.key ?? `${at}:${status}`)) return;
     const active = document.activeElement;
     const fromPane = active instanceof HTMLElement && pane.contains(active);
-    const v = mountViewer(convId, at, { back, retry: () => show(at) }, status);
+    const v = mountViewer(convId, at, { back, retry: () => retryWork(convId, { entry: at }) }, status);
     // The row or the reply’s link it opened from, kept while a newer version is shown in its place.
     const opener = shown ? shown.opener : openerOf(active, fromPane);
     shown = { at, key: v.key, opener };

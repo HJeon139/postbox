@@ -10,6 +10,7 @@ const completed = new WeakMap();
 const failures = new WeakMap();
 const queues = new WeakMap();
 const TURN_BATCH = 40;
+const RETRY_DELAY = [500, 1000, 2000, 4000];
 const turnKey = (turn) => new URLSearchParams({ turn }).toString();
 
 client.on(({ type, data }) => {
@@ -36,22 +37,53 @@ function reloadArchivedRoom(convId) {
   if (reads.length) client.emit({ type: 'work.load', data: { convId } });
 }
 
-/** @param {string} convId @param {string|null} turnId */
-function workFailed(convId, turnId) {
-  const failed = failures.get(workCache(client.state, convId));
-  return [...(failed?.values() ?? [])].some((scope) => !scope.entry && (scope.turns ?? [scope.turn ?? null]).includes(turnId));
+function retryFailure(state, convId, cache, key, failure) {
+  clearTimeout(failure.timer);
+  if (state !== client.state || !holdsWork(state, convId, cache) || failures.get(cache)?.get(key) !== failure) return;
+  if (failure.running) return;
+  failure.running = true;
+  loads.get(cache)?.delete(key);
+  void loadWork(convId, failure.scope);
 }
 
-/** @param {string} convId */
-function retryWork(convId) {
+/** @param {string} convId @param {{ entry?: string, turn?: string|null }} [only] */
+export function retryWork(convId, only) {
+  const state = client.state;
+  const cache = workCache(state, convId);
+  for (const [key, failure] of failures.get(cache) ?? []) {
+    if (only?.entry && failure.scope.entry !== only.entry) continue;
+    if (only?.turn && !(failure.scope.turns ?? [failure.scope.turn]).includes(only.turn)) continue;
+    retryFailure(state, convId, cache, key, failure);
+  }
+}
+
+/** @param {string} convId @param {string|null} turnId */
+export function workFailureNotice(convId, turnId) {
   const failed = failures.get(workCache(client.state, convId));
-  if (failed) for (const scope of failed.values()) void loadWork(convId, scope);
+  const missing = [...(failed?.values() ?? [])].some(({ scope }) => !scope.entry && (scope.turns ?? [scope.turn ?? null]).includes(turnId));
+  if (!missing) return null;
+  return h('p.empty-note', 'Work couldn’t load. ', h('button.btn.sm', { type: 'button', onclick: () => retryWork(convId, { turn: turnId }) }, 'Retry'));
 }
 
 /** @param {string} convId @param {string|null} turnId */
 export function workLoadNotice(convId, turnId = null) {
-  if (!workFailed(convId, turnId)) return h('p.empty-note', 'Loading Work…');
-  return h('p.empty-note', 'Work couldn’t load. ', h('button.btn.sm', { type: 'button', onclick: () => retryWork(convId) }, 'Retry'));
+  return workFailureNotice(convId, turnId) ?? h('p.empty-note', 'Loading Work…');
+}
+
+function workResult(state, convId, cache, key, scope, status) {
+  if (!failures.has(cache)) failures.set(cache, new Map());
+  const failed = failures.get(cache);
+  const previous = failed.get(key);
+  clearTimeout(previous?.timer);
+  if (status !== 'failed') {
+    failed.delete(key);
+    return;
+  }
+  const attempt = (previous?.attempt ?? -1) + 1;
+  const failure = { scope, attempt, timer: 0, running: false };
+  failed.set(key, failure);
+  const delay = RETRY_DELAY[attempt];
+  if (delay) failure.timer = setTimeout(() => retryFailure(state, convId, cache, key, failure), delay);
 }
 
 /** @param {string} convId @param {string|null} turnId */
@@ -100,16 +132,13 @@ export function loadWork(convId, scope = {}) {
       cache.requests.delete(heard);
     }
   };
-  failures.get(cache)?.delete(key);
   const promise = run()
     .catch(() => 'failed')
     .then((status) => {
-      if (status === 'failed') {
-        asked.delete(key);
-        if (!failures.has(cache)) failures.set(cache, new Map());
-        failures.get(cache).set(key, scope);
+      if (current()) {
+        workResult(state, convId, cache, key, scope, status);
+        client.emit({ type: 'work.load', data: { convId, ...scope } });
       }
-      if (current()) client.emit({ type: 'work.load', data: { convId, ...scope } });
       return status;
     });
   asked.set(key, { scope, promise });
