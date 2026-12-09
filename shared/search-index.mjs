@@ -6,24 +6,43 @@
 
 import { tokenize } from './bm25.mjs';
 
-/** @typedef {{ len: number, tf: Map<string, number>, order: number, source?: any }} Entry */
+/** @typedef {{ word: string, first: string, count: number, more?: Map<string, number> }} Posting */
+/** @typedef {{ len: number, words: Posting[], order: number, source?: any }} Entry */
 
 /** The most distinct words of a query that a search scores. */
 export const MOST_TERMS = 32;
 
-/** @param {Map<string, Set<string>>} postings @param {string[]} query */
-function matchingIds(postings, query) {
-  if (query.length === 1) return postings.get(query[0]) ?? [];
+/** @param {Posting} posting */
+function* matchingIdsFrom({ first, more }) {
+  yield first;
+  if (more) yield* more.keys();
+}
+
+/** @param {Posting[]} postings */
+function matchingIds(postings) {
+  if (postings.length === 1) return matchingIdsFrom(postings[0]);
   const ids = new Set();
-  for (const term of query) for (const id of postings.get(term) ?? []) ids.add(id);
+  for (const posting of postings) for (const id of matchingIdsFrom(posting)) ids.add(id);
   return ids;
+}
+
+/** Removes a document and reports whether any remain. @param {Posting} posting @param {string} id */
+function removePosting(posting, id) {
+  if (posting.first === id) {
+    const next = posting.more?.entries().next().value;
+    if (!next) return false;
+    [posting.first, posting.count] = next;
+    posting.more?.delete(posting.first);
+  } else posting.more?.delete(id);
+  if (!posting.more?.size) posting.more = undefined;
+  return true;
 }
 
 export class SearchIndex {
   constructor() {
     /** @type {Map<string, Entry>} */
     this.entries = new Map();
-    /** @type {Map<string, Set<string>>} */
+    /** @type {Map<string, Posting>} */
     this.postings = new Map();
     this.totalLen = 0;
     /** How many entries were written, for the tests that pin incremental updates. */
@@ -37,12 +56,15 @@ export class SearchIndex {
     /** @type {Map<string, number>} */
     const tf = new Map();
     for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
-    for (const t of tf.keys()) {
-      let ids = this.postings.get(t);
-      if (!ids) this.postings.set(t, (ids = new Set()));
-      ids.add(id);
+    const words = [];
+    for (const [word, count] of tf) {
+      let posting = this.postings.get(word);
+      // Most rare words need only one inline posting. Repeated occurrences share one frequency per document.
+      if (!posting) this.postings.set(word, (posting = { word, first: id, count }));
+      else (posting.more ??= new Map()).set(id, count);
+      words.push(posting);
     }
-    this.entries.set(id, { len: toks.length, tf, order: this.writes, source });
+    this.entries.set(id, { len: toks.length, words, order: this.writes, source });
     this.totalLen += toks.length;
     this.writes++;
   }
@@ -50,11 +72,7 @@ export class SearchIndex {
   drop(id) {
     const e = this.entries.get(id);
     if (!e) return;
-    for (const t of e.tf.keys()) {
-      const ids = /** @type {Set<string>} */ (this.postings.get(t));
-      ids.delete(id);
-      if (!ids.size) this.postings.delete(t);
-    }
+    for (const posting of e.words) if (!removePosting(posting, id)) this.postings.delete(posting.word);
     this.totalLen -= e.len;
     this.entries.delete(id);
   }
@@ -69,22 +87,24 @@ export class SearchIndex {
     const N = this.entries.size;
     if (!q.length || !N) return [];
     const avgdl = this.totalLen / N;
-    const idf = new Map(
-      q.map((t) => {
-        const n = this.postings.get(t)?.size ?? 0;
-        return [t, Math.log(1 + (N - n + 0.5) / (n + 0.5))];
-      }),
-    );
+    const postings = q.flatMap((word) => {
+      const posting = this.postings.get(word);
+      return posting ? [posting] : [];
+    });
+    const termsToScore = postings.map((posting) => {
+      const n = 1 + (posting.more?.size ?? 0);
+      return { posting, idf: Math.log(1 + (N - n + 0.5) / (n + 0.5)) };
+    });
     const hits = [];
-    for (const id of matchingIds(this.postings, q)) {
+    for (const id of matchingIds(postings)) {
       const e = /** @type {Entry} */ (this.entries.get(id));
       let score = 0;
       const terms = [];
-      for (const t of q) {
-        const f = e.tf.get(t);
+      for (const { posting, idf } of termsToScore) {
+        const f = id === posting.first ? posting.count : posting.more?.get(id);
         if (!f) continue;
-        terms.push(t);
-        score += (idf.get(t) ?? 0) * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * e.len) / avgdl)));
+        terms.push(posting.word);
+        score += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * e.len) / avgdl)));
       }
       if (score > 0) hits.push({ id, score, terms, order: e.order });
     }

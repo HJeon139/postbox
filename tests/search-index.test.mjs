@@ -92,6 +92,27 @@ test('ties follow the order entries were written, independent of query word orde
   );
 });
 
+test('dropping the first posting keeps the next frequency and releases the extra map', () => {
+  const index = new SearchIndex();
+  index.put('first', 'walrus');
+  index.put('repeat', 'walrus walrus');
+  index.put('later', 'walrus');
+  index.drop('first');
+  assert.deepEqual(
+    index.search('walrus'),
+    search(
+      buildIndex([
+        { id: 'repeat', text: 'walrus walrus' },
+        { id: 'later', text: 'walrus' },
+      ]),
+      'walrus',
+    ),
+  );
+  index.drop('later');
+  assert.equal(index.postings.get('walrus')?.more, undefined);
+  assert.deepEqual(index.search('walrus'), search(buildIndex([{ id: 'repeat', text: 'walrus walrus' }]), 'walrus'));
+});
+
 test('#866 W4 what an item is searched by: what it shows, not tool output, and nothing while streaming or replaced', () => {
   assert.equal(searchText({ kind: 'agent', text: 'Hello there' }), 'Hello there');
   assert.equal(searchText({ kind: 'agent', text: 'half a reply', status: 'streaming' }), '');
