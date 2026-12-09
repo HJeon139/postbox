@@ -21,7 +21,7 @@
 // the tools that publish outside Postbox: see server/adapters/setup.mjs. An Isolated persona gets
 // --strict-mcp-config, so only Postbox’s server loads (#59).
 // The turn’s message goes in on stdin, as one stream-json user message, and stdin stays open until the CLI has sent its
-// result with no background task listed (server/adapters/claude-stdin.mjs, #1975). The CLI runs in its own process
+// result with no self-paced /loop wakeup pending (server/adapters/claude-stdin.mjs, #1975). The CLI runs in its own process
 // group: Stop sends it SIGINT, then SIGKILL if it doesn’t exit, and to every tool shell it started
 // (server/adapters/process-group.mjs, #126).
 // POSTBOX_CLAUDE_RECORD=<folder> saves each turn’s raw stream there, for test fixtures.

@@ -1,10 +1,12 @@
 // Claude Code’s stdin, held open (#1975, its reference design’s slice 1, “Stdin held open, no behavior change”): the
 // turn’s message goes in as one stream-json user message, and stdin stays open until the CLI’s first `result` with no
-// /loop wakeup pending. From there the CLI is where it was when stdin closed after the prompt: it waits on its
-// background tasks under its own limits (an idle ceiling, a Monitor’s timeout), which apply only once stdin is closed,
-// then exits. A pending wakeup it doesn’t wait for with stream-json input, so stdin stays open for it. Holding stdin past
-// the result, while tasks run, is slice 2’s, with a limit of its own: held here, a task that never ends would hold
-// the turn until Stop.
+// self-paced /loop wakeup pending. From there the CLI is where it was when stdin closed after the prompt: it waits on
+// its background tasks under its own limits (an idle ceiling, a Monitor’s timeout), which apply only once stdin is
+// closed, then exits. A pending wakeup it doesn’t wait for with stream-json input, so stdin stays open for it. Holding
+// stdin past the result, while tasks run, is slice 2’s (#2158), which lands with this: with stream-json input, what the
+// CLI does with background work at a close isn’t recorded, and slice 2 holds stdin while the snapshot lists any.
+// A fixed-interval /loop (a recurring cron, CronCreate) isn’t covered: the recorded stop says it outlives the stop call,
+// and none was recorded. Neither is a CLI that sends no `result` and waits on stdin, which none checked here did.
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
@@ -16,13 +18,16 @@ export function userLine(text) {
 }
 
 /**
- * A /loop the agent runs, as the stream marks it (designs/architecture/background-processes.md, “Pending /loop
- * wakeups”; 2.1.339 lists a pending wakeup in no task snapshot). A ScheduleWakeup call other than `{ stop: true }` starts
- * it. It ends at a ScheduleWakeup `{ stop: true }`, or at the result of a wakeup’s own turn (a `command_lifecycle` start
- * with `wakeup_source: "loop_wakeup"`) that scheduled no new wakeup. Returns what reads each event, and whether a
- * wakeup is still pending once it has.
+ * A self-paced /loop the agent runs, as the stream marks it (designs/architecture/background-processes.md, “Pending
+ * /loop wakeups”; 2.1.339 lists a pending wakeup in no task snapshot). A wakeup is pending only once the result of the
+ * agent’s own `ScheduleWakeup` call says it was scheduled (`tool_use_result.scheduledFor` above 0, recorded in
+ * loop-held); a call that failed, was denied or scheduled nothing leaves none. A subagent’s call (a result with a
+ * `parent_tool_use_id`) doesn’t count. The loop ends at a result that says it stopped, or at the result of a wakeup’s
+ * own turn (a `command_lifecycle` start with `wakeup_source: "loop_wakeup"`) that scheduled no new wakeup. Returns what
+ * reads each event, and whether a wakeup is still pending once it has.
  */
 function loopState() {
+  const calls = new Set();
   let looping = false;
   let wakeupTurn = false;
   let scheduled = false;
@@ -31,10 +36,13 @@ function loopState() {
       wakeupTurn = true;
       scheduled = false;
     }
-    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : [])
-      if (c?.type === 'tool_use' && c.name === 'ScheduleWakeup') {
-        looping = c.input?.stop !== true;
-        scheduled = looping;
+    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) if (c?.type === 'tool_use' && c.name === 'ScheduleWakeup') calls.add(c.id);
+    const own = e?.type === 'user' && !e.parent_tool_use_id;
+    for (const c of own && Array.isArray(e.message?.content) ? e.message.content : [])
+      if (c?.type === 'tool_result' && calls.delete(c.tool_use_id)) {
+        const result = e.tool_use_result;
+        if (result?.stopped === true) looping = scheduled = false;
+        else if (Number(result?.scheduledFor) > 0) looping = scheduled = true;
       }
     if (e?.type === 'result') {
       if (wakeupTurn && !scheduled) looping = false;

@@ -1,6 +1,6 @@
 // #1975, its reference design’s slice 1: Claude Code’s stdin held open. The turn’s message goes in as one stream-json
-// user message, and stdin closes at the CLI’s first result (server/adapters/claude-stdin.mjs). On a host, the message
-// still goes in as a file.
+// user message, and stdin closes at the CLI’s first result with no /loop wakeup pending (server/adapters/claude-stdin.mjs).
+// On a host, the message still goes in as a file.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -195,22 +195,59 @@ test('#1975 a ScheduleWakeup call that stops the loop, or none at all, or anothe
   assert.equal(closedAt([bash, { type: 'result', subtype: 'success' }]), 2, 'another tool call isn’t a wakeup');
 });
 
-// Hand-written, after the recorded events’ shapes: no recorded run ended its loop either of these ways.
-const schedule = (/** @type {any} */ input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ScheduleWakeup', input }] } });
+// Hand-written, after the recorded events’ shapes (loop-held: the call, its result with tool_use_result, the turn’s
+// result): no recorded run ended its loop these ways, or had its call fail.
+let calls = 0;
+/** A ScheduleWakeup call and its result, as the main conversation’s: scheduled, stopped, or refused. */
+function schedule(/** @type {'scheduled' | 'stopped' | 'denied'} */ outcome, { subagent = false } = {}) {
+  const id = `toolu_${calls++}`;
+  const parent = subagent ? 'toolu_task' : null;
+  const input = outcome === 'stopped' ? { stop: true } : { delaySeconds: 60 };
+  const results = {
+    scheduled: { tool_use_result: { scheduledFor: 1796834940000 } },
+    stopped: { tool_use_result: { scheduledFor: 0, stopped: true } },
+    denied: { tool_use_result: 'Error: permission denied' },
+  };
+  return [
+    { type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name: 'ScheduleWakeup', input }] } },
+    {
+      type: 'user',
+      parent_tool_use_id: parent,
+      message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: outcome === 'denied', content: outcome }] },
+      ...results[outcome],
+    },
+  ];
+}
 const wakeupStarts = { type: 'command_lifecycle', state: 'started', wakeup_source: 'loop_wakeup' };
 const result = { type: 'result', subtype: 'success' };
+const said = { type: 'assistant', message: { content: [{ type: 'text', text: 'TICK 3, and that’s the last.' }] } };
 
 test('#1975 a loop whose wakeup turn schedules no new wakeup ends at that turn’s result (hand-written)', () => {
-  const said = { type: 'assistant', message: { content: [{ type: 'text', text: 'TICK 3, and that’s the last.' }] } };
-  assert.equal(closedAt([schedule({ delaySeconds: 60 }), result, wakeupStarts, said, result]), 5);
+  assert.equal(closedAt([...schedule('scheduled'), result, wakeupStarts, said, result]), 6);
   // Another turn the CLI starts, not a wakeup’s, that schedules nothing leaves the loop pending.
   const other = { type: 'command_lifecycle', state: 'started' };
-  assert.equal(closedAt([schedule({ delaySeconds: 60 }), result, other, said, result]), null);
+  assert.equal(closedAt([...schedule('scheduled'), result, other, said, result]), null);
 });
 
-test('#1975 ScheduleWakeup with stop ends the loop in a turn the person started too (hand-written)', () => {
-  assert.equal(closedAt([schedule({ delaySeconds: 60 }), schedule({ stop: true }), result]), 3);
-  assert.equal(closedAt([schedule({ delaySeconds: 60 }), result]), null, 'without stop, the result leaves it pending');
+test('#1975 a stop ends the loop in a turn the person started too, and a scheduled wakeup without one holds stdin (hand-written)', () => {
+  assert.equal(closedAt([...schedule('scheduled'), ...schedule('stopped'), result]), 5);
+  assert.equal(closedAt([...schedule('scheduled'), result]), null, 'without stop, the result leaves it pending');
+});
+
+test('#1975 a ScheduleWakeup call that’s denied or fails schedules nothing, so stdin closes at the result (hand-written)', () => {
+  assert.equal(closedAt([...schedule('denied'), result]), 3, 'refused at the first call');
+  assert.equal(closedAt([...schedule('scheduled'), result, wakeupStarts, ...schedule('denied'), result]), 7, 'a wakeup’s reschedule refused');
+  const noResult = schedule('scheduled').slice(0, 1); // the call, and no result for it yet
+  assert.equal(closedAt([...noResult, result]), 2, 'a call with no result yet schedules nothing');
+});
+
+test('#1975 a subagent’s ScheduleWakeup doesn’t hold the main conversation’s stdin (hand-written)', () => {
+  assert.equal(closedAt([...schedule('scheduled', { subagent: true }), result]), 3);
+});
+
+test('#1975 a fixed-interval /loop isn’t covered: a CronCreate call closes at the result, as the module comment says', () => {
+  const cron = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_cron', name: 'CronCreate', input: { cron: '*/5 * * * *' } }] } };
+  assert.equal(closedAt([cron, result]), 2);
 });
 
 test('#1975 on a host the message still goes to the daemon as a file, with no stream-json input', async () => {
