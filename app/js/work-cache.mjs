@@ -7,7 +7,7 @@ const byState = new WeakMap();
 export function workCache(state, convId) {
   let rooms = byState.get(state);
   if (!rooms) byState.set(state, (rooms = new Map()));
-  if (!rooms.has(convId)) rooms.set(convId, { byId: new Map(), requests: new Set() });
+  if (!rooms.has(convId)) rooms.set(convId, { byId: new Map(), ordered: [], requests: new Set() });
   return rooms.get(convId);
 }
 
@@ -32,7 +32,9 @@ export function hearWork(state, type, data, seq) {
   if (known && known.seq >= seq) return false;
   if (type === 'work.add') {
     if (known) return false;
-    cache.byId.set(id, { entry: data.entry, seq, index: Number.POSITIVE_INFINITY, order: seq });
+    const record = { entry: data.entry, seq, index: Number.POSITIVE_INFINITY, order: seq };
+    cache.byId.set(id, record);
+    cache.ordered.push(record);
     (state.work[convId] ??= []).push(data.entry);
     return true;
   }
@@ -51,25 +53,59 @@ export function placeWorkPages(state, convId, cache, patches, pages) {
     list.push(heard);
     newer.set(heard.id, list);
   }
-  for (const page of pages) applyPage(cache, newer, page);
-  const records = [...cache.byId.values()].sort((a, b) => (a.index === b.index ? a.order - b.order : a.index - b.index));
-  state.work[convId] = records.map(({ entry }) => entry);
+  const inserted = new Set();
+  const changed = new Set();
+  for (const page of pages) applyPage(cache, newer, page, inserted, changed);
+  placeRecords(state, convId, cache, inserted, changed);
 }
 
-/** @param {any} cache @param {Map<string, any[]>} newer @param {any} answer */
-function applyPage(cache, newer, { entries, seq }) {
-  for (const { entry, index } of entries) {
-    const known = cache.byId.get(entry.id);
-    if (known && known.seq >= seq) {
-      known.index = index;
-      continue;
+function compareRecords(a, b) {
+  return a.index === b.index ? (a.order ?? a.seq) - (b.order ?? b.seq) : a.index - b.index;
+}
+
+// Ordinary replacements keep both the entry and the array. A new suffix extends the existing indexes;
+// only a page inserted into older positions requires a new array, merged from already ordered records.
+function placeRecords(state, convId, cache, inserted, changed) {
+  const additions = [...new Set([...inserted, ...changed])].sort(compareRecords);
+  const { ordered } = cache;
+  if (!additions.length && state.work[convId]) return;
+  if (!changed.size && state.work[convId] && (!ordered.length || compareRecords(ordered.at(-1), additions[0]) <= 0)) {
+    for (const record of additions) {
+      ordered.push(record);
+      state.work[convId].push(record.entry);
     }
-    const record = { entry, index, seq };
+    return;
+  }
+  const merged = [];
+  let next = 0;
+  for (const record of ordered) {
+    if (changed.has(record)) continue;
+    while (next < additions.length && compareRecords(additions[next], record) <= 0) merged.push(additions[next++]);
+    merged.push(record);
+  }
+  while (next < additions.length) merged.push(additions[next++]);
+  cache.ordered = merged;
+  state.work[convId] = merged.map(({ entry }) => entry);
+}
+
+function applyPage(cache, newer, { entries, seq }, inserted, changed) {
+  for (const { entry, index } of entries) {
+    let record = cache.byId.get(entry.id);
+    if (record) {
+      if (record.index !== index && !inserted.has(record)) changed.add(record);
+      record.index = index;
+      if (record.seq >= seq) continue;
+      Object.assign(record.entry, entry);
+      record.seq = seq;
+    } else {
+      record = { entry, index, seq };
+      inserted.add(record);
+      cache.byId.set(entry.id, record);
+    }
     for (const heard of newer.get(entry.id) ?? []) {
-      if (heard.seq <= seq) continue;
+      if (heard.seq <= record.seq) continue;
       Object.assign(record.entry, heard.patch);
       record.seq = heard.seq;
     }
-    cache.byId.set(entry.id, record);
   }
 }

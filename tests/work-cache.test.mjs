@@ -63,3 +63,36 @@ test('a multi-page read publishes once and keeps each page’s later stream patc
     { id: 'latest', state: 'ended' },
   ]);
 });
+
+test('a suffix or updated entry preserves the published array and entry identities', () => {
+  const state = { work: {} };
+  const cache = workCache(state, convId);
+  const row = (index, entryId, extra = {}) => ({ index, entry: { id: entryId, ...extra } });
+  placeWorkPages(state, convId, cache, [], [{ seq: 1, entries: [row(1, 'first')] }]);
+  const list = state.work[convId];
+  const first = list[0];
+  placeWorkPages(state, convId, cache, [], [{ seq: 2, entries: [row(1, 'first', { done: true }), row(4, 'last')] }]);
+  assert.equal(state.work[convId], list);
+  assert.equal(list[0], first);
+  assert.deepEqual(list, [{ id: 'first', done: true }, { id: 'last' }]);
+});
+
+test('placing a live entry into its historical slot merges it with earlier pages and later live entries', () => {
+  const state = { work: {} };
+  const cache = workCache(state, convId);
+  const row = (index, entryId) => ({ index, entry: { id: entryId } });
+  placeWorkPages(state, convId, cache, [], [{ seq: 1, entries: [row(2, 'middle')] }]);
+  for (const [id, seq] of [
+    ['known', 2],
+    ['latest', 3],
+  ]) {
+    hearWork(state, 'work.add', { convId, entry: { id } }, seq);
+  }
+  const latest = state.work[convId].at(-1);
+  placeWorkPages(state, convId, cache, [], [{ seq: 2, entries: [row(0, 'first'), row(1, 'known')] }]);
+  assert.deepEqual(
+    state.work[convId].map((entry) => entry.id),
+    ['first', 'known', 'middle', 'latest'],
+  );
+  assert.equal(state.work[convId].at(-1), latest);
+});
