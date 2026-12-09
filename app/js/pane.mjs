@@ -16,6 +16,12 @@ import { mountWorkPane } from './work.mjs';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
+/** Back to the conversation, where it has no room for the pane beside it: what’s open there closes. */
+const closeAll = (convId) => {
+  rememberWork(convId, false);
+  navigate(paneHref(convId), { replace: true });
+};
+
 /**
  * @param {string} convId  the conversation
  * @returns {{ el: HTMLElement, set: (r: any, opts?: { again?: boolean }) => void, destroy: () => void }}
@@ -35,12 +41,6 @@ export function mountPane(convId) {
     const r = route();
     if (r.threadId === convId) set(r);
   });
-  /** Back to the conversation, where it has no room for the pane beside it: what’s open there closes. */
-  const closeAll = () => {
-    rememberWork(convId, false);
-    navigate(paneHref(convId), { replace: true });
-  };
-
   // ── Full screen ───────────────────────────────────────────────────────────────────────
   // Either view goes full screen with the app frames’ icon (#45) in its head. It isn’t moved or rebuilt: the view
   // itself is fixed over the window (class pane-full), so a thread keeps its draft, where it was scrolled, and a
@@ -62,7 +62,7 @@ export function mountPane(convId) {
     if (e.target instanceof Element && e.target.closest('.menu')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (width.cramped()) closeAll();
+      if (width.cramped()) closeAll(convId);
       else setPaneFull(null);
     }
     if (e.key === 'Tab') {
@@ -117,7 +117,7 @@ export function mountPane(convId) {
     if (focus) (back instanceof HTMLElement && back.offsetParent ? back : v.fullBtn).focus();
   }
   /** The icon in a view’s head: full screen, or back to the pane. */
-  const fullToggle = (kind) => () => (fullKind === kind && width.cramped() ? closeAll() : setPaneFull(fullKind === kind ? null : kind));
+  const fullToggle = (kind) => () => (fullKind === kind && width.cramped() ? closeAll(convId) : setPaneFull(fullKind === kind ? null : kind));
 
   // ── What’s open ───────────────────────────────────────────────────────────────────────
 
