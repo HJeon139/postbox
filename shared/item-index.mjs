@@ -11,7 +11,7 @@
 // behind the index's back isn't found until the list is indexed again. Ids are unique (newId); among appended
 // duplicates the first wins, as find() did.
 
-import { noteMarked } from './marked-items.mjs';
+import { noteMarked, noteReplacedMarked } from './marked-items.mjs';
 import { placeSorted } from './sorted-positions.mjs';
 
 /** @typedef {{ at: Map<string, number>, seen: number }} ListIndex */
@@ -76,6 +76,7 @@ export function noteReplaced(list, p) {
   const ix = INDEX.get(list);
   const id = list[p]?.id; // a move with no stub leaves undefined there, as it did before the index (#632: never throw after a write)
   if (ix && p < ix.seen && id !== undefined) ix.at.set(id, p);
+  noteReplacedMarked(list, p);
 }
 
 /** How many times a lookup found the index stale and rebuilt it: 0 in every flow the reducer drives (tests read it). */

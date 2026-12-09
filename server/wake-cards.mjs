@@ -5,7 +5,7 @@
 // Runtime first (designs/architecture/code-size.md, “What a move may change”).
 
 import { HELD_WAKES } from '../shared/limits.mjs';
-import { markedItemsOf } from '../shared/marked-items.mjs';
+import { firstMarked } from '../shared/marked-items.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
 import { answeredAlready, clip, httpError } from './helpers.mjs';
 
@@ -282,8 +282,8 @@ const HELD_NAMED = 3;
 export function heldFor(rt, se) {
   // Published, not pending: the catch-up says what the person can see (designs/508/601-held-view.md), and it decides no
   // write, so a card still held behind a commit isn’t named yet.
-  // Through the index of the items that can be cards, not every item of the conversation (#2113).
-  const card = markedItemsOf(rt.store.items(rt.threads.lineage(se.threadId).at(-1)), 'cards').find((x) => x.kind === 'hop' && x.status === 'open');
+  // Through the index of the cards that can still wait, stopping at the first open wake request, not every item (#2113).
+  const card = firstMarked(rt.store.items(rt.threads.lineage(se.threadId).at(-1)), 'cards', (x) => x.kind === 'hop' && x.status === 'open');
   if (!card) return [];
   const mine = (card.held ?? []).filter((w) => w.to === se.handle);
   const lines = mine
