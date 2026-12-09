@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.26 (2026-12-09)
+
+### Fixes
+
+- **privacy:** treat credential_expires_at as account data
+
 ## 5.15.25 (2026-12-09)
 
 ### Fixes
