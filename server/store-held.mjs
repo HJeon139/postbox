@@ -114,6 +114,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   item: (threadId: string, id: string) => Entry | undefined,
  *   turnItems: (threadId: string, turnId: string) => Entry[],
  *   cards: (threadId: string) => Entry[],
+ *   running: (threadId: string) => Entry[],
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   apps: () => Readonly<Record<string, Entry>>,
  *   thread: (id: string) => Entry | undefined,
@@ -140,11 +141,12 @@ export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
   reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
-  // A turn's own items, and the cards that may wait for the person, through their indexes on the view's own entries,
+  // A turn's own items, the cards that may wait for the person and the progress blocks still running, through their indexes on the view's own entries,
   // as `item` reads one (#2113, designs/508/2113-open-cards.md).
   const items = (/** @type {string} */ threadId) => listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [];
   reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) => turnItemsOf(items(threadId), turnId);
   reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
+  reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.apps = () => pendingCollection(store, 'apps');
   reads.app = (/** @type {string} */ id) => pendingEntity(store, 'apps', id);
