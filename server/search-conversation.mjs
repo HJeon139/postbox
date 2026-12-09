@@ -36,24 +36,29 @@ const when = (/** @type {any} */ item) => (Number.isFinite(item.at) ? `${new Dat
  * words, best first, each with its id, when it was posted, the thread it’s in when that isn’t the conversation, who
  * wrote it and the words around the match.
  * @param {any} rt @param {any} se @param {{ query?: unknown, limit?: unknown }} [args]
- * @returns {{ ok: boolean, message: string }}
+ * @returns {Promise<{ ok: boolean, message: string }>}
  */
-export function searchConversation(rt, se, args = {}) {
+export async function searchConversation(rt, se, args = {}) {
   if (typeof args?.query !== 'string' || !args.query.trim()) return { ok: false, message: 'search_conversation needs a query: the words to look for.' };
   const query = cutText(args.query.trim(), SEARCHING.query);
   const k = Math.max(1, Math.min(SEARCHING.most, Math.floor(Number(args.limit)) || SEARCHING.hits));
   const search = searchOf(rt.store);
-  const hits = rt.threads
-    .conversationThreads(se.threadId)
-    .flatMap((threadId) => search.search(threadId, query, k).map((hit) => ({ ...hit, threadId })))
+  const state = rt.s;
+  const threads = rt.threads.conversationThreads(se.threadId);
+  const byThread = await Promise.all(threads.map(async (threadId) => (await search.search(threadId, query, k)).map((hit) => ({ ...hit, threadId }))));
+  if (state !== rt.s) return searchConversation(rt, se, args);
+  const hits = byThread
+    .flat()
     .sort((a, b) => b.score - a.score)
     .slice(0, k);
   const asked = `“${clipText(query, 80)}”`;
   const lines = hits.flatMap((hit) => {
-    const item = rt.store.item(hit.threadId, hit.id);
+    const thread = state.threads[hit.threadId];
+    if (!thread) return [];
+    const item = hit.item;
     const line = item ? rt.memory.readLine(item, se, Number.POSITIVE_INFINITY) : '';
     if (!line) return [];
-    const t = hit.threadId === se.threadId ? null : rt.s.threads[hit.threadId];
+    const t = hit.threadId === se.threadId ? null : thread;
     const where = t ? `in the ${t.kind === 'side' ? 'side thread' : 'thread'} “${clipText(String(t.title ?? ''), 80)}” (${t.id}) · ` : '';
     return [`[${hit.id}] ${when(item)}${where}${snippet(line, hit.terms, hit.id)}`];
   });

@@ -92,7 +92,7 @@ function asksAround(state, threadId, list, open, n, start, end, head) {
 
 /**
  * GET /api/threads/:id/items and /api/threads/:id/search, or null for any other request.
- * @param {{ state: any, epoch: string }} store @param {{ search: (threadId: string, q: string, k: number) => any[] }} search
+ * @param {{ state: any, epoch: string }} store @param {{ search: (threadId: string, q: string, k: number) => any[] | Promise<any[]> }} search
  * @param {string} path @param {string | undefined} method @param {URL} url
  * @param {{ of: (threadId: string) => { asks: { id: string, sessionId: string }[] } | null }} [headers]  the threads' headers, for `asks`
  */
@@ -119,9 +119,19 @@ export function itemsRoute(store, search, path, method, url, headers) {
       ...(asks.length ? { asks } : {}),
     };
   }
-  const hits = search.search(threadId, cutText(url.searchParams.get('q') ?? '', QUERY_MOST), HITS).map((hit) => {
-    const it = list[positionOf(list, hit.id)];
+  return searchItems(store, search, threadId, cutText(url.searchParams.get('q') ?? '', QUERY_MOST));
+}
+
+/** @param {{ state: any, epoch: string }} store @param {{ search: (threadId: string, q: string, k: number) => any[] | Promise<any[]> }} search @param {string} threadId @param {string} query */
+async function searchItems(store, search, threadId, query) {
+  const state = store.state;
+  const found = await search.search(threadId, query, HITS);
+  if (state !== store.state) return searchItems(store, search, threadId, query);
+  const list = Object.hasOwn(store.state.threads, threadId) ? publicItems(store.state, threadId) : null;
+  if (!list) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');
+  const hits = found.map((hit) => {
+    const it = hit.item;
     return { id: hit.id, terms: hit.terms, kind: it?.kind, handle: it?.handle ?? null, text: clipText(searchText(it), HIT_TEXT) };
   });
-  return { ...as, hits };
+  return { seq: store.state.seq, epoch: store.epoch, threadId, total: list.length, hits };
 }

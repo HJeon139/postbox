@@ -28,7 +28,7 @@ const THREAD_READS = {
   'assets.mjs': ['checkRoom'], // inside the commit, against the state it’s sequenced on
   'catch-up.mjs': ['catchUp', 'turnTail'], // a prompt for a later turn
   'host-tool.mjs': ['hostTool'], // assets.search and assets.list for an app: read tools
-  'items-routes.mjs': ['itemsRoute'], // an HTTP answer
+  'items-routes.mjs': ['itemsRoute', 'searchItems'], // HTTP answers, including the thread check after a cold search
   'message-attachments.mjs': ['attachmentPath'], // a project file attached to the person’s message, read for the turn
   'newer-waiting.mjs': ['waitingFor'], // a prompt for a later turn: the title of the thread a message waits in
   'denial-answer.mjs': ['answerDenial'], // the person’s action on an item they see
@@ -40,6 +40,7 @@ const THREAD_READS = {
   'room-files.mjs': ['assetFile', 'assetFile'], // an HTTP answer
   'runtime.mjs': ['thread'], // the facade’s thread(): its callers are placed here
   'search-conversation.mjs': ['searchConversation'], // a read tool
+  'thread-search.mjs': ['search'], // a read that stops if its conversation was deleted while building the index
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'sessions.mjs': ['in', 'roomOf'], // a thread’s sessions for a page or a prompt (pendingIn decides writes), and the guide’s room
   'setup-context.mjs': ['setupFor', 'setupFor'], // the persona sheet’s project and folder: an HTTP answer

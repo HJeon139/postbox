@@ -8,15 +8,12 @@ const STOP = new Set(
 );
 
 export function tokenize(text) {
-  return (
-    String(text)
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .match(/[a-z0-9]+(?:['’][a-z]+)?/g)
-      ?.map((t) => t.replace(/['’].*$/, ''))
-      .filter((t) => t.length > 1 && !STOP.has(t)) ?? []
-  );
+  const lower = String(text).toLowerCase();
+  const plain = /\P{ASCII}/u.test(lower) ? lower.normalize('NFKD').replace(/[\u0300-\u036f]/g, '') : lower;
+  if (!plain.includes("'") && !plain.includes('’')) {
+    return (plain.match(/[a-z0-9]+/g) ?? []).filter((word) => word.length > 1 && !STOP.has(word));
+  }
+  return (plain.match(/[a-z0-9]+(?:['’][a-z]+)?/g) ?? []).map((word) => word.replace(/['’].*$/, '')).filter((word) => word.length > 1 && !STOP.has(word));
 }
 
 /**
