@@ -14,6 +14,7 @@ import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { PROMPTS_FILE, promptHook, promptsFileFor } from '../server/turn-prompt.mjs';
 import { MESSAGE_FILE } from '../shared/remote-protocol.mjs';
 import { remoteCtx, starts } from './claude-code-remote-fixture.mjs';
+import { sentText } from './claude-sent.mjs';
 import { createFakeDaemon, fixtureLines } from './fake-daemon.mjs';
 import { brokenStdin } from './prompt-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -117,16 +118,17 @@ function recordedSpawn() {
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), pid: 1, kill: () => {} });
     const run = { args, stdin: '' };
     runs.push(run);
-    child.stdin.on('data', (d) => {
-      run.stdin += d;
-    });
-    child.stdin.on('finish', () =>
+    // As the CLI does with stream-json input: it answers the first message, and exits once its stdin closes.
+    child.stdin.once('data', () =>
       setImmediate(() => {
         for (const l of BLOCK) child.stdout.write(`${l}\n`);
         child.stdout.end();
-        setImmediate(() => child.emit('close', 0));
       }),
     );
+    child.stdin.on('data', (d) => {
+      run.stdin += d;
+    });
+    child.stdin.on('finish', () => setImmediate(() => child.emit('close', 0)));
     return child;
   };
   return { spawnImpl, runs };
@@ -141,7 +143,7 @@ test('Claude Code records exactly the guide it appends and the prompt it writes 
   assert.equal(recorded.length, 1);
   const args = runs[0].args;
   assert.equal(recorded[0].guide, args[args.indexOf('--append-system-prompt') + 1]);
-  assert.equal(recorded[0].text, runs[0].stdin);
+  assert.equal(recorded[0].text, sentText(runs[0].stdin));
   assert.match(recorded[0].text, /^Tea or coffee\?/);
 });
 

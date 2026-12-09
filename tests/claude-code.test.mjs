@@ -14,6 +14,7 @@ import { formatMessage } from '../server/adapters/guide.mjs';
 import { KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
 import { deniedTools, OUTSIDE_TOOLS, PUBLISHING_TOOLS, REAL_BACKEND_TOOLS, TOOL_RULES } from '../server/adapters/setup.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
+import { sentText } from './claude-sent.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 // Streams recorded from real Claude Code turns (claude 2.1.296, claude-opus-5-5), with local paths removed.
@@ -413,7 +414,7 @@ test('a topic thread’s first turn forks the Claude Code session at its checkpo
     .filter((e) => e.type === 'assistant')
     .at(-1).uuid;
   assert.deepEqual(marks, [{ claudeSessionId: fixture('block')[0].session_id, uuid: last }]);
-  assert.match(runs[0].child.stdin.read().toString(), /^Why\?\n\n[\s\S]*\[Postbox\] Background for this turn[\s\S]*\[Postbox\] This is a topic thread\./);
+  assert.match(sentText(runs[0].child.stdin.read()), /^Why\?\n\n[\s\S]*\[Postbox\] Background for this turn[\s\S]*\[Postbox\] This is a topic thread\./);
 });
 
 test('fork points: a checkpoint, else the latest point of the session it forks', () => {
@@ -567,7 +568,7 @@ test('a topic thread whose branch point is gone forks from the latest point once
   assert.deepEqual(a.slice(a.indexOf('--resume'), a.indexOf('--resume') + 3), ['--resume', 'conv-1', '--fork-session']);
   assert.ok(!a.includes('--resume-session-at') && !a.includes('msg-9'), 'the second run starts at the latest point');
   assert.match(
-    runs[1].child.stdin.read().toString(),
+    sentText(runs[1].child.stdin.read()),
     /^\[Postbox\] This thread couldn’t start at the message it branched from, so it starts from the conversation’s latest message\.\n\nWhy\?\n\n[\s\S]*\[Postbox\] This is a topic thread\./,
   );
   const own = fixture('block')[0].session_id;

@@ -132,6 +132,10 @@ function watchExit(rt, sessionId, turn, se) {
     console.error(`@${se?.handle ?? sessionId}’s stopped turn hadn’t ended after ${STOP_WATCHDOG_MS / 1000} s, so its next turn starts anyway.`);
     // Its CLI may still work: a run clock voids its run (clockStopConfirmed).
     if (rt.runClock) turn.mayRunOn ??= 'watchdog';
+    // Its process’s record, retiring since the stop, goes now, so the next turn can open one of its own: its token stays
+    // no one’s, and the late exit finds the record gone (Running.closeExecution compares the record) (#1975).
+    const execution = rt.running.executionOf(sessionId);
+    if (execution?.retiring) rt.running.closeExecution(sessionId, execution);
     turnExited(rt, turn);
   }, STOP_WATCHDOG_MS);
   watchdog.unref?.();
