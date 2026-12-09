@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 import { test } from 'node:test';
 import { itemsRoute } from '../server/items-routes.mjs';
-import { workHistory } from '../server/work-history.mjs';
 
 function ledger(work = Array.from({ length: 600 }, (_, index) => ({ id: `wk_${index}`, turnId: `tu_${index % 2}`, kind: 'file' }))) {
   const store = { epoch: 'ep_work', state: { seq: 1234, threads: { th_work: {}, th_other: {} }, work: { th_work: work } } };
@@ -93,12 +93,27 @@ test('negative Work page limits are floored', () => {
   assert.equal(ledger()('?limit=-5').entries.length, 1);
 });
 
-test('an existing conversation’s private ledger is refused by the Work handler', () => {
+test('an existing conversation’s private ledger is refused by the Work handler', async () => {
+  // Load a second copy with work made private at the source of the allowlist.
+  const loader = `
+    export async function resolve(specifier, context, next) {
+      if (context.parentURL?.endsWith('?private-work') && specifier === './public-state.mjs')
+        return next(specifier + '?private-work', context);
+      if (context.parentURL?.endsWith('?private-work') && specifier === '../shared/state.mjs') {
+        const actual = new URL(specifier, context.parentURL).href;
+        const module = 'export * from ' + JSON.stringify(actual) + ';' +
+          'export const PUBLIC_STATE_KEYS = Object.freeze(["threads"]);';
+        return { url: 'data:text/javascript,' + encodeURIComponent(module), shortCircuit: true };
+      }
+      return next(specifier, context);
+    }
+  `;
+  register('data:text/javascript,' + encodeURIComponent(loader));
+  const { workHistory } = await import('../server/work-history.mjs?private-work');
   const state = { seq: 1, threads: { th: { id: 'th' } }, work: { th: [{ id: 'private-file', kind: 'file' }] } };
   const store = { state, epoch: 'ep' };
   const query = new URLSearchParams({ entry: 'private-file' });
-  assert.equal(workHistory(store, 'th', query).entries[0].entry.id, 'private-file');
-  assert.throws(() => workHistory(store, 'th', query, ['threads']), {
+  assert.throws(() => workHistory(store, 'th', query), {
     status: 404,
     message: 'This conversation’s work isn’t available.',
   });
