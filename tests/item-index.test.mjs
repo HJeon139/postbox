@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { publicState } from '../server/public-state.mjs';
 import { itemOf, positionOf, rebuildCount } from '../shared/item-index.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
+import { random } from './seeded-random.mjs';
 
 // #712b: the reducer and every reader find an item by id through one index, kept outside the state, so a patch or a
 // streamed chunk costs O(1) whatever the conversation's length (designs/508/712b-item-index.md).
@@ -44,11 +45,7 @@ test('#712b: a patch to an item early in a long thread reads O(1) items too', ()
 /** Every event kind that changes a thread's list, in a seeded mix. */
 function scriptedMix(s, steps) {
   let next = 0;
-  let seed = 7;
-  const rand = (m) => {
-    seed = (seed * 1103515245 + 12345) % 2 ** 31;
-    return seed % m;
-  };
+  const rand = random(7);
   const ids = () => (s.items.t1 ?? []).map((i) => i.id);
   for (let k = 0; k < steps; k++) {
     const have = ids();
