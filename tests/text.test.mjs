@@ -174,6 +174,11 @@ test('tokenize drops stop words and possessives', () => {
   assert.deepEqual(tokenize("The whale's soul, and the SEA"), ['whale', 'soul', 'sea']);
 });
 
+test('tokenize keeps the same terms through accents, compatibility characters and curly apostrophes', () => {
+  assert.deepEqual(tokenize('Café café’s oﬃce’s ma’am 123'), ['cafe', 'cafe', 'office', 'ma', '123']);
+  assert.deepEqual(tokenize('Café oﬃce 123'), ['cafe', 'office', '123']);
+});
+
 test('the semantic stub finds related words, scored 0 to 1', () => {
   assert.ok(semanticStub('we should die of that roar which lies on the other side of silence', 'hope after loss') > 0);
   assert.equal(semanticStub('nothing related here', 'hope'), 0);
