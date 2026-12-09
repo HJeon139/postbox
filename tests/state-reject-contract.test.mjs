@@ -10,6 +10,7 @@ import { snapshotLines } from '../server/store-snapshot-lines.mjs';
 import { SnapshotView } from '../server/store-snapshot-view.mjs';
 import { apply, EVENTS, emptyState, map } from '../shared/state.mjs';
 import { observeWrites, setField } from '../shared/state-writes.mjs';
+import { snapshotEvent } from './snapshot-events-fixture.mjs';
 
 const sha = (/** @type {string} */ c) => c.repeat(64);
 const version = (/** @type {number} */ v, /** @type {string} */ c) => ({
@@ -187,28 +188,31 @@ function drawFrom(seed) {
 
 test('mixed reducer events between snapshot pulls preserve a deep copy of the cut', () => {
   const seen = new Set();
-  for (let seed = 1; seed <= 400; seed++) {
+  const types = Object.keys(VALID);
+  for (let seed = 1; seed <= 3000; seed++) {
     const s = base();
-    for (const type of ['app.note', 'boilerplate', 'clock.started', 'host.forget']) apply(s, type, structuredClone(VALID[type]));
+    const draw = drawFrom(seed);
+    let at = 0;
+    const next = () => snapshotEvent(s, types, VALID, draw, ++at);
+    for (let n = draw(80); n > 0; n--) {
+      const event = next();
+      if (event) apply(s, ...event);
+    }
     const expected = [...snapshotLines(structuredClone(s))];
     const view = new SnapshotView();
     const lines = snapshotLines({ ...s }, view);
-    const draw = drawFrom(seed);
-    const left = Object.entries(VALID);
     for (const line of expected) {
       assert.equal(lines.next().value, line, `seed ${seed}`);
-      for (let count = draw(4); count > 0 && left.length; count--) {
-        const [[type, data]] = left.splice(draw(left.length), 1);
-        // An erased asset cannot get a version, and an archived reply cannot receive a live step.
-        if (type === 'asset.version' && s.assets?.as?.head !== data.version.v - 1) continue;
-        if (type === 'item.patch' && s.items.t?.some((item) => item.id === data.id && item.activity?.archived)) continue;
-        observeWrites(view.remember, () => apply(s, type, structuredClone(data)));
-        seen.add(type);
+      for (let count = draw(5); count > 0; count--) {
+        const event = next();
+        if (!event) continue;
+        observeWrites(view.remember, () => apply(s, ...event));
+        seen.add(event[0]);
       }
     }
     assert.equal(lines.next().done, true, `seed ${seed}`);
   }
-  assert.deepEqual([...seen].sort(), Object.keys(EVENTS).sort());
+  assert.deepEqual([...seen].sort(), types.sort());
 });
 
 test('a failed nested reducer call restores the enclosing snapshot observer', () => {

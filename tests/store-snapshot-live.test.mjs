@@ -68,6 +68,42 @@ test('a paused snapshot publishes live events and replays them once after restar
   assert.deepEqual(beforeRelease, [at + 1, 'progress', at + 2], 'the listeners hear the events in order before the snapshot writer resumes');
 });
 
+test('events published while opening the snapshot file are replayed after its cut', async (t) => {
+  const paused = deferred();
+  const release = deferred();
+  const io = disk({
+    async open(path, ...args) {
+      if (/snapshot\.json\.\d+\.tmp$/.test(String(path))) {
+        paused.resolve();
+        await release.promise;
+      }
+      return fs.open(path, ...args);
+    },
+  });
+  const dir = await folder(t);
+  const store = await opened(t, dir, { io });
+  store.emit('thread', { id: 'room', members: [] });
+  store.emit('item.add', { threadId: 'room', item: { id: 'before', kind: 'user', text: 'Before the cut' } });
+  await store.flush();
+  const at = store.state.seq;
+  const snapshot = store.snapshot();
+  try {
+    await waiting(paused.promise, 'the snapshot file to open');
+    for (let i = 1; i <= 3; i++) {
+      store.emit('item.add', { threadId: 'room', item: { id: `after-${i}`, kind: 'user', text: 'After the cut' } });
+    }
+    assert.equal(store.state.seq, at + 3);
+  } finally {
+    release.resolve();
+    await snapshot;
+  }
+  await store.flush();
+  assert.equal((await readSnapshotFile(fs, join(dir, 'snapshot.json'))).seq, at);
+  const durable = await opened(t, await image(t, dir));
+  assert.equal(durable.state.seq, store.state.seq);
+  assert.deepEqual(durable.state.items.room, store.state.items.room);
+});
+
 test('inserting a middle inbox entry keeps the snapshot’s original positions and length', async (t) => {
   const { io, paused, release } = pauseSnapshotWrite();
   const dir = await folder(t);

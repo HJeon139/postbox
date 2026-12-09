@@ -218,8 +218,7 @@ Postbox is plain ES modules (`.mjs`), with JSDoc types, no build step and no fra
 
 **`shared/` is pure, and `shared/state.mjs` is the reducer both sides run.** The browser and the server apply the same events with it, so it reads no clock, no randomness and nothing from Node or the DOM. A timestamp or an id comes in on the event. Nothing in `shared/` imports `node:` today; keep it that way, since the browser loads those files as they are.
 
-**Observe writes into reducer state.** Use the write helpers in `shared/state-writes.mjs` when changing a record or list already in the state, including nested values and deletes. Their observer records the original slot for a snapshot that is still writing. A fresh local record can be constructed directly before it is published into the state. See “Snapshots” in [the store design](architecture/store.md).
-
+**Observe writes into reducer state.** Use the write helpers in `shared/state-writes.mjs` when changing a record or list already in the state, including nested values and deletes. Their observer records the original slot for a snapshot that is still writing. A fresh local record can be constructed directly before it is published into the state. A top-level key can be assigned directly because the snapshot copies the top level at its cut. To remove an entry from a list, write a replacement list through its containing slot. See “Snapshots” in [the store design](architecture/store.md).
 
 **A function either returns a new value or changes its argument, and its name says which.**
 
