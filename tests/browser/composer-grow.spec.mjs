@@ -20,11 +20,11 @@ failOnPageErrors(test);
 
 const LONG = (n) => `Reply ${n}. The observation is the only outside evidence in the loop, so it keeps the plan grounded while the agent reads the results.`;
 
-/** A room long enough to scroll, with @researcher. */
-function room(title) {
+/** A room long enough to scroll, with one agent. */
+function room(title, personaId = arrange.persona(app.rt, 'researcher').id) {
   const { rt, store } = app;
   const project = Object.values(store.state.projects)[0];
-  const t = rt.createThread({ projectId: project.id, title, personaIds: [arrange.persona(rt, 'researcher').id] });
+  const t = rt.createThread({ projectId: project.id, title, personaIds: [personaId] });
   const [se] = arrange.sessionsIn(rt, t.id);
   for (let i = 1; i <= 24; i++) {
     if (i % 3 === 1) arrange.post(rt, t.id, { kind: 'user', text: `Question ${i}?` });
@@ -115,14 +115,39 @@ test('#422: scrolled up, a growing draft moves nothing you’re reading', async 
 });
 
 test('#360: at the end, sending a six-line draft shrinks the composer, and the reply that streams in is followed', async ({ page }) => {
-  const { t, se } = room('Sending a long draft');
-  await open(page, t, 1280);
-  await sixLines(page);
-  const grown = await composerHeight(page);
-  await page.locator('#composer-input').press('Enter');
-  await expect.poll(() => composerHeight(page), { message: 'the composer to shrink once the draft is sent' }).toBeLessThan(grown - 60);
+  const { rt } = app;
+  const release = Promise.withResolvers();
+  const text = LONG(98);
+  arrange.withAdapter(rt, {
+    name: 'claude-code',
+    async folderFor() {
+      return app.root;
+    },
+    async deliver(_session, _message, ctx) {
+      // This turn is the only reply. Start its stream after the real send has shrunk the composer.
+      await release.promise;
+      for (const chunk of text.match(/\S+\s*/g) ?? []) {
+        ctx.text(chunk);
+        await frames(page);
+      }
+    },
+  });
+  const persona = rt.createPersona({ handle: 'draft-reviewer', backend: 'claude-code' });
+  const { t, se } = room('Sending a long draft', persona.id);
+  try {
+    await open(page, t, 1280);
+    await sixLines(page);
+    const grown = await composerHeight(page);
+    await page.locator('#composer-input').press('Enter');
+    await expect.poll(() => composerHeight(page), { message: 'the composer to shrink once the draft is sent' }).toBeLessThan(grown - 60);
+    await expect.poll(() => arrange.running(rt, se.id), { message: 'the draft to start a turn' }).toBe(true);
+  } finally {
+    release.resolve();
+  }
+  await expect.poll(() => arrange.running(rt, se.id), { message: 'the reply to finish streaming' }).toBe(false);
+  await synced(page, app);
+  await expect(page.locator('#main .item').last()).toContainText(text);
   await settled(page);
-  await stream(page, t, se, LONG(98));
   expect(await clearance(page), 'the reply ends above the composer').toBeGreaterThanOrEqual(0);
 });
 
