@@ -7,17 +7,9 @@ import { Store } from '../server/store.mjs';
 import { reactionLines } from '../server/thread-catch-up.mjs';
 import { reactedItemsOf } from '../shared/reacted-items.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
+import { random } from './seeded-random.mjs';
 
 const reacted = (/** @type {any[]} */ list) => list.filter((x) => x?.reactions?.length);
-
-/** A small seeded generator. @param {number} seed */
-function random(seed) {
-  let s = seed;
-  return (/** @type {number} */ m) => {
-    s = (s * 1103515245 + 12345) % 2 ** 31;
-    return s % m;
-  };
-}
 
 /**
  * One thread's stream: adds with and without reactions, patches that set reactions (some to none, as taking the last
