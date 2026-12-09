@@ -116,44 +116,42 @@ test('#1975 stdin stays open until the result, then closes, when no background t
   assert.equal(run.closedAfter, result + 1, 'closed once the result was read, not before');
 });
 
-/** The index of the first line `match` finds in a recording. @param {any[]} lines @param {(e: any) => boolean} match */
-const first = (lines, match) => lines.findIndex(match);
-const isResult = (/** @type {any} */ e) => e.type === 'result';
-const snapshot = (/** @type {any} */ e) => e.type === 'system' && e.subtype === 'background_tasks_changed';
+// Each recording replayed through the close rule (tests/fixtures/claude-code/, 2.1.296, the prompt as text as on main),
+// with the line where stdin closes, from #2158’s review: never before the report turn the CLI owes for a task that
+// ended, which on main reaches the room. Where the stream never lets it close (a report counted that never comes), the
+// report grace bounds the idle wait (claude-stdin-owed.test.mjs).
+const CLOSES = /** @type {const} */ ([
+  ['block', 58, 'no background work: at the result, as on main'],
+  ['background-done', 65, 'the job’s report turn (init 36), not the first result (32)'],
+  ['background-failed', 68, 'the failed job’s report turn'],
+  ['monitor', 150, 'the report turn that starts at 137, not the turn already running when the Monitor ended (136)'],
+  ['ledger-push', 233, 'the report turn that starts at 214, not 213'],
+  ['ledger-edits', 348, 'the report turn that starts at 293, not 292'],
+  ['background-subagent', 59, 'the report turn’s result: its init (47) came before the first turn’s result (58); 61 is an empty turn (num_turns 0)'],
+  ['subagent-tree', 274, 'the two background subagents’ report turns; the foreground one (70) gets none'],
+  ['background-stopped', null, 'a task the agent stopped itself, which the CLI doesn’t report: the report grace closes it (claude-stdin-owed)'],
+  // A foreground subagent or tracked command sends task_notification too, and no turn reports it (critic’s review).
+  ['denials', 229, 'a foreground subagent: at the result'],
+  ['permission-subagent', 67, 'a foreground subagent: at the result'],
+  ['thinking-subagent', 83, 'a foreground subagent: at the result'],
+  ['delivery-routes/scenariob-control-noinject', 9, 'a tracked foreground command: at the result'],
+  ['delivery-routes/scenariob-framing1-plain-30stool', 14, 'a tracked foreground command: at the result'],
+  ['delivery-routes/scenarioB-framing3-hook-refused', 12, 'a tracked foreground command: at the result'],
+]);
 
-for (const name of ['background-done', 'monitor'])
-  test(`#1975 a task still running at the result doesn’t hold stdin, so the CLI’s own limits end it as on main: ${name}`, { timeout: 10_000 }, async () => {
-    // Recorded: the first result comes while a background command (background-done) or a Monitor (monitor) is listed.
-    // On main stdin is closed by then, and the CLI’s idle ceiling and a Monitor’s timeout apply only once it is.
-    const lines = fixture(name);
-    const result = first(lines, isResult);
-    const listed = first(lines, snapshot);
-    assert.ok(listed < result && lines[listed].tasks.length > 0, 'the recording lists a task before the first result');
-    const run = await deliver(lines);
-    assert.equal(run.closedAfter, result + 1, 'closed at the first result, with the task still listed');
+/** A recording from tests/fixtures/claude-code/, or, named with its folder, from tests/fixtures/. @param {string} name */
+const anyFixture = (name) =>
+  name.includes('/')
+    ? readFileSync(new URL(`fixtures/${name}.jsonl`, import.meta.url), 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l))
+    : fixture(name);
+
+for (const [name, line, why] of CLOSES)
+  test(`#1975 ${name}: stdin closes at ${line ?? 'no line of the stream'}: ${why}`, () => {
+    assert.equal(closedAt(anyFixture(name)), line);
   });
-
-test('#1975 a task that starts and ends before the result doesn’t close stdin before it', { timeout: 10_000 }, async () => {
-  // Recorded (background-subagent): a subagent is listed, the snapshot empties, and only then does the result come.
-  const lines = fixture('background-subagent');
-  const snapshots = lines.flatMap((e, i) => (snapshot(e) ? [i] : []));
-  const result = first(lines, isResult);
-  assert.ok(lines[snapshots[0]].tasks.length > 0 && lines[snapshots[1]].tasks.length === 0 && snapshots[1] < result, 'the snapshot empties before the result');
-  const run = await deliver(lines);
-  assert.equal(run.closedAfter, result + 1, 'still open at the empty snapshot; closed at the result');
-});
-
-test('#1975 an assistant’s words that look like a result don’t close stdin', () => {
-  const stdin = new PassThrough();
-  stdin.resume();
-  const read = holdStdin(stdin, 'Go', undefined);
-  read({ type: 'assistant', message: { content: [{ type: 'text', text: '{"type":"result"}' }] } });
-  read({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
-  assert.equal(stdin.writableEnded, false);
-  read({ type: 'result', subtype: 'success' });
-  assert.equal(stdin.writableEnded, true);
-  read({ type: 'result', subtype: 'success' });
-});
 
 // Recorded on 2.1.339 (tests/fixtures/delivery-routes/, #2153): a /loop that schedules its next run with ScheduleWakeup,
 // with stdin held open (every wakeup fired) and closed at the first result (the CLI exited with one pending).

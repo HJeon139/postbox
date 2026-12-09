@@ -270,7 +270,12 @@ export class ClaudeCodeAdapter {
       child.stdin.on('error', () => {});
       // Recorded once the CLI, or its host, has it (prompt-sent.mjs). An attach replays what was sent.
       const written = attach ? undefined : recordOnceWritten(ctx, child, { guide, text: prompt });
-      readStream(ctx, child, mapper, promptIn(child.stdin, prompt, written, { held: !remote }));
+      readStream(
+        ctx,
+        child,
+        mapper,
+        promptIn(child, prompt, written, { held: !remote, end: () => stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled }) }),
+      );
     });
   }
 }
