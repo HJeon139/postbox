@@ -6,7 +6,8 @@
 export function random(seed) {
   let s = seed;
   return (m) => {
-    s = (s * 1103515245 + 12345) % 2 ** 31;
+    // Math.imul keeps the product exact (a plain product passes 2^53 and loses its low bits); mod 2^31 by the mask.
+    s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((s / 2 ** 31) * m);
   };
 }
