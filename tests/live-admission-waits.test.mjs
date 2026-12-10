@@ -32,3 +32,39 @@ test('#1975 a message after the agent moved to another backend isn’t written i
   assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).held.length, 1, 'it waits for the exit');
   r.go();
 });
+
+test('#1975 a changed permission mode waits for the exit (--permission-mode): Auto to Bypass', { timeout: 15_000 }, async () => {
+  // Auto and Bypass are the modes left (permission-modes.mjs); a retired one is stored as Auto, which changes nothing.
+  await waits((r) => r.rt.personas.update(r.se.personaId, { permissionMode: 'bypass' }));
+});
+
+test('#1975 a folder added for the conversation waits for the exit (--add-dir)', { timeout: 15_000 }, async () => {
+  await waits((r) => arrange.setSession(r.rt, r.se.id, { addDirs: [tmpdir()] }));
+});
+
+test('#1975 a conversation ask rule waits for the exit (--settings)', { timeout: 15_000 }, async () => {
+  await waits((r) => arrange.setSession(r.rt, r.se.id, { rules: { allow: [], ask: ['Bash'], deny: [] } }));
+});
+
+test('#1975 an MCP server turned off waits for the exit (--settings)', { timeout: 15_000 }, async () => {
+  await waits((r) => r.rt.personas.update(r.se.personaId, { mcpOff: ['github'] }));
+});
+
+test('#1975 Isolated waits for the exit (--setting-sources)', { timeout: 15_000 }, async () => {
+  await waits((r) => r.rt.personas.update(r.se.personaId, { usesHostSetup: false }));
+});
+
+// A setting changes more than one argument (Bypass drops the permission-prompt tool too; Isolated drops
+// --strict-mcp-config), so each of these is held here alone: arguments that differ only in it are another process.
+test('#1975 arguments that differ only in one value of the comparison are another process', () => {
+  const base = ['-p', '--resume', 's1', '--setting-sources', 'user,project,local', '--settings', '{}', '--permission-mode', 'auto', '--add-dir', '/a'];
+  const swap = (/** @type {string} */ flag, /** @type {string} */ value) => base.map((a, i) => (base[i - 1] === flag ? value : a));
+  assert.equal(sameProcess(base, [...base]), true);
+  for (const [flag, value] of [
+    ['--permission-mode', 'bypassPermissions'],
+    ['--setting-sources', 'project,local'],
+    ['--settings', '{"permissions":{"ask":["Bash"]}}'],
+    ['--add-dir', '/b'],
+  ])
+    assert.equal(sameProcess(base, swap(flag, value)), false, flag);
+});
