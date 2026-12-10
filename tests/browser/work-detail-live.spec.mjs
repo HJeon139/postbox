@@ -98,9 +98,14 @@ test('a refresh keeps the files loaded, and a new file joins them at the top', a
   // Newest first, so what’s below changed earlier.
   await page.getByRole('button', { name: /^Show 50 earlier files/ }).click();
   await expect(files(page)).toHaveCount(100);
+  // A loaded file’s counts change with no event of their own, as Git’s view of a file can, so only the refresh’s
+  // answer carries them: a row the new page draws again takes its new content.
+  const f100 = app.store.state.work[r.id].find((entry) => entry.id === 'f100');
+  f100.added = 99;
   addFile(r.id, 120, r.handle);
   await expect(files(page)).toHaveCount(101);
   await expect(files(page).first().locator('summary')).toHaveAttribute('id', 'wsum-f120');
+  await expect(page.locator('[id="wsum-f100"] .add')).toHaveText('+99');
 });
 
 test('after “Show later”, both counts of what isn’t shown are right', async ({ page }) => {
