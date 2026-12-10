@@ -113,6 +113,7 @@ function waitsBehind(rt, sessionId, message, { summarizeTo, threadId }) {
   const live = rt.running.executionOf(sessionId);
   if (live && !enters(rt, rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], live, message, { summarizeTo })) {
     live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
+    waitingOnProcess(rt, sessionId, live); // a message waits on it now, so the agent reads as waiting (live-process.mjs)
     return true;
   }
   // Shutting down: a new CLI would outlive Postbox. A message you sent waits in the queue (turnExited).
@@ -230,7 +231,9 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // (store-outage.mjs) alone. Run again here, it would undo the stop (found in review of #2172).
     if (err?.notTaken && !turn.abort.signal.aborted) putBack(rt, se.id, turn);
     endTurn(rt, turn, err);
-    if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
+    // Its process runs on, or the one it couldn’t enter, which its message waits for now (live-process.mjs).
+    const process = execution ?? rt.running.executionOf(se.id);
+    if (process) waitingOnProcess(rt, se.id, process);
   };
   run.then(() => ended(null), ended);
   // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
