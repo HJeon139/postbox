@@ -6,6 +6,11 @@ import { workCache } from './work-cache.mjs';
 import { workChangesGit } from './work-git.mjs';
 
 const STEP = 50;
+// A live refresh waits for a quiet spell, but never longer than this while events keep coming.
+const QUIET_MS = 800;
+const MOST_WAIT_MS = 2000;
+// Lists drawn newest first: new rows arrive at the top. The rest arrive at the bottom.
+const NEWEST_FIRST = new Set(['files', 'remote']);
 const RETRY_DELAY = [500, 1000, 2000, 4000];
 const rowId = (row) => row.changeId ?? row.id;
 
@@ -23,6 +28,7 @@ class WorkDetail {
   handle = null;
   revision = 0;
   timer = 0;
+  waitingSince = 0;
   gitDirty = false;
   heard = new Set();
   refresh = null;
@@ -38,6 +44,7 @@ class WorkDetail {
     this.cache = workCache(client.state, this.convId);
     this.cache.readers.add(this);
     clearTimeout(this.timer);
+    this.waitingSince = 0;
     this.refresh = null;
     this.gitDirty = false;
     this.heard.clear();
@@ -87,12 +94,15 @@ class WorkDetail {
       if (!gitChanged && change.data.prior?.kind === 'command') return true;
     }
     clearTimeout(this.timer);
+    this.waitingSince ||= Date.now();
+    const wait = Math.max(0, Math.min(QUIET_MS, this.waitingSince + MOST_WAIT_MS - Date.now()));
     this.timer = setTimeout(() => {
+      this.waitingSince = 0;
       const cachedGit = !this.gitDirty;
       this.gitDirty = false;
       if (!this.pending.has('')) void this.read({ cachedGit });
       else this.refresh = { cachedGit: (this.refresh?.cachedGit ?? true) && cachedGit };
-    }, 800);
+    }, wait);
     return true;
   }
 
@@ -148,29 +158,28 @@ class WorkDetail {
     }
   }
 
+  // A refresh keeps the rows the person has loaded. Rows it drew again are taken from the new
+  // answer; rows that arrived are added only where they join the loaded rows, at the end new rows
+  // arrive at. A gap stays behind its Show control rather than moving the rows being read.
   replace(answer) {
     const was = this.answer;
     this.answer = answer;
     if (!was) return;
     for (const [key, page] of Object.entries(answer.pages)) {
       const old = was.pages[key];
-      if (old.rows.length < STEP) continue;
-      const overlap = old.rows.findIndex((row) => rowId(row) === rowId(page.rows[0] ?? {}));
-      if (overlap < 0) continue;
-      const last = old.rows.findIndex((row) => rowId(row) === rowId(page.rows.at(-1) ?? {}));
-      const end = last < 0 ? old.rows.length : last + 1;
-      const ids = new Set(page.rows.map(rowId));
-      const before = old.rows
-        .slice(0, overlap)
-        .filter((row) => !ids.has(rowId(row)))
-        .slice(-page.start);
-      const after = old.rows
-        .slice(end)
-        .filter((row) => !ids.has(rowId(row)))
-        .slice(0, page.total - page.start - page.rows.length);
-      if (page.start === 0) before.length = 0;
-      page.start -= before.length;
-      page.rows = [...before, ...page.rows, ...after];
+      if (!old || old.rows.length <= STEP) continue;
+      const fresh = new Map(page.rows.map((row) => [rowId(row), row]));
+      const rows = old.rows.map((row) => fresh.get(rowId(row)) ?? row);
+      const ids = new Set(rows.map(rowId));
+      const added = page.rows.filter((row) => !ids.has(rowId(row)));
+      const grew = Math.max(0, page.total - old.total);
+      if (NEWEST_FIRST.has(key)) {
+        const joins = old.start === 0 && fresh.has(rowId(old.rows[0]));
+        answer.pages[key] = joins ? { start: 0, total: page.total, rows: [...added, ...rows] } : { start: old.start + grew, total: page.total, rows };
+      } else {
+        const joins = old.start + old.rows.length >= old.total && page.start <= old.start + old.rows.length;
+        answer.pages[key] = { start: old.start, total: page.total, rows: joins ? [...rows, ...added] : rows };
+      }
     }
   }
 
