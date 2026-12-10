@@ -187,3 +187,26 @@ test('#2194 a retry scheduled for a room no longer held does not fire', async ({
   await page.clock.runFor(10_000);
   expect(calls).toBe(1);
 });
+
+test('#2194 closing the Work pane while a retry read is in flight starts no new retry', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/, { times: 2 });
+  await page.clock.install();
+  let overviewCalls = 0;
+  let releaseRetry;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (!query.has('overview')) return route.continue();
+    overviewCalls++;
+    if (overviewCalls === 2) await new Promise((resolve) => (releaseRetry = resolve));
+    await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect.poll(() => overviewCalls).toBe(1);
+  // Advance to the 500 ms retry and hold its request in flight, then close the pane and let it fail.
+  await page.clock.runFor(500);
+  await expect.poll(() => overviewCalls).toBe(2);
+  await page.getByRole('button', { name: 'Close Work' }).click();
+  releaseRetry();
+  await page.clock.runFor(10_000);
+  expect(overviewCalls).toBe(2);
+});

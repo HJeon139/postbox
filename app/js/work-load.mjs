@@ -60,17 +60,20 @@ export function retryWork(convId, only) {
   }
 }
 
-/** Stops pending pane retry timers when the Work pane closes (#2194). @param {string} convId */
+/** Stops pending and in-flight pane retries when the Work pane closes (#2194). @param {string} convId */
 export function cancelWorkRetries(convId) {
   const cache = workCache(client.state, convId);
   const failed = failures.get(cache);
-  if (!failed) return;
   const asked = loads.get(cache);
-  for (const [key, failure] of failed) {
+  for (const [key, req] of asked ?? []) {
+    if (req.scope.entry || req.scope.turn || req.scope.turns) continue;
+    req.canceled = true;
+    asked.delete(key);
+  }
+  for (const [key, failure] of failed ?? []) {
     if (failure.scope.entry || failure.scope.turn || failure.scope.turns) continue;
     clearTimeout(failure.timer);
     failed.delete(key);
-    asked?.delete(key);
   }
 }
 
@@ -158,21 +161,28 @@ export function workLoaded(convId, turnId) {
   return Boolean(done?.has('') || (turnId && done?.has(turnKey(turnId))));
 }
 
+function workQuery(scope) {
+  const q = scope.overview ? overviewQuery(scope) : new URLSearchParams();
+  if (scope.entry) q.set('entry', scope.entry);
+  const turns = scope.turns ?? (scope.turn ? [scope.turn] : []);
+  for (const turn of turns) q.append('turn', turn);
+  return { q, turns };
+}
+
 /** @param {string} convId @param {{ entry?: string, turn?: string, turns?: string[], overview?: boolean, before?: string, selected?: string }} [scope] */
 export function loadWork(convId, scope = {}) {
   const { state, epoch } = client;
   const cache = workCache(state, convId);
   if (!loads.has(cache)) loads.set(cache, new Map());
   const asked = loads.get(cache);
-  const q = scope.overview ? overviewQuery(scope) : new URLSearchParams();
-  if (scope.entry) q.set('entry', scope.entry);
-  const turns = scope.turns ?? (scope.turn ? [scope.turn] : []);
-  for (const turn of turns) q.append('turn', turn);
+  const { q, turns } = workQuery(scope);
   const key = q.toString();
   if (asked.has(key)) return asked.get(key).promise;
 
   q.set('limit', '500');
-  const current = () => state === client.state && epoch === client.epoch && holdsWork(state, convId, cache);
+  /** @type {{ scope: any, promise: Promise<string> | null, canceled: boolean, done: boolean, refresh: boolean }} */
+  const request = { scope, promise: null, canceled: false, done: false, refresh: false };
+  const current = () => !request.canceled && state === client.state && epoch === client.epoch && holdsWork(state, convId, cache);
   const run = async () => {
     const pages = [];
     const heard = [];
@@ -206,8 +216,7 @@ export function loadWork(convId, scope = {}) {
   const promise = run()
     .catch(() => 'failed')
     .then((status) => {
-      if (current()) {
-        const request = asked.get(key);
+      if (current() && asked.get(key) === request) {
         request.done = true;
         workResult(state, convId, cache, key, scope, status);
         client.emit({ type: 'work.load', data: { convId, ...scope } });
@@ -215,7 +224,8 @@ export function loadWork(convId, scope = {}) {
       }
       return status;
     });
-  asked.set(key, { scope, promise });
+  request.promise = promise;
+  asked.set(key, request);
   return promise;
 }
 
