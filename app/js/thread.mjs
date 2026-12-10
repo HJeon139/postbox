@@ -37,7 +37,7 @@ import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.m
 import { openPermissions } from './permissions.mjs';
 import { pressing, still } from './press-still.mjs';
 import { hostOf } from './remote.mjs';
-import { stoppedSaid, stoppedTag } from './reply-stop.mjs';
+import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
@@ -381,6 +381,7 @@ function renderItem(it, prev, ctx) {
         hostEnd(it, ctx.threadId),
         wentBackNote(it),
         it.status === 'stopped' && !it.note ? stoppedTag(it) : null,
+        it.processStopped && it.status !== 'stopped' ? processStoppedTag(it) : null,
         it.status === 'failed' && !failedOnHost(it) ? failedCallout(ctx.threadId, it, failureText(it.error)) : null,
         it.status === 'retried' ? h('span.stopped-tag', 'Retried below') : null,
         it.sources?.length

@@ -79,7 +79,7 @@ export function stop(rt, sessionId, opts) {
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
-  if (!turn) return stopIdleProcess(rt, sessionId, { jobs });
+  if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });
   const keep = jobs === 'keep' && !turn.remote ? jobsOf(rt, sessionId, turn) : [];
   turn.keepJobs = new Set(keep.map((j) => j.id));
   turn.stopReason = stopReasonOf({ sendNow, by, kept: keep.length > 0 });
@@ -296,7 +296,7 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
     try {
       // Its agent is idle, and nothing would start a turn after the restart: one wakes it there (live-wakes.mjs). Its
       // jobs still read as running here, since the stop has only begun.
-      if (stopIdleProcess(rt, id)) wakeAfterShutdown(rt, id);
+      if (stopIdleProcess(rt, id, { by: 'shutdown' })) wakeAfterShutdown(rt, id);
     } catch (e) {
       failed(`the background process of session ${id}`, e);
     }

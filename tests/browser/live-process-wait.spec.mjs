@@ -45,3 +45,34 @@ test('#1975 an agent whose process runs on past its turn shows it waits on backg
     })
     .toBe(true);
 });
+
+test('#2182 Stop on an agent whose process runs on with no turn puts “Background work stopped by you” under its last reply', async ({ page }) => {
+  const { rt } = app;
+  const p = rt.createPersona({ handle: 'stopper' });
+  const t = rt.createThread({ projectId: 'pr_live', title: 'Idle stop', personaIds: [p.id] });
+  const se = arrange.agentIn(rt, t.id);
+  // The turn the process outlived, and its reply, done.
+  const reply = arrange.post(rt, t.id, {
+    kind: 'agent',
+    sessionId: se.id,
+    personaId: se.personaId,
+    handle: se.handle,
+    turnId: 'turn_live',
+    text: 'Started the job.',
+    status: 'done',
+  });
+  const execution = rt.running.openExecution(se.id);
+  execution.outlived = true;
+  execution.lastTurn = { threadId: t.id, turnId: 'turn_live' };
+  // What reaches the process: its stop ends it, as the CLI exits on Stop’s signal (live-stop.mjs).
+  execution.control.stop = () => Promise.resolve().then(() => processGone(rt, se.id, execution, t.id));
+  waitingOnProcess(rt, se.id, execution);
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const item = page.locator(`#main .item[data-key="${reply.id}"]`);
+  await expect(item).toContainText('Started the job.');
+  await expect(item.locator('.stopped-tag')).toHaveCount(0);
+  rt.stop(se.id, { by: 'you', jobs: 'stop' });
+  await expect(item.locator('.stopped-tag'), 'once the process has exited').toHaveText(/^Background work stopped by you at /);
+  await expect(item, 'the reply itself stays as it was').not.toContainText('Stopped by you at');
+});

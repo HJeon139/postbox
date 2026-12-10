@@ -108,6 +108,24 @@ export function stoppedTag(it) {
   return [heldLine(it), h('span.stopped-tag', text)];
 }
 
+/** Why a Stop with no turn running ended a process’s background work, by who stopped it; the person’s reads “by you”. */
+const PROCESS_STOPPED_BY = {
+  store: 'Postbox couldn’t save changes',
+  clock: 'its run clock reached its budget',
+  pause: 'its run clock was paused',
+};
+
+/**
+ * The line under the reply of the last turn a process ran, once a Stop with no turn running ended its background work
+ * (#2182): the reply stays done, and says who stopped what ran on after it, and when, as a stopped turn’s tag does.
+ * @param {{ processStopped: { by: string, at: number } }} it @returns {any}
+ */
+export function processStoppedTag(it) {
+  const { by, at } = it.processStopped;
+  const why = Object.hasOwn(PROCESS_STOPPED_BY, by) ? PROCESS_STOPPED_BY[/** @type {keyof typeof PROCESS_STOPPED_BY} */ (by)] : null;
+  return h('span.stopped-tag', why ? `Background work stopped at ${timeOf(at)}: ${why}` : `Background work stopped by you at ${timeOf(at)}`);
+}
+
 /**
  * What a reply’s header adds while one of its steps runs. A background job’s step runs on after its call returned,
  * and after a Stop that kept it (#288): that’s its background work running, as a stopped reply’s tag says, not the

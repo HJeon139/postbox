@@ -55,12 +55,15 @@ function watchIdleStop(rt, sessionId, execution) {
 /**
  * Ends the session’s live process when no turn runs in it: true if there was one to end. `jobs: 'keep'` keeps its
  * running jobs, each with its own Stop, as Stop’s keep does for a turn.
- * @param {any} rt @param {string} sessionId @param {{ jobs?: 'stop' | 'keep' }} [opts]
+ * @param {any} rt @param {string} sessionId @param {{ jobs?: 'stop' | 'keep', by?: string }} [opts]  by: who stopped it, as stop() names them
  */
-export function stopIdleProcess(rt, sessionId, { jobs = 'stop' } = {}) {
+export function stopIdleProcess(rt, sessionId, { jobs = 'stop', by = 'you' } = {}) {
   const execution = rt.running.executionOf(sessionId);
   if (!execution?.outlived || execution.retiring || rt.turns.has(sessionId) || !execution.control.stop) return false;
   rt.running.retire(sessionId);
+  // Who stopped it, and when: its last reply says so once it has exited (processGone), as a stopped turn’s reply does
+  // (#2182). Not a shutdown’s, which the restart’s wake tells the agent of instead.
+  if (by !== 'shutdown') execution.stopped = { by, at: Date.now() };
   // The Stop is taken: its question goes, and the agent shows it’s stopping, as a stopped turn does (stop()).
   rt.sessions.update(sessionId, { state: 'stopping', currentStep: 'Stopping', stopAsk: null });
   watchIdleStop(rt, sessionId, execution);
