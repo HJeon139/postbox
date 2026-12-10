@@ -12,6 +12,7 @@
 
 import { chipEffort, chipModel } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
+import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf, mockMarker } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
@@ -124,7 +125,7 @@ function agentRow(se) {
 
 function paintRow(n, se, fresh = false) {
   const f = factsOf(se);
-  const runs = f.mock ? '' : `${chipModel(f)} · ${chipEffort(f)}`;
+  const runs = f.mock ? '' : [chipModel(f), chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean).join(' · ');
   const joined = joinedWhy(se);
   // Where it runs, for an agent on a host, and how its turn there stands when that needs saying.
   const where = [hostLine(se), hostOf(se)?.short];

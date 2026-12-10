@@ -12,7 +12,7 @@ import { DEFAULT_EFFORT, DEFAULT_MODEL, POSTBOX_SERVER } from './adapters/setup.
 import { placedFolder } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
 import { checkedMode, runsAs } from './permission-modes.mjs';
-import { checkEffort, checkModel, checkSetup, handleOf } from './persona-checks.mjs';
+import { checkContextWindow, checkEffort, checkModel, checkSetup, handleOf } from './persona-checks.mjs';
 import { setupFor } from './setup-context.mjs';
 import { newId } from './store.mjs';
 
@@ -20,6 +20,14 @@ import { newId } from './store.mjs';
 const serverNames = (list) => [...new Set(list.map((n) => n.trim()))].filter((n) => n !== POSTBOX_SERVER);
 const skillNames = (list) => [...new Set(list.map((n) => n.trim()))];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+/** Validates or clears a persona’s Codex contextWindow across a patch (#2118). */
+function patchContextWindow(p, patch) {
+  const backend = patch.backend ?? p.backend;
+  if (patch.contextWindow !== undefined) return { ...patch, contextWindow: checkContextWindow(patch.contextWindow, { backend }) };
+  if (p.contextWindow && patch.backend !== undefined && backend !== 'codex') return { ...patch, contextWindow: null };
+  return patch;
+}
 
 /**
  * The model a persona of this backend gets when it names none: the mock’s, else the one the New agent sheet would
@@ -101,6 +109,7 @@ export class Personas {
     backend = 'mock',
     model = defaultModelFor(this.placement, backend),
     effort = DEFAULT_EFFORT,
+    contextWindow = null,
     permissionMode = 'auto',
     usesHostSetup = true,
     canPublish = false,
@@ -118,6 +127,7 @@ export class Personas {
     permissionMode = checkedMode(permissionMode);
     checkEffort(effort);
     checkModel(model);
+    contextWindow = checkContextWindow(contextWindow, { backend });
     checkSetup({ usesHostSetup, canPublish, mcpOff, skillsOff });
     const placed = this.placement.placement(remote, backend);
     if (!placed && !this.placement.runsHere(backend)) throw httpError(422, this.placement.notHere(backend));
@@ -129,6 +139,7 @@ export class Personas {
       instructions,
       model: String(model || defaultModelFor(this.placement, backend)),
       effort,
+      contextWindow,
       backend,
       permissionMode,
       usesHostSetup,
@@ -176,6 +187,7 @@ export class Personas {
     // A persona moved from the mock to a real model gets that backend’s default model.
     if (patch.backend && patch.backend !== 'mock' && (patch.model ?? p.model) === 'mock')
       patch = { ...patch, model: defaultModelFor(this.placement, patch.backend) };
+    patch = patchContextWindow(p, patch);
     const next = {
       ...p,
       ...pick(patch, [
@@ -184,6 +196,7 @@ export class Personas {
         'backend',
         'model',
         'effort',
+        'contextWindow',
         'permissionMode',
         'usesHostSetup',
         'canPublish',
