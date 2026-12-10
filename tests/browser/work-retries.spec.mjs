@@ -18,15 +18,23 @@ test('#2194 closing the Work pane cancels pending overview retries', async ({ pa
   allowPageError(page, /502|Failed to load resource/);
   await page.clock.install();
   let overviewCalls = 0;
+  /** @type {(() => void) | undefined} */
+  let releaseFirst;
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (query.has('overview')) {
-      overviewCalls++;
+      if (++overviewCalls === 1) await new Promise((done) => (releaseFirst = () => done(undefined)));
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
   });
   await page.goto(`${app.origin}/#/t/${convId}?work`);
-  await expect.poll(() => overviewCalls).toBe(1);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  // The clock pauses before the first read fails, so its 500 ms retry can’t fire in real time before the close (it did
+  // on a loaded CI runner, batch #2203). 60 s ahead of the page’s clock, so pauseAt never goes back; no retry is due yet.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  releaseFirst?.();
+  await page.clock.runFor(100);
+  expect(overviewCalls).toBe(1);
   // Close the Work pane before the first 500 ms retry fires, then advance past all retry delays.
   await page.getByRole('button', { name: 'Close Work' }).click();
   await page.clock.runFor(10_000);
@@ -104,16 +112,23 @@ test('#2194 a retry scheduled for a room no longer held does not fire', async ({
   allowPageError(page, /502|Failed to load resource/);
   await page.clock.install();
   let calls = 0;
+  /** @type {(() => void) | undefined} */
+  let releaseFirst;
   const turn = `tu_${TURNS - 1}`;
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (query.getAll('turn').includes(turn)) {
-      calls++;
+      if (++calls === 1) await new Promise((done) => (releaseFirst = () => done(undefined)));
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
   });
   await page.goto(`${app.origin}/#/t/${convId}`);
-  await expect.poll(() => calls).toBe(1);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  // Paused before the read fails, as in the first case, so the retry can’t fire in real time before the cache is dropped.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  releaseFirst?.();
+  await page.clock.runFor(100);
+  expect(calls).toBe(1);
   // Drop the room’s cache before the 500 ms retry fires; advancing the clock must not retry it.
   await page.evaluate(
     (id) => Promise.all([import('/app/js/client.mjs'), import('/app/js/work-cache.mjs')]).then(([{ client }, { forgetWork }]) => forgetWork(client.state, id)),
