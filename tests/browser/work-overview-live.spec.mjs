@@ -280,18 +280,21 @@ test('#2194 a failed batch whose newest turn has only a record still shows one R
     turnId: 'tu_rec_only',
     text: 'Checked the room.',
     status: 'done',
-    steps: [{ tool: 'read_conversation', label: 'Read conversation', state: 'done', at: 1 }],
+    activity: { steps: [{ tool: 'read_conversation', label: 'Read conversation', state: 'done', at: 1 }] },
   });
   let attempts = 0;
+  let lastBatch = [];
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    if (query.getAll('turn').length) {
+    const turns = new URL(route.request().url()).searchParams.getAll('turn');
+    if (turns.length) {
       attempts++;
+      lastBatch = turns;
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
   });
   await page.goto(`${app.origin}/#/t/${convId}`);
   await expect.poll(() => attempts).toBe(1);
+  expect(lastBatch.at(-1)).toBe('tu_rec_only');
   for (const step of [500, 1000, 2000, 4000]) await page.clock.runFor(step);
   expect(attempts).toBe(5);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);

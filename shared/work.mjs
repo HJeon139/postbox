@@ -212,8 +212,8 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   // push or write outside Postbox. A turn whose change a later one put back still has it in its list (#195). An edit
   // on a host may have lasted: Postbox can’t tell, so it doesn’t call that turn idle (#120).
   const byKind = { change: changes, command: commands, commit: commits, push: pushes, external, publish: publishes, edit: edits };
-  const lastingTurn = new Set([...LASTING_KINDS].flatMap((k) => byKind[k]).map((e) => e.turnId));
-  const tried = new Set([...TRIED_KINDS].flatMap((k) => byKind[k]).map((e) => e.turnId));
+  const lastingTurn = new Set([...LASTING_KINDS].flatMap((k) => byKind[k] ?? []).map((e) => e.turnId));
+  const tried = new Set([...TRIED_KINDS].flatMap((k) => byKind[k] ?? []).map((e) => e.turnId));
   const idle = turns.filter((t) => tried.has(t.id) && !lastingTurn.has(t.id));
   return {
     files,

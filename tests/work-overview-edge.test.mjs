@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { Store } from '../server/store.mjs';
 import { workOverview } from '../server/work-overview.mjs';
 import { summarize } from '../shared/work.mjs';
+import { LASTING_KINDS, TRIED_KINDS } from '../shared/work-index.mjs';
 
 function makeStore() {
   const store = new Store(null);
@@ -102,4 +103,25 @@ test('#2194: workOverview includes a selected older turn, rebuilds on a shorter 
     afterGit.lines.map((l) => l.t.id),
     ['tu_after_git'],
   );
+});
+
+test('#2194: summarize() maps every kind in LASTING_KINDS and TRIED_KINDS', () => {
+  for (const kind of LASTING_KINDS) {
+    const entries = [
+      { id: 'tu_1', kind: 'turn', handle: 'dev', startedAt: 1, ms: 10, toolCalls: 1 },
+      { id: 'wc_1', kind: 'command', turnId: 'tu_1', handle: 'dev', state: 'done', command: 'echo ok', at: 2 },
+      { id: `e_${kind}`, kind, turnId: 'tu_1', handle: 'dev', at: 3 },
+    ];
+    const s = summarize(entries);
+    assert.equal(s.idle.list.length, 0, `LASTING_KINDS entry “${kind}” must keep turn out of idle`);
+  }
+  for (const kind of TRIED_KINDS) {
+    const entries = [
+      { id: 'tu_1', kind: 'turn', handle: 'dev', startedAt: 1, ms: 10, toolCalls: 1 },
+      { id: `e_${kind}`, kind, turnId: 'tu_1', handle: 'dev', at: 2 },
+    ];
+    const s = summarize(entries);
+    const expectIdle = LASTING_KINDS.has(kind) ? 0 : 1;
+    assert.equal(s.idle.list.length, expectIdle, `TRIED_KINDS entry “${kind}” must be tracked by summarize()`);
+  }
 });
