@@ -198,6 +198,25 @@ test('#2194 closing the Work pane leaves failing transcript turn retries running
   await expect(page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`)).toBeVisible();
 });
 
+// Found in the integrator’s review of #2195: closing the pane cancels its own reads, never a transcript turn’s read still
+// in flight, whose answer would then be dropped as stale and its rows never drawn.
+test('#2194 closing the Work pane while a transcript turn read is in flight leaves that read to land', async ({ page }) => {
+  const turn = `tu_${TURNS - 1}`;
+  /** @type {(() => void) | undefined} */
+  let release;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.getAll('turn').includes(turn) && !release) await new Promise((done) => (release = () => done(undefined)));
+    await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  await expect.poll(() => Boolean(release), { message: 'the newest turn’s read is held in flight' }).toBe(true);
+  await page.getByRole('button', { name: 'Close Work' }).click();
+  release?.();
+  await expect(page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`), 'its row lands once the read answers').toBeVisible();
+});
+
 test('#2194 a failed batch whose newest turn has only a record still shows one Retry notice', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/, { times: 5 });
   await page.clock.install();
