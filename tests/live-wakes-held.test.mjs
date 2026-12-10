@@ -118,3 +118,17 @@ test('#1975 a restart after a crash wakes an agent whose process only a /loop wa
   await until(() => next.spawned.length === 1, 'the stored entry started a turn');
   assert.match(next.spawned[0].stdin, /background work with no job record/);
 });
+
+test('#1975 the crash sweep wakes no idle agent with no process and no jobs', { timeout: 15_000 }, () => {
+  const r = room(['block']);
+  wakeAfterCrash(r.rt);
+  assert.equal(wakes(r.rt, r.se.id).length, 0, 'no entry, so no paid wake at every start');
+});
+
+test('#1975 after a crash, a wake with no job to name says the work has ended, not to check each job', { timeout: 15_000 }, async () => {
+  const { rt, se } = await between('delivery-routes/claude-2.1.339-loop-held', 11);
+  wakeAfterCrash(rt);
+  const [wake] = wakes(rt, se.id);
+  assert.match(wake?.message.text ?? '', /That work has ended\. Start it again if it’s still needed\.$/);
+  assert.doesNotMatch(wake.message.text, /Check whether each job/);
+});

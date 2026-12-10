@@ -58,7 +58,10 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
   // one counts: a wake already delivered doesn’t stop a later stop from waking the agent.
   if (rt.delivery.inbox(sessionId).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs)) return null;
   const reason = WHY[why];
-  const text = `${typeof reason === 'function' ? reason() : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${NEXT[why]}`;
+  // After a crash a job may still run, so the agent checks it first; with no job to name (a subagent or a wakeup), the
+  // work has ended, as the crash ended its process.
+  const next = why === 'crash' && !jobs.length ? 'That work has ended. Start it again if it’s still needed.' : NEXT[why];
+  const text = `${typeof reason === 'function' ? reason() : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${next}`;
   const message = { kind: 'notice', text, stoppedJobs: jobs.map((j) => j.id) };
   const threadId = jobs[0]?.threadId ?? se.threadId;
   return rt.delivery.send({ sessionId, threadId, source: 'check', text: 'Background work stopped', message }, { wake });
