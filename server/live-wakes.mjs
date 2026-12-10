@@ -15,6 +15,13 @@ const WHY = Object.freeze({
   limit: 'Your background work waited past its limit with nothing else to do, and Postbox ended it, as the CLI ends it at its ceiling.',
 });
 
+/** What the agent does next. After a crash a job may still run, so starting it again could run it twice. */
+const NEXT = Object.freeze({
+  shutdown: 'Start them again if they’re still needed.',
+  crash: 'Check whether each still runs, by its output or its process, before you start it again.',
+  limit: 'Start them again if they’re still needed.',
+});
+
 /**
  * Leaves the agent one entry that wakes it and names `jobs`, unless it already has one waiting. `wake: false` when
  * Postbox is closing or starting: Delivery’s start wakes it then.
@@ -22,11 +29,12 @@ const WHY = Object.freeze({
  */
 export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true } = {}) {
   const se = rt.store.pending.session(sessionId);
-  if (!se || !jobs.length) return null;
+  // A retired fork takes no entries (Delivery.send refuses it), and a sweep must not stop at one.
+  if (!se || se.retiredFork || !jobs.length) return null;
   // One wake for one stop: a clean shutdown’s, then the start’s sweep of the same jobs, would make two.
   if (rt.delivery.inbox(sessionId).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs)) return null;
   const listed = jobs.map((j) => `- ${j.id}: ${clipText(String(j.label ?? 'Background job'), 200)} (\`${clipText(String(j.command ?? ''), 200)}\`)`);
-  const text = `${WHY[why]} The jobs it stopped:\n${listed.join('\n')}\nStart them again if they’re still needed.`;
+  const text = `${WHY[why]} ${why === 'crash' ? 'The jobs it followed' : 'The jobs it stopped'}:\n${listed.join('\n')}\n${NEXT[why]}`;
   const message = { kind: 'notice', text, stoppedJobs: jobs.map((j) => j.id) };
   const threadId = jobs[0].threadId ?? se.threadId;
   return rt.delivery.send(

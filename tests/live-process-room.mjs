@@ -17,8 +17,11 @@ export async function until(ok, what) {
   assert.ok(ok(), what);
 }
 
-/** A room with @coder on Claude Code, whose processes play these recordings in turn, each holding its stdin open. */
-export function room(/** @type {string[]} */ names, /** @type {{ pauseAfter?: number, resume?: Promise<unknown> }} */ firstPause = {}) {
+/**
+ * A runtime on `store` with Claude Code, whose processes play these recordings in turn, each holding its stdin open.
+ * @param {any} store @param {string[]} names @param {{ pauseAfter?: number, resume?: Promise<unknown> }} [firstPause]
+ */
+export function runtimeOn(store, names, firstPause = {}) {
   const spawned = /** @type {any[]} */ ([]);
   const children = /** @type {any[]} */ ([]);
   const spawnImpl = (/** @type {string} */ bin, /** @type {string[]} */ args, /** @type {any} */ o) => {
@@ -48,13 +51,22 @@ export function room(/** @type {string[]} */ names, /** @type {{ pauseAfter?: nu
     }
     return true;
   };
-  const store = new Store(null);
   const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-live-rt-'), spawnImpl, kill, listProcesses: async () => [] });
   const rt = new Runtime({
     store,
     adapters: new AdapterRegistry().register(adapter),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
   });
+  return { rt, spawned, killed, children };
+}
+
+/**
+ * A room with @coder on Claude Code, whose processes play these recordings in turn, each holding its stdin open.
+ * @param {string[]} names @param {{ pauseAfter?: number, resume?: Promise<unknown> }} [firstPause]
+ * @param {{ store?: any }} [o]  a store of the test’s own, such as one on disk to load again
+ */
+export function room(names, firstPause = {}, { store = new Store(null) } = {}) {
+  const { rt, spawned, killed, children } = runtimeOn(store, names, firstPause);
   store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-live-project-') });
   const persona = rt.createPersona({ handle: 'coder', backend: 'claude-code' });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [persona.id] });

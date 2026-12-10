@@ -6,8 +6,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { wakeAfterCrash } from '../server/live-wakes.mjs';
+import { settleInterrupted, stopStreaming } from '../server/restart-sweep.mjs';
 import { stopTurns } from '../server/turn-stop.mjs';
-import { room, until } from './live-process-room.mjs';
+import * as arrange from './arrange.mjs';
+import { room, runtimeOn, sleep, until } from './live-process-room.mjs';
+import { folder, opened } from './store-jsonl-fixture.mjs';
 
 /** The agent’s waiting entries that wake it for stopped jobs. @param {any} rt @param {string} sessionId */
 const wakes = (rt, sessionId) => rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs);
@@ -72,4 +75,41 @@ test('#1975 at the limit the process ends, and the agent is woken once and told 
     if (env === undefined) delete process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
     else process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = env;
   }
+});
+
+test('#1975 a restart after a crash between turns wakes the agent exactly once, from the entry stored before it', { timeout: 20_000 }, async (t) => {
+  const dir = await folder(t);
+  const store = await opened(t, dir);
+  const first = room(['background-done'], { pauseAfter: 33, resume: new Promise(() => {}) }, { store });
+  first.rt.sendMessage(first.t.id, { text: '@coder run the job in the background' });
+  await until(() => first.rt.running.executionOf(first.se.id)?.outlived === true && first.spawned[0]?.paused, 'the first turn ended with its job running');
+  // The crash: Postbox never shut down. What it wrote is on disk, its job still recorded as running.
+  await store.close();
+  const again = await opened(t, dir);
+  assert.ok(
+    again.state.sessions[first.se.id].jobs?.some((/** @type {any} */ j) => j.state === 'running'),
+    'the job reads as running after the load',
+  );
+  const next = runtimeOn(again, ['block']);
+  // The start, in server/index.mjs’s order.
+  settleInterrupted(next.rt);
+  stopStreaming(next.rt);
+  next.rt.rearmSchedules();
+  next.rt.expireStalePermissions();
+  next.rt.work.expireStale();
+  next.rt.expireStaleJobs();
+  next.rt.drainAll();
+  await until(() => next.spawned.length === 1, 'the stored entry started a turn');
+  assert.match(next.spawned[0].stdin, /may still be running/);
+  assert.match(next.spawned[0].stdin, /Check whether each still runs/);
+  await until(() => !next.rt.running.busy(first.se.id), 'and it ended');
+  await sleep(50);
+  assert.equal(next.spawned.length, 1, 'exactly one turn');
+});
+
+test('#1975 a retired fork with jobs running gets no wake, and the sweep goes on past it', { timeout: 15_000 }, async () => {
+  const { rt, se } = await betweenTurns();
+  arrange.setSession(rt, se.id, { retiredFork: true });
+  assert.doesNotThrow(() => wakeAfterCrash(rt));
+  assert.equal(wakes(rt, se.id).length, 0);
 });
