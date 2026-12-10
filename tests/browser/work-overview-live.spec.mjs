@@ -1,6 +1,7 @@
 // Compact Work applies the live stream without re-reading the historical summary on routine commands.
 
 import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { seedCostRoom, TURNS } from './work-cost-fixture.mjs';
 
@@ -131,8 +132,20 @@ test('#2194 exhausted turn retries stop at the bound and show one Retry notice i
   for (const step of [500, 1000, 2000, 4000, 5000]) await page.clock.runFor(step);
   expect(attempts).toBe(5);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
+  // Clicking Retry hides the notice immediately while the manual retry is in flight (`running ||`), then draws rows.
+  let releaseManual;
   unavailable = false;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.getAll('turn').includes(turn)) {
+      await new Promise((resolve) => (releaseManual = resolve));
+      await route.continue();
+    } else await route.continue();
+  });
   await page.locator('.work-list-turn').getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect.poll(() => Boolean(releaseManual)).toBe(true);
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
+  releaseManual();
   await expect(command).toBeVisible();
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
 });
@@ -209,4 +222,77 @@ test('#2194 closing the Work pane while a retry read is in flight starts no new 
   releaseRetry();
   await page.clock.runFor(10_000);
   expect(overviewCalls).toBe(2);
+});
+
+test('#2194 reopening the Work pane while a canceled overview read is in flight starts a fresh read', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  let overviewCalls = 0;
+  let releaseFirst;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (!query.has('overview')) return route.continue();
+    overviewCalls++;
+    if (overviewCalls === 1) {
+      await new Promise((resolve) => (releaseFirst = resolve));
+      await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  await page.getByRole('button', { name: 'Close Work' }).click();
+  await page.getByRole('button', { name: /^Work\b/ }).click();
+  releaseFirst();
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  expect(overviewCalls).toBe(2);
+});
+
+test('#2194 closing the Work pane leaves failing transcript turn retries running', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  await page.clock.install();
+  let turnCalls = 0;
+  const turn = `tu_${TURNS - 1}`;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.getAll('turn').includes(turn)) {
+      turnCalls++;
+      if (turnCalls === 1) return route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    }
+    await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  await expect.poll(() => turnCalls).toBe(1);
+  await page.getByRole('button', { name: 'Close Work' }).click();
+  await page.clock.runFor(600);
+  await expect.poll(() => turnCalls).toBe(2);
+  await expect(page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`)).toBeVisible();
+});
+
+test('#2194 a failed batch whose newest turn has only a record still shows one Retry notice', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/, { times: 5 });
+  await page.clock.install();
+  // Seed a newest agent reply with steps (recordWords) and no `work` line so it joins the batch without a Work list.
+  const se = Object.values(app.store.state.sessions).find((s) => s.threadId === convId);
+  arrange.post(app.rt, convId, {
+    kind: 'agent',
+    personaId: se.personaId,
+    handle: se.handle,
+    turnId: 'tu_rec_only',
+    text: 'Checked the room.',
+    status: 'done',
+    steps: [{ tool: 'read_conversation', label: 'Read conversation', state: 'done', at: 1 }],
+  });
+  let attempts = 0;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.getAll('turn').length) {
+      attempts++;
+      await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}`);
+  await expect.poll(() => attempts).toBe(1);
+  for (const step of [500, 1000, 2000, 4000]) await page.clock.runFor(step);
+  expect(attempts).toBe(5);
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
 });

@@ -48,7 +48,7 @@ test('#2194: overviewIndex handles entries before their turn, late files, and un
   });
   store.emit('work.add', {
     convId: 'th_1',
-    entry: { id: 'we_unseen', kind: 'edit', turnId: 'tu_late', handle: 'dev', host: { id: 'h1', name: 'gpu' }, path: 'x.mjs', at: 31 },
+    entry: { id: 'we_unseen', kind: 'edit', turnId: 'tu_missing', handle: 'dev', host: { id: 'h1', name: 'gpu' }, path: 'x.mjs', at: 31 },
   });
   store.emit('work.patch', { convId: 'th_1', id: 'we_unseen', patch: { at: 99 } });
   const ov = await workOverview(store, 'th_1', new URLSearchParams(), git);
@@ -58,7 +58,9 @@ test('#2194: overviewIndex handles entries before their turn, late files, and un
     ['tu_late', 'tu_chg'],
   );
   assert.equal(ov.failedCount, 1);
-  assert.equal(ov.edits[0].at, 99);
+  // An edit whose turn hasn’t arrived is un-ingested: patching it must not leak it into hostFiles/edits.
+  assert.equal(ov.editCount, 0);
+  assert.equal(s.edits.length, 0);
   assert.deepEqual(ov.effort, s.effort);
 });
 

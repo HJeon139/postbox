@@ -211,8 +211,9 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   // Turns that tried something (changed a file or ran a command) and left nothing lasting: no change, publish, commit,
   // push or write outside Postbox. A turn whose change a later one put back still has it in its list (#195). An edit
   // on a host may have lasted: Postbox can’t tell, so it doesn’t call that turn idle (#120).
-  const lastingTurn = new Set(scope.filter((e) => inScope(e) && LASTING_KINDS.has(e.kind)).map((e) => e.turnId));
-  const tried = new Set(scope.filter((e) => inScope(e) && TRIED_KINDS.has(e.kind)).map((e) => e.turnId));
+  const byKind = { change: changes, command: commands, commit: commits, push: pushes, external, publish: publishes, edit: edits };
+  const lastingTurn = new Set([...LASTING_KINDS].flatMap((k) => byKind[k]).map((e) => e.turnId));
+  const tried = new Set([...TRIED_KINDS].flatMap((k) => byKind[k]).map((e) => e.turnId));
   const idle = turns.filter((t) => tried.has(t.id) && !lastingTurn.has(t.id));
   return {
     files,

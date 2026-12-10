@@ -9,6 +9,7 @@ const loads = new WeakMap();
 const completed = new WeakMap();
 const failures = new WeakMap();
 const queues = new WeakMap();
+const listedTurns = new WeakMap();
 const refreshTimers = new WeakMap();
 const TURN_BATCH = 40;
 const RETRY_DELAY = [500, 1000, 2000, 4000];
@@ -47,6 +48,7 @@ function retryFailure(state, convId, cache, key, failure) {
   failure.running = true;
   loads.get(cache)?.delete(key);
   void loadWork(convId, failure.scope);
+  client.emit({ type: 'work.load', data: { convId, ...failure.scope } });
 }
 
 /** @param {string} convId @param {{ entry?: string, turn?: string|null }} [only] */
@@ -79,10 +81,12 @@ export function cancelWorkRetries(convId) {
 
 /** @param {string} convId @param {string|null} turnId */
 export function workFailureNotice(convId, turnId) {
-  const failed = failures.get(workCache(client.state, convId));
+  const cache = workCache(client.state, convId);
+  const failed = failures.get(cache);
+  const listed = listedTurns.get(cache);
   const missing = [...(failed?.values() ?? [])].some(({ scope, timer, running }) => {
     if (timer || running || scope.entry) return false;
-    const target = scope.turns ? scope.turns.at(-1) : (scope.turn ?? null);
+    const target = scope.turns ? (scope.turns.findLast((t) => listed?.has(t)) ?? scope.turns.at(-1)) : (scope.turn ?? null);
     return target === turnId;
   });
   if (!missing) return null;
@@ -229,11 +233,15 @@ export function loadWork(convId, scope = {}) {
   return promise;
 }
 
-/** Requests for turns mounted together share a bounded read. @param {string} convId @param {string} turn */
-export function loadTurnWork(convId, turn) {
-  if (workLoaded(convId, turn)) return;
+/** Requests for turns mounted together share a bounded read. @param {string} convId @param {string} turn @param {{ listed?: boolean }} [opts] */
+export function loadTurnWork(convId, turn, { listed = false } = {}) {
   const state = client.state;
   const cache = workCache(state, convId);
+  if (listed) {
+    if (!listedTurns.has(cache)) listedTurns.set(cache, new Set());
+    listedTurns.get(cache).add(turn);
+  }
+  if (workLoaded(convId, turn)) return;
   if (!queues.has(cache)) {
     const waiting = new Set();
     queues.set(cache, waiting);

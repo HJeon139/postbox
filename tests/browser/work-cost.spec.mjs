@@ -139,7 +139,7 @@ test('#2112 opening compact Work reads a bounded overview instead of paging the 
   expect(reads.map((r) => new URL(r.url()).searchParams.has('overview'))).toEqual([true, true]);
 });
 
-test('#2112 a failed Work page retries quietly and stops retrying when the pane closes', async ({ page }) => {
+test('#2112 a failed Work page retries quietly without reconnecting', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
   let unavailable = true;
   let refused = 0;
