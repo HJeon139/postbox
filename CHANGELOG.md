@@ -2,6 +2,24 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.20.0 (2026-12-10)
+
+### Features
+
+- **claude-code:** mark a written message accepted at its replay; untake it if never replayed
+- **claude-code:** an agent whose idle process can take a message reads as free, not waiting
+- **claude-code:** a model change that waits for the running process reads as the next one's
+
+### Fixes
+
+- **codex:** mark network failures from structured codexErrorInfo
+- **claude-code:** one rule for when a setting change forgets what turns reported
+- **claude-code:** a turn the CLI starts itself reports the process's effort, not a later setting
+- **claude-code:** read the owed reports only where the stdin rule offers them
+- **claude-code:** read again whether the agent is free when its process's admission can change
+- **codex:** preserve quota mark from error notification on turn/completed
+- **claude-code:** exempt only a change that waits on the running process, worded by what changed
+
 ## 5.19.1 (2026-12-10)
 
 ### Fixes
