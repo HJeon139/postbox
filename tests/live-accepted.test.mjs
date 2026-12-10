@@ -136,5 +136,9 @@ test('#1975 a turn the CLI started itself, whose process exits before its result
   await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process’s record went with its exit');
   const failed = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
   assert.equal(failed.length, 1, 'its turn failed, with a reply that says so');
-  assert.equal(failed[0].asked, null, 'asked nothing, it has nothing for Retry to send again');
+  assert.deepEqual(
+    failed[0].asked,
+    { cli: true },
+    'asked nothing, and marked so: Retry refuses it rather than sending the person’s last message again (#2188)',
+  );
 });
