@@ -212,10 +212,44 @@ test('#531: the probe settles at exactly half a pixel between reads, and not pas
   assert.equal((await sampleViews(evIn(at(0.625)), {}))[0].settled, false);
 });
 
-test('#531: a sample whose anchor changed between the two reads isn’t settled, though both sit at the same place', async () => {
+test('#531: a sample whose anchor keeps changing between reads isn’t settled, though each read sits at the same place', async () => {
+  const page = pageWith([{ where: 'main', mode: 'reading', anchor: 'it_a', offset: '100', items: { it_a: 100, it_b: 100 } }]);
+  const [el] = page.document.querySelectorAll();
+  let reads = 0;
+  Object.defineProperty(el.dataset, 'viewAnchor', { get: () => (reads++ % 2 === 0 ? 'it_a' : 'it_b') });
+  assert.equal((await sampleViews(evIn(page), {}))[0].settled, false);
+});
+
+test('#2073: a sample whose anchor changed once is read again, and settles on where the view came to rest', async () => {
   const page = pageWith([{ where: 'main', mode: 'reading', anchor: 'it_a', offset: '100', items: { it_a: 100, it_b: 100 } }]);
   const [el] = page.document.querySelectorAll();
   let reads = 0;
   Object.defineProperty(el.dataset, 'viewAnchor', { get: () => (reads++ === 0 ? 'it_a' : 'it_b') });
+  const [sample] = await sampleViews(evIn(page), {});
+  assert.deepEqual([sample.settled, sample.anchorId], [true, 'it_b']);
+});
+
+test('#2073: a following view a frame behind a burst of words is read again, and settles once it has caught up', async () => {
+  // As CI’s trace of 29 November 2026 had it, with the stream 300 ms late: 19 px above the end at the first read, at the
+  // end a frame later, and there from then on.
+  const page = pageWith([{ where: 'main', mode: 'following', items: { it_a: 10 } }]);
+  let frame = 0;
+  const raf = page.requestAnimationFrame;
+  page.requestAnimationFrame = (fn) => raf(() => fn(frame++));
+  Object.defineProperty(page.document.scrollingElement, 'scrollTop', { get: () => (frame === 0 ? 49_000 - 1000 - 19 : 49_000) });
+  const [sample] = await sampleViews(evIn(page), {});
+  assert.deepEqual([sample.settled, sample.gap], [true, 0]);
+});
+
+test('#2073: a view still moving after every pair is called unsettled, not read forever', async () => {
+  const page = pageWith([{ where: 'main', mode: 'reading', anchor: 'it_b', offset: '100', items: { it_b: (frame) => 100 + frame * 3 } }]);
+  let frames = 0;
+  const raf = page.requestAnimationFrame;
+  page.requestAnimationFrame = (fn) =>
+    raf(() => {
+      frames++;
+      fn();
+    });
   assert.equal((await sampleViews(evIn(page), {}))[0].settled, false);
+  assert.equal(frames, 4, 'four pairs, then it gives up');
 });
