@@ -19,3 +19,16 @@ test('#1975 a message with an attached file waits for the exit: its Read rule is
     { kind: 'user', text: 'Read the notes.', attachments: [{ kind: 'file', name: 'notes.txt' }] },
   );
 });
+
+test('#1975 a message after the agent moved to another backend isn’t written into the Claude Code process', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  // Moved while the process was idle, on the same model name, so its arguments alone would still match.
+  const persona = r.store.state.personas[r.se.personaId];
+  r.store.emit('persona', { ...persona, backend: 'kiro' });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  assert.equal(r.rt.turns.has(r.se.id), false, 'no turn began');
+  assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).held.length, 1, 'it waits for the exit');
+  r.go();
+});

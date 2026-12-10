@@ -18,6 +18,9 @@ export function enters(rt, se, execution, message, { summarizeTo }) {
   if (!execution.outlived || execution.held.length || rt.turns.has(se.id)) return false;
   if (message.slash === true || typeof message.attach === 'string' || summarizeTo || typeof execution.control.admit !== 'function') return false;
   const persona = rt.persona(se.personaId);
+  // Only the backend that runs the process: an agent moved to another since starts a process of its own there, though
+  // the arguments a fallback model gives might match.
+  if (persona?.backend !== execution.backend) return false;
   const probe = newTurn(se, message, persona, { where: se.threadId, slash: false, summarizeTo: null, asked: null });
   probe.token = execution.token;
   probe.allowOnce = se.allowOnce ?? [];

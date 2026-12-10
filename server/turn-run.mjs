@@ -195,8 +195,11 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
   // the turn’s MCP URL (designs/508/1975-live-process.md).
   // A message admitted into the session’s idle live process runs there (live-admit.mjs); any other opens its own.
-  const into = rt.running.executionOf(se.id);
-  const execution = into ?? (!hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id) : undefined);
+  // Only one this backend runs, and never for a host turn: enters() admits no other, and one that slipped past fails at
+  // the write (writeInto) rather than reaching another backend’s process.
+  const live = rt.running.executionOf(se.id);
+  const into = live && !hostId && live.backend === adapter?.name ? live : undefined;
+  const execution = into ?? (!live && !hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id, adapter.name) : undefined);
   if (execution) turn.token = execution.token;
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
@@ -211,6 +214,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
+    if (live && !into) throw new Error('Claude Code’s running process could no longer take the message.');
     if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
