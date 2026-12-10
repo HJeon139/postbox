@@ -166,3 +166,22 @@ test('#1975 after one refusal at the write, the process takes no message: the pu
   await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /please acknowledge/);
 });
+
+// runTurn’s own refusal, held though nothing should reach it: the check before the turn (enters) and the one at its
+// start (runTurn) read one rule, so they can disagree only if it changes between them. Here the placement says the
+// agent runs here for the check and the turn’s start, then elsewhere when runTurn reads it (found in review of #2172).
+test('#1975 a message runTurn finds it may not write into the process goes back, and no second process starts', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const placement = r.rt.placement;
+  const real = placement.registeredAdapter.bind(placement);
+  let calls = 0;
+  placement.registeredAdapter = (/** @type {any} */ persona) => (++calls <= 2 ? real(persona) : { ...real(persona), name: 'elsewhere' });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await until(() => calls >= 3 && !r.rt.turns.has(r.se.id), 'its turn began, and runTurn turned it away');
+  placement.registeredAdapter = real;
+  await sleep(20);
+  assert.equal(r.spawned.length, 1, 'no second process beside the live one');
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing was written');
+  assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).held.length, 1, 'it waits for the exit');
+  r.go();
+});

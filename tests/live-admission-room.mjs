@@ -30,6 +30,8 @@ export async function waits(/** @type {(r: any) => void} */ change, /** @type {a
   await sleep(30);
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
   assert.equal(r.rt.turns.has(r.se.id), false, 'no turn began');
+  // Kept out by the check before its turn, not refused at the write after it (found in review of #2172).
+  assert.notEqual(r.rt.running.executionOf(r.se.id)?.refused, true, 'the check kept it out, not the write');
   r.go();
   await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
 }
