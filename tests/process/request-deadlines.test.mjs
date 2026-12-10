@@ -60,9 +60,12 @@ async function server(t) {
 
 /**
  * A raw connection that sends `steps` (text, then a pause in ms) and resolves with what came back, when it closed,
- * and how long that took. It stops sending once the server closes it.
+ * and how long that took. It stops sending once the server closes it. After its last step it ends its side, unless
+ * `hangUp` is false: then it waits for the server to answer and close, as a browser does. Node’s server drops a
+ * request whose client ends its side before the answer is sent, so a client that hangs up after a fixed pause loses
+ * the answer whenever storing the body takes longer than that pause, as a slow disk’s sync can.
  */
-function client(port, steps) {
+function client(port, steps, { hangUp = true } = {}) {
   return new Promise((resolve) => {
     const socket = connect(port, '127.0.0.1');
     const began = Date.now();
@@ -82,20 +85,22 @@ function client(port, steps) {
         socket.write(text);
         await sleep(pause);
       }
-      if (!closed) socket.end();
+      if (!closed && hangUp) socket.end();
     };
     // Its end is the socket’s close, which resolves the promise; a write to a closed socket is ignored.
     send().catch(() => {});
   });
 }
 
-test('#2022 a steady upload that takes longer than any fixed limit arrives whole', async (t) => {
+// A server that never answers fails at the timeout, three times the upload’s own time, rather than hanging the run.
+test('#2022 a steady upload that takes longer than any fixed limit arrives whole', { timeout: 10 * HEADERS_MS }, async (t) => {
   const port = await server(t);
-  // 64 KB over about 3 s, 2 KB every 100 ms: three times the scaled header limit, always moving.
+  // 64 KB over about 3 s, 2 KB every 100 ms: three times the scaled header limit, always moving. The client waits for
+  // the answer, as a browser does: on CI, storing the upload once took longer than a fixed last pause.
   const chunk = 'x'.repeat(2048);
   const head = `POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\nx-filename: slow.bin\r\ncontent-length: ${32 * 2048}\r\nconnection: close\r\n\r\n`;
   const steps = [[head, 0], ...Array.from({ length: 32 }, () => [chunk, 100])];
-  const { answer, ms } = await client(port, steps);
+  const { answer, ms } = await client(port, steps, { hangUp: false });
   assert.match(answer, /^HTTP\/1\.1 200/, answer.slice(0, 80));
   assert.match(answer, /"size":65536/);
   assert.ok(ms > 3 * HEADERS_MS, `it took ${ms} ms`);
