@@ -56,6 +56,24 @@ function windowOf(rows, key, q) {
   return { start: from, total: rows.length, rows: rows.slice(from, Math.min(end, from + PAGE)) };
 }
 
+/**
+ * A refresh of a list the person has scrolled through answers the span they loaded, from its first drawn row to its
+ * last, so each row drawn again carries what changed, Git’s answer included. With `tail`, the drawn rows reached the
+ * end new rows arrive at, and up to a page of those joins them. The span is only what was loaded, so the answer
+ * stays as bounded as the scrolling. A drawn row that’s gone answers 409, as a stale cursor does.
+ */
+function spanOf(rows, key, q) {
+  const ids = [q.get(`first.${key}`), q.get(`last.${key}`)];
+  const [a, b] = ids.map((id) => rows.findIndex((row) => (row.changeId ?? row.id) === id));
+  if (a < 0 || b < 0) throw httpError(409, 'Work changed. Open the list again.');
+  const tail = q.has(`tail.${key}`);
+  let from = Math.min(a, b);
+  let end = Math.max(a, b) + 1;
+  if (tail && newestFirst.has(key)) from = Math.max(0, from - PAGE);
+  if (tail && !newestFirst.has(key)) end = Math.min(rows.length, end + PAGE);
+  return { start: from, total: rows.length, rows: rows.slice(from, end) };
+}
+
 function initialStart(length, at, key) {
   if (at >= 0) return Math.max(0, Math.min(at - PAGE / 2, length - PAGE));
   return newestFirst.has(key) ? 0 : Math.max(0, length - PAGE);
@@ -145,7 +163,7 @@ export async function workDetail(store, convId, q, getGit) {
   const pages = Object.fromEntries(
     Object.entries(sections)
       .filter(([key]) => !only || key === only)
-      .map(([key, rows]) => [key, projectPage(windowOf(rows, key, q), key, index, git)]),
+      .map(([key, rows]) => [key, projectPage(!only && q.has(`first.${key}`) ? spanOf(rows, key, q) : windowOf(rows, key, q), key, index, git)]),
   );
   const base = { epoch: store.epoch, seq: store.state.seq, pages };
   if (only) return base;

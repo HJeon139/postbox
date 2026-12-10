@@ -6,11 +6,11 @@ import { workCache } from './work-cache.mjs';
 import { workChangesGit } from './work-git.mjs';
 
 const STEP = 50;
+// Lists drawn newest first, whose new rows arrive at the top. The rest arrive at the bottom.
+const NEWEST_FIRST_KEYS = new Set(['files', 'remote']);
 // A live refresh waits for a quiet spell, but never longer than this while events keep coming.
 const QUIET_MS = 800;
 const MOST_WAIT_MS = 2000;
-// Lists drawn newest first: new rows arrive at the top. The rest arrive at the bottom.
-const NEWEST_FIRST = new Set(['files', 'remote']);
 const RETRY_DELAY = [500, 1000, 2000, 4000];
 const rowId = (row) => row.changeId ?? row.id;
 
@@ -130,9 +130,12 @@ class WorkDetail {
     if (this.turnId) q.set('turn', this.turnId);
     if (this.handle) q.set('handle', this.handle);
     if (side) q.set(side, cursor);
+    if (!key) this.spans(q);
     if (cachedGit) q.set('cachedGit', '');
     try {
       const res = await fetch(`/api/threads/${encodeURIComponent(this.convId)}/work?${q}`, { cache: 'no-store' });
+      // A row the person had drawn is gone: open the lists again at their default pages.
+      if (res.status === 409 && !key && this.revision === revision) return this.reset(this.handle);
       if (!res.ok) throw new Error('Work couldn’t load.');
       const answer = await res.json();
       if (this.revision !== revision || answer.epoch !== client.epoch) return;
@@ -140,7 +143,7 @@ class WorkDetail {
       this.failures.delete(key);
       if (!key) this.error = false;
       if (key) this.extend(key, side, answer.pages[key]);
-      else this.replace(answer);
+      else this.answer = answer;
       this.repaint();
       if (focus && answer.pages[key].rows.length) document.getElementById(elId(answer.pages[key].rows[0]))?.focus();
     } catch {
@@ -158,29 +161,16 @@ class WorkDetail {
     }
   }
 
-  // A refresh keeps the rows the person has loaded. Rows it drew again are taken from the new
-  // answer; rows that arrived are added only where they join the loaded rows, at the end new rows
-  // arrive at. A gap stays behind its Show control rather than moving the rows being read.
-  replace(answer) {
-    const was = this.answer;
-    this.answer = answer;
-    if (!was) return;
-    for (const [key, page] of Object.entries(answer.pages)) {
-      const old = was.pages[key];
-      // A window shorter than a page is the whole list, or was a page and lost rows: the new page is current.
-      if (!old || old.rows.length < STEP) continue;
-      const fresh = new Map(page.rows.map((row) => [rowId(row), row]));
-      const rows = old.rows.map((row) => fresh.get(rowId(row)) ?? row);
-      const ids = new Set(rows.map(rowId));
-      const added = page.rows.filter((row) => !ids.has(rowId(row)));
-      const grew = Math.max(0, page.total - old.total);
-      if (NEWEST_FIRST.has(key)) {
-        const joins = old.start === 0 && fresh.has(rowId(old.rows[0]));
-        answer.pages[key] = joins ? { start: 0, total: page.total, rows: [...added, ...rows] } : { start: old.start + grew, total: page.total, rows };
-      } else {
-        const joins = old.start + old.rows.length >= old.total && page.start <= old.start + old.rows.length;
-        answer.pages[key] = { start: old.start, total: page.total, rows: joins ? [...rows, ...added] : rows };
-      }
+  // A refresh asks for each list the person scrolled through by the span they loaded, so the server
+  // answers those rows with what changed in them, and with what arrived where they meet the end new
+  // rows join. A list shorter than a page is the whole list, and is read as it opens.
+  spans(q) {
+    for (const [key, page] of Object.entries(this.answer?.pages ?? {})) {
+      if (page.rows.length < STEP) continue;
+      q.set(`first.${key}`, rowId(page.rows[0]));
+      q.set(`last.${key}`, rowId(page.rows.at(-1)));
+      const atEnd = NEWEST_FIRST_KEYS.has(key) ? page.start === 0 : page.start + page.rows.length >= page.total;
+      if (atEnd) q.set(`tail.${key}`, '');
     }
   }
 

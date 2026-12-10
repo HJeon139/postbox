@@ -4,7 +4,7 @@
 // from another epoch, and a refresh that a busy room can’t put off forever.
 
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 test.use({ colorScheme: 'light', trace: 'off' });
 
@@ -80,14 +80,14 @@ test('a refresh keeps the commands loaded, and adds what arrives where it meets 
   await expect(page.locator('[id="wsum-c179"]')).toBeAttached();
 });
 
-test('a refresh leaves a gap behind its Show control rather than moving the loaded commands', async ({ page }) => {
+test('a refresh joins up to a page of new commands to the loaded ones, and leaves the rest behind its Show control', async ({ page }) => {
   const r = room(170);
   await open(page, r.id);
   await page.getByRole('button', { name: /^Show 50 earlier commands/ }).click();
   await expect(commands(page)).toHaveCount(100);
   addCommands(r.id, 170, 60, r.handle);
-  await expect(page.getByRole('button', { name: 'Show 50 later commands · 60 not shown' })).toBeVisible();
-  await expect(commands(page)).toHaveCount(100);
+  await expect(commands(page)).toHaveCount(150);
+  await expect(page.getByRole('button', { name: 'Show 10 later commands · 10 not shown' })).toBeVisible();
   await expect(page.locator('[id="wsum-c70"]')).toBeVisible();
 });
 
@@ -99,13 +99,13 @@ test('a refresh keeps the files loaded, and a new file joins them at the top', a
   await page.getByRole('button', { name: /^Show 50 earlier files/ }).click();
   await expect(files(page)).toHaveCount(100);
   // A loaded file’s counts change with no event of their own, as Git’s view of a file can, so only the refresh’s
-  // answer carries them: a row the new page draws again takes its new content.
-  const f100 = app.store.state.work[r.id].find((entry) => entry.id === 'f100');
-  f100.added = 99;
+  // answer carries them. f30 is below the newest page, so only a refresh of the drawn span reaches it.
+  const f30 = app.store.state.work[r.id].find((entry) => entry.id === 'f30');
+  f30.added = 99;
   addFile(r.id, 120, r.handle);
   await expect(files(page)).toHaveCount(101);
   await expect(files(page).first().locator('summary')).toHaveAttribute('id', 'wsum-f120');
-  await expect(page.locator('[id="wsum-f100"] .add')).toHaveText('+99');
+  await expect(page.locator('[id="wsum-f30"] .add')).toHaveText('+99');
 });
 
 test('after “Show later”, both counts of what isn’t shown are right', async ({ page }) => {
@@ -185,4 +185,21 @@ test('a room that keeps changing still refreshes within about 2 s', async ({ pag
   }
   // Seven events over 2.1 s of the page’s time: the cap’s read has been asked for.
   await expect.poll(() => reads, { message: 'a read while events kept coming' }).toBeGreaterThan(0);
+});
+
+test('when a drawn row is gone, a refresh opens the list again at its default page', async ({ page }) => {
+  const r = room(170);
+  await open(page, r.id);
+  await page.getByRole('button', { name: /^Show 50 earlier commands/ }).click();
+  await expect(commands(page)).toHaveCount(100);
+  // The first drawn command leaves the ledger with no event of its own, so the span the refresh names is stale.
+  const work = app.store.state.work[r.id];
+  work.splice(
+    work.findIndex((entry) => entry.id === 'c70'),
+    1,
+  );
+  allowPageError(page, /status of 409/); // the browser logs the refused refresh itself
+  addCommands(r.id, 170, 1, r.handle);
+  await expect(commands(page)).toHaveCount(50);
+  await expect(page.locator('[id="wsum-c170"]')).toBeAttached();
 });

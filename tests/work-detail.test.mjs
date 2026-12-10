@@ -114,3 +114,28 @@ test('an idle turn counts its failed commands', async () => {
   const { pages } = await workDetail(store, 'room', new URLSearchParams({ detail: '' }), getGit);
   assert.deepEqual(pages.idle.rows[0].idleCounts, { commands: 2, failed: 1, files: 0 });
 });
+
+test('a refresh answers the span the person loaded, each row as it is now, Git’s answer included', async () => {
+  const turn = turnOf();
+  const commits = Array.from({ length: 120 }, (_, i) => ({ kind: 'commit', id: `k${i}`, turnId: turn.id, handle: turn.handle, at: i }));
+  const store = storeWith([turn, ...commits]);
+  // A push marked every commit, so k20, far below the newest 50, reads pushed too.
+  const git = { commits: Object.fromEntries(commits.map((c) => [c.id, { pushed: true }])), files: {}, repos: [] };
+  const q = new URLSearchParams({ detail: '', 'first.vcs': 'k20', 'last.vcs': 'k119', 'tail.vcs': '' });
+  const { pages } = await workDetail(store, 'room', q, async () => git);
+  assert.equal(pages.vcs.start, 20);
+  assert.equal(pages.vcs.rows.length, 100);
+  assert.equal(pages.vcs.rows[0].pushed, true, 'the oldest drawn commit carries the push');
+});
+
+test('a refresh span joins up to a page of what arrived at its end, and answers 409 when a drawn row is gone', async () => {
+  const turn = turnOf();
+  const commands = Array.from({ length: 230 }, (_, i) => ({ kind: 'command', id: `c${i}`, turnId: turn.id, handle: turn.handle, command: 'ls' }));
+  const store = storeWith([turn, ...commands]);
+  const span = (extra) => new URLSearchParams({ detail: '', 'first.commands': 'c70', 'last.commands': 'c169', ...extra });
+  const joined = (await workDetail(store, 'room', span({ 'tail.commands': '' }), getGit)).pages.commands;
+  assert.deepEqual([joined.start, joined.rows.length, joined.rows.at(-1).id], [70, 150, 'c219']);
+  const held = (await workDetail(store, 'room', span({}), getGit)).pages.commands;
+  assert.deepEqual([held.start, held.rows.length], [70, 100], 'without tail, only the span');
+  await assert.rejects(workDetail(store, 'room', span({ 'last.commands': 'gone' }), getGit), isConflict);
+});
