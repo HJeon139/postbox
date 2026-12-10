@@ -2,6 +2,7 @@
 // Codex adapter (codex.mjs). Moved out of codex.mjs.
 
 import { HarnessEvents } from '../harness-events.mjs';
+import { withQuota } from '../harness-failure.mjs';
 import { itemCompleted, itemStarted } from './codex-events.mjs';
 import { codexContextPercent } from './context-usage.mjs';
 import { codexQuota, emitQuota } from './quota-windows.mjs';
@@ -10,6 +11,9 @@ import { effortOf } from './setup.mjs';
 export const codexEffortOf = (persona) => (effortOf(persona) === 'max' ? 'xhigh' : effortOf(persona));
 
 export const errorText = (x) => String(x?.error?.message ?? x?.message ?? 'Codex app-server failed.');
+
+/** Wraps a Codex turn error with its structured quota mark (#442). */
+export const codexError = (text, result) => withQuota(new Error(text), result?.quota);
 
 /**
  * A turn’s agent messages as they stream: their text, held while only white space has come, and each one open until
@@ -54,12 +58,32 @@ function messageStream(emit) {
   };
 }
 
+/** Tracks structured quota marks across a Codex turn (#442) so turn/completed keeps an earlier error notification’s quota. */
+function failureMarks() {
+  let lastQuota = /** @type {{ until: null } | null} */ (null);
+  return {
+    /** @param {unknown} info */
+    onError(info) {
+      const quota = info === 'usageLimitExceeded' ? { until: null } : null;
+      if (quota) lastQuota = quota;
+      return quota ? { quota } : {};
+    },
+    /** @param {unknown} info */
+    onCompleted(info) {
+      const quota = info === 'usageLimitExceeded' ? { until: null } : lastQuota;
+      return quota ? { quota } : {};
+    },
+  };
+}
+
 /**
  * The turn’s own notifications: its context, its start and end, its quota, and an error. Returns how the turn ended,
  * or null while it goes on.
- * @param {any} ctx @param {(e: any) => void} emit @param {string | undefined} method @param {any} p
+ * @param {any} ctx @param {(e: any) => void} emit @param {ReturnType<typeof failureMarks>} marks
+ * @param {string | undefined} method @param {any} p
+ * @returns {any}
  */
-function turnNotice(ctx, emit, method, p) {
+function turnNotice(ctx, emit, marks, method, p) {
   switch (method) {
     case 'thread/tokenUsage/updated': {
       const u = p.tokenUsage ?? p.token_usage;
@@ -78,8 +102,13 @@ function turnNotice(ctx, emit, method, p) {
       if (p.turn?.model) ctx.reported?.({ model: p.turn.model, effort: p.turn.effort ?? codexEffortOf(ctx.persona) });
       if (p.turn?.id) ctx.checkpoint?.({ turnId: p.turn.id, threadId: ctx.state.codexThreadId });
       emit({ kind: 'turn_end', isError: status === 'failed' });
-      // A failed turn’s TurnError, for its reason when no error notification came before it (#425).
-      return { completed: true, status, reason: typeof p.turn?.error?.message === 'string' ? p.turn.error.message : null };
+      // A failed turn’s TurnError, for its reason and quota mark when no error notification came before it (#425, #442).
+      return {
+        completed: true,
+        status,
+        reason: typeof p.turn?.error?.message === 'string' ? p.turn.error.message : null,
+        ...(status === 'failed' ? marks.onCompleted(p.turn?.error?.codexErrorInfo ?? null) : {}),
+      };
     }
     case 'account/rateLimits/updated':
       emitQuota(emit, codexQuota(p.rateLimits)); // the quota’s usage, for the composer’s quota line (#442)
@@ -87,7 +116,7 @@ function turnNotice(ctx, emit, method, p) {
     case 'error':
       // Out of quota (#442). The error doesn’t say which rate limit window ran out, so no reset time here; the
       // windows’ figures reach the quota line from account/rateLimits/updated.
-      return p.error?.codexErrorInfo === 'usageLimitExceeded' ? { error: errorText(p), quota: { until: null } } : { error: errorText(p) };
+      return { error: errorText(p), ...marks.onError(p.error?.codexErrorInfo ?? null) };
     default:
       return null;
   }
@@ -101,6 +130,7 @@ function turnNotice(ctx, emit, method, p) {
 export function createCodexMapper(ctx, io = {}) {
   const emit = new HarnessEvents(ctx).event;
   const messages = messageStream(emit);
+  const marks = failureMarks();
   const push = (msg) => {
     const p = msg?.params ?? {};
     switch (msg?.method) {
@@ -122,7 +152,7 @@ export function createCodexMapper(ctx, io = {}) {
         if (p.itemId) emit({ kind: 'tool_output', id: p.itemId, text: String(p.delta ?? '') });
         return null;
       default:
-        return turnNotice(ctx, emit, msg?.method, p);
+        return turnNotice(ctx, emit, marks, msg?.method, p);
     }
   };
   const end = messages.end;
