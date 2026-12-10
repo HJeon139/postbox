@@ -1,18 +1,25 @@
-// The compact Work pane reads exact totals and previews from the public ledger. The history route supplies the
-// full entries when a person opens a turn, a file, or the detailed view.
+// The compact Work pane reads exact totals and previews from the public ledger, using the incremental overview index
+// (shared/work-overview-index.mjs) so live reads and earlier-turns paging never walk the whole ledger (#2112).
 
 import { RELEVANT_MAX, relevantRefs } from '../shared/room-refs.mjs';
-import { fileState, flagged, summarize, turnLine } from '../shared/work.mjs';
+import { fileState, flagged, STATES, turnLine } from '../shared/work.mjs';
 import { fileGroups } from '../shared/work-groups.mjs';
-import { hasWorkLine, ledgerIndex } from '../shared/work-index.mjs';
+import { ledgerIndex } from '../shared/work-index.mjs';
 import { appsAndReviews } from '../shared/work-list.mjs';
 import { workCommandPreview } from '../shared/work-live-fields.mjs';
+import { overviewIndex } from '../shared/work-overview-index.mjs';
 import { httpError } from './helpers.mjs';
 import { publicItems, publicState, publicWork } from './public-state.mjs';
 
 const PREVIEW = 3;
 const TURN_PAGE = 8;
 const failed = (command) => command.state === 'failed' || command.state === 'denied';
+const zero = () => ({ files: 0, added: 0, deleted: 0 });
+const addFile = (into, f) => {
+  into.files += 1;
+  into.added += f.added ?? 0;
+  into.deleted += f.deleted ?? 0;
+};
 
 /** Read only the work allowed by the project’s public-state boundary. */
 function ledgerOf(store, convId) {
@@ -22,54 +29,73 @@ function ledgerOf(store, convId) {
   return entries;
 }
 
-function latestTurns(entries, turns, before, turnId) {
+/** Binary search for the last workTurn whose turn index is strictly less than `limit`. */
+function lastBefore(workTurns, limit) {
+  let lo = 0;
+  let hi = workTurns.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (workTurns[mid].index < limit) {
+      ans = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return ans;
+}
+
+function latestTurns(entries, ix, before, turnId) {
   const lines = [];
-  let total = 0;
-  let collecting = !before;
   let nextBefore = null;
-  const index = ledgerIndex(entries);
-  for (let i = turns.length - 1; i >= 0; i--) {
-    const { id, handle, startedAt } = turns[i];
-    if (hasWorkLine(index, id)) {
-      total++;
-      const inPage = collecting && lines.length < TURN_PAGE;
-      if (inPage || id === turnId) lines.push({ t: { id, handle, startedAt }, line: turnLine(entries, id) });
-      if (inPage) nextBefore = id;
+  let start = ix.workTurns.length - 1;
+  if (before) {
+    const beforeMeta = ix.turnById.get(before);
+    start = beforeMeta ? lastBefore(ix.workTurns, beforeMeta.index) : -1;
+  }
+  let sawSelected = false;
+  for (let i = start; i >= 0 && lines.length < TURN_PAGE; i--) {
+    const { id, handle, startedAt } = ix.workTurns[i].turn;
+    lines.push({ t: { id, handle, startedAt }, line: turnLine(entries, id) });
+    nextBefore = id;
+    if (id === turnId) sawSelected = true;
+  }
+  if (turnId && !sawSelected) {
+    const meta = ix.turnById.get(turnId);
+    if (meta?.hasLine) {
+      const { id, handle, startedAt } = meta.turn;
+      lines.push({ t: { id, handle, startedAt }, line: turnLine(entries, id) });
     }
-    if (id === before) collecting = true;
   }
-  return { turnCount: total, lines, nextBefore };
+  return { turnCount: ix.workTurns.length, lines, nextBefore };
 }
 
-// Remote edits are named by file and host. One preview row stands for the same grouped file as the full screen.
-function hostPreview(s) {
-  const files = new Map();
-  for (const e of s.edits) {
-    const key = JSON.stringify([e.host?.id, e.path]);
-    const row = files.get(key);
-    if (!row) files.set(key, e);
-    else if ((row.at ?? 0) < (e.at ?? 0)) files.set(key, { ...row, at: e.at });
+function summarizeFiles(ix, git) {
+  const files = [...ix.files.values()];
+  const byState = Object.fromEntries(STATES.map((s) => [s, zero()]));
+  const total = zero();
+  const keptByAgent = new Map();
+  let flaggedCount = 0;
+  for (const f of files) {
+    const st = fileState(f, git);
+    addFile(byState[st], f);
+    if (st !== 'unchanged') addFile(total, f);
+    if (flagged(f, git)) flaggedCount += 1;
+    if (f.lastHandle != null) {
+      let k = keptByAgent.get(f.lastHandle);
+      if (!k) {
+        k = zero();
+        keptByAgent.set(f.lastHandle, k);
+      }
+      addFile(k, f);
+    }
   }
-  const hosts = new Map();
-  for (const t of s.turns) {
-    if (t.host) hosts.set(JSON.stringify([t.host, t.handle]), { host: t.host, handle: t.handle });
-  }
-  const edits = [...files.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, PREVIEW);
-  return { hosts: [...hosts.values()].slice(0, 40), edits, editCount: files.size };
-}
-
-function previewOf(entries, git, query) {
-  const s = summarize(entries, { git });
-  const commands = [...s.commands].reverse();
-  const errors = commands.filter(failed);
-  const latest = s.turns.at(-1)?.id;
   const groups = fileGroups(
-    s.files,
+    files,
     (f) => fileState(f, git),
     (f) => flagged(f, git),
-  ).map(({ state, files }) => ({
+  ).map(({ state, files: groupFiles }) => ({
     state,
-    files: files.slice(0, RELEVANT_MAX + PREVIEW).map((f) => ({
+    files: groupFiles.slice(0, RELEVANT_MAX + PREVIEW).map((f) => ({
       id: f.id,
       rel: f.rel,
       added: f.added,
@@ -78,31 +104,87 @@ function previewOf(entries, git, query) {
       lastAt: f.lastAt,
       review: flagged(f, git),
     })),
-    total: files.length,
+    total: groupFiles.length,
   }));
-  const { list: _idle, ...idle } = s.idle;
+  return { groups, total, byState, flagged: flaggedCount, keptByAgent };
+}
+
+function byAgentOf(ix, keptByAgent) {
+  const handles = new Set([...ix.agents.keys(), ...keptByAgent.keys()]);
+  const rows = [];
+  for (const h of handles) {
+    const a = ix.agents.get(h);
+    const k = keptByAgent.get(h) ?? zero();
+    rows.push({
+      handle: h,
+      turns: a?.turns ?? 0,
+      ms: a?.ms ?? 0,
+      toolCalls: a?.toolCalls ?? 0,
+      costUsd: a?.costUsd ?? 0,
+      tokens: a?.tokens ?? 0,
+      ...(a?.pricedCount ? { priced: true } : {}),
+      commands: a?.commands ?? 0,
+      failed: a?.failed ?? 0,
+      written: a?.written ?? 0,
+      writtenDel: a?.writtenDel ?? 0,
+      ...k,
+    });
+  }
+  return rows.sort((a, b) => b.added + b.deleted - (a.added + a.deleted) || b.turns - a.turns).slice(0, 40);
+}
+
+function previewOf(entries, git, query) {
+  const ix = overviewIndex(entries);
+  const { groups, total, byState, flagged: flaggedCount, keptByAgent } = summarizeFiles(ix, git);
+  const latest = ix.turns.at(-1)?.id;
+  const failedPreview = ix.failedList.lastN(PREVIEW);
+  const commands = (failedPreview.length < PREVIEW ? [...failedPreview, ...ix.okList.lastN(PREVIEW - failedPreview.length)] : failedPreview).map(
+    workCommandPreview,
+  );
+  const latestEntries = latest ? (ledgerIndex(entries).byTurn.get(latest) ?? []) : [];
+  let latestAlerts = 0;
+  for (const e of latestEntries) if (e.kind === 'command' && failed(e)) latestAlerts += 1;
   const shown = appsAndReviews(entries);
+  const edits = [...ix.hostFiles.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, PREVIEW);
   return {
     groups,
-    total: s.total,
-    byState: s.byState,
-    flagged: s.flagged,
+    total,
+    byState,
+    flagged: flaggedCount,
     latestTurn: latest,
     git: { files: git?.files },
-    commandCount: commands.length,
-    failedCount: commands.filter((c) => c.state === 'failed').length,
-    commands: [...errors, ...commands.filter((c) => !failed(c))].slice(0, PREVIEW).map(workCommandPreview),
-    latestAlerts: errors.filter((c) => c.turnId === latest).length,
-    failedNow: errors.some((c) => c.turnId === latest),
+    commandCount: ix.commandCount,
+    failedCount: ix.failedCount,
+    commands,
+    latestAlerts,
+    failedNow: latestAlerts > 0,
     shown: shown.slice(0, PREVIEW),
     shownCount: shown.length,
-    externalCount: s.external.length,
-    external: s.external.slice(-PREVIEW).reverse(),
-    effort: s.effort,
-    byAgent: s.byAgent.slice(0, 40),
-    ...hostPreview(s),
-    idle,
-    ...latestTurns(entries, s.turns, query.get('before'), query.get('turn')),
+    externalCount: ix.external.length,
+    external: ix.external.slice(-PREVIEW).reverse(),
+    effort: {
+      turns: ix.effort.turns,
+      ms: ix.effort.ms,
+      toolCalls: ix.effort.toolCalls,
+      costUsd: ix.effort.costUsd,
+      tokens: ix.effort.tokens,
+      priced: ix.effort.pricedCount > 0,
+      written: ix.effort.written,
+      kept: total.added,
+    },
+    byAgent: byAgentOf(ix, keptByAgent),
+    hosts: [...ix.hosts.values()].slice(0, 40),
+    edits,
+    editCount: ix.hostFiles.size,
+    idle: {
+      turns: ix.idle.turns,
+      ms: ix.idle.ms,
+      toolCalls: ix.idle.toolCalls,
+      costUsd: ix.idle.costUsd,
+      tokens: ix.idle.tokens,
+      priced: ix.idle.pricedCount > 0,
+    },
+    ...latestTurns(entries, ix, query.get('before'), query.get('turn')),
   };
 }
 
@@ -111,8 +193,8 @@ export async function workOverview(store, convId, query, getGit) {
   const listed = ledgerOf(store, convId);
   const before = query.get('before');
   if (before) {
-    const turns = listed.filter((row) => row.kind === 'turn');
-    return { seq: store.state.seq, epoch: store.epoch, ...latestTurns(listed, turns, before, null) };
+    const ix = overviewIndex(listed);
+    return { seq: store.state.seq, epoch: store.epoch, ...latestTurns(listed, ix, before, null) };
   }
   let git = null;
   let gitError = '';
