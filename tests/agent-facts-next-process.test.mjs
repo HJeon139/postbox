@@ -5,8 +5,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { endLiveProcess } from '../server/live-stop.mjs';
 import { settleInterrupted } from '../server/restart-sweep.mjs';
-import { chipEffort, chipModel, factsText, runsWith } from '../shared/agent-facts.mjs';
+import { chipEffort, chipModel, factsText, reportedStale, runsWith } from '../shared/agent-facts.mjs';
 import * as arrange from './arrange.mjs';
 import { room, until } from './live-process-room.mjs';
 
@@ -107,4 +108,28 @@ test('#1975 at the exit after an effort change alone, the reported effort is kep
   go();
   await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
   assert.equal(store.state.sessions[se.id].lastEffort, started, 'kept: it reads as the effort the last turn ran at, against the one set');
+});
+
+// Found in critic’s review of #2175: a backend changed alone, with the same model and no context window. What turns
+// reported is about another backend, so it’s forgotten: by the rule itself, by a save with no process running
+// (Sessions.forgetReported), and at the exit of a process that started on the old backend (endLiveProcess).
+test('#1975 a backend changed alone makes what turns reported stale, saved with no process running or at its exit', () => {
+  const was = { backend: 'claude-code', model: 'claude-opus-5-5', contextWindow: null };
+  assert.equal(reportedStale(was, { ...was }), false);
+  assert.equal(reportedStale(was, { ...was, backend: 'claude-sdk' }), true);
+  // A save with no process running.
+  const r = room(['block']);
+  const persona = r.store.state.personas[r.se.personaId];
+  arrange.setSession(r.rt, r.se.id, { lastModel: 'claude-opus-5-5', lastEffort: 'medium' });
+  r.rt.sessions.forgetReported(persona, { ...persona, backend: 'claude-sdk' });
+  assert.equal(r.store.state.sessions[r.se.id].lastModel ?? null, null, 'forgotten on the save');
+  // At the exit of a process that started on Claude Code, the agent since moved to another backend.
+  arrange.setSession(r.rt, r.se.id, {
+    lastModel: 'claude-opus-5-5',
+    lastEffort: 'medium',
+    liveProcess: { ...was, model: persona.model ?? was.model, effort: 'medium' },
+  });
+  r.store.emit('persona', { ...r.store.state.personas[r.se.personaId], backend: 'claude-sdk' });
+  endLiveProcess(r.rt, r.se.id);
+  assert.equal(r.store.state.sessions[r.se.id].lastModel ?? null, null, 'forgotten at the exit');
 });
