@@ -139,7 +139,7 @@ test('#2112 opening compact Work reads a bounded overview instead of paging the 
   expect(reads.map((r) => new URL(r.url()).searchParams.has('overview'))).toEqual([true, true]);
 });
 
-test('#2112 a failed Work page retries without reconnecting', async ({ page }) => {
+test('#2112 a failed Work page retries quietly and stops retrying when the pane closes', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
   let unavailable = true;
   let refused = 0;
@@ -152,30 +152,14 @@ test('#2112 a failed Work page retries without reconnecting', async ({ page }) =
   });
   await page.goto(`${app.origin}/#/t/${conv}?work`);
   const pane = page.locator('#work-pane');
-  await expect(pane).toContainText('Work couldn’t load.');
-  expect(refused).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => refused).toBeGreaterThanOrEqual(1);
+  // While automatic retries are still pending, the pane shows Loading rather than a Retry button.
+  await expect(pane).toContainText('Loading Work…');
+  await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
   await expect(pane.locator('#wc-files-h')).toHaveCount(0);
   unavailable = false;
   await expect(pane.locator('#wc-files-h')).toBeVisible();
   await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
-});
-
-test('#2112 a failed turn read is visible and retries while the stream stays open', async ({ page }) => {
-  allowPageError(page, /502|Failed to load resource/);
-  let unavailable = true;
-  const turn = `tu_${TURNS - 1}`;
-  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    if (unavailable && query.getAll('turn').includes(turn)) await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
-    else await route.continue();
-  });
-  await page.goto(`${app.origin}/#/t/${conv}`);
-  const command = page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`);
-  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.').first()).toBeVisible({ timeout: LOAD });
-  await expect(command).toHaveCount(0);
-  unavailable = false;
-  await expect(command).toBeVisible({ timeout: LOAD });
-  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
 });
 
 test('#2112 repeated draws reuse file-reference answers', async ({ page }) => {

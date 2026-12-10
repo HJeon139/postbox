@@ -60,10 +60,28 @@ export function retryWork(convId, only) {
   }
 }
 
+/** Stops pending pane retry timers when the Work pane closes (#2194). @param {string} convId */
+export function cancelWorkRetries(convId) {
+  const cache = workCache(client.state, convId);
+  const failed = failures.get(cache);
+  if (!failed) return;
+  const asked = loads.get(cache);
+  for (const [key, failure] of failed) {
+    if (failure.scope.entry || failure.scope.turn || failure.scope.turns) continue;
+    clearTimeout(failure.timer);
+    failed.delete(key);
+    asked?.delete(key);
+  }
+}
+
 /** @param {string} convId @param {string|null} turnId */
 export function workFailureNotice(convId, turnId) {
   const failed = failures.get(workCache(client.state, convId));
-  const missing = [...(failed?.values() ?? [])].some(({ scope }) => !scope.entry && (scope.turns ?? [scope.turn ?? null]).includes(turnId));
+  const missing = [...(failed?.values() ?? [])].some(({ scope, timer, running }) => {
+    if (timer || running || scope.entry) return false;
+    const target = scope.turns ? scope.turns.at(-1) : (scope.turn ?? null);
+    return target === turnId;
+  });
   if (!missing) return null;
   return h('p.empty-note', 'Work couldn’t load. ', h('button.btn.sm', { type: 'button', onclick: () => retryWork(convId, { turn: turnId }) }, 'Retry'));
 }

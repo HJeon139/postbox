@@ -1,7 +1,7 @@
 // Compact Work applies the live stream without re-reading the historical summary on routine commands.
 
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { seedCostRoom, TURNS } from './work-cost-fixture.mjs';
 
 let app;
@@ -82,4 +82,50 @@ test('#2112 a steady stream of turn-end patches refreshes the overview at the 2 
     if (i < 3) expect(reads).toBe(1);
   }
   await expect.poll(() => reads, { timeout: 1000 }).toBe(2);
+});
+
+test('#2194 closing the Work pane cancels pending overview retries', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  await page.clock.install();
+  let overviewCalls = 0;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.has('overview')) {
+      overviewCalls++;
+      await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect.poll(() => overviewCalls).toBe(1);
+  // Close the Work pane before the first 500 ms retry fires, then advance past all retry delays.
+  await page.getByRole('button', { name: 'Close Work' }).click();
+  await page.clock.runFor(10_000);
+  expect(overviewCalls).toBe(1);
+});
+
+test('#2194 exhausted turn retries stop at the bound and show one Retry notice in the transcript', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/, { times: 5 });
+  await page.clock.install();
+  let unavailable = true;
+  let attempts = 0;
+  const turn = `tu_${TURNS - 1}`;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (unavailable && query.getAll('turn').includes(turn)) {
+      attempts++;
+      await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}`);
+  const command = page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`);
+  await expect.poll(() => attempts).toBe(1);
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
+  // Exhaust all 4 automatic retries (500 + 1000 + 2000 + 4000 ms), then verify no further retries fire.
+  for (const step of [500, 1000, 2000, 4000, 5000]) await page.clock.runFor(step);
+  expect(attempts).toBe(5);
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
+  unavailable = false;
+  await page.locator('.work-list-turn').getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(command).toBeVisible();
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
 });

@@ -22,7 +22,7 @@ import { diffView } from './work-diff.mjs';
 import { paintWork, workTarget } from './work-focus.mjs';
 import { watchGit, workChangesGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
-import { cancelOverviewRefresh, loadWork, scheduleOverviewRefresh, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
+import { cancelOverviewRefresh, cancelWorkRetries, loadWork, scheduleOverviewRefresh, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
 import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
@@ -791,6 +791,7 @@ export function mountWorkPane(threadId) {
     destroy() {
       off();
       cancelOverviewRefresh(threadId);
+      cancelWorkRetries(threadId);
       full?.view.destroy();
       viewer.destroy();
       chat.destroy();
