@@ -1,0 +1,145 @@
+// A Claude Code process that outlives its turn (#1975, slice 2; designs/508/1975-live-process.md, part 2a). When the
+// CLI’s `result` comes and stdin stays open (claude-stdin.mjs: work is listed, or a /loop wakeup is pending), the turn
+// ends there, at its result, and the process runs on. From then each turn the CLI starts itself, for a job’s end, a
+// Monitor event or a wakeup, becomes a Postbox turn from its `init` (the runtime’s ctx.live.open) with a mapper of its
+// own, and ends at its own result, or at the process’s exit if that comes first. A job’s end reaches the turn that
+// started it, however many turns later; the jobs still running at the exit are settled there (the runtime’s
+// turnExited). A backend or a turn without ctx.live never gets here.
+
+import { exitFailure, sessionTooLarge } from './claude-result.mjs';
+import { createStreamMapper, windowFor } from './claude-stream.mjs';
+import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
+import { effortOf } from './setup.mjs';
+
+/** A turn’s mapper, as run() makes the first’s. @param {any} ctx */
+export function mapperFor(ctx) {
+  const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
+  ctx.subagentNames?.((/** @type {any} */ ids) => mapper.who(ids));
+  return mapper;
+}
+
+/**
+ * A turn’s end at its result, with its process still running: what it saves for the next turn and its checkpoint, as
+ * runEnd does at an exit, and its error if the result is one.
+ * @param {any} ctx @param {any} mapper @returns {Error | null}
+ */
+function endAtResult(ctx, mapper) {
+  ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
+  const current = mapper.sessionId ?? ctx.state.claudeSessionId;
+  if (mapper.lastUuid && current && !sessionTooLarge(mapper.result, '')) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
+  return exitFailure(mapper, 0, '');
+}
+
+/** @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any }} LiveTurn  a turn in the process */
+
+/**
+ * Routes the process’s events to its turns. `first` is the run’s own turn: its ctx and mapper, and how its run ends
+ * (end: called once with its error or null; run() turns its Stop off then). readStream pushes each event to push(), and
+ * reads it with read(); the process’s close asks close(), which takes it (true) once the first turn has ended.
+ */
+class LiveTurns {
+  /**
+   * @param {{ ctx: any, mapper: any, end: (err: Error | null) => void }} first
+   * @param {{ child: any, read: any, exited: Promise<any>, procs: any }} process
+   */
+  constructor(first, { child, read, exited, procs }) {
+    this.live = first.ctx.live;
+    this.firstCtx = first.ctx;
+    this.child = child;
+    this.procs = procs;
+    this.stdinRead = read;
+    /** @type {LiveTurn | null} */
+    this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end };
+    this.outlived = false;
+    /** @type {any[]} the mappers of turns that have ended in this process, which hear their jobs’ ends */
+    this.earlier = [];
+    /** Ends the process and what it runs, keeping these jobs. @param {any[]} keep */
+    this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
+    /** @param {any} e */
+    this.read = (e) => this.readEvent(e);
+  }
+
+  /** @param {any} e */
+  push(e) {
+    // A turn starts at a top-level init, the one rule the stdin rule reads too (claude-stdin.mjs, turnStart).
+    if (!this.current && this.outlived && e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null) this.open();
+    // A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows the job and
+    // records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
+    if (e?.type === 'system' && e.subtype === 'task_notification') for (const m of this.earlier) m.push(e);
+    this.current?.mapper.push(e);
+  }
+
+  /** A turn the CLI started itself, from its init, with a mapper of its own and its own Stop. */
+  open() {
+    const opened = this.live.open();
+    if (!opened) return;
+    const mapper = mapperFor(opened.ctx);
+    const keep = () => (Array.isArray(opened.ctx.signal.reason?.keepJobs) ? opened.ctx.signal.reason.keepJobs : []);
+    // Its Stop ends the process, so it can keep any job the process runs, an earlier turn’s too; kept ones are reported
+    // on the first turn’s ctx.job, as the idle Stop reports them (outlive).
+    const stop = stopOnAbort(opened.ctx.signal, () => this.stopKeeping(keep()));
+    this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop };
+  }
+
+  /** @param {any} e */
+  readEvent(e) {
+    this.stdinRead(e);
+    if (e?.type !== 'result' || !this.current || !this.live) return;
+    // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
+    // exit settles it, as a stopped turn settles on main.
+    if (this.live.retiring()) return;
+    // The first turn ends at its result only if the process runs on past it (stdin still open); once it has, every
+    // turn the CLI starts ends at its own result, even after stdin has closed, since the CLI may start another.
+    if (!this.outlived && this.child.stdin.writableEnded) return;
+    const turn = this.current;
+    this.current = null;
+    this.earlier.push(turn.mapper);
+    if (!this.outlived) this.outlive();
+    turn.stop?.off();
+    turn.settle(endAtResult(turn.ctx, turn.mapper));
+  }
+
+  /** Ends the process keeping these jobs, and reports the kept ones with their groups. @param {any[]} keep */
+  stopKeeping(keep) {
+    return this.stopWith(keep).then((/** @type {any} */ r) => {
+      for (const k of r.kept) this.firstCtx.job?.({ id: k.id, kept: true, pgid: k.pgid, groups: k.groups });
+      return r;
+    });
+  }
+
+  /** The first turn ended with its process running on: the runtime hears it, and how to reach the process with no turn. */
+  outlive() {
+    this.outlived = true;
+    this.live.outlives();
+    // Kept jobs are reported with their groups, as Stop of a turn reports them (run()), on the first turn’s ctx.job,
+    // which is taken after its turn ends.
+    const stop = (/** @type {any[]} */ keep) => this.stopKeeping(keep);
+    this.live.control({ stop, stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs), holding: () => this.stdinRead.holding() });
+  }
+
+  /**
+   * The process closed. Before the first turn ended, the run’s own end takes it (false). After, a turn still open ends
+   * with the exit’s classification, and the runtime hears the process is gone.
+   * @param {number | null} code @param {string} stderr
+   */
+  close(code, stderr) {
+    if (!this.outlived) return false;
+    const turn = this.current;
+    this.current = null;
+    const gone = () => this.live.exited();
+    if (!turn) gone();
+    else
+      turn.stop.settle(() => {
+        turn.stop.off();
+        turn.settle(exitFailure(turn.mapper, code, stderr));
+        gone();
+      });
+    return true;
+  }
+}
+
+/**
+ * The process’s turns, as LiveTurns routes them.
+ * @param {ConstructorParameters<typeof LiveTurns>[0]} first @param {ConstructorParameters<typeof LiveTurns>[1]} process
+ */
+export const liveTurns = (first, process) => new LiveTurns(first, process);

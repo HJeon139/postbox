@@ -1,0 +1,118 @@
+// The runtime’s side of a process that outlives its turn (#1975, slice 2; designs/508/1975-live-process.md, part 2a).
+// A turn ends at its `result` while its Claude Code process runs on with the agent’s background work. While it does,
+// the session stays busy: a new message waits for the exit (Running.busy, and waitsBehind’s held queue), so nothing
+// new enters an old process. The CLI may start turns of its own in it, for a job’s end, a Monitor event or a /loop
+// wakeup: each becomes a Postbox turn from its `init`, holding the process’s token, and ends at its own result. When the
+// process exits, its record goes, every turn in it settles its jobs (turnExited), and what waited is released.
+
+import { workFolder } from './adapters/folder.mjs';
+import { processJobs, releaseHeld } from './live-stop.mjs';
+import { wakeForStoppedJobs } from './live-wakes.mjs';
+import { adapterContext } from './turn-context.mjs';
+import { endTurn } from './turn-finish.mjs';
+import { atWork, newTurn } from './turn-new.mjs';
+import { turnExited } from './turn-stop.mjs';
+
+/**
+ * What the adapter is given, as `ctx.live`, for a turn in a process that can outlive it.
+ * @param {any} rt @param {any} turn  the turn the process started for @param {any} execution  its record (Running)
+ * @param {{ adapter: any, persona: any }} how
+ */
+export function liveHooks(rt, turn, execution, how) {
+  return {
+    /** The turn ended at its result, and the process runs on. */
+    outlives: () => {
+      execution.outlived = true;
+    },
+    /** The CLI started a turn of its own: a Postbox turn for it, or null if none can start (Postbox closing). */
+    open: () => cliTurn(rt, turn, execution, how),
+    /** What reaches the process with no turn running: Stop with the person’s jobs choice, and one job’s Stop. */
+    control: (/** @type {any} */ c) => Object.assign(execution.control, c),
+    /** Whether Postbox has decided to end the process (Stop, the limit, shutdown). */
+    retiring: () => execution.retiring,
+    /** Postbox has decided to end the process itself (the limit): its token is refused from now, and its jobs are kept
+     * for the wake at the exit. */
+    retire: () => {
+      rt.running.retire(turn.sessionId);
+      execution.atLimit = { jobs: processJobs(rt, turn.sessionId), held: execution.control.holding?.() ?? null };
+    },
+    /** The process exited. */
+    exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
+  };
+}
+
+/**
+ * A turn the CLI started itself, from its `init`: in the thread of the process’s first turn, holding the process’s
+ * token, ending at its own result. It asked for nothing, so it moves nothing on and needs no reply: it shows in the
+ * room only if it posts (background-processes.md, “What the room shows of a turn the CLI starts itself”).
+ * @param {any} rt @param {any} first @param {any} execution @param {{ adapter: any, persona: any }} how
+ * @returns {{ ctx: any, settle: (err: any) => void } | null}
+ */
+function cliTurn(rt, first, execution, { adapter, persona }) {
+  // A run clock that holds the agent (paused, or past its budget) starts none of its turns, the CLI’s included.
+  // Nor one while the store can’t be written: what it posted, a reload would discard (#1975; the outage stops the process).
+  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId) || rt.runClock?.holds(first.sessionId) || !rt.store.writable) return null;
+  const se = rt.store.pending.session(first.sessionId) ?? rt.session(first.sessionId);
+  if (!se) return null;
+  const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });
+  turn.token = execution.token;
+  turn.exited = execution.gone;
+  rt.running.begin(turn);
+  const project = rt.s.projects[rt.s.threads[se.threadId]?.projectId] ?? null;
+  rt.ledger.startTurn(turn, { se, folder: workFolder(adapter, persona, project), projectFolder: project?.folder ?? null });
+  atWork(rt, se, turn, { takesAllowOnce: false });
+  const ctx = Object.assign(adapterContext(rt, se, turn), { rawTail: turn.rawTail, readFiles: [] });
+  void turn.exited.then(() => turnExited(rt, turn));
+  return {
+    ctx,
+    settle: (err) => {
+      endTurn(rt, turn, err);
+      waitingOnProcess(rt, first.sessionId, execution);
+    },
+  };
+}
+
+/**
+ * After a turn ends in a process that runs on, the agent shows what main shows while a turn waits on its background
+ * work (#189): state “tool” with `background`, which the ring reads as “Waiting on background work”. So the person sees
+ * why a message for it waits, though no turn runs (2a). Nothing if the process has gone, or a turn runs again.
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function waitingOnProcess(rt, sessionId, execution) {
+  if (!execution.outlived || execution.retiring || rt.running.executionOf(sessionId) !== execution || rt.turns.has(sessionId)) return;
+  const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  if (!se || se.state === 'needs' || se.state === 'failed') return; // what needs the person, or a failure, shows first
+  rt.sessions.update(sessionId, { state: 'tool', background: true, currentStep: 'Waiting on background work' });
+}
+
+/**
+ * The live process exited: its record goes, the progress steps held while it ran stall, and what waited for it is
+ * released in order, as a turn’s end releases what
+ * waited on it (takePending). A turn still running takes them on its own queue, as waitsBehind gives it any message. A
+ * process that isn’t the session’s live one any more only settles its own exit.
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function processGone(rt, sessionId, execution, threadId = null) {
+  const live = rt.running.executionOf(sessionId) === execution;
+  rt.running.closeExecution(sessionId, execution);
+  execution.exit();
+  // A record the watchdog dropped, or one replaced since: what still waited on it goes on, not lost (releaseHeld).
+  if (!live) return releaseHeld(rt, sessionId, execution);
+  const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  if (!se) return;
+  // It no longer waits on background work (waitingOnProcess), unless a turn runs again.
+  // An idle Stop’s question and its “Stopping” go too (live-stop.mjs).
+  const waiting = (se.state === 'tool' && se.background) || se.state === 'stopping';
+  if (!rt.turns.has(sessionId) && waiting) rt.sessions.update(sessionId, { state: 'idle', currentStep: '', stopAsk: null });
+  else if (se.stopAsk && !se.stopAsk.turnId) rt.sessions.update(sessionId, { stopAsk: null });
+  // The progress steps held while it ran (stallSteps) stall now, and the agent is told at its next turn.
+  const problems = threadId && !rt.turns.has(sessionId) ? rt.checks.stallSteps({ threadId }, rt.store.pending.session(sessionId)) : [];
+  if (problems.length)
+    rt.sessions.tell(
+      sessionId,
+      `Your background work ended while progress steps were running:\n${problems.map((/** @type {any} */ p) => `- Block “${p.scope.title ?? p.scope.id}” (id ${p.scope.id}): ${p.message}`).join('\n')}`,
+    );
+  releaseHeld(rt, sessionId, execution);
+  // The limit ended it with jobs running: the agent is woken once, and told which (live-wakes.mjs).
+  if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit.jobs, 'limit', { held: execution.atLimit.held });
+}

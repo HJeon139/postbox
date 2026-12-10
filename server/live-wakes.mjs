@@ -1,0 +1,92 @@
+// The wakes for a process that outlived its turn (#1975, slice 2, part 3; designs/architecture/background-processes.md,
+// “Shutdown and restart”, and “When it runs out”). Between turns the agent is idle, and its guide says it’s woken when
+// its job ends. So when Postbox itself ends such a process with work still running (a clean shutdown, a crash, the
+// limit), the agent is woken once and told what stopped: its jobs, a background subagent, a pending /loop wakeup: on `main` the restart’s resend of the waiting turn, or
+// the turn’s own end, told it. The wake is a stored entry in the agent’s inbox (Delivery), so it outlives a restart, and
+// Delivery’s start wakes the agent from it once Postbox is up.
+
+import { waitCeiling } from './adapters/claude-stdin.mjs';
+import { clipText } from './helpers.mjs';
+import { processJobs } from './live-stop.mjs';
+
+/** Why Postbox stopped the work, in the agent’s words; the limit’s says the wait it used. */
+const WHY = Object.freeze({
+  shutdown: 'Postbox shut down while your background work ran, and stopped it.',
+  crash: (/** @type {boolean} */ jobs) =>
+    `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
+  limit: () =>
+    `Your background work ran for ${minutes(waitCeiling(process.env))} after your last turn with nothing new to report, so Postbox stopped it, as Claude Code stops background work it has waited on that long.`,
+});
+
+/** What the agent does next. After a crash a job may still run, so starting it again could run it twice. */
+const NEXT = Object.freeze({
+  shutdown: 'Start it again if it’s still needed.',
+  crash: 'Check whether each job still runs, by its output or its process, before you start it again.',
+  limit: 'Start it again if it’s still needed, and check on long work from a turn of your own.',
+});
+
+/** A wait in words: “10 minutes”. @param {number} ms */
+function minutes(ms) {
+  const m = Math.max(1, Math.round(ms / 60_000));
+  return `${m} minute${m === 1 ? '' : 's'}`;
+}
+
+/**
+ * What held the process open besides job records: the background subagents and waiting ids its last snapshot listed,
+ * and a pending /loop wakeup (claude-stdin.mjs, holding). After a crash only that something did is known: the session
+ * waited on background work (`unknown`).
+ * @typedef {{ subagents?: number, looping?: boolean, unknown?: boolean }} Held
+ */
+
+/**
+ * Leaves the agent one entry that wakes it and names what stopped, unless it already has one waiting. Nothing if
+ * nothing was stopped. `wake: false` when Postbox is closing or starting: Delivery’s start wakes it then. A job the
+ * person kept isn’t in `jobs` (processJobs leaves kept ones out), so it isn’t named as stopped.
+ * @param {any} rt @param {string} sessionId @param {any[]} jobs @param {keyof typeof WHY} why
+ * @param {{ wake?: boolean, held?: Held | null }} [o]
+ */
+export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held = null } = {}) {
+  const se = rt.store.pending.session(sessionId);
+  const lines = [
+    ...jobs.map((j) => `- ${j.id}: ${clipText(String(j.label ?? 'Background job'), 200)} (\`${clipText(String(j.command ?? ''), 200)}\`)`),
+    ...(held?.subagents ? [`- ${held.subagents === 1 ? 'a background subagent' : `${held.subagents} background subagents`}`] : []),
+    ...(held?.looping ? ['- your /loop’s next wakeup, so the loop has ended'] : []),
+    ...(held?.unknown && !jobs.length ? ['- background work with no job record, such as a background subagent or a /loop wakeup'] : []),
+  ];
+  // A retired fork takes no entries (Delivery.send refuses it), and a sweep must not stop at one.
+  if (!se || se.retiredFork || !lines.length) return null;
+  // One wake for one stop: a clean shutdown’s, then the start’s sweep of the same work, would make two. Only a waiting
+  // one counts: a wake already delivered doesn’t stop a later stop from waking the agent.
+  if (rt.delivery.inbox(sessionId).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs)) return null;
+  const reason = WHY[why];
+  // After a crash a job may still run, so the agent checks it first; with no job to name (a subagent or a wakeup), the
+  // work has ended, as the crash ended its process.
+  const next = why === 'crash' && !jobs.length ? 'That work has ended. Start it again if it’s still needed.' : NEXT[why];
+  // With no job to name, the crash ended that work with its process: no “may still be running” before “has ended”.
+  const text = `${typeof reason === 'function' ? reason(jobs.length > 0) : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${next}`;
+  const message = { kind: 'notice', text, stoppedJobs: jobs.map((j) => j.id) };
+  const threadId = jobs[0]?.threadId ?? se.threadId;
+  return rt.delivery.send({ sessionId, threadId, source: 'check', text: 'Background work stopped', message }, { wake });
+}
+
+/**
+ * At a clean shutdown, before a live process is stopped: its jobs, for the wake after the start.
+ * @param {any} rt @param {string} sessionId
+ */
+export function wakeAfterShutdown(rt, sessionId) {
+  const held = rt.running.executionOf(sessionId)?.control.holding?.() ?? null;
+  return wakeForStoppedJobs(rt, sessionId, processJobs(rt, sessionId), 'shutdown', { wake: false, held });
+}
+
+/**
+ * At the start, before the restart’s sweep settles what was running (settleInterrupted): a session whose jobs were running with no turn open that a
+ * restart reopens (no entry taken) had a live process between turns, and the crash ended it.
+ * @param {any} rt
+ */
+export function wakeAfterCrash(rt) {
+  for (const se of Object.values(rt.s.sessions)) {
+    if (rt.delivery.inbox(se.id).some((/** @type {any} */ e) => e.state === 'taken')) continue; // its turn is resent
+    // A session that waited on background work had a live process between turns (live-process.mjs, waitingOnProcess).
+    wakeForStoppedJobs(rt, se.id, processJobs(rt, se.id), 'crash', { wake: false, held: se.background ? { unknown: true } : null });
+  }
+}

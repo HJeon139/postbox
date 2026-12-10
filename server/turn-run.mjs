@@ -7,6 +7,7 @@ import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
+import { liveHooks, waitingOnProcess } from './live-process.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
@@ -20,7 +21,7 @@ import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { askedAgain } from './turn-marks.mjs';
-import { newTurn } from './turn-new.mjs';
+import { atWork, newTurn } from './turn-new.mjs';
 import { turnExited } from './turn-stop.mjs';
 import { inputOf, withEntries } from './turns.mjs';
 
@@ -106,6 +107,12 @@ function waitsBehind(rt, sessionId, message, { summarizeTo, threadId }) {
     exiting.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
     return true;
   }
+  // A live process that outlived its turn: the next turn waits for its exit (live-process.mjs), as for a stopped one.
+  const live = rt.running.executionOf(sessionId);
+  if (live) {
+    live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
+    return true;
+  }
   // Shutting down: a new CLI would outlive Postbox. A message you sent waits in the queue (turnExited).
   return Boolean(rt.closing);
 }
@@ -166,43 +173,6 @@ function turnMessage(rt, se, message, where, slash) {
   return rt.memory.turnContext(rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], where, message, slash, waiting);
 }
 
-/** Who a turn answers, for the side thread’s line that shows it at work: an agent by its handle, or you. @param {any} turn */
-function startedBy(turn) {
-  if (turn.kind === 'agent') return turn.from;
-  return turn.kind === 'user' ? 'you' : null;
-}
-
-/**
- * The session shows the agent at work on the turn, which takes the rules the person allowed once.
- * @param {any} rt @param {any} se @param {any} turn
- */
-function atWork(rt, se, turn) {
-  const where = turn.threadId;
-  // Rules the person allowed once (from a refusal card) apply to this turn only.
-  turn.allowOnce = se.allowOnce ?? [];
-  rt.sessions.update(se.id, {
-    allowOnce: [],
-    endingSubagents: [],
-    glimpse: '',
-    // Where the turn is, when it’s in a side thread (#121): the conversation shows the agent at work there.
-    sideTurn: where === se.threadId ? null : { threadId: where, by: startedBy(turn) },
-    state: 'think',
-    // Moving on clears a need tied to a turn; the cards that wait until answered stay (card-needs.mjs RANK).
-    needs: turn.movesOn && rt.turnService.asks.turnTied(se.needs?.kind) ? null : se.needs,
-    // This turn is the last turn from its start (card-needs.mjs turnsOf), so a restart that cuts it off, or a card
-    // released after it leaves the running turns, doesn't count a block from the turn before.
-    lastTurnId: turn.id,
-    // A turn that doesn't move on keeps the turns still asking you something, so their refusals and tool requests
-    // count until you move on (card-needs.mjs keptTurns). Read before this patch moves lastTurnId on.
-    keptTurnIds: turn.movesOn ? [] : rt.turnService.asks.keptTurns(se),
-    // A turn that doesn't move on keeps the block it found waiting (#69): it counts mid-turn, at the turn's end and
-    // after a restart (card-needs.mjs `keep`), even if a permission takes the need meanwhile. In the store, as above.
-    keptId: !turn.movesOn && se.needs?.kind === 'block' ? se.needs.itemId : null,
-    currentStep: 'Thinking',
-    finishedAt: null,
-  });
-}
-
 /**
  * The plain message a turn answers, for Postbox’s own scripted backend (the mock), which picks its script by a message’s
  * kind, sender and words where a model reads the prompt: an input’s batch as it was asked, with the input’s text and
@@ -228,6 +198,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
   const ctx = Object.assign(base, { rawTail: turn.rawTail, readFiles: hostId ? [] : attachedFiles(message, base.pathOf), plain: plainOf(turn, message) });
+  if (execution) ctx.live = liveHooks(rt, turn, execution, { adapter, persona });
   // A remote turn has its host’s welcome, its host turn and the conversation’s snapshot before the adapter starts.
   const run = Promise.resolve().then(async () => {
     if (!adapter) refuseUnregistered(se, persona);
@@ -239,13 +210,15 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
   // The process’s record goes as its run settles, before endTurn, whose end may start the session’s next turn at once
-  // (takePending), with a process of its own: these two handlers run in the order they’re added.
-  const gone = () => rt.running.closeExecution(turn.sessionId, execution);
+  // (takePending), with a process of its own: these two handlers run in the order they’re added. A process that outlived
+  // the turn goes at its own exit instead (live-process.mjs), and the turn has exited only then.
+  const gone = () => (execution?.outlived ? execution.gone : rt.running.closeExecution(turn.sessionId, execution));
   turn.exited = run.then(gone, gone);
-  run.then(
-    () => endTurn(rt, turn, null),
-    (err) => endTurn(rt, turn, err),
-  );
+  const ended = (/** @type {any} */ err) => {
+    endTurn(rt, turn, err);
+    if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
+  };
+  run.then(() => ended(null), ended);
   // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
   // exit’s own (turnExited), which also waits, so it runs after the session has left exiting and sees the chain ended.
   void turn.exited.then(() => turnExited(rt, turn)).then(() => whenWritable(rt, () => endChain(rt, turn.threadId)));

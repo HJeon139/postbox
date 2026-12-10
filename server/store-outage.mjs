@@ -16,6 +16,7 @@
 // A restart while the store is closed starts again from what the disk holds, as any restart does.
 
 import { toolsDownLost } from './adapters/tools-down.mjs';
+import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
@@ -36,7 +37,12 @@ export function watchStore(rt) {
     was = status.writable;
     try {
       if (status.writable) reopened(rt);
-      else for (const id of [...rt.turns.keys()]) stopForStore(rt, id);
+      else {
+        for (const id of [...rt.turns.keys()]) stopForStore(rt, id);
+        // A process that ran on past its turn is stopped too, as Stop stops it: a turn it would start could reply into
+        // a store that a reload then discards (#1975).
+        for (const id of [...rt.running.executions.keys()]) if (!rt.turns.has(id)) stopIdleProcess(rt, id);
+      }
     } catch (e) {
       // A listener runs inside the store’s writer: an error here must not end Postbox.
       console.error(`Postbox couldn’t handle the store’s change: ${e instanceof Error ? e.stack : e}`);
@@ -72,6 +78,8 @@ export function settleOrphanTurns(rt) {
   const recording = new Set(rt.storeWait.map((entry) => /** @type {any} */ (entry).stopOf).filter(Boolean));
   for (const se of Object.values(rt.s.sessions)) {
     if (!['think', 'gen', 'tool', 'stopping'].includes(se.state) || rt.turns.has(se.id) || recording.has(se.id)) continue;
+    // A process that ran on past its turn shows it waits on background work with no turn (live-process.mjs): not cut off.
+    if (rt.running.executionOf(se.id)?.outlived) continue;
     const exiting = rt.exiting.has(se.id);
     const step = exiting ? 'Stopping' : 'Interrupted: Postbox couldn’t save changes';
     // Its need as a restart settles it (restart-sweep.mjs): a card answered or gone isn't kept, and one that waits is.
