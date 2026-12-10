@@ -100,8 +100,8 @@ for (const [width, scrolls] of /** @type {const} */ ([
     const got = await page.evaluate(async () => {
       const { effortSection } = await import('/app/js/work-sections.mjs');
       const agent = { handle: 'builder', turns: 3, ms: 61000, toolCalls: 12, tokens: 48000, costUsd: 0.4, priced: true, written: 1200, added: 40, deleted: 3 };
-      const s = { turns: [{ id: 't1' }], byAgent: [agent], effort: { ...agent, priced: true }, total: { added: 40, deleted: 3 }, idle: { list: [] } };
-      const section = effortSection(s, [], 'th_x', () => ({ items: [], above: null, below: null }));
+      const s = { hasTurns: true, byAgent: [agent], effort: { ...agent, priced: true }, total: { added: 40, deleted: 3 }, idle: { list: [] } };
+      const section = effortSection(s, 'th_x', () => ({ items: [], above: null, below: null }));
       const root = document.createElement('div');
       root.style.cssText = 'position: fixed; inset: 0; overflow: auto; background: var(--bg); z-index: 1000; padding: 16px';
       root.append(section);
