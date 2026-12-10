@@ -51,3 +51,19 @@ test('#1975 a written message whose session is too large starts over in a fresh 
   assert.equal(again?.state, 'taken', 'the new process’s turn took it');
   assert.notEqual(r.store.state.sessions[r.se.id].backendState?.sizeLimitStart, true, 'the note is owed once');
 });
+
+test('#1975 a message with no inbox entry, such as a Retry that took none, starts over at the exit too, not dropped', { timeout: 15_000 }, async () => {
+  let go = () => {};
+  const resume = new Promise((r) => {
+    go = () => r(undefined);
+  });
+  const r = room([STREAM, 'block'], { pauseAfter: 12, resume });
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'Please acknowledge, from no entry.' });
+  await until(() => lines(r.spawned[0]).length === 2, 'it was written into the running process');
+  go();
+  await until(() => r.spawned.length === 2, 'it started over in a process of its own at the exit');
+  assert.match(r.spawned[1].stdin, /Please acknowledge, from no entry\./);
+  assert.ok(r.spawned[1].stdin.includes(SIZE_LIMIT_START_TEXT));
+});
