@@ -352,6 +352,17 @@ export class Delivery {
     for (const sessionId of this.sessionIds()) this.wake(sessionId);
   }
 
+  /**
+   * A message written into a live process that the process never took (#1975, 2b; it ended before the message’s turn
+   * began): what its turn took goes back to waiting, untaken and not a resend, since the agent never had it. Returns how
+   * many went back. @param {string} sessionId @param {string} turnId @returns {number}
+   */
+  untake(sessionId, turnId) {
+    const taken = this.takenBy(sessionId, turnId);
+    for (const e of taken) this.patch(e, { state: 'waiting', takenBy: null });
+    return taken.length;
+  }
+
   /** The agent’s entries a turn took. @param {string} sessionId @param {string} turnId */
   takenBy(sessionId, turnId) {
     return this.inbox(sessionId).filter((e) => e.state === 'taken' && e.takenBy === turnId);

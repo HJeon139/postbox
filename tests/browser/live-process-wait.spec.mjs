@@ -1,8 +1,9 @@
 // #1975, slice 2, part 2a (designs/508/1975-live-process.md): an agent whose turn ended at its result, while its
-// Claude Code process still runs its background work, is free of a turn, but a message to it waits until the process
-// exits (Running.busy). So the person can see why, its ring says “Waiting on background work”, as #189’s ring does for a
-// turn waiting on its work, and the message isn’t taken. When the process exits the ring lets go, and the message
-// starts its turn. The live process is the server’s own record (Running.executions), set as live-process.mjs sets it.
+// Claude Code process still runs its background work, is free of a turn. A message to it enters the process only if a
+// process started for it now would be the same one (2b, live-admit.mjs); this one can’t take it (it offers no admit), so
+// the message waits behind it until it exits. So the person can see why, its ring says “Waiting on background work”, as
+// #189’s ring does for a turn waiting on its work. When the process exits the ring lets go, and the message starts its
+// turn. The live process is the server’s own record (Running.executions), set as live-process.mjs sets it.
 
 import { expect, test } from '@playwright/test';
 import { processGone, waitingOnProcess } from '../../server/live-process.mjs';
@@ -34,9 +35,13 @@ test('#1975 an agent whose process runs on past its turn shows it waits on backg
   await expect.soft(ring.locator('svg[role="img"]'), 'its label').toHaveAttribute('aria-label', /^builder: Waiting on background work, /);
   rt.sendMessage(t.id, { text: '@builder and then this' });
   await expect.poll(() => rt.turns.has(se.id), { message: 'no turn starts in the old process' }).toBe(false);
-  await expect.poll(() => (rt.store.state.inbox[se.id] ?? []).some((e) => e.state === 'waiting'), { message: 'the message waits' }).toBe(true);
+  await expect.poll(() => execution.held.length, { message: 'the message waits behind the process' }).toBe(1);
   // The process exits: the ring lets go, and the waiting message starts its turn.
   processGone(rt, se.id, execution);
   await expect.soft(ring, 'the ring once the process has gone').not.toHaveAttribute('state', 'background-wait');
-  await expect.poll(() => (rt.store.state.inbox[se.id] ?? []).some((e) => e.state === 'waiting'), { message: 'the message was taken' }).toBe(false);
+  await expect
+    .poll(() => rt.turns.has(se.id) || (rt.store.state.inbox[se.id] ?? []).some((e) => e.state === 'delivered'), {
+      message: 'the waiting message started its turn',
+    })
+    .toBe(true);
 });

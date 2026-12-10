@@ -215,3 +215,22 @@ test('#1975 the report grace doesn’t run while a /loop wakeup is pending', () 
     mock.timers.tick(3 * REPORT_GRACE_MS);
     assert.equal(stdin.writableEnded, false, 'closing would end the loop');
   }));
+
+test('#1975 a message written while a report is owed: stdin stays open until the report turn has run, in either order (hand-written)', () => {
+  // In background-done’s shape: the job listed (line 20), the first turn’s result (32), the job’s end (34, 35); then a
+  // person’s message written in, and two turns: the message’s and the report’s, which the CLI may run in either order.
+  for (const order of ['message first', 'report first']) {
+    const { stdin, read } = held();
+    read(init);
+    read(tasks(['local_bash']));
+    read(result);
+    read(tasks([]));
+    read.wrote();
+    read(init);
+    read(result);
+    assert.equal(stdin.writableEnded, false, `${order}: one turn ran, and one of the two still owes`);
+    read(init);
+    read(result);
+    assert.equal(stdin.writableEnded, true, `${order}: closed once both have run`);
+  }
+});
