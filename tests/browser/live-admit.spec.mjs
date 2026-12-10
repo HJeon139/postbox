@@ -67,7 +67,8 @@ test('#1975 a message enters the running process: its reply arrives while the jo
   go(); // the CLI takes it (13 to 19), then reports the job (23 to 25) and exits
   const replies = () => app.store.items(t.id).filter((/** @type {any} */ i) => i.kind === 'agent');
   await expect.poll(() => replies().some((i) => /STEER-OK:PINEAPPLE-7/.test(i.text ?? '')), { message: 'the written message’s turn has its reply' }).toBe(true);
-  await expect(page.getByText('STEER-OK:PINEAPPLE-7', { exact: false }), 'and the room shows it').toBeVisible();
+  // In the transcript: the page’s live region for screen readers can hold the same words for a moment.
+  await expect(page.locator('#main').getByText('STEER-OK:PINEAPPLE-7', { exact: false }), 'and the room shows it').toBeVisible();
   await expect.poll(() => rt.running.executionOf(se.id), { message: 'the process exited after the job’s report' }).toBe(undefined);
   await expect.soft(ring, 'the ring once the process has gone').not.toHaveAttribute('state', 'background-wait');
   const texts = replies().map((i) => i.text ?? '');
