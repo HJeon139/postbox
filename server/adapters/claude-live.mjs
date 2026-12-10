@@ -82,6 +82,9 @@ class LiveTurns {
   readEvent(e) {
     this.stdinRead(e);
     if (e?.type !== 'result' || !this.current || !this.live) return;
+    // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
+    // exit settles it, as a stopped turn settles on main.
+    if (this.live.retiring()) return;
     // The first turn ends at its result only if the process runs on past it (stdin still open); once it has, every
     // turn the CLI starts ends at its own result, even after stdin has closed, since the CLI may start another.
     if (!this.outlived && this.child.stdin.writableEnded) return;

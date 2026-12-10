@@ -27,6 +27,8 @@ export function liveHooks(rt, turn, execution, how) {
     open: () => cliTurn(rt, turn, execution, how),
     /** What reaches the process with no turn running: Stop with the person’s jobs choice, and one job’s Stop. */
     control: (/** @type {any} */ c) => Object.assign(execution.control, c),
+    /** Whether Postbox has decided to end the process (Stop, the limit, shutdown). */
+    retiring: () => execution.retiring,
     /** Postbox has decided to end the process itself (the limit): its token is refused from now. */
     retire: () => rt.running.retire(turn.sessionId),
     /** The process exited. */
@@ -70,7 +72,7 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
  * @param {any} rt @param {string} sessionId @param {any} execution
  */
 export function waitingOnProcess(rt, sessionId, execution) {
-  if (!execution.outlived || rt.running.executionOf(sessionId) !== execution || rt.turns.has(sessionId)) return;
+  if (!execution.outlived || execution.retiring || rt.running.executionOf(sessionId) !== execution || rt.turns.has(sessionId)) return;
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
   if (!se || se.state === 'needs' || se.state === 'failed') return; // what needs the person, or a failure, shows first
   rt.sessions.update(sessionId, { state: 'tool', background: true, currentStep: 'Waiting on background work' });

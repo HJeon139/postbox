@@ -86,7 +86,7 @@ export class Running {
    * @param {string} sessionId
    */
   busy(sessionId) {
-    return this.midTurn(sessionId) || this.awaiting.has(sessionId) || this.executions.has(sessionId);
+    return this.midTurn(sessionId) || this.awaiting.has(sessionId);
   }
 
   /** Every live turn, as a list of its own, so ending one while going through them skips none. */

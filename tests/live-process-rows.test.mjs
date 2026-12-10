@@ -5,6 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { waitingOnProcess } from '../server/live-process.mjs';
+import { callerOf } from '../server/mcp-caller.mjs';
 import { eraseThreads } from '../server/thread-erase.mjs';
 import { room, sleep, until } from './live-process-room.mjs';
 
@@ -72,4 +74,49 @@ test('#1975 the work archive keeps a turn hot while a job it started runs on aft
   go();
   await until(() => !rt.running.busy(se.id), 'the process exited');
   assert.equal(rt.work.archive.running().has(job.turnId), false, 'and cools once its job ended');
+});
+
+test('#1975 at the limit the process’s token is refused at once, before it exits', { timeout: 15_000 }, async () => {
+  // monitor held after its first result (line 80), its Monitor listed, which gets no shell exemption; a 100 ms limit.
+  const env = process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
+  process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '100';
+  try {
+    const { rt, t, se, children, killed } = room(['monitor', 'block'], { pauseAfter: 80, resume: new Promise(() => {}) });
+    rt.sendMessage(t.id, { text: '@coder watch the build' });
+    await until(() => children.length === 1 && rt.running.executionOf(se.id) !== undefined, 'the process started');
+    const token = /** @type {any} */ (rt.running.executionOf(se.id)).token;
+    // Its exit is held back, so the refusal shows before it.
+    const child = children[0];
+    const emit = child.emit.bind(child);
+    child.emit = (/** @type {string} */ event, /** @type {any[]} */ ...args) => (event === 'exit' || event === 'close' ? true : emit(event, ...args));
+    await until(() => killed.length > 0, 'the limit ended the process');
+    assert.ok(rt.running.executionOf(se.id), 'it hasn’t exited');
+    assert.equal(callerOf(rt, se.id, token), null, 'its token is refused from the limit’s decision');
+  } finally {
+    if (env === undefined) delete process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
+    else process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = env;
+  }
+});
+
+test('#1975 a retiring process’s init opens no turn: a dying CLI starts nothing in Postbox', { timeout: 15_000 }, async () => {
+  const { rt, se, go } = await betweenTurns();
+  const begun = /** @type {any[]} */ ([]);
+  const begin = rt.running.begin.bind(rt.running);
+  rt.running.begin = (/** @type {any} */ turn) => {
+    begun.push(turn);
+    return begin(turn);
+  };
+  rt.running.retire(se.id);
+  go(); // the job ends, and the CLI starts its report turn (init at line 36)
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
+  assert.deepEqual(begun, [], 'no turn opened from its init');
+});
+
+test('#1975 a retiring process isn’t shown as waiting on background work', { timeout: 15_000 }, async () => {
+  const { rt, se } = await betweenTurns();
+  const execution = /** @type {any} */ (rt.running.executionOf(se.id));
+  rt.running.retire(se.id);
+  rt.sessions.update(se.id, { state: 'idle', background: false, currentStep: '' });
+  waitingOnProcess(rt, se.id, execution);
+  assert.equal(rt.store.pending.session(se.id)?.state, 'idle', 'it’s being ended, not waited on');
 });

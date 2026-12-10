@@ -26,6 +26,7 @@ function liveRun(/** @type {string} */ name) {
     gone = () => r(undefined);
   });
   ctx.live = {
+    retiring: () => ctx.retired === true,
     outlives: () => log.push('outlives'),
     control: (/** @type {any} */ c) => {
       log.push('control');
@@ -97,4 +98,12 @@ test('#1975 a turn with nothing running at its result ends at the process’s ex
   await first;
   assert.deepEqual(log, ['first ended'], 'no outlives, no turn of the CLI’s own, and the run’s own end, not the hooks’');
   assert.equal(opened.length, 0);
+});
+
+test('#1975 a result the CLI sends once Postbox is ending the process doesn’t end its turn as done: the exit settles it', { timeout: 10_000 }, async () => {
+  const { log, first, opened, ctx } = liveRun('background-done');
+  ctx.retired = true; // Stop or the limit decided to end it, before its result (line 32)
+  await first;
+  assert.deepEqual(log, ['first ended'], 'no outliving and no “Waiting on background work”: the run’s own end at the exit');
+  assert.equal(opened.length, 0, 'and its report turn’s init opens nothing');
 });
