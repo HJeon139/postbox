@@ -51,6 +51,7 @@ test('#1975 an idle Stop of a process that won’t exit lets go of it at the bou
   assert.equal(execution.held.length, 1, 'the message waits behind the process');
   pastTheBound(() => assert.equal(arrange.stopTurn(rt, se.id, { jobs: 'stop' }), true, 'Stop found the process'));
   await until(() => rt.running.executionOf(se.id) !== execution, 'its record went at the bound');
+  assert.equal(rt.store.pending.session(se.id).liveProcess, null, 'and the page no longer reads a change as waiting for it');
   await until(() => spawned.length === 2, 'the waiting message started a process of its own');
   await until(() => !rt.running.busy(se.id), 'and the agent is free again');
 });
@@ -63,6 +64,7 @@ test('#1975 the Stop watchdog of a CLI-started turn releases what waited behind 
   // A message that waited behind the process while it was idle, as waitsBehind holds one there.
   /** @type {any} */ (rt.running.executionOf(se.id)).held.push(held('Held while it was idle.'));
   pastTheBound(() => arrange.stopTurn(rt, se.id, { jobs: 'stop' }));
+  assert.equal(rt.store.pending.session(se.id).liveProcess, null, 'the watchdog ended what the page reads of it');
   await until(() => spawned.length === 2, 'the held message started a process of its own after the watchdog');
   assert.match(spawned[1].stdin, /Held while it was idle\./);
 });
