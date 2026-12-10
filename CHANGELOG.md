@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.18.1 (2026-12-10)
+
+### Fixes
+
+- **claude-code:** only a turn's reply with words takes the idle Stop's line
+- **claude-code:** an idle Stop's line goes under a written message's reply too, the newest
+- **app:** the idle Stop's line names the person only for their own Stop
+- **claude-code:** an idle Stop must say who stopped the process, never assumed to be the person
+- **claude-code:** an idle Stop says who stopped the background work, under the process's last reply
+
 ## 5.18.0 (2026-12-10)
 
 ### Features
