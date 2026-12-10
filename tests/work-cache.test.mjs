@@ -136,7 +136,12 @@ test('a backlog patch without prior for an unheld entry marks the overview stale
   const cache = workCache(state, convId);
   const overview = { seq: 11, latestTurn: 'tr', commandCount: 50, failedCount: 2, latestAlerts: 0, commands: [] };
   placeWorkOverview(cache, '', overview, [], []);
-  assert.equal(hearWork(state, 'work.patch', { convId, id: 'tu_old', patch: { ms: 900, costUsd: 1.5 } }, 12), true);
-  assert.equal(overview.stale, true);
+  // A live patch for a kind that needs no prior (e.g. commit or remote edit) carries `prior: null` and does not mark stale.
+  assert.equal(hearWork(state, 'work.patch', { convId, id: 'we_1', prior: null, patch: { tools: 2 } }, 12), true);
+  assert.equal(overview.stale, undefined);
   assert.equal(overview.seq, 12);
+  // A backlog patch omits `prior` (`undefined`) and marks the overview stale for a debounced refresh.
+  assert.equal(hearWork(state, 'work.patch', { convId, id: 'tu_old', patch: { ms: 900, costUsd: 1.5 } }, 13), true);
+  assert.equal(overview.stale, true);
+  assert.equal(overview.seq, 13);
 });

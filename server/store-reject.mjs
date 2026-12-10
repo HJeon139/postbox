@@ -60,13 +60,14 @@ export function noteRejected(holder, seq, type, error) {
 export function applyOrHold(store, ev) {
   const line = JSON.stringify(ev);
   try {
-    // Live stream frames for work.patch carry the pre-patch public fields so compact Work can update without loading
-    // raw entries (#2112); the stored log line and since() backlog keep only the patch itself.
-    const prior = ev.type === 'work.patch' ? workLiveFields(itemOf(publicWork(store.state, ev.data?.convId) ?? [], ev.data?.id)) : undefined;
+    // Live stream frames for work.patch carry the pre-patch public fields (or null when the entry’s kind needs none,
+    // distinguishing a live frame from a backlog frame whose `prior` is absent) so compact Work can update without
+    // loading raw entries (#2112); the stored log line and since() backlog keep only the patch itself.
+    const prior = ev.type === 'work.patch' ? (workLiveFields(itemOf(publicWork(store.state, ev.data?.convId) ?? [], ev.data?.id)) ?? null) : undefined;
     const view = store.snapshotView;
     if (view) observeWrites(view.remember, () => apply(store.state, ev.type, ev.data));
     else apply(store.state, ev.type, ev.data);
-    const heard = prior ? { ...ev, data: { ...ev.data, prior } } : ev;
+    const heard = ev.type === 'work.patch' ? { ...ev, data: { ...ev.data, prior } } : ev;
     return { line, kept: line, heard, error: null };
   } catch (error) {
     noteRejected(store, ev.seq, ev.type, error);

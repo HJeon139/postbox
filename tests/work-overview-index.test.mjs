@@ -232,16 +232,19 @@ test('#2112: stored work.patch events carry no prior (same size as main) while l
   store.subscribe((ev) => ev.type === 'work.patch' && live.push(ev));
   const patch = { state: 'failed', exit: 1 };
   ledger.patch('th_1', 'wc_1', patch);
-  const ev = live.at(-1);
+  ledger.add('th_1', { id: 'wcm_1', kind: 'commit', turnId: 'tu_1', handle: 'dev', sha: 'abc123', at: 102 });
+  ledger.patch('th_1', 'wcm_1', { left: true });
+  const ev = live[0];
   await store.flush();
   const [seg] = await store.segments();
   const backlogPatch = store.since(0)?.find((e) => e.type === 'work.patch');
   await store.close();
 
-  assert.equal(live.length, 1);
+  assert.equal(live.length, 2);
   assert.equal(live[0].data.prior?.kind, 'command');
   assert.equal(live[0].data.prior?.state, 'running');
   assert.equal(live[0].data.prior?.command, 'npm test');
+  assert.equal(live[1].data.prior, null, 'live patch for a kind needing no prior carries prior: null');
 
   const lines = readFileSync(join(dir, seg.name), 'utf8').trim().split('\n');
   const storedLine = lines.find((l) => l.includes('"work.patch"'));
