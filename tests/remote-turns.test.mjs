@@ -44,14 +44,24 @@ test('#120 L5: a remote turn gets its host turn ID persisted and the conversatio
   assert.deepEqual(r.hosts.calls.need, [[r.host.id, 'turn']]);
   assert.equal(r.f.calls.length, 0);
   // Kept current while it runs: a new item goes as snapshot-items. What changed as the turn started goes first, so
-  // only the new item is left to send.
+  // nothing from before it is sent again. The turn’s own reply is new too, and under load it can land in the same
+  // flush (seen in two gate runs), so the new item is found wherever it went, rather than expected alone.
   r.rt.remote.flushSnapshots();
   const it = arrange.post(r.rt, r.t.id, { kind: 'user', text: 'one more thing' });
   r.rt.remote.flushSnapshots();
-  await until(() => r.d.turns.get(turn).snapshotItems.length > 0, 'snapshot-items');
-  const items = r.d.turns.get(turn).snapshotItems[0];
+  const sent = () => r.d.turns.get(turn).snapshotItems;
+  await until(() => sent().some((m) => m.items.some((i) => i.id === it.id)), 'snapshot-items with the new item');
+  const items = sent().find((m) => m.items.some((i) => i.id === it.id));
   assert.equal(items.thread, r.t.id);
-  assert.deepEqual(items.items, [{ id: it.id, line: 'The person: one more thing', text: 'The person: one more thing' }]);
+  assert.deepEqual(
+    items.items.find((i) => i.id === it.id),
+    { id: it.id, line: 'The person: one more thing', text: 'The person: one more thing' },
+  );
+  const before = new Set(snap.threads.flatMap((th) => th.items.map((i) => i.id)));
+  assert.ok(
+    sent().every((m) => m.items.every((i) => !before.has(i.id))),
+    'nothing the snapshot held is sent again',
+  );
   r.d.end(turn);
   await settled(r);
   assert.equal(r.se().remoteTurn.state, 'done');

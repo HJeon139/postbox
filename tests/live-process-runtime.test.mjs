@@ -56,7 +56,8 @@ test('#1975 a turn ends at its result while its job runs on, and what waits for 
   assert.equal(store.items(t.id).find((i) => i.kind === 'agent')?.status, 'done', 'its reply is done');
   assert.equal(rt.running.busy(se.id), false, 'an idle process doesn’t keep the session busy: a message is offered to it (2b)');
   const shown = store.state.sessions[se.id];
-  assert.deepEqual([shown.state, shown.background], ['tool', true], 'and shows it waits on background work (#189’s ring), so a waiting message makes sense');
+  // A message can enter the process (2b), so nothing waits on it: the agent reads as free, its job running (agent-state).
+  assert.deepEqual([shown.state, shown.background], ['idle', false], 'and reads as free, not waiting on background work');
   await callsBetweenTurns(rt, store, t.id, se.id, execution.token);
   // A job’s own Stop reaches the live process with no turn running (kept-jobs.mjs): here it finds no shell to stop,
   // since the stand-in CLI has none, and says so, rather than that it can’t reach the process.

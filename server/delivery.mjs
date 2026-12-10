@@ -50,9 +50,13 @@ export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plai
  * that went back on its own to the agent that woke its writer (reply-back.mjs): a turn only such replies woke may end
  * quietly (#1543, empty-reply.mjs). `message` is what today’s deliver is given for a review, until Turns
  * builds a turn’s input from entries (step 3). The take derives newer posts after `postCursor`. An entry stored before #1044 carries its earlier `postedSince` list.
+ * `acceptedAt`, on a taken entry, is when its backend confirmed it has the message (a Claude Code process’s replay of it):
+ * it stays `taken` until its turn settles, and every way back to `waiting` clears it, so it belongs to one take
+ * (designs/architecture/background-processes.md, “When a message counts as delivered”).
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
- *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean }} Entry
+ *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
+ *   acceptedAt?: number | null }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they
@@ -67,6 +71,9 @@ export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plai
  * @param {string} turnId
  * @returns {Taken}
  */
+/** Back to waiting, untaken: the take’s acceptance mark goes with it, so a resend never shows as accepted before its own. */
+const REOPENED = /** @type {const} */ ({ state: 'waiting', takenBy: null, acceptedAt: null });
+
 const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, postedSince: postedSince(store, e) });
 
 export class Delivery {
@@ -277,7 +284,7 @@ export class Delivery {
     for (const e of this.takenBy(sessionId, turnId)) {
       if (!lost) this.patch(e, { state: 'delivered' }, { keepCarry: true });
       else if (e.resend) this.patch(e, { state: 'failed' }, { keepCarry: true });
-      else this.patch(e, { state: 'waiting', takenBy: null, resend: true });
+      else this.patch(e, { ...REOPENED, resend: true });
     }
     this.wake(sessionId);
   }
@@ -292,7 +299,7 @@ export class Delivery {
     for (const sessionId of this.sessionIds())
       for (const e of this.inbox(sessionId))
         if (e.takenBy === turnId) {
-          const entry = { ...e, state: /** @type {EntryState} */ ('waiting'), takenBy: null, resend: true, woken };
+          const entry = { ...e, ...REOPENED, resend: true, woken };
           // Whole: it was delivered, so a page has dropped it, and a patch would reach nothing there.
           this.store.emit('entry.put', { sessionId, id: e.id, entry });
           reopened.push(entry);
@@ -346,8 +353,7 @@ export class Delivery {
   start() {
     for (const sessionId of this.sessionIds()) {
       if (this.running.awaitsAttach(sessionId)) continue;
-      for (const e of this.inbox(sessionId))
-        if (e.state === 'taken') this.patch(e, e.resend ? { state: 'failed' } : { state: 'waiting', takenBy: null, resend: true });
+      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, e.resend ? { state: 'failed' } : { ...REOPENED, resend: true });
     }
     for (const sessionId of this.sessionIds()) this.wake(sessionId);
   }
@@ -359,8 +365,18 @@ export class Delivery {
    */
   untake(sessionId, turnId) {
     const taken = this.takenBy(sessionId, turnId);
-    for (const e of taken) this.patch(e, { state: 'waiting', takenBy: null });
+    for (const e of taken) this.patch(e, REOPENED);
     return taken.length;
+  }
+
+  /**
+   * The backend confirmed it has the message a turn took (a Claude Code process replayed it): each entry the turn took is
+   * marked once, and stays taken until the turn settles. `entries` narrows it to those a line written into the turn
+   * later carried (#1975 slice 3). @param {string} sessionId @param {string} turnId @param {string[]} [entries]
+   */
+  accepted(sessionId, turnId, entries) {
+    const at = Date.now();
+    for (const e of this.takenBy(sessionId, turnId)) if (!e.acceptedAt && (!entries || entries.includes(e.id))) this.patch(e, { acceptedAt: at });
   }
 
   /** The agent’s entries a turn took. @param {string} sessionId @param {string} turnId */

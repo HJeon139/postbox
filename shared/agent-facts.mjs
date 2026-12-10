@@ -125,7 +125,10 @@ export function sameModel(answered, set) {
 
 /**
  * @typedef {{ backend: string, mock: true } | { backend: string, mock: false, model: string, setModel: string, answered: boolean,
- *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null }} Facts
+ *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null,
+ *   nextModel: boolean, nextEffort: boolean }} Facts
+ *   nextModel, nextEffort: a changed model or effort waits for the process still running its work to exit (#1975, 2b;
+ *   #2119), and the one that answered is the one that process started with
  */
 
 /**
@@ -146,6 +149,15 @@ export function runsWith(se, persona, config) {
   const last = typeof se?.lastModel === 'string' && se.lastModel ? se.lastModel : null;
   const lastEffort = typeof se?.lastEffort === 'string' && se.lastEffort ? se.lastEffort : null;
   const lastContextWindow = typeof se?.lastContextWindow === 'number' && se.lastContextWindow > 0 ? se.lastContextWindow : null;
+  const modelChanged = !!last && !codexDefault(backend, setModel) && !sameModel(last, setModel);
+  const effortChanged = !!lastEffort && lastEffort !== setEffort;
+  // Its process still runs its work past its turn, with the model and effort it started with (se.liveProcess,
+  // live-process.mjs): a setting changed since waits for that process to exit, as designed (designs/508/
+  // 1975-live-process.md), so it isn’t “not the model you set” (#2119). Only that: a turn that answered with another
+  // model than the process started with is still the alarm.
+  const ran = se?.liveProcess && typeof se.liveProcess === 'object' ? se.liveProcess : null;
+  const nextModel = !!ran && modelChanged && sameModel(/** @type {string} */ (last), ran.model);
+  const nextEffort = !!ran && effortChanged && ran.effort !== setEffort && lastEffort === ran.effort;
   return {
     backend,
     mock: false,
@@ -153,23 +165,47 @@ export function runsWith(se, persona, config) {
     setModel,
     answered: !!last,
     // Codex’s default is whichever model Codex picks, so the one that answered never differs from it.
-    modelDiffers: !!last && !codexDefault(backend, setModel) && !sameModel(last, setModel),
+    modelDiffers: modelChanged && !nextModel,
     effort: lastEffort ?? setEffort,
     setEffort,
-    effortDiffers: !!lastEffort && lastEffort !== setEffort,
+    effortDiffers: effortChanged && !nextEffort,
     contextWindow: lastContextWindow,
+    nextModel,
+    nextEffort,
   };
 }
 
 /** For an agent’s row in the sidebar, where room is short: “Opus 5.5”, or “Sonnet 5.5, not Opus 5.5” when it differs. */
 export function chipModel(f) {
   if (f.mock) return '';
+  if (f.nextModel) return `${modelName(f.backend, f.model)}, ${modelName(f.backend, f.setModel)} next`;
   return f.modelDiffers ? `${modelName(f.backend, f.model)}, not ${modelName(f.backend, f.setModel)}` : modelName(f.backend, f.model);
 }
 /** For the row: “medium effort”, or “high effort, set to medium” when the setting changed since. */
 export function chipEffort(f) {
   if (f.mock) return '';
+  if (f.nextEffort) return `${effortWord(f.effort)} effort, ${effortWord(f.setEffort)} next`;
   return f.effortDiffers ? `${effortWord(f.effort)} effort, set to ${effortWord(f.setEffort)}` : `${effortWord(f.effort)} effort`;
+}
+
+/**
+ * Whether what an agent’s turns reported (the model, its effort and its context window) is about other settings than
+ * these: a change of backend, model or context window. Not of effort alone, so a turn’s reported effort still reads
+ * against the one set (#1315). The one rule for a change saved with no process running (Sessions.forgetReported) and
+ * for one a process’s exit applies (live-stop.mjs, endLiveProcess; found in review of #2175).
+ * @param {{ backend?: string, model?: string, contextWindow?: number | null }} was @param {typeof was} next
+ */
+export function reportedStale(was, next) {
+  return was.backend !== next.backend || was.model !== next.model || (was.contextWindow ?? null) !== (next.contextWindow ?? null);
+}
+
+/** What waits for the running process to exit, worded by what changed: the model, the effort, or both. @param {any} f */
+function nextClause(f) {
+  if (f.nextModel && f.nextEffort)
+    return ` · new model and effort from the next process, after its running work: ${f.setModel}, ${effortWord(f.setEffort)} effort`;
+  if (f.nextModel) return ` · new model from the next process, after its running work: ${f.setModel}`;
+  if (f.nextEffort) return ` · ${effortWord(f.setEffort)} effort from the next process, after its running work`;
+  return '';
 }
 
 /**
@@ -182,7 +218,8 @@ export function factsText(f) {
   const model = f.modelDiffers ? `${f.model} · not the model you set: ${f.setModel}` : codexDefault(f.backend, f.model) ? 'Codex’s default' : f.model;
   const effort = f.effortDiffers ? `${effortWord(f.effort)} effort on the last turn, set to ${effortWord(f.setEffort)}` : `${effortWord(f.effort)} effort`;
   const ctx = formatContextWindow(f.contextWindow);
-  return ctx ? `${backend} · ${model} · ${effort} · ${ctx}` : `${backend} · ${model} · ${effort}`;
+  const next = nextClause(f);
+  return `${backend} · ${model} · ${effort}${ctx ? ` · ${ctx}` : ''}${next}`;
 }
 
 /** The oldest Claude Code with `autoMemoryDirectory`, a memory folder per agent (#208; Claude Code’s CHANGELOG, 2.1.74). */

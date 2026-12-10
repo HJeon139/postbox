@@ -86,7 +86,9 @@ export function wakeAfterShutdown(rt, sessionId) {
 export function wakeAfterCrash(rt) {
   for (const se of Object.values(rt.s.sessions)) {
     if (rt.delivery.inbox(se.id).some((/** @type {any} */ e) => e.state === 'taken')) continue; // its turn is resent
-    // A session that waited on background work had a live process between turns (live-process.mjs, waitingOnProcess).
-    wakeForStoppedJobs(rt, se.id, processJobs(rt, se.id), 'crash', { wake: false, held: se.background ? { unknown: true } : null });
+    // A session whose process ran on past its turn had a live process between turns: its stored record (liveProcess,
+    // set when it outlived the turn) or, while a message would have waited for it, its wait (waitingOnProcess).
+    const ranOn = se.liveProcess || se.background;
+    wakeForStoppedJobs(rt, se.id, processJobs(rt, se.id), 'crash', { wake: false, held: ranOn ? { unknown: true } : null });
   }
 }

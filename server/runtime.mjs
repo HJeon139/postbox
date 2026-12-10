@@ -25,6 +25,7 @@ import { listenInbox } from './inbox-listeners.mjs';
 import { endJob, expireStaleJobs, recordJob } from './job-records.mjs';
 import { keptJobs, pollKept, stopJob, stopKeptJobs, watchKept } from './kept-jobs.mjs';
 import { Ledger } from './ledger.mjs';
+import { recheckWaiting } from './live-process.mjs';
 import { Memory } from './memory-service.mjs';
 import * as queue from './message-queue.mjs';
 import { closeOldSendCards } from './old-app-sends.mjs';
@@ -281,6 +282,7 @@ export class Runtime {
       if (patch.tools !== undefined) settleToolAsks(this, persona);
     });
     this.bus.on('persona.updated', ({ persona }) => queue.drainMovedOff(this, persona.id));
+    this.bus.on('persona.updated', ({ persona }) => recheckWaiting(this, persona.id)); // free or waiting on its process
     // A quota is its backend’s on the computer that runs it: an agent moved keeps the mark of where it runs now (#442).
     this.bus.on('persona.updated', ({ persona, was }) => quotaMoved(this, persona, was));
     // The inbox’s listeners, last: a final reply’s mentions become entries, and the end of a turn settles them.

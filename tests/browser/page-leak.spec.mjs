@@ -70,6 +70,9 @@ async function open(page, thread) {
   await newestShown(page, app, thread.id);
 }
 
+/** Two frames, for what the page lets go on its next frame after a switch (review-preview.mjs’s marks). */
+const twoFrames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
 /** The live DOM nodes, after two forced garbage collections. */
 async function liveNodes(cdp) {
   for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
@@ -99,10 +102,22 @@ for (const mode of ROOM_MODES)
       const atShort = [];
       for (let r = 0; r < ROUNDS; r++) {
         await open(page, long);
+        await twoFrames(page);
         atLong.push(await liveNodes(cdp));
+        // One copy of the long room’s page is about atLong[0] nodes. Kept, each visit adds one; let go, the count holds.
+        // On a loaded machine what the switch lets go can still be held when the last visit’s count is taken (in the full
+        // browser runs of 10 December 2026, 898 and 512 nodes over, less than a copy), so that count is read again until
+        // it settles under the bound. A page that’s kept is a whole copy over, and never drops.
+        if (r === ROUNDS - 1) {
+          // toPass, not expect.poll, so a failure names the counts it last read, not the first.
+          await expect(async () => {
+            atLong[r] = await liveNodes(cdp);
+            const growth = atLong[r] - /** @type {number} */ (atLong[1]);
+            expect(growth, `live nodes, visit by visit: ${atLong.join(', ')}`).toBeLessThan(atLong[0] * 0.1);
+          }).toPass({ timeout: 5000 });
+        }
         await open(page, short);
-        // A frame for what the page lets go on its next frame after a switch (review-preview.mjs’s marks).
-        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await twoFrames(page);
         atShort.push(await liveNodes(cdp));
       }
       const page1 = await page.evaluate(() => document.getElementsByTagName('*').length);
@@ -110,9 +125,6 @@ for (const mode of ROOM_MODES)
         type: 'measured',
         description: `live nodes at the long room, each visit: ${atLong.join(', ')}; back in the short room: ${atShort.join(', ')}; the short room’s page: ${page1} elements`,
       });
-      // One copy of the long room’s page is about atLong[0] nodes. Kept, each visit adds one; let go, the count holds.
-      const growth = /** @type {number} */ (atLong.at(-1)) - /** @type {number} */ (atLong[1]);
-      expect(growth, `live nodes, visit by visit: ${atLong.join(', ')}`).toBeLessThan(atLong[0] * 0.1);
       // Back in the short room, the long room’s page is let go too, not held until the next visit replaces it. What
       // lets go a frame after the switch (review-preview.mjs’s marks) can still be running when the last count is taken
       // (1 run in 60 on the Mac, window on), so the count is read again until it drops; a page that’s kept never does.

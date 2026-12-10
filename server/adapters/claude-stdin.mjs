@@ -14,9 +14,14 @@
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
 export const STREAM_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json', '--replay-user-messages']);
 
-/** One stream-json user message with `text`, as a line. @param {string} text */
-export function userLine(text) {
-  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null })}\n`;
+/**
+ * One stream-json user message with `text`, as a line. `priority: "next"` has the CLI read it at its next tool
+ * boundary in a running turn (delivery-routes.md, “The routes chosen”); `"now"`, which interrupts, is never sent.
+ * @param {string} text @param {{ priority?: 'next' }} [o]
+ */
+export function userLine(text, { priority } = {}) {
+  const line = { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null, ...(priority ? { priority } : {}) };
+  return `${JSON.stringify(line)}\n`;
 }
 
 /**

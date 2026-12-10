@@ -5,11 +5,10 @@ import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
-import { withQuota } from '../harness-failure.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexStartMessage, codexTurnMapper } from './codex-browser-guide.mjs';
-import { codexEffortOf, errorText } from './codex-mapper.mjs';
+import { codexEffortOf, codexError, errorText } from './codex-mapper.mjs';
 import { codexMcpApprovalConfig, postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexModels, findCodex } from './codex-models.mjs';
@@ -311,12 +310,13 @@ export class CodexAdapter {
       if (msg.method === 'turn/started') activeTurnId = msg.params?.turn?.id ?? activeTurnId;
       const result = mapper.push(msg);
       if (result?.completed) {
-        const err = result.status === 'completed' ? undefined : new Error(why(`Codex turn ${result.status ?? 'did not complete'}`, reported ?? result.reason));
+        const err =
+          result.status === 'completed' ? undefined : codexError(why(`Codex turn ${result.status ?? 'did not complete'}`, reported ?? result.reason), result);
         if (err) fail(err);
         finish(err);
       } else if (result?.error) {
         reported = result.error;
-        fail(withQuota(new Error(cleanSaid(result.error, SAID_MAX)), result.quota));
+        fail(codexError(cleanSaid(result.error, SAID_MAX), result));
       }
     };
     rl.on('line', (line) => {
