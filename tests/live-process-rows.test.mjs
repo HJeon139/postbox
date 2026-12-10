@@ -123,6 +123,8 @@ test('#1975 a retiring process isn’t shown as waiting on background work', { t
 
 test('#1975 a message that waited in the inbox while the process ran on starts its turn at the exit', { timeout: 15_000 }, async () => {
   const { rt, t, se, spawned, go } = await betweenTurns();
+  // Being ended, the process keeps the session busy (Running.busy): an idle one would take the message in (2b).
+  rt.running.retire(se.id);
   rt.sendMessage(t.id, { text: '@coder and then this' });
   await sleep(30);
   assert.ok(
