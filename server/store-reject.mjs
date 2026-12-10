@@ -5,8 +5,11 @@
 // emit or a held release; a commit's original was written before it was applied. The reducer's contract, that a
 // handler which throws changes nothing, is held by tests/state-reject-contract.test.mjs.
 
+import { itemOf } from '../shared/item-index.mjs';
 import { apply, RESERVED } from '../shared/state.mjs';
 import { observeWrites } from '../shared/state-writes.mjs';
+import { workLiveFields } from '../shared/work-live-fields.mjs';
+import { publicWork } from './public-state.mjs';
 
 /** @typedef {{ count: number, first: { seq: number, type: string, error: string }[] }} Rejected */
 
@@ -57,10 +60,14 @@ export function noteRejected(holder, seq, type, error) {
 export function applyOrHold(store, ev) {
   const line = JSON.stringify(ev);
   try {
+    // Live stream frames for work.patch carry the pre-patch public fields so compact Work can update without loading
+    // raw entries (#2112); the stored log line and since() backlog keep only the patch itself.
+    const prior = ev.type === 'work.patch' ? workLiveFields(itemOf(publicWork(store.state, ev.data?.convId) ?? [], ev.data?.id)) : undefined;
     const view = store.snapshotView;
     if (view) observeWrites(view.remember, () => apply(store.state, ev.type, ev.data));
     else apply(store.state, ev.type, ev.data);
-    return { line, kept: line, heard: ev, error: null };
+    const heard = prior ? { ...ev, data: { ...ev.data, prior } } : ev;
+    return { line, kept: line, heard, error: null };
   } catch (error) {
     noteRejected(store, ev.seq, ev.type, error);
     store.lastRejected = ev.seq;

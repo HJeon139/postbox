@@ -3,10 +3,14 @@
 // staying bit-for-bit identical to summarize() across work.add and work.patch events.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { Ledger } from '../server/ledger.mjs';
 import { Store } from '../server/store.mjs';
 import { workOverview } from '../server/work-overview.mjs';
 import { summarize } from '../shared/work.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 function makeStore() {
   const store = new Store(null);
@@ -211,4 +215,40 @@ test('#2112: work.patch on a warm populated index keeps full parity and avoids d
   store.emit('work.patch', { convId: 'th_1', id: 'wc_unseen', patch: { state: 'failed' } });
   const afterUnseen = await assertParity(store, git);
   assert.equal(afterUnseen.failedCount, 1);
+});
+
+test('#2112: stored work.patch events carry no prior (same size as main) while live stream listeners receive prior', async () => {
+  const dir = tempDir('pb-work-patch-size-');
+  const store = new Store(dir);
+  await store.load();
+  const ledger = new Ledger({ store, dataDir: dir });
+  store.emit('project', { id: 'pr_1', name: 'P' });
+  store.emit('thread', { id: 'th_1', projectId: 'pr_1', title: 'T' });
+  ledger.add('th_1', { id: 'tu_1', kind: 'turn', handle: 'dev', startedAt: 100, ms: 10, toolCalls: 1 });
+  ledger.add('th_1', { id: 'wc_1', kind: 'command', turnId: 'tu_1', handle: 'dev', state: 'running', command: 'npm test', at: 101 });
+
+  /** @type {any[]} */
+  const live = [];
+  store.subscribe((ev) => ev.type === 'work.patch' && live.push(ev));
+  const patch = { state: 'failed', exit: 1 };
+  ledger.patch('th_1', 'wc_1', patch);
+  const ev = live.at(-1);
+  await store.flush();
+  const [seg] = await store.segments();
+  const backlogPatch = store.since(0)?.find((e) => e.type === 'work.patch');
+  await store.close();
+
+  assert.equal(live.length, 1);
+  assert.equal(live[0].data.prior?.kind, 'command');
+  assert.equal(live[0].data.prior?.state, 'running');
+  assert.equal(live[0].data.prior?.command, 'npm test');
+
+  const lines = readFileSync(join(dir, seg.name), 'utf8').trim().split('\n');
+  const storedLine = lines.find((l) => l.includes('"work.patch"'));
+  assert.ok(storedLine, 'work.patch line written to disk');
+  const parsed = JSON.parse(storedLine);
+  assert.equal(Object.hasOwn(parsed.data, 'prior'), false, 'stored work.patch must not carry prior');
+  const expectedOnMain = JSON.stringify({ seq: ev.seq, type: 'work.patch', data: { convId: 'th_1', id: 'wc_1', patch } });
+  assert.equal(storedLine.length, expectedOnMain.length, 'stored work.patch must be the exact same size as on main');
+  assert.deepEqual(backlogPatch?.data, { convId: 'th_1', id: 'wc_1', patch });
 });

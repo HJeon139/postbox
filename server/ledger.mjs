@@ -37,7 +37,6 @@ import {
   READ_TOOLS,
   urlsIn,
 } from '../shared/work.mjs';
-import { workLiveFields } from '../shared/work-live-fields.mjs';
 import { fileDiff, output, restore } from './ledger-answers.mjs';
 import { commandSeen, commandStarted, endedAs, folderWatch } from './ledger-commands.mjs';
 import { endTurn } from './ledger-end.mjs';
@@ -92,9 +91,7 @@ export class Ledger {
     return entry;
   }
   patch(convId, id, patch) {
-    if (this.closing) return;
-    const prior = workLiveFields(this.entry(convId, id));
-    this.store.emit('work.patch', { convId, id, patch, prior });
+    if (!this.closing) this.store.emit('work.patch', { convId, id, patch });
   }
   /** Keeps a promise until it settles, so idle() can wait for it. */
   track(p) {
