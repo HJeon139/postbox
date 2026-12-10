@@ -23,7 +23,8 @@ export const STOP_WATCHDOG_MS = 15000;
 export function releaseHeld(rt, sessionId, execution) {
   const held = execution.held.splice(0);
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
-  if (held.length && se) takePending(rt, se, { pending: held }, true);
+  // Called with nothing held too: takePending then wakes the inbox, whose messages waited for this exit as busy.
+  if (se) takePending(rt, se, { pending: held }, true);
 }
 
 /**

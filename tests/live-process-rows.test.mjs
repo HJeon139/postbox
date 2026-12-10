@@ -120,3 +120,15 @@ test('#1975 a retiring process isn’t shown as waiting on background work', { t
   waitingOnProcess(rt, se.id, execution);
   assert.equal(rt.store.pending.session(se.id)?.state, 'idle', 'it’s being ended, not waited on');
 });
+
+test('#1975 a message that waited in the inbox while the process ran on starts its turn at the exit', { timeout: 15_000 }, async () => {
+  const { rt, t, se, spawned, go } = await betweenTurns();
+  rt.sendMessage(t.id, { text: '@coder and then this' });
+  await sleep(30);
+  assert.ok(
+    rt.delivery.inbox(se.id).some((/** @type {any} */ e) => e.state === 'waiting'),
+    'it waits in the inbox, the session busy',
+  );
+  go(); // the job ends, and the process exits with nothing held behind it
+  await until(() => spawned.length === 2, 'the waiting message started its turn, in a process of its own');
+});
