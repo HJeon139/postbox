@@ -102,6 +102,13 @@ The file keeps 43 of the 50 lines the server sent.
 
 Its entry in `tests/single-stream-reply-golden.json` is what the mapper wrote for it when it was added, since the golden holds every recorded turn.
 
+## `network-disconnect.jsonl`
+
+One `codex app-server` turn, codex-cli 0.174.0, recorded on 10 December 2026 (UTC) for #1924 against a local loopback SSE server on `127.0.0.1` that sent `response.created` and immediately destroyed the TCP socket. Nothing left `127.0.0.1`.
+- **How it was made:** a standalone Node driver spawned `codex app-server` with `-c model_provider="localtest"`, `-c model_providers.localtest.name="Local"`, `-c model_providers.localtest.base_url="http://127.0.0.1:<port>/v1"`, `-c model_providers.localtest.env_key="OPENAI_API_KEY"`, `-c model_providers.localtest.wire_api="responses"`, `-c model_providers.localtest.stream_max_retries=2`, and `-c model_providers.localtest.request_max_retries=0`. It sent only `initialize` (id 1), `initialized`, `thread/start` (id 2), and `turn/start` (id 3), so the file does not include Postbox’s `mcpServerStatus/list` or `skills/extraRoots/set` exchanges.
+- **What Codex emitted:** two `error` retries (`willRetry: true`) with `codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }`, followed by a final `error` (`willRetry: false`) and `turn/completed` (`status: "failed"`), both downgraded to `codexErrorInfo: "other"`.
+- **What was dropped and replaced:** non-essential startup, account, rate-limit, and MCP-status notices were dropped; the thread and turn ids were replaced with placeholder UUIDs (`00000000-0000-4000-8000-000000001924` and `...1925`), and paths were replaced with `/workspace` and `/home/user/.codex`. `checkFilePrivacy` finds 0 hits. `tests/codex-network-failure.test.mjs` replays it.
+
 ## The rollout file’s name
 
 Codex names a thread’s rollout file for the local time it started, as in `rollout-<date>T<hh-mm-ss>-<thread id>.jsonl`, while every other time in a recording, such as `createdAt`, is in UTC. In every Codex fixture (this folder and `tests/fixtures/delivery-routes/codex-turn-steer.jsonl`), the time in that name is `00-00-00`, as in `/home/.codex/sessions/2026/11/27/rollout-2026-11-27T00-00-00-thr-1.jsonl`, so no fixture carries a local clock time. The date is left as recorded: in the three `compact` recordings and `auto-compact.jsonl` it’s also the UTC date of `createdAt`, and in some older ones it’s the local date, a day off. This keeps no secret a commit’s own date doesn’t already show (git records each with its time-zone offset), and older commits still hold the full names. No other field in those four recordings holds a local time: the rest are Unix times.
