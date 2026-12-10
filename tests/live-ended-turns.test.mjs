@@ -57,3 +57,59 @@ test('#2182 only a turn that still owns a running task is kept, and the task’s
     'the Monitor’s end reached the turn that started it, once',
   );
 });
+
+// Two ended turns that each own a running task: a task’s end goes to the turn that started it, not to every turn kept
+// (found in review of #2190). Hand-built from the recordings’ own shapes: a top-level init, a task_started naming the
+// task and the tool call that started it, a result, and the task’s task_notification.
+test('#2182 with two ended turns each owning a task, a task’s end reaches its own turn alone', () => {
+  const init = { type: 'system', subtype: 'init', session_id: 's1', parent_tool_use_id: null };
+  const started = (/** @type {string} */ task) => ({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: `toolu_${task}` });
+  const result = { type: 'result', subtype: 'success', is_error: false, result: 'ok' };
+  const notification = (/** @type {string} */ task) => ({
+    type: 'system',
+    subtype: 'task_notification',
+    task_id: task,
+    tool_use_id: `toolu_${task}`,
+    status: 'completed',
+  });
+  const first = /** @type {any} */ (fakeCtx());
+  first.checkpoint = () => {};
+  first.job = () => {};
+  first.live = {
+    outlives: () => {},
+    open: () => ({ ctx: Object.assign(/** @type {any} */ (fakeCtx()), { job: () => {}, checkpoint: () => {}, live: first.live }), settle: () => {} }),
+    control: () => {},
+    retiring: () => false,
+    exited: () => {},
+  };
+  const read = Object.assign(() => {}, { holding: () => ({ subagents: 0, looping: false }), wrote: () => {} });
+  const turns = /** @type {any} */ (
+    liveTurns(
+      { ctx: first, mapper: mapperFor(first), end: () => {} },
+      { child: { stdin: { writableEnded: false } }, read, exited: Promise.resolve(), procs: {} },
+    )
+  );
+  const play = (/** @type {any[]} */ events) => {
+    for (const e of events) {
+      turns.push(e);
+      turns.read(e);
+    }
+  };
+  play([init, started('A'), result]); // the first turn starts task A and ends
+  play([init, started('B'), result]); // a turn the CLI starts itself starts task B and ends
+  assert.equal(turns.earlier.length, 2, 'both kept: each owns a running task');
+  const heard = turns.earlier.map(() => /** @type {string[]} */ ([]));
+  turns.earlier.forEach((/** @type {any} */ m, /** @type {number} */ i) => {
+    const push = m.push.bind(m);
+    m.push = (/** @type {any} */ e) => {
+      if (e.subtype === 'task_notification') heard[i].push(e.task_id);
+      return push(e);
+    };
+  });
+  play([notification('A')]);
+  assert.deepEqual(heard, [['A'], []], 'A’s end reached the first turn alone');
+  assert.equal(turns.earlier.length, 1, 'and the first turn, owning nothing now, is let go');
+  play([notification('B')]);
+  assert.deepEqual(heard, [['A'], ['B']]);
+  assert.equal(turns.earlier.length, 0);
+});
