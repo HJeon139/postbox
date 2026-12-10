@@ -56,12 +56,17 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
  */
 export function withoutAllowed(args, rules) {
   if (!rules.length) return args;
-  const drop = new Set(rules);
+  // One copy per rule: a conversation rule that equals a turn’s own stays, as a later turn has it too.
+  const drop = new Map();
+  for (const r of rules) drop.set(r, (drop.get(r) ?? 0) + 1);
   const out = [];
   let inList = false;
   for (const a of args) {
     if (a.startsWith('--')) inList = a === '--allowedTools';
-    else if (inList && drop.has(a)) continue;
+    else if (inList && drop.get(a) > 0) {
+      drop.set(a, drop.get(a) - 1);
+      continue;
+    }
     out.push(a);
   }
   return out;

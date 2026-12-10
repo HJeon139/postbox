@@ -164,3 +164,28 @@ test('#1975 a process whose first turn had a rule allowed once takes no later me
   go();
   await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
 });
+
+test('#1975 through the turn path, a first turn with an attached file still lets a later message in', { timeout: 15_000 }, async () => {
+  let go = () => {};
+  const resume = new Promise((r) => {
+    go = () => r(undefined);
+  });
+  const r = room([RECORDING, 'block'], { pauseAfter: 12, resume });
+  // A file attached to the first message, which that turn alone may read (attached-files.mjs).
+  r.rt.assets.attachmentPath = () => '/tmp/notes.txt';
+  r.rt.turnService.run(r.se.id, {
+    kind: 'user',
+    text: 'Read the notes, then run the job in the background.',
+    attachments: [{ kind: 'file', name: 'notes.txt' }],
+  });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  assert.ok(r.spawned[0].args.includes('Read(//tmp/notes.txt)'), 'the first turn had the file’s rule');
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await until(() => lines(r.spawned[0]).length === 2, 'the later message entered the running process');
+  go();
+});
+
+test('#1975 a conversation rule that equals a first turn’s own stays in the comparison: one copy is left out per rule', () => {
+  const args = ['--allowedTools', 'mcp__postbox', 'Read(//tmp/a)', 'Read(//tmp/a)', '--settings', '{}'];
+  assert.deepEqual(withoutAllowed(args, ['Read(//tmp/a)']), ['--allowedTools', 'mcp__postbox', 'Read(//tmp/a)', '--settings', '{}']);
+});
