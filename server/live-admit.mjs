@@ -5,6 +5,7 @@
 // it; the adapter refuses one being ended), nothing waits ahead of the message, and the message isn’t a slash command or a host turn’s attach, whose
 // turn the CLI runs as the prompt of a process of its own.
 
+import { attachedFiles } from './adapters/attached-files.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { newTurn } from './turn-new.mjs';
 
@@ -20,7 +21,11 @@ export function enters(rt, se, execution, message, { summarizeTo }) {
   const probe = newTurn(se, message, persona, { where: se.threadId, slash: false, summarizeTo: null, asked: null });
   probe.token = execution.token;
   probe.allowOnce = se.allowOnce ?? [];
-  return execution.control.admit(rt.s.sessions[se.id] ?? se, message, adapterContext(rt, se, probe)) !== null;
+  // With the message’s attached files, as the real turn reads them (turn-run.mjs): each one’s Read rule is an argument a
+  // process started for it would have, so a message with a file waits for the exit rather than failing at the write.
+  const ctx = adapterContext(rt, se, probe);
+  ctx.readFiles = attachedFiles(message, ctx.pathOf);
+  return execution.control.admit(rt.s.sessions[se.id] ?? se, message, ctx) !== null;
 }
 
 /**
