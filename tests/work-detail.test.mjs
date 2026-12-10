@@ -56,3 +56,61 @@ test('opening a file reads only its own newest changes and keeps exact effort', 
   assert.deepEqual(second.rows, changes.slice(0, 5));
   assert.equal(second.before, null);
 });
+
+const turnOf = (id = 't1') => ({ kind: 'turn', id, handle: 'builder' });
+const isConflict = (e) => e.status === 409 || e.statusCode === 409;
+
+test('a continuation whose cursor is gone answers 409, never the whole list', async () => {
+  const turn = turnOf();
+  const commands = Array.from({ length: 120 }, (_, i) => ({ kind: 'command', id: `c${i}`, turnId: turn.id, handle: turn.handle, command: 'ls' }));
+  const store = storeWith([turn, ...commands]);
+  for (const side of ['older', 'newer']) {
+    await assert.rejects(workDetail(store, 'room', new URLSearchParams({ detail: 'commands', [side]: 'gone' }), getGit), isConflict, side);
+  }
+});
+
+test('files and remote edits open at their newest end; the other lists at their latest rows', async () => {
+  const turn = turnOf();
+  const files = Array.from({ length: 60 }, (_, i) => ({ kind: 'file', id: `f${i}`, path: `f${i}.txt`, lastAt: i }));
+  const changes = files.map((f, i) => ({ kind: 'change', id: `ch${i}`, fileId: f.id, turnId: turn.id }));
+  const edits = Array.from({ length: 60 }, (_, i) => ({ kind: 'edit', id: `e${i}`, path: `r${i}.txt`, turnId: turn.id, handle: turn.handle, at: i }));
+  const store = storeWith([turn, ...files, ...changes, ...edits]);
+  const { pages } = await workDetail(store, 'room', new URLSearchParams({ detail: '' }), getGit);
+  assert.equal(pages.files.start, 0);
+  assert.equal(pages.files.rows[0].id, 'f59', 'the newest file first');
+  assert.equal(pages.remote.start, 0);
+  assert.equal(pages.remote.rows[0].path, 'r59.txt', 'the newest remote edit first');
+});
+
+test('a commit row carries whether Git says it was pushed', async () => {
+  const turn = turnOf();
+  const commit = { kind: 'commit', id: 'abc123', turnId: turn.id, handle: turn.handle, at: 1 };
+  const store = storeWith([turn, commit]);
+  const git = { commits: { abc123: { pushed: true } }, files: {}, repos: [] };
+  const { pages } = await workDetail(store, 'room', new URLSearchParams({ detail: '' }), async () => git);
+  assert.equal(pages.vcs.rows.find((row) => row.id === 'abc123').pushed, true);
+});
+
+test('an opening read asks Git again; a cached read and a continuation reuse the last answer', async () => {
+  const turn = turnOf();
+  const store = storeWith([turn]);
+  let calls = 0;
+  const counted = async () => {
+    calls++;
+    return null;
+  };
+  await workDetail(store, 'room', new URLSearchParams({ detail: '' }), counted);
+  await workDetail(store, 'room', new URLSearchParams({ detail: '' }), counted);
+  assert.equal(calls, 2, 'each opening read runs Git, so a push shows');
+  await workDetail(store, 'room', new URLSearchParams({ detail: '', cachedGit: '' }), counted);
+  assert.equal(calls, 2, 'a cached read doesn’t');
+});
+
+test('an idle turn counts its failed commands', async () => {
+  const turn = turnOf();
+  const ok = { kind: 'command', id: 'c1', turnId: turn.id, handle: turn.handle, command: 'ls', state: 'done' };
+  const bad = { kind: 'command', id: 'c2', turnId: turn.id, handle: turn.handle, command: 'false', state: 'failed' };
+  const store = storeWith([turn, ok, bad]);
+  const { pages } = await workDetail(store, 'room', new URLSearchParams({ detail: '' }), getGit);
+  assert.deepEqual(pages.idle.rows[0].idleCounts, { commands: 2, failed: 1, files: 0 });
+});
