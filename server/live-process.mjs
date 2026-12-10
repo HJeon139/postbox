@@ -51,8 +51,9 @@ export function liveHooks(rt, turn, execution, how) {
     changed: () => waitingOnProcess(rt, turn.sessionId, execution),
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
-    /** The process replayed the turn’s message: what the turn took is marked as accepted (Delivery.accepted). */
-    accepted: () => rt.delivery.accepted(turn.sessionId, turn.id),
+    /** The process replayed a line written into the turn: what it carried is marked as accepted (Delivery.accepted), all
+     * the turn took for its own message, or only `entries` for one written into it later. @param {string[]} [entries] */
+    accepted: (/** @type {string[] | undefined} */ entries) => rt.delivery.accepted(turn.sessionId, turn.id, entries),
   };
 }
 
