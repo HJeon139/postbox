@@ -34,7 +34,23 @@ export function ledgerIndex(entries) {
 }
 
 // The ledger entries that give a turn its line, including a change only while its file is available.
-const LINE_KINDS = new Set(['command', 'commit', 'edit', 'external', 'publish', 'read']);
+export const LINE_KINDS = new Set(['command', 'commit', 'edit', 'external', 'publish', 'read']);
+// Kinds that count as lasting work or tried work, shared by summarize() and the incremental overview index (#2194).
+export const LASTING_KINDS = new Set(['change', 'commit', 'push', 'external', 'publish', 'edit']);
+export const TRIED_KINDS = new Set(['change', 'command']);
+
+export const sumTokens = (t) => (t ? (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0) : 0);
+export const emptyTurnTotals = () => ({ turns: 0, ms: 0, toolCalls: 0, costUsd: 0, tokens: 0, pricedCount: 0 });
+
+/** Adds or subtracts one turn’s effort fields into a running totals bucket. */
+export function addTurnDelta(bucket, t, sign = 1) {
+  bucket.turns += sign;
+  bucket.ms += sign * (t.ms ?? 0);
+  bucket.toolCalls += sign * (t.toolCalls ?? 0);
+  bucket.costUsd += sign * (t.costUsd ?? 0);
+  bucket.tokens += sign * sumTokens(t.tokens);
+  if (typeof t.costUsd === 'number') bucket.pricedCount += sign;
+}
 
 /** @param {LedgerIndex} index @param {string} turnId */
 export function hasWorkLine(index, turnId) {
