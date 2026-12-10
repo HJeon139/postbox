@@ -31,6 +31,8 @@ export const client = {
   /** @type {Map<string, import('./item-ranges.mjs').Range>} */
   ranges: new Map(),
   config: null,
+  /** @type {((text: string) => Promise<boolean>) | null} asks whether a save may stop running work (narrow-confirm.mjs) */
+  confirmNarrowing: null,
   seq: 0,
   epoch: '',
   // Whether the server can save changes, and why not (ST-3): { writable, cause: { code, message } | null, lost, warning,
@@ -238,7 +240,12 @@ addEventListener('pageshow', (e) => {
  * made by a click holds its control until it’s answered, so one press is one request (#2102, press-once.mjs).
  */
 export function api(path, body, method = 'POST') {
-  const answer = ask(path, body, method);
+  const answer = ask(path, body, method).catch((/** @type {any} */ e) => {
+    // A save that would stop an agent’s running work asks first (narrow-confirm.mjs, #2156): confirmed, it goes again;
+    // kept, nothing is saved, and the page redraws from the state it has.
+    if (e?.code !== 'narrows' || typeof client.confirmNarrowing !== 'function') throw e;
+    return client.confirmNarrowing(e.message).then((go) => (go ? ask(path, { ...body, confirmStop: true }, method) : { kept: true }));
+  });
   // A read holds nothing: only a write is a press that changes something.
   return method === 'GET' ? answer : holdPress(answer, client);
 }

@@ -14,6 +14,7 @@ import { goHome, lastIn, latestIn, remember } from './last-place.mjs';
 import { focusAddressed } from './needs-nav.mjs';
 import { notify } from './notify-toast.mjs';
 import { closeThread, loaded, whenLoaded } from './open-threads.mjs';
+import './narrow-confirm.mjs';
 import { mountPane } from './pane.mjs';
 import { canonical } from './pane-route.mjs';
 import './quota-reset.mjs';
