@@ -170,6 +170,17 @@ function effortByAgent({ turns, changes, files, commands, keptBy }) {
 }
 
 /**
+ * The turns with an entry of one of `kinds`, from the entries summarize() already split by kind. A plain loop: it runs
+ * on every paint of the Work view, for one turn as for the whole room (found in review of #2195).
+ * @param {Record<string, any[]>} byKind @param {Iterable<string>} kinds @returns {Set<string>}
+ */
+function turnsOf(byKind, kinds) {
+  const out = new Set();
+  for (const k of kinds) for (const e of byKind[k] ?? []) out.add(e.turnId);
+  return out;
+}
+
+/**
  * The ledger’s totals, for one conversation’s entries (state.work[conversationId]), optionally for one agent or one
  * turn. git is GET …/work/git’s answer, or null before it arrives.
  * @param {any[]} entries
@@ -212,8 +223,8 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   // push or write outside Postbox. A turn whose change a later one put back still has it in its list (#195). An edit
   // on a host may have lasted: Postbox can’t tell, so it doesn’t call that turn idle (#120).
   const byKind = { change: changes, command: commands, commit: commits, push: pushes, external, publish: publishes, edit: edits };
-  const lastingTurn = new Set([...LASTING_KINDS].flatMap((k) => byKind[k] ?? []).map((e) => e.turnId));
-  const tried = new Set([...TRIED_KINDS].flatMap((k) => byKind[k] ?? []).map((e) => e.turnId));
+  const lastingTurn = turnsOf(byKind, LASTING_KINDS);
+  const tried = turnsOf(byKind, TRIED_KINDS);
   const idle = turns.filter((t) => tried.has(t.id) && !lastingTurn.has(t.id));
   return {
     files,
