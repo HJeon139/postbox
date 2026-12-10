@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import net from 'node:net';
 import { test } from 'node:test';
-import { start } from '../server/index.mjs';
-import { tempDir } from './temp-dirs.mjs';
+import { start } from '../../server/index.mjs';
+import { tempDir } from '../temp-dirs.mjs';
 
 function freePort() {
   return new Promise((resolve, reject) => {
