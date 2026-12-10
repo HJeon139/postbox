@@ -59,3 +59,17 @@ for (const [how, back] of /** @type {[string, (d: Delivery) => void][]} */ ([
     assert.equal(now()?.takenBy, null);
     assert.equal(now()?.acceptedAt, null, 'the mark belonged to the take that ended');
   });
+
+// Found in the integrator’s review of #2185: with the entry not yet marked, another turn’s replay marks nothing, so a
+// replay is matched to the take it belongs to, not to any taken entry in the session.
+test('another turn’s replay doesn’t mark an entry this turn took and hasn’t had replayed', () => {
+  const store = new Store(null);
+  store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state: 'idle' });
+  const running = new Running();
+  running.begin({ sessionId: 'se_b' });
+  const delivery = new Delivery({ store, bus: new Bus(), running, chainHeld: () => false, sizeOf: () => 0 });
+  const e = delivery.send({ sessionId: 'se_b', threadId: 'th_c', source: 'mention', itemId: 'it_1', from: 'alpha' });
+  delivery.takeOne('se_b', e.id, 'tu_1');
+  delivery.accepted('se_b', 'tu_other');
+  assert.equal(delivery.inbox('se_b').find((x) => x.id === e.id)?.acceptedAt ?? null, null);
+});
