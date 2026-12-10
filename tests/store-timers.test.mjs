@@ -44,6 +44,7 @@ const PLACED = {
   'identity/stream-end.mjs': 3, // ends a hosted stream when its sign-in ends, by closing its connection: no store
   'identity/alb-key-fetch.mjs': 1, // the deadline on a hosted Postbox’s fetch of a sign-in key, which ends the fetch: no store
   'kept-jobs.mjs': 1, // pollKept: skips its tick while closed
+  'live-stop.mjs': 1, // the idle Stop’s watchdog (#1975): lets go of a process that won’t exit; what waited goes through takePending, whose turns wait while the store is closed, as the Stop watchdog’s do
   'lint-delivery.mjs': 5, // an injected setTimer before a lint turn: a start, held by heldTurn while closed
   'live-buffer.mjs': 1, // a turn’s coalesced session frame, at the end of its tick: sendLive, which holds it behind the store’s held writes
   'live-text.mjs': 1, // stores a running reply’s words as its window ends: an item.text emit, memory-only while closed like stream text (I1)

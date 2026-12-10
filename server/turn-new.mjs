@@ -1,5 +1,6 @@
-// A new turn’s record, before it runs: what it answers, where, for whom, and its own MCP token. Its own module beside
-// turn-run.mjs, which starts the turn (designs/architecture/code-size.md, “Module and function size”).
+// A new turn’s record, before it runs: what it answers, where, for whom, and its own MCP token; and the session shown
+// at work on it. Its own module beside turn-run.mjs, which starts the turn (designs/architecture/code-size.md, “Module
+// and function size”).
 
 import { randomUUID } from 'node:crypto';
 import { newId } from './store.mjs';
@@ -59,4 +60,43 @@ export function newTurn(se, message, persona, { where, slash, summarizeTo, asked
     keepJobs: new Set(),
     asked,
   };
+}
+
+/** Who a turn answers, for the side thread’s line that shows it at work: an agent by its handle, or you. @param {any} turn */
+function startedBy(turn) {
+  if (turn.kind === 'agent') return turn.from;
+  return turn.kind === 'user' ? 'you' : null;
+}
+
+/**
+ * The session shows the agent at work on the turn, which takes the rules the person allowed once. A turn the CLI
+ * starts itself can’t use them, since its process’s arguments are fixed, so it leaves them for the next turn Postbox
+ * starts (`takesAllowOnce: false`, live-process.mjs).
+ * @param {any} rt @param {any} se @param {any} turn @param {{ takesAllowOnce?: boolean }} [o]
+ */
+export function atWork(rt, se, turn, { takesAllowOnce = true } = {}) {
+  const where = turn.threadId;
+  // Rules the person allowed once (from a refusal card) apply to this turn only.
+  turn.allowOnce = takesAllowOnce ? (se.allowOnce ?? []) : [];
+  rt.sessions.update(se.id, {
+    ...(takesAllowOnce ? { allowOnce: [] } : {}),
+    endingSubagents: [],
+    glimpse: '',
+    // Where the turn is, when it’s in a side thread (#121): the conversation shows the agent at work there.
+    sideTurn: where === se.threadId ? null : { threadId: where, by: startedBy(turn) },
+    state: 'think',
+    // Moving on clears a need tied to a turn; the cards that wait until answered stay (card-needs.mjs RANK).
+    needs: turn.movesOn && rt.turnService.asks.turnTied(se.needs?.kind) ? null : se.needs,
+    // This turn is the last turn from its start (card-needs.mjs turnsOf), so a restart that cuts it off, or a card
+    // released after it leaves the running turns, doesn't count a block from the turn before.
+    lastTurnId: turn.id,
+    // A turn that doesn't move on keeps the turns still asking you something, so their refusals and tool requests
+    // count until you move on (card-needs.mjs keptTurns). Read before this patch moves lastTurnId on.
+    keptTurnIds: turn.movesOn ? [] : rt.turnService.asks.keptTurns(se),
+    // A turn that doesn't move on keeps the block it found waiting (#69): it counts mid-turn, at the turn's end and
+    // after a restart (card-needs.mjs `keep`), even if a permission takes the need meanwhile. In the store, as above.
+    keptId: !turn.movesOn && se.needs?.kind === 'block' ? se.needs.itemId : null,
+    currentStep: 'Thinking',
+    finishedAt: null,
+  });
 }

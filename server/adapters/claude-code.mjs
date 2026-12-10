@@ -35,10 +35,12 @@ import { createInterface } from 'node:readline';
 import { claudeModels } from '../remote/host/harness-models.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
-import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteSaid, remoteTurn } from './claude-code-remote.mjs';
-import { exitFailure, SIZE_LIMIT_START_TEXT, sessionTooLarge } from './claude-result.mjs';
+import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteTurn } from './claude-code-remote.mjs';
+import { liveTurns } from './claude-live.mjs';
+import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
+import { runEnd } from './claude-run-end.mjs';
 import { promptIn, STREAM_INPUT_ARGS } from './claude-stdin.mjs';
-import { createStreamMapper, forkPointMissing, windowFor } from './claude-stream.mjs';
+import { createStreamMapper, windowFor } from './claude-stream.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
@@ -64,7 +66,8 @@ export function forkPoint(state) {
  * Reads the CLI’s stream-json from `child` into `mapper`, handing each line to recorderFor (POSTBOX_CLAUDE_RECORD), and
  * saving the session ID when the init event names a new one, and handing each event to `read` (promptIn’s).
  * Attached after the prompt is written, in the same tick, so no line can come before it.
- * @param {any} ctx @param {any} child @param {ReturnType<typeof createStreamMapper>} mapper @param {(e: any) => void} read
+ * @param {any} ctx @param {any} child @param {{ push: (e: any) => void }} mapper  the turns’ router (claude-live.mjs)
+ * @param {(e: any) => void} read
  */
 function readStream(ctx, child, mapper, read) {
   const record = recorderFor(ctx, process.env.POSTBOX_CLAUDE_RECORD);
@@ -236,29 +239,32 @@ export class ClaudeCodeAdapter {
           ),
         ),
       );
+      child.stdin.on('error', () => {});
+      // Recorded once the CLI, or its host, has it (prompt-sent.mjs). An attach replays what was sent.
+      const written = attach ? undefined : recordOnceWritten(ctx, child, { guide, text: prompt });
       const stderr = stderrTail(child);
+      // The process’s turns: this run’s, then any the CLI starts itself once it has outlived this one (claude-live.mjs).
+      // At the limit the process retires first, so its token is refused from then (#126), and ends as Stop ends it.
+      const atLimit = () => {
+        ctx.live?.retire();
+        return stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled });
+      };
+      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit });
+      const end = (/** @type {Error | null} */ err) => {
+        finished = true;
+        stop.off();
+        if (err) reject(err);
+        else resolve({});
+      };
+      const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs });
       const done = (code) => {
+        if (turns.close(code, stderr())) return; // a process that outlived its first turn ends its own way (claude-live.mjs)
         if (finished) return;
         finished = true;
         stop.off();
-        // A fork whose branch point is gone keeps nothing from this run: no session id, no checkpoint.
-        if (fork?.uuid && !ctx.signal.aborted && forkPointMissing(mapper.result, stderr())) return resolve({ missingForkPoint: true });
-        ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
-        const current = mapper.sessionId ?? ctx.state.claudeSessionId;
-        // On a host, the result says what stderr does (remoteSaid). A session too large to go on (#674) keeps no
-        // checkpoint, so no thread branches into it.
-        const said = remote ? remoteSaid(stderr(), mapper.result) : stderr();
-        const tooLarge = sessionTooLarge(mapper.result, said);
-        if (mapper.lastUuid && current && !tooLarge) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
-        if (ctx.signal.aborted) return resolve({});
-        // A session to resume or fork that Claude Code no longer has.
-        if ((resume || fork) && /No conversation found|session .* not found/i.test(said)) return resolve({ missingSession: true });
-        // One too large to go on: a resumed or forked one starts over (deliver); any other, or a replay, isn’t kept.
-        if (tooLarge && (resume || fork) && !attach) return resolve({ tooLarge: true });
-        if (tooLarge) ctx.saveState({ claudeSessionId: null });
-        const error = exitFailure(mapper, code, stderr());
-        if (error) return reject(error);
-        resolve({});
+        const ran = runEnd({ ctx, mapper, code, stderr: stderr(), fork, resume, attach, remote });
+        if (ran.error) return reject(ran.error);
+        resolve(ran.value);
       };
       // A stopped turn ends once its CLI’s whole group has exited, even if something it started still holds its output
       // open, so the session’s next turn never runs beside it (#126).
@@ -267,15 +273,7 @@ export class ClaudeCodeAdapter {
       child.on('exit', (code) => {
         if (ctx.signal.aborted) settle(code);
       });
-      child.stdin.on('error', () => {});
-      // Recorded once the CLI, or its host, has it (prompt-sent.mjs). An attach replays what was sent.
-      const written = attach ? undefined : recordOnceWritten(ctx, child, { guide, text: prompt });
-      readStream(
-        ctx,
-        child,
-        mapper,
-        promptIn(child, prompt, written, { held: !remote, end: () => stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled }) }),
-      );
+      readStream(ctx, child, turns, turns.read);
     });
   }
 }

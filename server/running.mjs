@@ -18,7 +18,12 @@ import { randomUUID } from 'node:crypto';
 
 /** @typedef {any} Turn  a live turn, as turn-run.mjs’s newTurn makes it; Running reads only its sessionId */
 /** @typedef {{ turn: Turn, held: any[], silent: boolean }} Exiting  what waits for a stopped turn’s exit */
-/** @typedef {{ token: string, retiring: boolean }} Execution  a live process that can outlive its turn, and its token */
+/**
+ * @typedef {{ token: string, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
+ *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown } }} Execution
+ *   a live process that can outlive its turn: its token; whether a turn has ended in it while it ran on (outlived); what
+ *   waits for it to exit (held, as a turn’s pending); its exit (gone, settled by exit()); and what reaches it with no turn
+ */
 
 export class Running {
   constructor() {
@@ -40,6 +45,12 @@ export class Running {
     this.executions = new Map();
     /** Whether a shutdown stopped waiting for stopped turns to exit (releaseWaits) */
     this.released = false;
+    /** @type {() => void} settles `release` */
+    this.unblock = () => {};
+    /** Settles when a shutdown stops waiting, so a wait for a live process’s exit (processExit) ends too */
+    this.release = new Promise((done) => {
+      this.unblock = () => done(undefined);
+    });
     this.shuttingDown = false;
   }
 
@@ -59,7 +70,8 @@ export class Running {
    * @param {string} sessionId
    */
   midTurn(sessionId) {
-    return this.turns.has(sessionId) || this.exiting.has(sessionId);
+    // A process that outlived its turn is mid-turn for placement too: it isn’t moved to or from a host (#1975).
+    return this.turns.has(sessionId) || this.exiting.has(sessionId) || this.executions.has(sessionId);
   }
 
   /** Whether the session’s turn on a host waits to be attached again (#1135). @param {string} sessionId */
@@ -69,7 +81,8 @@ export class Running {
 
   /**
    * Whether a session can’t take a delivery now, so what’s queued for it waits: a turn running, a stopped one still
-   * exiting, or a host turn waiting to be attached again. The one rule a wake and a drain read.
+   * exiting, a host turn waiting to be attached again, or a live process that outlived its turn, until it exits (a new
+   * message doesn’t enter it yet: designs/508/1975-live-process.md, 2a). The one rule a wake and a drain read.
    * @param {string} sessionId
    */
   busy(sessionId) {
@@ -112,7 +125,12 @@ export class Running {
    */
   openExecution(sessionId) {
     if (this.executions.has(sessionId)) throw new Error(`Session ${sessionId} already has a live process.`);
-    const execution = { token: randomUUID(), retiring: false };
+    let exit = () => {};
+    const gone = new Promise((done) => {
+      exit = () => done(undefined);
+    });
+    /** @type {Execution} */
+    const execution = { token: randomUUID(), retiring: false, outlived: false, held: [], gone, exit, control: {} };
     this.executions.set(sessionId, execution);
     return execution;
   }
@@ -174,9 +192,20 @@ export class Running {
     return new Promise((done) => waits.push(() => done()));
   }
 
+  /**
+   * Its live process’s exit, if one outlives its turn: what the agent’s removal waits for too, beside afterExit (#1975).
+   * Settled at once after a shutdown stopped waiting, as afterExit is. @param {string} sessionId
+   */
+  processExit(sessionId) {
+    const execution = this.executions.get(sessionId);
+    if (!execution || this.released) return Promise.resolve();
+    return Promise.race([execution.gone, this.release]);
+  }
+
   /** Settles every wait for a stopped turn’s exit: Postbox, shutting down, waits for those processes no longer. */
   releaseWaits() {
     this.released = true;
+    this.unblock();
     for (const waits of this.exitWaits.values()) for (const done of waits) done();
     this.exitWaits.clear();
   }

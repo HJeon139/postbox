@@ -18,8 +18,8 @@ export function eraseThreads(rt, ids, why, stopped = []) {
   ).catch((e) => console.error(`Postbox couldn’t stop the background jobs of a removed conversation: ${e.message}`));
   for (const id of ids) {
     for (const sid of rt.store.pending.thread(id)?.members ?? []) {
-      // A turn it still has would run on for a session that’s gone.
-      if (rt.turns?.has(sid)) rt.stop(sid, { silent: true, by: 'you' });
+      // A turn it still has, or a process that outlived its last turn (#1975), would run on for a session that’s gone.
+      if (rt.turns?.has(sid) || rt.running?.executionOf(sid)) rt.stop(sid, { silent: true, by: 'you' });
       rt.stopMirrorFor(sid);
       dropSchedulesOf(rt, sid);
       rt.sessions.remove(sid);

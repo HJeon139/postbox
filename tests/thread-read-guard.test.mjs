@@ -29,6 +29,7 @@ const THREAD_READS = {
   'catch-up.mjs': ['catchUp', 'turnTail'], // a prompt for a later turn
   'host-tool.mjs': ['hostTool'], // assets.search and assets.list for an app: read tools
   'items-routes.mjs': ['itemsRoute', 'searchItems'], // HTTP answers, including the thread check after a cold search
+  'live-process.mjs': ['cliTurn'], // the conversation’s project, for a CLI-started turn’s work ledger, as deliver reads it
   'message-attachments.mjs': ['attachmentPath'], // a project file attached to the person’s message, read for the turn
   'newer-waiting.mjs': ['waitingFor'], // a prompt for a later turn: the title of the thread a message waits in
   'denial-answer.mjs': ['answerDenial'], // the person’s action on an item they see
