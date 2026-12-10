@@ -4,13 +4,16 @@
 // process”). Through the normal turn path, on the idle room live-admission-room.mjs describes.
 
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { sameProcess } from '../server/adapters/claude-admit.mjs';
 import * as arrange from './arrange.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
 import { idleProcess, lines, RECORDING, waits } from './live-admission-room.mjs';
 import { room, sleep, until } from './live-process-room.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 test('#1975 a message with an attached file waits for the exit: its Read rule is an argument the process lacks', { timeout: 15_000 }, async () => {
   await waits(
@@ -86,4 +89,22 @@ test('#1975 a message while a report is owed waits for the exit: the report’s 
   go(); // the report’s turn (init 23 to result 25), then the exit
   await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /And then this\./);
+});
+
+test('#1975 in UAT recording mode, a message written into the process records its prompt, as a first turn’s is (#1528)', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const file = join(tempDir('pb-live-prompts-'), 'prompts.jsonl');
+  r.rt.config.promptsFile = file;
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'Please acknowledge.' });
+  await until(() => existsSync(file) && readFileSync(file, 'utf8').includes('Please acknowledge.'), 'the written prompt was recorded');
+  // Its guide once, then the prompt (turn-prompt.mjs).
+  const recorded = readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+  assert.ok(
+    recorded.some((l) => l.type !== 'guide' && JSON.stringify(l).includes('Please acknowledge.')),
+    'the prompt line',
+  );
+  r.go();
 });

@@ -13,6 +13,7 @@ import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper, windowFor } from './claude-stream.mjs';
 import { folderOf } from './folder.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
+import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf } from './setup.mjs';
 
 /** A turn’s mapper, as run() makes the first’s. @param {any} ctx */
@@ -151,7 +152,7 @@ class LiveTurns {
     if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
     // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
     if (this.started.allowedOnce) return null;
-    const { args, prompt } = argsNow({ ...this.started, session, message, ctx });
+    const { args, prompt, guide } = argsNow({ ...this.started, session, message, ctx });
     if (!sameProcess(args, withoutAllowed(this.started.args, this.started.scoped))) return null;
     return () =>
       new Promise((resolve, reject) => {
@@ -159,7 +160,8 @@ class LiveTurns {
         const stop = stopOnAbort(ctx.signal, () => this.stopWith(Array.isArray(ctx.signal.reason?.keepJobs) ? ctx.signal.reason.keepJobs : []));
         this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop, written: true };
         this.stdinRead.wrote();
-        this.child.stdin.write(userLine(prompt));
+        // Recorded, in UAT recording mode, once the write succeeded, as the first turn’s is (prompt-sent.mjs, #1528).
+        this.child.stdin.write(userLine(prompt), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
       });
   }
 

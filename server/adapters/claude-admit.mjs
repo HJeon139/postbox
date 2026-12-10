@@ -41,13 +41,13 @@ export function addDirsFor(ctx, cwd) {
  * What a turn for `message` would start the CLI with now, in the process’s folder and its Claude Code session, and its
  * prompt. Only for this computer: a host turn has no live process.
  * @param {{ workRoot: string, cwd: string, session: any, message: any, ctx: any }} o
- * @returns {{ args: string[], prompt: string }}
+ * @returns {{ args: string[], prompt: string, guide: string }}
  */
 export function argsNow({ workRoot, cwd, session, message, ctx }) {
   const turned = turnGuide(message, { persona: ctx.persona, session, handles: ctx.handles, room: ctx.room, project: ctx.project, brief: session?.brief });
   const id = ctx.state.claudeSessionId;
   const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null });
-  return { args: [...args, ...STREAM_INPUT_ARGS], prompt: formatMessage(turned.message, attachmentPaths(ctx, null)) };
+  return { args: [...args, ...STREAM_INPUT_ARGS], prompt: formatMessage(turned.message, attachmentPaths(ctx, null)), guide: turned.guide };
 }
 
 /**
