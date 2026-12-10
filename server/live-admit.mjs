@@ -30,7 +30,7 @@ export function mayUse(rt, se, execution, message, { summarizeTo }) {
  * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
  */
 export function enters(rt, se, execution, message, { summarizeTo }) {
-  if (!execution.outlived || execution.held.length || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
+  if (!execution.outlived || execution.refused || execution.held.length || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
   if (!mayUse(rt, se, execution, message, { summarizeTo })) return false;
   const persona = rt.persona(se.personaId);
   const probe = newTurn(se, message, persona, { where: se.threadId, slash: false, summarizeTo: null, asked: null });
@@ -43,9 +43,16 @@ export function enters(rt, se, execution, message, { summarizeTo }) {
   return execution.control.admit(rt.s.sessions[se.id] ?? se, message, ctx) !== null;
 }
 
-/** The live process turned the message away at the write: it was never taken, and goes back (putBack). */
-export const refusedAtWrite = () =>
-  Object.assign(new Error('Claude Code’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
+/**
+ * The live process turned the message away at the write: it was never taken, and goes back (putBack). The process
+ * takes no message from then on (`refused`, which enters() reads): the check and the write disagreed about it, so
+ * admitting the message again would only write and refuse it again, in a loop (found in review of #2172).
+ * @param {any} execution
+ */
+export function refusedAtWrite(execution) {
+  if (execution) execution.refused = true;
+  return Object.assign(new Error('Claude Code’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
+}
 
 /**
  * Starts a begun turn in the live process: its message is written in, and what’s returned settles at the turn’s
@@ -55,7 +62,7 @@ export const refusedAtWrite = () =>
  */
 export function writeInto(execution, session, message, ctx) {
   const start = execution.control.admit?.(session, message, ctx);
-  if (!start) return Promise.reject(refusedAtWrite());
+  if (!start) return Promise.reject(refusedAtWrite(execution));
   return start();
 }
 

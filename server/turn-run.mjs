@@ -214,7 +214,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
-    if (live && !into) throw refusedAtWrite();
+    if (live && !into) throw refusedAtWrite(live);
     if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });

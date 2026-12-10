@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 /** @typedef {any} Turn  a live turn, as turn-run.mjs’s newTurn makes it; Running reads only its sessionId */
 /** @typedef {{ turn: Turn, held: any[], silent: boolean }} Exiting  what waits for a stopped turn’s exit */
 /**
- * @typedef {{ token: string, backend: string, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
+ * @typedef {{ token: string, backend: string, refused?: boolean, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
  *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown, holding?: () => { subagents: number, looping: boolean } }, atLimit?: { jobs: any[], held: any } }} Execution
  *   a live process that can outlive its turn: its token; whether a turn has ended in it while it ran on (outlived); what
  *   waits for it to exit (held, as a turn’s pending); its exit (gone, settled by exit()); what reaches it with no turn;

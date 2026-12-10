@@ -141,3 +141,28 @@ test('#1975 a message the process turns away at the write goes back, never taken
   await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /Not an inbox entry\./);
 });
+
+// Found in review of #2172: if the check and the write disagree, a refused message put back would be admitted, written
+// and refused again without end. After one refusal, the process takes no message, and every later one waits for its exit.
+test('#1975 after one refusal at the write, the process takes no message: the put-back one waits, asked once', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const execution = /** @type {any} */ (r.rt.running.executionOf(r.se.id));
+  // The check always says yes; the write always says no, as a probe and a real context that disagree would.
+  const admit = execution.control.admit;
+  let writes = 0;
+  execution.control.admit = (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => {
+    if (!ctx.live) return admit(session, message, ctx); // the probe has no live hooks; a begun turn’s context does
+    writes++;
+    return null;
+  };
+  r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
+  await until(() => writes >= 1, 'its turn began, and was refused at the write');
+  await until(() => !r.rt.turns.has(r.se.id), 'its turn ended');
+  await sleep(50);
+  assert.equal(writes, 1, 'not written again: it isn’t admitted after the refusal');
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing was written');
+  assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
+  r.go();
+  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  assert.match(r.spawned[1].stdin, /please acknowledge/);
+});
