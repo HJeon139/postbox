@@ -225,8 +225,9 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   turn.exited = run.then(gone, gone);
   const ended = (/** @type {any} */ err) => {
     // A message its live process never took goes back to where it waited (live-admit.mjs, putBack), and the turn ends
-    // as a stop does, with no failure to show.
-    if (err?.notTaken) putBack(rt, se.id, turn);
+    // as a stop does, with no failure to show. Not one the person stopped: the Stop settled it, and running it again in
+    // a new process would undo the Stop (found in review of #2172).
+    if (err?.notTaken && !turn.abort.signal.aborted) putBack(rt, se.id, turn);
     endTurn(rt, turn, err);
     if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
   };
