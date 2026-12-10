@@ -35,7 +35,13 @@ export function keepEvent(seq, type, data, sessions = new Map(), events = EVENTS
   // them (tools/atif.mjs).
   if (type.startsWith('clock.') || type === 'item.text' || type.startsWith('entry.')) return { seq, type, data };
   if (type === 'work.add' && WORK_KINDS.has(data?.entry?.kind)) return { seq, type, data };
-  if (type === 'work.patch') return { seq, type, data };
+  if (type === 'work.patch') {
+    if (data && Object.hasOwn(data, 'prior')) {
+      const { prior: _prior, ...rest } = data;
+      return { seq, type, data: rest };
+    }
+    return { seq, type, data };
+  }
   // A session event holds the whole session; the checks read only its state, and finishedAt, which a turn clears. The
   // triggers (tools/uat/triggers.mjs) also read Stop’s question about background jobs, and the jobs themselves (#126),
   // when the session has them.

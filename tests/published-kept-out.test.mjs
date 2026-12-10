@@ -25,6 +25,9 @@ const PORT = 4452;
 const host = `127.0.0.1:${PORT}`;
 const SECRET = `published-secret-${randomUUID()}`;
 const NOTE_SECRET = `note-secret-${randomUUID()}`;
+const WORK_ENTRY = 'wf_privacy';
+const WORK_TURN = 'tu_privacy';
+const WORK_PATH = 'ledger-check.md';
 /** Whether a text carries either secret. @param {string} text */
 const leaks = (text) => text.includes(SECRET) || text.includes(NOTE_SECRET);
 /** @type {any} */
@@ -76,6 +79,7 @@ before(async () => {
     project: thread.projectId,
     host: app.rt.addHost({ name: 'host.example.com' }).id,
   };
+  arrange.addWork(app.rt, ids.thread, { id: WORK_ENTRY, turnId: WORK_TURN, kind: 'file', rel: WORK_PATH });
   const page = await call({ path: '/', headers: NAVIGATION });
   const cookie = page.headers['set-cookie'].split(';')[0];
   sinceBefore = app.store.state.seq;
@@ -139,8 +143,16 @@ const GET_ROUTES = {
   '/mcp': { paths: () => ['/mcp'], status: 405 },
   '/api/state': { paths: () => ['/api/state'], status: 200 },
   '/api/stream': { paths: () => [], status: 200 }, // read as a stream above
-  '^\\/api\\/threads\\/([^/]+)\\/(items|search)$': {
-    paths: (i) => [`/api/threads/${i.thread}/items?asks=20&head=20`, `/api/threads/${i.thread}/search?q=secret`],
+  '^\\/api\\/threads\\/([^/]+)\\/(items|search|work)$': {
+    paths: (i) => [
+      `/api/threads/${i.thread}/items?asks=20&head=20`,
+      `/api/threads/${i.thread}/search?q=secret`,
+      `/api/threads/${i.thread}/work`,
+      `/api/threads/${i.thread}/work?overview`,
+      `/api/threads/${i.thread}/work?entry=${WORK_ENTRY}`,
+      `/api/threads/${i.thread}/work?ref=${WORK_PATH}`,
+      `/api/threads/${i.thread}/work?turn=${WORK_TURN}`,
+    ],
     status: 200,
   },
   '/api/mcp-servers': { paths: (i) => [`/api/mcp-servers?personaId=${i.persona}&projectId=${i.project}`], status: 200 },

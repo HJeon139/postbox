@@ -21,8 +21,8 @@ export function shownList(convId, pane, repaint) {
   const drawn = new Map();
   return {
     /** The list to draw: the newest, or the one shown while the person reads. */
-    current() {
-      if (!hold.reading()) list = appsAndReviews(client.state.work?.[convId] ?? []);
+    current(overview) {
+      if (!hold.reading()) list = overview ?? appsAndReviews(client.state.work?.[convId] ?? []);
       drawn.clear();
       for (const p of list) if (p.what === 'app') drawn.set(p.blockId, retiredApp(client.state.apps?.[p.blockId]));
       return list;
@@ -38,9 +38,9 @@ export function shownList(convId, pane, repaint) {
 /**
  * The section, or null when the agents showed no app or review.
  * @param {string} convId @param {any[]} list  shownList’s @param {Record<string, any>} apps  state.apps
- * @param {{ all: boolean, showAll: () => void }} opts  all: every one, not the first few
+ * @param {{ total: number, showAll: () => void }} opts  all: every one, not the first few
  */
-export function shownSection(convId, list, apps, { all, showAll }) {
+export function shownSection(convId, list, apps, { total, showAll }) {
   if (!list.length) return null;
   const make = (/** @type {any} */ p) =>
     row(
@@ -51,5 +51,5 @@ export function shownSection(convId, list, apps, { all, showAll }) {
       retiredApp(p.what === 'app' ? apps?.[p.blockId] : null) ? h('span.status-tag', 'Retired') : null,
       h('span.small.dim', `${p.what === 'app' ? `app v${p.version ?? 1}` : 'review'} · ${p.handle}`),
     );
-  return sec('wc-shown', 'Apps and reviews', String(list.length), all ? h('ul.wc-list', list.map(make)) : short(list, make, showAll));
+  return sec('wc-shown', 'Apps and reviews', String(total), short(list, make, showAll, undefined, total));
 }

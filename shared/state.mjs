@@ -10,6 +10,7 @@ import { putHost, putHostForget, putHostStatus } from './state-hosts.mjs';
 import { applyItemPatch, moveItem, withItem } from './state-items.mjs';
 import { addReply } from './state-replies.mjs';
 import { appendField, assignFields, deleteField, insertField, setField } from './state-writes.mjs';
+import { noteWorkPatched, snapshotWorkEntry } from './work-overview-index.mjs';
 
 /**
  * Records by id with nothing but their own keys (#352). An id comes from a request, a tool call or an agent, and in a
@@ -235,8 +236,12 @@ export function apply(s, type, d) {
 // agent takes patches an entry, and a walk cost each one the room’s whole history (#2083). A work list only grows, and an
 // archived turn’s summary comes as a new list (state-archive.mjs), so the index holds.
 function patchWork(s, d) {
-  const e = itemOf(s.work?.[d.convId] ?? [], d.id);
-  if (e) assignFields(e, d.patch);
+  const list = s.work?.[d.convId];
+  const e = list && itemOf(list, d.id);
+  if (!e) return;
+  const before = snapshotWorkEntry(list, e);
+  assignFields(e, d.patch);
+  if (before) noteWorkPatched(list, before, e);
 }
 
 function removeEntity(s, d) {

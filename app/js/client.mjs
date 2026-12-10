@@ -15,6 +15,7 @@ import { fetchRange, gate, loading, place } from './item-ranges.mjs';
 import { holdPress } from './press-once.mjs';
 import { ask } from './requests.mjs';
 import { windowOn } from './window-flag.mjs';
+import { hearWork } from './work-cache.mjs';
 
 // The event types the page hears: every public type in shared/state.mjs's table, and the cursor the server sends in
 // place of any other (server/public-state.mjs).
@@ -30,6 +31,9 @@ export const client = {
   open: new Map(),
   /** @type {Map<string, import('./item-ranges.mjs').Range>} */
   ranges: new Map(),
+  workRooms: new Set(),
+  // File declarations change which inline references have a target, even when the page hasn’t loaded that ledger.
+  workFileSeq: new Map(),
   config: null,
   /** @type {((text: string) => Promise<boolean>) | null} asks whether a save may stop running work (narrow-confirm.mjs) */
   confirmNarrowing: null,
@@ -61,11 +65,13 @@ export const client = {
 export async function load() {
   const r = await fetch('/api/state', { cache: 'no-store' });
   if (!r.ok) throw new Error('Postbox’s server didn’t answer. Check that it’s running, then reload.');
-  const { seq, epoch, state, config, store, headers, live } = await r.json();
+  const { seq, epoch, state, config, store, headers, live, workRooms } = await r.json();
   const next = ownState(state);
   await refill(next, epoch);
   client.state = next;
   client.headers = headers ?? {};
+  client.workRooms = new Set(workRooms ?? []);
+  client.workFileSeq = new Map();
   client.config = config;
   client.seq = seq;
   client.epoch = epoch ?? '';
@@ -131,7 +137,11 @@ function hear(t, e) {
   // An item moved past the range's end: the state has its stub in its place, which the transcript draws.
   if (verdict === 'moved') client.emit({ type: t, data: { ...data, past: true } });
   if (verdict !== 'apply') return;
-  applyOnPage(client.state, t, data);
+  const work = t === 'work.add' || t === 'work.patch';
+  if (t === 'work.add') client.workRooms.add(data.convId);
+  if (t === 'turn.archive' || (t === 'work.add' && data.entry.kind === 'file')) client.workFileSeq.set(data.convId, client.seq);
+  if (work && !hearWork(client.state, t, data, client.seq)) return;
+  if (!work) applyOnPage(client.state, t, data);
   // A session’s change comes as only its changed fields (designs/508, “Store events”); listeners hear the whole
   // session, as they did when the server sent it whole.
   if (t === 'session.patch' || t === 'session.reply') {

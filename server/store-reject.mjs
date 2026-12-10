@@ -5,8 +5,11 @@
 // emit or a held release; a commit's original was written before it was applied. The reducer's contract, that a
 // handler which throws changes nothing, is held by tests/state-reject-contract.test.mjs.
 
+import { itemOf } from '../shared/item-index.mjs';
 import { apply, RESERVED } from '../shared/state.mjs';
 import { observeWrites } from '../shared/state-writes.mjs';
+import { workLiveFields } from '../shared/work-live-fields.mjs';
+import { publicWork } from './public-state.mjs';
 
 /** @typedef {{ count: number, first: { seq: number, type: string, error: string }[] }} Rejected */
 
@@ -54,13 +57,27 @@ export function noteRejected(holder, seq, type, error) {
  * same JSON, or nothing for a rejected one, since since() from before it resyncs). `heard` is what listeners get.
  * @param {any} store @param {any} ev @returns {{ line: string, kept: string | null, heard: any, error: unknown }}
  */
+/** Pre-patch public fields for a live work.patch stream frame, or undefined when no stream is open or building throws. */
+function workPatchPrior(store, ev) {
+  if (ev.type !== 'work.patch' || !(store.liveStreams > 0)) return undefined;
+  try {
+    return workLiveFields(itemOf(publicWork(store.state, ev.data?.convId) ?? [], ev.data?.id)) ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
 export function applyOrHold(store, ev) {
   const line = JSON.stringify(ev);
+  // Built outside apply()’s try and only while an event stream is open (#2112): a room with no page open pays zero
+  // extra work, and a throw here falls back to undefined instead of marking a valid event rejected.
+  const prior = workPatchPrior(store, ev);
   try {
     const view = store.snapshotView;
     if (view) observeWrites(view.remember, () => apply(store.state, ev.type, ev.data));
     else apply(store.state, ev.type, ev.data);
-    return { line, kept: line, heard: ev, error: null };
+    const heard = prior !== undefined ? { ...ev, data: { ...ev.data, prior } } : ev;
+    return { line, kept: line, heard, error: null };
   } catch (error) {
     noteRejected(store, ev.seq, ev.type, error);
     store.lastRejected = ev.seq;

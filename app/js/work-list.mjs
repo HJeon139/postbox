@@ -11,6 +11,7 @@ import { client } from './client.mjs';
 import { fill, h, icon } from './dom.mjs';
 import { heldFrame } from './held-frame.mjs';
 import { keepFocus, openWork, paneHref } from './ui.mjs';
+import { loadTurnWork, workAffects, workFailureNotice } from './work-load.mjs';
 
 const SHOWN = 5;
 // The rows that are a turn’s calls, which its work record lists as its steps (activity-paint.mjs).
@@ -111,6 +112,7 @@ function rowBody(r) {
 export function workList(it, conv, folders, withLine = true) {
   // The turn whose list it is: an item another turn moved on keeps the list of the turn it ended.
   const turnId = it.workTurn ?? it.turnId;
+  if (turnId) loadTurnWork(conv, turnId);
   const list = h('div.work-list-turn');
   const paint = () => {
     const entries = client.state.work?.[conv] ?? [];
@@ -135,10 +137,12 @@ export function workList(it, conv, folders, withLine = true) {
         `${rows.length - shown.length} more`,
       ),
     );
-    list.hidden = !withLine && !rows.length;
+    const notice = turnId ? workFailureNotice(conv, turnId) : null;
+    list.hidden = !withLine && !rows.length && !notice;
     fill(
       list,
       withLine ? workAt(conv, { turn: turnId }, { class: 'work-chip', 'aria-label': `This turn’s work: ${line}` }, icon('file', 'i-sm'), line) : null,
+      notice,
       rows.length ? h('ul.wl-rows', { 'aria-label': 'What this turn did' }, shown.map(row), shown.length < rows.length ? moreRow : null) : null,
     );
   };
@@ -150,6 +154,7 @@ export function workList(it, conv, folders, withLine = true) {
   const off = client.on((ch) => {
     shownOnce ||= list.isConnected;
     if (shownOnce && !list.isConnected) return off();
+    if (ch.type === 'work.load' && workAffects(ch.data, conv, turnId)) return repaint.soon();
     const mine = (ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === conv;
     if (!mine && ch.type !== 'app') return;
     // A patch names its entry by id, found in the ledger’s index rather than by a scan in every list (#618).

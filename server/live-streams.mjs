@@ -43,10 +43,45 @@ export const UNREAD_MS = 60_000;
  *   headers: ReturnType<typeof threadHeaders>,
  * }}
  */
+/** A Set of open SSE responses that keeps `store.liveStreams` in sync so work.patch skips `prior` at 0 (#2112). */
+class LiveStreamSet extends Set {
+  #store;
+  constructor(store) {
+    super();
+    this.#store = store;
+  }
+  add(res) {
+    super.add(res);
+    this.#store.liveStreams = this.size;
+    return this;
+  }
+  delete(res) {
+    const out = super.delete(res);
+    this.#store.liveStreams = this.size;
+    return out;
+  }
+  clear() {
+    super.clear();
+    this.#store.liveStreams = 0;
+  }
+}
+
+/** Forwards store status and reload signals to every open stream. */
+function bindStoreSignals(store, streams, deliver, headers) {
+  store.onStatus((status) => {
+    const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(status)}\n\n`;
+    for (const res of streams) deliver(res, frame);
+  });
+  store.onReload(() => {
+    headers.clear();
+    for (const res of streams) deliver(res, `event: ${STREAM.epoch}\ndata: ${JSON.stringify(store.epoch)}\n\nevent: ${STREAM.resync}\ndata: {}\n\n`);
+  });
+}
+
 export function liveStreams(store, table, { now = Date.now, running }) {
   const events = table ?? EVENTS;
   /** @type {Set<import('node:http').ServerResponse>} */
-  const streams = new Set();
+  const streams = new LiveStreamSet(store);
   const deliver = frameWriter(streams, now);
   // Each thread’s header facts (#1155): /api/state carries them, and each change follows its event as a header frame.
   const headers = threadHeaders(store);
@@ -57,17 +92,7 @@ export function liveStreams(store, table, { now = Date.now, running }) {
   store.subscribe(eventSender({ store, streams, deliver, headers, events, openOf, sent }));
   // A running turn’s live frames (designs/architecture/live-progress.md), in order with the events (server/store-live.mjs).
   onLive(store, liveSender({ store, streams, deliver, events, openOf, sent }));
-  // The store’s status, unnumbered, each time writes close or reopen, a Retry starts or ends, or a warning changes
-  // (#508’s storage design, “When a write fails (ST-3)”): the page shows one status line from it.
-  store.onStatus((status) => {
-    const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(status)}\n\n`;
-    for (const res of streams) deliver(res, frame);
-  });
-  // Retry installs a new epoch: every open stream is told to load the state again.
-  store.onReload(() => {
-    headers.clear();
-    for (const res of streams) deliver(res, `event: ${STREAM.epoch}\ndata: ${JSON.stringify(store.epoch)}\n\nevent: ${STREAM.resync}\ndata: {}\n\n`);
-  });
+  bindStoreSignals(store, streams, deliver, headers);
   const keepAlive = setInterval(() => {
     for (const res of streams) deliver(res, ': keep-alive\n\n');
   }, 15000);
@@ -96,7 +121,12 @@ export function liveStreams(store, table, { now = Date.now, running }) {
     req.on('close', () => streams.delete(res));
   }
 
-  return { streams, stop: () => clearInterval(keepAlive), stream, headers };
+  return {
+    streams,
+    stop: () => clearInterval(keepAlive),
+    stream,
+    headers,
+  };
 }
 
 /**

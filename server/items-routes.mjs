@@ -9,6 +9,8 @@ import { searchText } from '../shared/search-text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { publicItems } from './public-state.mjs';
+import { workHistory } from './work-history.mjs';
+import { workOverview } from './work-overview.mjs';
 
 /** How many items a range has when the page asks for none, and the most it can ask for but all of them. */
 export const PAGE = 100;
@@ -91,17 +93,21 @@ function asksAround(state, threadId, list, open, n, start, end, head) {
 }
 
 /**
- * GET /api/threads/:id/items and /api/threads/:id/search, or null for any other request.
+ * A thread’s item, work and search reads, or null for any other request.
  * @param {{ state: any, epoch: string }} store @param {{ search: (threadId: string, q: string, k: number) => any[] | Promise<any[]> }} search
  * @param {string} path @param {string | undefined} method @param {URL} url
  * @param {{ of: (threadId: string) => { asks: { id: string, sessionId: string }[] } | null }} [headers]  the threads' headers, for `asks`
+ * @param {(threadId: string) => Promise<any>} [getGit]  the file states used for a Work overview
  */
-export function itemsRoute(store, search, path, method, url, headers) {
-  const m = method === 'GET' ? path.match(/^\/api\/threads\/([^/]+)\/(items|search)$/) : null;
+export function itemsRoute(store, search, path, method, url, headers, getGit = async () => null) {
+  const m = method === 'GET' ? path.match(/^\/api\/threads\/([^/]+)\/(items|search|work)$/) : null;
   if (!m) return null;
   const threadId = decodedId(m[1]);
-  const list = threadId !== null && store.state.threads[threadId] ? publicItems(store.state, threadId) : null;
-  if (threadId === null || !list) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');
+  if (threadId === null || !Object.hasOwn(store.state.threads, threadId)) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');
+  if (m[2] === 'work' && url.searchParams.has('overview')) return workOverview(store, threadId, url.searchParams, getGit);
+  if (m[2] === 'work') return workHistory(store, threadId, url.searchParams);
+  const list = publicItems(store.state, threadId);
+  if (!list) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');
   const as = { seq: store.state.seq, epoch: store.epoch, threadId, total: list.length };
   if (m[2] === 'items') {
     const { start, end } = rangeOf(list, url.searchParams);

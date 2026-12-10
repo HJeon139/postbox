@@ -4,7 +4,8 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, newestShown, settled, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, newestShown, settled, startPostbox, synced } from './postbox.mjs';
+import { COMMANDS, seedCostRoom, TURNS } from './work-cost-fixture.mjs';
 
 // Tracing is off: the trace's snapshot lays out each item the transcript skips (#712a) at every action. With it on, the
 // command case took 30.4 s in the gate against 3.7 s on main, and failed; with it off, 0.6 s, as on main. The page has
@@ -15,48 +16,9 @@ test.use({ colorScheme: 'light', trace: 'off' });
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
 let conv;
-const TURNS = 300;
-const COMMANDS = 6;
-
 test.beforeAll(async () => {
   app = await startPostbox('work-cost', { demo: false });
-  const { rt, store } = app;
-  store.emit('project', { id: 'pr_cost', name: 'Cost', folder: app.root });
-  const p = rt.createPersona({ handle: 'builder' });
-  conv = rt.createThread({ projectId: 'pr_cost', title: 'A long day', personaIds: [p.id] }).id;
-  const se = arrange.agentIn(rt, conv);
-  const base = { threadId: conv, sessionId: se.id, handle: se.handle };
-  const add = (entry) => store.emit('work.add', { convId: conv, entry: { ...base, at: 1, ...entry } });
-  for (let f = 0; f < 30; f++)
-    add({
-      kind: 'file',
-      id: `wf_${f}`,
-      path: `${app.root}/src/f${f}.js`,
-      rel: `src/f${f}.js`,
-      existed: true,
-      added: 3,
-      deleted: 1,
-      handles: [se.handle],
-      lastHandle: se.handle,
-    });
-  for (let t = 0; t < TURNS; t++) {
-    const turnId = `tu_${t}`;
-    add({ kind: 'turn', id: turnId, turnId, startedAt: 1, status: 'done', ms: 2000, toolCalls: COMMANDS + 2 });
-    add({ kind: 'change', id: `wd_${t}`, turnId, fileId: `wf_${t % 30}`, added: 2, deleted: 1 });
-    for (let c = 0; c < COMMANDS; c++)
-      add({ kind: 'command', id: `wc_${t}_${c}`, turnId, command: `npm test -- part ${c}`, startedAt: 1, state: 'done', exit: 0 });
-    add({ kind: 'read', id: `wg_${t}`, turnId, tool: 'Read', what: 'README.md' });
-    arrange.post(rt, conv, {
-      kind: 'agent',
-      sessionId: se.id,
-      personaId: se.personaId,
-      handle: se.handle,
-      text: `Turn ${t} is done.`,
-      status: 'done',
-      turnId,
-      work: 'Worked',
-    });
-  }
+  conv = seedCostRoom(app);
 });
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
@@ -124,4 +86,214 @@ test('#618: full-screen Work draws 50 of its 1,800 commands, around the one it o
   await expect(commands).toHaveCount(51);
   await expect(commands.last()).toContainText('npm run build');
   await expect(page.locator('#work-below-commands')).toHaveCount(0);
+});
+
+test('a live change under a reply loads the file from older ledger history', async ({ page }) => {
+  const fileId = 'wf_live_change';
+  const turnId = `tu_${TURNS - 1}`;
+  await open(page, '', '.transcript .work-list-turn');
+  const currentCommand = page.locator(`[id="wl-${turnId}-wc_${TURNS - 1}_0"]`);
+  await expect(currentCommand).toBeVisible();
+  app.store.emit('work.add', {
+    convId: conv,
+    entry: { kind: 'change', id: 'wd_live_change', turnId, fileId, added: 2, deleted: 0 },
+  });
+  await synced(page, app);
+  await expect(page.locator(`[id="wl-${turnId}-${fileId}"]`)).toContainText('older.js');
+});
+
+test('#2112 opening Work publishes the full read only once', async ({ page }) => {
+  await open(page, '', '.transcript .work-list-turn');
+  const stop = await page.evaluateHandle(async (id) => {
+    const { client } = await import('/app/js/client.mjs');
+    const counts = { updates: 0 };
+    const off = client.on((ev) => {
+      if (ev.type === 'work.load' && ev.data.convId === id && !ev.data.entry && !ev.data.turn && !ev.data.turns) counts.updates++;
+    });
+    return { counts, off };
+  }, conv);
+  try {
+    await page.evaluate(() => {
+      location.hash += '?work&full=work';
+    });
+    await expect(page.locator('#work-commands details.work-item')).toHaveCount(50);
+    expect(await stop.evaluate(({ counts }) => counts.updates)).toBe(1);
+  } finally {
+    await stop.evaluate(({ off }) => off());
+    await stop.dispose();
+  }
+});
+
+test('#2112 opening compact Work reads a bounded overview instead of paging the ledger', async ({ page }) => {
+  const reads = [];
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.pathname === `/api/threads/${conv}/work` && !url.searchParams.has('turn') && !url.searchParams.has('ref')) reads.push(response);
+  });
+  await open(page, '?work', '#wc-files-h');
+  expect(reads).toHaveLength(1);
+  expect(new URL(reads[0].url()).searchParams.has('overview')).toBe(true);
+  expect((await reads[0].body()).byteLength).toBeLessThan(48_000);
+  await page.evaluate(() => import('/app/js/client.mjs').then(({ load }) => load()));
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  expect(reads.map((r) => new URL(r.url()).searchParams.has('overview'))).toEqual([true, true]);
+});
+
+test('#2112 a failed Work page retries without reconnecting', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  let unavailable = true;
+  let refused = 0;
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (unavailable && query.has('overview')) {
+      refused++;
+      await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${conv}?work`);
+  const pane = page.locator('#work-pane');
+  await expect(pane).toContainText('Work couldn’t load.');
+  expect(refused).toBeGreaterThanOrEqual(1);
+  await expect(pane.locator('#wc-files-h')).toHaveCount(0);
+  unavailable = false;
+  await expect(pane.locator('#wc-files-h')).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+});
+
+test('#2112 a failed turn read is visible and retries while the stream stays open', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  let unavailable = true;
+  const turn = `tu_${TURNS - 1}`;
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (unavailable && query.getAll('turn').includes(turn)) await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${conv}`);
+  const command = page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`);
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.').first()).toBeVisible({ timeout: LOAD });
+  await expect(command).toHaveCount(0);
+  unavailable = false;
+  await expect(command).toBeVisible({ timeout: LOAD });
+  await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
+});
+
+test('#2112 repeated draws reuse file-reference answers', async ({ page }) => {
+  const se = arrange.agentIn(app.rt, conv);
+  const reply = arrange.post(app.rt, conv, {
+    kind: 'agent',
+    personaId: se.personaId,
+    sessionId: se.id,
+    handle: se.handle,
+    text: 'The earlier file is `src/older.js`; `ordinaryToken` is plain code.',
+    status: 'done',
+  });
+  let refs = 0;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === `/api/threads/${conv}/work` && url.searchParams.getAll('ref').includes('ordinaryToken')) refs++;
+  });
+  await open(page, '', 'a.room-ref');
+  const file = page.getByRole('link', { name: 'src/older.js' });
+  await expect(file).toBeVisible();
+  expect(refs).toBe(1);
+  app.store.emit('item.patch', { threadId: conv, id: reply.id, patch: { text: `${reply.text} See the result above.` } });
+  await synced(page, app);
+  await expect(page.getByText('See the result above.', { exact: false })).toBeVisible();
+  await expect(file).toBeVisible();
+  expect(refs).toBe(1);
+});
+
+test('#2112 a turn archive replaces loaded entries and discards a late page', async ({ page }) => {
+  const held = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let pause = true;
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    if (pause && !q.has('turn') && !q.has('entry') && !q.has('ref')) {
+      pause = false;
+      const response = await route.fetch();
+      held.resolve();
+      await release.promise;
+      return route.fulfill({ response });
+    }
+    await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${conv}?work&full=work`);
+  await held.promise;
+  const previous = await page.evaluateHandle(async (convId) => {
+    const { loadWork } = await import('/app/js/work-load.mjs');
+    return { done: loadWork(convId) };
+  }, conv);
+  const pane = page.locator('#work-pane');
+  await expect(pane).toContainText('Loading Work…');
+  await expect(pane.locator('#work-commands')).toHaveCount(0);
+  const id = 'wa_2112';
+  const removed = 'wc_299_0';
+  const turnId = 'tu_299';
+  const sha256 = 'a'.repeat(64);
+  try {
+    await synced(page, app);
+    app.store.emit('turn.archive', {
+      convId: conv,
+      turnId,
+      sha256,
+      summary: { id, kind: 'turn-archive', turnId, at: 1, sha256, entryIds: [removed] },
+      items: [],
+    });
+    await synced(page, app);
+    await expect(pane.locator('#work-commands')).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+  try {
+    expect(await previous.evaluate(({ done }) => done)).toBe('stale');
+  } finally {
+    await previous.dispose();
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async ({ conv, id, removed }) => {
+          const { client } = await import('/app/js/client.mjs');
+          return (client.state.work[conv] ?? []).filter((entry) => entry.id === id || entry.id === removed).map((entry) => entry.id);
+        },
+        { conv, id, removed },
+      ),
+    )
+    .toEqual([id]);
+});
+
+test('#2112 a Work answer from another epoch cannot populate the ledger', async ({ page }) => {
+  await open(page, '', '.transcript .work-list-turn');
+  await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    if (q.get('entry') !== 'wk_wrong_epoch') return route.continue();
+    await route.fulfill({
+      json: { epoch: 'old-epoch', seq: 1, entries: [{ index: 0, entry: { id: 'wk_wrong_epoch', kind: 'file' } }], before: null },
+    });
+  });
+  const result = await page.evaluate(async (id) => {
+    const { client } = await import('/app/js/client.mjs');
+    const { loadWork } = await import('/app/js/work-load.mjs');
+    const status = await loadWork(id, { entry: 'wk_wrong_epoch' });
+    return { status, hasEntry: client.state.work[id]?.some((entry) => entry.id === 'wk_wrong_epoch') ?? false };
+  }, conv);
+  expect(result).toEqual({ status: 'stale', hasEntry: false });
+});
+
+test('#2112 turn lookups from one draw fit the server’s per-read bound', async ({ page }) => {
+  await open(page, '', '.transcript .work-list-turn');
+  const batches = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== `/api/threads/${conv}/work`) return;
+    const names = url.searchParams.getAll('turn').filter((turn) => turn.startsWith('tu_bound_'));
+    if (names.length) batches.push(names.length);
+  });
+  await page.evaluate(async (id) => {
+    const { loadTurnWork } = await import('/app/js/work-load.mjs');
+    for (let i = 0; i < 41; i++) loadTurnWork(id, `tu_bound_${i}`);
+  }, conv);
+  await expect.poll(() => batches).toEqual([40, 1]);
 });

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pageState } from '../server/page-state.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
+import { seedBigRoom } from '../tools/uat/big-room.mjs';
 
 /** /api/state’s answer for a state, through a store and runtime that hold only what pageState reads. */
 function answerFor(state, turns = /** @type {any[]} */ ([])) {
@@ -33,6 +34,29 @@ test('/api/state gives the page the entries it can act on, and its size doesn’
     ['waiting', 'taken', 'failed', 'stopped'],
   );
   assert.equal(JSON.stringify(many).length, JSON.stringify(none).length);
+});
+
+function stateWithWork(count) {
+  const state = emptyState();
+  const threadId = 'th_work';
+  const sessionId = 'se_worker';
+  const store = { emit: (type, data) => apply(state, type, data) };
+  store.emit('session', { id: sessionId, threadId, handle: 'worker' });
+  seedBigRoom(store, threadId, { count, handles: ['worker'], work: true }, { worker: { sessionId } });
+  return { state, threadId };
+}
+
+test('#2112 /api/state stays the same size as historical work grows', () => {
+  const small = stateWithWork(3000);
+  const large = stateWithWork(30_000);
+  const smallCount = small.state.work[small.threadId].length;
+  const largeCount = large.state.work[large.threadId].length;
+  assert.ok(smallCount > 0 && largeCount > smallCount * 5, `expected growing work in the seed, got ${smallCount} and ${largeCount} entries`);
+
+  const bytes = ({ state }) => Buffer.byteLength(JSON.stringify(answerFor(state)));
+  const smallBytes = bytes(small);
+  const largeBytes = bytes(large);
+  assert.equal(largeBytes, smallBytes, `serialized /api/state: ${smallBytes} bytes at ${smallCount} entries, ${largeBytes} bytes at ${largeCount} entries`);
 });
 
 test('/api/state carries the running turns’ live state, as the page may see it, and none when nothing runs', () => {

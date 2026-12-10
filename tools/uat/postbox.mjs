@@ -10,7 +10,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { outputRecorder } from './postbox-output.mjs';
-import { withItems } from './state-items.mjs';
+import { withHistory } from './state-items.mjs';
 import { untilGone } from './until-gone.mjs';
 
 /** Whether nothing listens on this port here. @param {number} port */
@@ -96,7 +96,7 @@ export async function readJson(origin, path, ms = READ_MS) {
 
 /**
  * How the runner reads its Postbox: each read limited by readJson, refused once Postbox has exited, and the state with
- * its items, which /api/state no longer carries (#1155): the checks and triggers read them there.
+ * its items and work, which /api/state leaves out: the checks and triggers read them there.
  * @param {{ origin: string, exited: number | null }} pb  the run’s Postbox, read as it is at each call
  * @param {number} [ms]  each read’s limit
  * @param {{ items?: boolean }} [o]  items: false reads the state alone, for a watch that needs only its sessions and
@@ -109,7 +109,7 @@ export function postboxReader(pb, ms = READ_MS, { items = true } = {}) {
   };
   return async (/** @type {string} */ p) => {
     const body = await get(p);
-    return items && p === '/api/state' && body?.state ? { ...body, state: await withItems(body.state, get) } : body;
+    return items && p === '/api/state' && body?.state ? { ...body, state: await withHistory(body, get) } : body;
   };
 }
 
