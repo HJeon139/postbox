@@ -14,6 +14,7 @@ test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
 test('a command’s start and failure draw in Work without refetching its overview', async ({ page }) => {
+  await page.clock.install();
   const turnId = `tu_${TURNS - 1}`;
   const { store } = app;
   let reads = 0;
@@ -29,8 +30,14 @@ test('a command’s start and failure draw in Work without refetching its overvi
   store.emit('work.patch', { convId, id, patch: { state: 'failed', exit: 42 } });
   await expect(page.locator('#wc-commands-h').locator('..')).toContainText(command);
   await expect(page.locator('#wc-commands-h').locator('..')).toContainText('Exit 42');
+  // Wait past the 800 ms debounce so a buggy refetch-on-every-event would fire before this assertion.
+  await page.clock.runFor(1_200);
   expect(reads).toBe(1);
+  // A turn-end patch triggers a debounced refresh: not immediately (400 ms), then once past 800 ms.
   store.emit('work.patch', { convId, id: turnId, patch: { status: 'done' } });
+  await page.clock.runFor(400);
+  expect(reads).toBe(1);
+  await page.clock.runFor(600);
   await expect.poll(() => reads).toBe(2);
 });
 

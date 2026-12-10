@@ -9,6 +9,7 @@ const loads = new WeakMap();
 const completed = new WeakMap();
 const failures = new WeakMap();
 const queues = new WeakMap();
+const listedTurns = new WeakMap();
 const refreshTimers = new WeakMap();
 const TURN_BATCH = 40;
 const RETRY_DELAY = [500, 1000, 2000, 4000];
@@ -47,6 +48,7 @@ function retryFailure(state, convId, cache, key, failure) {
   failure.running = true;
   loads.get(cache)?.delete(key);
   void loadWork(convId, failure.scope);
+  client.emit({ type: 'work.load', data: { convId, ...failure.scope } });
 }
 
 /** @param {string} convId @param {{ entry?: string, turn?: string|null }} [only] */
@@ -60,10 +62,33 @@ export function retryWork(convId, only) {
   }
 }
 
+/** Stops pending and in-flight pane retries when the Work pane closes (#2194). @param {string} convId */
+export function cancelWorkRetries(convId) {
+  const cache = workCache(client.state, convId);
+  const failed = failures.get(cache);
+  const asked = loads.get(cache);
+  for (const [key, req] of asked ?? []) {
+    if (req.scope.entry || req.scope.turn || req.scope.turns) continue;
+    req.canceled = true;
+    asked.delete(key);
+  }
+  for (const [key, failure] of failed ?? []) {
+    if (failure.scope.entry || failure.scope.turn || failure.scope.turns) continue;
+    clearTimeout(failure.timer);
+    failed.delete(key);
+  }
+}
+
 /** @param {string} convId @param {string|null} turnId */
 export function workFailureNotice(convId, turnId) {
-  const failed = failures.get(workCache(client.state, convId));
-  const missing = [...(failed?.values() ?? [])].some(({ scope }) => !scope.entry && (scope.turns ?? [scope.turn ?? null]).includes(turnId));
+  const cache = workCache(client.state, convId);
+  const failed = failures.get(cache);
+  const listed = listedTurns.get(cache);
+  const missing = [...(failed?.values() ?? [])].some(({ scope, timer, running }) => {
+    if (timer || running || scope.entry) return false;
+    const target = scope.turns ? (scope.turns.findLast((t) => listed?.has(t)) ?? scope.turns.at(-1)) : (scope.turn ?? null);
+    return target === turnId;
+  });
   if (!missing) return null;
   return h('p.empty-note', 'Work couldn’t load. ', h('button.btn.sm', { type: 'button', onclick: () => retryWork(convId, { turn: turnId }) }, 'Retry'));
 }
@@ -140,21 +165,28 @@ export function workLoaded(convId, turnId) {
   return Boolean(done?.has('') || (turnId && done?.has(turnKey(turnId))));
 }
 
+function workQuery(scope) {
+  const q = scope.overview ? overviewQuery(scope) : new URLSearchParams();
+  if (scope.entry) q.set('entry', scope.entry);
+  const turns = scope.turns ?? (scope.turn ? [scope.turn] : []);
+  for (const turn of turns) q.append('turn', turn);
+  return { q, turns };
+}
+
 /** @param {string} convId @param {{ entry?: string, turn?: string, turns?: string[], overview?: boolean, before?: string, selected?: string }} [scope] */
 export function loadWork(convId, scope = {}) {
   const { state, epoch } = client;
   const cache = workCache(state, convId);
   if (!loads.has(cache)) loads.set(cache, new Map());
   const asked = loads.get(cache);
-  const q = scope.overview ? overviewQuery(scope) : new URLSearchParams();
-  if (scope.entry) q.set('entry', scope.entry);
-  const turns = scope.turns ?? (scope.turn ? [scope.turn] : []);
-  for (const turn of turns) q.append('turn', turn);
+  const { q, turns } = workQuery(scope);
   const key = q.toString();
   if (asked.has(key)) return asked.get(key).promise;
 
   q.set('limit', '500');
-  const current = () => state === client.state && epoch === client.epoch && holdsWork(state, convId, cache);
+  /** @type {{ scope: any, promise: Promise<string> | null, canceled: boolean, done: boolean, refresh: boolean }} */
+  const request = { scope, promise: null, canceled: false, done: false, refresh: false };
+  const current = () => !request.canceled && state === client.state && epoch === client.epoch && holdsWork(state, convId, cache);
   const run = async () => {
     const pages = [];
     const heard = [];
@@ -188,8 +220,7 @@ export function loadWork(convId, scope = {}) {
   const promise = run()
     .catch(() => 'failed')
     .then((status) => {
-      if (current()) {
-        const request = asked.get(key);
+      if (current() && asked.get(key) === request) {
         request.done = true;
         workResult(state, convId, cache, key, scope, status);
         client.emit({ type: 'work.load', data: { convId, ...scope } });
@@ -197,15 +228,20 @@ export function loadWork(convId, scope = {}) {
       }
       return status;
     });
-  asked.set(key, { scope, promise });
+  request.promise = promise;
+  asked.set(key, request);
   return promise;
 }
 
-/** Requests for turns mounted together share a bounded read. @param {string} convId @param {string} turn */
-export function loadTurnWork(convId, turn) {
-  if (workLoaded(convId, turn)) return;
+/** Requests for turns mounted together share a bounded read. @param {string} convId @param {string} turn @param {{ listed?: boolean }} [opts] */
+export function loadTurnWork(convId, turn, { listed = false } = {}) {
   const state = client.state;
   const cache = workCache(state, convId);
+  if (listed) {
+    if (!listedTurns.has(cache)) listedTurns.set(cache, new Set());
+    listedTurns.get(cache).add(turn);
+  }
+  if (workLoaded(convId, turn)) return;
   if (!queues.has(cache)) {
     const waiting = new Set();
     queues.set(cache, waiting);

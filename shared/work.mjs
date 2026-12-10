@@ -4,7 +4,7 @@
 
 import { pushesIn } from './git-push.mjs';
 import { formatDuration } from './text.mjs';
-import { hasWorkLine, ledgerIndex } from './work-index.mjs';
+import { addTurnDelta, emptyTurnTotals, hasWorkLine, LASTING_KINDS, ledgerIndex, TRIED_KINDS } from './work-index.mjs';
 
 /** Files larger than this are listed with their sizes, but not copied, diffed or restored. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -107,15 +107,12 @@ const add = (into, f) => {
   into.added += f.added ?? 0;
   into.deleted += f.deleted ?? 0;
 };
-const sumTokens = (t) => (t ? (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0) : 0);
-const sum = (ts) => ({
-  turns: ts.length,
-  ms: ts.reduce((n, t) => n + (t.ms ?? 0), 0),
-  toolCalls: ts.reduce((n, t) => n + (t.toolCalls ?? 0), 0),
-  costUsd: ts.reduce((n, t) => n + (t.costUsd ?? 0), 0),
-  tokens: ts.reduce((n, t) => n + sumTokens(t.tokens), 0),
-  priced: ts.some((t) => typeof t.costUsd === 'number'),
-});
+const sum = (ts) => {
+  const bucket = emptyTurnTotals();
+  for (const t of ts) addTurnDelta(bucket, t, 1);
+  const { pricedCount, ...totals } = bucket;
+  return { ...totals, priced: pricedCount > 0 };
+};
 
 /**
  * Where a file stands: the state git reports for it now, with “outside” for a file git doesn’t follow (outside a
@@ -149,19 +146,10 @@ export function lasting(f) {
 function effortByAgent({ turns, changes, files, commands, keptBy }) {
   const agents = new Map();
   const agent = (h) => {
-    if (!agents.has(h))
-      agents.set(h, { handle: h, turns: 0, ms: 0, toolCalls: 0, costUsd: 0, tokens: 0, commands: 0, failed: 0, written: 0, writtenDel: 0, ...zero() });
+    if (!agents.has(h)) agents.set(h, { handle: h, ...emptyTurnTotals(), commands: 0, failed: 0, written: 0, writtenDel: 0, ...zero() });
     return agents.get(h);
   };
-  for (const t of turns) {
-    const a = agent(t.handle);
-    a.turns += 1;
-    a.ms += t.ms ?? 0;
-    a.toolCalls += t.toolCalls ?? 0;
-    a.costUsd += t.costUsd ?? 0;
-    if (typeof t.costUsd === 'number') a.priced = true;
-    a.tokens += sumTokens(t.tokens);
-  }
+  for (const t of turns) addTurnDelta(agent(t.handle), t, 1);
   for (const c of changes) {
     const a = agent(c.handle);
     a.written += c.added ?? 0;
@@ -176,7 +164,9 @@ function effortByAgent({ turns, changes, files, commands, keptBy }) {
     a.commands += 1;
     if (c.state === 'failed') a.failed += 1;
   }
-  return [...agents.values()].sort((a, b) => b.added + b.deleted - (a.added + a.deleted) || b.turns - a.turns);
+  return [...agents.values()]
+    .map(({ pricedCount, ...a }) => (pricedCount > 0 ? { ...a, priced: true } : a))
+    .sort((a, b) => b.added + b.deleted - (a.added + a.deleted) || b.turns - a.turns);
 }
 
 /**
@@ -221,8 +211,9 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   // Turns that tried something (changed a file or ran a command) and left nothing lasting: no change, publish, commit,
   // push or write outside Postbox. A turn whose change a later one put back still has it in its list (#195). An edit
   // on a host may have lasted: Postbox can’t tell, so it doesn’t call that turn idle (#120).
-  const lastingTurn = new Set([...changes, ...commits, ...pushes, ...external, ...publishes, ...edits].map((e) => e.turnId));
-  const tried = new Set([...changes, ...commands].map((e) => e.turnId));
+  const byKind = { change: changes, command: commands, commit: commits, push: pushes, external, publish: publishes, edit: edits };
+  const lastingTurn = new Set([...LASTING_KINDS].flatMap((k) => byKind[k] ?? []).map((e) => e.turnId));
+  const tried = new Set([...TRIED_KINDS].flatMap((k) => byKind[k] ?? []).map((e) => e.turnId));
   const idle = turns.filter((t) => tried.has(t.id) && !lastingTurn.has(t.id));
   return {
     files,

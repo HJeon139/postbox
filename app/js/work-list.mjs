@@ -112,7 +112,7 @@ function rowBody(r) {
 export function workList(it, conv, folders, withLine = true) {
   // The turn whose list it is: an item another turn moved on keeps the list of the turn it ended.
   const turnId = it.workTurn ?? it.turnId;
-  if (turnId) loadTurnWork(conv, turnId);
+  if (turnId) loadTurnWork(conv, turnId, { listed: true });
   const list = h('div.work-list-turn');
   const paint = () => {
     const entries = client.state.work?.[conv] ?? [];

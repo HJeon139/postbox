@@ -3,11 +3,9 @@
 // place (work.patch via shared/state.mjs), so GET /api/threads/:id/work/overview and earlier-turns paging never walk
 // the whole ledger on a live path.
 
-const LINE_KINDS = new Set(['command', 'commit', 'edit', 'external', 'publish', 'read']);
-const LASTING_KINDS = new Set(['change', 'commit', 'push', 'external', 'publish', 'edit']);
-const TRIED_KINDS = new Set(['change', 'command']);
+import { addTurnDelta, emptyTurnTotals, LASTING_KINDS, LINE_KINDS, TRIED_KINDS } from './work-index.mjs';
+
 const isFailed = (c) => c.state === 'failed' || c.state === 'denied';
-const sumTokens = (t) => (t ? (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0) : 0);
 
 /** O(1) push/delete doubly-linked list ordered by ledger position (`seq`), with O(k) tail slice. */
 function linkedList() {
@@ -50,21 +48,10 @@ function linkedList() {
   };
 }
 
-const emptyTotals = () => ({ turns: 0, ms: 0, toolCalls: 0, costUsd: 0, tokens: 0, pricedCount: 0 });
-
-function addTurnDelta(bucket, t, sign) {
-  bucket.turns += sign;
-  bucket.ms += sign * (t.ms ?? 0);
-  bucket.toolCalls += sign * (t.toolCalls ?? 0);
-  bucket.costUsd += sign * (t.costUsd ?? 0);
-  bucket.tokens += sign * sumTokens(t.tokens);
-  if (typeof t.costUsd === 'number') bucket.pricedCount += sign;
-}
-
 function agentOf(ix, handle) {
   let a = ix.agents.get(handle);
   if (!a) {
-    a = { handle, turns: 0, ms: 0, toolCalls: 0, costUsd: 0, tokens: 0, pricedCount: 0, commands: 0, failed: 0, written: 0, writtenDel: 0 };
+    a = { handle, ...emptyTurnTotals(), commands: 0, failed: 0, written: 0, writtenDel: 0 };
     ix.agents.set(handle, a);
   }
   return a;
@@ -178,8 +165,8 @@ function freshIndex() {
     cmdSeq: new Map(),
     editIds: new Set(),
     external: [],
-    effort: { ...emptyTotals(), written: 0 },
-    idle: emptyTotals(),
+    effort: { ...emptyTurnTotals(), written: 0 },
+    idle: emptyTurnTotals(),
     agents: new Map(),
     hostFiles: new Map(),
     hosts: new Map(),
