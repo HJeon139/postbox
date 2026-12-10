@@ -259,6 +259,9 @@ export const PENDING = {
   // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind
   // a commit (#1713).
   'turn-transient.mjs': ['forgetWait', 'forgetWait', 'transientRetry', 'armRetry', 'retryRefused', 'retryRefused'],
+  // Whether a wake the network took was re-armed, which decides whether its failure needs the person; and whether the
+  // session still waits for that schedule, which its fire or end clears: each maybe held behind a commit (#466).
+  'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],
   // Stop's session as its own write of heldSteps left it, so Keep running's steps run on behind a held commit (#1042).
   'turn-stop.mjs': ['stop', 'turnExited'],
   // Whether a newer tools-down note was set, maybe behind a held commit, before a turn that never reached its agent

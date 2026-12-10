@@ -19,6 +19,7 @@ The person needs to see what each agent runs with, from wherever they are. The c
   - “· stopping”, after the person’s Stop, until the turn ends;
   - its current step while it runs (“· Running npm test”), on this computer or a host;
   - “· out of quota until 4:00 PM”, or “· out of quota” when its harness gave no reset time (#442);
+  - “· retrying at 4:00 PM”, while Postbox tries its failed turn again on its own: one its provider overloaded (#1713), or a scheduled wake’s turn the network took (#466);
   - “· failed”;
   - “· waiting on a job: Build the index”, while a background job it kept running after a Stop still runs;
   - “· idle”.

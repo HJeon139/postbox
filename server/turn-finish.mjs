@@ -12,6 +12,7 @@ import { askedOf, replyMarks } from './turn-marks.mjs';
 import { outOfQuota, quotaBack } from './turn-quota.mjs';
 import { foldSteps, settleSubagentSteps } from './turn-steps.mjs';
 import { afterTransient, autoRetryEnds, forgetWait, transientMarks, transientRetry, transientSession } from './turn-transient.mjs';
+import { wakeRetry } from './wake-retry.mjs';
 
 /**
  * A turn ended, with err when it failed or was stopped: it leaves the running turns, its replies and the session show
@@ -81,11 +82,13 @@ function settleReplies(rt, turn, err) {
  * it before the reset (#442): its row says so, its reply without an alert, and the backend’s one notice. Failed for its
  * provider (#1713), it doesn’t either while it tries again on its own, as the person could do no more than Retry. Once
  * its tries run out it needs them as any failed turn does, the owner’s decision, as nothing else starts it again; the
- * agents waiting on it hear so too (turn-transient.mjs).
- * @param {any} rt @param {any} se
- * @param {any} turn @param {{ target: string, message: string, failure: any, transient: any }} why
+ * agents waiting on it hear so too (turn-transient.mjs). A scheduled wake’s turn the network took, whose schedule goes
+ * again on its own, doesn’t need them either: its row says when it retries (wake-retry.mjs). Once its retries run out,
+ * or for any other failure, it needs them as any failed turn does.
+ * @param {any} rt @param {any} se @param {any} turn
+ * @param {{ target: string, message: string, failure: any, transient: any, wake: { scheduleId: string, at: number } | null }} why
  */
-function markFailed(rt, se, turn, { target, message, failure, transient }) {
+function markFailed(rt, se, turn, { target, message, failure, transient, wake }) {
   const quota = failure?.kind === 'quota' ? outOfQuota(rt, se, failure.until, turn.threadId) : null;
   // Only a provider’s failure with tries left waits to try again, and then a new wait of its own. Any failure ends the
   // wait before it, and clears that reply’s note: the agent needs the person, or waits for its quota (#1713).
@@ -95,9 +98,11 @@ function markFailed(rt, se, turn, { target, message, failure, transient }) {
   let need = { needs: { kind: 'failed', itemId: target, text: message, ...rt.sessions.awayFrom(se, turn.threadId) } };
   if (quota) need = { quota, needs: null };
   else if (waits) need = transientSession(transient, turn.threadId, target);
+  else if (wake) need = { needs: null, wakeRetry: wake, currentStep: 'Retrying' };
   rt.sessions.update(se.id, {
     state: 'failed',
     currentStep: 'Failed',
+    wakeRetry: null,
     ...need,
     sideTurn: null,
     subagents: [],
@@ -106,7 +111,7 @@ function markFailed(rt, se, turn, { target, message, failure, transient }) {
   });
   if (quota) rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
   else if (transient) afterTransient(rt, se, turn, transient, target);
-  if (!quota && !waits) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
+  if (!quota && !waits && !wake) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
 }
 
 /** What a reply lost to the network says, as Postbox sends what its turn took once more (#466). */
@@ -129,6 +134,8 @@ function endFailed(rt, se, turn, err) {
   const resends = lost && took.length > 0 && !took.some((/** @type {any} */ e) => e.resend);
   // One its provider failed for a while goes again on its own, until its tries run out (#1713).
   const transient = transientRetry(rt, se, turn, failure);
+  // A wake’s own retry, re-armed as the turn settled: nobody is alarmed while it goes again (wake-retry.mjs).
+  const wake = wakeRetry(rt, turn, failure);
   const message = err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.';
   const target =
     turn.segment ??
@@ -148,6 +155,7 @@ function endFailed(rt, se, turn, err) {
     error: message,
     ...(resends ? { note: RESENT } : {}),
     ...(transient ? transientMarks(transient) : {}),
+    ...(wake ? { wakeRetry: true } : {}),
     retry: turn.retry ?? null,
     asked: askedOf(turn),
     ...(err.remote ? { remote: err.remote } : {}),
@@ -158,7 +166,7 @@ function endFailed(rt, se, turn, err) {
   if (resends) {
     rt.sessions.update(se.id, { state: 'idle', sideTurn: null, subagents: [], currentStep: 'Sending again', finishedAt: Date.now(), stopAsk: null });
     rt.threads.notify('info', se, `@${se.handle} lost the network`, RESENT, turn.threadId);
-  } else markFailed(rt, se, turn, { target, message, failure, transient });
+  } else markFailed(rt, se, turn, { target, message, failure, transient, wake });
   // Its @-mentions still reach their agents (#485, the person’s choice), as entries its replies made as they settled,
   // read with the failure first, since what it wrote may be cut off (turns.mjs). Not a host turn that goes on
   // (Interrupted, Sign-in needed, its link lost): its replay’s replies make them (mention-entries.mjs). The item keeps

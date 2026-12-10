@@ -51,8 +51,9 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
       : null;
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
   // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
-  // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087).
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !pastResume(se, it)) {
+  // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
+  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs).
+  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !pastResume(se, it)) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
     return { kind: 'failed', itemId: it.id, text, ...where };
   }
