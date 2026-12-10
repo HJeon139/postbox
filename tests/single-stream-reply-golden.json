@@ -963,6 +963,7 @@
     "104": "```"
   },
   "codex-app-server/model-list.jsonl": {},
+  "codex-app-server/network-disconnect.jsonl": {},
   "codex-app-server/plugin-ask-deny.jsonl": {},
   "codex-app-server/plugin-auto.jsonl": {},
   "codex-app-server/resume-after-failure.jsonl": {},
