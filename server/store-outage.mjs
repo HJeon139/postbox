@@ -16,6 +16,7 @@
 // A restart while the store is closed starts again from what the disk holds, as any restart does.
 
 import { toolsDownLost } from './adapters/tools-down.mjs';
+import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
@@ -36,7 +37,12 @@ export function watchStore(rt) {
     was = status.writable;
     try {
       if (status.writable) reopened(rt);
-      else for (const id of [...rt.turns.keys()]) stopForStore(rt, id);
+      else {
+        for (const id of [...rt.turns.keys()]) stopForStore(rt, id);
+        // A process that ran on past its turn is stopped too, as Stop stops it: a turn it would start could reply into
+        // a store that a reload then discards (#1975).
+        for (const id of [...rt.running.executions.keys()]) if (!rt.turns.has(id)) stopIdleProcess(rt, id);
+      }
     } catch (e) {
       // A listener runs inside the store’s writer: an error here must not end Postbox.
       console.error(`Postbox couldn’t handle the store’s change: ${e instanceof Error ? e.stack : e}`);

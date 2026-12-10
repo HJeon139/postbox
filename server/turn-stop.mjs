@@ -16,7 +16,6 @@ import { endSubagent } from './subagent-end.mjs';
 import { forgetWait } from './turn-transient.mjs';
 import { entriesFirst } from './turns.mjs';
 
-/** How long a stopped turn may hold its session before Postbox lets the next turn start anyway, and says so (#126). */
 /**
  * Who can stop a turn: the person, or Postbox as it shuts down, as a host turn hangs, or as a run clock pauses or ends.
  * A store outage records its own stop (server/store-outage.mjs), not through stop().

@@ -9,6 +9,7 @@ import { clockAction } from '../server/run-clock.mjs';
 import { installRunClock } from '../server/run-clock-install.mjs';
 import * as arrange from './arrange.mjs';
 import { room, until } from './live-process-room.mjs';
+import { eio } from './outage-log.mjs';
 
 /** A recording held after `line`, its process running on past its first turn, until `go`. */
 async function heldAt(/** @type {string} */ name, /** @type {number} */ line) {
@@ -106,4 +107,27 @@ test('#1975 a run clock’s pause stops a process that ran on past its turn, as 
   await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
   clockAction(r.rt, r.se.id, { action: 'pause' });
   await until(() => r.killed.length > 0, 'the paused agent’s process got its signal');
+});
+
+test('#1975 a store outage between turns stops a process that ran on past its turn, as it stops a running turn', { timeout: 15_000 }, async () => {
+  const { rt, store, se, killed } = await heldAt('background-done', 33);
+  store.fail(eio());
+  assert.equal(store.writable, false);
+  assert.equal(/** @type {any} */ (rt.running.executionOf(se.id))?.retiring ?? true, true, 'its token refused from the outage');
+  await until(() => killed.length > 0, 'the process got Stop’s signal');
+});
+
+test('#1975 while the store can’t be written, a turn the CLI starts itself opens nothing', { timeout: 15_000 }, async () => {
+  const { rt, se, go } = await heldAt('background-done', 33);
+  const begun = /** @type {any[]} */ ([]);
+  const begin = rt.running.begin.bind(rt.running);
+  rt.running.begin = (/** @type {any} */ turn) => {
+    begun.push(turn);
+    return begin(turn);
+  };
+  // Writes closed, without the outage’s sweep, which would stop the process first: the check in cliTurn alone.
+  Object.defineProperty(rt.store, 'writable', { get: () => false, configurable: true });
+  go(); // the job ends, and the CLI starts its report turn (init 36)
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
+  assert.deepEqual(begun, [], 'no turn opened');
 });

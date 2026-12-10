@@ -45,7 +45,8 @@ export function liveHooks(rt, turn, execution, how) {
  */
 function cliTurn(rt, first, execution, { adapter, persona }) {
   // A run clock that holds the agent (paused, or past its budget) starts none of its turns, the CLI’s included.
-  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId) || rt.runClock?.holds(first.sessionId)) return null;
+  // Nor one while the store can’t be written: what it posted, a reload would discard (#1975; the outage stops the process).
+  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId) || rt.runClock?.holds(first.sessionId) || !rt.store.writable) return null;
   const se = rt.store.pending.session(first.sessionId) ?? rt.session(first.sessionId);
   if (!se) return null;
   const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });

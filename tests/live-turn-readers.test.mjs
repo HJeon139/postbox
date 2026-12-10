@@ -48,7 +48,7 @@ const KINDS = {
   'runtime.mjs': [3, 'admission, process control, and removal waits for the live process’s exit'],
   'share-back.mjs': [2, 'identity'],
   'side-threads.mjs': [5, 'identity and admission'],
-  'store-outage.mjs': [5, 'process control, the outage’s sweep and the lifecycle'],
+  'store-outage.mjs': [6, 'process control, the outage’s sweep (an idle live process too) and the lifecycle'],
   'subagent-end.mjs': [2, 'identity: a background subagent between turns isn’t reached yet'],
   'thread-erase.mjs': [2, 'process control: erasing a conversation stops its live process too'],
   'thread-summary.mjs': [1, 'identity'],

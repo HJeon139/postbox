@@ -2,6 +2,8 @@
 // “Process control”): Stop, the run clock’s end or pause, and shutdown reach the process through its record’s control.
 // The record retires first, in the same call, so the process’s token is refused from that moment (#126). Its jobs
 // stop with it, or run on if the person chose to keep them, as Stop asks of a running turn (requestStop).
+// A store outage stops it too. Whichever way its record goes (its exit, or a watchdog that stops waiting for it), what
+// waited behind it goes on (releaseHeld), and the inbox is woken.
 
 import { takePending } from './message-queue.mjs';
 /**
