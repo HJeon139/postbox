@@ -152,11 +152,14 @@ export class ClaudeCodeAdapter {
     const fork = !ctx.state.claudeSessionId ? forkPoint(ctx.state) : null;
     const hostTurn = hostTurns(remote);
     let turn = await hostTurn();
+    // A session a live process found too large, forgotten there (claude-live.mjs): this fresh start says why, once.
+    const owed = ctx.state.sizeLimitStart === true && !ctx.state.claudeSessionId;
+    if (ctx.state.sizeLimitStart) ctx.saveState({ sizeLimitStart: null });
     let first = await this.run({
       ctx,
       cwd,
       addDirs,
-      prompt: promptOn(turn),
+      prompt: (owed ? `[Postbox] ${SIZE_LIMIT_START_TEXT}\n\n` : '') + promptOn(turn),
       guide,
       resume: Boolean(ctx.state.claudeSessionId),
       sessionId: ctx.state.claudeSessionId,

@@ -25,16 +25,29 @@ export function mapperFor(ctx) {
 /**
  * A turn’s end at its result, with its process still running: what it saves for the next turn and its checkpoint, as
  * runEnd does at an exit, and its error if the result is one.
- * @param {any} ctx @param {any} mapper @returns {Error | null}
+ *
+ * A session too large to go on (#674) can’t be started over here, as deliver() does at an exit, without ending the
+ * process and the agent’s work in it. So it’s forgotten, with a fresh start owed (`sizeLimitStart`, which deliver()
+ * reads), and a message Postbox wrote in goes back to the inbox (notTaken): it waits for the exit, since the session
+ * no longer matches, and starts over in a process of its own, once. A turn the CLI started itself fails, as it would.
+ * Every later turn in the process runs that same session, so none saves it back (`forgotten`).
+ * @param {any} ctx @param {any} mapper @param {{ written: boolean, forgotten: boolean }} o @returns {Error | null}
  */
-function endAtResult(ctx, mapper) {
+function endAtResult(ctx, mapper, { written, forgotten }) {
+  const tooLarge = sessionTooLarge(mapper.result, '');
+  if (tooLarge || forgotten) {
+    ctx.saveState({ ...mapper.endState, claudeSessionId: null, fork: null, forkFrom: null, sizeLimitStart: true });
+    if (written && tooLarge)
+      return Object.assign(new Error('Claude Code’s session grew too large to take the message.'), { name: 'AbortError', notTaken: true });
+    return exitFailure(mapper, 0, '');
+  }
   ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
   const current = mapper.sessionId ?? ctx.state.claudeSessionId;
-  if (mapper.lastUuid && current && !sessionTooLarge(mapper.result, '')) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
+  if (mapper.lastUuid && current) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
   return exitFailure(mapper, 0, '');
 }
 
-/** @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any }} LiveTurn  a turn in the process */
+/** @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any, written?: boolean }} LiveTurn  a turn in the process; `written`, one whose message Postbox wrote in */
 
 /**
  * Routes the process’s events to its turns. `first` is the run’s own turn: its ctx and mapper, and how its run ends
@@ -64,6 +77,8 @@ class LiveTurns {
     /** @type {LiveTurn | null} */
     this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end };
     this.outlived = false;
+    /** Whether a turn found the process’s session too large to go on (#674): no later turn saves it back (endAtResult). */
+    this.forgotten = false;
     /** @type {any[]} the mappers of turns that have ended in this process with a task still running, which hear its end */
     this.earlier = [];
     /** @type {Map<string, any>} each task still running (task_started) by id, and the mapper of the turn that started it */
@@ -139,7 +154,7 @@ class LiveTurns {
       new Promise((resolve, reject) => {
         const mapper = mapperFor(ctx);
         const stop = stopOnAbort(ctx.signal, () => this.stopWith(Array.isArray(ctx.signal.reason?.keepJobs) ? ctx.signal.reason.keepJobs : []));
-        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop };
+        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop, written: true };
         this.stdinRead.wrote();
         this.child.stdin.write(userLine(prompt));
       });
@@ -160,7 +175,8 @@ class LiveTurns {
     if ([...this.owner.values()].includes(turn.mapper)) this.earlier.push(turn.mapper);
     if (!this.outlived) this.outlive();
     turn.stop?.off();
-    turn.settle(endAtResult(turn.ctx, turn.mapper));
+    this.forgotten ||= sessionTooLarge(turn.mapper.result, '');
+    turn.settle(endAtResult(turn.ctx, turn.mapper, { written: turn.written === true, forgotten: this.forgotten }));
   }
 
   /** Ends the process keeping these jobs, and reports the kept ones with their groups. @param {any[]} keep */
