@@ -7,10 +7,12 @@ import { PassThrough } from 'node:stream';
 import { tempDir } from './temp-dirs.mjs';
 
 // Streams recorded from real Claude Code turns (tests/fixtures/claude-code/, claude 2.1.296), with local paths removed.
-export const fixture = (/** @type {string} */ name) =>
-  readFileSync(new URL(`fixtures/claude-code/${name}.jsonl`, import.meta.url), 'utf8')
+/** A recording from tests/fixtures/claude-code/, or, named with its folder, from tests/fixtures/. @param {string} name */
+export const fixture = (name) =>
+  readFileSync(new URL(`fixtures/${name.includes('/') ? name : `claude-code/${name}`}.jsonl`, import.meta.url), 'utf8')
     .trim()
     .split('\n')
+    .filter((l) => l.startsWith('{'))
     .map((l) => JSON.parse(l));
 
 const tick = () => new Promise((r) => setImmediate(r));

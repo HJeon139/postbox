@@ -19,13 +19,14 @@ export async function until(ok, what) {
 
 /**
  * A runtime on `store` with Claude Code, whose processes play these recordings in turn, each holding its stdin open.
- * @param {any} store @param {string[]} names @param {{ pauseAfter?: number, resume?: Promise<unknown> }} [firstPause]
+ * @param {any} store @param {(string | any[])[]} names  recordings by name, or a stream of events @param {{ pauseAfter?: number, resume?: Promise<unknown> }} [firstPause]
  */
 export function runtimeOn(store, names, firstPause = {}) {
   const spawned = /** @type {any[]} */ ([]);
   const children = /** @type {any[]} */ ([]);
   const spawnImpl = (/** @type {string} */ bin, /** @type {string[]} */ args, /** @type {any} */ o) => {
-    const played = lineSpawn(fixture(names[Math.min(spawned.length, names.length - 1)]), spawned.length ? {} : firstPause);
+    const name = names[Math.min(spawned.length, names.length - 1)];
+    const played = lineSpawn(Array.isArray(name) ? name : fixture(name), spawned.length ? {} : firstPause);
     spawned.push(played.run);
     const child = played.spawnImpl(bin, args, o);
     child.pid = 424_200 + children.length; // made up, and never signalled for real (kill below)
@@ -62,7 +63,7 @@ export function runtimeOn(store, names, firstPause = {}) {
 
 /**
  * A room with @coder on Claude Code, whose processes play these recordings in turn, each holding its stdin open.
- * @param {string[]} names @param {{ pauseAfter?: number, resume?: Promise<unknown> }} [firstPause]
+ * @param {(string | any[])[]} names @param {{ pauseAfter?: number, resume?: Promise<unknown> }} [firstPause]
  * @param {{ store?: any }} [o]  a store of the test’s own, such as one on disk to load again
  */
 export function room(names, firstPause = {}, { store = new Store(null) } = {}) {

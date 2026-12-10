@@ -34,7 +34,7 @@ export function liveHooks(rt, turn, execution, how) {
      * for the wake at the exit. */
     retire: () => {
       rt.running.retire(turn.sessionId);
-      execution.atLimit = processJobs(rt, turn.sessionId);
+      execution.atLimit = { jobs: processJobs(rt, turn.sessionId), held: execution.control.holding?.() ?? null };
     },
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
@@ -114,5 +114,5 @@ export function processGone(rt, sessionId, execution, threadId = null) {
     );
   releaseHeld(rt, sessionId, execution);
   // The limit ended it with jobs running: the agent is woken once, and told which (live-wakes.mjs).
-  if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit, 'limit');
+  if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit.jobs, 'limit', { held: execution.atLimit.held });
 }

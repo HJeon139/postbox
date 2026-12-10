@@ -65,7 +65,7 @@ test('#1975 at the limit the process ends, and the agent is woken once and told 
     rt.sendMessage(rt.s.sessions[se.id].threadId, { text: '@coder watch the build' });
     await until(() => killed.length > 0, 'the limit ended the process');
     await until(() => spawned.length === 2, 'a turn woke the agent');
-    assert.match(spawned[1].stdin, /waited past its limit with nothing else to do/);
+    assert.match(spawned[1].stdin, /ran for 1 minute after your last turn with nothing new to report/);
     assert.match(spawned[1].stdin, /b8cg1m6u6: Watching: tick counter/, 'naming the Monitor’s job, as recorded');
     const jobs = store.state.sessions[se.id].jobs ?? [];
     assert.ok(!jobs.some((/** @type {any} */ j) => j.state === 'running'), 'and none still reads as running');
@@ -101,7 +101,7 @@ test('#1975 a restart after a crash between turns wakes the agent exactly once, 
   next.rt.drainAll();
   await until(() => next.spawned.length === 1, 'the stored entry started a turn');
   assert.match(next.spawned[0].stdin, /may still be running/);
-  assert.match(next.spawned[0].stdin, /Check whether each still runs/);
+  assert.match(next.spawned[0].stdin, /Check whether each job still runs/);
   await until(() => !next.rt.running.busy(first.se.id), 'and it ended');
   await sleep(50);
   assert.equal(next.spawned.length, 1, 'exactly one turn');
