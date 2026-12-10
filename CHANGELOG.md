@@ -2,6 +2,27 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.16.0 (2026-12-10)
+
+### Features
+
+- **codex:** add optional model_context_window setting and display reported window
+
+### Fixes
+
+- **claude-code:** wait a short grace for an owed report, not the work ceiling
+- **claude-code:** owe a report only for a backgrounded task, and not to a wakeup's turn
+- **claude-code:** keep held-open stdin open while a task's report is owed
+- **claude-code:** hold stdin open past a result while the CLI's work runs, under its own limit
+- **claude-code:** read a wakeup from a message's one tool_result, as the mapper does
+- **claude-code:** read a wakeup only from its own call's one successful result
+- **claude-code:** count a /loop wakeup only once its own result says it's scheduled
+- **claude-code:** end a held-open /loop at a wakeup's turn that schedules no new one
+- **claude-code:** keep held-open stdin open while a /loop wakeup is pending
+- **turns:** the Stop watchdog drops a stopped live process's record before the next turn
+- **mcp:** a live Claude Code process holds the MCP token, refused once it's ending
+- **ledger:** index files by path, commands by toolUseId, branches and commits
+
 ## 5.15.27 (2026-12-09)
 
 ### Fixes
