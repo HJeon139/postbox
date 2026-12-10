@@ -111,9 +111,9 @@ test('every published read of items, work, apps and schedules in server/ is plac
   placed(/\.s\.(items|work|apps|schedules)\b|state\.(items|work|apps|schedules)\b|\.(items|work|apps|schedules)\[/, DIRECT, 'the direct reads of state');
 });
 
-test('every pending read in server/ is placed, by file and function, the ledger’s entries() and entry() included', () => {
+test('every pending read in server/ is placed, by file and function, the ledger’s entries(), entry() and workQuery() included', () => {
   placed(/\bstore\.pending\b/, PENDING, 'the pending reads');
-  placed(/\bledger\.(entries|entry)\(|\bthis\.(entries|entry)\(/, LEDGER, 'the ledger’s pending reads');
+  placed(/\bledger\.(entries|entry|workQuery)\(|\bthis\.(entries|entry|workQuery)\(/, LEDGER, 'the ledger’s pending reads');
 });
 
 test('every production commit in server/ is placed, with the lists it touches', () => {
