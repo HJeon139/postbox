@@ -101,10 +101,11 @@ const KINDS = {
       'processGone:rt.turns.has',
       'processGone:rt.turns.has',
       'processGone:running.executionOf',
+      'recheckWaiting:running.executionOf',
       'waitingOnProcess:rt.turns.has',
       'waitingOnProcess:running.executionOf',
     ],
-    'the live process itself',
+    'the live process itself, and whether its agent reads as free or waiting on it',
   ],
   'live-stop.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'watchIdleStop:rt.turns.has', 'watchIdleStop:running.executionOf'],
@@ -199,7 +200,14 @@ const KINDS = {
   'topic-open.mjs': [['post:rt.turns.get'], 'identity'],
   'turn-checks.mjs': [['stallSteps:running.executionOf'], 'identity: held steps while a live process runs'],
   'turn-run.mjs': [
-    ['<top>:rt.turns.get', '<top>:rt.turns.has', '<top>:running.executionOf', '<top>:running.executionOf', 'takeQueued:running.turnOf'],
+    [
+      '<top>:rt.turns.get',
+      '<top>:rt.turns.has',
+      '<top>:running.executionOf',
+      '<top>:running.executionOf',
+      'ended:running.executionOf',
+      'takeQueued:running.turnOf',
+    ],
     'admission: a message enters the idle live process, or waits behind it',
   ],
   'turn-stop.mjs': [

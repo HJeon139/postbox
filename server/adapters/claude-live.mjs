@@ -16,9 +16,13 @@ import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf } from './setup.mjs';
 
-/** A turn’s mapper, as run() makes the first’s. @param {any} ctx */
-export function mapperFor(ctx) {
-  const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
+/**
+ * A turn’s mapper, as run() makes the first’s. `persona` is the one the process started with, for a turn the CLI starts
+ * itself in it: the effort it reports is the process’s, not a setting saved since (found in review of #2175).
+ * @param {any} ctx @param {any} [persona]
+ */
+export function mapperFor(ctx, persona = ctx.persona) {
+  const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(persona.model), effort: effortOf(persona) });
   ctx.subagentNames?.((/** @type {any} */ ids) => mapper.who(ids));
   return mapper;
 }
@@ -140,7 +144,7 @@ class LiveTurns {
   open() {
     const opened = this.live.open();
     if (!opened) return;
-    const mapper = mapperFor(opened.ctx);
+    const mapper = mapperFor(opened.ctx, this.firstCtx.persona);
     const keep = () => (Array.isArray(opened.ctx.signal.reason?.keepJobs) ? opened.ctx.signal.reason.keepJobs : []);
     // Its Stop ends the process, so it can keep any job the process runs, an earlier turn’s too; kept ones are reported
     // on the first turn’s ctx.job, as the idle Stop reports them (outlive).
@@ -179,7 +183,11 @@ class LiveTurns {
 
   /** @param {any} e */
   readEvent(e) {
+    // A host’s runtime reads no owed reports (its stdin rule has no count), so this reads none there.
+    const owed = this.stdinRead.owed?.();
     this.stdinRead(e);
+    // A report owed, or paid, between turns changes whether a message can enter (admit): the runtime reads it again.
+    if (this.outlived && !this.current && this.stdinRead.owed?.() !== owed) this.live?.changed?.();
     if (e?.type !== 'result' || !this.current || !this.live) return;
     // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
     // exit settles it, as a stopped turn settles on main.

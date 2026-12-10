@@ -107,7 +107,7 @@ test('#1975 a restart after a crash wakes an agent whose process only a /loop wa
   const first = room(['delivery-routes/claude-2.1.339-loop-held'], { pauseAfter: 11, resume: new Promise(() => {}) }, { store });
   first.rt.sendMessage(first.t.id, { text: '@coder go' });
   await until(() => first.rt.running.executionOf(first.se.id)?.outlived === true && first.spawned[0]?.paused, 'the first turn ended with a wakeup pending');
-  assert.equal(first.store.state.sessions[first.se.id].background, true, 'it waits on background work, the only sign of the loop that’s stored');
+  assert.ok(first.store.state.sessions[first.se.id].liveProcess, 'its process ran on past its turn, the only sign of the loop that’s stored');
   await store.close(); // the crash
   const next = runtimeOn(await opened(t, dir), ['block']);
   // The start, in server/index.mjs’s order: settleInterrupted settles the session’s state, which ends its wait.
