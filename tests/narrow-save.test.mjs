@@ -100,7 +100,13 @@ test('#2156 confirmed, every session the save narrows is stopped, its jobs stopp
   const second = rt.running.openExecution(se2.id);
   second.outlived = true;
   Object.assign(second.control, {
-    grant: () => ({ now: ['--permission-mode', 'bypassPermissions'], next: ['--permission-mode', 'auto'] }),
+    grant: () => ({
+      now: ['--permission-mode', 'bypassPermissions'],
+      next: [
+        ['--permission-mode', 'bypassPermissions'],
+        ['--permission-mode', 'auto'],
+      ],
+    }), // before the save, and after
     stop: (/** @type {any[]} */ keep) => keeps.push(keep),
   });
   const e = refused(() => updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto' }));

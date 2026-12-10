@@ -1,8 +1,10 @@
 // A save that narrows what a running Claude Code process may do asks the person first (#2156, the owner’s decision of
 // 10 December 2026, UTC; designs/architecture/background-processes.md, “A narrowed grant asks the person first”).
 // Before a save the next turn’s arguments are built from (the persona, the conversation’s rules, its folders), each
-// session it reaches whose process ran on past its turn is checked: the arguments a turn would start with after the save
-// are compared with the process’s own (claude-grant.mjs). If any narrows, the save is refused with `code: 'narrows'`
+// session it reaches whose process runs work is checked: one that ran on past its turn, or one in its first turn with
+// work listed, which would run on past it. The save asks if it narrows the grant, before it against after it, and what
+// it leaves narrows the process’s own (claude-grant.mjs); a save that changes no grant asks nothing, even while the
+// process runs on a grant an earlier save narrowed. If any narrows, the save is refused with `code: 'narrows'`
 // and a message that names the work it would stop, and the page asks. Confirmed, the save goes through and each such
 // process ends as Stop ends it, with Stop’s record of its jobs. With no process running work, nothing is asked.
 
@@ -13,11 +15,13 @@ import { processJobs } from './live-stop.mjs';
 
 /** The work a process runs, in words: its jobs, and what else holds it open. @param {any} rt @param {string} sessionId @param {any} execution */
 function workOf(rt, sessionId, execution) {
-  const held = execution.control.holding?.() ?? { subagents: 0, looping: false };
+  const held = execution.control.holding?.() ?? { subagents: 0, looping: false, owed: 0 };
   return [
     ...processJobs(rt, sessionId).map((/** @type {any} */ j) => clipText(String(j.label ?? j.command ?? 'a background job'), 80)),
     ...(held.subagents ? [held.subagents === 1 ? 'a background subagent' : `${held.subagents} background subagents`] : []),
     ...(held.looping ? ['a /loop'] : []),
+    // Its work has ended, and the CLI still owes the turn that reports it (claude-stdin.mjs, reportsOwed).
+    ...(held.owed ? ['a report of finished work'] : []),
   ];
 }
 
@@ -31,11 +35,18 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
   for (const id of sessionIds) {
     const execution = rt.running.executionOf(id);
     const se = rt.store.pending.session(id) ?? rt.s.sessions[id];
-    if (!se || !execution?.outlived || execution.retiring || typeof execution.control.grant !== 'function') continue;
-    const ctx = probeContext(rt, se, execution);
-    change(ctx);
-    const { now, next } = execution.control.grant(rt.s.sessions[id] ?? se, ctx);
-    if (narrows(now, next)) hits.push({ id, handle: se.handle, where: rt.store.pending.thread(se.threadId)?.title ?? '', work: workOf(rt, id, execution) });
+    if (!se || !execution || execution.retiring || typeof execution.control.grant !== 'function') continue;
+    // A process still in its first turn holds old settings past it only once work is listed (found in review of #2173).
+    const work = workOf(rt, id, execution);
+    if (!execution.outlived && !work.length) continue;
+    const before = probeContext(rt, se, execution);
+    const after = probeContext(rt, se, execution);
+    change(after);
+    const { now, next } = execution.control.grant(rt.s.sessions[id] ?? se, before, after);
+    // The save itself narrows (before to after), and what it leaves narrows the process’s own grant: a save that changes
+    // no grant asks nothing, even while the process runs on a grant a save before it narrowed.
+    if (narrows(next[0], next[1]) && narrows(now, next[1]))
+      hits.push({ id, handle: se.handle, where: rt.store.pending.thread(se.threadId)?.title ?? '', work });
   }
   if (!hits.length) return () => {};
   if (!confirmed) {

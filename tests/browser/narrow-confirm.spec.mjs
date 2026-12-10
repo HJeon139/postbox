@@ -35,7 +35,14 @@ function agentWithWork(/** @type {string} */ handle) {
   const execution = rt.running.openExecution(se.id);
   execution.outlived = true;
   Object.assign(execution.control, {
-    grant: () => ({ now: ['--permission-mode', 'bypassPermissions'], next: ['--permission-mode', 'auto'] }),
+    // The process’s own grant, and the grant before the save and after it (narrow-save.mjs): Bypass to Auto narrows.
+    grant: () => ({
+      now: ['--permission-mode', 'bypassPermissions'],
+      next: [
+        ['--permission-mode', 'bypassPermissions'],
+        ['--permission-mode', 'auto'],
+      ],
+    }),
     holding: () => ({ subagents: 1, looping: false }),
     stop: () => {
       stops.n++;

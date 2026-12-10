@@ -88,6 +88,17 @@ class LiveTurns {
     this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
     /** @param {any} e */
     this.read = (e) => this.readEvent(e);
+    // From the spawn, not only once the first turn has ended: a save while the first turn runs with work listed asks too
+    // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with.
+    this.live?.control({
+      holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
+      // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
+      grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
+        // Without its first turn’s own rules, which no later turn has (allowed once, and each attachment’s Read).
+        now: withoutAllowed(this.started.args, this.started.scoped),
+        next: ctxs.map((ctx) => argsNow({ ...this.started, session, message: { kind: 'user', text: '' }, ctx }).args),
+      }),
+    });
   }
 
   /** @param {any} e */
@@ -202,14 +213,7 @@ class LiveTurns {
     this.live.control({
       stop,
       stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs),
-      holding: () => this.stdinRead.holding(),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
-      // The arguments the process started with, and those a turn would start with now (#2156: whether a save narrows).
-      grant: (/** @type {any} */ session, /** @type {any} */ ctx) => ({
-        // Without its first turn’s own rules, which no later turn has (allowed once, and each attachment’s Read).
-        now: withoutAllowed(this.started.args, this.started.scoped),
-        next: argsNow({ ...this.started, session, message: { kind: 'user', text: '' }, ctx }).args,
-      }),
     });
   }
 
