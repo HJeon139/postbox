@@ -53,6 +53,10 @@ test('#1975 the adapter refuses a message while a turn the CLI started itself ru
   r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
   await until(() => r.spawned[0]?.paused && r.rt.turns.has(r.se.id), 'a turn of the CLI’s own runs');
   assert.equal(admits(r), false);
+  // And the runtime’s own check, whatever the adapter would say: a turn runs, so nothing enters.
+  const execution = /** @type {any} */ (r.rt.running.executionOf(r.se.id));
+  execution.control.admit = () => () => Promise.resolve({});
+  assert.equal(enters(r.rt, r.rt.s.sessions[r.se.id], execution, PLAIN, { summarizeTo: null }), false);
   go();
 });
 
