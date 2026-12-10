@@ -25,6 +25,7 @@ import { apply, patchSession } from '../shared/state.mjs';
 import { withReply } from '../shared/state-replies.mjs';
 import { Fifo } from './fifo.mjs';
 import { pendingGlossary } from './store-held-glossary.mjs';
+import { workQuery } from './work-query.mjs';
 
 /** The lists a pending read covers: the events that change one, the key they name it by, and how an add names its entry. */
 const LISTS = /** @type {const} */ ({
@@ -116,6 +117,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   cards: (threadId: string) => Entry[],
  *   running: (threadId: string) => Entry[],
  *   workEntry: (convId: string, id: string) => Entry | undefined,
+ *   workQuery: (convId: string) => ReturnType<typeof workQuery>,
  *   apps: () => Readonly<Record<string, Entry>>,
  *   thread: (id: string) => Entry | undefined,
  *   threads: () => Readonly<Record<string, Entry>>,
@@ -148,6 +150,7 @@ export function pendingReads(store) {
   reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
   reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
+  reads.workQuery = (/** @type {string} */ convId) => workQuery(listView(store, 'work', convId)?.entries ?? store.state.work?.[convId] ?? []);
   reads.apps = () => pendingCollection(store, 'apps');
   reads.app = (/** @type {string} */ id) => pendingEntity(store, 'apps', id);
   reads.thread = (/** @type {string} */ id) => pendingEntity(store, 'threads', id);
