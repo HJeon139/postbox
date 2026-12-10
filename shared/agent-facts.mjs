@@ -2,6 +2,7 @@
 // The sidebar’s agent rows (#105), the overview’s cards and the conversation and session menus all say it the same way,
 // so this is plain data and text, with no DOM. A session runs with its persona’s model and effort from its next turn,
 // as the server does (server/runtime.mjs, personaFor; server/adapters/setup.mjs, modelOf and effortOf).
+import { formatContextWindow } from './codex-context.mjs';
 import { olderThan } from './versions.mjs';
 
 export const BACKEND_NAMES = {
@@ -124,7 +125,7 @@ export function sameModel(answered, set) {
 
 /**
  * @typedef {{ backend: string, mock: true } | { backend: string, mock: false, model: string, setModel: string, answered: boolean,
- *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean }} Facts
+ *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null }} Facts
  */
 
 /**
@@ -144,6 +145,7 @@ export function runsWith(se, persona, config) {
   const setEffort = String(persona?.effort ?? config.defaultEffort ?? '');
   const last = typeof se?.lastModel === 'string' && se.lastModel ? se.lastModel : null;
   const lastEffort = typeof se?.lastEffort === 'string' && se.lastEffort ? se.lastEffort : null;
+  const lastContextWindow = typeof se?.lastContextWindow === 'number' && se.lastContextWindow > 0 ? se.lastContextWindow : null;
   return {
     backend,
     mock: false,
@@ -155,6 +157,7 @@ export function runsWith(se, persona, config) {
     effort: lastEffort ?? setEffort,
     setEffort,
     effortDiffers: !!lastEffort && lastEffort !== setEffort,
+    contextWindow: lastContextWindow,
   };
 }
 
@@ -178,7 +181,8 @@ export function factsText(f) {
   if (f.mock) return `${backend} · scripted replies, not a model`;
   const model = f.modelDiffers ? `${f.model} · not the model you set: ${f.setModel}` : codexDefault(f.backend, f.model) ? 'Codex’s default' : f.model;
   const effort = f.effortDiffers ? `${effortWord(f.effort)} effort on the last turn, set to ${effortWord(f.setEffort)}` : `${effortWord(f.effort)} effort`;
-  return `${backend} · ${model} · ${effort}`;
+  const ctx = formatContextWindow(f.contextWindow);
+  return ctx ? `${backend} · ${model} · ${effort} · ${ctx}` : `${backend} · ${model} · ${effort}`;
 }
 
 /** The oldest Claude Code with `autoMemoryDirectory`, a memory folder per agent (#208; Claude Code’s CHANGELOG, 2.1.74). */
@@ -245,6 +249,7 @@ export function selectBackend(st, id, config = {}) {
   const prev = st.backend;
   st.bpFromBackend = false;
   st.backend = id;
+  if (id !== 'codex') st.contextWindow = null;
   const offered = offeredBy(id, config);
   // A backend that hasn’t listed its models yet keeps the model, unless it came from the previous backend’s list.
   const prevOffered = prev && prev !== id ? offeredBy(prev, config) : null;

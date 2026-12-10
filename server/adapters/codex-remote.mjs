@@ -11,7 +11,7 @@ import { remoteSpawn } from '../remote/process.mjs';
 import { checkRemoteContext } from './adapter.mjs';
 import { postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
-import { codexWebSearchArgs } from './codex-network.mjs';
+import { codexContextWindowArgs, codexWebSearchArgs } from './codex-network.mjs';
 import { hostShim, hostWaitMax, startAttachments } from './remote-turn.mjs';
 import { PERMISSION_WAIT_MARGIN_MS, POSTBOX_SERVER } from './setup.mjs';
 
@@ -122,7 +122,14 @@ export function spawnRemoteCodex(remote, attach, cwd, bin, persona) {
   checkRemoteContext(remote, { attach: Boolean(attach) });
   const turn = attach?.turn ?? /** @type {string} */ (remote.turn);
   const shim = hostShim(remote, remote.welcome, turn);
-  const args = ['app-server', '--listen', 'stdio://', ...codexRemoteConfigArgs(shim.command, shim.args, hostWaitMax(remote)), ...codexWebSearchArgs(persona)];
+  const args = [
+    'app-server',
+    '--listen',
+    'stdio://',
+    ...codexRemoteConfigArgs(shim.command, shim.args, hostWaitMax(remote)),
+    ...codexWebSearchArgs(persona),
+    ...codexContextWindowArgs(persona),
+  ];
   const spawnRemote = remoteSpawn({
     connection: remote.link,
     harness: 'codex',

@@ -95,5 +95,5 @@ test('#1315: a Codex persona on auto reports the model Codex opened its thread w
     },
   );
   assert.ok(!('model' in seen.find((x) => x.method === 'turn/start').params), 'auto names no model to Codex');
-  assert.deepEqual(reported, [{ model: 'gpt-6.1-sol', effort: 'high' }]);
+  assert.deepEqual(reported, [{ model: 'gpt-6.1-sol', effort: 'high' }, { contextWindow: 475_000 }]);
 });

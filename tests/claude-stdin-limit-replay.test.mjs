@@ -112,6 +112,19 @@ const ctx = () => {
 
 const tick = () => new Promise((r) => setImmediate(r));
 
+/**
+ * Waits until `ready()` holds, a turn of the event loop at a time, so the mocked clock never moves; fails after 5 real
+ * seconds. The adapter’s setup (its work folder) takes as many turns as the disk makes it, so no fixed count is enough.
+ * @param {() => boolean} ready @param {string} what
+ */
+async function until(ready, what) {
+  const start = Date.now();
+  while (!ready()) {
+    if (Date.now() - start > 5_000) assert.fail(`timed out waiting until ${what}`);
+    await tick();
+  }
+}
+
 test('#1975 the adapter ends a held process at the ceiling the environment sets, by Stop’s own signal to its group', { timeout: 10_000 }, async () => {
   const env = process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
   process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '30000';
@@ -123,24 +136,37 @@ test('#1975 the adapter ends a held process at the ceiling the environment sets,
       { type: 'result', subtype: 'success', result: 'Started.', session_id: 'cc-1' },
     ];
     const cli = waitingCli(events);
+    // Stop lists the processes first, in the same turn the limit ends the process, before it signals.
+    let stops = 0;
     const adapter = new ClaudeCodeAdapter({
       bin: 'claude',
       workRoot: tempDir('pb-limit-work-'),
       spawnImpl: /** @type {any} */ (cli.spawnImpl),
       kill: cli.kill,
-      listProcesses: async () => [],
+      listProcesses: async () => {
+        stops++;
+        return [];
+      },
     });
+    // The result’s usage is reported in the same turn the adapter reads the result, and so starts the limit.
+    let resultRead = false;
+    const turnCtx = {
+      ...ctx(),
+      usage: () => {
+        resultRead = true;
+      },
+    };
     let settled = false;
-    const turn = adapter.deliver({}, { kind: 'user', text: 'Go' }, ctx()).finally(() => {
+    const turn = adapter.deliver({}, { kind: 'user', text: 'Go' }, turnCtx).finally(() => {
       settled = true;
     });
-    for (let i = 0; i < 20; i++) await tick();
+    await until(() => resultRead, 'the adapter reads the result');
     assert.equal(cli.stdin()?.writableEnded, false, 'held past the result while the subagent works');
     mock.timers.tick(29_999);
-    for (let i = 0; i < 5; i++) await tick();
-    assert.deepEqual(cli.signals, [], 'nothing signaled before the ceiling');
+    assert.equal(stops, 0, 'nothing ended before the ceiling');
     mock.timers.tick(1);
-    for (let i = 0; i < 20; i++) await tick();
+    assert.equal(stops, 1, 'ended at the ceiling');
+    await until(() => cli.signals.length > 0, 'Stop signals the process');
     assert.deepEqual(cli.signals[0], [-424_242, 'SIGINT'], 'the process group, as Stop signals it');
     assert.equal(cli.stdin()?.writableEnded, false, 'stdin left open, which would start the CLI’s own wait on top');
     mock.timers.tick(10_000);
