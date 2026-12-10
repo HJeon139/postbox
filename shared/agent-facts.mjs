@@ -156,7 +156,7 @@ export function runsWith(se, persona, config) {
   // 1975-live-process.md), so it isn’t “not the model you set” (#2119). Only that: a turn that answered with another
   // model than the process started with is still the alarm.
   const ran = se?.liveProcess && typeof se.liveProcess === 'object' ? se.liveProcess : null;
-  const nextModel = !!ran && modelChanged && !sameModel(ran.model, setModel) && sameModel(/** @type {string} */ (last), ran.model);
+  const nextModel = !!ran && modelChanged && sameModel(/** @type {string} */ (last), ran.model);
   const nextEffort = !!ran && effortChanged && ran.effort !== setEffort && lastEffort === ran.effort;
   return {
     backend,
@@ -186,6 +186,17 @@ export function chipEffort(f) {
   if (f.mock) return '';
   if (f.nextEffort) return `${effortWord(f.effort)} effort, ${effortWord(f.setEffort)} next`;
   return f.effortDiffers ? `${effortWord(f.effort)} effort, set to ${effortWord(f.setEffort)}` : `${effortWord(f.effort)} effort`;
+}
+
+/**
+ * Whether what an agent’s turns reported (the model, its effort and its context window) is about other settings than
+ * these: a change of backend, model or context window. Not of effort alone, so a turn’s reported effort still reads
+ * against the one set (#1315). The one rule for a change saved with no process running (Sessions.forgetReported) and
+ * for one a process’s exit applies (live-stop.mjs, endLiveProcess; found in review of #2175).
+ * @param {{ backend?: string, model?: string, contextWindow?: number | null }} was @param {typeof was} next
+ */
+export function reportedStale(was, next) {
+  return was.backend !== next.backend || was.model !== next.model || (was.contextWindow ?? null) !== (next.contextWindow ?? null);
 }
 
 /** What waits for the running process to exit, worded by what changed: the model, the effort, or both. @param {any} f */

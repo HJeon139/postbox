@@ -81,3 +81,30 @@ test('#1975 after an effort change, a turn that answered at a third effort is th
   assert.deepEqual([f.effortDiffers, f.nextEffort], [true, false]);
   assert.equal(chipEffort(f), 'low effort, set to high');
 });
+
+// Found in the integrator’s review of #2175: the settings sheet saves a model and an effort together.
+test('#1975 a model and effort changed together both wait, and the facts say both come from the next process', () => {
+  const f = facts(ran, { model: 'claude-sonnet-5-5', effort: 'high' });
+  assert.deepEqual([f.nextModel, f.nextEffort, f.modelDiffers, f.effortDiffers], [true, true, false, false]);
+  assert.match(factsText(f), / · new model and effort from the next process, after its running work: claude-sonnet-5-5, high effort$/);
+});
+
+// Found in the same review: the exit forgets what turns reported by the same rule as a change saved with no process
+// running (reportedStale), so an effort change alone keeps the reported effort, which reads against the one set (#1315).
+test('#1975 at the exit after an effort change alone, the reported effort is kept, as with no process running', {
+  timeout: 15_000,
+}, async () => {
+  let go = () => {};
+  const resume = new Promise((r) => {
+    go = () => r(undefined);
+  });
+  const { rt, store, t, se, persona } = room(['background-done', 'block'], { pauseAfter: 33, resume });
+  rt.sendMessage(t.id, { text: '@coder run the job in the background' });
+  await until(() => Boolean(store.state.sessions[se.id].liveProcess), 'its process ran on past its turn');
+  const started = store.state.sessions[se.id].liveProcess.effort;
+  arrange.setSession(rt, se.id, { lastEffort: started });
+  rt.updatePersona(persona.id, { effort: started === 'high' ? 'low' : 'high' });
+  go();
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
+  assert.equal(store.state.sessions[se.id].lastEffort, started, 'kept: it reads as the effort the last turn ran at, against the one set');
+});

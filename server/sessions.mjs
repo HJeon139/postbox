@@ -11,6 +11,7 @@
 // field built from the session's own is built in a function of the pending session; tests/session-write-guard.test.mjs
 // places those still built from a published one.
 
+import { reportedStale } from '../shared/agent-facts.mjs';
 import { itemOf } from '../shared/item-index.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { sessionPatch } from './session-patch.mjs';
@@ -242,7 +243,7 @@ export class Sessions {
    * The root runs it on persona.updated. @param {any} was  the persona before the change @param {any} next  after it
    */
   forgetReported(was, next) {
-    if (next.backend === was.backend && next.model === was.model && (next.contextWindow ?? null) === (was.contextWindow ?? null)) return;
+    if (!reportedStale(was, next)) return;
     // Not while its process runs on: its turns still run the old model, and the page says the new one is next
     // (shared/agent-facts.mjs). Its exit forgets them (live-stop.mjs, endLiveProcess).
     for (const pending of Object.values(this.store.pending.sessions()))

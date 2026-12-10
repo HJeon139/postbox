@@ -53,3 +53,17 @@ test('#1975 a report owed between turns shows the agent waiting, until the repor
   go();
   await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the report’s turn ran, and the process exited');
 });
+
+// A turn the process turned away at the write had no execution of its own: its end reads the live one, so the agent
+// reads as waiting on it, the message now held there (turn-run.mjs, P3 of the integrator’s review of #2175).
+test('#1975 a turn the process refused at the write leaves the agent waiting on that process', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const execution = /** @type {any} */ (r.rt.running.executionOf(r.se.id));
+  const admit = execution.control.admit;
+  execution.control.admit = (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) =>
+    ctx.live ? null : admit(session, message, ctx);
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await until(() => execution.held.length === 1 && !r.rt.turns.has(r.se.id), 'refused at the write, and held');
+  assert.equal(reads(r), 'waiting');
+  r.go();
+});
