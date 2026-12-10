@@ -85,3 +85,25 @@ test('#2173 a process held open only by a report owed names it as work', { timeo
   );
   r.go();
 });
+
+// Found in the integrator’s review of #2173: a save that changes no grant, while the process runs on a grant an earlier
+// save already narrowed. The fixture pauses once, so the earlier save is stored directly, as that silent save left it.
+test('#2173 with a narrower setting already saved, a save that changes no grant asks nothing, and a further narrowing still asks', {
+  timeout: 15_000,
+}, async () => {
+  const r = await heldAt(23); // the first turn runs, its job listed
+  r.rt.updatePersona(r.se.personaId, NARROW);
+  assert.doesNotThrow(() => updatePersonaGuarded(r.rt, r.se.personaId, { description: 'Builds things.' }), 'a description narrows nothing');
+  assert.equal(r.store.state.personas[r.se.personaId].description, 'Builds things.');
+  assert.throws(() => updatePersonaGuarded(r.rt, r.se.personaId, { mcpOff: ['github', 'linear'] }), narrowing, 'one more server off still asks');
+  r.go();
+});
+
+// The save is compared as it will be stored (Personas.checked): a retired mode is stored as Auto, the mode the process
+// started on, so it narrows nothing (P3 of the same review).
+test('#2173 a save of a retired mode, stored as Auto, asks nothing of a process started on Auto', { timeout: 15_000 }, async () => {
+  const r = await heldAt(23);
+  assert.doesNotThrow(() => updatePersonaGuarded(r.rt, r.se.personaId, { permissionMode: 'ask' }));
+  assert.equal(r.store.state.personas[r.se.personaId].permissionMode, 'auto');
+  r.go();
+});
