@@ -70,3 +70,17 @@ test('Delivery.accepted narrowed to entries marks only those the turn took', () 
   assert.equal(at(a.id), null);
   assert.equal(typeof at(b.id), 'number');
 });
+
+test('#1975 with a later line owed before the turn’s own message is replayed, the first replay still answers the own message', () => {
+  const { turns, marked } = router();
+  turns.push(STREAM[0]); // init
+  // Written in before the CLI echoed the turn’s own message: both are owed, the own one first.
+  turns.current.owed.push({ own: false, entries: ['en_2'] });
+  turns.push(STREAM[1]);
+  assert.deepEqual(marked, [undefined], 'line 2 marks the turn’s own message, not the later line');
+  assert.equal(turns.current.accepted, true);
+  for (const e of STREAM.slice(2, 5)) turns.push(e);
+  assert.deepEqual(marked, [undefined], 'the later line stays unmarked until its own replay');
+  turns.push(STREAM[5]);
+  assert.deepEqual(marked, [undefined, ['en_2']]);
+});
