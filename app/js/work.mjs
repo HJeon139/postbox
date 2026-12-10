@@ -12,10 +12,10 @@
 // it named, on that host, with no lines, no diff and no Restore, under one line per host that says so.
 
 import { fileEffort, fileState, flagged, formatBytes, formatCost, formatTokens, signed, summarize } from '/shared/work.mjs';
-import { api, client } from './client.mjs';
+import { client } from './client.mjs';
 import { fill, h, icon, plural, timeOf } from './dom.mjs';
 import { heldFrame } from './held-frame.mjs';
-import { closeWork, keepFocus, openDialog, openWork, toast } from './ui.mjs';
+import { closeWork, keepFocus, openWork } from './ui.mjs';
 import { assetsSection } from './work-assets.mjs';
 import { COMMAND_WORDS, commandsSection, GLYPH } from './work-commands.mjs';
 import { diffView } from './work-diff.mjs';
@@ -26,6 +26,7 @@ import { cancelOverviewRefresh, loadWork, scheduleOverviewRefresh, workLoaded, w
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
 import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
+import { confirmRestore } from './work-restore.mjs';
 import { shownList, shownSection } from './work-shown.mjs';
 import { paneViewer } from './work-viewer.mjs';
 import { windows } from './work-window.mjs';
@@ -359,7 +360,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
             'div.work-actions',
             h(
               'button.btn.sm',
-              { type: 'button', id: `restore-${f.id}`, onclick: () => confirmRestore(file) },
+              { type: 'button', id: `restore-${f.id}`, onclick: () => confirmRestore(threadId, file) },
               icon('retry', 'i-sm'),
               file.before?.exists ? 'Restore…' : 'Remove…',
             ),
@@ -367,38 +368,6 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
           )
         : null,
     ];
-  }
-
-  function confirmRestore(f) {
-    const by = f.handles.join(', ');
-    const name = f.rel.replace(/^.*\//, '');
-    let dlg = null;
-    const go = async (button) => {
-      button.disabled = true;
-      try {
-        await api(`/api/threads/${threadId}/work/files/${f.id}/restore`, {});
-        dlg?.close();
-        toast({ title: f.before?.exists ? `Restored ${name}` : `Removed ${name}` });
-      } catch (e) {
-        button.disabled = false;
-        toast({ title: 'Postbox didn’t change the file', text: e.message, level: 'blocking' });
-      }
-    };
-    dlg = openDialog({
-      title: f.before?.exists ? `Restore ${name}?` : `Remove ${name}?`,
-      sub: f.path,
-      body: h(
-        'p',
-        f.before?.exists
-          ? `Postbox writes back the copy it kept from before ${by} first changed it (${formatBytes(f.before.size ?? 0)}). What’s there now (${signed(f.added, f.deleted)}) is lost unless it’s committed.`
-          : `It didn’t exist before ${by} created it, so Postbox deletes it.`,
-        ' The agents read that you did on their next turn. If the file changed since their last change, Postbox leaves it alone.',
-      ),
-      foot: [
-        h('button.btn', { type: 'button', onclick: () => dlg?.close() }, 'Cancel'),
-        h('button.btn.danger', { type: 'button', onclick: (e) => go(e.currentTarget) }, f.before?.exists ? 'Restore' : 'Remove'),
-      ],
-    });
   }
 
   // ── Live ──────────────────────────────────────────────────────────────────────────────
