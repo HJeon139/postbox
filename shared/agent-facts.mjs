@@ -125,7 +125,9 @@ export function sameModel(answered, set) {
 
 /**
  * @typedef {{ backend: string, mock: true } | { backend: string, mock: false, model: string, setModel: string, answered: boolean,
- *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null }} Facts
+ *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null,
+ *   nextProcess: boolean }} Facts
+ *   nextProcess: a changed model or effort waits for the process still running its work to exit (#1975, 2b; #2119)
  */
 
 /**
@@ -146,6 +148,11 @@ export function runsWith(se, persona, config) {
   const last = typeof se?.lastModel === 'string' && se.lastModel ? se.lastModel : null;
   const lastEffort = typeof se?.lastEffort === 'string' && se.lastEffort ? se.lastEffort : null;
   const lastContextWindow = typeof se?.lastContextWindow === 'number' && se.lastContextWindow > 0 ? se.lastContextWindow : null;
+  const modelChanged = !!last && !codexDefault(backend, setModel) && !sameModel(last, setModel);
+  const effortChanged = !!lastEffort && lastEffort !== setEffort;
+  // Its process still runs its work past its turn (se.liveProcess, live-process.mjs): a change waits for that process
+  // to exit, as designed (designs/508/1975-live-process.md), so it isn’t “not the model you set” (#2119).
+  const waits = se?.liveProcess === true;
   return {
     backend,
     mock: false,
@@ -153,17 +160,19 @@ export function runsWith(se, persona, config) {
     setModel,
     answered: !!last,
     // Codex’s default is whichever model Codex picks, so the one that answered never differs from it.
-    modelDiffers: !!last && !codexDefault(backend, setModel) && !sameModel(last, setModel),
+    modelDiffers: modelChanged && !waits,
     effort: lastEffort ?? setEffort,
     setEffort,
-    effortDiffers: !!lastEffort && lastEffort !== setEffort,
+    effortDiffers: effortChanged && !waits,
     contextWindow: lastContextWindow,
+    nextProcess: waits && (modelChanged || effortChanged),
   };
 }
 
 /** For an agent’s row in the sidebar, where room is short: “Opus 5.5”, or “Sonnet 5.5, not Opus 5.5” when it differs. */
 export function chipModel(f) {
   if (f.mock) return '';
+  if (f.nextProcess && f.model !== f.setModel) return `${modelName(f.backend, f.model)}, ${modelName(f.backend, f.setModel)} next`;
   return f.modelDiffers ? `${modelName(f.backend, f.model)}, not ${modelName(f.backend, f.setModel)}` : modelName(f.backend, f.model);
 }
 /** For the row: “medium effort”, or “high effort, set to medium” when the setting changed since. */
@@ -182,7 +191,8 @@ export function factsText(f) {
   const model = f.modelDiffers ? `${f.model} · not the model you set: ${f.setModel}` : codexDefault(f.backend, f.model) ? 'Codex’s default' : f.model;
   const effort = f.effortDiffers ? `${effortWord(f.effort)} effort on the last turn, set to ${effortWord(f.setEffort)}` : `${effortWord(f.effort)} effort`;
   const ctx = formatContextWindow(f.contextWindow);
-  return ctx ? `${backend} · ${model} · ${effort} · ${ctx}` : `${backend} · ${model} · ${effort}`;
+  const next = f.nextProcess ? ` · new model from the next process, after its running work: ${f.setModel}, ${effortWord(f.setEffort)} effort` : '';
+  return `${backend} · ${model} · ${effort}${ctx ? ` · ${ctx}` : ''}${next}`;
 }
 
 /** The oldest Claude Code with `autoMemoryDirectory`, a memory folder per agent (#208; Claude Code’s CHANGELOG, 2.1.74). */

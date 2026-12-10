@@ -36,6 +36,8 @@ export function settleInterrupted(rt) {
   // First, while each session still says whether it waited on a process that outlived its turn (#1975, live-wakes.mjs):
   // settling its state below ends that wait.
   wakeAfterCrash(rt);
+  // No process outlives a restart: a change it waited for applies now (shared/agent-facts.mjs).
+  for (const se of Object.values(rt.store.pending.sessions())) if (se.liveProcess) rt.sessions.update(se.id, { liveProcess: false });
   for (const se of Object.values(rt.s.sessions)) {
     // A turn was running: its state says so, or a permission it was blocked on is the need, which only a running turn has.
     if (!RUNNING.includes(se.state) && se.needs?.kind !== 'permission') continue;

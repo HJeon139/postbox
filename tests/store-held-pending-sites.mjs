@@ -38,7 +38,7 @@ export const PENDING = {
   // The session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796); a Retry
   // held behind a commit, before and after a kept message is read, so a second is refused (#2003).
   'turn-run.mjs': ['deliver', 'deliver', 'waitsBehind', 'turnMessage', 'retry', 'retry'], // waitsBehind: the session a message is offered to a live process for, maybe made behind a held commit (live-admit.mjs)
-  'restart-sweep.mjs': ['settleFixing', 'settleRetiredNeeds', 'cardOf'], // an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need is of a retired kind, settled
+  'restart-sweep.mjs': ['settleInterrupted', 'settleFixing', 'settleRetiredNeeds', 'cardOf'], // settleInterrupted: a session that waited on a process past its turn, which no restart keeps (#1975);// an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need is of a retired kind, settled
   'app-check-wait.mjs': ['waitForCheck'], // whether a version’s check already settled before the reply’s wait started (#337)
   'archive-runtime.mjs': ['running'], // a job kept behind a held commit, whose turn the archive pass must not move (#623)
   'app-retire.mjs': ['retireApp', 'retireApp', 'retireApp'], // retire_app of an app the turn may have just shown

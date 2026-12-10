@@ -44,6 +44,7 @@ function watchIdleStop(rt, sessionId, execution) {
     );
     rt.running.closeExecution(sessionId, execution);
     execution.exit();
+    rt.sessions.update(sessionId, { liveProcess: false });
     const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
     if (se?.state === 'stopping' && !rt.turns.has(sessionId)) rt.sessions.update(sessionId, { state: 'idle', currentStep: '' });
     releaseHeld(rt, sessionId, execution);
