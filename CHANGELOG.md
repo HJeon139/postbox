@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.27 (2026-12-09)
+
+### Fixes
+
+- **search:** store compact document positions for each word
+- **search:** tokenize plain words without possessive checks
+- **search:** avoid scanning old posting slots on update
+- **search:** store each posting frequency once
+- **search:** limit room searches to matching entries
+
+## 5.15.26 (2026-12-09)
+
+### Fixes
+
+- **privacy:** treat credential_expires_at as account data
+
 ## 5.15.25 (2026-12-09)
 
 ### Fixes

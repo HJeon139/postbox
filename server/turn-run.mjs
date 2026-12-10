@@ -2,7 +2,6 @@
 // record, marks the session at work, and runs the adapter; retry delivers a failed reply's message again. Moved from
 // server/runtime.mjs (#1236); Runtime keeps a method of each name, and each function here takes the runtime first.
 
-import { randomUUID } from 'node:crypto';
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
@@ -17,11 +16,11 @@ import { newId } from './store.mjs';
 import { heldTurn, saveBackendState } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { notUrgent } from './subagent-end.mjs';
-import { firstPromptSection } from './thread-catch-up.mjs';
 import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { askedAgain } from './turn-marks.mjs';
+import { newTurn } from './turn-new.mjs';
 import { turnExited } from './turn-stop.mjs';
 import { inputOf, withEntries } from './turns.mjs';
 
@@ -167,62 +166,6 @@ function turnMessage(rt, se, message, where, slash) {
   return rt.memory.turnContext(rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], where, message, slash, waiting);
 }
 
-/**
- * A new turn’s record, before it runs.
- * @param {any} se @param {any} message @param {any} persona
- * @param {{ where: string, slash: boolean, summarizeTo: string|null, asked: any }} opts
- */
-function newTurn(se, message, persona, { where, slash, summarizeTo, asked }) {
-  // An input’s plain parts say who it’s from, as a batch’s did (turns.mjs).
-  const said = message.as ?? message;
-  return {
-    // An id chosen before the turn, by the take of its inbox entries (turns.mjs), or a new one.
-    id: typeof message.turnId === 'string' ? message.turnId : newId('turn'),
-    kind: said.kind,
-    // Whether this is the person moving on (#69): their message or an event of theirs, not another agent’s review (#133).
-    movesOn: said.kind === 'user' || (message.kind === 'event' && !message.event?.from),
-    from:
-      said.kind === 'agent'
-        ? String(said.from ?? '')
-            .replace(/^@/, '')
-            .toLowerCase()
-        : null,
-    sessionId: se.id,
-    // The backend it started on: a persona changed mid-turn reaches the next turn, not this one (#220).
-    backend: persona?.backend ?? 'mock',
-    // And the mode: the person’s hooks load at its start in some modes only, and stay as they loaded (#806, #1030).
-    mode: persona?.permissionMode ?? 'auto',
-    threadId: where,
-    promptFirst: firstPromptSection(message, where !== se.threadId),
-    segment: null,
-    first: null,
-    steps: [],
-    partWords: {}, // each part’s words so far, by its id (reply-segment.mjs, placeStep)
-    abort: new AbortController(),
-    closed: false,
-    summarizeTo,
-    checkpoint: null,
-    pending: [],
-    said: '',
-    rawTail: [],
-    // A skill or command, or a host turn attached again: it may end with nothing to say, as /compact does (#485).
-    slash,
-    // Agents the failed reply this retries already woke: its mentions don’t wake them again (#485).
-    woken: Array.isArray(message.woken) ? message.woken : [],
-    // Whom its reply goes back to, for a turn that takes no entries to read it from: a retry of one that took none
-    // (#1541), or a host turn continued (continueAs, #1538). Null: read from what it takes (reply-back.mjs).
-    backTo: Array.isArray(message.backTo) ? message.backTo : null,
-    startedAt: Date.now(),
-    // This turn’s own MCP token: a call that carries another turn’s, such as a stopped one’s, is refused (#126).
-    token: randomUUID(),
-    /** @type {Promise<void>} resolves once the adapter is done, which for a real backend is when its process has exited */
-    exited: Promise.resolve(),
-    /** @type {Set<string>} background jobs Stop was asked to keep running (#129) */
-    keepJobs: new Set(),
-    asked,
-  };
-}
-
 /** Who a turn answers, for the side thread’s line that shows it at work: an agent by its handle, or you. @param {any} turn */
 function startedBy(turn) {
   if (turn.kind === 'agent') return turn.from;
@@ -277,6 +220,10 @@ function plainOf(turn, message) {
  * @param {{ adapter: any, persona: any, hostId: string|null }} how
  */
 function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
+  // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
+  // the turn’s MCP URL (designs/508/1975-live-process.md).
+  const execution = !hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id) : undefined;
+  if (execution) turn.token = execution.token;
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
@@ -291,10 +238,10 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
-  turn.exited = run.then(
-    () => {},
-    () => {},
-  );
+  // The process’s record goes as its run settles, before endTurn, whose end may start the session’s next turn at once
+  // (takePending), with a process of its own: these two handlers run in the order they’re added.
+  const gone = () => rt.running.closeExecution(turn.sessionId, execution);
+  turn.exited = run.then(gone, gone);
   run.then(
     () => endTurn(rt, turn, null),
     (err) => endTurn(rt, turn, err),

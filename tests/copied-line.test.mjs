@@ -25,7 +25,7 @@ test('#1370: the reply that woke an agent unasked in the search measurement, an 
   assert.deepEqual(wakes(`Found it:\n- [${said.id}] @beta: ${RERAN}\n\n@gamma is that the one?`), ['gamma']);
 });
 
-test('#1370: every line read_conversation and search_conversation give, copied back, wakes no one', () => {
+test('#1370: every line read_conversation and search_conversation give, copied back, wakes no one', async () => {
   const { rt, t, said, beta, wakes, tools } = room();
   post(rt, t.id, { kind: 'user', text: '@beta and @gamma, which milestone is this for?' });
   post(rt, t.id, { kind: 'agent', sessionId: beta.id, personaId: beta.personaId, handle: 'beta', text: `@gamma ${'long '.repeat(600)}`, status: 'done' });
@@ -42,10 +42,7 @@ test('#1370: every line read_conversation and search_conversation give, copied b
   const lines = read.split('\n').filter((l) => /^\[it_/.test(l));
   assert.ok(lines.length >= 3 && lines.some((l) => l.includes('characters')), 'the lines it gave, one of them cut');
   for (const line of lines) assert.deepEqual(wakes(line), [], line.slice(0, 80));
-  const hits = tools
-    .search_conversation({ query: 'zephyrine' })
-    .message.split('\n\n')
-    .filter((l) => /^\[it_/.test(l));
+  const hits = (await tools.search_conversation({ query: 'zephyrine' })).message.split('\n\n').filter((l) => /^\[it_/.test(l));
   assert.ok(hits.length >= 2 && hits.some((l) => l.includes('in the thread')), 'a hit in the conversation and one in its topic thread');
   for (const hit of hits) assert.deepEqual(wakes(hit), [], hit.slice(0, 80));
 });
@@ -168,16 +165,13 @@ function saidBy(/** @type {string} */ text) {
   return { ...f, said, wakes, tools: f.rt.toolsFor(f.alpha.id) };
 }
 
-test('#1416: a copy of a message with code in it wakes no one: the item is compared without its code, as the message is read', () => {
+test('#1416: a copy of a message with code in it wakes no one: the item is compared without its code, as the message is read', async () => {
   const { said, wakes, tools } = saidBy('I ran `npm test` and it failed.\n\n@gamma can you look at the logs?\n\n```\nnpm ERR! @gamma\n```\nThat is all.');
   const given = tools.read_conversation({}).message;
   const line = given.slice(given.indexOf(`[${said.id}]`));
   assert.ok(line.includes('`npm test`'), 'read_conversation gives the code');
   assert.deepEqual(wakes(line), [], 'copied exactly as read_conversation gave it');
-  const hit = tools
-    .search_conversation({ query: 'logs' })
-    .message.split('\n\n')
-    .find((l) => l.startsWith(`[${said.id}]`));
+  const hit = (await tools.search_conversation({ query: 'logs' })).message.split('\n\n').find((l) => l.startsWith(`[${said.id}]`));
   assert.deepEqual(wakes(hit), [], 'the search hit');
   assert.deepEqual(wakes(`[${said.id}] @beta: I ran \`npm test\` and it failed.\n\n@gamma can you rerun it?`), ['gamma'], 'a hand-off after it still wakes');
 });

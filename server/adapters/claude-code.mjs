@@ -14,13 +14,16 @@
 //                            unticked Tools, and tools that act outside Postbox (unless it allows them)>
 //          --permission-mode auto | manual | acceptEdits | bypassPermissions
 //          --permission-prompt-tool mcp__postbox__permission_prompt   (all but bypass: what auto can’t decide comes here)
+//          --input-format stream-json --replay-user-messages   (not on a host: claude-stdin.mjs)
 //
 // Your own setup (skills, commands, plugins, permission rules, MCP servers and claude.ai connectors) loads as in
 // your terminal, with Postbox’s server added, except the output style, the servers the persona turned off, and
 // the tools that publish outside Postbox: see server/adapters/setup.mjs. An Isolated persona gets
 // --strict-mcp-config, so only Postbox’s server loads (#59).
-// The turn’s message goes in on stdin. The CLI runs in its own process group: Stop sends it SIGINT, then SIGKILL if it
-// doesn’t exit, and to every tool shell it started (server/adapters/process-group.mjs, #126).
+// The turn’s message goes in on stdin, as one stream-json user message, and stdin stays open until the CLI has sent its
+// result with no self-paced /loop wakeup pending (server/adapters/claude-stdin.mjs, #1975). The CLI runs in its own process
+// group: Stop sends it SIGINT, then SIGKILL if it doesn’t exit, and to every tool shell it started
+// (server/adapters/process-group.mjs, #126).
 // POSTBOX_CLAUDE_RECORD=<folder> saves each turn’s raw stream there, for test fixtures.
 //
 // On a remote host (#120, ctx.remote), the same arguments run there through the host’s daemon: see
@@ -34,6 +37,7 @@ import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteSaid, remoteTurn } from './claude-code-remote.mjs';
 import { exitFailure, SIZE_LIMIT_START_TEXT, sessionTooLarge } from './claude-result.mjs';
+import { promptIn, STREAM_INPUT_ARGS } from './claude-stdin.mjs';
 import { createStreamMapper, forkPointMissing, windowFor } from './claude-stream.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
@@ -58,10 +62,11 @@ export function forkPoint(state) {
 
 /**
  * Reads the CLI’s stream-json from `child` into `mapper`, handing each line to recorderFor (POSTBOX_CLAUDE_RECORD), and
- * saving the session ID when the init event names a new one.
- * @param {any} ctx @param {any} child @param {ReturnType<typeof createStreamMapper>} mapper
+ * saving the session ID when the init event names a new one, and handing each event to `read` (promptIn’s).
+ * Attached after the prompt is written, in the same tick, so no line can come before it.
+ * @param {any} ctx @param {any} child @param {ReturnType<typeof createStreamMapper>} mapper @param {(e: any) => void} read
  */
-function readStream(ctx, child, mapper) {
+function readStream(ctx, child, mapper, read) {
   const record = recorderFor(ctx, process.env.POSTBOX_CLAUDE_RECORD);
   createInterface({ input: child.stdout }).on('line', (line) => {
     if (!line.trim()) return;
@@ -80,6 +85,7 @@ function readStream(ctx, child, mapper) {
     if (e.type === 'system' && e.subtype === 'init' && e.session_id && e.session_id !== ctx.state.claudeSessionId) {
       ctx.saveState({ claudeSessionId: e.session_id });
     }
+    read(e);
   });
 }
 
@@ -182,7 +188,7 @@ export class ClaudeCodeAdapter {
     const id = sessionId ?? randomUUID();
     // A resume (not a fork, not a fresh start) of a turn the host lost goes on with it (D2).
     const remote = ctx.remote && turn ? remoteTurn(ctx.remote, cwd, turn, Boolean(resume && !fork && ctx.remote.resumeInterrupted), attach) : null;
-    const args = runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote });
+    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...(remote ? [] : STREAM_INPUT_ARGS)];
     const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
     // A subagent’s permission prompt arrives at Postbox’s MCP tool with its id; the stream knows its name.
     ctx.subagentNames?.((ids) => mapper.who(ids));
@@ -231,7 +237,6 @@ export class ClaudeCodeAdapter {
         ),
       );
       const stderr = stderrTail(child);
-      readStream(ctx, child, mapper);
       const done = (code) => {
         if (finished) return;
         finished = true;
@@ -264,7 +269,13 @@ export class ClaudeCodeAdapter {
       });
       child.stdin.on('error', () => {});
       // Recorded once the CLI, or its host, has it (prompt-sent.mjs). An attach replays what was sent.
-      child.stdin.end(prompt, attach ? undefined : recordOnceWritten(ctx, child, { guide, text: prompt }));
+      const written = attach ? undefined : recordOnceWritten(ctx, child, { guide, text: prompt });
+      readStream(
+        ctx,
+        child,
+        mapper,
+        promptIn(child, prompt, written, { held: !remote, end: () => stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled }) }),
+      );
     });
   }
 }
