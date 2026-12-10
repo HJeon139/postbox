@@ -232,7 +232,7 @@ function heldLimit(ceiling, end) {
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  * @param {{ ceiling?: number, end?: () => unknown }} [o]  the limit (waitCeiling) and what ends the process at it
- * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs; wrote: a message was written in
+ * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void, owed: () => number }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs; wrote: a message was written in; owed: reports of ended tasks the CLI hasn’t started yet
  */
 export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } = {}) {
   stdin.write(userLine(text), written);
@@ -285,7 +285,7 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
     idle = false;
     clear();
   };
-  return Object.assign(read, { clear, holding, wrote });
+  return Object.assign(read, { clear, holding, wrote, owed: () => reports.owed() });
 }
 
 /**
@@ -300,7 +300,7 @@ export function promptIn(child, text, written, { held, end }) {
   const stdin = /** @type {import('node:stream').Writable} */ (child.stdin);
   if (!held) {
     stdin.end(text, written);
-    return Object.assign(() => {}, { clear: () => {}, holding: () => ({ subagents: 0, looping: false }), wrote: () => {} });
+    return Object.assign(() => {}, { clear: () => {}, holding: () => ({ subagents: 0, looping: false }), wrote: () => {}, owed: () => 0 });
   }
   const read = holdStdin(stdin, text, written, { ceiling: waitCeiling(process.env), end });
   child.once('exit', read.clear);

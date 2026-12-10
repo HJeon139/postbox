@@ -142,6 +142,9 @@ class LiveTurns {
    */
   admit(session, message, ctx) {
     if (this.current || this.writing || !this.outlived || this.live.retiring() || this.child.stdin.writableEnded) return null;
+    // A report the CLI owes for an ended task comes first, as a turn of its own: written now, the message would be
+    // credited with that turn’s init, and its own turn would open as one the CLI started (found in review of #2172).
+    if (this.stdinRead.owed() > 0) return null;
     // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
     if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
     // Its own folder only: a turn that would run in another folder starts a process of its own.

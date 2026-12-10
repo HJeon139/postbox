@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { sameProcess } from '../server/adapters/claude-admit.mjs';
 import * as arrange from './arrange.mjs';
-import { idleProcess, lines, waits } from './live-admission-room.mjs';
-import { sleep } from './live-process-room.mjs';
+import { fixture } from './claude-stdin-fixture.mjs';
+import { idleProcess, lines, RECORDING, waits } from './live-admission-room.mjs';
+import { room, sleep, until } from './live-process-room.mjs';
 
 test('#1975 a message with an attached file waits for the exit: its Read rule is an argument the process lacks', { timeout: 15_000 }, async () => {
   await waits(
@@ -67,4 +68,22 @@ test('#1975 arguments that differ only in one value of the comparison are anothe
     ['--add-dir', '/b'],
   ])
     assert.equal(sameProcess(base, swap(flag, value)), false, flag);
+});
+
+// The job ends (lines 20 to 22) with its report owed, and the CLI holds there until `go`, before the report’s init (23).
+test('#1975 a message while a report is owed waits for the exit: the report’s turn isn’t credited to it', { timeout: 15_000 }, async () => {
+  const recording = fixture(RECORDING);
+  let go = () => {};
+  const resume = new Promise((r) => {
+    go = () => r(undefined);
+  });
+  const r = room([[...recording.slice(0, 12), ...recording.slice(19)], 'block'], { pauseAfter: 15, resume });
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the job ended with its report owed');
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  go(); // the report’s turn (init 23 to result 25), then the exit
+  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  assert.match(r.spawned[1].stdin, /And then this\./);
 });
