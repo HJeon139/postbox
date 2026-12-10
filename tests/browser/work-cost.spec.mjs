@@ -140,13 +140,13 @@ test('#2112 opening compact Work reads a bounded overview instead of paging the 
 });
 
 test('#2112 a failed Work page retries quietly without reconnecting', async ({ page }) => {
-  allowPageError(page, /502|Failed to load resource/);
   let unavailable = true;
   let refused = 0;
   await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (unavailable && query.has('overview')) {
       refused++;
+      allowPageError(page, /502 \(Bad Gateway\)/);
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
   });

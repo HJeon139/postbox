@@ -169,24 +169,32 @@ test('#2194 reopening the Work pane while a canceled overview read is in flight 
 });
 
 test('#2194 closing the Work pane leaves failing transcript turn retries running', async ({ page }) => {
-  allowPageError(page, /502|Failed to load resource/);
+  allowPageError(page, /502 \(Bad Gateway\)/);
   await page.clock.install();
   let turnCalls = 0;
+  let releaseFirst;
   const turn = `tu_${TURNS - 1}`;
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
-    if (query.getAll('turn').includes(turn)) {
-      turnCalls++;
-      if (turnCalls === 1) return route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    if (query.getAll('turn').includes(turn) && ++turnCalls === 1) {
+      await new Promise((resolve) => (releaseFirst = resolve));
+      return route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     }
     await route.continue();
   });
   await page.goto(`${app.origin}/#/t/${convId}?work`);
   await expect(page.locator('#wc-files-h')).toBeVisible();
-  await expect.poll(() => turnCalls).toBe(1);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  // Jump 60 s ahead of the page’s clock so pauseAt never fast-forwards to the past; this fires any timer due in that
+  // minute at once, on purpose (the turn retry timer isn’t scheduled until releaseFirst() delivers the 502).
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  releaseFirst();
+  await page.clock.runFor(100);
+  expect(turnCalls).toBe(1);
   await page.getByRole('button', { name: 'Close Work' }).click();
-  await page.clock.runFor(600);
+  await page.clock.runFor(500);
   await expect.poll(() => turnCalls).toBe(2);
+  await page.clock.resume();
   await expect(page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`)).toBeVisible();
 });
 
