@@ -12,7 +12,7 @@
  * - a real account named “me” or “you” in a slug, which reads as the placeholder;
  * - UTF-16 text, read as UTF-8 with a zero byte after each ASCII character;
  * - a Bearer token shorter than 20 characters, and a token under another scheme, such as Basic;
- * - a uid under another key, such as “user_id”, and account data under keys other than the six account fields;
+ * - a uid under another key, such as “user_id”, and account data under keys other than the eight account fields;
  * - a uid with no quotes on its key, as YAML (“uid: 501”) and TOML (“uid = 501”) write it, since code and tests name
  *   uids so (a “uid: 1000” option to a function);
  * - an account key before an “=” after anything but a line’s start, white space, “{” or “,”, such as “;”;
@@ -70,7 +70,7 @@ const ALL_ZEROS = /^0+(?:-0+)*$/;
 const INSTALLATION_ID = /\\?"installation(?:Id|_id)\\?"\s*:\s*\\?"([^"\\]+)\\?"/g;
 
 // Account metadata keys, camelCase and snake_case.
-const ACCOUNT_KEYS = 'planType|authMode|usedPercent|plan_type|auth_mode|used_percent';
+const ACCOUNT_KEYS = 'planType|authMode|usedPercent|credentialExpiresAt|plan_type|auth_mode|used_percent|credential_expires_at';
 
 // An account key in quotes, with or without a “\” before each, or bare before a “:”, as YAML and a JavaScript object
 // write one, or bare before an “=” where TOML (Codex’s config.toml) puts a key: at a line’s start or after an inline

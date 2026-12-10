@@ -2,6 +2,40 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.15.27 (2026-12-09)
+
+### Fixes
+
+- **search:** store compact document positions for each word
+- **search:** tokenize plain words without possessive checks
+- **search:** avoid scanning old posting slots on update
+- **search:** store each posting frequency once
+- **search:** limit room searches to matching entries
+
+## 5.15.26 (2026-12-09)
+
+### Fixes
+
+- **privacy:** treat credential_expires_at as account data
+
+## 5.15.25 (2026-12-09)
+
+### Fixes
+
+- **turns:** find a turn's end's progress blocks and published blocks through the indexes
+- **store:** a held view's copy of an entry replaces it in the cards index
+- **turns:** index only the cards that can still wait, kept exact at each write
+- **store:** keep live events moving during snapshots
+- **turns:** find the cards that may wait for the person through an index
+
+## 5.15.24 (2026-12-09)
+
+### Fixes
+
+- **personas:** assign workspaces to retired personas too, live ones first
+- **personas:** carry over existing handle workspaces by persona id
+- **adapters:** key default local work folder by persona id (agent.<id>)
+
 ## 5.15.23 (2026-12-09)
 
 ### Fixes

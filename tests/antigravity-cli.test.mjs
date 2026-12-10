@@ -430,13 +430,13 @@ test('a turn: the allow rule, the plugin there while agy runs and gone after, th
   const ctx = fakeCtx();
   await adapter.deliver({}, { kind: 'user', text: 'Tea or coffee?' }, ctx);
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].cwd, join(root, 'work', 'gem'));
+  assert.equal(seen[0].cwd, join(root, 'work', 'agent.gem'));
   assert.equal(seen[0].mcp.mcpServers.postbox.serverUrl, ctx.mcpUrl);
   assert.match(seen[0].rules, /You are @gem, an agent in Postbox/);
   assert.ok(seen[0].rules.includes(join(root, 'mcp', 'postbox_postbox', 'show_block.json')), 'the schemas beside the settings file');
   assert.match(seen[0].args.at(-1), /^--print=Tea or coffee\?\n\n\[Postbox\] What’s current in this room:\n\n/);
   assert.ok(!seen[0].args.includes('--effort'), 'the model names its effort');
-  assert.deepEqual(readdirSync(join(root, 'work', 'gem')), [], 'the plugin, and the .agents folder it made, are gone');
+  assert.deepEqual(readdirSync(join(root, 'work', 'agent.gem')), [], 'the plugin, and the .agents folder it made, are gone');
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'settings.json'), 'utf8')).permissions.allow, [ALLOW_POSTBOX]);
   assert.equal(ctx.calls.saved.agySessionId, '5a475f66-1abf-47ca-8594-e36058c69c9c');
   assert.equal(ctx.calls.saved.model, 'gemini-3.8-flash-high');
@@ -518,7 +518,7 @@ test('a failed turn rejects with what agy said, and still removes the plugin', a
   const root = tempDir('pb-agy-');
   const adapter = adapterFor(root, [{ lines: fixture('bad-model'), code: 1 }], []);
   await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'hi' }, fakeCtx()), /--effort is not supported for model/);
-  assert.deepEqual(readdirSync(join(root, 'work', 'gem')), []);
+  assert.deepEqual(readdirSync(join(root, 'work', 'agent.gem')), []);
   assert.match(exitError(2, 'warning: something\nerror: boom\n'), /^Antigravity exited with code 2: error: boom\.$/);
 });
 

@@ -18,6 +18,7 @@ import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { overSizeLimit } from '../server/adapters/claude-result.mjs';
 import { isNetworkFailure } from '../server/harness-failure.mjs';
 import { forbidden, remoteCtx, starts } from './claude-code-remote-fixture.mjs';
+import { sentText } from './claude-sent.mjs';
 import { createFakeDaemon } from './fake-daemon.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -101,7 +102,7 @@ test('#674: a resumed Claude Code session too large to go on starts over once in
   assert.ok(!runs[1].args.includes('--resume'), 'the fresh run resumes nothing');
   const fresh = argAfter(runs[1].args, '--session-id');
   assert.ok(fresh && fresh !== 'sess-big');
-  const sent = String(runs[1].stdin.read());
+  const sent = sentText(runs[1].stdin.read());
   assert.match(sent, /^\[Postbox\] .*too large for Claude Code.*fresh start/);
   assert.match(sent, /Hello again/, 'the message itself is sent again');
   assert.equal(ctx.calls.text, 'Tea or coffee? Pick one above.');

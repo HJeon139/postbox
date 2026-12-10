@@ -149,7 +149,7 @@ test('#1709 elsewhere the folder is as it was: its own folder, or a project with
   assert.equal(await r.folderOf({ ...A, folder: own }), own);
   assert.equal(r.calls.length, 0, 'git isn’t asked for an agent with its own folder');
   const none = await agentWorktree(A, { id: 'pr_x', folder: null }, r.workRoot, { git: async () => assert.fail('no git') });
-  assert.equal(none, join(r.workRoot, 'a'));
+  assert.equal(none, join(r.workRoot, 'agent.pe_Aaaa1111'));
   const plain = rig(t, { repo: false });
   assert.equal(await plain.folderOf(A), ownFolderFor(plain.workRoot, plain.project, A));
   assert.equal(plain.adds().length, 0);

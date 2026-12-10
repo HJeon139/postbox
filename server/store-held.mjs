@@ -19,7 +19,8 @@
 // per read. It is
 // rebuilt when the state changes (record()), and dropped when nothing is held.
 
-import { itemOf, positionOf, turnItemsOf } from '../shared/item-index.mjs';
+import { itemOf, noteReplaced, positionOf, turnItemsOf } from '../shared/item-index.mjs';
+import { markedItemsOf } from '../shared/marked-items.mjs';
 import { apply, patchSession } from '../shared/state.mjs';
 import { withReply } from '../shared/state-replies.mjs';
 import { Fifo } from './fifo.mjs';
@@ -76,7 +77,7 @@ function touchedBy(ev) {
 /**
  * The held emits, in order, with a count of the held events that touch each list and collection: a pending read of
  * one that nothing held touches is the published one, with no view to build. A busy room reads every agent’s inbox
- * while a snapshot holds its writes, and most inboxes have nothing held. The names are taken when a job is held, and
+ * while a commit holds its writes, and most inboxes have nothing held. The names are taken when a job is held, and
  * kept on it, so its release takes back exactly what it added, whatever its caller does to its object meanwhile.
  * @extends {Fifo<any>}
  */
@@ -113,6 +114,8 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   app: (id: string) => Entry | undefined,
  *   item: (threadId: string, id: string) => Entry | undefined,
  *   turnItems: (threadId: string, turnId: string) => Entry[],
+ *   cards: (threadId: string) => Entry[],
+ *   running: (threadId: string) => Entry[],
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   workQuery: (convId: string) => ReturnType<typeof workQuery>,
  *   apps: () => Readonly<Record<string, Entry>>,
@@ -140,9 +143,12 @@ export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
   reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
-  // A turn's own items, through the turn index on the view's own entries, as `item` reads one (#2113).
-  reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) =>
-    turnItemsOf(listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [], turnId);
+  // A turn's own items, the cards that may wait for the person and the progress blocks still running, through their indexes on the view's own entries,
+  // as `item` reads one (#2113, designs/508/2113-open-cards.md).
+  const items = (/** @type {string} */ threadId) => listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [];
+  reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) => turnItemsOf(items(threadId), turnId);
+  reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
+  reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.workQuery = (/** @type {string} */ convId) => workQuery(listView(store, 'work', convId)?.entries ?? store.state.work?.[convId] ?? []);
   reads.apps = () => pendingCollection(store, 'apps');
@@ -305,9 +311,12 @@ function applyHeld(store, v, list, key) {
     const { type, data } = JSON.parse(json); // what release() will apply, not the caller’s object, which may have changed
     if (type.endsWith('.add')) v.own.add(added(data));
     else {
-      // The published entry is never touched: the first held event on it takes a copy.
+      // The published entry is never touched: the first held event on it takes a copy, which replaces it in the view.
       const at = positionOf(v.entries, data.id);
-      if (at >= 0 && !v.own.has(data.id)) v.entries[at] = structuredClone(v.entries[at]);
+      if (at >= 0 && !v.own.has(data.id)) {
+        v.entries[at] = structuredClone(v.entries[at]);
+        noteReplaced(v.entries, at); // the copy replaces the entry: an index that kept the old object reads the copy (#2113)
+      }
       v.own.add(data.id);
     }
     try {

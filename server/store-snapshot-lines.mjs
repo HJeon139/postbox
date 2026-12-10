@@ -13,40 +13,50 @@ export const SNAPSHOT_HEADER = Object.freeze({ postbox: 'snapshot', format: 2 })
  * The state as format-2 lines, without their newlines: the header, then for each key of the state one line for a plain
  * value, or a map’s start and a line per entry, an entry that’s a list as its start and a line per element; last, the
  * end line, ["end", the count of lines between it and the header].
- * @param {Record<string, any>} state
+ * @param {Record<string, any>} state @param {import('./store-snapshot-view.mjs').SnapshotView} [view]
  * @returns {Generator<string>}
  */
-export function* snapshotLines(state) {
+export function* snapshotLines(state, view) {
   yield JSON.stringify(SNAPSHOT_HEADER);
   let count = 0;
-  for (const line of bodyLines(state)) {
+  for (const line of bodyLines(state, view)) {
     count++;
     yield line;
   }
   yield JSON.stringify(['end', count]);
 }
 
-/** The lines between the header and the end line. @param {Record<string, any>} state @returns {Generator<string>} */
-function* bodyLines(state) {
+/** The lines between the header and the end line. @param {Record<string, any>} state @param {import('./store-snapshot-view.mjs').SnapshotView} [view] @returns {Generator<string>} */
+function* bodyLines(state, view) {
   for (const [key, value] of Object.entries(state)) {
     if (Array.isArray(value)) {
       yield JSON.stringify(['A', key]);
-      for (const el of value) yield JSON.stringify(['I', key, el]);
+      for (const el of arrayValues(value, view)) yield JSON.stringify(['I', key, el], view?.replacer);
     } else if (value && typeof value === 'object') {
       yield JSON.stringify(['m', key]);
       // The keys, not Object.entries(): both are listed at once, before the first line, but a pair per entry made that
       // step hold the event loop about 1.5 s for a map of 1,000,000, against about 0.25 s for the keys alone.
-      for (const k of Object.keys(value)) {
-        const v = value[k];
+      for (const k of view ? view.keys(value) : Object.keys(value)) {
+        const v = view ? view.get(value, k) : value[k];
         if (!Array.isArray(v)) {
-          yield JSON.stringify(['e', key, k, v]);
+          yield JSON.stringify(['e', key, k, v], view?.replacer);
           continue;
         }
         yield JSON.stringify(['a', key, k]);
-        for (const el of v) yield JSON.stringify(['i', key, k, el]);
+        for (const el of arrayValues(v, view)) yield JSON.stringify(['i', key, k, el], view?.replacer);
       }
     } else yield JSON.stringify(['v', key, value]);
   }
+}
+
+/** @param {any[]} array @param {import('./store-snapshot-view.mjs').SnapshotView} [view] */
+function* arrayValues(array, view) {
+  if (!view) {
+    yield* array;
+    return;
+  }
+  const length = view.get(array, 'length');
+  for (let i = 0; i < length; i++) yield view.get(array, String(i));
 }
 
 /**

@@ -1,23 +1,15 @@
 // #2113: the reactions an agent hasn't been told of were found by reading every item of the thread, at each turn's
-// start. Through an index of the items with reactions (shared/reacted-items.mjs), a turn reads only those.
+// start. Through an index of the items with reactions (shared/marked-items.mjs), a turn reads only those.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Store } from '../server/store.mjs';
 import { reactionLines } from '../server/thread-catch-up.mjs';
-import { reactedItemsOf } from '../shared/reacted-items.mjs';
+import { markedItemsOf } from '../shared/marked-items.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
+import { random } from './seeded-random.mjs';
 
 const reacted = (/** @type {any[]} */ list) => list.filter((x) => x?.reactions?.length);
-
-/** A small seeded generator. @param {number} seed */
-function random(seed) {
-  let s = seed;
-  return (/** @type {number} */ m) => {
-    s = (s * 1103515245 + 12345) % 2 ** 31;
-    return s % m;
-  };
-}
 
 /**
  * One thread's stream: adds with and without reactions, patches that set reactions (some to none, as taking the last
@@ -32,7 +24,7 @@ function stream(seed, steps) {
   const some = () => (rand(3) ? [{ emoji: '👍', at: next }] : []);
   const check = () => {
     const list = s.items.t1 ?? [];
-    assert.deepEqual(reactedItemsOf(list), reacted(list), `seed ${seed}`);
+    assert.deepEqual(markedItemsOf(list, 'reacted'), reacted(list), `seed ${seed}`);
   };
   for (let k = 0; k < steps; k++) {
     const list = s.items.t1 ?? [];
@@ -61,10 +53,10 @@ test('#2113: the items with reactions through the index equal a filter of the th
 test('#2113: a reaction patched onto an item the index already passed is found', () => {
   const s = emptyState();
   for (let i = 0; i < 5; i++) apply(s, 'item.add', { threadId: 't1', item: { id: `it_${i}`, kind: 'user' } });
-  assert.deepEqual(reactedItemsOf(s.items.t1), []);
+  assert.deepEqual(markedItemsOf(s.items.t1, 'reacted'), []);
   apply(s, 'item.patch', { threadId: 't1', id: 'it_1', patch: { reactions: [{ emoji: '👍', at: 1 }] } });
   assert.deepEqual(
-    reactedItemsOf(s.items.t1).map((x) => x.id),
+    markedItemsOf(s.items.t1, 'reacted').map((x) => x.id),
     ['it_1'],
   );
 });

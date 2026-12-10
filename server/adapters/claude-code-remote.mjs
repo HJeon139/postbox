@@ -33,6 +33,8 @@ export { attachmentPaths } from './remote-turn.mjs';
 export const CLAUDE_CODE_CAPABILITIES = Object.freeze({
   images: true,
   skills: true,
+  // Its process on this computer can outlive its turn (#1975): Running keeps it as an execution, with the MCP token.
+  liveProcess: true,
   remote: Object.freeze({
     stdin: 'file',
     env: Object.freeze(['CLAUDE_CODE_RESUME_INTERRUPTED_TURN', TERMINAL_TOOLS_VAR]),

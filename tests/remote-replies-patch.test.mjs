@@ -30,10 +30,13 @@ test('#2083 a host turn’s offset write doesn’t carry its kept replies', asyn
   await keepReplies(r, turn, 40);
   const kept = JSON.stringify(r.se()).length;
   assert.ok(kept > 4000, `the session holds the kept replies (${kept} bytes)`);
-  const seen = patches(r.store);
   const rts = /** @type {any} */ (r.rt).remote;
-  offsetAt(rts, rts.byTurn.get(turn), turn, 10_000, true);
-  const offset = seen.filter((p) => p.data.patch?.remoteTurn?.offset === 10_000);
+  const live = rts.byTurn.get(turn);
+  // Host output can advance while the fixture is keeping replies. Ask for a forward offset from wherever it reached.
+  const next = live.offset + 1;
+  const seen = patches(r.store);
+  offsetAt(rts, live, turn, next, true);
+  const offset = seen.filter((p) => p.data.patch?.remoteTurn?.offset === next);
   assert.equal(offset.length, 1, 'the offset was written once');
   assert.ok(offset[0].bytes < 1500, `the offset’s patch is ${offset[0].bytes} bytes, not the kept replies again`);
   r.d.end(turn);

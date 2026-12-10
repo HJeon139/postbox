@@ -11,6 +11,8 @@
 // An ended clock is one the person stopped before its budget (#1749): over for good, as an expired one is, with the
 // time it had used. `endedAt` says when.
 
+import { assignFields, setField } from './state-writes.mjs';
+
 /** @typedef {'running' | 'paused' | 'expired' | 'ended'} ClockState */
 
 /** Whether a clock’s run is over for good: it reached its budget, or the person ended it (#1749). @param {{ state?: string } | null | undefined} clock */
@@ -79,7 +81,7 @@ export const CLOCK_EVENTS = Object.freeze({
   'clock.started': {
     apply: (/** @type {any} */ s, /** @type {any} */ d) => {
       check(d, ['budgetMs']);
-      clocksOf(s)[d.sessionId] = {
+      setField(clocksOf(s), d.sessionId, {
         sessionId: d.sessionId,
         threadId: d.threadId,
         budgetMs: d.budgetMs,
@@ -89,7 +91,7 @@ export const CLOCK_EVENTS = Object.freeze({
         startedAt: d.at,
         expiredAt: null,
         stopping: [],
-      };
+      });
     },
     public: true,
   },
@@ -97,13 +99,13 @@ export const CLOCK_EVENTS = Object.freeze({
     apply: (/** @type {any} */ s, /** @type {any} */ d) =>
       withClock(s, d, (c) => {
         if (c.state !== 'running') return;
-        c.stopping = stoppingOf(d);
+        setField(c, 'stopping', stoppingOf(d));
         // Counting on while a turn it stopped may still run on its host: clock.stopped ends that.
         if (!c.stopping.length) {
-          c.usedMs = clockElapsed(c, d.at);
-          c.since = null;
+          setField(c, 'usedMs', clockElapsed(c, d.at));
+          setField(c, 'since', null);
         }
-        c.state = 'paused';
+        setField(c, 'state', 'paused');
       }),
     public: true,
   },
@@ -111,8 +113,8 @@ export const CLOCK_EVENTS = Object.freeze({
     apply: (/** @type {any} */ s, /** @type {any} */ d) =>
       withClock(s, d, (c) => {
         if (c.state !== 'paused') return;
-        if (c.since === null) c.since = d.at;
-        c.state = 'running';
+        if (c.since === null) setField(c, 'since', d.at);
+        setField(c, 'state', 'running');
       }),
     public: true,
   },
@@ -124,11 +126,11 @@ export const CLOCK_EVENTS = Object.freeze({
   'clock.expired': {
     apply: (/** @type {any} */ s, /** @type {any} */ d) =>
       withClock(s, d, (c) => {
-        c.usedMs = c.budgetMs;
-        c.since = null;
-        c.state = 'expired';
-        c.expiredAt = d.at;
-        c.stopping = stoppingOf(d);
+        setField(c, 'usedMs', c.budgetMs);
+        setField(c, 'since', null);
+        setField(c, 'state', 'expired');
+        setField(c, 'expiredAt', d.at);
+        setField(c, 'stopping', stoppingOf(d));
       }),
     public: true,
   },
@@ -139,7 +141,7 @@ export const CLOCK_EVENTS = Object.freeze({
       withClock(s, d, (c) => {
         // Only a run still going can end: an expired or void one stays as it is.
         if (c.state !== 'running' && c.state !== 'paused') return;
-        Object.assign(c, { usedMs: d.elapsedMs, since: null, state: 'ended', endedAt: d.at, stopping: stoppingOf(d) });
+        assignFields(c, { usedMs: d.elapsedMs, since: null, state: 'ended', endedAt: d.at, stopping: stoppingOf(d) });
       });
     },
     public: true,
@@ -155,16 +157,24 @@ export const CLOCK_EVENTS = Object.freeze({
         // Postbox stopped waiting for a turn here that may still work, whoever stopped it: its time can’t be known, so
         // the run is void, and no turn of the agent starts again (clockHolds), beside it or after.
         if (d.forced) {
-          c.stopping = (c.stopping ?? []).filter((/** @type {string} */ t) => t !== d.turn);
-          if (!clockOver(c)) Object.assign(c, { usedMs: clockElapsed(c, d.at), since: null, state: 'expired', expiredAt: d.at });
-          c.voided ??= { why: d.why, at: d.at };
+          setField(
+            c,
+            'stopping',
+            (c.stopping ?? []).filter((/** @type {string} */ t) => t !== d.turn),
+          );
+          if (!clockOver(c)) assignFields(c, { usedMs: clockElapsed(c, d.at), since: null, state: 'expired', expiredAt: d.at });
+          if (c.voided == null) setField(c, 'voided', { why: d.why, at: d.at });
           return;
         }
         if (!c.stopping?.includes(d.turn)) return;
-        c.stopping = c.stopping.filter((/** @type {string} */ t) => t !== d.turn);
+        setField(
+          c,
+          'stopping',
+          c.stopping.filter((/** @type {string} */ t) => t !== d.turn),
+        );
         if (c.stopping.length || c.state !== 'paused' || c.since === null) return;
-        c.usedMs = clockElapsed(c, d.at);
-        c.since = null;
+        setField(c, 'usedMs', clockElapsed(c, d.at));
+        setField(c, 'since', null);
       });
     },
     public: true,

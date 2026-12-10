@@ -7,19 +7,11 @@ import { publicState } from '../server/public-state.mjs';
 import { Store } from '../server/store.mjs';
 import { turnItemsOf } from '../shared/item-index.mjs';
 import { apply, emptyState } from '../shared/state.mjs';
+import { random } from './seeded-random.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
 
 const TURNS = ['tu_a', 'tu_b', 'tu_c'];
 const filtered = (/** @type {any[]} */ list, /** @type {string} */ turnId) => list.filter((x) => x?.turnId === turnId);
-
-/** A small seeded generator. @param {number} seed */
-function random(seed) {
-  let s = seed;
-  return (/** @type {number} */ m) => {
-    s = (s * 1103515245 + 12345) % 2 ** 31;
-    return s % m;
-  };
-}
 
 /**
  * T1’s stream on one thread: adds with and without a turn, patches that set turnId (as askAgain, an asking block’s

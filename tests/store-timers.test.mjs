@@ -29,6 +29,7 @@ const PLACED = {
   'adapters/agy-hook.mjs': 1, // a request’s socket timeout: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-bin.mjs': 1, // kills a CLI probe: no store
+  'adapters/claude-stdin.mjs': 2, // ends a held-open Claude Code CLI at its wait limit (#1975), as the CLI ends itself at its ceiling on main, outage or not; the turn then settles as after any exit
   'adapters/codex-models.mjs': 1, // kills a CLI probe: no store
   'adapters/codex-remote.mjs': 1, // an interrupt’s reach: no store
   'adapters/kiro-cli-models.mjs': 1, // kills a CLI probe: no store
@@ -82,6 +83,7 @@ const PLACED = {
   'scheduled-wakes.mjs': 1, // armWake: cleared and re-armed at Retry; the start is held
   'shell-runs.mjs': 2, // a `!` command’s output flush (memory-only, I1); the shutdown’s Stop grace wait for commands: no store
   'shell.mjs': 1, // SIGKILL after a Stop’s grace: Stop is allowed while closed
+  'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
   'turn-quota.mjs': 1, // a wake at a quota’s reset (#442): the turn it may start is held while the store is closed
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry

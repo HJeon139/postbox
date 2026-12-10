@@ -6,7 +6,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { snapshotLines } from '../server/store-snapshot-lines.mjs';
+import { SnapshotView } from '../server/store-snapshot-view.mjs';
 import { apply, EVENTS, emptyState, map } from '../shared/state.mjs';
+import { observeWrites, setField } from '../shared/state-writes.mjs';
+import { snapshotEvent } from './snapshot-events-fixture.mjs';
 
 const sha = (/** @type {string} */ c) => c.repeat(64);
 const version = (/** @type {number} */ v, /** @type {string} */ c) => ({
@@ -111,6 +115,129 @@ test('VALID has a payload for every EVENTS type, so a new type fails here until 
 
 test('every event type has a valid payload here, which applies without a throw', () => {
   for (const [type, d] of Object.entries(VALID)) assert.doesNotThrow(() => apply(base(), type, structuredClone(d)), type);
+});
+
+test('each reducer event leaves a snapshot in progress at its original sequence', () => {
+  for (const [type, data] of Object.entries(VALID)) {
+    const s = base();
+    apply(s, 'app.note', VALID['app.note']);
+    apply(s, 'boilerplate', VALID.boilerplate);
+    apply(s, 'boilerplate', { id: 'b2', text: 'Second' });
+    apply(s, 'clock.started', VALID['clock.started']);
+    if (type === 'clock.resumed' || type === 'clock.stopped') {
+      apply(s, 'clock.paused', { ...VALID['clock.paused'], stopping: ['host-turn-1'] });
+    }
+    const cut = { ...s };
+    const before = [...snapshotLines(s)];
+    const view = new SnapshotView();
+    observeWrites(view.remember, () => apply(s, type, structuredClone(data)));
+    assert.deepEqual([...snapshotLines(cut, view)], before, type);
+  }
+});
+
+/** @type {Record<string, { setup?: [string, any][], event: [string, any] }>} */
+const SNAPSHOT_BRANCHES = {
+  'a pause with a host turn still stopping': {
+    setup: [['clock.started', VALID['clock.started']]],
+    event: ['clock.paused', { ...VALID['clock.paused'], stopping: ['host-turn-1'] }],
+  },
+  'a forced clock stop with a reason': {
+    setup: [['clock.started', VALID['clock.started']]],
+    event: ['clock.stopped', { ...VALID['clock.stopped'], forced: true, why: 'the host disconnected' }],
+  },
+  'the release of the last copy of an asset file': {
+    event: ['asset.version', { id: 'as', version: { v: 2, at: 2, sha256: null }, prunes: [1], released: [sha('a')] }],
+  },
+  'an asset tombstone that takes its live name out of the room index': {
+    event: ['asset.version', { id: 'as', version: { v: 2, at: 2, sha256: null } }],
+  },
+  'a reply whose finished steps lose their live details': {
+    setup: [['item.patch', { threadId: 't', id: 'i', activityStep: { id: 'st', input: 'live detail' } }]],
+    event: ['item.patch', { threadId: 't', id: 'i', foldSteps: true }],
+  },
+  'removal of a session that has a clock': {
+    setup: [['clock.started', VALID['clock.started']]],
+    event: ['remove', { kind: 'session', id: 'se' }],
+  },
+  'removal of a host that has an unconfirmed stop': {
+    setup: [['host.forget', VALID['host.forget']]],
+    event: ['host', { id: 'h', removed: true }],
+  },
+};
+for (const [name, { setup = [], event }] of Object.entries(SNAPSHOT_BRANCHES)) {
+  test(`snapshot lines keep their original cut through ${name}`, () => {
+    const s = base();
+    for (const [type, data] of setup) apply(s, type, structuredClone(data));
+    const expected = [...snapshotLines(structuredClone(s))];
+    const view = new SnapshotView();
+    const lines = snapshotLines({ ...s }, view);
+    const header = lines.next().value;
+    observeWrites(view.remember, () => apply(s, event[0], structuredClone(event[1])));
+    assert.notDeepEqual([...snapshotLines(s)], expected, 'the event must actually change the state');
+    assert.deepEqual([header, ...lines], expected);
+  });
+}
+
+function drawFrom(seed) {
+  let value = seed;
+  return (size) => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+    return Math.floor((value / 2 ** 32) * size);
+  };
+}
+
+test('mixed reducer events between snapshot pulls preserve a deep copy of the cut', () => {
+  const seen = new Set();
+  const types = Object.keys(VALID);
+  for (let seed = 1; seed <= 3000; seed++) {
+    const s = base();
+    const draw = drawFrom(seed);
+    let at = 0;
+    const next = () => snapshotEvent(s, types, VALID, draw, ++at);
+    for (let n = draw(80); n > 0; n--) {
+      const event = next();
+      if (event) apply(s, ...event);
+    }
+    const expected = [...snapshotLines(structuredClone(s))];
+    const view = new SnapshotView();
+    const lines = snapshotLines({ ...s }, view);
+    for (const line of expected) {
+      assert.equal(lines.next().value, line, `seed ${seed}`);
+      for (let count = draw(5); count > 0; count--) {
+        const event = next();
+        if (!event) continue;
+        observeWrites(view.remember, () => apply(s, ...event));
+        seen.add(event[0]);
+      }
+    }
+    assert.equal(lines.next().done, true, `seed ${seed}`);
+  }
+  assert.deepEqual([...seen].sort(), types.sort());
+});
+
+test('a failed nested reducer call restores the enclosing snapshot observer', () => {
+  const record = { phase: 'initial' };
+  const outer = [];
+  const inner = [];
+  observeWrites(
+    (_, key) => outer.push(key),
+    () => {
+      setField(record, 'phase', 'before');
+      assert.throws(() => {
+        observeWrites(
+          (_, key) => inner.push(key),
+          () => {
+            setField(record, 'phase', 'inside');
+            throw new Error('rejected event');
+          },
+        );
+      }, /rejected event/);
+      setField(record, 'phase', 'after');
+    },
+  );
+  setField(record, 'phase', 'outside');
+  assert.deepEqual(outer, ['phase', 'phase']);
+  assert.deepEqual(inner, ['phase']);
 });
 
 test('a handler that throws leaves the state byte-equal: each key left out, and undefined, null and {}', () => {
