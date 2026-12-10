@@ -130,5 +130,6 @@ test('#1975 after a crash, a wake with no job to name says the work has ended, n
   wakeAfterCrash(rt);
   const [wake] = wakes(rt, se.id);
   assert.match(wake?.message.text ?? '', /That work has ended\. Start it again if it’s still needed\.$/);
+  assert.doesNotMatch(wake?.message.text ?? '', /may still be running/, 'it doesn’t say the work may run on and then that it has ended');
   assert.doesNotMatch(wake.message.text, /Check whether each job/);
 });

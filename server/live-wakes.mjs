@@ -12,7 +12,8 @@ import { processJobs } from './live-stop.mjs';
 /** Why Postbox stopped the work, in the agent’s words; the limit’s says the wait it used. */
 const WHY = Object.freeze({
   shutdown: 'Postbox shut down while your background work ran, and stopped it.',
-  crash: 'Postbox stopped without shutting down while your background work ran. It may still be running, but Postbox no longer follows it.',
+  crash: (/** @type {boolean} */ jobs) =>
+    `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
   limit: () =>
     `Your background work ran for ${minutes(waitCeiling(process.env))} after your last turn with nothing new to report, so Postbox stopped it, as Claude Code stops background work it has waited on that long.`,
 });
@@ -61,7 +62,8 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
   // After a crash a job may still run, so the agent checks it first; with no job to name (a subagent or a wakeup), the
   // work has ended, as the crash ended its process.
   const next = why === 'crash' && !jobs.length ? 'That work has ended. Start it again if it’s still needed.' : NEXT[why];
-  const text = `${typeof reason === 'function' ? reason() : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${next}`;
+  // With no job to name, the crash ended that work with its process: no “may still be running” before “has ended”.
+  const text = `${typeof reason === 'function' ? reason(jobs.length > 0) : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${next}`;
   const message = { kind: 'notice', text, stoppedJobs: jobs.map((j) => j.id) };
   const threadId = jobs[0]?.threadId ?? se.threadId;
   return rt.delivery.send({ sessionId, threadId, source: 'check', text: 'Background work stopped', message }, { wake });
