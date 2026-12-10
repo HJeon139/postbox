@@ -8,6 +8,7 @@
 import { workFolder } from './adapters/folder.mjs';
 import { processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
+import { narrowedSince } from './narrow-save.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { atWork, newTurn } from './turn-new.mjs';
@@ -36,6 +37,8 @@ export function liveHooks(rt, turn, execution, how) {
       rt.running.retire(turn.sessionId);
       execution.atLimit = { jobs: processJobs(rt, turn.sessionId), held: execution.control.holding?.() ?? null };
     },
+    /** Whether a save has narrowed its grant since it started, so it mustn’t run on past its first turn (#2173). */
+    narrowed: () => narrowedSince(rt, turn.sessionId, execution),
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
   };

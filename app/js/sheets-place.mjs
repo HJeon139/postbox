@@ -107,6 +107,8 @@ const signInNote = (idp, name, host, login) =>
  * @param {any} e @param {any} run  the sheet’s values @param {any} p  the persona @param {() => void} paintRun @param {HTMLElement} runBox
  */
 export function saveRefused(e, run, p, paintRun, runBox) {
+  // Kept the old setting rather than stop the agent’s work (narrow-confirm.mjs): nothing was saved, and nothing failed.
+  if (e?.code === 'kept') return;
   if (run.backend !== (p.backend ?? 'mock') || (run.remote ?? null) !== (p.remote?.hostId ?? null)) {
     run.placeError = e.message;
     paintRun();

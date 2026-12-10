@@ -116,6 +116,7 @@ export const PENDING = {
   'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone', 'replyOf'], // replyOf: the reply an idle Stop’s line goes under, maybe added behind a held commit (#2182)
   'live-stop.mjs': ['processJobs', 'releaseHeld', 'watchIdleStop'], // the jobs Stop keeps or stops with the process, maybe recorded behind a held commit; the session whose waiting messages go on, and whose “Stopping” settles, maybe made behind one
   'live-wakes.mjs': ['wakeForStoppedJobs'], // the session the wake goes to, maybe made behind a held commit, as Delivery’s send reads it
+  'narrow-save.mjs': ['guardNarrowing', 'guardNarrowing', 'narrowedSince', 'updatePersonaGuarded'], // the sessions a save reaches, each one’s probe turn and its conversation’s title for the confirm, and the session whose grant a save narrowed since its process started, maybe made behind a held commit
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
   // (#1896).
@@ -169,7 +170,7 @@ export const PENDING = {
   // fork, for −’s last-agent refusal (#1620). Every lookup comes before any change.
   'session-lifecycle.mjs': ['conversationScope', 'conversationScope', 'deleteSession', 'deleteSession', 'deleteSession', 'deleteSession', 'deleteSession'],
   // An agent changed or deleted, and a deleted agent’s sessions, any of them maybe made behind a held commit.
-  'personas.mjs': ['update', 'remove'],
+  'personas.mjs': ['checked', 'update', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   // The project a delete takes, the projects it counts so the last one stays, and its conversations, any of them maybe
   // made or deleted behind a held commit (#119).
   'project-delete.mjs': ['deleteProject', 'deleteProject', 'deleteProject'],

@@ -161,10 +161,11 @@ export class Personas {
   }
 
   /**
-   * Changes a persona, one version on, and signals persona.updated with it as written, as it was, and the change asked
-   * for. @param {string} id @param {Record<string, any>} patch
+   * A change as it would be stored, checked and normalized, without making it: what update() writes, and what a save
+   * that narrows a running process compares first (narrow-save.mjs), so an invalid one fails before anything is asked.
+   * @param {string} id @param {Record<string, any>} patch @returns {Record<string, any>}
    */
-  update(id, patch) {
+  checked(id, patch) {
     // Pending: an agent made behind a held commit can be changed, and a change held there isn’t written over.
     const p = this.store.pending.persona(id);
     if (!p) throw httpError(404, 'That agent doesn’t exist.');
@@ -188,6 +189,17 @@ export class Personas {
     if (patch.backend && patch.backend !== 'mock' && (patch.model ?? p.model) === 'mock')
       patch = { ...patch, model: defaultModelFor(this.placement, patch.backend) };
     patch = patchContextWindow(p, patch);
+    return patch;
+  }
+
+  /**
+   * Changes a persona, one version on, and signals persona.updated with it as written, as it was, and the change asked
+   * for. @param {string} id @param {Record<string, any>} patch
+   */
+  update(id, patch) {
+    // Pending: an agent made behind a held commit can be changed, and a change held there isn’t written over.
+    const p = this.store.pending.persona(id);
+    patch = this.checked(id, patch);
     const next = {
       ...p,
       ...pick(patch, [

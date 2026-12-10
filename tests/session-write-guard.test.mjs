@@ -41,7 +41,7 @@ const FROM_PUBLISHED = {
   'kept-jobs.mjs': ['stopJob'], // jobs: a job's stopping mark
   // rules: a conversation's rule, copied whole from the session (found once the guard read copies given whole, #623);
   // addDirs: a folder removed, or added
-  'permissions-panel.mjs': ['changePermissionRule', 'changePermissionFolder', 'changePermissionFolder'],
+  'permissions-panel.mjs': ['conversationRule', 'changePermissionFolder'], // the folder’s removal now writes a list built a line above (narrow-save.mjs’s check sits between), which this guard doesn’t see: still built from the session panelTarget read
   'thread-catch-up.mjs': ['threadTail', 'threadCatchUp', 'reactionLines'], // seenIn and reactionsTold: catch-up markers per thread
 };
 

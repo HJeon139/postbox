@@ -115,6 +115,7 @@ const KINDS = {
   'mcp-caller.mjs': [['callerOf:rt.turns.get', 'callerOf:running.executionOf'], 'identity: whose call it is'],
   'mcp.mjs': [['offered:rt.turns.get', 'one:rt.turns.get', 'one:rt.turns.get'], 'identity'],
   'mention-entries.mjs': [['<top>:running.turnFor', '<top>:running.turnOf'], 'identity'],
+  'narrow-save.mjs': [['guardNarrowing:running.executionOf'], 'process control: a save that narrows a live process asks first, then stops it'],
   'message-queue.mjs': [['takePending:rt.turns.get'], 'admission'],
   'net-fetch-line.mjs': [['noteFetch:running.turnOf'], 'identity'],
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
