@@ -145,7 +145,8 @@ test('#2182 an exit that finds the record dropped or replaced still lets the mes
   const r = heldAfter(33);
   await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'between turns');
   const execution = /** @type {any} */ (r.rt.running.executionOf(r.se.id));
-  // Under 2a every message waits for the exit.
+  // A message the process turns away waits for the exit (under 2a, every message did).
+  execution.control.admit = () => null;
   r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
   await until(() => execution.held.length === 1, 'it waits on the process');
   // The record goes before the process does, as the Stop watchdog drops it, but with its messages still held.
