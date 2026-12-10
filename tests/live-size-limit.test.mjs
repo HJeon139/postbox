@@ -48,7 +48,9 @@ test('#1975 a written message whose session is too large starts over in a fresh 
   assert.ok(r.spawned[1].stdin.includes(SIZE_LIMIT_START_TEXT), 'the agent is told why');
   assert.match(r.spawned[1].stdin, /please acknowledge/);
   const again = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id === entry.id);
-  assert.equal(again?.state, 'taken', 'the new process’s turn took it');
+  // Taken by the new process’s turn, or already delivered if its turn ended first: not waiting, failed or a resend.
+  assert.ok(again?.state === 'taken' || again?.state === 'delivered', `the new process’s turn took it: ${again?.state}`);
+  assert.notEqual(again?.resend, true);
   assert.notEqual(r.store.state.sessions[r.se.id].backendState?.sizeLimitStart, true, 'the note is owed once');
 });
 
