@@ -109,15 +109,12 @@ for (const mode of ROOM_MODES)
         // browser runs of 10 December 2026, 898 and 512 nodes over, less than a copy), so that count is read again until
         // it settles under the bound. A page that’s kept is a whole copy over, and never drops.
         if (r === ROUNDS - 1) {
-          await expect
-            .poll(
-              async () => {
-                atLong[r] = await liveNodes(cdp);
-                return atLong[r] - /** @type {number} */ (atLong[1]);
-              },
-              { message: `live nodes, visit by visit: ${atLong.join(', ')}`, timeout: 5000 },
-            )
-            .toBeLessThan(atLong[0] * 0.1);
+          // toPass, not expect.poll, so a failure names the counts it last read, not the first.
+          await expect(async () => {
+            atLong[r] = await liveNodes(cdp);
+            const growth = atLong[r] - /** @type {number} */ (atLong[1]);
+            expect(growth, `live nodes, visit by visit: ${atLong.join(', ')}`).toBeLessThan(atLong[0] * 0.1);
+          }).toPass({ timeout: 5000 });
         }
         await open(page, short);
         await twoFrames(page);
