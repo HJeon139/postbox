@@ -8,6 +8,7 @@ import { hostTool as hostToolOf } from '../server/host-tool.mjs';
 import { liveFields } from '../server/live-buffer.mjs';
 import { expireWait as expireWaitOf } from '../server/permission-cards.mjs';
 import { armClock, clockAction } from '../server/run-clock.mjs';
+import { fireScheduledWake } from '../server/scheduled-wakes.mjs';
 import { viewApp as viewAppOf } from '../server/view-app/view-app.mjs';
 import { viewOf } from '../server/view-app/view-of.mjs';
 
@@ -221,6 +222,12 @@ export const scheduledTimer = (rt, scheduleId) => rt.timers.has(scheduleId);
 export function cancelScheduledTimer(rt, scheduleId) {
   clearTimeout(rt.timers.get(scheduleId));
   rt.timers.delete(scheduleId);
+}
+
+/** Fires a scheduled wake now, as its timer would. @param {Runtime} rt @param {string} scheduleId */
+export function fireWake(rt, scheduleId) {
+  cancelScheduledTimer(rt, scheduleId);
+  fireScheduledWake(rt, scheduleId);
 }
 
 /**

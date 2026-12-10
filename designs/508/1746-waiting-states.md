@@ -25,7 +25,7 @@ So “every agent idle” reads the same whether the room is done or stalled, wh
 | A message queued behind its turn, or behind a process that can’t take it in 2b (a changed grant, an allow-once rule, a changed guide, another session) | No one; the person can Send now | The queue count in the sidebar | The sidebar row says why it waits: “1 message waits for its background work to end” |
 | A scheduled wake | No one; the person can cancel it | The transcript line only | The sidebar row: “wakes itself at 3:10 PM” |
 | A paused or spent run clock (`POSTBOX_RUN_CLOCK=1`) | The person | Nothing | The sidebar row: “run clock paused” |
-| Its quota, or a provider retry | No one | “out of quota until T”, “retrying at T” | The room line counts it |
+| Its quota, a provider retry, or a scheduled wake’s retry after a network error | No one | “out of quota until T”, “retrying at T” | The room line counts it |
 | A chain the cap stopped | The person’s next message restarts it | One transcript line | The room line counts it |
 | A host that’s unreachable | The person | The host line in the sidebar | The room line counts it |
 | Nothing: no turn, no background work, no wake, no queue | Someone in the room should, if work is left | “Idle” | The room line, and one wake to the agent whose work is open (below) |

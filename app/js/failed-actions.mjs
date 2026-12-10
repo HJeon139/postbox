@@ -70,8 +70,10 @@ export function failedCallout(threadId, it, errorText) {
   if (it.dismissed)
     return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text, h('span.dim', ' Dismissed.')), ...actions);
   // Out of quota, no alert: the person can’t act on it before the reset, though Retry tries again (#442). Nor for a
-  // provider’s failure, which Postbox tries again on its own, or did until its tries ran out (#1713).
-  if (it.outOfQuota || it.transient) return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
+  // provider’s failure, which Postbox tries again on its own, or did until its tries ran out (#1713); nor for a scheduled
+  // wake’s turn the network took, whose schedule goes again on its own (#466).
+  if (it.outOfQuota || it.transient || it.wakeRetry)
+    return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
   return h('div.callout', { role: 'alert' }, h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
 }
 

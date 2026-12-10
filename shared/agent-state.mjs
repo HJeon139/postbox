@@ -15,7 +15,8 @@
 //   computer or host when a turn fails for quota, so only the person’s message starts one before the reset, and a
 //   session running again is past it (server/turn-quota.mjs);
 // - retrying: its last turn failed for its provider, such as 529 Overloaded, and Postbox tries it again on its own at
-//   `until` (#1713, server/turn-transient.mjs). Never needs-you: the person could do no more than Retry;
+//   `until` (#1713, server/turn-transient.mjs); or a scheduled wake’s turn the network took, whose schedule fires
+//   again at `until` (#466, server/wake-retry.mjs). Never needs-you: the person could do no more than Retry;
 // - failed: its last turn failed;
 // - job: a background job of its own still runs (`se.jobs`, at most 50, and a kept one stays until it ends);
 // - idle.
@@ -45,7 +46,7 @@ export function agentState(se, now = Date.now()) {
   if (se.remoteTurn?.state === 'stopping') return { state: 'stopping', detail: '' };
   const until = se.quota?.until;
   if (quotaOut(se, now)) return { state: 'quota', detail: '', ...(until ? { until } : {}) };
-  if (retryingNow(se)) return { state: 'retrying', detail: '', until: se.autoRetry.at };
+  if (retryingNow(se)) return { state: 'retrying', detail: '', until: se.autoRetry?.at ?? se.wakeRetry.at };
   if (se.state === 'failed') return { state: 'failed', detail: '' };
   const job = jobOf(se);
   if (job) return { state: 'job', detail: job };
@@ -58,8 +59,8 @@ export function agentState(se, now = Date.now()) {
  */
 export const quotaOut = (se, now = Date.now()) => Boolean(se?.quota) && (se.quota.until == null || se.quota.until > now);
 
-/** Whether the agent’s failed turn waits to go again on its own (#1713). @param {any} se */
-export const retryingNow = (se) => se?.state === 'failed' && Number.isFinite(se.autoRetry?.at);
+/** Whether the agent’s failed turn waits to go again on its own (#1713), or its scheduled wake does (#466). @param {any} se */
+export const retryingNow = (se) => se?.state === 'failed' && (Number.isFinite(se.autoRetry?.at) || Number.isFinite(se.wakeRetry?.at));
 
 /** The label of the agent’s newest background job still running, from its session’s bounded list. */
 function jobOf(se) {

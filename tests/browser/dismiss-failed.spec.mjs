@@ -4,7 +4,7 @@
 // POSTBOX_STREAM_LAG.
 
 import { expect, test } from '@playwright/test';
-import { withTransient } from '../../server/harness-failure.mjs';
+import { withNetwork, withTransient } from '../../server/harness-failure.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { heldBackend } from './side-threads.mjs';
@@ -115,6 +115,42 @@ for (const width of [375, 1280])
         expect(app.store.state.sessions[se.id].needs ?? null, 'it doesn’t need the person').toBe(null);
       } finally {
         delete app.rt.config.retryAfter;
+      }
+    });
+  });
+
+for (const width of [375, 1280])
+  test.describe(`${width} px, a scheduled wake the network took`, () => {
+    test.use({ viewport: { width, height: 900 }, locale: 'en-US' });
+
+    test(`#466 a wake’s reply the network took raises no alert, nobody is asked, and its row says when it retries (${width} px)`, async ({ page }) => {
+      const { rt, store } = app;
+      const researcher = Object.values(store.state.personas).find((p) => p.handle === 'researcher');
+      const t = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: `Wake lost ${width}`, personaIds: [researcher.id] });
+      const [se] = arrange.sessionsIn(rt, t.id);
+      const sc = arrange.schedule(rt, se.id, { inMs: 60_000, note: 'Check the run.' });
+      held.scripts.set(se.id, async () => {
+        throw withNetwork(new Error('API Error: Connection error.'), true);
+      });
+      arrange.fireWake(rt, sc.id);
+      await expect.poll(() => store.state.sessions[se.id].wakeRetry?.scheduleId, { message: 'the wake waits to retry' }).toBe(sc.id);
+      // Its retry is held, so the row stays as it is while it waits.
+      arrange.cancelScheduledTimer(rt, sc.id);
+      const at = store.state.schedules[sc.id].at;
+      expect(store.state.sessions[se.id].wakeRetry.at, 'the row’s time is the schedule’s').toBe(at);
+      try {
+        await page.goto(`${app.origin}/#/t/${t.id}`);
+        await synced(page, app);
+        const it = store.items(t.id).find((x) => x.kind === 'agent' && x.status === 'failed' && x.sessionId === se.id);
+        const reply = page.locator(`#main [data-key="${it.id}"]`);
+        await expect(reply).toContainText('Connection error');
+        await expect(reply.locator('.callout')).not.toHaveAttribute('role', 'alert');
+        expect(await page.locator('#main [role="alert"]').count(), 'no alert in the room').toBe(0);
+        const clock = new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        await expect(page.locator(`#agent-row-${se.id} .agent-state`)).toHaveText(` · retrying at ${clock}`);
+        expect(store.state.sessions[se.id].needs ?? null, 'it doesn’t need the person').toBe(null);
+      } finally {
+        rt.cancelSchedule(sc.id);
       }
     });
   });

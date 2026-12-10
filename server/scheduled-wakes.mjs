@@ -8,6 +8,7 @@ import { ON_HOST } from './remote/turns-shared.mjs';
 import { newId } from './store.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { READ_TOOLS } from './tool-gate.mjs';
+import { endWakeRetry } from './wake-retry.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const RETRY_MAX_MS = 5 * 60_000;
@@ -54,6 +55,7 @@ export function fireScheduledWake(rt, schedule) {
   if (!rt.store.writable) return whenWritable(rt, () => fireScheduledWake(rt, id), { owner: id });
   const running = { ...sc, running: true };
   rt.store.emit('schedule', running);
+  endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status: 'running' });
   // A retired fork isn’t woken: deliver() would refuse it, here outside any request (#228).
   const se = rt.store.pending.session(sc.sessionId);
@@ -197,6 +199,7 @@ function finishSchedule(rt, sc, status, patch = {}) {
   clearTimeout(rt.timers.get(sc.id));
   rt.timers.delete(sc.id);
   rt.store.emit('schedule', { id: sc.id, removed: true });
+  endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status, retryAttempt: null, retryStopped: false, ...patch });
 }
 
