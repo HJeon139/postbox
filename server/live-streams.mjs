@@ -123,10 +123,7 @@ export function liveStreams(store, table, { now = Date.now, running }) {
 
   return {
     streams,
-    stop: () => {
-      clearInterval(keepAlive);
-      streams.clear();
-    },
+    stop: () => clearInterval(keepAlive),
     stream,
     headers,
   };
