@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.17.1 (2026-12-10)
+
+### Fixes
+
+- **ci:** restore Ubuntu's apt archive when a runner image omits it
+
 ## 5.17.0 (2026-12-10)
 
 ### Features
