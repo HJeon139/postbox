@@ -8,7 +8,7 @@ import { clockStopConfirmed } from '../run-clock.mjs';
 import { hostOf } from './placement.mjs';
 import { linkOf, listen, needHost, releaseHost } from './turns-need.mjs';
 import { openCards } from './turns-prompt-cards.mjs';
-import { ON_HOST, remoteOf, send, updateRemote } from './turns-shared.mjs';
+import { ON_HOST, remoteOf, remotes, send, updateRemote } from './turns-shared.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Stop} Stop */
@@ -171,7 +171,8 @@ export async function confirmStops(rts, hostId, waitMs) {
 export function busyOn(rts, hostId) {
   if ([...rts.live.values()].some((l) => l.hostId === hostId)) return true;
   if ([...rts.stopping.values()].some((s) => s.hostId === hostId)) return true;
-  return Object.values(rts.rt.s.sessions).some((se) => {
+  // As written: a resume or a stop recorded behind a held commit keeps the host busy too (#1896).
+  return remotes(rts).some((se) => {
     const r = se.remoteTurn;
     if (r?.hostId !== hostId) return false;
     if (ON_HOST.has(r.state) || r.state === 'stopping' || rts.restoring.has(r.turn)) return true;
