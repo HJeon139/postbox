@@ -31,6 +31,13 @@ async function callsBetweenTurns(
   assert.match(JSON.stringify(asked), /No turn is open/);
 }
 
+/** A progress step the running turn shows for its job, still running when the turn ends (#2154’s rule holds it). */
+function showPlan(/** @type {any} */ rt, /** @type {any} */ store, /** @type {string} */ threadId, /** @type {string} */ sessionId) {
+  const steps = [{ id: 's1', label: 'Run the job', state: 'running' }];
+  const block = { id: 'bk_plan', type: 'progress', version: 1, title: 'Plan', fallback: 'Plan', steps };
+  store.emit('item.add', { threadId, item: { id: 'it_plan', kind: 'block', sessionId, turnId: rt.turns.get(sessionId)?.id, valid: true, block } });
+}
+
 test('#1975 a turn ends at its result while its job runs on, and what waits for the agent starts at the process’s exit', { timeout: 15_000 }, async () => {
   let go = () => {};
   const resume = new Promise((r) => {
@@ -39,25 +46,15 @@ test('#1975 a turn ends at its result while its job runs on, and what waits for 
   // Held after line 33, past the first result (line 32) and before the job’s end (line 34): between turns.
   const { rt, store, t, se, spawned } = room(['background-done', 'block'], { pauseAfter: 33, resume });
   rt.sendMessage(t.id, { text: '@coder run the job in the background' });
-  // A progress step the turn shows for its job, still running when the turn ends (#2154’s rule holds it).
   await until(() => rt.turns.has(se.id), 'the first turn started');
-  const steps = [{ id: 's1', label: 'Run the job', state: 'running' }];
-  const plan = {
-    id: 'it_plan',
-    kind: 'block',
-    sessionId: se.id,
-    turnId: rt.turns.get(se.id)?.id,
-    valid: true,
-    block: { id: 'bk_plan', type: 'progress', version: 1, title: 'Plan', fallback: 'Plan', steps },
-  };
-  store.emit('item.add', { threadId: t.id, item: plan });
+  showPlan(rt, store, t.id, se.id);
   await until(() => rt.running.executionOf(se.id)?.outlived === true && spawned[0]?.paused, 'the first turn ended with its process running on');
   const stepState = () => store.item(t.id, 'it_plan')?.block.steps[0].state;
   assert.equal(stepState(), 'running', 'the step holds while the process works on, not stalled at the turn’s end');
   const execution = /** @type {any} */ (rt.running.executionOf(se.id));
   assert.equal(rt.turns.has(se.id), false, 'no turn runs: the first ended at its result');
   assert.equal(store.items(t.id).find((i) => i.kind === 'agent')?.status, 'done', 'its reply is done');
-  assert.equal(rt.running.busy(se.id), true, 'the session is busy while its process lives (2a)');
+  assert.equal(rt.running.busy(se.id), false, 'an idle process doesn’t keep the session busy: a message is offered to it (2b)');
   const shown = store.state.sessions[se.id];
   assert.deepEqual([shown.state, shown.background], ['tool', true], 'and shows it waits on background work (#189’s ring), so a waiting message makes sense');
   await callsBetweenTurns(rt, store, t.id, se.id, execution.token);
@@ -66,9 +63,12 @@ test('#1975 a turn ends at its result while its job runs on, and what waits for 
   const job = store.state.sessions[se.id].jobs?.find((/** @type {any} */ j) => j.state === 'running');
   assert.ok(job, 'the job is recorded as running');
   await assert.rejects(rt.stopJob(se.id, job.id), /couldn’t find that job’s process/);
+  // A rule the person allowed once starts a process of its own (#2156), so this message can’t enter the running one.
+  arrange.setSession(rt, se.id, { allowOnce: ['Bash(ls)'] });
   rt.turnService.run(se.id, { kind: 'user', text: 'And then this.' });
   await sleep(20);
-  assert.equal(spawned.length, 1, 'the message waits: nothing new enters the old process, and no second one starts');
+  assert.equal(spawned.length, 1, 'the message waits: it can’t enter the old process, and no second one starts');
+  assert.equal(spawned[0].stdin.split('\n').filter(Boolean).length, 1, 'nothing more was written to it');
   go(); // the job ends: the CLI starts a turn of its own for it, then exits
   await until(() => spawned.length === 2, 'the waiting message started a turn of its own, in a new process');
   await until(() => !rt.running.busy(se.id), 'and it ended');
@@ -91,6 +91,7 @@ test('#1975 Stop with no turn running ends the process at once: its token is ref
   rt.sendMessage(t.id, { text: '@coder run the job in the background' });
   await until(() => rt.running.executionOf(se.id)?.outlived === true && spawned[0]?.paused, 'the first turn ended with its process running on');
   const token = /** @type {any} */ (rt.running.executionOf(se.id)).token;
+  arrange.setSession(rt, se.id, { allowOnce: ['Bash(ls)'] }); // so the message waits for the exit (#2156)
   rt.turnService.run(se.id, { kind: 'user', text: 'And then this.' });
   assert.equal(arrange.stopTurn(rt, se.id, { jobs: 'stop' }), true, 'Stop found the process');
   assert.equal(callerOf(rt, se.id, token), null, 'its token is refused from the Stop, before it exits');

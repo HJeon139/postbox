@@ -138,7 +138,7 @@ function monitorTasks() {
  * snapshot lists it. A foreground subagent or command also sends `task_notification`, but no turn reports it (denials,
  * permission-subagent, thinking-subagent, the scenariob runs). Each is counted once, when it leaves the snapshot or its
  * `task_notification` comes, whichever is first, so a subagent’s own background task, which no snapshot lists, counts
- * too. Each `init` after the process’s first pays one, except a /loop wakeup’s turn, which reports nothing. Turns are
+ * too. Each `init` after the process’s first pays one, except a /loop wakeup’s turn and a written message’s, which report nothing. Turns are
  * open from `init` to `result`; a result can come after the next turn’s init (background-subagent, 47 and 58), so stdin
  * waits for every open turn’s. Replayed against every recording, this never closes stdin before a report turn, with
  * one exception: background-subagent closes at 59, and the turn the CLI runs after it (60–61) is empty (num_turns 0).
@@ -157,6 +157,7 @@ function reportsOwed() {
   let open = 0;
   let started = false;
   let wakeup = false;
+  let written = false;
   const end = (/** @type {unknown} */ id) => {
     if (typeof id !== 'string' || !backgrounded.has(id) || ended.has(id)) return false;
     ended.add(id);
@@ -166,6 +167,10 @@ function reportsOwed() {
   return {
     owed: () => owed,
     open: () => open,
+    /** A message was written: its turn’s init reports nothing (2b). */
+    wrote: () => {
+      written = true;
+    },
     /** @param {any} e @param {{ ids: string[] } | undefined} snapshot */
     read(e, snapshot) {
       let changed = false;
@@ -180,9 +185,10 @@ function reportsOwed() {
       if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') wakeup = true;
       // Every turn after the process’s first is one the CLI started: a report pays one, a /loop wakeup’s doesn’t.
       if (turnStart(e)) {
-        if (started && !wakeup && owed > 0) owed--;
+        if (started && !wakeup && !written && owed > 0) owed--;
         started = true;
         wakeup = false;
+        written = false;
         open++;
       }
       if (e?.type === 'result' && open > 0) open--;
@@ -226,7 +232,7 @@ function heldLimit(ceiling, end) {
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  * @param {{ ceiling?: number, end?: () => unknown }} [o]  the limit (waitCeiling) and what ends the process at it
- * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean } }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs
+ * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs; wrote: a message was written in
  */
 export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } = {}) {
   stdin.write(userLine(text), written);
@@ -273,7 +279,13 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
   // What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot
   // lists, and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs).
   const holding = () => ({ subagents: listed.ids.length - listed.shells.length, looping: lastLooping });
-  return Object.assign(read, { clear, holding });
+  // A message written into the process (claude-live.mjs, admit): the CLI works on it, so nothing counts as idle.
+  const wrote = () => {
+    reports.wrote();
+    idle = false;
+    clear();
+  };
+  return Object.assign(read, { clear, holding, wrote });
 }
 
 /**
@@ -288,7 +300,7 @@ export function promptIn(child, text, written, { held, end }) {
   const stdin = /** @type {import('node:stream').Writable} */ (child.stdin);
   if (!held) {
     stdin.end(text, written);
-    return Object.assign(() => {}, { clear: () => {}, holding: () => ({ subagents: 0, looping: false }) });
+    return Object.assign(() => {}, { clear: () => {}, holding: () => ({ subagents: 0, looping: false }), wrote: () => {} });
   }
   const read = holdStdin(stdin, text, written, { ceiling: waitCeiling(process.env), end });
   child.once('exit', read.clear);

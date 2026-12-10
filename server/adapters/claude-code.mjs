@@ -33,6 +33,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { claudeModels } from '../remote/host/harness-models.mjs';
+import { addDirsFor } from './claude-admit.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteTurn } from './claude-code-remote.mjs';
@@ -142,7 +143,7 @@ export class ClaudeCodeAdapter {
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
     // The project’s folder, and the folders the person added for this conversation (#66). On a host, none: they’re
     // paths on this computer, and the project’s folder there is cwd.
-    const addDirs = remote ? [] : [...new Set([ctx.project?.folder, ...(ctx.addDirs ?? [])])].filter((d) => d && d !== cwd);
+    const addDirs = remote ? [] : addDirsFor(ctx, cwd);
     // A turn already on the host, after a restart: replayed, never started again.
     if (attach) {
       await this.run({ ctx, cwd, prompt: promptOn(attach), guide, resume: true, sessionId: ctx.state.claudeSessionId ?? null, turn: attach, attach: true });
@@ -256,7 +257,7 @@ export class ClaudeCodeAdapter {
         if (err) reject(err);
         else resolve({});
       };
-      const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs });
+      const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs, args, cwd, workRoot: this.workRoot });
       const done = (code) => {
         if (turns.close(code, stderr())) return; // a process that outlived its first turn ends its own way (claude-live.mjs)
         if (finished) return;

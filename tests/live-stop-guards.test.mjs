@@ -45,6 +45,7 @@ const held = (/** @type {string} */ text) => ({ message: { kind: 'user', text },
 test('#1975 an idle Stop of a process that won’t exit lets go of it at the bound, and what waited behind it starts', { timeout: 20_000 }, async () => {
   const { rt, se, spawned, children } = await heldAt('background-done', 33);
   neverExits(children[0]);
+  arrange.setSession(rt, se.id, { allowOnce: ['Bash(ls)'] }); // so it can’t enter the process (2b) and waits behind it
   rt.turnService.run(se.id, { kind: 'user', text: 'And then this.' });
   const execution = /** @type {any} */ (rt.running.executionOf(se.id));
   assert.equal(execution.held.length, 1, 'the message waits behind the process');

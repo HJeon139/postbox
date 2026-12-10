@@ -7,6 +7,7 @@ import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
+import { enters, writeInto } from './live-admit.mjs';
 import { liveHooks, waitingOnProcess } from './live-process.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { clockTurn } from './run-clock.mjs';
@@ -107,9 +108,10 @@ function waitsBehind(rt, sessionId, message, { summarizeTo, threadId }) {
     exiting.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
     return true;
   }
-  // A live process that outlived its turn: the next turn waits for its exit (live-process.mjs), as for a stopped one.
+  // A live process that outlived its turn: the message enters it if a process started for it now would be the same one
+  // (live-admit.mjs, 2b); otherwise its turn waits for the exit (live-process.mjs), as for a stopped one.
   const live = rt.running.executionOf(sessionId);
-  if (live) {
+  if (live && !enters(rt, rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], live, message, { summarizeTo })) {
     live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
     return true;
   }
@@ -192,7 +194,9 @@ function plainOf(turn, message) {
 function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
   // the turn’s MCP URL (designs/508/1975-live-process.md).
-  const execution = !hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id) : undefined;
+  // A message admitted into the session’s idle live process runs there (live-admit.mjs); any other opens its own.
+  const into = rt.running.executionOf(se.id);
+  const execution = into ?? (!hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id) : undefined);
   if (execution) turn.token = execution.token;
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
@@ -207,6 +211,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
+    if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
   // The process’s record goes as its run settles, before endTurn, whose end may start the session’s next turn at once

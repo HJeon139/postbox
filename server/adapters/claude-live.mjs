@@ -6,7 +6,9 @@
 // started it, however many turns later; the jobs still running at the exit are settled there (the runtime’s
 // turnExited). A backend or a turn without ctx.live never gets here.
 
+import { argsNow, sameProcess } from './claude-admit.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
+import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper, windowFor } from './claude-stream.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { effortOf } from './setup.mjs';
@@ -40,14 +42,20 @@ function endAtResult(ctx, mapper) {
 class LiveTurns {
   /**
    * @param {{ ctx: any, mapper: any, end: (err: Error | null) => void }} first
-   * @param {{ child: any, read: any, exited: Promise<any>, procs: any }} process
+   * @param {{ child: any, read: any, exited: Promise<any>, procs: any, args?: string[], cwd?: string, workRoot?: string }} process
+   *   args, cwd, workRoot: what the process started with, which a message must match to enter it (claude-admit.mjs)
    */
-  constructor(first, { child, read, exited, procs }) {
+  constructor(first, { child, read, exited, procs, args = [], cwd = '', workRoot = '' }) {
     this.live = first.ctx.live;
     this.firstCtx = first.ctx;
     this.child = child;
     this.procs = procs;
     this.stdinRead = read;
+    this.started = { args, cwd, workRoot };
+    /** @type {string | null} the Claude Code session the process runs, from its init */
+    this.session = null;
+    /** @type {LiveTurn | null} a message written into the idle process, whose turn starts at the next init */
+    this.writing = null;
     /** @type {LiveTurn | null} */
     this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end };
     this.outlived = false;
@@ -64,7 +72,14 @@ class LiveTurns {
   /** @param {any} e */
   push(e) {
     // A turn starts at a top-level init, the one rule the stdin rule reads too (claude-stdin.mjs, turnStart).
-    if (!this.current && this.outlived && e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null) this.open();
+    const init = e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null;
+    if (init && typeof e.session_id === 'string') this.session = e.session_id;
+    // The next turn after a write is the written message’s (its init comes before its replay, as recorded in
+    // delivery-routes’ scenarioa-prime runs); any other turn the CLI starts with no turn open is its own.
+    if (init && !this.current && this.writing) {
+      this.current = this.writing;
+      this.writing = null;
+    } else if (init && !this.current && this.outlived) this.open();
     if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
     if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     this.current?.mapper.push(e);
@@ -100,6 +115,27 @@ class LiveTurns {
     this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop };
   }
 
+  /**
+   * Writes `message` into the idle process as a turn of its own, if a process started for it now would be this one
+   * (claude-admit.mjs). Returns what starts it, whose promise settles as deliver()’s does, at its turn’s result; or null,
+   * and the message waits for the process to exit. @param {any} session @param {any} message @param {any} ctx
+   */
+  admit(session, message, ctx) {
+    if (this.current || this.writing || !this.outlived || this.live.retiring() || this.child.stdin.writableEnded) return null;
+    // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
+    if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
+    const { args, prompt } = argsNow({ ...this.started, session, message, ctx });
+    if (!sameProcess(args, this.started.args)) return null;
+    return () =>
+      new Promise((resolve, reject) => {
+        const mapper = mapperFor(ctx);
+        const stop = stopOnAbort(ctx.signal, () => this.stopWith(Array.isArray(ctx.signal.reason?.keepJobs) ? ctx.signal.reason.keepJobs : []));
+        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop };
+        this.stdinRead.wrote();
+        this.child.stdin.write(userLine(prompt));
+      });
+  }
+
   /** @param {any} e */
   readEvent(e) {
     this.stdinRead(e);
@@ -133,7 +169,12 @@ class LiveTurns {
     // Kept jobs are reported with their groups, as Stop of a turn reports them (run()), on the first turn’s ctx.job,
     // which is taken after its turn ends.
     const stop = (/** @type {any[]} */ keep) => this.stopKeeping(keep);
-    this.live.control({ stop, stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs), holding: () => this.stdinRead.holding() });
+    this.live.control({
+      stop,
+      stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs),
+      holding: () => this.stdinRead.holding(),
+      admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
+    });
   }
 
   /**
@@ -143,6 +184,13 @@ class LiveTurns {
    */
   close(code, stderr) {
     if (!this.outlived) return false;
+    // A message written that the CLI never started: its turn fails, and what it took reopens (turnFailed).
+    const written = this.writing;
+    this.writing = null;
+    if (written) {
+      written.stop.off();
+      written.settle(new Error('Claude Code ended before it took the message.'));
+    }
     const turn = this.current;
     this.current = null;
     const gone = () => this.live.exited();

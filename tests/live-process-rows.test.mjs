@@ -61,7 +61,7 @@ test('#1975 placement counts a process that outlived its turn as mid-turn, so th
   const { rt, se, go } = await betweenTurns();
   assert.equal(rt.running.midTurn(se.id), true);
   go();
-  await until(() => !rt.running.busy(se.id), 'the process exited');
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
   assert.equal(rt.running.midTurn(se.id), false);
 });
 
@@ -72,7 +72,7 @@ test('#1975 the work archive keeps a turn hot while a job it started runs on aft
   assert.equal(job.kept, undefined, 'not a job kept after a Stop');
   assert.ok(rt.work.archive.running().has(job.turnId), 'its turn stays hot');
   go();
-  await until(() => !rt.running.busy(se.id), 'the process exited');
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
   assert.equal(rt.work.archive.running().has(job.turnId), false, 'and cools once its job ended');
 });
 

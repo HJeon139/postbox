@@ -82,12 +82,14 @@ export class Running {
 
   /**
    * Whether a session can’t take a delivery now, so what’s queued for it waits: a turn running, a stopped one still
-   * exiting, a host turn waiting to be attached again, or a live process that outlived its turn, until it exits (a new
-   * message doesn’t enter it yet: designs/508/1975-live-process.md, 2a). The one rule a wake and a drain read.
+   * exiting, a host turn waiting to be attached again, or a live process being ended (retiring). An idle live process
+   * isn’t busy: a message is offered to it, and enters it or waits for its exit (live-admit.mjs; designs/508/
+   * 1975-live-process.md, 2b). The one rule a wake and a drain read.
    * @param {string} sessionId
    */
   busy(sessionId) {
-    return this.midTurn(sessionId) || this.awaiting.has(sessionId);
+    const execution = this.executions.get(sessionId);
+    return this.turns.has(sessionId) || this.exiting.has(sessionId) || this.awaiting.has(sessionId) || Boolean(execution?.retiring);
   }
 
   /** Every live turn, as a list of its own, so ending one while going through them skips none. */
