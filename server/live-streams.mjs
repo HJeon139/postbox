@@ -44,27 +44,26 @@ export const UNREAD_MS = 60_000;
  * }}
  */
 /** A Set of open SSE responses that keeps `store.liveStreams` in sync so work.patch skips `prior` at 0 (#2112). */
-function trackedStreams(store) {
-  /** @type {Set<import('node:http').ServerResponse>} */
-  const streams = new Set();
-  const add = streams.add.bind(streams);
-  const del = streams.delete.bind(streams);
-  const clr = streams.clear.bind(streams);
-  streams.add = (res) => {
-    const out = add(res);
-    store.liveStreams = streams.size;
+class LiveStreamSet extends Set {
+  #store;
+  constructor(store) {
+    super();
+    this.#store = store;
+  }
+  add(res) {
+    super.add(res);
+    this.#store.liveStreams = this.size;
+    return this;
+  }
+  delete(res) {
+    const out = super.delete(res);
+    this.#store.liveStreams = this.size;
     return out;
-  };
-  streams.delete = (res) => {
-    const out = del(res);
-    store.liveStreams = streams.size;
-    return out;
-  };
-  streams.clear = () => {
-    clr();
-    store.liveStreams = 0;
-  };
-  return streams;
+  }
+  clear() {
+    super.clear();
+    this.#store.liveStreams = 0;
+  }
 }
 
 /** Forwards store status and reload signals to every open stream. */
@@ -81,7 +80,8 @@ function bindStoreSignals(store, streams, deliver, headers) {
 
 export function liveStreams(store, table, { now = Date.now, running }) {
   const events = table ?? EVENTS;
-  const streams = trackedStreams(store);
+  /** @type {Set<import('node:http').ServerResponse>} */
+  const streams = new LiveStreamSet(store);
   const deliver = frameWriter(streams, now);
   // Each thread’s header facts (#1155): /api/state carries them, and each change follows its event as a header frame.
   const headers = threadHeaders(store);

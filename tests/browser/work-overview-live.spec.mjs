@@ -58,3 +58,27 @@ test('a backlog work.patch without prior for an unheld turn refreshes the overvi
     .poll(() => page.evaluate((id) => import('/app/js/work-load.mjs').then((m) => m.workOverview(id)?.effort?.costUsd), convId))
     .toBeCloseTo(12.34, 2);
 });
+
+test('#2112 a steady stream of turn-end patches refreshes the overview at the 2 s cap instead of starving', async ({ page }) => {
+  await page.clock.install();
+  const turnId = `tu_${TURNS - 1}`;
+  const { store } = app;
+  let reads = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).searchParams.has('overview')) reads++;
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  await synced(page, app);
+  expect(reads).toBe(1);
+  // Pause the browser clock so real wall time during SSE delivery or polling cannot satisfy the 800 ms debounce.
+  await page.clock.pauseAt(Date.now());
+  // Emit a turn-end patch every 500 ms (shorter than the 800 ms debounce); the 2 s cap must force a refresh at 2 000 ms.
+  for (let i = 0; i < 4; i++) {
+    store.emit('work.patch', { convId, id: turnId, patch: { status: 'done' } });
+    await synced(page, app);
+    await page.clock.runFor(500);
+    if (i < 3) expect(reads).toBe(1);
+  }
+  await expect.poll(() => reads, { timeout: 1000 }).toBe(2);
+});
