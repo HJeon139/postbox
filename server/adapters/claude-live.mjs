@@ -52,7 +52,10 @@ function endAtResult(ctx, mapper, { written, forgotten }) {
   return exitFailure(mapper, 0, '');
 }
 
-/** @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any, written?: boolean }} LiveTurn  a turn in the process; `written`, one whose message Postbox wrote in */
+/**
+ * @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any, written?: boolean, accepted?: boolean }} LiveTurn
+ *   a turn in the process; `written`, one whose message Postbox wrote into it, and `accepted`, once the CLI replayed it
+ */
 
 /**
  * Routes the process’s events to its turns. `first` is the run’s own turn: its ctx and mapper, and how its run ends
@@ -119,6 +122,12 @@ class LiveTurns {
     } else if (init && !this.current && this.outlived) this.open();
     if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
     if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
+    // The CLI echoes each message it takes (--replay-user-messages): the proof the turn’s message reached it, which marks
+    // what the turn took as accepted (background-processes.md, “When a message counts as delivered”).
+    if (e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null && this.current && !this.current.accepted) {
+      this.current.accepted = true;
+      this.current.ctx.live?.accepted?.();
+    }
     this.current?.mapper.push(e);
   }
 
@@ -242,7 +251,7 @@ class LiveTurns {
     if (written) {
       written.stop.off();
       // Never taken: its turn ends as a stop does, quietly, and what it took goes back to the inbox (turn-run.mjs).
-      written.settle(Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true }));
+      written.settle(notTaken());
     }
     const turn = this.current;
     this.current = null;
@@ -251,12 +260,17 @@ class LiveTurns {
     else
       turn.stop.settle(() => {
         turn.stop.off();
-        turn.settle(exitFailure(turn.mapper, code, stderr));
+        // A written message whose turn began but that the CLI never replayed didn’t reach it either: it goes back too,
+        // not as a resend. One it replayed was taken, and its lost turn reopens once as a resend (turnFailed).
+        turn.settle(turn.written && !turn.accepted ? notTaken() : exitFailure(turn.mapper, code, stderr));
         gone();
       });
     return true;
   }
 }
+
+/** A written message the process ended before taking. */
+const notTaken = () => Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true });
 
 /**
  * The process’s turns, as LiveTurns routes them.
