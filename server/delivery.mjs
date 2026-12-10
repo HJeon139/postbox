@@ -371,11 +371,12 @@ export class Delivery {
 
   /**
    * The backend confirmed it has the message a turn took (a Claude Code process replayed it): each entry the turn took is
-   * marked once, and stays taken until the turn settles. @param {string} sessionId @param {string} turnId
+   * marked once, and stays taken until the turn settles. `entries` narrows it to those a line written into the turn
+   * later carried (#1975 slice 3). @param {string} sessionId @param {string} turnId @param {string[]} [entries]
    */
-  accepted(sessionId, turnId) {
+  accepted(sessionId, turnId, entries) {
     const at = Date.now();
-    for (const e of this.takenBy(sessionId, turnId)) if (!e.acceptedAt) this.patch(e, { acceptedAt: at });
+    for (const e of this.takenBy(sessionId, turnId)) if (!e.acceptedAt && (!entries || entries.includes(e.id))) this.patch(e, { acceptedAt: at });
   }
 
   /** The agent’s entries a turn took. @param {string} sessionId @param {string} turnId */

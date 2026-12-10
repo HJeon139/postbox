@@ -53,8 +53,11 @@ function endAtResult(ctx, mapper, { written, forgotten }) {
 }
 
 /**
- * @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any, written?: boolean, accepted?: boolean }} LiveTurn
- *   a turn in the process; `written`, one whose message Postbox wrote into it, and `accepted`, once the CLI replayed it
+ * @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any, written?: boolean, accepted?: boolean, owed: Owed[] }} LiveTurn
+ *   a turn in the process; `written`, one whose message Postbox wrote into it; `accepted`, once the CLI replayed that
+ *   message; `owed`, the lines written into it that the CLI hasn’t replayed yet, in the order they were written
+ * @typedef {{ own: boolean, entries?: string[] }} Owed  a line owed its replay: the turn’s own message, whose replay
+ *   marks all it took, or one written into it later, whose replay marks only its own entries (`entries`, #1975 slice 3)
  */
 
 /**
@@ -83,7 +86,7 @@ class LiveTurns {
     /** @type {LiveTurn | null} a message written into the idle process, whose turn starts at the next init */
     this.writing = null;
     /** @type {LiveTurn | null} */
-    this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end };
+    this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end, owed: [{ own: true }] };
     this.outlived = false;
     /** Whether a turn found the process’s session too large to go on (#674): no later turn saves it back (endAtResult). */
     this.forgotten = false;
@@ -124,9 +127,11 @@ class LiveTurns {
     if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     // The CLI echoes each message it takes (--replay-user-messages): the proof the turn’s message reached it, which marks
     // what the turn took as accepted (background-processes.md, “When a message counts as delivered”).
-    if (e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null && this.current && !this.current.accepted) {
-      this.current.accepted = true;
-      this.current.ctx.live?.accepted?.();
+    // Each replay answers the oldest line still owed one, in the order they were written.
+    const owed = e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null ? this.current?.owed.shift() : undefined;
+    if (owed && this.current) {
+      if (owed.own) this.current.accepted = true;
+      this.current.ctx.live?.accepted?.(owed.entries);
     }
     this.current?.mapper.push(e);
   }
@@ -158,7 +163,7 @@ class LiveTurns {
     // Its Stop ends the process, so it can keep any job the process runs, an earlier turn’s too; kept ones are reported
     // on the first turn’s ctx.job, as the idle Stop reports them (outlive).
     const stop = stopOnAbort(opened.ctx.signal, () => this.stopKeeping(keep()));
-    this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop };
+    this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop, owed: [] }; // its prompt is the CLI’s own
   }
 
   /**
@@ -183,7 +188,7 @@ class LiveTurns {
       new Promise((resolve, reject) => {
         const mapper = mapperFor(ctx);
         const stop = stopOnAbort(ctx.signal, () => this.stopWith(Array.isArray(ctx.signal.reason?.keepJobs) ? ctx.signal.reason.keepJobs : []));
-        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop, written: true };
+        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop, written: true, owed: [{ own: true }] };
         this.stdinRead.wrote();
         // Recorded, in UAT recording mode, once the write succeeded, as the first turn’s is (prompt-sent.mjs, #1528).
         this.child.stdin.write(userLine(prompt), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
