@@ -7,6 +7,7 @@
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
+import { enters } from './live-admit.mjs';
 import { endLiveProcess, processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { narrowedSince } from './narrow-save.mjs';
@@ -82,13 +83,20 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
 /**
  * After a turn ends in a process that runs on, the agent shows what main shows while a turn waits on its background
  * work (#189): state “tool” with `background`, which the ring reads as “Waiting on background work”. So the person sees
- * why a message for it waits, though no turn runs (2a). Nothing if the process has gone, or a turn runs again.
+ * why a message for it waits, though no turn runs (2a). From 2b, only while a message would wait: one that can enter
+ * the process now leaves the agent free. Nothing if the process has gone, or a turn runs again.
  * @param {any} rt @param {string} sessionId @param {any} execution
  */
 export function waitingOnProcess(rt, sessionId, execution) {
   if (!execution.outlived || execution.retiring || rt.running.executionOf(sessionId) !== execution || rt.turns.has(sessionId)) return;
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
   if (!se || se.state === 'needs' || se.state === 'failed') return; // what needs the person, or a failure, shows first
+  // A process a message can enter now (2b, live-admit.mjs) holds no one up: the agent is free, and the ring reads its
+  // jobs as it does a kept job’s (shared/agent-state.mjs). Only one a message would wait for says so.
+  if (enters(rt, se, execution, { kind: 'user', text: '' }, { summarizeTo: null })) {
+    if (se.state === 'tool' && se.background) rt.sessions.update(sessionId, { state: 'idle', background: false, currentStep: null });
+    return;
+  }
   rt.sessions.update(sessionId, { state: 'tool', background: true, currentStep: 'Waiting on background work' });
 }
 
