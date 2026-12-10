@@ -145,3 +145,15 @@ test('a backlog patch without prior for an unheld entry marks the overview stale
   assert.equal(overview.stale, true);
   assert.equal(overview.seq, 13);
 });
+
+test('#2194 older or repeated events do not double-apply to the overview', () => {
+  const state = { work: {} };
+  const cache = workCache(state, convId);
+  const overview = { seq: 15, latestTurn: 'tr', commandCount: 5, failedCount: 1, latestAlerts: 0, commands: [] };
+  placeWorkOverview(cache, '', overview, [], []);
+  const entry = { kind: 'command', id: 'dup', turnId: 'tr', state: 'failed', command: 'npm test' };
+  hearWork(state, 'work.add', { convId, entry }, 14);
+  hearWork(state, 'work.add', { convId, entry }, 15);
+  assert.equal(overview.commandCount, 5);
+  assert.equal(overview.failedCount, 1);
+});

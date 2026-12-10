@@ -14,6 +14,7 @@ test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
 test('a command’s start and failure draw in Work without refetching its overview', async ({ page }) => {
+  await page.clock.install();
   const turnId = `tu_${TURNS - 1}`;
   const { store } = app;
   let reads = 0;
@@ -29,8 +30,14 @@ test('a command’s start and failure draw in Work without refetching its overvi
   store.emit('work.patch', { convId, id, patch: { state: 'failed', exit: 42 } });
   await expect(page.locator('#wc-commands-h').locator('..')).toContainText(command);
   await expect(page.locator('#wc-commands-h').locator('..')).toContainText('Exit 42');
+  // Wait past the 800 ms debounce so a buggy refetch-on-every-event would fire before this assertion.
+  await page.clock.runFor(1_200);
   expect(reads).toBe(1);
+  // A turn-end patch triggers a debounced refresh: not immediately (400 ms), then once past 800 ms.
   store.emit('work.patch', { convId, id: turnId, patch: { status: 'done' } });
+  await page.clock.runFor(400);
+  expect(reads).toBe(1);
+  await page.clock.runFor(600);
   await expect.poll(() => reads).toBe(2);
 });
 
@@ -128,4 +135,55 @@ test('#2194 exhausted turn retries stop at the bound and show one Retry notice i
   await page.locator('.work-list-turn').getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(command).toBeVisible();
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
+});
+
+test('#2194 a refresh asked for while an overview read is in flight runs after it settles', async ({ page }) => {
+  await page.clock.install();
+  const turnId = `tu_${TURNS - 1}`;
+  const { store } = app;
+  let reads = 0;
+  let releaseSecond;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (!query.has('overview')) return route.continue();
+    reads++;
+    if (reads === 2) await new Promise((resolve) => (releaseSecond = resolve));
+    await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}?work`);
+  await expect(page.locator('#wc-files-h')).toBeVisible();
+  await synced(page, app);
+  expect(reads).toBe(1);
+  // Trigger read #2 and hold it in flight; trigger another turn-end refresh while #2 is pending.
+  store.emit('work.patch', { convId, id: turnId, patch: { status: 'done' } });
+  await page.clock.runFor(900);
+  await expect.poll(() => reads).toBe(2);
+  store.emit('work.patch', { convId, id: turnId, patch: { status: 'done' } });
+  await page.clock.runFor(900);
+  expect(reads).toBe(2);
+  releaseSecond();
+  await expect.poll(() => reads).toBe(3);
+});
+
+test('#2194 a retry scheduled for a room no longer held does not fire', async ({ page }) => {
+  allowPageError(page, /502|Failed to load resource/);
+  await page.clock.install();
+  let calls = 0;
+  const turn = `tu_${TURNS - 1}`;
+  await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.getAll('turn').includes(turn)) {
+      calls++;
+      await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto(`${app.origin}/#/t/${convId}`);
+  await expect.poll(() => calls).toBe(1);
+  // Drop the room’s cache before the 500 ms retry fires; advancing the clock must not retry it.
+  await page.evaluate(
+    (id) => Promise.all([import('/app/js/client.mjs'), import('/app/js/work-cache.mjs')]).then(([{ client }, { forgetWork }]) => forgetWork(client.state, id)),
+    convId,
+  );
+  await page.clock.runFor(10_000);
+  expect(calls).toBe(1);
 });
