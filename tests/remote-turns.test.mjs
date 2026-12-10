@@ -57,9 +57,10 @@ test('#120 L5: a remote turn gets its host turn ID persisted and the conversatio
     items.items.find((i) => i.id === it.id),
     { id: it.id, line: 'The person: one more thing', text: 'The person: one more thing' },
   );
+  const before = new Set(snap.threads.flatMap((th) => th.items.map((i) => i.id)));
   assert.ok(
-    sent().every((m) => m.items.every((i) => i.id !== mine.id)),
-    'nothing from before the turn started is sent again',
+    sent().every((m) => m.items.every((i) => !before.has(i.id))),
+    'nothing the snapshot held is sent again',
   );
   r.d.end(turn);
   await settled(r);
