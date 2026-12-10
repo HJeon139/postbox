@@ -28,7 +28,9 @@ export function liveHooks(rt, turn, execution, how) {
       execution.outlived = true;
       // The page reads it: a changed model or effort waits for this process to exit (shared/agent-facts.mjs).
       // The model and effort it started with: a change to the setting waits for this process to exit.
-      rt.sessions.update(turn.sessionId, { liveProcess: { model: modelOf(how.persona), effort: effortOf(how.persona) } });
+      const p = how.persona;
+      const started = { backend: p.backend, model: modelOf(p), effort: effortOf(p), contextWindow: p.contextWindow ?? null };
+      rt.sessions.update(turn.sessionId, { liveProcess: started });
     },
     /** The CLI started a turn of its own: a Postbox turn for it, or null if none can start (Postbox closing). */
     open: () => cliTurn(rt, turn, execution, how),

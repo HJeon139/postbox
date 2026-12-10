@@ -5,7 +5,8 @@
 // A store outage stops it too. Whichever way its record goes (its exit, or a watchdog that stops waiting for it), what
 // waited behind it goes on (releaseHeld), and the inbox is woken.
 
-import { effortOf, modelOf } from './adapters/setup.mjs';
+import { reportedStale } from '../shared/agent-facts.mjs';
+import { modelOf } from './adapters/setup.mjs';
 import { takePending } from './message-queue.mjs';
 /**
  * The running jobs of the session’s live process, which any turn in it started. Pending, as runningJobs reads (#623).
@@ -29,8 +30,11 @@ export function endLiveProcess(rt, sessionId) {
   const ran = se?.liveProcess;
   if (!ran) return;
   const persona = rt.store.pending.persona(se.personaId);
-  const changed = persona && (modelOf(persona) !== ran.model || effortOf(persona) !== ran.effort);
-  rt.sessions.update(sessionId, { liveProcess: null, ...(changed ? { lastModel: null, lastEffort: null } : {}) });
+  // The same rule as a change saved with no process running (Sessions.forgetReported): the persona as it is now, against
+  // the settings the process started with.
+  const now = persona && { backend: persona.backend, model: modelOf(persona), contextWindow: persona.contextWindow ?? null };
+  const changed = now && reportedStale(ran, now);
+  rt.sessions.update(sessionId, { liveProcess: null, ...(changed ? { lastModel: null, lastEffort: null, lastContextWindow: null } : {}) });
 }
 
 /**
