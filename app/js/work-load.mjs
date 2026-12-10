@@ -9,8 +9,11 @@ const loads = new WeakMap();
 const completed = new WeakMap();
 const failures = new WeakMap();
 const queues = new WeakMap();
+const refreshTimers = new WeakMap();
 const TURN_BATCH = 40;
 const RETRY_DELAY = [500, 1000, 2000, 4000];
+const OVERVIEW_DEBOUNCE_MS = 800;
+const OVERVIEW_CAP_MS = 2000;
 const turnKey = (turn) => new URLSearchParams({ turn }).toString();
 
 client.on(({ type, data }) => {
@@ -102,6 +105,27 @@ export function refreshOverview(convId, scope) {
   }
   if (pending?.done && !failures.get(cache)?.has(key)) asked.delete(key);
   return loadWork(convId, scope);
+}
+
+/** Debounces an overview refresh (800 ms) while capping the total wait at 2 s so a steady stream never starves it. */
+export function scheduleOverviewRefresh(convId, selected) {
+  const cache = workCache(client.state, convId);
+  const prev = refreshTimers.get(cache);
+  clearTimeout(prev?.timer);
+  const now = Date.now();
+  const due = prev?.due || now + OVERVIEW_CAP_MS;
+  const wait = Math.min(OVERVIEW_DEBOUNCE_MS, Math.max(0, due - now));
+  const timer = setTimeout(() => {
+    refreshTimers.delete(cache);
+    void refreshOverview(convId, { overview: true, selected });
+  }, wait);
+  refreshTimers.set(cache, { timer, due });
+}
+
+export function cancelOverviewRefresh(convId) {
+  const cache = workCache(client.state, convId);
+  clearTimeout(refreshTimers.get(cache)?.timer);
+  refreshTimers.delete(cache);
 }
 
 function overviewQuery({ before, selected }) {

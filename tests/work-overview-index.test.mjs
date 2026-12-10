@@ -10,6 +10,7 @@ import { Ledger } from '../server/ledger.mjs';
 import { Store } from '../server/store.mjs';
 import { workOverview } from '../server/work-overview.mjs';
 import { summarize } from '../shared/work.mjs';
+import { keepEvent } from '../tools/uat/room-events.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 function makeStore() {
@@ -230,24 +231,31 @@ test('#2112: stored work.patch events carry no prior (same size as main) while l
   /** @type {any[]} */
   const live = [];
   store.subscribe((ev) => ev.type === 'work.patch' && live.push(ev));
+  // With no event stream open (liveStreams === 0), prior is skipped completely.
+  ledger.patch('th_1', 'wc_1', { exit: 0 });
+  assert.equal(Object.hasOwn(live[0].data, 'prior'), false, 'no prior built when no stream is open');
+
+  // With a stream open (liveStreams > 0), live listeners get prior (or null), while disk + backlog keep only the patch.
+  store.liveStreams = 1;
   const patch = { state: 'failed', exit: 1 };
   ledger.patch('th_1', 'wc_1', patch);
   ledger.add('th_1', { id: 'wcm_1', kind: 'commit', turnId: 'tu_1', handle: 'dev', sha: 'abc123', at: 102 });
   ledger.patch('th_1', 'wcm_1', { left: true });
-  const ev = live[0];
+  const ev = live[1];
   await store.flush();
   const [seg] = await store.segments();
-  const backlogPatch = store.since(0)?.find((e) => e.type === 'work.patch');
+  const backlogPatch = store.since(0)?.find((e) => e.type === 'work.patch' && e.seq === ev.seq);
   await store.close();
 
-  assert.equal(live.length, 2);
-  assert.equal(live[0].data.prior?.kind, 'command');
-  assert.equal(live[0].data.prior?.state, 'running');
-  assert.equal(live[0].data.prior?.command, 'npm test');
-  assert.equal(live[1].data.prior, null, 'live patch for a kind needing no prior carries prior: null');
+  assert.equal(live.length, 3);
+  assert.equal(live[1].data.prior?.kind, 'command');
+  assert.equal(live[1].data.prior?.state, 'running');
+  assert.equal(live[1].data.prior?.command, 'npm test');
+  assert.equal(live[2].data.prior, null, 'live patch for a kind needing no prior carries prior: null');
+  assert.equal(Object.hasOwn(keepEvent(ev.seq, 'work.patch', live[1].data)?.data ?? {}, 'prior'), false, 'keepEvent drops prior');
 
   const lines = readFileSync(join(dir, seg.name), 'utf8').trim().split('\n');
-  const storedLine = lines.find((l) => l.includes('"work.patch"'));
+  const storedLine = lines.find((l) => l.includes(`"seq":${ev.seq}`) && l.includes('"work.patch"'));
   assert.ok(storedLine, 'work.patch line written to disk');
   const parsed = JSON.parse(storedLine);
   assert.equal(Object.hasOwn(parsed.data, 'prior'), false, 'stored work.patch must not carry prior');

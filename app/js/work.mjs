@@ -22,7 +22,7 @@ import { diffView } from './work-diff.mjs';
 import { paintWork, workTarget } from './work-focus.mjs';
 import { watchGit, workChangesGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
-import { loadWork, refreshOverview, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
+import { cancelOverviewRefresh, loadWork, scheduleOverviewRefresh, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
 import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
@@ -458,7 +458,6 @@ export function mountWorkPane(threadId) {
   );
   let target = null; // the turn the pane was last opened at, from its line in the transcript
   let earlier = [];
-  let overviewTimer = 0;
   let allAssets = false;
   let allNow = false;
   let moreOpen = false;
@@ -744,10 +743,7 @@ export function mountWorkPane(threadId) {
     const said = (ch.type === 'item.add' || ch.type === 'item.patch') && ch.data.threadId === threadId && chat.said();
     // An app retired or brought back: Apps and reviews draws its tag.
     const retired = ch.type === 'app' && shownNow.appChanged(ch.data);
-    if (!full && (workChangesGit(ch, threadId) || (work && workOverview(threadId)?.stale))) {
-      clearTimeout(overviewTimer);
-      overviewTimer = setTimeout(() => void refreshOverview(threadId, { overview: true, selected: target }), 800);
-    }
+    if (!full && (workChangesGit(ch, threadId) || (work && workOverview(threadId)?.stale))) scheduleOverviewRefresh(threadId, target);
     if (ch.type === 'load' || (ch.type === 'turn.archive' && ch.data.convId === threadId)) earlier = [];
     if (ch.type === 'load' || ch.type.startsWith('asset') || work || said || retired) live.soon();
   });
@@ -794,7 +790,7 @@ export function mountWorkPane(threadId) {
     },
     destroy() {
       off();
-      clearTimeout(overviewTimer);
+      cancelOverviewRefresh(threadId);
       full?.view.destroy();
       viewer.destroy();
       chat.destroy();

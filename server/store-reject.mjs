@@ -57,17 +57,26 @@ export function noteRejected(holder, seq, type, error) {
  * same JSON, or nothing for a rejected one, since since() from before it resyncs). `heard` is what listeners get.
  * @param {any} store @param {any} ev @returns {{ line: string, kept: string | null, heard: any, error: unknown }}
  */
+/** Pre-patch public fields for a live work.patch stream frame, or undefined when no stream is open or building throws. */
+function workPatchPrior(store, ev) {
+  if (ev.type !== 'work.patch' || !(store.liveStreams > 0)) return undefined;
+  try {
+    return workLiveFields(itemOf(publicWork(store.state, ev.data?.convId) ?? [], ev.data?.id)) ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
 export function applyOrHold(store, ev) {
   const line = JSON.stringify(ev);
+  // Built outside apply()’s try and only while an event stream is open (#2112): a room with no page open pays zero
+  // extra work, and a throw here falls back to undefined instead of marking a valid event rejected.
+  const prior = workPatchPrior(store, ev);
   try {
-    // Live stream frames for work.patch carry the pre-patch public fields (or null when the entry’s kind needs none,
-    // distinguishing a live frame from a backlog frame whose `prior` is absent) so compact Work can update without
-    // loading raw entries (#2112); the stored log line and since() backlog keep only the patch itself.
-    const prior = ev.type === 'work.patch' ? (workLiveFields(itemOf(publicWork(store.state, ev.data?.convId) ?? [], ev.data?.id)) ?? null) : undefined;
     const view = store.snapshotView;
     if (view) observeWrites(view.remember, () => apply(store.state, ev.type, ev.data));
     else apply(store.state, ev.type, ev.data);
-    const heard = ev.type === 'work.patch' ? { ...ev, data: { ...ev.data, prior } } : ev;
+    const heard = prior !== undefined ? { ...ev, data: { ...ev.data, prior } } : ev;
     return { line, kept: line, heard, error: null };
   } catch (error) {
     noteRejected(store, ev.seq, ev.type, error);
