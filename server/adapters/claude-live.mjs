@@ -90,7 +90,7 @@ class LiveTurns {
     this.read = (e) => this.readEvent(e);
     // From the spawn, not only once the first turn has ended: a save while the first turn runs with work listed asks too
     // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with.
-    this.live?.control({
+    this.live?.control?.({
       holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
       // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
       grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
