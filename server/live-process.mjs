@@ -23,7 +23,6 @@ export function liveHooks(rt, turn, execution, how) {
     /** The turn ended at its result, and the process runs on. */
     outlives: () => {
       execution.outlived = true;
-      execution.lastTurn = { threadId: turn.threadId, turnId: turn.id };
     },
     /** The CLI started a turn of its own: a Postbox turn for it, or null if none can start (Postbox closing). */
     open: () => cliTurn(rt, turn, execution, how),
@@ -130,8 +129,9 @@ export function noteLastReply(rt, turn, execution) {
   if (replyOf(rt, turn.threadId, turn.id)) execution.lastTurn = { threadId: turn.threadId, turnId: turn.id };
 }
 
-/** The newest reply a turn posted, or undefined. @param {any} rt @param {string} threadId @param {string} turnId */
-const replyOf = (rt, threadId, turnId) => rt.store.pending.turnItems(threadId, turnId).findLast((/** @type {any} */ it) => it.kind === 'agent');
+/** The newest reply a turn posted with words of its own (not one that only ran tools), or undefined. @param {any} rt @param {string} threadId @param {string} turnId */
+const replyOf = (rt, threadId, turnId) =>
+  rt.store.pending.turnItems(threadId, turnId).findLast((/** @type {any} */ it) => it.kind === 'agent' && String(it.text ?? '').trim() !== '');
 
 /**
  * An idle Stop ended the process: the last reply it ran a turn for says who stopped its background work, and when

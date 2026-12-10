@@ -98,3 +98,32 @@ test('#2182 the mark goes under the reply of a message written into the process,
     'only the written message’s reply',
   );
 });
+
+// Found in critic’s review of #2192: a later turn that posts no reply mustn’t take the line away from the reply before
+// it. The same recording, its written message’s turn cut to its init (13), its replay (16) and its result (19), with
+// no assistant message: the turn ends with nothing posted.
+test('#2182 a later turn that posts no reply leaves the mark under the reply before it', { timeout: 15_000 }, async () => {
+  const events = fixture('delivery-routes/scenarioa-prime-framing1-plain-postresult');
+  let go = () => {};
+  const resume = new Promise((done) => {
+    go = () => done(undefined);
+  });
+  // Its result’s text blanked too, since a reply is made from it when no assistant message came.
+  const silent = [...events.slice(0, 12), events[12], events[15], { ...events[18], result: '' }];
+  const r = room([silent, 'block'], { pauseAfter: 12, resume });
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
+  await until(() => r.spawned[0].stdin.split('\n').filter(Boolean).length === 2, 'written into the running process');
+  go();
+  await until(() => !r.rt.turns.has(r.se.id) && r.spawned[0].paused === false, 'the written turn ended');
+  await new Promise((done) => setTimeout(done, 30));
+  r.rt.stop(r.se.id, { by: 'you', jobs: 'stop' });
+  await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited');
+  const marked = replies(r).filter((/** @type {any} */ i) => i.processStopped);
+  assert.deepEqual(
+    marked.map((/** @type {any} */ i) => i.text),
+    ['Background waiting.'],
+    'the first turn’s reply keeps it',
+  );
+});
