@@ -3,12 +3,50 @@
 // The record retires first, in the same call, so the process’s token is refused from that moment (#126). Its jobs
 // stop with it, or run on if the person chose to keep them, as Stop asks of a running turn (requestStop).
 
+import { takePending } from './message-queue.mjs';
 /**
  * The running jobs of the session’s live process, which any turn in it started. Pending, as runningJobs reads (#623).
  * @param {any} rt @param {string} sessionId
  */
 export function processJobs(rt, sessionId) {
   return (rt.store.pending.session(sessionId)?.jobs ?? []).filter((/** @type {any} */ j) => j.state === 'running' && !j.kept);
+}
+
+/** How long a stopped process may take to exit before Postbox stops waiting for it, as for a stopped turn (#126). */
+export const STOP_WATCHDOG_MS = 15000;
+
+/**
+ * The messages that waited behind a live process go on, in order, once its record has gone: at its exit, or when Postbox
+ * stops waiting for it (the Stop watchdog). A turn running again takes them on its own queue (takePending).
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function releaseHeld(rt, sessionId, execution) {
+  const held = execution.held.splice(0);
+  const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  if (held.length && se) takePending(rt, se, { pending: held }, true);
+}
+
+/**
+ * The idle Stop’s bound: a process that hasn’t exited STOP_WATCHDOG_MS after it is let go, as the watchdog lets go of a
+ * stopped turn: its record goes, so the next message opens a process of its own, its token stays no one’s, and what
+ * waited behind it goes on. The late exit finds the record gone.
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+function watchIdleStop(rt, sessionId, execution) {
+  const watchdog = setTimeout(() => {
+    rt.watchdogs.delete(watchdog);
+    if (rt.running.executionOf(sessionId) !== execution) return;
+    console.error(
+      `@${rt.s.sessions[sessionId]?.handle ?? sessionId}’s stopped background process hadn’t ended after ${STOP_WATCHDOG_MS / 1000} s, so Postbox stopped waiting for it.`,
+    );
+    rt.running.closeExecution(sessionId, execution);
+    execution.exit();
+    const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+    if (se?.state === 'stopping' && !rt.turns.has(sessionId)) rt.sessions.update(sessionId, { state: 'idle', currentStep: '' });
+    releaseHeld(rt, sessionId, execution);
+  }, STOP_WATCHDOG_MS);
+  watchdog.unref?.();
+  rt.watchdogs.add(watchdog);
 }
 
 /**
@@ -20,6 +58,9 @@ export function stopIdleProcess(rt, sessionId, { jobs = 'stop' } = {}) {
   const execution = rt.running.executionOf(sessionId);
   if (!execution?.outlived || execution.retiring || rt.turns.has(sessionId) || !execution.control.stop) return false;
   rt.running.retire(sessionId);
+  // The Stop is taken: its question goes, and the agent shows it’s stopping, as a stopped turn does (stop()).
+  rt.sessions.update(sessionId, { state: 'stopping', currentStep: 'Stopping', stopAsk: null });
+  watchIdleStop(rt, sessionId, execution);
   const keep = jobs === 'keep' ? processJobs(rt, sessionId).map((/** @type {any} */ j) => ({ id: j.id, command: j.command })) : [];
   void Promise.resolve(execution.control.stop(keep)).catch((/** @type {any} */ e) =>
     console.error(`Postbox couldn’t stop @${rt.s.sessions[sessionId]?.handle ?? sessionId}’s background process: ${e?.message ?? e}`),

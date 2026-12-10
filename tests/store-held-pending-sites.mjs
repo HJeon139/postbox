@@ -114,7 +114,7 @@ export const PENDING = {
   // wait on background work, and at the exit, the session whose wait ends and whose held progress steps stall, each
   // maybe written behind a held commit (#623).
   'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone'],
-  'live-stop.mjs': ['processJobs'], // the jobs Stop keeps or stops with the process, maybe recorded behind a held commit
+  'live-stop.mjs': ['processJobs', 'releaseHeld', 'watchIdleStop'], // the jobs Stop keeps or stops with the process, maybe recorded behind a held commit; the session whose waiting messages go on, and whose “Stopping” settles, maybe made behind one
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
   // (#1896).

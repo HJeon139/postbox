@@ -12,6 +12,12 @@ import { resumeHeld } from './run-clock-held.mjs';
 import { clockNote, repairClockNote } from './run-clock-notes.mjs';
 import { whenWritable } from './store-wait.mjs';
 
+/**
+ * Whether the agent works now, which the clock’s end and pause stop: a turn running, or a Claude Code process that ran
+ * on past its turn, which rt.stop() reaches with no turn (live-stop.mjs, #1975).
+ * @param {any} rt @param {string} sessionId
+ */
+const working = (rt, sessionId) => rt.turns.has(sessionId) || Boolean(rt.running.executionOf(sessionId)?.outlived);
 /** The longest a Node timer waits; a later expiry is checked again when it fires. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -88,7 +94,7 @@ function endClock(rt, se, clock, now) {
   if (clock?.state !== 'running' && clock?.state !== 'paused') throw httpError(409, `@${se.handle} has no running or paused run clock to stop.`);
   const at = now();
   // Stopped first, so the end records the turns on a host that may run on until the host confirms their stop.
-  if (rt.turns.has(se.id)) rt.stop(se.id, { silent: true, by: 'you' });
+  if (working(rt, se.id)) rt.stop(se.id, { silent: true, by: 'you' });
   const stopping = unconfirmedStops(rt, se.id);
   const elapsedMs = clockElapsed(clock, at);
   rt.store.emit('clock.ended', { sessionId: se.id, elapsedMs, budgetMs: clock.budgetMs, ...stoppingField(stopping), at });
@@ -117,7 +123,7 @@ export function clockAction(rt, sessionId, body, now = Date.now) {
       // Paused time isn’t counted, so the agent doesn’t work in it: its turn stops, and none starts until the resume.
       // Silent, as Send now is: the wakes queued for it wait for the resume rather than being dropped. A turn on a
       // host may run on until the host confirms its stop, so the clock counts on until then (clock.stopped).
-      if (rt.turns.has(sessionId)) rt.stop(sessionId, { by: 'pause', silent: true });
+      if (working(rt, sessionId)) rt.stop(sessionId, { by: 'pause', silent: true });
       {
         const stopping = unconfirmedStops(rt, sessionId);
         rt.store.emit('clock.paused', { sessionId, ...stoppingField(stopping), at: now() });
@@ -185,13 +191,13 @@ export function armClock(rt, sessionId, now = Date.now) {
  */
 function expireClock(rt, sessionId, now) {
   if (!rt.store.writable) {
-    if (rt.turns.has(sessionId)) rt.stop(sessionId, { by: 'clock', silent: true });
+    if (working(rt, sessionId)) rt.stop(sessionId, { by: 'clock', silent: true });
     return whenWritable(rt, () => armClock(rt, sessionId, now), { first: true });
   }
   const clock = clockOf(rt, sessionId);
   const at = now();
   // Stopped first, so the expiry records the turns on a host that may run on until the host confirms their stop.
-  if (rt.turns.has(sessionId)) rt.stop(sessionId, { by: 'clock', silent: true });
+  if (working(rt, sessionId)) rt.stop(sessionId, { by: 'clock', silent: true });
   const stopping = unconfirmedStops(rt, sessionId);
   rt.store.emit('clock.expired', { sessionId, elapsedMs: clock.budgetMs, budgetMs: clock.budgetMs, ...stoppingField(stopping), at });
   clockNote(rt, sessionId, 'expired', { ...clock, stopping });

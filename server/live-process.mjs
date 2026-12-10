@@ -6,7 +6,7 @@
 // process exits, its record goes, every turn in it settles its jobs (turnExited), and what waited is released.
 
 import { workFolder } from './adapters/folder.mjs';
-import { takePending } from './message-queue.mjs';
+import { releaseHeld } from './live-stop.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { atWork, newTurn } from './turn-new.mjs';
@@ -44,7 +44,8 @@ export function liveHooks(rt, turn, execution, how) {
  * @returns {{ ctx: any, settle: (err: any) => void } | null}
  */
 function cliTurn(rt, first, execution, { adapter, persona }) {
-  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId)) return null;
+  // A run clock that holds the agent (paused, or past its budget) starts none of its turns, the CLI’s included.
+  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId) || rt.runClock?.holds(first.sessionId)) return null;
   const se = rt.store.pending.session(first.sessionId) ?? rt.session(first.sessionId);
   if (!se) return null;
   const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });
@@ -53,7 +54,7 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
   rt.running.begin(turn);
   const project = rt.s.projects[rt.s.threads[se.threadId]?.projectId] ?? null;
   rt.ledger.startTurn(turn, { se, folder: workFolder(adapter, persona, project), projectFolder: project?.folder ?? null });
-  atWork(rt, se, turn);
+  atWork(rt, se, turn, { takesAllowOnce: false });
   const ctx = Object.assign(adapterContext(rt, se, turn), { rawTail: turn.rawTail, readFiles: [] });
   void turn.exited.then(() => turnExited(rt, turn));
   return {
@@ -89,11 +90,15 @@ export function processGone(rt, sessionId, execution, threadId = null) {
   const live = rt.running.executionOf(sessionId) === execution;
   rt.running.closeExecution(sessionId, execution);
   execution.exit();
-  if (!live) return;
+  // A record the watchdog dropped, or one replaced since: what still waited on it goes on, not lost (releaseHeld).
+  if (!live) return releaseHeld(rt, sessionId, execution);
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
   if (!se) return;
   // It no longer waits on background work (waitingOnProcess), unless a turn runs again.
-  if (!rt.turns.has(sessionId) && se.state === 'tool' && se.background) rt.sessions.update(sessionId, { state: 'idle', currentStep: '' });
+  // An idle Stop’s question and its “Stopping” go too (live-stop.mjs).
+  const waiting = (se.state === 'tool' && se.background) || se.state === 'stopping';
+  if (!rt.turns.has(sessionId) && waiting) rt.sessions.update(sessionId, { state: 'idle', currentStep: '', stopAsk: null });
+  else if (se.stopAsk && !se.stopAsk.turnId) rt.sessions.update(sessionId, { stopAsk: null });
   // The progress steps held while it ran (stallSteps) stall now, and the agent is told at its next turn.
   const problems = threadId && !rt.turns.has(sessionId) ? rt.checks.stallSteps({ threadId }, rt.store.pending.session(sessionId)) : [];
   if (problems.length)
@@ -101,5 +106,5 @@ export function processGone(rt, sessionId, execution, threadId = null) {
       sessionId,
       `Your background work ended while progress steps were running:\n${problems.map((/** @type {any} */ p) => `- Block “${p.scope.title ?? p.scope.id}” (id ${p.scope.id}): ${p.message}`).join('\n')}`,
     );
-  takePending(rt, se, { pending: execution.held.splice(0) }, true);
+  releaseHeld(rt, sessionId, execution);
 }

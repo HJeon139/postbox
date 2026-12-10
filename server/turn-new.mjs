@@ -69,15 +69,17 @@ function startedBy(turn) {
 }
 
 /**
- * The session shows the agent at work on the turn, which takes the rules the person allowed once.
- * @param {any} rt @param {any} se @param {any} turn
+ * The session shows the agent at work on the turn, which takes the rules the person allowed once. A turn the CLI
+ * starts itself can’t use them, since its process’s arguments are fixed, so it leaves them for the next turn Postbox
+ * starts (`takesAllowOnce: false`, live-process.mjs).
+ * @param {any} rt @param {any} se @param {any} turn @param {{ takesAllowOnce?: boolean }} [o]
  */
-export function atWork(rt, se, turn) {
+export function atWork(rt, se, turn, { takesAllowOnce = true } = {}) {
   const where = turn.threadId;
   // Rules the person allowed once (from a refusal card) apply to this turn only.
-  turn.allowOnce = se.allowOnce ?? [];
+  turn.allowOnce = takesAllowOnce ? (se.allowOnce ?? []) : [];
   rt.sessions.update(se.id, {
-    allowOnce: [],
+    ...(takesAllowOnce ? { allowOnce: [] } : {}),
     endingSubagents: [],
     glimpse: '',
     // Where the turn is, when it’s in a side thread (#121): the conversation shows the agent at work there.

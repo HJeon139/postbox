@@ -61,7 +61,8 @@ class LiveTurns {
 
   /** @param {any} e */
   push(e) {
-    if (!this.current && this.outlived && e?.type === 'system' && e.subtype === 'init') this.open();
+    // A turn starts at a top-level init, the one rule the stdin rule reads too (claude-stdin.mjs, turnStart).
+    if (!this.current && this.outlived && e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null) this.open();
     // A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows the job and
     // records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
     if (e?.type === 'system' && e.subtype === 'task_notification') for (const m of this.earlier) m.push(e);
@@ -74,7 +75,9 @@ class LiveTurns {
     if (!opened) return;
     const mapper = mapperFor(opened.ctx);
     const keep = () => (Array.isArray(opened.ctx.signal.reason?.keepJobs) ? opened.ctx.signal.reason.keepJobs : []);
-    const stop = stopOnAbort(opened.ctx.signal, () => this.stopWith(keep()));
+    // Its Stop ends the process, so it can keep any job the process runs, an earlier turn’s too; kept ones are reported
+    // on the first turn’s ctx.job, as the idle Stop reports them (outlive).
+    const stop = stopOnAbort(opened.ctx.signal, () => this.stopKeeping(keep()));
     this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop };
   }
 
@@ -96,17 +99,21 @@ class LiveTurns {
     turn.settle(endAtResult(turn.ctx, turn.mapper));
   }
 
+  /** Ends the process keeping these jobs, and reports the kept ones with their groups. @param {any[]} keep */
+  stopKeeping(keep) {
+    return this.stopWith(keep).then((/** @type {any} */ r) => {
+      for (const k of r.kept) this.firstCtx.job?.({ id: k.id, kept: true, pgid: k.pgid, groups: k.groups });
+      return r;
+    });
+  }
+
   /** The first turn ended with its process running on: the runtime hears it, and how to reach the process with no turn. */
   outlive() {
     this.outlived = true;
     this.live.outlives();
     // Kept jobs are reported with their groups, as Stop of a turn reports them (run()), on the first turn’s ctx.job,
     // which is taken after its turn ends.
-    const stop = (/** @type {any[]} */ keep) =>
-      this.stopWith(keep).then((r) => {
-        for (const k of r.kept) this.firstCtx.job?.({ id: k.id, kept: true, pgid: k.pgid, groups: k.groups });
-        return r;
-      });
+    const stop = (/** @type {any[]} */ keep) => this.stopKeeping(keep);
     this.live.control({ stop, stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs) });
   }
 

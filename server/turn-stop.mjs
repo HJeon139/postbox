@@ -4,7 +4,7 @@
 // takes the runtime first.
 
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
-import { processJobs, stopIdleProcess } from './live-stop.mjs';
+import { processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import * as queue from './message-queue.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
@@ -17,7 +17,6 @@ import { forgetWait } from './turn-transient.mjs';
 import { entriesFirst } from './turns.mjs';
 
 /** How long a stopped turn may hold its session before Postbox lets the next turn start anyway, and says so (#126). */
-const STOP_WATCHDOG_MS = 15000;
 /**
  * Who can stop a turn: the person, or Postbox as it shuts down, as a host turn hangs, or as a run clock pauses or ends.
  * A store outage records its own stop (server/store-outage.mjs), not through stop().
@@ -81,7 +80,7 @@ export function stop(rt, sessionId, opts) {
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs });
-  const keep = jobs === 'keep' && !turn.remote ? runningJobs(rt, sessionId, turn.id) : [];
+  const keep = jobs === 'keep' && !turn.remote ? jobsOf(rt, sessionId, turn) : [];
   turn.keepJobs = new Set(keep.map((j) => j.id));
   turn.stopReason = stopReasonOf({ sendNow, by, kept: keep.length > 0 });
   // Postbox is going: its exit starts nothing, as once it’s closing (turnExited).
@@ -139,6 +138,8 @@ function watchExit(rt, sessionId, turn, se) {
     const execution = rt.running.executionOf(sessionId);
     if (execution?.retiring) rt.running.closeExecution(sessionId, execution);
     turnExited(rt, turn);
+    // What waited behind the process goes on with the turn’s own queue, not lost with its record.
+    if (execution?.retiring) releaseHeld(rt, sessionId, execution);
   }, STOP_WATCHDOG_MS);
   watchdog.unref?.();
   rt.watchdogs.add(watchdog);
@@ -230,7 +231,7 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
   if (!turn) return idleStop(rt, se, jobs);
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
-  const running = turn.remote ? [] : runningJobs(rt, sessionId, turn.id);
+  const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
   if (running.length && jobs !== 'stop' && jobs !== 'keep') {
     const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: turn.id };
     rt.sessions.update(sessionId, { stopAsk: { ...ask, at: Date.now() } });
@@ -253,6 +254,15 @@ function idleStop(rt, se, jobs) {
     return { ask };
   }
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop' }) };
+}
+
+/**
+ * The running jobs a Stop of `turn` asks about and can keep: its own, or, in a process that outlived an earlier turn,
+ * every job the process runs, since stopping the turn stops the process (a Monitor an earlier turn started included).
+ * @param {any} rt @param {string} sessionId @param {any} turn
+ */
+function jobsOf(rt, sessionId, turn) {
+  return rt.running.executionOf(sessionId)?.outlived ? processJobs(rt, sessionId) : runningJobs(rt, sessionId, turn.id);
 }
 
 /** You chose not to stop after all: the ask goes away, and the agent carries on. */
