@@ -103,7 +103,7 @@ Read against `main` `904e16b5a`. **Direct:** 70 lines, 61 through `rt.turns` (th
 | **A backend lookup with a fallback** | `permission-prompt.mjs:74` | Unchanged: it falls back to the persona |
 | **Every live turn** | `running.mjs:71`, `turn-stop.mjs:254` (`stopTurns`, the shutdown sweep); through `Running`: `lint-delivery.mjs:97` (by turn id, identity), `archive-runtime.mjs` (the turns kept hot) | Shutdown sets every execution retiring and stops it too, after the turns (“Shutdown and restart”). The work archive keeps a turn hot while a job it started still runs, kept or not, so a turn’s work isn’t archived while its job still writes |
 
-A test fails if a new reader is added without a row (`tests/live-turn-readers.test.mjs`): it counts, by file, every read of the map in any spelling (`.turns.has(`, `.turns?.has(`, `[...rt.turns]`) and every call of `Running`’s readers or of a port that wraps one (`midTurn`), so a new one must say which kind it is.
+A test fails if a new reader is added without a row (`tests/live-turn-readers.test.mjs`): it lists, by enclosing function, every read of `.turns` and `.executions` in any spelling (`.turns.has(`, `.turns?.has(`, `[...rt.turns]`, `for … of`, `Object.values(rt.running.executions)`, local aliases) and every call of `Running`’s readers or of a port that wraps one (`midTurn`), so a new one must say which kind it is (swapping one read for another of the same expression in the same function still passes).
 
 ## The order
 
