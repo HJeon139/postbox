@@ -24,15 +24,15 @@ test('the recording has the order these tests cut it at: the written turn’s in
 });
 
 /**
- * A message written into the idle process, whose CLI then plays the recording up to line `upTo` and goes no further.
- * @param {number} upTo
+ * A message written into the idle process, whose CLI then plays `stream` (from line 13 on) and goes no further.
+ * @param {any[]} stream
  */
-async function writtenThenCut(upTo) {
+async function writtenThenCut(stream) {
   let go = () => {};
   const resume = new Promise((r) => {
     go = () => r(undefined);
   });
-  const r = room([RECORDING.slice(0, upTo), 'block'], { pauseAfter: 12, resume });
+  const r = room([stream, 'block'], { pauseAfter: 12, resume });
   r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
   await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
   r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
@@ -54,7 +54,7 @@ function crash(r) {
 }
 
 test('#1975 a written message whose turn began but that the CLI never replayed goes back to waiting, not as a resend', { timeout: 15_000 }, async () => {
-  const r = await writtenThenCut(15); // its init (13), and nothing replayed
+  const r = await writtenThenCut(RECORDING.slice(0, 15)); // its init (13), and nothing replayed
   assert.equal(r.now().state, 'taken');
   assert.equal(r.now().acceptedAt ?? null, null, 'no replay, no mark');
   crash(r);
@@ -65,7 +65,7 @@ test('#1975 a written message whose turn began but that the CLI never replayed g
 });
 
 test('#1975 the replay marks the entry accepted, still taken; a crash after it fails the turn, which had the message', { timeout: 15_000 }, async () => {
-  const r = await writtenThenCut(16); // its init (13) and its replay (16)
+  const r = await writtenThenCut(RECORDING.slice(0, 16)); // its init (13) and its replay (16)
   assert.equal(r.now().state, 'taken', 'still taken: only the turn’s settlement delivers it');
   assert.equal(typeof r.now().acceptedAt, 'number', 'the replay marked it');
   const first = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id !== r.entry.id);
@@ -81,4 +81,46 @@ test('#1975 the replay marks the entry accepted, still taken; a crash after it f
     'a failed reply',
   );
   assert.equal(r.spawned.length, 1, 'nothing started it again on its own');
+});
+
+// Only the CLI’s own echo of the message counts: a user event without isReplay, or one a subagent’s tool call carries,
+// is no proof the turn’s message reached it (found in review of #2185).
+for (const [what, e] of /** @type {[string, any][]} */ ([
+  ['without isReplay', { ...RECORDING[15], isReplay: undefined }],
+  ['with a parent_tool_use_id', { ...RECORDING[15], parent_tool_use_id: 'toolu_01subagent' }],
+]))
+  test(`#1975 a user event ${what} isn’t the replay: the written message still goes back untaken, unmarked`, { timeout: 15_000 }, async () => {
+    const r = await writtenThenCut([...RECORDING.slice(0, 15), e]);
+    assert.equal(r.now().acceptedAt ?? null, null, 'no mark');
+    crash(r);
+    await until(() => r.spawned.length === 2, 'a new process took the message');
+    assert.notEqual(r.now().resend, true, 'not a resend');
+    assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
+  });
+
+/** The process plays `stream` with no message written into it, and the test ends it. @param {any[]} stream */
+async function unwritten(stream) {
+  const r = room([stream, 'block']);
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.spawned[0] && r.spawned[0].stdin.length > 0, 'the first turn started');
+  await new Promise((done) => setTimeout(done, 60));
+  return r;
+}
+
+// A turn Postbox wrote no message into has nothing for a replay to prove: a crash fails it, as on main, so a CLI that
+// can’t start (signed out, say) isn’t put back to start again in a loop (found in review of #2185).
+test('#1975 the first turn’s process exits before any replay: the turn fails, and its message doesn’t go back to waiting', { timeout: 15_000 }, async () => {
+  const r = await unwritten(RECORDING.slice(0, 1)); // its init, nothing replayed
+  crash(r);
+  await until(() => !r.rt.turns.has(r.se.id), 'the turn ended');
+  await new Promise((done) => setTimeout(done, 30));
+  assert.equal(r.spawned.length, 1, 'nothing started it again');
+  assert.ok(
+    r.rt.delivery.inbox(r.se.id).every((/** @type {any} */ e) => e.state !== 'waiting' && e.state !== 'taken'),
+    'its message isn’t waiting again',
+  );
+  assert.ok(
+    r.store.items(r.t.id).some((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed'),
+    'a failed reply',
+  );
 });

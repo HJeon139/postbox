@@ -28,8 +28,15 @@ function accepted() {
 test('the mark is set once, on the take it names: a second replay keeps the first time, another turn marks nothing', () => {
   const { delivery, now } = accepted();
   const at = now()?.acceptedAt;
-  delivery.accepted('se_b', 'tu_1');
-  delivery.accepted('se_b', 'tu_other');
+  // A later clock, so a second mark would show: the first one wins.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 60_000;
+  try {
+    delivery.accepted('se_b', 'tu_1');
+    delivery.accepted('se_b', 'tu_other');
+  } finally {
+    Date.now = realNow;
+  }
   assert.equal(now()?.acceptedAt, at);
 });
 
