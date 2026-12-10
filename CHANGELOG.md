@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.19.0 (2026-12-10)
+
+### Features
+
+- **app:** ask before a save that stops an agent's running work
+- **claude-code:** a save that narrows a running process's grant asks first
+- **claude-code:** tell whether a save narrows a running process's grant
+
+### Fixes
+
+- **claude-code:** a process whose grant a save narrowed in its first turn doesn't run on
+- **claude-code:** the grant control at the spawn is registered only where the runtime offers one
+- **claude-code:** a narrowing save asks from the spawn, comparing the grant before with after
+- **claude-code:** a narrowing check compares no first-turn rules, and keeping says nothing
+
 ## 5.18.1 (2026-12-10)
 
 ### Fixes
