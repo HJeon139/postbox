@@ -6,10 +6,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { wakeAfterCrash, wakeForStoppedJobs } from '../server/live-wakes.mjs';
+import { settleInterrupted, stopStreaming } from '../server/restart-sweep.mjs';
 import { stopTurns } from '../server/turn-stop.mjs';
 import * as arrange from './arrange.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
-import { room, until } from './live-process-room.mjs';
+import { room, runtimeOn, until } from './live-process-room.mjs';
+import { folder, opened } from './store-jsonl-fixture.mjs';
 
 const wakes = (/** @type {any} */ rt, /** @type {string} */ id) =>
   rt.delivery.inbox(id).filter((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs);
@@ -95,4 +97,24 @@ test('#1975 a wake already delivered doesn’t stop a later stop from waking the
   assert.ok(first);
   rt.delivery.patch(first, { state: 'delivered' });
   assert.ok(wakeForStoppedJobs(rt, se.id, jobs, 'limit', { wake: false }), 'a second wake for a second stop');
+});
+
+test('#1975 a restart after a crash wakes an agent whose process only a /loop wakeup held, though the start’s sweep settles its state', {
+  timeout: 20_000,
+}, async (t) => {
+  const dir = await folder(t);
+  const store = await opened(t, dir);
+  const first = room(['delivery-routes/claude-2.1.339-loop-held'], { pauseAfter: 11, resume: new Promise(() => {}) }, { store });
+  first.rt.sendMessage(first.t.id, { text: '@coder go' });
+  await until(() => first.rt.running.executionOf(first.se.id)?.outlived === true && first.spawned[0]?.paused, 'the first turn ended with a wakeup pending');
+  assert.equal(first.store.state.sessions[first.se.id].background, true, 'it waits on background work, the only sign of the loop that’s stored');
+  await store.close(); // the crash
+  const next = runtimeOn(await opened(t, dir), ['block']);
+  // The start, in server/index.mjs’s order: settleInterrupted settles the session’s state, which ends its wait.
+  settleInterrupted(next.rt);
+  stopStreaming(next.rt);
+  next.rt.expireStaleJobs();
+  next.rt.drainAll();
+  await until(() => next.spawned.length === 1, 'the stored entry started a turn');
+  assert.match(next.spawned[0].stdin, /background work with no job record/);
 });
