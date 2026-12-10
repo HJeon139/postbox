@@ -108,3 +108,36 @@ test('#1975 in UAT recording mode, a message written into the process records it
   );
   r.go();
 });
+
+// One rule decides which messages may use the process, for enters() and for runTurn alike (live-admit.mjs, mayUse):
+// found in review of #2172, where an agent moved to a host was admitted, then failed at the turn’s start.
+test('#1975 a message after the agent moved to a host waits for the exit, and doesn’t fail', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const persona = r.store.state.personas[r.se.personaId];
+  r.store.emit('persona', { ...persona, remote: { hostId: 'h_elsewhere' } });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  assert.equal(r.rt.turns.has(r.se.id), false, 'no turn began');
+  assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).held.length, 1, 'it waits for the exit');
+  assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
+});
+
+test('#1975 a message the process turns away at the write goes back, never taken: one with no inbox entry waits for the exit', {
+  timeout: 15_000,
+}, async () => {
+  const r = await idleProcess();
+  const execution = /** @type {any} */ (r.rt.running.executionOf(r.se.id));
+  // The process changed between the check and the write: it admits the probe, then refuses the turn.
+  const admit = execution.control.admit;
+  let asked = 0;
+  execution.control.admit = (/** @type {any[]} */ ...a) => (++asked === 1 ? admit(...a) : null);
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'Not an inbox entry.' });
+  await until(() => asked >= 2 && !r.rt.turns.has(r.se.id), 'the turn began, and ended at the write');
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing was written');
+  assert.equal(execution.held.length, 1, 'the message waits for the exit');
+  assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
+  r.go();
+  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  assert.match(r.spawned[1].stdin, /Not an inbox entry\./);
+});

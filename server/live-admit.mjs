@@ -6,8 +6,23 @@
 // turn the CLI runs as the prompt of a process of its own.
 
 import { attachedFiles } from './adapters/attached-files.mjs';
+import { hostOf } from './remote/placement.mjs';
+import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { newTurn } from './turn-new.mjs';
+
+/**
+ * Which messages may use the session’s live process at all, the one rule enters() and runTurn both read: not a slash
+ * command, a host turn’s attach or a summary’s turn, which the CLI runs as the prompt of a process of its own, and only
+ * while the agent still runs here, on the backend that runs the process. An agent moved to a host or to another backend
+ * since starts its turn there, though the arguments a fallback model gives might match.
+ * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
+ */
+export function mayUse(rt, se, execution, message, { summarizeTo }) {
+  if (message.slash === true || typeof message.attach === 'string' || summarizeTo) return false;
+  const persona = rt.persona(se.personaId);
+  return !hostOf(persona) && rt.placement.registeredAdapter(persona)?.name === execution.backend;
+}
 
 /**
  * Whether `message` would enter the session’s idle live process now. The probe is a turn that’s never begun: the
@@ -15,12 +30,9 @@ import { newTurn } from './turn-new.mjs';
  * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
  */
 export function enters(rt, se, execution, message, { summarizeTo }) {
-  if (!execution.outlived || execution.held.length || rt.turns.has(se.id)) return false;
-  if (message.slash === true || typeof message.attach === 'string' || summarizeTo || typeof execution.control.admit !== 'function') return false;
+  if (!execution.outlived || execution.held.length || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
+  if (!mayUse(rt, se, execution, message, { summarizeTo })) return false;
   const persona = rt.persona(se.personaId);
-  // Only the backend that runs the process: an agent moved to another since starts a process of its own there, though
-  // the arguments a fallback model gives might match.
-  if (persona?.backend !== execution.backend) return false;
   const probe = newTurn(se, message, persona, { where: se.threadId, slash: false, summarizeTo: null, asked: null });
   probe.token = execution.token;
   probe.allowOnce = se.allowOnce ?? [];
@@ -31,14 +43,37 @@ export function enters(rt, se, execution, message, { summarizeTo }) {
   return execution.control.admit(rt.s.sessions[se.id] ?? se, message, ctx) !== null;
 }
 
+/** The live process turned the message away at the write: it was never taken, and goes back (putBack). */
+export const refusedAtWrite = () =>
+  Object.assign(new Error('Claude Code’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
+
 /**
  * Starts a begun turn in the live process: its message is written in, and what’s returned settles at the turn’s
- * result, as deliver() does. A process that turned it away since enters() asked fails the turn, and what it took
- * reopens (turnFailed).
+ * result, as deliver() does. A process that turned it away since enters() asked ends the turn quietly, and its message
+ * goes back, never taken (putBack).
  * @param {any} execution @param {any} session @param {any} message @param {any} ctx @returns {Promise<unknown>}
  */
 export function writeInto(execution, session, message, ctx) {
   const start = execution.control.admit?.(session, message, ctx);
-  if (!start) return Promise.reject(new Error('Claude Code’s running process could no longer take the message.'));
+  if (!start) return Promise.reject(refusedAtWrite());
   return start();
+}
+
+/**
+ * A turn whose message its live process never took (it refused it at the write, ended before taking it, or found its
+ * session too large): the message goes back to where it waited, never taken and not a resend. Inbox entries reopen
+ * (Delivery.untake); a message that came another way, such as a Retry with no entries or one a run clock held, waits
+ * for the process’s exit, or starts again at once when the process has gone.
+ * @param {any} rt @param {string} sessionId @param {any} turn
+ */
+export function putBack(rt, sessionId, turn) {
+  if (rt.delivery.untake(sessionId, turn.id) > 0) return;
+  const asked = turn.asked;
+  if (!asked?.message) return;
+  // Its own turn id was this turn’s: the next one chooses its own.
+  const { turnId: _was, ...message } = asked.message;
+  const opts = { summarizeTo: asked.summarizeTo ?? null, threadId: asked.threadId ?? null };
+  const live = rt.running.executionOf(sessionId);
+  if (live && !live.retiring) live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, ...opts });
+  else queueMicrotask(() => rt.turnService.run(sessionId, message, opts));
 }

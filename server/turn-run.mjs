@@ -7,7 +7,7 @@ import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
-import { enters, writeInto } from './live-admit.mjs';
+import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit.mjs';
 import { liveHooks, waitingOnProcess } from './live-process.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { clockTurn } from './run-clock.mjs';
@@ -195,10 +195,10 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
   // the turn’s MCP URL (designs/508/1975-live-process.md).
   // A message admitted into the session’s idle live process runs there (live-admit.mjs); any other opens its own.
-  // Only one this backend runs, and never for a host turn: enters() admits no other, and one that slipped past fails at
-  // the write (writeInto) rather than reaching another backend’s process.
+  // Only a message the process may take, by the rule enters() reads too (mayUse): one that slipped past goes back, never
+  // taken, rather than reaching a process it can’t use.
   const live = rt.running.executionOf(se.id);
-  const into = live && !hostId && live.backend === adapter?.name ? live : undefined;
+  const into = live && mayUse(rt, se, live, turn.asked?.message ?? message, { summarizeTo: turn.summarizeTo ?? null }) ? live : undefined;
   const execution = into ?? (!live && !hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id, adapter.name) : undefined);
   if (execution) turn.token = execution.token;
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
@@ -214,7 +214,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
-    if (live && !into) throw new Error('Claude Code’s running process could no longer take the message.');
+    if (live && !into) throw refusedAtWrite();
     if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
     return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
   });
@@ -224,9 +224,9 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   const gone = () => (execution?.outlived ? execution.gone : rt.running.closeExecution(turn.sessionId, execution));
   turn.exited = run.then(gone, gone);
   const ended = (/** @type {any} */ err) => {
-    // A message its live process never took: what it took goes back to the inbox (Delivery.untake), and the turn ends
+    // A message its live process never took goes back to where it waited (live-admit.mjs, putBack), and the turn ends
     // as a stop does, with no failure to show.
-    if (err?.notTaken) rt.delivery.untake(se.id, turn.id);
+    if (err?.notTaken) putBack(rt, se.id, turn);
     endTurn(rt, turn, err);
     if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
   };

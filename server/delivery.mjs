@@ -354,11 +354,13 @@ export class Delivery {
 
   /**
    * A message written into a live process that the process never took (#1975, 2b; it ended before the message’s turn
-   * began): what its turn took goes back to waiting, untaken and not a resend, since the agent never had it.
-   * @param {string} sessionId @param {string} turnId
+   * began): what its turn took goes back to waiting, untaken and not a resend, since the agent never had it. Returns how
+   * many went back. @param {string} sessionId @param {string} turnId @returns {number}
    */
   untake(sessionId, turnId) {
-    for (const e of this.takenBy(sessionId, turnId)) this.patch(e, { state: 'waiting', takenBy: null });
+    const taken = this.takenBy(sessionId, turnId);
+    for (const e of taken) this.patch(e, { state: 'waiting', takenBy: null });
+    return taken.length;
   }
 
   /** The agent’s entries a turn took. @param {string} sessionId @param {string} turnId */

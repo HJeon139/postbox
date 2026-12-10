@@ -90,7 +90,10 @@ const KINDS = {
   'job-records.mjs': [['<top>:rt.turns.has', 'setJobStep:rt.turns.get'], 'identity and the ring'],
   'kept-jobs.mjs': [['stopJob:rt.turns.get', 'stopJob:running.executionOf'], 'process control: a job’s own Stop reaches the process'],
   'lint-delivery.mjs': [['lint:running.all'], 'every live turn, by id'],
-  'live-admit.mjs': [['<top>:rt.turns.has'], 'admission: a message enters only an idle process with no turn in it'],
+  'live-admit.mjs': [
+    ['<top>:rt.turns.has', 'putBack:running.executionOf'],
+    'admission: a message enters only an idle process with no turn in it, and one it never took waits for it again',
+  ],
   'live-buffer.mjs': [['liveSnapshots:running.all', 'watchStored:running.turnOf'], 'identity: live progress for active turns'],
   'live-process.mjs': [
     [
