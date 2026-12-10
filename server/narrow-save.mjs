@@ -10,7 +10,6 @@ import { narrows } from './adapters/claude-grant.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { probeContext } from './live-admit.mjs';
 import { processJobs } from './live-stop.mjs';
-import { checkedMode } from './permission-modes.mjs';
 
 /** The work a process runs, in words: its jobs, and what else holds it open. @param {any} rt @param {string} sessionId @param {any} execution */
 function workOf(rt, sessionId, execution) {
@@ -36,11 +35,11 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
     const ctx = probeContext(rt, se, execution);
     change(ctx);
     const { now, next } = execution.control.grant(rt.s.sessions[id] ?? se, ctx);
-    if (narrows(now, next)) hits.push({ id, handle: se.handle, work: workOf(rt, id, execution) });
+    if (narrows(now, next)) hits.push({ id, handle: se.handle, where: rt.store.pending.thread(se.threadId)?.title ?? '', work: workOf(rt, id, execution) });
   }
   if (!hits.length) return () => {};
   if (!confirmed) {
-    const said = hits.map((h) => `@${h.handle}’s running work${h.work.length ? `: ${h.work.join(', ')}` : ''}`);
+    const said = hits.map((h) => `@${h.handle}’s running work${h.where ? ` in ‘${h.where}’` : ''}${h.work.length ? `: ${h.work.join(', ')}` : ''}`);
     throw Object.assign(httpError(409, `Saving this stops ${said.join('; and ')}.`), { code: 'narrows' });
   }
   return () => {
@@ -54,8 +53,9 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
  */
 export function updatePersonaGuarded(rt, id, body) {
   const { confirmStop, ...asked } = body ?? {};
-  // Compared as it’s stored: a retired mode is saved as Auto (permission-modes.mjs).
-  const patch = asked.permissionMode === undefined ? asked : { ...asked, permissionMode: checkedMode(asked.permissionMode) };
+  // Checked first, and compared as it would be stored (a retired mode is saved as Auto): an invalid save fails here,
+  // before anything is asked.
+  const patch = rt.personas.checked(id, asked);
   const sessions = Object.values(rt.store.pending.sessions()).filter((/** @type {any} */ se) => se.personaId === id);
   const after = guardNarrowing(
     rt,

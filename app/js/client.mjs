@@ -242,9 +242,12 @@ addEventListener('pageshow', (e) => {
 export function api(path, body, method = 'POST') {
   const answer = ask(path, body, method).catch((/** @type {any} */ e) => {
     // A save that would stop an agent’s running work asks first (narrow-confirm.mjs, #2156): confirmed, it goes again;
-    // kept, nothing is saved, and the page redraws from the state it has.
+    // kept, nothing is saved, and it settles as a quiet refusal (code “kept”), which no caller reports as saved or failed.
     if (e?.code !== 'narrows' || typeof client.confirmNarrowing !== 'function') throw e;
-    return client.confirmNarrowing(e.message).then((go) => (go ? ask(path, { ...body, confirmStop: true }, method) : { kept: true }));
+    return client.confirmNarrowing(e.message).then((go) => {
+      if (go) return ask(path, { ...body, confirmStop: true }, method);
+      throw Object.assign(new Error('Kept the old setting.'), { code: 'kept' });
+    });
   });
   // A read holds nothing: only a write is a press that changes something.
   return method === 'GET' ? answer : holdPress(answer, client);

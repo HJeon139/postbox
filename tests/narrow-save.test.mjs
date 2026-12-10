@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { updatePersonaGuarded } from '../server/narrow-save.mjs';
+import * as arrange from './arrange.mjs';
 import { room, until } from './live-process-room.mjs';
 
 /** @param {any} [patch] the session as its process starts */
@@ -36,7 +37,7 @@ test('#2156 a persona save that narrows asks first, naming the work, and changes
   const e = refused(() => updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto' }));
   assert.equal(e?.code, 'narrows');
   assert.equal(e?.status, 409);
-  assert.match(e.userMessage, /^Saving this stops @coder’s running work: /);
+  assert.match(e.userMessage, /^Saving this stops @coder’s running work in ‘T’: /);
   assert.equal(rt.s.personas[persona.id].permissionMode, before, 'not saved');
   assert.equal(killed.length, 0, 'nothing stopped');
 });
@@ -72,4 +73,44 @@ test('#2156 removing a conversation’s allow rule or a folder its process start
   assert.equal(folder?.code, 'narrows', 'the folder');
   assert.deepEqual(rt.store.pending.session(se.id).rules.allow, ['Bash(ls)'], 'neither saved');
   assert.equal(killed.length, 0);
+});
+
+test('#2156 after a first turn with a rule allowed once, a save that changes no grant asks nothing (its own rule isn’t compared)', {
+  timeout: 15_000,
+}, async () => {
+  const { rt, persona, killed } = await between({ allowOnce: ['Bash(ls)'] });
+  assert.doesNotThrow(() => updatePersonaGuarded(rt, persona.id, { description: 'Builds things.' }));
+  assert.equal(killed.length, 0);
+});
+
+test('#2156 confirmed, every session the save narrows is stopped, its jobs stopped rather than kept, and the message names each conversation', {
+  timeout: 15_000,
+}, async () => {
+  const { rt, se, persona } = await between();
+  const keeps = /** @type {any[]} */ ([]);
+  const first = /** @type {any} */ (rt.running.executionOf(se.id));
+  const stop = first.control.stop;
+  first.control.stop = (/** @type {any[]} */ keep) => {
+    keeps.push(keep);
+    return stop(keep);
+  };
+  // A second conversation where the same agent’s process runs on too, stood in for as the adapter would give it.
+  const t2 = rt.createThread({ projectId: 'p1', title: 'Second', personaIds: [persona.id] });
+  const se2 = arrange.sessionsIn(rt, t2.id)[0];
+  const second = rt.running.openExecution(se2.id);
+  second.outlived = true;
+  Object.assign(second.control, {
+    grant: () => ({ now: ['--permission-mode', 'bypassPermissions'], next: ['--permission-mode', 'auto'] }),
+    stop: (/** @type {any[]} */ keep) => keeps.push(keep),
+  });
+  const e = refused(() => updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto' }));
+  assert.match(e?.userMessage ?? '', /in ‘T’.*; and @coder’s running work in ‘Second’/);
+  updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto', confirmStop: true });
+  assert.deepEqual(keeps, [[], []], 'both stopped, keeping no job');
+});
+
+test('#2156 an invalid save fails as it would, before anything is asked', { timeout: 15_000 }, async () => {
+  const { rt, persona } = await between();
+  const e = refused(() => updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto', effort: 'enormous' }));
+  assert.equal(e?.status, 422, e?.message);
 });

@@ -11,6 +11,15 @@ import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbo
 let app;
 test.beforeAll(async () => {
   app = await startPostbox('narrow-confirm', { demo: false });
+  // A Claude Code agent, whose settings and permissions panel offer its mode and rules; its turns never run here.
+  arrange.withAdapter(app.rt, {
+    name: 'claude-code',
+    capabilities: { liveProcess: true },
+    async folderFor() {
+      return app.root;
+    },
+    async deliver() {},
+  });
   app.store.emit('project', { id: 'pr_narrow', name: 'Narrow', folder: app.root });
 });
 test.afterAll(async () => app?.stop());
@@ -19,7 +28,7 @@ failOnPageErrors(test);
 /** An agent whose process runs a background subagent past its turn, and a count of the Stops it got. */
 function agentWithWork(/** @type {string} */ handle) {
   const { rt } = app;
-  const p = rt.createPersona({ handle, permissionMode: 'bypass' });
+  const p = rt.createPersona({ handle, backend: 'claude-code', permissionMode: 'bypass' });
   const t = rt.createThread({ projectId: 'pr_narrow', title: handle, personaIds: [p.id] });
   const se = arrange.agentIn(rt, t.id);
   const stops = { n: 0 };
@@ -35,36 +44,43 @@ function agentWithWork(/** @type {string} */ handle) {
   return { p, t, se, stops };
 }
 
-/** The page saves the agent’s mode as Auto through api(), as the settings controls do. @param {any} page @param {string} id */
-const saveAuto = (page, id) => {
-  allowPageError(page, /status of 409/); // the server’s refusal the confirm answers, which the browser logs
-  const save = (/** @type {string} */ pid) => import('/app/js/client.mjs').then((m) => m.api(`/api/personas/${pid}`, { permissionMode: 'auto' }, 'PATCH'));
-  return page.evaluate(save, id);
-};
+const agentButton = (/** @type {any} */ page, /** @type {string} */ handle) =>
+  page
+    .locator('.rail .agent-row')
+    .filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${handle}$`) }) })
+    .locator('.agent-btn');
+const confirmDialog = (/** @type {any} */ page) => page.getByRole('alertdialog', { name: 'Stop the running work?' });
 
-test('#2156 a narrowing save asks first; keeping the old setting saves nothing and stops nothing', async ({ page }) => {
+test('#2156 in the agent’s settings, a narrowing save asks first; keeping the old setting saves nothing and says nothing was saved', async ({ page }) => {
+  allowPageError(page, /status of 409/); // the server’s refusal the confirm answers, which the browser logs
   const { p, t, stops } = agentWithWork('keeper');
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  const saved = saveAuto(page, p.id);
-  const dialog = page.getByRole('alertdialog', { name: 'Stop the running work?' });
-  await expect(dialog).toContainText('Saving this stops @keeper’s running work: a background subagent.');
+  await agentButton(page, 'keeper').click();
+  const sheet = page.getByRole('dialog', { name: 'Settings' });
+  await sheet.getByRole('radiogroup', { name: 'Permissions' }).getByText('Auto (the harness judges)').click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  const dialog = confirmDialog(page);
+  await expect(dialog).toContainText('Saving this stops @keeper’s running work in ‘keeper’: a background subagent.');
   await expect(dialog.getByRole('button', { name: 'Keep the old setting' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Keep the old setting' }).click();
-  await saved;
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.toast'), 'no “Saved”, and no failure').toHaveCount(0);
   expect(app.rt.s.personas[p.id].permissionMode, 'not saved').toBe('bypass');
   expect(stops.n).toBe(0);
 });
 
-test('#2156 “Save and stop the work” saves the setting and stops the process', async ({ page }) => {
-  const { p, t, stops } = agentWithWork('stopper');
+test('#2156 in the permissions panel, removing a rule asks first; “Save and stop the work” removes it and stops the process', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { t, se, stops } = agentWithWork('stopper');
+  app.store.emit('session.patch', { id: se.id, patch: { rules: { allow: ['Bash(ls)'], ask: [], deny: [] } } });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  const saved = saveAuto(page, p.id);
-  const dialog = page.getByRole('alertdialog', { name: 'Stop the running work?' });
-  await dialog.getByRole('button', { name: 'Save and stop the work' }).click();
-  await saved;
-  await expect.poll(() => app.rt.store.pending.persona(p.id).permissionMode, { message: 'saved' }).toBe('auto');
+  await page.locator('header.topbar #conversation-actions').click();
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Permissions…', exact: true }).click();
+  const panel = page.locator('.dialog').filter({ has: page.locator('.perm-panel') });
+  await panel.getByRole('button', { name: /^Remove the allow rule Bash\(ls\)/ }).click();
+  await confirmDialog(page).getByRole('button', { name: 'Save and stop the work' }).click();
+  await expect.poll(() => app.rt.store.pending.session(se.id).rules.allow, { message: 'removed' }).toEqual([]);
   expect(stops.n, 'stopped as Stop stops it').toBe(1);
 });

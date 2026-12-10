@@ -144,7 +144,8 @@ export function openPermissions({ threadId = null, sessionId = null, personaId =
       status = typeof done === 'function' ? done(r) : done;
       say(status);
     } catch (e) {
-      toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' });
+      // Kept the old setting rather than stop an agent’s work (narrow-confirm.mjs): nothing to report.
+      if (e?.code !== 'kept') toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' });
     }
     await load();
   };
