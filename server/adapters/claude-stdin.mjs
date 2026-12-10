@@ -226,7 +226,7 @@ function heldLimit(ceiling, end) {
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  * @param {{ ceiling?: number, end?: () => unknown }} [o]  the limit (waitCeiling) and what ends the process at it
- * @returns {((e: any) => void) & { clear: () => void }}  clear: stops the count, once the process has exited
+ * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean } }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs
  */
 export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } = {}) {
   stdin.write(userLine(text), written);
@@ -245,9 +245,11 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
   };
   const exempt = () => listed.shells.some((id) => !tasks.monitors.has(id));
   const waiting = (/** @type {boolean} */ looping) => idle && !looping;
+  let lastLooping = false;
   const read = (/** @type {any} */ e) => {
     if (stdin.writableEnded) return clear();
     const looping = pending(e);
+    lastLooping = looping;
     const monitor = tasks.read(e);
     const snapshot = snapshotOf(e);
     const changed = snapshot !== undefined && snapshot.key !== listed.key;
@@ -268,7 +270,10 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
     limit.restart(waiting(looping) && listed.working && !exempt());
     grace.restart(waiting(looping) && !listed.working && reports.owed() > 0);
   };
-  return Object.assign(read, { clear });
+  // What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot
+  // lists, and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs).
+  const holding = () => ({ subagents: listed.ids.length - listed.shells.length, looping: lastLooping });
+  return Object.assign(read, { clear, holding });
 }
 
 /**
@@ -283,7 +288,7 @@ export function promptIn(child, text, written, { held, end }) {
   const stdin = /** @type {import('node:stream').Writable} */ (child.stdin);
   if (!held) {
     stdin.end(text, written);
-    return () => {};
+    return Object.assign(() => {}, { clear: () => {}, holding: () => ({ subagents: 0, looping: false }) });
   }
   const read = holdStdin(stdin, text, written, { ceiling: waitCeiling(process.env), end });
   child.once('exit', read.clear);

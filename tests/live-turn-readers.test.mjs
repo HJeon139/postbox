@@ -27,6 +27,7 @@ const KINDS = {
   'kept-jobs.mjs': [2, 'process control: a job’s own Stop reaches the process'],
   'lint-delivery.mjs': [1, 'every live turn, by id'],
   'live-process.mjs': [6, 'the live process itself'],
+  'live-wakes.mjs': [1, 'process control: what held a process open, for the wake when Postbox ends it'],
   'live-stop.mjs': [4, 'process control: the idle Stop and its watchdog'],
   'mcp-caller.mjs': [2, 'identity: whose call it is'],
   'mcp.mjs': [3, 'identity'],

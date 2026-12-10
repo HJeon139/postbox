@@ -40,7 +40,7 @@ function endAtResult(ctx, mapper) {
 class LiveTurns {
   /**
    * @param {{ ctx: any, mapper: any, end: (err: Error | null) => void }} first
-   * @param {{ child: any, read: (e: any) => void, exited: Promise<any>, procs: any }} process
+   * @param {{ child: any, read: any, exited: Promise<any>, procs: any }} process
    */
   constructor(first, { child, read, exited, procs }) {
     this.live = first.ctx.live;
@@ -114,7 +114,7 @@ class LiveTurns {
     // Kept jobs are reported with their groups, as Stop of a turn reports them (run()), on the first turn’s ctx.job,
     // which is taken after its turn ends.
     const stop = (/** @type {any[]} */ keep) => this.stopKeeping(keep);
-    this.live.control({ stop, stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs) });
+    this.live.control({ stop, stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs), holding: () => this.stdinRead.holding() });
   }
 
   /**
