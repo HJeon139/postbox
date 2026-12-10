@@ -242,9 +242,10 @@ export class Sessions {
    * The root runs it on persona.updated. @param {any} was  the persona before the change @param {any} next  after it
    */
   forgetReported(was, next) {
-    if (next.backend === was.backend && next.model === was.model) return;
+    if (next.backend === was.backend && next.model === was.model && (next.contextWindow ?? null) === (was.contextWindow ?? null)) return;
     for (const pending of Object.values(this.store.pending.sessions()))
-      if (pending.personaId === next.id && (pending.lastModel || pending.lastEffort)) this.update(pending.id, { lastModel: null, lastEffort: null });
+      if (pending.personaId === next.id && (pending.lastModel || pending.lastEffort || pending.lastContextWindow))
+        this.update(pending.id, { lastModel: null, lastEffort: null, lastContextWindow: null });
   }
 
   // ── As the store loads ─────────────────────────────────────────────────────────────

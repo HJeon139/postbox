@@ -94,6 +94,6 @@ for (const [models, inherited] of [
       assert.equal(Object.hasOwn(request.params, 'model'), !!models?.length);
     }
     assert.equal(modelName('codex', runsWith(session, persona, {}).setModel), models?.[0] ? shortModel(models[0]) : 'Codex’s default');
-    assert.deepEqual(reported, [{ ...(models?.length ? { model: models[0] } : {}), effort: 'medium' }]);
+    assert.deepEqual(reported, [{ ...(models?.length ? { model: models[0] } : {}), effort: 'medium' }, { contextWindow: 475_000 }]);
   });
 }
