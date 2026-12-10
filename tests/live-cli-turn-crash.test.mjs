@@ -12,6 +12,13 @@ test('#1975 a turn the CLI started itself, whose process exits before its result
   const r = room(['background-done', 'block'], { pauseAfter: 36, resume: new Promise(() => {}) });
   r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
   await until(() => r.spawned[0]?.paused && r.rt.turns.has(r.se.id), 'the CLI started a turn of its own');
+  // Every notice raised from here on, to show the failure raises no alert (found in review of #2188).
+  const notices = /** @type {any[]} */ ([]);
+  const emit = r.store.emit.bind(r.store);
+  r.store.emit = (/** @type {string} */ type, /** @type {any} */ data) => {
+    if (type === 'notify') notices.push(data);
+    return emit(type, data);
+  };
   assert.doesNotThrow(() => {
     r.children[0].emit('exit', 1, null);
     r.children[0].emit('close', 1, null);
@@ -24,6 +31,11 @@ test('#1975 a turn the CLI started itself, whose process exits before its result
   // The person didn’t ask for it and can’t retry it: no “needs you” (AGENTS.md, “No unactionable alarms”; #2188).
   const needs = r.store.state.sessions[r.se.id].needs;
   assert.notEqual(needs?.itemId, failed[0].id, `no need for it: ${JSON.stringify(needs)}`);
+  assert.deepEqual(
+    notices.filter((n) => n.level === 'blocking'),
+    [],
+    'no blocking “reply failed” notice for a turn the person didn’t ask for (AGENTS.md, “No unactionable alarms”)',
+  );
   assert.notEqual(r.store.state.sessions[r.se.id].state, 'failed', 'and the agent isn’t held as failed: other agents’ messages still start its turns');
   // Retry has nothing to send: it refuses, and runs no turn, rather than sending the person’s last message again,
   // which would run their background work again (found in review of #2188).
