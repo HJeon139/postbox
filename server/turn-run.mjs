@@ -8,7 +8,7 @@ import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit.mjs';
-import { liveHooks, waitingOnProcess } from './live-process.mjs';
+import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
@@ -230,6 +230,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // (store-outage.mjs) alone. Run again here, it would undo the stop (found in review of #2172).
     if (err?.notTaken && !turn.abort.signal.aborted) putBack(rt, se.id, turn);
     endTurn(rt, turn, err);
+    if (execution) noteLastReply(rt, turn, execution); // the first turn’s, or a message written in (2b)
     if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
   };
   run.then(() => ended(null), ended);

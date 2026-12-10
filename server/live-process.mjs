@@ -67,6 +67,8 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
     ctx,
     settle: (err) => {
       endTurn(rt, turn, err);
+      // One that posted is the process’s last reply now, which an idle Stop’s line goes under (stoppedLine).
+      noteLastReply(rt, turn, execution);
       waitingOnProcess(rt, first.sessionId, execution);
     },
   };
@@ -112,7 +114,32 @@ export function processGone(rt, sessionId, execution, threadId = null) {
       sessionId,
       `Your background work ended while progress steps were running:\n${problems.map((/** @type {any} */ p) => `- Block “${p.scope.title ?? p.scope.id}” (id ${p.scope.id}): ${p.message}`).join('\n')}`,
     );
+  if (execution.stopped) stoppedLine(rt, execution);
   releaseHeld(rt, sessionId, execution);
   // The limit ended it with jobs running: the agent is woken once, and told which (live-wakes.mjs).
   if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit.jobs, 'limit', { held: execution.atLimit.held });
+}
+
+/**
+ * A turn that ran in the process ended: one that posted is the process’s last reply now, which an idle Stop’s line goes
+ * under (stoppedLine). Every kind of turn: the first, a message written in (2b), and one the CLI started itself.
+ * @param {any} rt @param {any} turn @param {any} execution
+ */
+export function noteLastReply(rt, turn, execution) {
+  if (replyOf(rt, turn.threadId, turn.id)) execution.lastTurn = { threadId: turn.threadId, turnId: turn.id };
+}
+
+/** The newest reply a turn posted with words of its own (not one that only ran tools), or undefined. @param {any} rt @param {string} threadId @param {string} turnId */
+const replyOf = (rt, threadId, turnId) =>
+  rt.store.pending.turnItems(threadId, turnId).findLast((/** @type {any} */ it) => it.kind === 'agent' && String(it.text ?? '').trim() !== '');
+
+/**
+ * An idle Stop ended the process: the last reply it ran a turn for says who stopped its background work, and when
+ * (`processStopped`, app/js/reply-stop.mjs), as a stopped turn’s reply says it stopped (#2182). That reply was done;
+ * it stays done. @param {any} rt @param {any} execution
+ */
+function stoppedLine(rt, execution) {
+  const last = execution.lastTurn;
+  const reply = last && replyOf(rt, last.threadId, last.turnId);
+  if (reply) rt.threads.patchItem(last.threadId, reply.id, { processStopped: execution.stopped });
 }
