@@ -154,3 +154,19 @@ for (const width of [375, 1280])
       }
     });
   });
+
+// #2188: a failed turn that Claude Code started itself, for its background work, was asked nothing (`asked: { cli: true }`,
+// server/turn-marks.mjs). Retry would have nothing to send, so the callout offers Dismiss alone and says why.
+test('#2188 a failed turn Claude Code started itself offers Dismiss, not Retry, and says why', async ({ page }) => {
+  const { t, se, it } = await failedRoom('CLI turn failed');
+  app.rt.threads.patchItem(t.id, it.id, { asked: { cli: true } });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const callout = page.locator(`#main [data-key="${it.id}"] .callout`);
+  await expect(callout.getByRole('button')).toHaveText(['Dismiss']);
+  await expect(callout).toContainText('Claude Code started this turn itself, so there’s nothing to send again.');
+  await callout.getByRole('button', { name: 'Dismiss' }).click();
+  await expect.poll(() => app.store.state.sessions[se.id].needs, { message: 'the need is released' }).toBe(null);
+  await expect(callout).toContainText('Dismissed');
+  await expect(callout.getByRole('button')).toHaveCount(0);
+});

@@ -65,8 +65,14 @@ export function dismissButton(threadId, itemId, { name, focusAfter }) {
  */
 export function failedCallout(threadId, it, errorText) {
   const held = heldLine(it);
-  const text = held ? [held, ...errorText] : errorText;
-  const actions = failedActions(threadId, it.id, { dismissed: it.dismissed === true });
+  // A turn Claude Code started itself, for its background work, was asked nothing: Retry has nothing to send (#2188).
+  const cli = it.asked?.cli === true;
+  const text = [
+    ...(held ? [held] : []),
+    ...errorText,
+    ...(cli ? [h('span.dim', ' Claude Code started this turn itself, so there’s nothing to send again.')] : []),
+  ];
+  const actions = cli ? cliActions(threadId, it) : failedActions(threadId, it.id, { dismissed: it.dismissed === true });
   if (it.dismissed)
     return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text, h('span.dim', ' Dismissed.')), ...actions);
   // Out of quota, no alert: the person can’t act on it before the reset, though Retry tries again (#442). Nor for a
@@ -75,6 +81,15 @@ export function failedCallout(threadId, it, errorText) {
   if (it.outOfQuota || it.transient || it.wakeRetry)
     return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
   return h('div.callout', { role: 'alert' }, h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
+}
+
+/**
+ * A failed turn Claude Code started itself: Dismiss alone until it’s dismissed, and once it’s gone the keyboard goes to
+ * the item’s next control, if it has one. @param {string} threadId @param {any} it
+ */
+function cliActions(threadId, it) {
+  if (it.dismissed) return [];
+  return [dismissButton(threadId, it.id, { focusAfter: 'button, a[href]' })];
 }
 
 /**
