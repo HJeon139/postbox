@@ -179,6 +179,7 @@ class LiveTurns {
 
   /** @param {any} e */
   readEvent(e) {
+    // A host’s runtime reads no owed reports (its stdin rule has no count), so this reads none there.
     const owed = this.stdinRead.owed?.();
     this.stdinRead(e);
     // A report owed, or paid, between turns changes whether a message can enter (admit): the runtime reads it again.
