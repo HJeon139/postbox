@@ -10,10 +10,14 @@ import { keptMessage, readRef } from './remote/turns-origin.mjs';
  * is asked again as a wake, and an agent’s or Postbox’s turn never comes back as the person’s. A continued
  * turn’s request too large to keep inline is a ref to it in Postbox’s store, with its kind, and one that couldn’t be
  * kept is lost (server/remote/turns-origin.mjs): askedAgain reads the one back and refuses the other. Null when
- * there’s nothing to send again: a turn attached again with no record of it, whose message only names the host turn.
+ * there’s nothing to send again: a turn attached again with no record of it, whose message only names the host turn,
+ * or one the CLI started itself, which was asked nothing.
  * @param {any} turn
  */
-export const askedOf = ({ kind, backTo, asked: { message, messageRef, lost, summarizeTo } }) => {
+export const askedOf = ({ kind, backTo, asked }) => {
+  // A turn the CLI started itself was asked nothing (`asked: null`, live-process.mjs’s cliTurn), so it has nothing to send
+  // again; read as an empty request, its failure doesn’t throw out of the process’s close (#1975).
+  const { message, messageRef, lost, summarizeTo } = asked ?? {};
   // A turn that took no entries keeps whom its reply goes back to (#1541): a retry sends no entries to read it from.
   const to = { summarizeTo: summarizeTo ?? null, ...(backTo?.length ? { backTo } : {}) };
   if (messageRef) return { messageRef, kind, ...to };

@@ -124,3 +124,16 @@ test('#1975 the first turn’s process exits before any replay: the turn fails, 
     'a failed reply',
   );
 });
+
+test('#1975 a turn the CLI started itself, whose process exits before its result, fails as on main: it isn’t a message never taken', {
+  timeout: 15_000,
+}, async () => {
+  const r = await unwritten(RECORDING.slice(0, 23)); // the report turn’s init (23), and no result
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.rt.turns.has(r.se.id), 'the CLI started a turn of its own');
+  assert.doesNotThrow(() => crash(r), 'its failure is settled, not thrown out of the process’s close');
+  await until(() => !r.rt.turns.has(r.se.id), 'the turn ended');
+  await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process’s record went with its exit');
+  const failed = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
+  assert.equal(failed.length, 1, 'its turn failed, with a reply that says so');
+  assert.equal(failed[0].asked, null, 'asked nothing, it has nothing for Retry to send again');
+});
