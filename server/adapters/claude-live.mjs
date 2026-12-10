@@ -51,8 +51,10 @@ class LiveTurns {
     /** @type {LiveTurn | null} */
     this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end };
     this.outlived = false;
-    /** @type {any[]} the mappers of turns that have ended in this process, which hear their jobs’ ends */
+    /** @type {any[]} the mappers of turns that have ended in this process with a task still running, which hear its end */
     this.earlier = [];
+    /** @type {Map<string, any>} each task still running (task_started) by id, and the mapper of the turn that started it */
+    this.owner = new Map();
     /** Ends the process and what it runs, keeping these jobs. @param {any[]} keep */
     this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
     /** @param {any} e */
@@ -63,10 +65,25 @@ class LiveTurns {
   push(e) {
     // A turn starts at a top-level init, the one rule the stdin rule reads too (claude-stdin.mjs, turnStart).
     if (!this.current && this.outlived && e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null) this.open();
-    // A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows the job and
-    // records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
-    if (e?.type === 'system' && e.subtype === 'task_notification') for (const m of this.earlier) m.push(e);
+    if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
+    if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     this.current?.mapper.push(e);
+  }
+
+  /**
+   * A task ended. A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows
+   * the job and records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
+   * An ended turn is kept only while it still owns a task, so a long /loop or Monitor keeps a bounded set (#2182). A
+   * task whose start was missed reaches every turn kept, as every one did before.
+   * @param {any} e
+   */
+  ended(e) {
+    const owner = this.owner.get(e.task_id);
+    this.owner.delete(e.task_id);
+    if (!owner) for (const m of this.earlier) m.push(e);
+    else if (owner !== this.current?.mapper) owner.push(e);
+    const owners = new Set(this.owner.values());
+    this.earlier = this.earlier.filter((m) => owners.has(m));
   }
 
   /** A turn the CLI started itself, from its init, with a mapper of its own and its own Stop. */
@@ -93,7 +110,7 @@ class LiveTurns {
     if (!this.outlived && this.child.stdin.writableEnded) return;
     const turn = this.current;
     this.current = null;
-    this.earlier.push(turn.mapper);
+    if ([...this.owner.values()].includes(turn.mapper)) this.earlier.push(turn.mapper);
     if (!this.outlived) this.outlive();
     turn.stop?.off();
     turn.settle(endAtResult(turn.ctx, turn.mapper));
