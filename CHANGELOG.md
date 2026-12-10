@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.19.1 (2026-12-10)
+
+### Fixes
+
+- **server:** a failed turn the CLI started itself raises no need, alert or failed state
+- **server:** a failed turn the CLI started itself offers no Retry, which would rerun the work
+- **server:** a turn the CLI started itself fails without throwing out of the process's close
+
 ## 5.19.0 (2026-12-10)
 
 ### Features
