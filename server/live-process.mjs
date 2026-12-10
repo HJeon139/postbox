@@ -24,6 +24,8 @@ export function liveHooks(rt, turn, execution, how) {
     /** The turn ended at its result, and the process runs on. */
     outlives: () => {
       execution.outlived = true;
+      // The page reads it: a changed model or effort waits for this process to exit (shared/agent-facts.mjs).
+      rt.sessions.update(turn.sessionId, { liveProcess: true });
     },
     /** The CLI started a turn of its own: a Postbox turn for it, or null if none can start (Postbox closing). */
     open: () => cliTurn(rt, turn, execution, how),
@@ -101,6 +103,7 @@ export function processGone(rt, sessionId, execution, threadId = null) {
   execution.exit();
   // A record the watchdog dropped, or one replaced since: what still waited on it goes on, not lost (releaseHeld).
   if (!live) return releaseHeld(rt, sessionId, execution);
+  rt.sessions.update(sessionId, { liveProcess: false });
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
   if (!se) return;
   // It no longer waits on background work (waitingOnProcess), unless a turn runs again.

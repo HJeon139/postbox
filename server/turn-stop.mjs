@@ -136,7 +136,10 @@ function watchExit(rt, sessionId, turn, se) {
     // Its process’s record, retiring since the stop, goes now, so the next turn can open one of its own: its token stays
     // no one’s, and the late exit finds the record gone (Running.closeExecution compares the record) (#1975).
     const execution = rt.running.executionOf(sessionId);
-    if (execution?.retiring) rt.running.closeExecution(sessionId, execution);
+    if (execution?.retiring) {
+      rt.running.closeExecution(sessionId, execution);
+      rt.sessions.update(sessionId, { liveProcess: false });
+    }
     turnExited(rt, turn);
     // What waited behind the process goes on with the turn’s own queue, not lost with its record.
     if (execution?.retiring) releaseHeld(rt, sessionId, execution);
