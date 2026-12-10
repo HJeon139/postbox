@@ -148,6 +148,7 @@ export function applyWorkOverview(s, event, entries) {
   else {
     const previous = data.prior ?? known ?? s.commands.find((cmd) => cmd.id === data.id);
     if (previous) applyRow(s, { kind: 'command', ...previous, ...data.patch }, previous, entries, false);
+    else s.stale = true;
   }
   s.seq = seq;
 }

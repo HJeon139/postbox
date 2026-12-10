@@ -744,7 +744,7 @@ export function mountWorkPane(threadId) {
     const said = (ch.type === 'item.add' || ch.type === 'item.patch') && ch.data.threadId === threadId && chat.said();
     // An app retired or brought back: Apps and reviews draws its tag.
     const retired = ch.type === 'app' && shownNow.appChanged(ch.data);
-    if (!full && workChangesGit(ch, threadId)) {
+    if (!full && (workChangesGit(ch, threadId) || (work && workOverview(threadId)?.stale))) {
       clearTimeout(overviewTimer);
       overviewTimer = setTimeout(() => void refreshOverview(threadId, { overview: true, selected: target }), 800);
     }

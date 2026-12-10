@@ -130,3 +130,13 @@ test('a patch can update an old command’s overview while its raw entry is abse
   assert.equal(overview.commands[0].id, prior.id);
   assert.equal(state.work[convId], undefined);
 });
+
+test('a backlog patch without prior for an unheld entry marks the overview stale for refresh', () => {
+  const state = { work: {} };
+  const cache = workCache(state, convId);
+  const overview = { seq: 11, latestTurn: 'tr', commandCount: 50, failedCount: 2, latestAlerts: 0, commands: [] };
+  placeWorkOverview(cache, '', overview, [], []);
+  assert.equal(hearWork(state, 'work.patch', { convId, id: 'tu_old', patch: { ms: 900, costUsd: 1.5 } }, 12), true);
+  assert.equal(overview.stale, true);
+  assert.equal(overview.seq, 12);
+});
