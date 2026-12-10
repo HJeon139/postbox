@@ -74,7 +74,9 @@ class LiveTurns {
    * A task ended. A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows
    * the job and records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
    * An ended turn is kept only while it still owns a task, so a long /loop or Monitor keeps a bounded set (#2182). A
-   * task whose start was missed reaches every turn kept, as every one did before.
+   * task whose start was missed reaches every turn kept, and the running one; but the turn that started it owned
+   * nothing, so it wasn’t kept, and its job reads running until expireStaleJobs ends it (or the process’s exit settles
+   * it). Every recording so far sends each task’s task_started.
    * @param {any} e
    */
   ended(e) {
