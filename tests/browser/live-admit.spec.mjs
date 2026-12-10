@@ -1,7 +1,7 @@
 // #1975, slice 2, part 2b-i (designs/508/1975-live-process.md, “Which message enters a live process”): a message to an
 // agent whose Claude Code process runs on past its turn, with its background job, enters that process when a process
-// started for it now would be the same one. Its reply arrives in the room while the job still runs, and the job’s own
-// report comes after it. The CLI is a stand-in that plays delivery-routes’ scenarioa-prime-framing1-plain-postresult
+// started for it now would be the same one. Between turns the agent reads as free, with its job running, since a message
+// can enter; its reply arrives in the room while the job still runs, and the job’s own report comes after it. The CLI is a stand-in that plays delivery-routes’ scenarioa-prime-framing1-plain-postresult
 // (2.1.296), held after the first result (line 12) until the test lets it go on: the written message’s turn (13 to
 // 19, its reply “STEER-OK:PINEAPPLE-7 acknowledged.”), then the job’s report (23 to 25). Its kill is a fake.
 
@@ -61,7 +61,9 @@ test('#1975 a message enters the running process: its reply arrives while the jo
   rt.sendMessage(t.id, { text: '@runner run the job in the background' });
   await expect.poll(() => rt.running.executionOf(se.id)?.outlived === true && played.paused, { message: 'the first turn ended, its job running' }).toBe(true);
   const ring = page.locator(`.rail pb-ring[data-session="${se.id}"]`).first();
-  await expect.soft(ring, 'between turns, its ring shows the background work').toHaveAttribute('state', 'background-wait');
+  // A message can enter the process, so nothing waits on it: the agent reads as free, with its job running.
+  await expect.soft(ring, 'between turns, the agent reads as free').not.toHaveAttribute('state', 'background-wait');
+  await expect.soft(page.locator('.rail .agent-row').filter({ hasText: 'runner' }), 'and its row names the job (shared/agent-state.mjs)').toContainText(/job/i);
   rt.sendMessage(t.id, { text: '@runner please acknowledge' });
   await expect.poll(() => played.stdin.split('\n').filter(Boolean).length, { message: 'written into the running process' }).toBe(2);
   go(); // the CLI takes it (13 to 19), then reports the job (23 to 25) and exits
