@@ -28,21 +28,6 @@ import { threadHeaders } from './thread-headers.mjs';
  */
 export const UNREAD_MS = 60_000;
 
-/**
- * Sends the store’s events to every open stream, and a keep-alive every 15 s; stream() opens one for a request to
- * /api/stream.
- * @param {import('./store.mjs').Store} store
- * @param {typeof EVENTS | undefined} table  the event table (EVENTS when undefined), which a spec replaces to show a
- *   private type
- * @param {{ now?: () => number, running: { all: () => any[] } }} options  the running turns, whose live state a stream
- *   is sent when it connects; and the clock UNREAD_MS is measured on, which a test sets
- * @returns {{
- *   streams: Set<import('node:http').ServerResponse>,
- *   stop: () => void,
- *   stream: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, url: URL) => void,
- *   headers: ReturnType<typeof threadHeaders>,
- * }}
- */
 /** A Set of open SSE responses that keeps `store.liveStreams` in sync so work.patch skips `prior` at 0 (#2112). */
 class LiveStreamSet extends Set {
   #store;
@@ -68,16 +53,34 @@ class LiveStreamSet extends Set {
 
 /** Forwards store status and reload signals to every open stream. */
 function bindStoreSignals(store, streams, deliver, headers) {
+  // The store’s status, unnumbered, each time writes close or reopen, a Retry starts or ends, or a warning changes
+  // (#508’s storage design, “When a write fails (ST-3)”): the page shows one status line from it.
   store.onStatus((status) => {
     const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(status)}\n\n`;
     for (const res of streams) deliver(res, frame);
   });
+  // Retry installs a new epoch: every open stream is told to load the state again.
   store.onReload(() => {
     headers.clear();
     for (const res of streams) deliver(res, `event: ${STREAM.epoch}\ndata: ${JSON.stringify(store.epoch)}\n\nevent: ${STREAM.resync}\ndata: {}\n\n`);
   });
 }
 
+/**
+ * Sends the store’s events to every open stream, and a keep-alive every 15 s; stream() opens one for a request to
+ * /api/stream.
+ * @param {import('./store.mjs').Store} store
+ * @param {typeof EVENTS | undefined} table  the event table (EVENTS when undefined), which a spec replaces to show a
+ *   private type
+ * @param {{ now?: () => number, running: { all: () => any[] } }} options  the running turns, whose live state a stream
+ *   is sent when it connects; and the clock UNREAD_MS is measured on, which a test sets
+ * @returns {{
+ *   streams: Set<import('node:http').ServerResponse>,
+ *   stop: () => void,
+ *   stream: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, url: URL) => void,
+ *   headers: ReturnType<typeof threadHeaders>,
+ * }}
+ */
 export function liveStreams(store, table, { now = Date.now, running }) {
   const events = table ?? EVENTS;
   /** @type {Set<import('node:http').ServerResponse>} */
@@ -121,12 +124,7 @@ export function liveStreams(store, table, { now = Date.now, running }) {
     req.on('close', () => streams.delete(res));
   }
 
-  return {
-    streams,
-    stop: () => clearInterval(keepAlive),
-    stream,
-    headers,
-  };
+  return { streams, stop: () => clearInterval(keepAlive), stream, headers };
 }
 
 /**

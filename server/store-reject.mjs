@@ -50,13 +50,6 @@ export function noteRejected(holder, seq, type, error) {
   if (holder.rejected.first.length < KEEP) holder.rejected.first.push({ seq, type, error: messageOf(error) });
 }
 
-/**
- * Applies a numbered live event to the store's state (Store.record), or holds it as rejected: kept and counted on the
- * store, and logged once. Decides both of the seq's lines in one place: `line`, what the log keeps (the JSON made
- * before applying, as it was emitted, or the stand-in with it inside), and `kept`, what the since() backlog keeps (the
- * same JSON, or nothing for a rejected one, since since() from before it resyncs). `heard` is what listeners get.
- * @param {any} store @param {any} ev @returns {{ line: string, kept: string | null, heard: any, error: unknown }}
- */
 /** Pre-patch public fields for a live work.patch stream frame, or undefined when no stream is open or building throws. */
 function workPatchPrior(store, ev) {
   if (ev.type !== 'work.patch' || !(store.liveStreams > 0)) return undefined;
@@ -67,6 +60,13 @@ function workPatchPrior(store, ev) {
   }
 }
 
+/**
+ * Applies a numbered live event to the store's state (Store.record), or holds it as rejected: kept and counted on the
+ * store, and logged once. Decides both of the seq's lines in one place: `line`, what the log keeps (the JSON made
+ * before applying, as it was emitted, or the stand-in with it inside), and `kept`, what the since() backlog keeps (the
+ * same JSON, or nothing for a rejected one, since since() from before it resyncs). `heard` is what listeners get.
+ * @param {any} store @param {any} ev @returns {{ line: string, kept: string | null, heard: any, error: unknown }}
+ */
 export function applyOrHold(store, ev) {
   const line = JSON.stringify(ev);
   // Built outside apply()’s try and only while an event stream is open (#2112): a room with no page open pays zero
