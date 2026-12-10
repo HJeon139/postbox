@@ -55,9 +55,11 @@ function watchIdleStop(rt, sessionId, execution) {
 /**
  * Ends the session’s live process when no turn runs in it: true if there was one to end. `jobs: 'keep'` keeps its
  * running jobs, each with its own Stop, as Stop’s keep does for a turn.
- * @param {any} rt @param {string} sessionId @param {{ jobs?: 'stop' | 'keep', by?: string }} [opts]  by: who stopped it, as stop() names them
+ * @param {any} rt @param {string} sessionId @param {{ jobs?: 'stop' | 'keep', by: string }} opts  by: who stopped it, as stop() names them
  */
-export function stopIdleProcess(rt, sessionId, { jobs = 'stop', by = 'you' } = {}) {
+export function stopIdleProcess(rt, sessionId, { jobs = 'stop', by }) {
+  // Who stopped it is never assumed: a call that doesn’t say is refused, as stop() refuses one (#1987).
+  if (typeof by !== 'string' || !by) throw new Error('stopIdleProcess() needs who stopped the process.');
   const execution = rt.running.executionOf(sessionId);
   if (!execution?.outlived || execution.retiring || rt.turns.has(sessionId) || !execution.control.stop) return false;
   rt.running.retire(sessionId);

@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { stopIdleProcess } from '../server/live-stop.mjs';
 import { stopTurns } from '../server/turn-stop.mjs';
 import { room, until } from './live-process-room.mjs';
 import { eio } from './outage-log.mjs';
@@ -60,4 +61,10 @@ test('#2182 the mark goes under the newest reply the process gave, a turn of the
     [replies(r).at(-1).id],
     'only the newest',
   );
+});
+
+test('#2182 an idle Stop that doesn’t say who stopped it is refused, so no one is credited with it by mistake', { timeout: 15_000 }, async () => {
+  const r = await between();
+  assert.throws(() => stopIdleProcess(r.rt, r.se.id, /** @type {any} */ ({ jobs: 'stop' })), /needs who stopped the process/);
+  assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).retiring, false, 'nothing was stopped');
 });

@@ -253,7 +253,7 @@ function idleStop(rt, se, jobs) {
     rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
     return { ask };
   }
-  return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop' }) };
+  return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
 }
 
 /**
