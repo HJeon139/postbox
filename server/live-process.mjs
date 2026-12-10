@@ -44,6 +44,9 @@ export function liveHooks(rt, turn, execution, how) {
     },
     /** Whether a save has narrowed its grant since it started, so it mustn’t run on past its first turn (#2173). */
     narrowed: () => narrowedSince(rt, turn.sessionId, execution),
+    /** What the stdin rule holds the process for changed with no turn running (a report owed, or paid): whether a
+     * message can enter it now may have changed too, and with it how the agent reads. */
+    changed: () => waitingOnProcess(rt, turn.sessionId, execution),
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
   };
@@ -158,4 +161,15 @@ function stoppedLine(rt, execution) {
   const last = execution.lastTurn;
   const reply = last && replyOf(rt, last.threadId, last.turnId);
   if (reply) rt.threads.patchItem(last.threadId, reply.id, { processStopped: execution.stopped });
+}
+
+/**
+ * An agent’s settings were saved: whether a message can enter each of its idle processes may have changed, and with it
+ * whether the agent reads as free or waiting (waitingOnProcess). @param {any} rt @param {string} personaId
+ */
+export function recheckWaiting(rt, personaId) {
+  for (const se of Object.values(rt.s.sessions)) {
+    const execution = se.personaId === personaId ? rt.running.executionOf(se.id) : undefined;
+    if (execution) waitingOnProcess(rt, se.id, execution);
+  }
 }

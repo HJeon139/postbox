@@ -179,7 +179,10 @@ class LiveTurns {
 
   /** @param {any} e */
   readEvent(e) {
+    const owed = this.stdinRead.owed();
     this.stdinRead(e);
+    // A report owed, or paid, between turns changes whether a message can enter (admit): the runtime reads it again.
+    if (this.outlived && !this.current && this.stdinRead.owed() !== owed) this.live?.changed?.();
     if (e?.type !== 'result' || !this.current || !this.live) return;
     // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
     // exit settles it, as a stopped turn settles on main.
