@@ -16,6 +16,7 @@ import { PUBLISHING_TOOLS, setupOf, TOOL_RULES, writeRules } from './adapters/se
 import { NO_ADDED_FOLDER, NO_SERVER_FOLDER } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
 import { changeHostRule, hostRuleList } from './host-rules.mjs';
+import { guardNarrowing } from './narrow-save.mjs';
 import { readHooks } from './permission-hooks.mjs';
 import { BEHAVIORS, changeRule, cleanRule, readRules, settingsFiles } from './permission-rules.mjs';
 import { hostOf } from './remote/placement.mjs';
@@ -127,15 +128,36 @@ function runningOf(rt, persona) {
 }
 
 /**
+ * A rule for this conversation only (#66), kept on its session. One removed or a denial added narrows a process still
+ * running work, which asks first (narrow-save.mjs, #2156).
+ * @param {any} rt @param {any} se
+ * @param {{ behavior: 'allow'|'ask'|'deny', rule: string, remove: boolean, confirmStop: boolean }} change
+ */
+function conversationRule(rt, se, { behavior: b, rule, remove, confirmStop }) {
+  if (!se) throw httpError(409, 'Open the panel from a conversation to make a rule for it only.');
+  const rules = { allow: [...(se.rules?.allow ?? [])], ask: [...(se.rules?.ask ?? [])], deny: [...(se.rules?.deny ?? [])] };
+  if (remove) rules[b] = rules[b].filter((r) => r !== rule);
+  else if (!rules[b].includes(rule)) {
+    if (rules[b].length >= MAX_CONVERSATION_RULES) throw httpError(422, `A conversation keeps up to ${MAX_CONVERSATION_RULES} ${b} rules.`);
+    rules[b].push(rule);
+  }
+  const after = guardNarrowing(rt, [se.id], (ctx) => Object.assign(ctx, { rules }), confirmStop === true);
+  rt.sessions.update(se.id, { rules });
+  after();
+  return { ok: true, where: 'conversation', applies: 'next turn' };
+}
+
+/**
  * Adds or removes a rule. where: local (the default, as the CLI saves “don’t ask again”), user (the person’s own
  * settings, only for a persona that loads them), conversation (this session only) or host (an allow rule Postbox keeps
  * for the persona on hostId, #120). The project’s shared settings.json is never written.
  * @param {any} rt @param {{ sessionId?: string|null, personaId?: string|null, projectId?: string|null, behavior: string, rule: string,
- *           where?: string, remove?: boolean, hostId?: string|null }} change
+ *           where?: string, remove?: boolean, hostId?: string|null, confirmStop?: boolean }} change
+ *   confirmStop: the person confirmed a save that stops running work (narrow-save.mjs)
  */
 export async function changePermissionRule(
   rt,
-  { sessionId = null, personaId = null, projectId = null, behavior, rule, where = 'local', remove = false, hostId = null },
+  { sessionId = null, personaId = null, projectId = null, behavior, rule, where = 'local', remove = false, hostId = null, confirmStop = false },
 ) {
   if (!BEHAVIORS.includes(/** @type {any} */ (behavior))) throw httpError(422, 'A rule allows, asks or denies.');
   const clean = cleanRule(rule);
@@ -160,17 +182,7 @@ export async function changePermissionRule(
     const { changed } = changeHostRule(rt, { personaId: persona.id, hostId: String(hostId ?? ''), rule: clean, remove });
     return { ok: true, where, changed, applies: 'next turn' };
   }
-  if (where === 'conversation') {
-    if (!se) throw httpError(409, 'Open the panel from a conversation to make a rule for it only.');
-    const rules = { allow: [...(se.rules?.allow ?? [])], ask: [...(se.rules?.ask ?? [])], deny: [...(se.rules?.deny ?? [])] };
-    if (remove) rules[b] = rules[b].filter((r) => r !== clean);
-    else if (!rules[b].includes(clean)) {
-      if (rules[b].length >= MAX_CONVERSATION_RULES) throw httpError(422, `A conversation keeps up to ${MAX_CONVERSATION_RULES} ${b} rules.`);
-      rules[b].push(clean);
-    }
-    rt.sessions.update(se.id, { rules });
-    return { ok: true, where, applies: 'next turn' };
-  }
+  if (where === 'conversation') return conversationRule(rt, se, { behavior: b, rule: clean, remove, confirmStop });
   // An agent on a host reads the settings files there, never this computer’s, which local agents in the same folder
   // do read (#404): a rule saved here would change them and not it, as Always allow on a host card would (#120).
   const host = hostOf(persona);
@@ -193,9 +205,9 @@ export async function changePermissionRule(
 /**
  * Adds a folder this conversation’s agent may work in, passed as --add-dir / additionalDirectories from its next
  * turn, or removes one. path is absolute, or relative to the project’s folder (from the folder picker).
- * @param {any} rt @param {{ sessionId: string, path: string, remove?: boolean, read?: boolean }} change
+ * @param {any} rt @param {{ sessionId: string, path: string, remove?: boolean, read?: boolean, confirmStop?: boolean }} change
  */
-export async function changePermissionFolder(rt, { sessionId, path, remove = false, read = false }) {
+export async function changePermissionFolder(rt, { sessionId, path, remove = false, read = false, confirmStop = false }) {
   const se = rt.session(sessionId);
   // A readable folder (#338) is only ever removed here; Always allow on a read card adds it.
   if (read) return removeReadFolder(rt, se.id, String(path ?? ''));
@@ -209,7 +221,11 @@ export async function changePermissionFolder(rt, { sessionId, path, remove = fal
   if (!dir) throw httpError(422, 'Write the folder’s full path.');
   const dirs = [...(se.addDirs ?? [])];
   if (remove) {
-    rt.sessions.update(se.id, { addDirs: dirs.filter((d) => d !== dir) });
+    const addDirs = dirs.filter((d) => d !== dir);
+    // A folder removed narrows a process still running work: asked first (narrow-save.mjs, #2156).
+    const after = guardNarrowing(rt, [se.id], (ctx) => Object.assign(ctx, { addDirs }), confirmStop === true);
+    rt.sessions.update(se.id, { addDirs });
+    after();
     return { ok: true, path: dir };
   }
   const st = await stat(dir).catch(() => null);

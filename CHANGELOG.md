@@ -2,6 +2,47 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.18.1 (2026-12-10)
+
+### Fixes
+
+- **claude-code:** only a turn's reply with words takes the idle Stop's line
+- **claude-code:** an idle Stop's line goes under a written message's reply too, the newest
+- **app:** the idle Stop's line names the person only for their own Stop
+- **claude-code:** an idle Stop must say who stopped the process, never assumed to be the person
+- **claude-code:** an idle Stop says who stopped the background work, under the process's last reply
+
+## 5.18.0 (2026-12-10)
+
+### Features
+
+- **claude-code:** a message enters the agent's idle process when nothing about it changed
+
+### Fixes
+
+- **claude-code:** a message the person stopped isn't run again in a new process
+- **claude-code:** a process that refuses a message at the write takes no more messages
+- **claude-code:** one rule decides which messages may use the live process
+- **claude-code:** record a written message's prompt in UAT recording mode, as a first turn's is
+- **claude-code:** a message waits while the process owes a report, so the report isn't its turn
+- **claude-code:** a written message whose session is too large starts over at the exit, once
+- **claude-code:** admit a message only while the agent is on the backend that runs the process
+- **claude-code:** a message with an attached file waits for the exit, not fails at the write
+- **claude-code:** leave a first turn's own rules out of the admission comparison
+- **claude-code:** a message its process never took goes back, and admission compares the folder
+
+## 5.17.2 (2026-12-10)
+
+### Fixes
+
+- **claude-code:** a live process keeps only the ended turns that still own a running task
+
+## 5.17.1 (2026-12-10)
+
+### Fixes
+
+- **ci:** restore Ubuntu's apt archive when a runner image omits it
+
 ## 5.17.0 (2026-12-10)
 
 ### Features

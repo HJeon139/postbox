@@ -19,8 +19,10 @@ import { randomUUID } from 'node:crypto';
 /** @typedef {any} Turn  a live turn, as turn-run.mjs’s newTurn makes it; Running reads only its sessionId */
 /** @typedef {{ turn: Turn, held: any[], silent: boolean }} Exiting  what waits for a stopped turn’s exit */
 /**
- * @typedef {{ token: string, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
- *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown, holding?: () => { subagents: number, looping: boolean } }, atLimit?: { jobs: any[], held: any } }} Execution
+ * @typedef {{ token: string, backend: string, refused?: boolean, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
+ *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown, admit?: (session: any, message: any, ctx: any) => any,
+ *     holding?: () => { subagents: number, looping: boolean, owed?: number },
+ *     grant?: (session: any, ...ctxs: any[]) => { now: string[], next: string[][] } }, atLimit?: { jobs: any[], held: any } }} Execution
  *   a live process that can outlive its turn: its token; whether a turn has ended in it while it ran on (outlived); what
  *   waits for it to exit (held, as a turn’s pending); its exit (gone, settled by exit()); what reaches it with no turn;
  *   and the jobs it ran when the limit ended it (atLimit), whose stop wakes the agent at the exit (live-wakes.mjs)
@@ -82,12 +84,14 @@ export class Running {
 
   /**
    * Whether a session can’t take a delivery now, so what’s queued for it waits: a turn running, a stopped one still
-   * exiting, a host turn waiting to be attached again, or a live process that outlived its turn, until it exits (a new
-   * message doesn’t enter it yet: designs/508/1975-live-process.md, 2a). The one rule a wake and a drain read.
+   * exiting, a host turn waiting to be attached again, or a live process being ended (retiring). An idle live process
+   * isn’t busy: a message is offered to it, and enters it or waits for its exit (live-admit.mjs; designs/508/
+   * 1975-live-process.md, 2b). The one rule a wake and a drain read.
    * @param {string} sessionId
    */
   busy(sessionId) {
-    return this.midTurn(sessionId) || this.awaiting.has(sessionId);
+    const execution = this.executions.get(sessionId);
+    return this.turns.has(sessionId) || this.exiting.has(sessionId) || this.awaiting.has(sessionId) || Boolean(execution?.retiring);
   }
 
   /** Every live turn, as a list of its own, so ending one while going through them skips none. */
@@ -121,17 +125,18 @@ export class Running {
   }
 
   /**
-   * A process that can outlive its turn starts for the session, with a token of its own. One per session.
-   * @param {string} sessionId @returns {Execution}
+   * A process that can outlive its turn starts for the session, with a token of its own. One per session. `backend` is
+   * the adapter that runs it: a message enters it only while the agent is still on that backend (live-admit.mjs).
+   * @param {string} sessionId @param {string} [backend] @returns {Execution}
    */
-  openExecution(sessionId) {
+  openExecution(sessionId, backend = '') {
     if (this.executions.has(sessionId)) throw new Error(`Session ${sessionId} already has a live process.`);
     let exit = () => {};
     const gone = new Promise((done) => {
       exit = () => done(undefined);
     });
     /** @type {Execution} */
-    const execution = { token: randomUUID(), retiring: false, outlived: false, held: [], gone, exit, control: {} };
+    const execution = { token: randomUUID(), backend, retiring: false, outlived: false, held: [], gone, exit, control: {} };
     this.executions.set(sessionId, execution);
     return execution;
   }

@@ -6,9 +6,14 @@
 // started it, however many turns later; the jobs still running at the exit are settled there (the runtime’s
 // turnExited). A backend or a turn without ctx.live never gets here.
 
+import { readRules } from './attached-files.mjs';
+import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
+import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper, windowFor } from './claude-stream.mjs';
+import { folderOf } from './folder.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
+import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf } from './setup.mjs';
 
 /** A turn’s mapper, as run() makes the first’s. @param {any} ctx */
@@ -21,16 +26,29 @@ export function mapperFor(ctx) {
 /**
  * A turn’s end at its result, with its process still running: what it saves for the next turn and its checkpoint, as
  * runEnd does at an exit, and its error if the result is one.
- * @param {any} ctx @param {any} mapper @returns {Error | null}
+ *
+ * A session too large to go on (#674) can’t be started over here, as deliver() does at an exit, without ending the
+ * process and the agent’s work in it. So it’s forgotten, with a fresh start owed (`sizeLimitStart`, which deliver()
+ * reads), and a message Postbox wrote in goes back to the inbox (notTaken): it waits for the exit, since the session
+ * no longer matches, and starts over in a process of its own, once. A turn the CLI started itself fails, as it would.
+ * Every later turn in the process runs that same session, so none saves it back (`forgotten`).
+ * @param {any} ctx @param {any} mapper @param {{ written: boolean, forgotten: boolean }} o @returns {Error | null}
  */
-function endAtResult(ctx, mapper) {
+function endAtResult(ctx, mapper, { written, forgotten }) {
+  const tooLarge = sessionTooLarge(mapper.result, '');
+  if (tooLarge || forgotten) {
+    ctx.saveState({ ...mapper.endState, claudeSessionId: null, fork: null, forkFrom: null, sizeLimitStart: true });
+    if (written && tooLarge)
+      return Object.assign(new Error('Claude Code’s session grew too large to take the message.'), { name: 'AbortError', notTaken: true });
+    return exitFailure(mapper, 0, '');
+  }
   ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
   const current = mapper.sessionId ?? ctx.state.claudeSessionId;
-  if (mapper.lastUuid && current && !sessionTooLarge(mapper.result, '')) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
+  if (mapper.lastUuid && current) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
   return exitFailure(mapper, 0, '');
 }
 
-/** @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any }} LiveTurn  a turn in the process */
+/** @typedef {{ ctx: any, mapper: any, settle: (err: any) => void, stop?: any, written?: boolean }} LiveTurn  a turn in the process; `written`, one whose message Postbox wrote in */
 
 /**
  * Routes the process’s events to its turns. `first` is the run’s own turn: its ctx and mapper, and how its run ends
@@ -40,33 +58,82 @@ function endAtResult(ctx, mapper) {
 class LiveTurns {
   /**
    * @param {{ ctx: any, mapper: any, end: (err: Error | null) => void }} first
-   * @param {{ child: any, read: any, exited: Promise<any>, procs: any }} process
+   * @param {{ child: any, read: any, exited: Promise<any>, procs: any, args?: string[], cwd?: string, workRoot?: string }} process
+   *   args, cwd, workRoot: what the process started with, which a message must match to enter it (claude-admit.mjs)
    */
-  constructor(first, { child, read, exited, procs }) {
+  constructor(first, { child, read, exited, procs, args = [], cwd = '', workRoot = '' }) {
     this.live = first.ctx.live;
     this.firstCtx = first.ctx;
     this.child = child;
     this.procs = procs;
     this.stdinRead = read;
+    // The rules its first turn alone had, for that turn only: those the person allowed once, which keep any later
+    // message out (#2156), and a Read rule for each attached file, which a later turn doesn’t need (claude-admit.mjs).
+    const allowedOnce = first.ctx.allowOnce ?? [];
+    this.started = { args, cwd, workRoot, allowedOnce: allowedOnce.length > 0, scoped: [...allowedOnce, ...readRules(first.ctx.readFiles ?? [])] };
+    /** @type {string | null} the Claude Code session the process runs, from its init */
+    this.session = null;
+    /** @type {LiveTurn | null} a message written into the idle process, whose turn starts at the next init */
+    this.writing = null;
     /** @type {LiveTurn | null} */
     this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end };
     this.outlived = false;
-    /** @type {any[]} the mappers of turns that have ended in this process, which hear their jobs’ ends */
+    /** Whether a turn found the process’s session too large to go on (#674): no later turn saves it back (endAtResult). */
+    this.forgotten = false;
+    /** @type {any[]} the mappers of turns that have ended in this process with a task still running, which hear its end */
     this.earlier = [];
+    /** @type {Map<string, any>} each task still running (task_started) by id, and the mapper of the turn that started it */
+    this.owner = new Map();
     /** Ends the process and what it runs, keeping these jobs. @param {any[]} keep */
     this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
     /** @param {any} e */
     this.read = (e) => this.readEvent(e);
+    // From the spawn, not only once the first turn has ended: a save while the first turn runs with work listed asks too
+    // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with. A runtime
+    // without the hook (a remote host’s, which runs no live process here) registers nothing.
+    this.live?.control?.({
+      holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
+      // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
+      grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
+        // Without its first turn’s own rules, which no later turn has (allowed once, and each attachment’s Read).
+        now: withoutAllowed(this.started.args, this.started.scoped),
+        next: ctxs.map((ctx) => argsNow({ ...this.started, session, message: { kind: 'user', text: '' }, ctx }).args),
+      }),
+    });
   }
 
   /** @param {any} e */
   push(e) {
     // A turn starts at a top-level init, the one rule the stdin rule reads too (claude-stdin.mjs, turnStart).
-    if (!this.current && this.outlived && e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null) this.open();
-    // A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows the job and
-    // records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
-    if (e?.type === 'system' && e.subtype === 'task_notification') for (const m of this.earlier) m.push(e);
+    const init = e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null;
+    if (init && typeof e.session_id === 'string') this.session = e.session_id;
+    // The next turn after a write is the written message’s (its init comes before its replay, as recorded in
+    // delivery-routes’ scenarioa-prime runs); any other turn the CLI starts with no turn open is its own.
+    if (init && !this.current && this.writing) {
+      this.current = this.writing;
+      this.writing = null;
+    } else if (init && !this.current && this.outlived) this.open();
+    if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
+    if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     this.current?.mapper.push(e);
+  }
+
+  /**
+   * A task ended. A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows
+   * the job and records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
+   * An ended turn is kept only while it still owns a task, so a long /loop or Monitor keeps a bounded set (#2182). A
+   * task whose start was missed reaches every turn kept, and the running one; but the turn that started it owned
+   * nothing, so it wasn’t kept, and its job reads running until expireStaleJobs ends it (or the process’s exit settles
+   * it). Every recording so far sends each task’s task_started.
+   * @param {any} e
+   */
+  ended(e) {
+    const owner = this.owner.get(e.task_id);
+    this.owner.delete(e.task_id);
+    if (!owner) for (const m of this.earlier) m.push(e);
+    else if (owner !== this.current?.mapper) owner.push(e);
+    const owners = new Set(this.owner.values());
+    this.earlier = this.earlier.filter((m) => owners.has(m));
   }
 
   /** A turn the CLI started itself, from its init, with a mapper of its own and its own Stop. */
@@ -81,6 +148,35 @@ class LiveTurns {
     this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop };
   }
 
+  /**
+   * Writes `message` into the idle process as a turn of its own, if a process started for it now would be this one
+   * (claude-admit.mjs). Returns what starts it, whose promise settles as deliver()’s does, at its turn’s result; or null,
+   * and the message waits for the process to exit. @param {any} session @param {any} message @param {any} ctx
+   */
+  admit(session, message, ctx) {
+    if (this.current || this.writing || !this.outlived || this.live.retiring() || this.child.stdin.writableEnded) return null;
+    // A report the CLI owes for an ended task comes first, as a turn of its own: written now, the message would be
+    // credited with that turn’s init, and its own turn would open as one the CLI started (found in review of #2172).
+    if (this.stdinRead.owed() > 0) return null;
+    // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
+    if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
+    // Its own folder only: a turn that would run in another folder starts a process of its own.
+    if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
+    // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
+    if (this.started.allowedOnce) return null;
+    const { args, prompt, guide } = argsNow({ ...this.started, session, message, ctx });
+    if (!sameProcess(args, withoutAllowed(this.started.args, this.started.scoped))) return null;
+    return () =>
+      new Promise((resolve, reject) => {
+        const mapper = mapperFor(ctx);
+        const stop = stopOnAbort(ctx.signal, () => this.stopWith(Array.isArray(ctx.signal.reason?.keepJobs) ? ctx.signal.reason.keepJobs : []));
+        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop, written: true };
+        this.stdinRead.wrote();
+        // Recorded, in UAT recording mode, once the write succeeded, as the first turn’s is (prompt-sent.mjs, #1528).
+        this.child.stdin.write(userLine(prompt), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
+      });
+  }
+
   /** @param {any} e */
   readEvent(e) {
     this.stdinRead(e);
@@ -90,13 +186,17 @@ class LiveTurns {
     if (this.live.retiring()) return;
     // The first turn ends at its result only if the process runs on past it (stdin still open); once it has, every
     // turn the CLI starts ends at its own result, even after stdin has closed, since the CLI may start another.
+    // A save narrowed its grant during this first turn, before it listed work, and asked nothing (narrow-save.mjs): it
+    // doesn’t run on under the old grant. Stdin closes at this result, as on main, and the CLI finishes its work and exits.
+    if (!this.outlived && !this.child.stdin.writableEnded && this.live.narrowed?.()) this.child.stdin.end();
     if (!this.outlived && this.child.stdin.writableEnded) return;
     const turn = this.current;
     this.current = null;
-    this.earlier.push(turn.mapper);
+    if ([...this.owner.values()].includes(turn.mapper)) this.earlier.push(turn.mapper);
     if (!this.outlived) this.outlive();
     turn.stop?.off();
-    turn.settle(endAtResult(turn.ctx, turn.mapper));
+    this.forgotten ||= sessionTooLarge(turn.mapper.result, '');
+    turn.settle(endAtResult(turn.ctx, turn.mapper, { written: turn.written === true, forgotten: this.forgotten }));
   }
 
   /** Ends the process keeping these jobs, and reports the kept ones with their groups. @param {any[]} keep */
@@ -114,7 +214,11 @@ class LiveTurns {
     // Kept jobs are reported with their groups, as Stop of a turn reports them (run()), on the first turn’s ctx.job,
     // which is taken after its turn ends.
     const stop = (/** @type {any[]} */ keep) => this.stopKeeping(keep);
-    this.live.control({ stop, stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs), holding: () => this.stdinRead.holding() });
+    this.live.control({
+      stop,
+      stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs),
+      admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
+    });
   }
 
   /**
@@ -124,6 +228,14 @@ class LiveTurns {
    */
   close(code, stderr) {
     if (!this.outlived) return false;
+    // A message written that the CLI never started: its turn fails, and what it took reopens (turnFailed).
+    const written = this.writing;
+    this.writing = null;
+    if (written) {
+      written.stop.off();
+      // Never taken: its turn ends as a stop does, quietly, and what it took goes back to the inbox (turn-run.mjs).
+      written.settle(Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true }));
+    }
     const turn = this.current;
     this.current = null;
     const gone = () => this.live.exited();

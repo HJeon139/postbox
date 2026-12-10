@@ -37,7 +37,7 @@ export const PENDING = {
   'claude-mirror.mjs': ['attachClaudeSession', 'attachClaudeSession', 'mirror', 'pollMirror', 'pollMirror'],
   // The session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796); a Retry
   // held behind a commit, before and after a kept message is read, so a second is refused (#2003).
-  'turn-run.mjs': ['deliver', 'deliver', 'turnMessage', 'retry', 'retry'],
+  'turn-run.mjs': ['deliver', 'deliver', 'waitsBehind', 'turnMessage', 'retry', 'retry'], // waitsBehind: the session a message is offered to a live process for, maybe made behind a held commit (live-admit.mjs)
   'restart-sweep.mjs': ['settleFixing', 'settleRetiredNeeds', 'cardOf'], // an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need is of a retired kind, settled
   'app-check-wait.mjs': ['waitForCheck'], // whether a version’s check already settled before the reply’s wait started (#337)
   'archive-runtime.mjs': ['running'], // a job kept behind a held commit, whose turn the archive pass must not move (#623)
@@ -113,9 +113,10 @@ export const PENDING = {
   // A process that ran on past its turn (#1975): the session a turn the CLI starts itself works in, whether it shows the
   // wait on background work, and at the exit, the session whose wait ends and whose held progress steps stall, each
   // maybe written behind a held commit (#623).
-  'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone'],
+  'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone', 'replyOf'], // replyOf: the reply an idle Stop’s line goes under, maybe added behind a held commit (#2182)
   'live-stop.mjs': ['processJobs', 'releaseHeld', 'watchIdleStop'], // the jobs Stop keeps or stops with the process, maybe recorded behind a held commit; the session whose waiting messages go on, and whose “Stopping” settles, maybe made behind one
   'live-wakes.mjs': ['wakeForStoppedJobs'], // the session the wake goes to, maybe made behind a held commit, as Delivery’s send reads it
+  'narrow-save.mjs': ['guardNarrowing', 'guardNarrowing', 'narrowedSince', 'updatePersonaGuarded'], // the sessions a save reaches, each one’s probe turn and its conversation’s title for the confirm, and the session whose grant a save narrowed since its process started, maybe made behind a held commit
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
   // (#1896).
@@ -169,7 +170,7 @@ export const PENDING = {
   // fork, for −’s last-agent refusal (#1620). Every lookup comes before any change.
   'session-lifecycle.mjs': ['conversationScope', 'conversationScope', 'deleteSession', 'deleteSession', 'deleteSession', 'deleteSession', 'deleteSession'],
   // An agent changed or deleted, and a deleted agent’s sessions, any of them maybe made behind a held commit.
-  'personas.mjs': ['update', 'remove'],
+  'personas.mjs': ['checked', 'update', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   // The project a delete takes, the projects it counts so the last one stays, and its conversations, any of them maybe
   // made or deleted behind a held commit (#119).
   'project-delete.mjs': ['deleteProject', 'deleteProject', 'deleteProject'],

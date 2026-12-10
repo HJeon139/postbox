@@ -90,6 +90,10 @@ const KINDS = {
   'job-records.mjs': [['<top>:rt.turns.has', 'setJobStep:rt.turns.get'], 'identity and the ring'],
   'kept-jobs.mjs': [['stopJob:rt.turns.get', 'stopJob:running.executionOf'], 'process control: a job’s own Stop reaches the process'],
   'lint-delivery.mjs': [['lint:running.all'], 'every live turn, by id'],
+  'live-admit.mjs': [
+    ['<top>:rt.turns.has', 'putBack:running.executionOf'],
+    'admission: a message enters only an idle process with no turn in it, and one it never took waits for it again',
+  ],
   'live-buffer.mjs': [['liveSnapshots:running.all', 'watchStored:running.turnOf'], 'identity: live progress for active turns'],
   'live-process.mjs': [
     [
@@ -111,6 +115,7 @@ const KINDS = {
   'mcp-caller.mjs': [['callerOf:rt.turns.get', 'callerOf:running.executionOf'], 'identity: whose call it is'],
   'mcp.mjs': [['offered:rt.turns.get', 'one:rt.turns.get', 'one:rt.turns.get'], 'identity'],
   'mention-entries.mjs': [['<top>:running.turnFor', '<top>:running.turnOf'], 'identity'],
+  'narrow-save.mjs': [['guardNarrowing:running.executionOf'], 'process control: a save that narrows a live process asks first, then stops it'],
   'message-queue.mjs': [['takePending:rt.turns.get'], 'admission'],
   'net-fetch-line.mjs': [['noteFetch:running.turnOf'], 'identity'],
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
@@ -147,7 +152,8 @@ const KINDS = {
       'all:this.turns.values',
       'begin:this.turns.has',
       'begin:this.turns.set',
-      'busy:this.midTurn',
+      'busy:this.executions.get',
+      'busy:this.turns.has',
       'closeExecution:this.executions.delete',
       'closeExecution:this.executions.get',
       'end:this.turns.delete',
@@ -163,7 +169,7 @@ const KINDS = {
       'turnFor:this.turns.get',
       'turnOf:this.turns.get',
     ],
-    'the turn’s own lifecycle',
+    'the turn’s own lifecycle, and busy: a turn, an exit, an attach or a retiring process',
   ],
   'runtime.mjs': [
     ['<top>:running.midTurn', 'deletePersona:running.processExit', 'stopJob:this.turns.get'],
@@ -193,8 +199,8 @@ const KINDS = {
   'topic-open.mjs': [['post:rt.turns.get'], 'identity'],
   'turn-checks.mjs': [['stallSteps:running.executionOf'], 'identity: held steps while a live process runs'],
   'turn-run.mjs': [
-    ['<top>:rt.turns.get', '<top>:rt.turns.has', '<top>:running.executionOf', 'takeQueued:running.turnOf'],
-    'admission: a message waits behind the live process',
+    ['<top>:rt.turns.get', '<top>:rt.turns.has', '<top>:running.executionOf', '<top>:running.executionOf', 'takeQueued:running.turnOf'],
+    'admission: a message enters the idle live process, or waits behind it',
   ],
   'turn-stop.mjs': [
     [

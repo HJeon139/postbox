@@ -61,7 +61,7 @@ test('#1975 placement counts a process that outlived its turn as mid-turn, so th
   const { rt, se, go } = await betweenTurns();
   assert.equal(rt.running.midTurn(se.id), true);
   go();
-  await until(() => !rt.running.busy(se.id), 'the process exited');
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
   assert.equal(rt.running.midTurn(se.id), false);
 });
 
@@ -72,7 +72,7 @@ test('#1975 the work archive keeps a turn hot while a job it started runs on aft
   assert.equal(job.kept, undefined, 'not a job kept after a Stop');
   assert.ok(rt.work.archive.running().has(job.turnId), 'its turn stays hot');
   go();
-  await until(() => !rt.running.busy(se.id), 'the process exited');
+  await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
   assert.equal(rt.work.archive.running().has(job.turnId), false, 'and cools once its job ended');
 });
 
@@ -123,6 +123,8 @@ test('#1975 a retiring process isn’t shown as waiting on background work', { t
 
 test('#1975 a message that waited in the inbox while the process ran on starts its turn at the exit', { timeout: 15_000 }, async () => {
   const { rt, t, se, spawned, go } = await betweenTurns();
+  // Being ended, the process keeps the session busy (Running.busy): an idle one would take the message in (2b).
+  rt.running.retire(se.id);
   rt.sendMessage(t.id, { text: '@coder and then this' });
   await sleep(30);
   assert.ok(

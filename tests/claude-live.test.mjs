@@ -57,7 +57,7 @@ test('#1975 a turn whose result comes with a job still listed ends at that resul
   const { lines, log, opened, first, exited, ctx, jobs } = liveRun('background-done');
   await first;
   await exited;
-  assert.deepEqual(log, ['outlives', 'control', 'first ended', 'open 1', 'settle 1 ok', 'exited']);
+  assert.deepEqual(log, ['control', 'outlives', 'control', 'first ended', 'open 1', 'settle 1 ok', 'exited']);
   assert.equal(opened.length, 1, 'one turn the CLI started, for the job’s end (its init at line 36)');
   assert.deepEqual(opened[0].settled, [null], 'settled once, as finished');
   // The job’s notification came between turns (line 34). The job is the first turn’s, which started it: its end
@@ -96,7 +96,11 @@ test('#1975 a turn with nothing running at its result ends at the process’s ex
 }, async () => {
   const { log, first, opened } = liveRun('block');
   await first;
-  assert.deepEqual(log, ['first ended'], 'no outlives, no turn of the CLI’s own, and the run’s own end, not the hooks’');
+  assert.deepEqual(
+    log,
+    ['control', 'first ended'],
+    'the grant check’s control at the spawn (#2173), then no outlives, no turn of the CLI’s own, and the run’s own end, not the hooks’',
+  );
   assert.equal(opened.length, 0);
 });
 
@@ -104,6 +108,10 @@ test('#1975 a result the CLI sends once Postbox is ending the process doesn’t 
   const { log, first, opened, ctx } = liveRun('background-done');
   ctx.retired = true; // Stop or the limit decided to end it, before its result (line 32)
   await first;
-  assert.deepEqual(log, ['first ended'], 'no outliving and no “Waiting on background work”: the run’s own end at the exit');
+  assert.deepEqual(
+    log,
+    ['control', 'first ended'],
+    'the grant check’s control at the spawn, then no outliving and no “Waiting on background work”: the run’s own end at the exit',
+  );
   assert.equal(opened.length, 0, 'and its report turn’s init opens nothing');
 });
