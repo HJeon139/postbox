@@ -88,8 +88,9 @@ test('#1155 scrolling up past what’s loaded loads the range above, and keeps w
     )
     .not.toBe(before);
   const at = (/** @type {string | null} */ id) => items.findIndex((it) => it.id === id);
-  const firstShown = await page.locator('#main > .item').first().getAttribute('data-key');
-  expect(at(firstShown), 'an item older than the first load is on the page').toBeLessThan(at(before));
+  // The range reaches the page’s state before its items are mounted, so this waits for the mount: one read raced it.
+  const firstShown = () => page.locator('#main > .item').first().getAttribute('data-key');
+  await expect.poll(async () => at(await firstShown()), { message: 'an item older than the first load is on the page' }).toBeLessThan(at(before));
   await withinBudget(page, 'scrolled up');
 });
 
