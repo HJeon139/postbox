@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
+import { failureClass } from '../server/harness-failure.mjs';
 import { CODEX_ROOT, fakeAppServer } from './codex-fixture.mjs';
 
 /**
@@ -117,4 +118,18 @@ test('#425 Codex’s words when it can’t list its MCP servers reach the person
     assert.ok(error.message.length <= 'Codex couldn’t list its MCP servers, so Postbox can’t apply this permission mode to them: '.length + 400);
     return true;
   });
+});
+
+test('#442 a usageLimitExceeded error notification keeps its quota mark when turn/completed fails as other', async () => {
+  const notice = { method: 'error', params: { error: { message: 'You’ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' }, willRetry: false } };
+  const adapter = new CodexAdapter({
+    workRoot: CODEX_ROOT,
+    spawnImpl: () =>
+      fakeAppServer([], { hold: true, beforeStarted: failsWith({ message: 'You’ve hit your usage limit.', codexErrorInfo: 'other' }, [notice]) }),
+  });
+  const err = await adapter.deliver({}, { kind: 'user', text: 'Hi' }, context()).then(
+    () => assert.fail('the turn should fail'),
+    (e) => e,
+  );
+  assert.deepEqual(failureClass(err), { kind: 'quota', until: null });
 });
