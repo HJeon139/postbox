@@ -61,6 +61,7 @@ const THREAD_READS = {
   // gather’s threads, as the store-held guard places gather: the pass picks from published, and the commit gathers
   // again inside the commit, against the state it’s sequenced on
   'work-archive.mjs': ['threadsOf'],
+  'work-detail.mjs': ['ledgerOf'], // the detail and continuation reads use the public ledger
   'work-overview.mjs': ['ledgerOf'], // an HTTP answer limited to the published ledger
   'work-view.mjs': ['workConversation'], // an HTTP answer
 };

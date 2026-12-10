@@ -102,26 +102,18 @@ test('a live change under a reply loads the file from older ledger history', asy
   await expect(page.locator(`[id="wl-${turnId}-${fileId}"]`)).toContainText('older.js');
 });
 
-test('#2112 opening Work publishes the full read only once', async ({ page }) => {
-  await open(page, '', '.transcript .work-list-turn');
-  const stop = await page.evaluateHandle(async (id) => {
-    const { client } = await import('/app/js/client.mjs');
-    const counts = { updates: 0 };
-    const off = client.on((ev) => {
-      if (ev.type === 'work.load' && ev.data.convId === id && !ev.data.entry && !ev.data.turn && !ev.data.turns) counts.updates++;
-    });
-    return { counts, off };
-  }, conv);
-  try {
-    await page.evaluate(() => {
-      location.hash += '?work&full=work';
-    });
-    await expect(page.locator('#work-commands details.work-item')).toHaveCount(50);
-    expect(await stop.evaluate(({ counts }) => counts.updates)).toBe(1);
-  } finally {
-    await stop.evaluate(({ off }) => off());
-    await stop.dispose();
-  }
+test('#2152 resync replaces the full-screen Work window in one read', async ({ page }) => {
+  const reads = [];
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.pathname === `/api/threads/${conv}/work` && url.searchParams.get('detail') === '') reads.push(response);
+  });
+  await open(page, '?work&full=work', '#work-commands');
+  await expect(page.locator('#work-commands details.work-item')).toHaveCount(50);
+  expect(reads).toHaveLength(1);
+  await page.evaluate(() => import('/app/js/client.mjs').then(({ load }) => load()));
+  await expect(page.locator('#work-commands details.work-item')).toHaveCount(50);
+  expect(reads).toHaveLength(2);
 });
 
 test('#2112 opening compact Work reads a bounded overview instead of paging the ledger', async ({ page }) => {
@@ -204,64 +196,46 @@ test('#2112 repeated draws reuse file-reference answers', async ({ page }) => {
   expect(refs).toBe(1);
 });
 
-test('#2112 a turn archive replaces loaded entries and discards a late page', async ({ page }) => {
+test('#2152 a turn archive discards a late full-screen Work window', async ({ page }) => {
   const held = Promise.withResolvers();
   const release = Promise.withResolvers();
   let pause = true;
   await page.route(`**/api/threads/${conv}/work?**`, async (route) => {
     const q = new URL(route.request().url()).searchParams;
-    if (pause && !q.has('turn') && !q.has('entry') && !q.has('ref')) {
-      pause = false;
-      const response = await route.fetch();
-      held.resolve();
-      await release.promise;
-      return route.fulfill({ response });
-    }
-    await route.continue();
+    if (!pause || q.get('detail') !== '') return route.continue();
+    pause = false;
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
   });
   await page.goto(`${app.origin}/#/t/${conv}?work&full=work`);
   await held.promise;
-  const previous = await page.evaluateHandle(async (convId) => {
-    const { loadWork } = await import('/app/js/work-load.mjs');
-    return { done: loadWork(convId) };
-  }, conv);
   const pane = page.locator('#work-pane');
-  await expect(pane).toContainText('Loading Work…');
-  await expect(pane.locator('#work-commands')).toHaveCount(0);
-  const id = 'wa_2112';
+  const remaining = app.store.state.work[conv].filter((entry) => entry.kind === 'command').length - 1;
   const removed = 'wc_299_0';
   const turnId = 'tu_299';
   const sha256 = 'a'.repeat(64);
   try {
+    await expect(pane).toContainText('Loading Work…');
     await synced(page, app);
     app.store.emit('turn.archive', {
       convId: conv,
       turnId,
       sha256,
-      summary: { id, kind: 'turn-archive', turnId, at: 1, sha256, entryIds: [removed] },
+      summary: { id: 'wa_2112', kind: 'turn-archive', turnId, at: 1, sha256, entryIds: [removed] },
       items: [],
     });
     await synced(page, app);
-    await expect(pane.locator('#work-commands')).toBeVisible();
+    await expect(pane.locator('#work-commands .badge')).toHaveText(String(remaining));
   } finally {
+    const response = page.waitForResponse((r) => new URL(r.url()).searchParams.get('detail') === '');
     release.resolve();
+    await (await response).finished();
   }
-  try {
-    expect(await previous.evaluate(({ done }) => done)).toBe('stale');
-  } finally {
-    await previous.dispose();
-  }
-  await expect
-    .poll(() =>
-      page.evaluate(
-        async ({ conv, id, removed }) => {
-          const { client } = await import('/app/js/client.mjs');
-          return (client.state.work[conv] ?? []).filter((entry) => entry.id === id || entry.id === removed).map((entry) => entry.id);
-        },
-        { conv, id, removed },
-      ),
-    )
-    .toEqual([id]);
+  await settled(page);
+  await expect(pane.locator(`[id="wsum-${removed}"]`)).toHaveCount(0);
+  await expect(pane.locator('#work-commands .badge')).toHaveText(String(remaining));
 });
 
 test('#2112 a Work answer from another epoch cannot populate the ledger', async ({ page }) => {

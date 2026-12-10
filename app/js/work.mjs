@@ -11,25 +11,26 @@
 // An agent on a remote host (#120) works on the host’s files, which Postbox never reads: its edits show as the files
 // it named, on that host, with no lines, no diff and no Restore, under one line per host that says so.
 
-import { fileEffort, fileState, flagged, formatBytes, formatCost, formatTokens, signed, summarize } from '/shared/work.mjs';
+import { fileState, flagged, formatBytes, formatCost, formatTokens, summarize } from '/shared/work.mjs';
 import { client } from './client.mjs';
 import { fill, h, icon, plural, timeOf } from './dom.mjs';
 import { heldFrame } from './held-frame.mjs';
 import { closeWork, keepFocus, openWork } from './ui.mjs';
 import { assetsSection } from './work-assets.mjs';
 import { COMMAND_WORDS, commandsSection, GLYPH } from './work-commands.mjs';
+import { detailWork } from './work-detail.mjs';
 import { diffView } from './work-diff.mjs';
+import { extendChanges, fileWorkLine } from './work-file-history.mjs';
 import { paintWork, workTarget } from './work-focus.mjs';
-import { watchGit, workChangesGit } from './work-git.mjs';
+import { workChangesGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
-import { cancelOverviewRefresh, loadWork, scheduleOverviewRefresh, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
+import { cancelOverviewRefresh, loadWork, scheduleOverviewRefresh, workLoadNotice, workOverview } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
-import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
 import { confirmRestore } from './work-restore.mjs';
+import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
 import { shownList, shownSection } from './work-shown.mjs';
 import { paneViewer } from './work-viewer.mjs';
-import { windows } from './work-window.mjs';
 
 const S = () => client.state;
 const STATE_WORDS = {
@@ -46,26 +47,19 @@ const counts = (t) => [plural(t.files, 'file'), signedEl(t.added, t.deleted)];
 /**
  * The whole Work view: Work’s full form, shown when Work in the pane goes full screen.
  * @param {string} threadId  the conversation
- * @param {{ turnId?: string|null, at?: string|null, gitWatch?: any }} [opts]  turnId: show one turn’s work; at: the item
- *   or section to open and go to; gitWatch: the pane’s git watcher, to share
+ * @param {{ turnId?: string|null, at?: string|null, scroll?: HTMLElement }} [opts]  turnId: show one turn’s work; at: the item
+ *   or section to open and go to
  */
-export function mountWork(threadId, { turnId = null, at = null, gitWatch = null } = {}) {
-  void loadWork(threadId, turnId ? { turn: turnId } : {});
+export function mountWork(threadId, { turnId = null, at = null, scroll = null } = {}) {
   const el = h('div.work-view', { tabindex: '-1', dataset: { thread: threadId } });
   let handle = null;
   const opened = new Set(at ? [at] : []); // ids of the items you opened, kept across repaints
   const loaded = new Map(); // what a diff or an output request returned, by item
-  const win = windows(() => paint(), at); // the long lists’ windows (#618)
   const asked = new Set();
-  const gitNow = gitWatch ?? watchGit(threadId);
-  /** @type {any} */
-  let git = gitNow.data;
-  let gitError = gitNow.error;
-  const unlisten = gitNow.listen(() => {
-    git = gitNow.data;
-    gitError = gitNow.error;
-    live.held();
-  });
+  const detail = detailWork(threadId, { turnId, at, repaint: () => live.held() });
+  const win = (key, _rows, options) => detail.window(key, options);
+  let git = null;
+  let gitError = '';
   const load = async (key, url, as = 'json') => {
     if (asked.has(key)) return;
     asked.add(key);
@@ -77,32 +71,49 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
       loaded.set(key, { error: e.message });
     }
     live.held();
+    return loaded.get(key);
   };
 
   const paint = () =>
     keepFocus(el, () => {
-      if (!workLoaded(threadId, turnId)) return fill(el, workLoadNotice(threadId, turnId));
-      const entries = S().work?.[threadId] ?? [];
-      const s = summarize(entries, { git, handle, turnId });
-      const turn = turnId ? entries.find((e) => e.kind === 'turn' && e.id === turnId) : null;
+      const result = detail.answer;
+      if (!result) {
+        const notice = detail.error
+          ? h('p.empty-note', 'Work couldn’t load. ', h('button.btn.sm', { type: 'button', onclick: () => void detail.read() }, 'Retry'))
+          : h('p.empty-note', 'Loading Work…');
+        return fill(el, notice);
+      }
+      const { pages, summary } = result;
+      git = result.git;
+      gitError = result.gitError;
+      const s = {
+        ...summary,
+        commands: pages.commands.rows,
+        reads: pages.reads.rows,
+        idle: { ...summary.idle, list: pages.idle.rows },
+        turns: result.hosts,
+        commits: result.commits,
+        pages,
+        hasTurns: summary.effort.turns > 0,
+        window: (key, options) => detail.window(key, options),
+      };
       fill(
         el,
-        head(entries, turn),
-        summary(s),
-        filesSection(s, entries),
+        head(result.handles, result.turn),
+        summaryLine(s),
+        filesSection(s),
         vcsSection(s, git),
         publishSection(s, threadId, S().apps),
         externalSection(s),
         commandsSection(s, { threadId, item, load, loaded, win }),
-        effortSection(s, entries, threadId, win),
+        effortSection(s, threadId, win),
         readsSection(s, win),
       );
     });
 
   // ── Parts ─────────────────────────────────────────────────────────────────────────────
 
-  function head(entries, turn) {
-    const handles = [...new Set(entries.filter((e) => e.kind === 'turn').map((e) => e.handle))];
+  function head(handles, turn) {
     return h(
       'div.ov-head',
       h(
@@ -133,7 +144,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
                   'aria-pressed': String(handle === x),
                   onclick: () => {
                     handle = x;
-                    win.reset(); // another agent’s lists, from their newest (#618)
+                    detail.reset(x, true);
                     paint();
                   },
                 },
@@ -145,7 +156,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
     );
   }
 
-  function summary(s) {
+  function summaryLine(s) {
     const tile = (state, label) =>
       h(
         'div.work-tile',
@@ -179,8 +190,8 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
         e.written ? ` → ${plural(s.total.files, 'file')} ` : null,
         e.written ? signedEl(s.total.added, s.total.deleted) : null,
         e.written && e.written !== e.kept ? h('span.dim', ` (+${e.written.toLocaleString('en-US')} written along the way)`) : null,
-        s.commits.length ? ` · ${plural(s.commits.length, 'commit')}` : null,
-        s.external.length ? ` · ${s.external.length} outside Postbox` : null,
+        s.commits ? ` · ${plural(s.commits, 'commit')}` : null,
+        s.pages.external.total ? ` · ${s.pages.external.total} outside Postbox` : null,
       ),
       s.idle.turns
         ? h(
@@ -247,17 +258,17 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
     return d;
   }
 
-  function filesSection(s, entries) {
-    const sorted = [...s.files].sort((a, b) => Number(flagged(b, git)) - Number(flagged(a, git)) || (b.lastAt ?? 0) - (a.lastAt ?? 0));
-    const keyOf = (f) => (turnId ? f.changeId : f.id);
-    const opts = { idOf: keyOf, elId: (f) => `wsum-${keyOf(f)}`, newest: /** @type {const} */ ('start'), before: 'later file', after: 'earlier file' };
-    const { items: files, above, below } = win('files', sorted, opts);
+  function filesSection(s) {
+    const keyOf = (f) => f.changeId ?? f.id;
+    const opts = { idOf: keyOf, elId: (f) => `wsum-${keyOf(f)}`, before: 'later file', after: 'earlier file' };
+    const { items: files, above, below } = win('files', [], opts);
     const byAgent = s.byAgent.filter((a) => a.files);
-    const edits = editRows(s.edits);
+    const remote = win('remote', [], { ...opts, before: 'later remote file', after: 'earlier remote file' });
+    const edits = remote.items.map((row) => ({ ...row, turns: new Set(row.turns) }));
     return section(
       'work-files',
       'Files',
-      sorted.length + edits.length,
+      s.pages.files.total + s.pages.remote.total,
       hostNotes(s.turns),
       above,
       files.length
@@ -277,7 +288,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
                   tags(f),
                   h('span.small.dim.work-who', (turnId ? [f.handle] : f.handles).join(', ')),
                 ],
-                () => fileBody(f, entries),
+                () => fileBody(f),
               );
             }),
           )
@@ -285,12 +296,14 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
           ? null
           : h('p.empty-note', 'No files changed yet. A file shows here when an agent’s edit or write changes it.'),
       below,
+      remote.above,
       edits.length
         ? h(
             'div.work-items',
             edits.map((g) => editItem(item, g, { threadId, turnId })),
           )
         : null,
+      remote.below,
       byAgent.length > 1
         ? h(
             'p.small.dim',
@@ -316,33 +329,24 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
     ];
   }
 
-  function fileBody(f, entries) {
-    const changes = entries.filter((e) => e.kind === 'change' && e.fileId === f.id);
-    const eff = fileEffort(entries, f.id);
-    // A file’s diff changes with what’s there now (a later turn, a restore); one change’s never does.
+  function fileBody(f) {
     const key = turnId ? `diff:${f.changeId}` : `diff:${f.id}:${f.after?.sha256 ?? 'none'}`;
-    void load(key, `/api/threads/${threadId}/work/files/${f.id}/diff${turnId ? `?change=${encodeURIComponent(f.changeId)}` : ''}`);
-    const file = entries.find((e) => e.kind === 'file' && e.id === f.id) ?? f;
+    const q = turnId ? `?change=${encodeURIComponent(f.changeId)}` : '';
+    void load(key, `/api/threads/${threadId}/work/files/${f.id}/diff${q}`);
+    const historyKey = `file-history:${f.id}:${f.lastAt}`;
+    const historyUrl = `/api/threads/${threadId}/work?detail=changes&file=${encodeURIComponent(f.id)}`;
+    if (!turnId) void load(historyKey, historyUrl);
+    const history = loaded.get(historyKey);
+    const file = f;
+    const eff = history?.effort;
     const canRestore = !turnId && !file.restored && (!file.before?.exists || file.before?.sha256) && fileState(file, git) !== 'unchanged';
     return [
       h('p.mono.small.work-full', file.path),
-      h(
-        'p.small.dim',
-        turnId
-          ? `This turn’s change: ${signed(f.added, f.deleted)}, in ${plural(f.tools ?? 1, 'edit')}.`
-          : [
-              `Changed in ${plural(eff.turns, 'turn')} by ${file.handles.join(', ')}`,
-              eff.ms ? `, ${dur(eff.ms)}` : '',
-              eff.priced ? `, ${formatCost(eff.costUsd)}` : '',
-              file.written > file.added
-                ? `. +${file.written.toLocaleString('en-US')} lines written along the way, +${file.added.toLocaleString('en-US')} kept.`
-                : '.',
-            ].join(''),
-      ),
-      !turnId && changes.length > 1
+      h('p.small.dim', fileWorkLine(file, eff, turnId)),
+      !turnId && history?.total > 1
         ? h(
             'ul.work-changes',
-            changes.map((c) =>
+            history.rows.map((c) =>
               h(
                 'li',
                 h('span.dim', timeOf(c.at)),
@@ -352,6 +356,16 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
                 workLink(threadId, { full: true, turn: c.turnId }, 'That turn'),
               ),
             ),
+          )
+        : null,
+      history?.before
+        ? h(
+            'button.btn.sm.work-more',
+            {
+              type: 'button',
+              onclick: () => void extendChanges(history, historyUrl, load, live.held),
+            },
+            'Show earlier changes',
           )
         : null,
       diffView(loaded.get(key), f),
@@ -375,9 +389,9 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
   // What the server sends waits while a press is down, so its click lands on the button it started on (#1010).
   const live = heldFrame(el, () => paintWork(el, at, paint));
   const off = client.on((ch) => {
-    if (ch.type === 'load') void loadWork(threadId, turnId ? { turn: turnId } : {});
-    if (ch.type === 'load' || (ch.type.startsWith('work.') && ch.data.convId === threadId)) live.soon();
+    if (detail.changed(ch)) live.soon();
   });
+  const unscroll = detail.watchScroll(scroll ?? el);
   paint();
   return {
     el,
@@ -387,8 +401,8 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
     },
     destroy() {
       off();
-      unlisten();
-      if (!gitWatch) gitNow.stop();
+      unscroll();
+      detail.stop();
       live.cancel();
     },
   };
@@ -748,7 +762,7 @@ export function mountWorkPane(threadId) {
       full?.view.destroy();
       full = null;
       if (opts) {
-        const view = mountWork(threadId, { turnId: opts.turn ?? null, at: opts.at ?? null });
+        const view = mountWork(threadId, { turnId: opts.turn ?? null, at: opts.at ?? null, scroll: body });
         full = { key, view };
         fill(body, view.el);
         body.scrollTop = 0;
