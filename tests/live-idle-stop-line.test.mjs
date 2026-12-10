@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stopIdleProcess } from '../server/live-stop.mjs';
 import { stopTurns } from '../server/turn-stop.mjs';
+import { fixture } from './claude-stdin-fixture.mjs';
 import { room, until } from './live-process-room.mjs';
 import { eio } from './outage-log.mjs';
 
@@ -67,4 +68,33 @@ test('#2182 an idle Stop that doesn’t say who stopped it is refused, so no one
   const r = await between();
   assert.throws(() => stopIdleProcess(r.rt, r.se.id, /** @type {any} */ ({ jobs: 'stop' })), /needs who stopped the process/);
   assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).retiring, false, 'nothing was stopped');
+});
+
+// Found in the integrator’s review of #2192: a message written into the idle process (2b) runs a turn that isn’t the
+// first nor one the CLI started itself, and its reply is the newest. scenarioa-prime-framing1-plain-postresult (2.1.296)
+// through the written message’s result (19): the first turn’s reply, then the written one’s, both done.
+test('#2182 the mark goes under the reply of a message written into the process, the newest', { timeout: 15_000 }, async () => {
+  const events = fixture('delivery-routes/scenarioa-prime-framing1-plain-postresult');
+  let go = () => {};
+  const resume = new Promise((done) => {
+    go = () => done(undefined);
+  });
+  const r = room([events.slice(0, 19), 'block'], { pauseAfter: 12, resume });
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
+  await until(() => r.spawned[0].stdin.split('\n').filter(Boolean).length === 2, 'written into the running process');
+  go();
+  await until(() => replies(r).some((/** @type {any} */ i) => /STEER-OK/.test(i.text ?? '') && i.status === 'done'), 'the written message’s reply');
+  await until(() => !r.rt.turns.has(r.se.id), 'between turns again');
+  r.rt.stop(r.se.id, { by: 'you', jobs: 'stop' });
+  await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited');
+  const marked = replies(r).filter((/** @type {any} */ i) => i.processStopped);
+  assert.deepEqual(
+    marked.map((/** @type {any} */ i) => i.text),
+    replies(r)
+      .filter((/** @type {any} */ i) => /STEER-OK/.test(i.text ?? ''))
+      .map((/** @type {any} */ i) => i.text),
+    'only the written message’s reply',
+  );
 });

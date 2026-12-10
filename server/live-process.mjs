@@ -69,7 +69,7 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
     settle: (err) => {
       endTurn(rt, turn, err);
       // One that posted is the process’s last reply now, which an idle Stop’s line goes under (stoppedLine).
-      if (replyOf(rt, turn.threadId, turn.id)) execution.lastTurn = { threadId: turn.threadId, turnId: turn.id };
+      noteLastReply(rt, turn, execution);
       waitingOnProcess(rt, first.sessionId, execution);
     },
   };
@@ -119,6 +119,15 @@ export function processGone(rt, sessionId, execution, threadId = null) {
   releaseHeld(rt, sessionId, execution);
   // The limit ended it with jobs running: the agent is woken once, and told which (live-wakes.mjs).
   if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit.jobs, 'limit', { held: execution.atLimit.held });
+}
+
+/**
+ * A turn that ran in the process ended: one that posted is the process’s last reply now, which an idle Stop’s line goes
+ * under (stoppedLine). Every kind of turn: the first, a message written in (2b), and one the CLI started itself.
+ * @param {any} rt @param {any} turn @param {any} execution
+ */
+export function noteLastReply(rt, turn, execution) {
+  if (replyOf(rt, turn.threadId, turn.id)) execution.lastTurn = { threadId: turn.threadId, turnId: turn.id };
 }
 
 /** The newest reply a turn posted, or undefined. @param {any} rt @param {string} threadId @param {string} turnId */
