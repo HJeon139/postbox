@@ -241,6 +241,19 @@ test('#2073: a following view a frame behind a burst of words is read again, and
   assert.deepEqual([sample.settled, sample.gap], [true, 0]);
 });
 
+test('#2073: a view at rest takes one pair, not four', async () => {
+  const page = pageWith([{ where: 'main', mode: 'reading', anchor: 'it_b', offset: '100', items: { it_b: 100 } }]);
+  let frames = 0;
+  const raf = page.requestAnimationFrame;
+  page.requestAnimationFrame = (fn) =>
+    raf(() => {
+      frames++;
+      fn();
+    });
+  assert.equal((await sampleViews(evIn(page), {}))[0].settled, true);
+  assert.equal(frames, 1, 'one frame between its two reads');
+});
+
 test('#2073: a view still moving after every pair is called unsettled, not read forever', async () => {
   const page = pageWith([{ where: 'main', mode: 'reading', anchor: 'it_b', offset: '100', items: { it_b: (frame) => 100 + frame * 3 } }]);
   let frames = 0;
