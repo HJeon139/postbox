@@ -84,3 +84,34 @@ test('#1975 with a later line owed before the turn’s own message is replayed, 
   turns.push(STREAM[5]);
   assert.deepEqual(marked, [undefined, ['en_2']]);
 });
+
+// Recorded for this PR (claude 2.1.339, 10 December 2026): two priority "next" lines written during one Bash call are
+// replayed separately, in the order written (lines 8 and 9), after the call’s result, and one result answers both.
+const TWO = fixture('delivery-routes/claude-2.1.339-two-next-lines');
+
+test('the two-line recording replays each line on its own, in order, in the turn that took them', () => {
+  assert.deepEqual(
+    TWO.flatMap((e, i) => (e.isReplay ? [[i + 1, e.message.content[0].text]] : [])),
+    [
+      [2, 'Run `sleep 12` in Bash, then reply with done.'],
+      [8, 'Message one: reply with ALPHA-1.'],
+      [9, 'Message two: reply with BRAVO-2.'],
+    ],
+  );
+  assert.equal(TWO.filter((e) => e.type === 'result').length, 1);
+  assert.match(TWO.findLast((e) => e.type === 'assistant')?.message.content[0].text ?? '', /ALPHA-1[\s\S]*BRAVO-2/);
+});
+
+test('#1975 two lines written during one tool call are each answered by their own replay, in order', () => {
+  const { turns, marked } = router();
+  turns.push(TWO[0]); // init
+  turns.push(TWO[1]); // the turn’s own message, replayed
+  // Both written during the Bash call (lines 3 to 7), each owed its replay.
+  turns.current.owed.push({ own: false, entries: ['en_one'] }, { own: false, entries: ['en_two'] });
+  for (const e of TWO.slice(2, 7)) turns.push(e);
+  assert.deepEqual(marked, [undefined], 'nothing marked by the call’s own events');
+  turns.push(TWO[7]);
+  assert.deepEqual(marked, [undefined, ['en_one']], 'line 8 answers the first');
+  turns.push(TWO[8]);
+  assert.deepEqual(marked, [undefined, ['en_one'], ['en_two']], 'line 9 answers the second');
+});
