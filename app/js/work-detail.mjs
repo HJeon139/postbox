@@ -167,7 +167,8 @@ class WorkDetail {
     if (!was) return;
     for (const [key, page] of Object.entries(answer.pages)) {
       const old = was.pages[key];
-      if (!old || old.rows.length <= STEP) continue;
+      // A window shorter than a page is the whole list, or was a page and lost rows: the new page is current.
+      if (!old || old.rows.length < STEP) continue;
       const fresh = new Map(page.rows.map((row) => [rowId(row), row]));
       const rows = old.rows.map((row) => fresh.get(rowId(row)) ?? row);
       const ids = new Set(rows.map(rowId));
