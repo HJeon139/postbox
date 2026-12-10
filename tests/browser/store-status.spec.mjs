@@ -81,7 +81,8 @@ test('ST-3: a turn running when the write fails stops, and after Retry its reply
   const box = page.getByRole('textbox', { name: /message/i });
   await box.fill('Build it');
   await box.press('Enter');
-  await expect(page.getByText('Working on it')).toBeVisible();
+  // In the transcript: a streamed reply’s words are also read into the page’s live region for screen readers.
+  await expect(page.locator('#main').getByText('Working on it')).toBeVisible();
   await app.store.flush();
   // The cause once, and the running turn the closed store stops (server/store-outage.mjs).
   allowServerLog(CAUSE);
