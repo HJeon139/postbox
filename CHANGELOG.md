@@ -2,6 +2,25 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.17.0 (2026-12-10)
+
+### Features
+
+- **claude-code:** a turn ends at its result while its process runs on its background work
+
+### Fixes
+
+- **claude-code:** a crash wake with no job doesn't say the work may still run
+- **claude-code:** a crash wake with no job to name says the work ended
+- **claude-code:** wake the agent when Postbox ends a subagent or a /loop it ran, not only jobs
+- **claude-code:** after a crash, tell the agent to check before starting a job again
+- **claude-code:** wake an idle agent once when Postbox stops its process's jobs
+- **claude-code:** a store outage stops a process that ran on past its turn
+- **claude-code:** a message waiting in the inbox starts when the live process exits
+- **claude-code:** a live process's Stop is bounded, and keeps what waited, its jobs and its rules
+- **claude-code:** a retiring process's result ends no turn, and test the token guards
+- **wakes:** no alarm for a wake the network took while its schedule retries
+
 ## 5.16.0 (2026-12-10)
 
 ### Features
