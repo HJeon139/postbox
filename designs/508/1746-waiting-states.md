@@ -21,7 +21,7 @@ So “every agent idle” reads the same whether the room is done or stalled, wh
 |---|---|---|---|
 | The person: an asking block, a permission, a tool or view ask, a failed turn, an @-mention of them | The person | Needs you: the pulse, the top bar, the tab count | Nothing: it stays the one alarm |
 | Another person (#1742) | That person | “Waits on another person” | Nothing |
-| Its background work: jobs, a Monitor, a background subagent, a `/loop` wakeup | No one: the work ends by itself, or the limit ends it | Ring “Waiting on background work”; sidebar “waiting on a job: <label>” | The rail and room line name it |
+| Its background work: jobs, a Monitor, a background subagent, a `/loop` wakeup | No one: the work ends by itself, or the limit ends it | Ring “Waiting on background work”; sidebar “waiting on a job: <label>” | The rail and room line name it. Its progress steps stay running under the background-work hold (`background-processes.md`, “Writes between turns”), and background work comes before open steps in the room line, so that room reads “Waiting”, not “Stalled” |
 | A message queued behind its turn, or behind a process that can’t take it in 2b (a changed grant, an allow-once rule, a changed guide, another session) | No one; the person can Send now | The queue count in the sidebar | The sidebar row says why it waits: “1 message waits for its background work to end” |
 | A scheduled wake | No one; the person can cancel it | The transcript line only | The sidebar row: “wakes itself at 3:10 PM” |
 | A paused or spent run clock (`POSTBOX_RUN_CLOCK=1`) | The person | Nothing | The sidebar row: “run clock paused” |
@@ -43,19 +43,22 @@ flowchart TD
   C -->|yes| T["Waiting: @dev’s background work · @ci wakes at 3:10 PM"]
   C -->|no| D[Open progress steps in the room?]
   D -->|no| Q["Quiet"]
-  D -->|yes| S["Stalled for 12 min: nothing is running or scheduled, and 3 steps are open in “Release plan”"]
+  D -->|yes| E[Nothing has run for 10 min?]
+  E -->|no| Q
+  E -->|yes| S["Stalled for 12 min: nothing is running or scheduled, and 3 steps are open in ‘Release plan’"]
 ```
 
 - **Open work is measured, not guessed.** Postbox can’t tell a finished room from a stalled one by itself. The one sign it has is a progress block with a step still pending, running or stalled, which an agent posted to say what’s left. A room with none is “Quiet”, whatever its agents said in prose.
+- **A stalled step counts as open,** since its agent left it unfinished. But the room reads “Stalled” only once nothing has run in it for 10 minutes, the issue’s definition of idle; until then it reads “Quiet”. So a step `stallSteps` marks at a turn’s end doesn’t turn the room “Stalled” at once.
 - **It never alarms.** The line holds still, adds nothing to “needs you”, the tab count, notifications or focus, and appears where the conversation’s title is, so nothing moves under the pointer. The person can act on it (write in the room, or Stop) or leave it; it asks for nothing.
 - **The rail row** uses the same function, so a waiting room reads “Waiting” there rather than “Idle”.
 
 ## One wake for stalled work
 
-When the room line has read “Stalled” for 10 minutes (the issue’s definition of idle), Postbox wakes the agent that posted the oldest block with open steps, once, with a notice from Postbox (the inbox’s `check` entry, as #1975’s wakes use): “Nothing in this room has run for 10 minutes, and your progress block “Release plan” still has open steps. Run the next one, close them, or say in the room who it waits on.”
+When the room line turns “Stalled”, Postbox wakes the agent that posted the oldest block with open steps that it hasn’t woken anyone for, with a notice from Postbox (the inbox’s `check` entry, as #1975’s wakes use): “Nothing in this room has run for 10 minutes, and your progress block ‘Release plan’ still has open steps. Run the next one, close them, or say in the room who it waits on.”
 
 - **It goes to an agent, not the person.** The agent can act; designs/intent.md, “Agents work together without waiting on you”, asks that work move without the person.
-- **Once per stall.** Any turn in the room ends the stall. A wake whose turn leaves the steps open and starts nothing doesn’t wake again until another turn in the room has run, so it can’t loop.
+- **Once per block, until the block changes.** Postbox notes the block’s version when it wakes for it, and wakes for that block again only after the block is updated. A block left with a stalled step after its work was done elsewhere costs one turn, not one after every quiet spell: each wake is a paid turn while the person may be away. A room whose only open blocks were all woken for stays “Stalled” on its line and wakes no one.
 - **No setting and no coordinator role.** Postbox doesn’t know who coordinates a room; the agent that posted the open steps is the one that said the work is its own.
 
 ## Tests
@@ -63,7 +66,8 @@ When the room line has read “Stalled” for 10 minutes (the issue’s definiti
 - The room line’s function, over a store built for each row of the table: each picks its line, and needs-you wins over all of them.
 - A room with an open progress step and nothing running reads “Stalled”; closing the step reads “Quiet”; a scheduled wake reads “Waiting”.
 - The line adds nothing to `needs.mjs`’s count, the tab title or notifications: a test fails if it does.
-- On a fake clock, a stall of 10 minutes wakes the open block’s owner once; a second 10 minutes with no other turn doesn’t wake it again; a turn elsewhere in the room starts a new count.
+- On a fake clock, a stall of 10 minutes wakes the open block’s owner once. Two stalls on an unchanged block, with another turn in the room between them, give one wake; an update to the block between them gives two. Waking again on an unchanged block fails the first.
+- A room whose progress steps are held by background work reads “Waiting”, and a step marked stalled at a turn’s end reads “Quiet” until 10 minutes pass with nothing run.
 - A browser spec in both runs shows the header line for “Waiting”, “Stalled” and “Quiet”, and the sidebar rows for a queued message, a scheduled wake and a paused run clock.
 
 ## Order
