@@ -2,7 +2,7 @@
 // Codex adapter (codex.mjs). Moved out of codex.mjs.
 
 import { HarnessEvents } from '../harness-events.mjs';
-import { withQuota } from '../harness-failure.mjs';
+import { withNetwork, withQuota } from '../harness-failure.mjs';
 import { itemCompleted, itemStarted } from './codex-events.mjs';
 import { codexContextPercent } from './context-usage.mjs';
 import { codexQuota, emitQuota } from './quota-windows.mjs';
@@ -12,8 +12,21 @@ export const codexEffortOf = (persona) => (effortOf(persona) === 'max' ? 'xhigh'
 
 export const errorText = (x) => String(x?.error?.message ?? x?.message ?? 'Codex app-server failed.');
 
-/** Wraps a Codex turn error with its structured quota mark (#442). */
-export const codexError = (text, result) => withQuota(new Error(text), result?.quota);
+/** Wraps a Codex turn error with its structured quota and network marks (#442, #1924). */
+export const codexError = (text, result) => withNetwork(withQuota(new Error(text), result?.quota), Boolean(result?.network));
+
+/**
+ * Whether a CodexErrorInfo object names a transport/network failure with no HTTP status (#1924):
+ * `httpConnectionFailed`, `responseStreamConnectionFailed`, or `responseStreamDisconnected` with `httpStatusCode: null`.
+ * A non-null HTTP status is a server response rather than a lost connection.
+ * @param {unknown} info
+ */
+export function isCodexNetworkError(info) {
+  if (!info || typeof info !== 'object') return false;
+  const o = /** @type {Record<string, any>} */ (info);
+  const detail = o.httpConnectionFailed ?? o.responseStreamConnectionFailed ?? o.responseStreamDisconnected;
+  return Boolean(detail && typeof detail === 'object' && detail.httpStatusCode == null);
+}
 
 /**
  * A turn’s agent messages as they stream: their text, held while only white space has come, and each one open until
@@ -58,20 +71,33 @@ function messageStream(emit) {
   };
 }
 
-/** Tracks structured quota marks across a Codex turn (#442) so turn/completed keeps an earlier error notification’s quota. */
+/**
+ * Tracks structured failure marks across a Codex turn (#442, #1924): retries after a stream disconnect carry
+ * `responseStreamDisconnected` (`httpStatusCode: null`), then Codex’s final `error` (`willRetry: false`) and
+ * `turn/completed` (`status: "failed"`) downgrade `codexErrorInfo` to `"other"`. Any real output clears the retry mark.
+ */
 function failureMarks() {
+  let retryNetwork = false;
   let lastQuota = /** @type {{ until: null } | null} */ (null);
   return {
-    /** @param {unknown} info */
-    onError(info) {
+    progress() {
+      retryNetwork = false;
+    },
+    /** @param {unknown} info @param {boolean} willRetry */
+    onError(info, willRetry) {
       const quota = info === 'usageLimitExceeded' ? { until: null } : null;
       if (quota) lastQuota = quota;
-      return quota ? { quota } : {};
+      const directNetwork = isCodexNetworkError(info);
+      if (directNetwork) retryNetwork = true;
+      else if (!willRetry && info && info !== 'other') retryNetwork = false;
+      const network = directNetwork || (!willRetry && retryNetwork && (!info || info === 'other'));
+      return { ...(quota ? { quota } : {}), ...(network ? { network: true } : {}) };
     },
     /** @param {unknown} info */
     onCompleted(info) {
       const quota = info === 'usageLimitExceeded' ? { until: null } : lastQuota;
-      return quota ? { quota } : {};
+      const network = isCodexNetworkError(info) || (retryNetwork && (!info || info === 'other'));
+      return { ...(quota ? { quota } : {}), ...(network ? { network: true } : {}) };
     },
   };
 }
@@ -110,7 +136,7 @@ function turnNotice(ctx, emit, method, p, { seen, marks }) {
       if (p.turn?.model) ctx.reported?.({ model: p.turn.model, effort: p.turn.effort ?? codexEffortOf(ctx.persona) });
       if (p.turn?.id) ctx.checkpoint?.({ turnId: p.turn.id, threadId: ctx.state.codexThreadId });
       emit({ kind: 'turn_end', isError: status === 'failed' });
-      // A failed turn’s TurnError, for its reason and quota mark when no error notification came before it (#425, #442).
+      // A failed turn’s TurnError, for its reason and structured marks when no error notification came before it (#425, #1924).
       return {
         completed: true,
         status,
@@ -122,9 +148,8 @@ function turnNotice(ctx, emit, method, p, { seen, marks }) {
       emitQuota(emit, codexQuota(p.rateLimits)); // the quota’s usage, for the composer’s quota line (#442)
       return null;
     case 'error':
-      // Out of quota (#442). The error doesn’t say which rate limit window ran out, so no reset time here; the
-      // windows’ figures reach the quota line from account/rateLimits/updated.
-      return { error: errorText(p), ...marks.onError(p.error?.codexErrorInfo ?? null) };
+      // Out of quota (#442) or transport/network loss (#1924), read from codexErrorInfo.
+      return { error: errorText(p), ...marks.onError(p.error?.codexErrorInfo ?? null, p.willRetry === true) };
     default:
       return null;
   }
@@ -144,10 +169,12 @@ export function createCodexMapper(ctx, io = {}) {
     const p = msg?.params ?? {};
     switch (msg?.method) {
       case 'item/started':
+        marks.progress();
         if (p.item?.type === 'contextCompaction') emit({ kind: 'status', step: 'Summarizing the conversation' });
         else itemStarted(emit, p.item);
         return null;
       case 'item/completed':
+        marks.progress();
         // Codex says only that it compacted (recorded with codex-cli 0.167.0): no summary, and no count of the context
         // before or after, so the compaction carries none.
         if (p.item?.type === 'contextCompaction') emit({ kind: 'compaction', summary: 'Codex summarized the earlier conversation to make room.' });
@@ -155,9 +182,11 @@ export function createCodexMapper(ctx, io = {}) {
         else itemCompleted(emit, p.item, io.read);
         return null;
       case 'item/agentMessage/delta':
+        marks.progress();
         messages.delta(p);
         return null;
       case 'item/commandExecution/outputDelta':
+        marks.progress();
         if (p.itemId) emit({ kind: 'tool_output', id: p.itemId, text: String(p.delta ?? '') });
         return null;
       default:
