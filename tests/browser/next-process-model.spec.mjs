@@ -2,6 +2,7 @@
 // waits for that process to exit. Its row names the next process’s model, and doesn’t say “not” the model you set.
 
 import { expect, test } from '@playwright/test';
+import { endLiveProcess } from '../../server/live-stop.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -21,15 +22,19 @@ const row = (/** @type {any} */ page, /** @type {string} */ handle) =>
     .filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${handle}$`) }) })
     .locator('.agent-btn');
 
-test('#1975 an agent whose model changed while its process runs on shows the new one as next, not as a mismatch', async ({ page }) => {
-  const p = app.rt.createPersona({ handle: 'runner', backend: 'claude-code', model: 'claude-sonnet-5-5', effort: 'medium' });
+test('#1975 an agent whose model changed while its process runs on shows the new one as next, then the new one at the exit', async ({ page }) => {
+  const p = app.rt.createPersona({ handle: 'runner', backend: 'claude-code', model: 'claude-opus-5-5', effort: 'medium' });
   const t = app.rt.createThread({ projectId: 'pr_next', title: 'Next', personaIds: [p.id] });
   const se = arrange.agentIn(app.rt, t.id);
-  arrange.setSession(app.rt, se.id, { lastModel: 'claude-opus-5-5', lastEffort: 'medium', liveProcess: true });
+  // Its last turn answered with Opus, and its process runs on with it (live-process.mjs sets liveProcess so).
+  arrange.setSession(app.rt, se.id, { lastModel: 'claude-opus-5-5', lastEffort: 'medium', liveProcess: { model: 'claude-opus-5-5', effort: 'medium' } });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
+  await expect(row(page, 'runner')).toHaveText(/Opus 5\.5 · medium effort$/);
+  // The person changes the model, as the settings sheet saves it.
+  app.rt.updatePersona(p.id, { model: 'claude-sonnet-5-5' });
   await expect(row(page, 'runner')).toHaveText(/Opus 5\.5, Sonnet 5\.5 next · medium effort$/);
-  // The process exits: the mismatch reads as it always did, until the next turn answers with the new model.
-  arrange.setSession(app.rt, se.id, { liveProcess: false });
-  await expect(row(page, 'runner')).toHaveText(/Opus 5\.5, not Sonnet 5\.5 · medium effort$/);
+  // The process exits: the next turn runs the new model, and the row says so.
+  endLiveProcess(app.rt, se.id);
+  await expect(row(page, 'runner')).toHaveText(/Sonnet 5\.5 · medium effort$/);
 });

@@ -243,8 +243,10 @@ export class Sessions {
    */
   forgetReported(was, next) {
     if (next.backend === was.backend && next.model === was.model && (next.contextWindow ?? null) === (was.contextWindow ?? null)) return;
+    // Not while its process runs on: its turns still run the old model, and the page says the new one is next
+    // (shared/agent-facts.mjs). Its exit forgets them (live-stop.mjs, endLiveProcess).
     for (const pending of Object.values(this.store.pending.sessions()))
-      if (pending.personaId === next.id && (pending.lastModel || pending.lastEffort || pending.lastContextWindow))
+      if (pending.personaId === next.id && !pending.liveProcess && (pending.lastModel || pending.lastEffort || pending.lastContextWindow))
         this.update(pending.id, { lastModel: null, lastEffort: null, lastContextWindow: null });
   }
 

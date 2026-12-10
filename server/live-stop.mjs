@@ -5,6 +5,7 @@
 // A store outage stops it too. Whichever way its record goes (its exit, or a watchdog that stops waiting for it), what
 // waited behind it goes on (releaseHeld), and the inbox is woken.
 
+import { effortOf, modelOf } from './adapters/setup.mjs';
 import { takePending } from './message-queue.mjs';
 /**
  * The running jobs of the session’s live process, which any turn in it started. Pending, as runningJobs reads (#623).
@@ -16,6 +17,21 @@ export function processJobs(rt, sessionId) {
 
 /** How long a stopped process may take to exit before Postbox stops waiting for it, as for a stopped turn (#126). */
 export const STOP_WATCHDOG_MS = 15000;
+
+/**
+ * The session’s process no longer runs on past its turn: the page stops reading a changed model or effort as waiting
+ * for it (shared/agent-facts.mjs). If the setting changed while it ran, the model and effort its turns reported go now,
+ * as a change forgets them when no process runs (Sessions.forgetReported), so the next turn reports the new ones.
+ * @param {any} rt @param {string} sessionId
+ */
+export function endLiveProcess(rt, sessionId) {
+  const se = rt.store.pending.session(sessionId);
+  const ran = se?.liveProcess;
+  if (!ran) return;
+  const persona = rt.store.pending.persona(se.personaId);
+  const changed = persona && (modelOf(persona) !== ran.model || effortOf(persona) !== ran.effort);
+  rt.sessions.update(sessionId, { liveProcess: null, ...(changed ? { lastModel: null, lastEffort: null } : {}) });
+}
 
 /**
  * The messages that waited behind a live process go on, in order, once its record has gone: at its exit, or when Postbox
@@ -44,7 +60,7 @@ function watchIdleStop(rt, sessionId, execution) {
     );
     rt.running.closeExecution(sessionId, execution);
     execution.exit();
-    rt.sessions.update(sessionId, { liveProcess: false });
+    endLiveProcess(rt, sessionId);
     const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
     if (se?.state === 'stopping' && !rt.turns.has(sessionId)) rt.sessions.update(sessionId, { state: 'idle', currentStep: '' });
     releaseHeld(rt, sessionId, execution);
