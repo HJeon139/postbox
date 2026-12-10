@@ -1,42 +1,69 @@
 // #1975, slice 2, part 2b-iii (designs/508/1975-live-process.md, “Which message enters a live process”; #2119): while
 // an agent’s Claude Code process still runs its work past its turn, a changed model or effort waits for that process
-// to exit. Its facts say so, “new model from the next process”, and raise no “not the model you set”.
+// to exit. Its facts say what’s next, worded by what changed, and raise no “not the model you set” for it; a turn that
+// answered with another model than the process started with still does.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { settleInterrupted } from '../server/restart-sweep.mjs';
 import { chipEffort, chipModel, factsText, runsWith } from '../shared/agent-facts.mjs';
+import * as arrange from './arrange.mjs';
 import { room, until } from './live-process-room.mjs';
 
-const persona = { backend: 'claude-code', model: 'claude-sonnet-5-5', effort: 'high' };
-const ran = { lastModel: 'claude-opus-5-5', lastEffort: 'medium' };
+const ran = { lastModel: 'claude-opus-5-5', lastEffort: 'medium', liveProcess: { model: 'claude-opus-5-5', effort: 'medium' } };
+const facts = (/** @type {any} */ se, /** @type {any} */ persona) => /** @type {any} */ (runsWith(se, { backend: 'claude-code', ...persona }, {}));
 
-test('#1975 a change that waits for the running process is the next process’s, not “not the model you set”', () => {
-  const f = /** @type {any} */ (runsWith({ ...ran, liveProcess: true }, persona, {}));
-  assert.equal(f.modelDiffers, false);
-  assert.equal(f.effortDiffers, false);
-  assert.equal(f.nextProcess, true);
+test('#1975 a model change that waits for the running process is the next one’s, not “not the model you set”', () => {
+  const f = facts(ran, { model: 'claude-sonnet-5-5', effort: 'medium' });
+  assert.deepEqual([f.modelDiffers, f.nextModel, f.nextEffort], [false, true, false]);
   assert.equal(chipModel(f), 'Opus 5.5, Sonnet 5.5 next');
-  assert.equal(chipEffort(f), 'medium effort');
-  assert.match(factsText(f), /new model from the next process, after its running work: claude-sonnet-5-5, high effort$/);
+  assert.match(factsText(f), / · new model from the next process, after its running work: claude-sonnet-5-5$/);
   assert.doesNotMatch(factsText(f), /not the model you set/);
 });
 
-test('#1975 with no process running on, a changed model reads as it did: not the model you set', () => {
-  const f = /** @type {any} */ (runsWith({ ...ran }, persona, {}));
+test('#1975 an effort change alone that waits says so, as effort, not as a new model', () => {
+  const f = facts(ran, { model: 'claude-opus-5-5', effort: 'high' });
+  assert.deepEqual([f.effortDiffers, f.nextEffort, f.nextModel], [false, true, false]);
+  assert.equal(chipEffort(f), 'medium effort, high next');
+  assert.match(factsText(f), / · high effort from the next process, after its running work$/);
+  assert.doesNotMatch(factsText(f), /new model/);
+});
+
+test('#1975 a turn that answered with another model than its process started with is still the alarm (#2119)', () => {
+  const f = facts({ ...ran, lastModel: 'claude-sonnet-5-5' }, { model: 'claude-opus-5-5', effort: 'medium' });
   assert.equal(f.modelDiffers, true);
-  assert.equal(f.nextProcess, false);
+  assert.equal(f.nextModel, false);
   assert.match(factsText(f), /not the model you set/);
 });
 
-test('#1975 the session says its process runs on while it does, and stops saying so at the exit', { timeout: 15_000 }, async () => {
+test('#1975 with no process running on, a changed model reads as it did', () => {
+  const f = facts({ lastModel: 'claude-opus-5-5', lastEffort: 'medium' }, { model: 'claude-sonnet-5-5', effort: 'medium' });
+  assert.equal(f.modelDiffers, true);
+  assert.match(factsText(f), /not the model you set/);
+});
+
+test('#1975 through the turn path: the process’s model is kept while it runs on, a change keeps the last model, and the exit forgets both', {
+  timeout: 15_000,
+}, async () => {
   let go = () => {};
   const resume = new Promise((r) => {
     go = () => r(undefined);
   });
-  const { rt, store, t, se } = room(['background-done', 'block'], { pauseAfter: 33, resume });
+  const { rt, store, t, se, persona } = room(['background-done', 'block'], { pauseAfter: 33, resume });
   rt.sendMessage(t.id, { text: '@coder run the job in the background' });
-  await until(() => store.state.sessions[se.id].liveProcess === true, 'its process ran on past its turn');
+  await until(() => store.state.sessions[se.id].liveProcess?.model === 'claude-opus-5-5', 'its process ran on past its turn, with the model it started with');
+  arrange.setSession(rt, se.id, { lastModel: 'claude-opus-5-5' });
+  rt.updatePersona(persona.id, { model: 'claude-sonnet-5-5' });
+  assert.equal(store.state.sessions[se.id].lastModel, 'claude-opus-5-5', 'kept: the old process still runs it');
   go();
   await until(() => rt.running.executionOf(se.id) === undefined, 'the process exited');
-  assert.equal(store.state.sessions[se.id].liveProcess, false);
+  assert.equal(store.state.sessions[se.id].liveProcess, null);
+  assert.equal(store.state.sessions[se.id].lastModel ?? null, null, 'forgotten at the exit, as a change forgets it when no process runs');
+});
+
+test('#1975 a restart ends what a process ran on with', () => {
+  const r = room(['block']);
+  arrange.setSession(r.rt, r.se.id, { liveProcess: { model: 'claude-opus-5-5', effort: 'medium' } });
+  settleInterrupted(r.rt);
+  assert.equal(r.store.state.sessions[r.se.id].liveProcess, null);
 });

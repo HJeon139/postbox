@@ -4,6 +4,7 @@ import { ASKING } from '../shared/catalog.mjs';
 import { liveDetail } from '../shared/step-fold.mjs';
 import { fixEnded } from './apps.mjs';
 import { challengerWins, nextNeed, RANK, stateFor } from './card-needs.mjs';
+import { endLiveProcess } from './live-stop.mjs';
 import { wakeAfterCrash } from './live-wakes.mjs';
 import { heldOfCutOff } from './turn-held.mjs';
 import { foldSteps } from './turn-steps.mjs';
@@ -37,7 +38,7 @@ export function settleInterrupted(rt) {
   // settling its state below ends that wait.
   wakeAfterCrash(rt);
   // No process outlives a restart: a change it waited for applies now (shared/agent-facts.mjs).
-  for (const se of Object.values(rt.store.pending.sessions())) if (se.liveProcess) rt.sessions.update(se.id, { liveProcess: false });
+  for (const se of Object.values(rt.store.pending.sessions())) endLiveProcess(rt, se.id);
   for (const se of Object.values(rt.s.sessions)) {
     // A turn was running: its state says so, or a permission it was blocked on is the need, which only a running turn has.
     if (!RUNNING.includes(se.state) && se.needs?.kind !== 'permission') continue;
