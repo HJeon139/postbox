@@ -113,7 +113,7 @@ export const PENDING = {
   // A process that ran on past its turn (#1975): the session a turn the CLI starts itself works in, whether it shows the
   // wait on background work, and at the exit, the session whose wait ends and whose held progress steps stall, each
   // maybe written behind a held commit (#623).
-  'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone'],
+  'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone', 'replyOf'], // replyOf: the reply an idle Stop’s line goes under, maybe added behind a held commit (#2182)
   'live-stop.mjs': ['processJobs', 'releaseHeld', 'watchIdleStop'], // the jobs Stop keeps or stops with the process, maybe recorded behind a held commit; the session whose waiting messages go on, and whose “Stopping” settles, maybe made behind one
   'live-wakes.mjs': ['wakeForStoppedJobs'], // the session the wake goes to, maybe made behind a held commit, as Delivery’s send reads it
   'narrow-save.mjs': ['guardNarrowing', 'guardNarrowing', 'narrowedSince', 'updatePersonaGuarded'], // the sessions a save reaches, each one’s probe turn and its conversation’s title for the confirm, and the session whose grant a save narrowed since its process started, maybe made behind a held commit

@@ -41,7 +41,7 @@ export function watchStore(rt) {
         for (const id of [...rt.turns.keys()]) stopForStore(rt, id);
         // A process that ran on past its turn is stopped too, as Stop stops it: a turn it would start could reply into
         // a store that a reload then discards (#1975).
-        for (const id of [...rt.running.executions.keys()]) if (!rt.turns.has(id)) stopIdleProcess(rt, id);
+        for (const id of [...rt.running.executions.keys()]) if (!rt.turns.has(id)) stopIdleProcess(rt, id, { by: 'store' });
       }
     } catch (e) {
       // A listener runs inside the store’s writer: an error here must not end Postbox.
