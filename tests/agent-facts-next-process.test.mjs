@@ -67,3 +67,17 @@ test('#1975 a restart ends what a process ran on with', () => {
   settleInterrupted(r.rt);
   assert.equal(r.store.state.sessions[r.se.id].liveProcess, null);
 });
+
+test('#1975 after a change, a turn that answered with a third model is the alarm, not “next” (#2119)', () => {
+  // The process started on Opus, the setting is now Sonnet, and a turn answered with Haiku.
+  const f = facts({ ...ran, lastModel: 'claude-haiku-5-5' }, { model: 'claude-sonnet-5-5', effort: 'medium' });
+  assert.deepEqual([f.modelDiffers, f.nextModel], [true, false]);
+  assert.match(factsText(f), /not the model you set/);
+});
+
+test('#1975 after an effort change, a turn that answered at a third effort is the mismatch, not “next”', () => {
+  // The process started at medium, the setting is now high, and a turn answered at low.
+  const f = facts({ ...ran, lastEffort: 'low' }, { model: 'claude-opus-5-5', effort: 'high' });
+  assert.deepEqual([f.effortDiffers, f.nextEffort], [true, false]);
+  assert.equal(chipEffort(f), 'low effort, set to high');
+});
