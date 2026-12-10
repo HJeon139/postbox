@@ -127,6 +127,18 @@ test('#1924 Codex: a retry that recovered or ended in a non-network error is not
   const afterProgress = await codexFailsWith({ message: 'Something else.', codexErrorInfo: 'other' }, [retryNotice, delta]);
   assert.equal(isNetworkFailure(afterProgress), false, 'progress clears earlier retry network mark');
 
+  // Recovered by any real output, not only a text delta: an item starting or completing, or a command's output (#1924).
+  // Each clears the retry's network mark, so a turn that ran tools after reconnecting isn't resent or its wake replayed.
+  const realOutput = [
+    { method: 'item/started', params: { item: { type: 'reasoning', id: 'rs_1' } } },
+    { method: 'item/completed', params: { item: { type: 'reasoning', id: 'rs_1' } } },
+    { method: 'item/commandExecution/outputDelta', params: { itemId: 'cmd_1', delta: 'ok' } },
+  ];
+  for (const notice of realOutput) {
+    const err = await codexFailsWith({ message: 'Something else.', codexErrorInfo: 'other' }, [retryNotice, notice]);
+    assert.equal(isNetworkFailure(err), false, `${notice.method} after a retry clears its network mark`);
+  }
+
   // Ended with explicit non-network codexErrorInfo (badRequest) on turn/completed.
   const badReq = await codexFailsWith({ message: 'Invalid request.', codexErrorInfo: 'badRequest' }, [retryNotice]);
   assert.equal(isNetworkFailure(badReq), false, 'explicit non-network codexErrorInfo on turn/completed overrides retry network mark');
@@ -135,4 +147,10 @@ test('#1924 Codex: a retry that recovered or ended in a non-network error is not
   const badReqNotice = { method: 'error', params: { error: { message: 'Invalid request.', codexErrorInfo: 'badRequest' }, willRetry: false } };
   const badReqThenOther = await codexFailsWith({ message: 'Invalid request.', codexErrorInfo: 'other' }, [retryNotice, badReqNotice]);
   assert.equal(isNetworkFailure(badReqThenOther), false, 'non-network error notification clears earlier retry network mark even if turn/completed says other');
+});
+
+test('#1924 Codex: an unknown object-shaped CodexErrorInfo with a null status is not marked as network failure', async () => {
+  // Only the three variants Codex documents as transport failures count; a new variant stays undecided, not network.
+  const err = await codexFailsWith({ message: 'Something new.', codexErrorInfo: { someFutureVariant: { httpStatusCode: null } } });
+  assert.equal(isNetworkFailure(err), false);
 });
