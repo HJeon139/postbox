@@ -1,8 +1,9 @@
 // #1975, slice 2, part 2b (designs/architecture/background-processes.md, “When a message counts as delivered”): the
 // CLI’s replay of a message written into its live process is the proof it took it. The replay marks what the turn took
 // as accepted (`acceptedAt`), which stays `taken` until the turn settles; a process that ends before the replay never
-// had the message, so it goes back to waiting, not as a resend; one that ends after it lost a turn it had, which reopens
-// once as a resend, without the old mark. Through the normal turn path, with a stand-in CLI that plays
+// had the message, so it goes back to waiting, not as a resend; one that ends after it had the message, so its turn
+// fails as on main, for the person to Retry (only a turn lost to the network reopens, once, as a resend, without the
+// old mark). Through the normal turn path, with a stand-in CLI that plays
 // delivery-routes’ scenarioa-prime-framing1-plain-postresult (2.1.296), cut short: a message written after the first
 // result (line 12) while a job ran, whose turn’s init is line 13 and whose replay is line 16.
 

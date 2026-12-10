@@ -261,7 +261,8 @@ class LiveTurns {
       turn.stop.settle(() => {
         turn.stop.off();
         // A written message whose turn began but that the CLI never replayed didn’t reach it either: it goes back too,
-        // not as a resend. One it replayed was taken, and its lost turn reopens once as a resend (turnFailed).
+        // not as a resend. One it replayed was taken: its turn settles as any turn whose process exits before its result,
+        // failing for the person to Retry, and only one lost to the network reopens once as a resend (turnFailed).
         turn.settle(turn.written && !turn.accepted ? notTaken() : exitFailure(turn.mapper, code, stderr));
         gone();
       });
