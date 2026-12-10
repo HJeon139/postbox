@@ -75,4 +75,13 @@ test('#2182 Stop on an agent whose process runs on with no turn puts “Backgrou
   rt.stop(se.id, { by: 'you', jobs: 'stop' });
   await expect(item.locator('.stopped-tag'), 'once the process has exited').toHaveText(/^Background work stopped by you at /);
   await expect(item, 'the reply itself stays as it was').not.toContainText('Stopped by you at');
+  // Anyone else’s stop isn’t credited to the person: a reason it knows is named, and one it doesn’t names no one.
+  const at = Date.now();
+  for (const [by, text] of [
+    ['clock', /^Background work stopped at .+: its run clock reached its budget$/],
+    ['hung', /^Background work stopped at \d{1,2}:\d{2}(?: [AP]M)?$/],
+  ]) {
+    rt.threads.patchItem(t.id, reply.id, { processStopped: { by, at } });
+    await expect(item.locator('.stopped-tag'), by).toHaveText(text);
+  }
 });

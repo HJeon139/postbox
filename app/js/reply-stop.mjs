@@ -108,7 +108,7 @@ export function stoppedTag(it) {
   return [heldLine(it), h('span.stopped-tag', text)];
 }
 
-/** Why a Stop with no turn running ended a process’s background work, by who stopped it; the person’s reads “by you”. */
+/** Why a Stop with no turn running ended a process’s background work, by who stopped it; only the person’s names them. */
 const PROCESS_STOPPED_BY = {
   store: 'Postbox couldn’t save changes',
   clock: 'its run clock reached its budget',
@@ -123,7 +123,9 @@ const PROCESS_STOPPED_BY = {
 export function processStoppedTag(it) {
   const { by, at } = it.processStopped;
   const why = Object.hasOwn(PROCESS_STOPPED_BY, by) ? PROCESS_STOPPED_BY[/** @type {keyof typeof PROCESS_STOPPED_BY} */ (by)] : null;
-  return h('span.stopped-tag', why ? `Background work stopped at ${timeOf(at)}: ${why}` : `Background work stopped by you at ${timeOf(at)}`);
+  // “By you” only when the person stopped it: anyone else, named or not, isn’t credited to them.
+  if (by === 'you') return h('span.stopped-tag', `Background work stopped by you at ${timeOf(at)}`);
+  return h('span.stopped-tag', why ? `Background work stopped at ${timeOf(at)}: ${why}` : `Background work stopped at ${timeOf(at)}`);
 }
 
 /**
