@@ -116,3 +116,29 @@ test('a card waited on again after a restart offers its need from the session as
   await settled(r);
   await r.close();
 });
+
+test('a live host turn’s session is found as written behind a held commit (#1896, sessionOfTurn, byTurn)', async () => {
+  const r = await heldRig();
+  const turn = await running(r);
+  assert.ok(r.rt.remote.byTurn.has(turn), 'the turn is live here');
+  const release = await r.hold();
+  r.rt.sessions.update(r.se().id, { handle: 'renamed' });
+  assert.equal(sessionOfTurn(r.rt.remote, turn)?.handle, 'renamed');
+  await release();
+  r.d.end(turn);
+  await settled(r);
+  await r.close();
+});
+
+test('an ended host turn’s session is found as written behind a held commit (#1896, sessionOfTurn, endedTurns)', async () => {
+  const r = await heldRig();
+  const turn = await running(r);
+  r.d.end(turn);
+  await settled(r);
+  assert.ok(r.rt.remote.endedTurns.has(turn) && !r.rt.remote.byTurn.has(turn), 'the turn ended, and is remembered');
+  const release = await r.hold();
+  r.rt.sessions.update(r.se().id, { handle: 'renamed' });
+  assert.equal(sessionOfTurn(r.rt.remote, turn)?.handle, 'renamed');
+  await release();
+  await r.close();
+});
