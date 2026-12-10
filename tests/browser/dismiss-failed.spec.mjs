@@ -165,6 +165,7 @@ test('#2188 a failed turn Claude Code started itself offers Dismiss, not Retry, 
   const callout = page.locator(`#main [data-key="${it.id}"] .callout`);
   await expect(callout.getByRole('button')).toHaveText(['Dismiss']);
   await expect(callout).toContainText('Claude Code started this turn itself, so there’s nothing to send again.');
+  await expect(callout, 'quiet: the person didn’t ask for it and can only dismiss it').not.toHaveAttribute('role', 'alert');
   await callout.getByRole('button', { name: 'Dismiss' }).click();
   await expect.poll(() => app.store.state.sessions[se.id].needs, { message: 'the need is released' }).toBe(null);
   await expect(callout).toContainText('Dismissed');

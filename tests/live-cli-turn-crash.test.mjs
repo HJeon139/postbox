@@ -21,6 +21,10 @@ test('#1975 a turn the CLI started itself, whose process exits before its result
   const failed = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
   assert.equal(failed.length, 1, 'its turn failed, with a reply that says so');
   assert.deepEqual(failed[0].asked, { cli: true }, 'marked as asked nothing: Claude Code started it');
+  // The person didn’t ask for it and can’t retry it: no “needs you” (AGENTS.md, “No unactionable alarms”; #2188).
+  const needs = r.store.state.sessions[r.se.id].needs;
+  assert.notEqual(needs?.itemId, failed[0].id, `no need for it: ${JSON.stringify(needs)}`);
+  assert.notEqual(r.store.state.sessions[r.se.id].state, 'failed', 'and the agent isn’t held as failed: other agents’ messages still start its turns');
   // Retry has nothing to send: it refuses, and runs no turn, rather than sending the person’s last message again,
   // which would run their background work again (found in review of #2188).
   await assert.rejects(
