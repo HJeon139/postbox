@@ -1,0 +1,72 @@
+// #1975 slice 3, PR 1 (the plan reviewed in the room, 10 December 2026): each line written into a running Claude Code
+// turn is owed its own replay, matched in the order the lines were written, and a replay marks only what its own line
+// carried. No behavior changes yet: a turn’s own message is its one owed line. The events are delivery-routes’
+// claude-code-stream-input (2.1.296), where a line written during a Bash call is replayed after the call’s result
+// (line 6), after the turn’s own message (line 2), and both are answered in one turn with one result (line 11).
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { liveTurns } from '../server/adapters/claude-live.mjs';
+import { userLine } from '../server/adapters/claude-stdin.mjs';
+import { Bus } from '../server/bus.mjs';
+import { Delivery } from '../server/delivery.mjs';
+import { Running } from '../server/running.mjs';
+import { Store } from '../server/store.mjs';
+import { fixture } from './claude-stdin-fixture.mjs';
+
+const STREAM = fixture('delivery-routes/claude-code-stream-input');
+
+test('the recording has two replays in one turn: its own message (2), and a line written during its Bash call (6)', () => {
+  assert.deepEqual(
+    STREAM.flatMap((e, i) => (e.isReplay ? [i + 1] : [])),
+    [2, 6],
+  );
+  assert.equal(STREAM.filter((e) => e.type === 'result').length, 1);
+});
+
+test('a line with priority "next" says so, and one without carries no priority', () => {
+  assert.equal(JSON.parse(userLine('Hi', { priority: 'next' })).priority, 'next');
+  assert.equal(Object.hasOwn(JSON.parse(userLine('Hi')), 'priority'), false);
+});
+
+/** The router over a process that does nothing, recording what each replay marked. */
+function router() {
+  const marked = /** @type {(string[] | undefined)[]} */ ([]);
+  const ctx = { live: { accepted: (/** @type {string[] | undefined} */ entries) => marked.push(entries) } };
+  const read = Object.assign(() => {}, { owed: () => 0, holding: () => ({ subagents: 0, looping: false }), wrote: () => {} });
+  const turns = /** @type {any} */ (
+    liveTurns({ ctx, mapper: { push: () => {} }, end: () => {} }, { child: { stdin: {} }, read, exited: Promise.resolve(), procs: {} })
+  );
+  return { turns, marked };
+}
+
+test('#1975 each replay answers the oldest line still owed one: the turn’s own first, then a later line’s own entries', () => {
+  const { turns, marked } = router();
+  turns.push(STREAM[0]); // init
+  turns.push(STREAM[1]); // the turn’s own message, replayed
+  assert.deepEqual(marked, [undefined], 'its own message marks all the turn took');
+  // A line written into the turn during its Bash call (lines 3 to 5), owed its replay.
+  turns.current.owed.push({ own: false, entries: ['en_2'] });
+  for (const e of STREAM.slice(2, 5)) turns.push(e);
+  assert.equal(marked.length, 1, 'the tool’s own result isn’t a replay');
+  turns.push(STREAM[5]);
+  assert.deepEqual(marked, [undefined, ['en_2']], 'the later line marks only what it carried');
+  turns.push(STREAM[5]);
+  assert.equal(marked.length, 2, 'a replay with no line owed marks nothing');
+});
+
+test('Delivery.accepted narrowed to entries marks only those the turn took', () => {
+  const store = new Store(null);
+  store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state: 'idle' });
+  const running = new Running();
+  running.begin({ sessionId: 'se_b' });
+  const delivery = new Delivery({ store, bus: new Bus(), running, chainHeld: () => false, sizeOf: () => 0 });
+  const a = delivery.send({ sessionId: 'se_b', threadId: 'th_c', source: 'mention', itemId: 'it_1', from: 'alpha' });
+  const b = delivery.send({ sessionId: 'se_b', threadId: 'th_c', source: 'mention', itemId: 'it_2', from: 'alpha' });
+  delivery.takeOne('se_b', a.id, 'tu_1');
+  delivery.takeOne('se_b', b.id, 'tu_1');
+  delivery.accepted('se_b', 'tu_1', [b.id]);
+  const at = (/** @type {string} */ id) => delivery.inbox('se_b').find((e) => e.id === id)?.acceptedAt ?? null;
+  assert.equal(at(a.id), null);
+  assert.equal(typeof at(b.id), 'number');
+});
