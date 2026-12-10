@@ -220,6 +220,9 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   const gone = () => (execution?.outlived ? execution.gone : rt.running.closeExecution(turn.sessionId, execution));
   turn.exited = run.then(gone, gone);
   const ended = (/** @type {any} */ err) => {
+    // A message its live process never took: what it took goes back to the inbox (Delivery.untake), and the turn ends
+    // as a stop does, with no failure to show.
+    if (err?.notTaken) rt.delivery.untake(se.id, turn.id);
     endTurn(rt, turn, err);
     if (execution) waitingOnProcess(rt, se.id, execution); // its process runs on (live-process.mjs)
   };

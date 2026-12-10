@@ -1,8 +1,8 @@
 // Whether a message enters a Claude Code process that outlived its turn (#1975, slice 2, part 2b; designs/508/
 // 1975-live-process.md, “Which message enters a live process”). The runtime asks before the message’s turn begins, so a
 // message that can’t enter waits for the exit with nothing taken or begun, as in 2a. The adapter decides from the
-// arguments (claude-admit.mjs); the runtime adds what only it knows: the process is idle (outlived, no turn in it, not
-// retiring), nothing waits ahead of the message, and the message isn’t a slash command or a host turn’s attach, whose
+// arguments (claude-admit.mjs); the runtime adds what only it knows: the process is idle (outlived, with no turn in
+// it; the adapter refuses one being ended), nothing waits ahead of the message, and the message isn’t a slash command or a host turn’s attach, whose
 // turn the CLI runs as the prompt of a process of its own.
 
 import { adapterContext } from './turn-context.mjs';
@@ -14,7 +14,7 @@ import { newTurn } from './turn-new.mjs';
  * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
  */
 export function enters(rt, se, execution, message, { summarizeTo }) {
-  if (!execution.outlived || execution.retiring || execution.held.length || rt.turns.has(se.id)) return false;
+  if (!execution.outlived || execution.held.length || rt.turns.has(se.id)) return false;
   if (message.slash === true || typeof message.attach === 'string' || summarizeTo || typeof execution.control.admit !== 'function') return false;
   const persona = rt.persona(se.personaId);
   const probe = newTurn(se, message, persona, { where: se.threadId, slash: false, summarizeTo: null, asked: null });

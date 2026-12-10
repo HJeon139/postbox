@@ -6,6 +6,7 @@
 // replay 16, its result 19) before reporting the job (init 23, result 25).
 
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { sameProcess, sessionless } from '../server/adapters/claude-admit.mjs';
 import * as arrange from './arrange.mjs';
@@ -87,4 +88,49 @@ test('#1975 a message whose turn would resume another Claude Code session waits 
   await waits((r) =>
     arrange.setSession(r.rt, r.se.id, { backendState: { ...(r.store.state.sessions[r.se.id].backendState ?? {}), claudeSessionId: 'another-session' } }),
   );
+});
+
+test('#1975 a model change waits for the exit', { timeout: 15_000 }, async () => {
+  await waits((r) => r.rt.personas.update(r.se.personaId, { model: 'claude-sonnet-5-5' }));
+});
+
+test('#1975 a narrowed --disallowedTools waits for the exit: a deny rule added for the conversation', { timeout: 15_000 }, async () => {
+  await waits((r) => arrange.setSession(r.rt, r.se.id, { rules: { allow: [], ask: [], deny: ['Read'] } }));
+});
+
+test('#1975 a message to a process being ended waits for its exit', { timeout: 15_000 }, async () => {
+  await waits((r) => r.rt.running.retire(r.se.id));
+});
+
+test('#1975 a message with another waiting ahead of it waits too, so neither overtakes', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  arrange.setSession(r.rt, r.se.id, { allowOnce: ['Bash(ls)'] });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'First, with a rule allowed once.' });
+  arrange.setSession(r.rt, r.se.id, { allowOnce: [] });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'Second, which could enter.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  assert.equal(/** @type {any} */ (r.rt.running.executionOf(r.se.id)).held.length, 2, 'both wait, in order');
+});
+
+test('#1975 a message after the agent’s folder changed waits: a process of its own starts in the new folder', { timeout: 15_000 }, async () => {
+  await waits((r) => r.rt.personas.update(r.se.personaId, { folder: tmpdir() }));
+});
+
+test('#1975 a written message the process never took goes back to the inbox, untaken and not a resend, and runs in a new process', {
+  timeout: 15_000,
+}, async () => {
+  const r = await idleProcess();
+  r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
+  await until(() => lines(r.spawned[0]).length === 2, 'it was written into the running process');
+  const entry = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.state === 'taken');
+  assert.ok(entry, 'its turn took the entry');
+  // The process ends before it starts the message’s turn: no init, no replay.
+  r.children[0].emit('exit', 1, null);
+  r.children[0].emit('close', 1, null);
+  await until(() => r.spawned.length === 2, 'a new process took it');
+  assert.match(r.spawned[1].stdin, /please acknowledge/);
+  const again = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id === entry.id);
+  assert.notEqual(again?.resend, true, 'not a resend: the agent never had it');
+  assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'and no failed reply');
 });

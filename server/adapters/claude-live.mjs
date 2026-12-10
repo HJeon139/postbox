@@ -10,6 +10,7 @@ import { argsNow, sameProcess } from './claude-admit.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper, windowFor } from './claude-stream.mjs';
+import { folderOf } from './folder.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { effortOf } from './setup.mjs';
 
@@ -124,6 +125,8 @@ class LiveTurns {
     if (this.current || this.writing || !this.outlived || this.live.retiring() || this.child.stdin.writableEnded) return null;
     // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
     if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
+    // Its own folder only: a turn that would run in another folder starts a process of its own.
+    if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
     const { args, prompt } = argsNow({ ...this.started, session, message, ctx });
     if (!sameProcess(args, this.started.args)) return null;
     return () =>
@@ -189,7 +192,8 @@ class LiveTurns {
     this.writing = null;
     if (written) {
       written.stop.off();
-      written.settle(new Error('Claude Code ended before it took the message.'));
+      // Never taken: its turn ends as a stop does, quietly, and what it took goes back to the inbox (turn-run.mjs).
+      written.settle(Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true }));
     }
     const turn = this.current;
     this.current = null;
