@@ -38,6 +38,22 @@ test('#618: a change to one command looks it up once, not once per turn list', a
   await open(page, '', `.transcript[data-thread="${conv}"] .work-list-turn`);
   await newestShown(page, app, conv, LOAD);
   await settled(page);
+  // The turn lists draw before their ledger history is merged in (#2127 loads it on demand), so wait for the
+  // command this test patches to be in the client’s copy before counting.
+  const target = `wc_${TURNS - 1}_0`;
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          async ([c, id]) => {
+            const { client } = await import('/app/js/client.mjs');
+            return Boolean(client.state.work[c]?.some((entry) => entry.id === id));
+          },
+          [conv, target],
+        ),
+      { timeout: LOAD },
+    )
+    .toBe(true);
   // Counts the lookups by id in the conversation’s ledger from here on.
   await page.evaluate(async (c) => {
     const { client } = await import('/app/js/client.mjs');
