@@ -172,3 +172,46 @@ test('#1975 a report turn that starts clears the grace: a long one keeps stdin o
     read(result);
     assert.equal(stdin.writableEnded, true, 'at its result');
   }));
+
+test('#1975 the report grace is 10 s: well past the 2.8 to 4.4 s between a result and its report turn in the recordings', () => {
+  assert.equal(REPORT_GRACE_MS, 10_000);
+});
+
+test('#1975 events that change nothing owed neither cancel nor restart the report grace', () =>
+  onFakeClock(() => {
+    const { stdin, read } = held();
+    read(init);
+    read(tasks(['local_agent']));
+    read(tasks([]));
+    read(result);
+    mock.timers.tick(REPORT_GRACE_MS / 2);
+    read({ type: 'system', subtype: 'task_updated', task_id: 't0', patch: { status: 'completed' } });
+    read({ type: 'assistant', message: { content: [{ type: 'text', text: 'Waiting.' }] } });
+    mock.timers.tick(REPORT_GRACE_MS / 2 - 1);
+    assert.equal(stdin.writableEnded, false);
+    mock.timers.tick(1);
+    assert.equal(stdin.writableEnded, true, 'at the grace counted from the result');
+  }));
+
+test('#1975 the report grace doesn’t run during a turn: a task that ends mid-turn waits for that turn’s result', () =>
+  onFakeClock(() => {
+    const { stdin, read } = held();
+    read(init);
+    read(tasks(['local_agent']));
+    read(tasks([])); // ended while the first turn still runs
+    mock.timers.tick(3 * REPORT_GRACE_MS);
+    assert.equal(stdin.writableEnded, false, 'the turn runs on');
+  }));
+
+test('#1975 the report grace doesn’t run while a /loop wakeup is pending', () =>
+  onFakeClock(() => {
+    const { stdin, read } = held();
+    read(init);
+    read(tasks(['local_agent']));
+    read(wakeupCall('toolu_w3', { scheduledFor: 1796834940000 })[0]);
+    read(wakeupCall('toolu_w3', { scheduledFor: 1796834940000 })[1]);
+    read(result);
+    read(tasks([])); // a report owed, and a wakeup pending
+    mock.timers.tick(3 * REPORT_GRACE_MS);
+    assert.equal(stdin.writableEnded, false, 'closing would end the loop');
+  }));
