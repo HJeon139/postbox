@@ -13,7 +13,7 @@ import { codexEffortOf, errorText } from './codex-mapper.mjs';
 import { codexMcpApprovalConfig, postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexModels, findCodex } from './codex-models.mjs';
-import { CODEX_TOOL_RULES, codexWebSearchArgs, networkOn } from './codex-network.mjs';
+import { CODEX_TOOL_RULES, codexContextWindowArgs, codexWebSearchArgs, networkOn } from './codex-network.mjs';
 import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex } from './codex-remote.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, failOnCutAnswer, openCodexThread, SAID_MAX } from './codex-thread.mjs';
 import { agentFolder } from './folder.mjs';
@@ -91,6 +91,7 @@ function appServerArgs(ctx, cwd, workRoot) {
     ...codexConfigArgs(ctx.mcpUrl),
     ...codexSteeringArgs(cwd, dirname(workRoot)),
     ...codexWebSearchArgs(ctx.persona),
+    ...codexContextWindowArgs(ctx.persona),
   ];
 }
 

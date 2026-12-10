@@ -6,9 +6,10 @@
 // it (#1977, shared/model-ran.mjs).
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
+import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
 import { client } from './client.mjs';
-import { ago, h } from './dom.mjs';
+import { ago, h, icon } from './dom.mjs';
 import { ask } from './requests.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
@@ -197,5 +198,41 @@ export function modelField(st, paint, { idp }) {
     real ? helpSlot(help, idp) : null,
     // Codex picks its own model for `auto`: it isn’t one of Claude’s.
     st.backend === 'codex' ? h('span.help', 'auto is Codex’s default: the model your Codex configuration picks.') : null,
+  );
+}
+
+/**
+ * Codex’s optional context-window setting (#2118): unset preserves Codex’s default and user configuration; Extended
+ * (1.05M) is offered for every Codex model, `auto` included (owner decision, 10 Dec 2026).
+ * @param {any} st @param {() => void} paint @param {{ idp: string }} opts
+ */
+export function contextWindowField(st, paint, { idp }) {
+  const current = st.contextWindow ? String(st.contextWindow) : '';
+  const options = [...CODEX_CONTEXT_OPTIONS];
+  if (current && !options.some(([v]) => v === current)) options.push([current, `${Number(current).toLocaleString('en-US')} tokens`]);
+  return h(
+    'div.field',
+    h('label.label', { for: `${idp}-cw` }, 'Context window'),
+    h(
+      'div.select-wrap',
+      h(
+        'select.select',
+        {
+          id: `${idp}-cw`,
+          'aria-describedby': `${idp}-cw-help`,
+          onchange: (e) => {
+            st.contextWindow = e.target.value ? Number(e.target.value) : null;
+            paint();
+          },
+        },
+        options.map(([val, label]) => h('option', { value: val, selected: current === val }, label)),
+      ),
+      icon('down'),
+    ),
+    h(
+      'span.help',
+      { id: `${idp}-cw-help` },
+      'Codex’s default keeps your Codex configuration unchanged. Extended (1.05M) is documented only for some models; Codex reports a smaller working window (828,400 in our live check on gpt-6-sol), and the room shows the window Codex actually reports.',
+    ),
   );
 }

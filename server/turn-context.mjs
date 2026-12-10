@@ -254,6 +254,12 @@ function stepCallback(rt, se0, turn, live) {
   };
 }
 
+/** A new positive integer context window reported by a harness, or null when missing or unchanged (#2118). */
+function reportedContextWindow(r, session) {
+  const n = r.contextWindow;
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 && n !== session?.lastContextWindow ? n : null;
+}
+
 /**
  * The agent’s status as it works, and what the backend reported about the run: its model, effort and MCP servers, and
  * its quota’s usage (#442).
@@ -305,6 +311,8 @@ function reportCallbacks(rt, turn, live) {
       const patch = {};
       if (typeof r.model === 'string' && r.model.trim()) patch.lastModel = cutText(r.model.trim(), 100);
       if (EFFORT_LEVELS.includes(r.effort)) patch.lastEffort = r.effort;
+      const cw = reportedContextWindow(r, rt.s.sessions[turn.sessionId]);
+      if (cw) patch.lastContextWindow = cw;
       if (Object.keys(patch).length) rt.sessions.update(turn.sessionId, patch);
       if (Array.isArray(r.mcpServers))
         rt.sessions.update(turn.sessionId, {

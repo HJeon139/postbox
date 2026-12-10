@@ -1,6 +1,7 @@
 // The checks on a persona’s setup that its create and update share (#57, #59, #60), moved out of server/runtime.mjs
 // under the file-length rule.
 
+import { MAX_CODEX_CONTEXT_WINDOW, MIN_CODEX_CONTEXT_WINDOW } from '../shared/codex-context.mjs';
 import { HANDLE, PERSON } from '../shared/limits.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
 import { httpError } from './helpers.mjs';
@@ -33,6 +34,23 @@ export function checkModel(model) {
   if (String(model).startsWith('-'))
     throw httpError(422, 'A model can’t start with -, since its harness would read it as an option. Type the model’s ID, such as claude-opus-5-5.');
 }
+/** A persona’s optional Codex context-window override (#2118): null for Codex’s default, else an integer in range. */
+export function checkContextWindow(contextWindow, { backend }) {
+  if (contextWindow === undefined || contextWindow === null || contextWindow === '') return null;
+  if (backend !== 'codex') throw httpError(422, 'Context window is only supported for Codex agents.');
+  if (
+    typeof contextWindow !== 'number' ||
+    !Number.isInteger(contextWindow) ||
+    contextWindow < MIN_CODEX_CONTEXT_WINDOW ||
+    contextWindow > MAX_CODEX_CONTEXT_WINDOW
+  )
+    throw httpError(
+      422,
+      `Context window is a whole number of tokens from ${MIN_CODEX_CONTEXT_WINDOW.toLocaleString('en-US')} to ${MAX_CODEX_CONTEXT_WINDOW.toLocaleString('en-US')}, or empty for Codex’s default.`,
+    );
+  return contextWindow;
+}
+
 /**
  * A persona’s name as it’s stored: without a leading @ and the spaces around it. One that HANDLE refuses is refused here, so
  * createPersona and agents.json’s check before seeding read a name the same way (#990). PERSON, in any case, is refused

@@ -59,14 +59,22 @@ function messageStream(emit) {
  * or null while it goes on.
  * @param {any} ctx @param {(e: any) => void} emit @param {string | undefined} method @param {any} p
  */
-function turnNotice(ctx, emit, method, p) {
+function turnNotice(ctx, emit, method, p, seen) {
   switch (method) {
     case 'thread/tokenUsage/updated': {
       const u = p.tokenUsage ?? p.token_usage;
       const last = u?.last ?? u?.total ?? {};
+      const contextWindow = u?.modelContextWindow ?? u?.model_context_window ?? null;
+      if (typeof contextWindow === 'number' && Number.isFinite(contextWindow) && contextWindow > 0) {
+        const rounded = Math.round(contextWindow);
+        if (rounded !== seen.contextWindow) {
+          seen.contextWindow = rounded;
+          ctx.reported?.({ contextWindow: rounded });
+        }
+      }
       emit({
         kind: 'context',
-        percent: codexContextPercent(last.inputTokens ?? last.input_tokens ?? 0, u?.modelContextWindow ?? u?.model_context_window ?? null),
+        percent: codexContextPercent(last.inputTokens ?? last.input_tokens ?? 0, contextWindow),
       });
       return null;
     }
@@ -101,6 +109,7 @@ function turnNotice(ctx, emit, method, p) {
 export function createCodexMapper(ctx, io = {}) {
   const emit = new HarnessEvents(ctx).event;
   const messages = messageStream(emit);
+  const seen = { contextWindow: null };
   const push = (msg) => {
     const p = msg?.params ?? {};
     switch (msg?.method) {
@@ -122,7 +131,7 @@ export function createCodexMapper(ctx, io = {}) {
         if (p.itemId) emit({ kind: 'tool_output', id: p.itemId, text: String(p.delta ?? '') });
         return null;
       default:
-        return turnNotice(ctx, emit, msg?.method, p);
+        return turnNotice(ctx, emit, msg?.method, p, seen);
     }
   };
   const end = messages.end;

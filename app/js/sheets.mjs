@@ -24,7 +24,7 @@ import { ago, fill, h, icon, plural } from './dom.mjs';
 import { goToNew, goWhenThere, heard } from './go-when-there.mjs';
 import { hostsPanel } from './hosts.mjs';
 import { pinnedFoot } from './manage-list.mjs';
-import { capsOf, modelField, modelsFor } from './model-field.mjs';
+import { capsOf, contextWindowField, modelField, modelsFor } from './model-field.mjs';
 import { openNewThread } from './new-thread-sheet.mjs';
 import { peopleTab } from './people-tab.mjs';
 import { openPermissions } from './permissions.mjs';
@@ -245,6 +245,7 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
           ),
         )
       : null,
+    real && st.backend === 'codex' ? contextWindowField(st, paint, { idp }) : null,
     real
       ? h(
           'div.field.span',
@@ -382,6 +383,7 @@ function newAgentChoices({ preset, bps, threadId }) {
     model: modelDefault(defaultBackend(), client.config),
     modelDefaulted: true,
     effort: client.config.defaultEffort ?? 'medium',
+    contextWindow: null,
     permissionMode: 'auto',
     usesHostSetup: true,
     canPublish: false,
@@ -395,6 +397,19 @@ function newAgentChoices({ preset, bps, threadId }) {
   };
   st.effort = effortNamedBy(st.backend, st.model) ?? st.effort;
   return st;
+}
+
+/** Backend-specific run settings sent when creating or updating a persona. */
+function runPayload(s) {
+  if (s.backend === 'mock') return {};
+  return {
+    effort: s.effort,
+    ...(s.backend === 'codex' ? { contextWindow: s.contextWindow ?? null } : {}),
+    usesHostSetup: s.usesHostSetup,
+    canPublish: s.canPublish,
+    mcpOff: s.mcpOff,
+    skillsOff: s.skillsOff,
+  };
 }
 
 /** The New agent sheet; boilerplateId starts it on that boilerplate, as Settings › Personas’ row does. */
@@ -556,9 +571,8 @@ export function openNewAgent({ threadId = null, projectId: pid = null, preset = 
         tools: [...st.tools],
         backend: st.backend,
         model: st.backend === 'mock' ? 'mock' : st.model,
-        ...(st.backend === 'mock' ? {} : { effort: st.effort }),
         permissionMode: st.permissionMode,
-        ...(st.backend === 'mock' ? {} : { usesHostSetup: st.usesHostSetup, canPublish: st.canPublish, mcpOff: st.mcpOff, skillsOff: st.skillsOff }),
+        ...runPayload(st),
         folder: st.folder,
         // Where it runs (#120): null for this computer.
         remote: st.backend !== 'mock' && st.remote ? { hostId: st.remote } : null,
@@ -849,6 +863,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
       remote: p.remote?.hostId ?? null,
       placeError: null,
       effort: p.effort ?? client.config.defaultEffort ?? 'medium',
+      contextWindow: p.contextWindow ?? null,
       permissionMode: sheetMode(p.permissionMode),
       folder: p.folder ?? '',
       usesHostSetup: p.usesHostSetup !== false,
@@ -925,6 +940,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
                     : {
                         model: run.model,
                         effort: run.effort,
+                        ...(run.backend === 'codex' ? { contextWindow: run.contextWindow ?? null } : {}),
                         permissionMode: run.permissionMode,
                         folder: run.folder,
                         usesHostSetup: run.usesHostSetup,
