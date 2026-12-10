@@ -96,11 +96,16 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   forgetWait(rt, se.id);
   /** @type {Record<string, any>} */
   let need = { needs: { kind: 'failed', itemId: target, text: message, ...rt.sessions.awayFrom(se, turn.threadId) } };
-  if (quota) need = { quota, needs: null };
+  // A turn Claude Code started itself (a job’s end, a Monitor event): the person didn’t ask for it and can’t retry it,
+  // so it raises no need and no alert, and the agent isn’t held as failed: its reply shows the failure (#2188; AGENTS.md,
+  // “No unactionable alarms”).
+  const cli = turn.kind === 'cli';
+  if (cli) need = { needs: null };
+  else if (quota) need = { quota, needs: null };
   else if (waits) need = transientSession(transient, turn.threadId, target);
   else if (wake) need = { needs: null, wakeRetry: wake, currentStep: 'Retrying' };
   rt.sessions.update(se.id, {
-    state: 'failed',
+    state: cli ? 'idle' : 'failed',
     currentStep: 'Failed',
     wakeRetry: null,
     ...need,
@@ -111,7 +116,7 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   });
   if (quota) rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
   else if (transient) afterTransient(rt, se, turn, transient, target);
-  if (!quota && !waits && !wake) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
+  if (!quota && !waits && !wake && !cli) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
 }
 
 /** What a reply lost to the network says, as Postbox sends what its turn took once more (#466). */

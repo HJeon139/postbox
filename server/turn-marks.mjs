@@ -10,16 +10,25 @@ import { keptMessage, readRef } from './remote/turns-origin.mjs';
  * is asked again as a wake, and an agent’s or Postbox’s turn never comes back as the person’s. A continued
  * turn’s request too large to keep inline is a ref to it in Postbox’s store, with its kind, and one that couldn’t be
  * kept is lost (server/remote/turns-origin.mjs): askedAgain reads the one back and refuses the other. Null when
- * there’s nothing to send again: a turn attached again with no record of it, whose message only names the host turn.
+ * there’s nothing to send again: a turn attached again with no record of it, whose message only names the host turn,
+ * or one the CLI started itself, which was asked nothing and is marked so (`cli`).
  * @param {any} turn
  */
-export const askedOf = ({ kind, backTo, asked: { message, messageRef, lost, summarizeTo } }) => {
+export const askedOf = ({ kind, backTo, asked }) => {
+  // A turn the CLI started itself (a job’s end, a Monitor event) was asked nothing (`asked: null`, live-process.mjs’s
+  // cliTurn): it says so, and Retry refuses it rather than reading it as a reply from before #151 and sending the
+  // person’s last message again, which would run their work again (#1975, found in review of #2188).
+  if (kind === 'cli') return { cli: true };
+  const { message, messageRef, lost, summarizeTo } = asked ?? {};
   // A turn that took no entries keeps whom its reply goes back to (#1541): a retry sends no entries to read it from.
   const to = { summarizeTo: summarizeTo ?? null, ...(backTo?.length ? { backTo } : {}) };
   if (messageRef) return { messageRef, kind, ...to };
   if (lost === true) return { lost: true, ...to };
   return !message || typeof message.attach === 'string' ? null : { message, ...to };
 };
+
+/** Retry’s refusal of a turn Claude Code started itself, for its background work: no one asked it anything. */
+export const CLI_STARTED = 'Claude Code started this turn itself, for its background work, so there’s nothing to send again.';
 
 /** Retry’s refusal of a request that was kept and can’t be read back. */
 const lostError = () =>
@@ -44,6 +53,7 @@ export function askedAgain(rt, threadId, it, sendNow) {
     return sendNow(asked);
   };
   const a = it.asked;
+  if (a?.cli === true) throw httpError(409, CLI_STARTED);
   if (!a) {
     const prior = [...rt.store.items(threadId)].reverse().find((/** @type {any} */ x) => x.kind === 'user' && x.at <= it.at);
     return send({ message: { kind: 'user', text: prior?.text ?? '', attachments: prior?.attachments ?? [] }, summarizeTo: null });
