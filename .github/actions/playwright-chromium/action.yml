@@ -34,6 +34,28 @@ runs:
         # one for the same image OS: apt fetches only what that one lacks.
         key: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-${{ steps.apt.outputs.image }}-playwright-${{ steps.apt.outputs.playwright }}-${{ inputs.only-shell }}
         restore-keys: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-
+    # GitHub’s ubuntu-26.04 image 20261207.23.1 can ship with only packages.microsoft.com and no Ubuntu archive (#2183),
+    # so apt can’t verify cached packages or install Chromium’s fonts. Check the source files via has-ubuntu-archive.sh
+    # and restore Ubuntu’s archive (archive.ubuntu.com serves x64 only) when it is missing.
+    - name: Ensure Ubuntu’s apt archive is configured
+      shell: bash
+      run: |
+        if "$GITHUB_ACTION_PATH/has-ubuntu-archive.sh"; then
+          exit 0
+        fi
+        apt_dir=${POSTBOX_APT_DIR:-/etc/apt}
+        os_release=${POSTBOX_OS_RELEASE:-/etc/os-release}
+        sources=${POSTBOX_UBUNTU_SOURCES:-$apt_dir/sources.list.d/ubuntu.sources}
+        . "$os_release"
+        codename=${VERSION_CODENAME:?missing VERSION_CODENAME in $os_release}
+        echo "No Ubuntu apt archive configured; writing $sources for $codename."
+        printf '%s\n' \
+          'Types: deb' \
+          'URIs: http://archive.ubuntu.com/ubuntu/' \
+          "Suites: $codename $codename-updates $codename-security" \
+          'Components: main universe' \
+          'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' | sudo tee "$sources" > /dev/null
+        sudo apt-get update -q
     # Each package is named by its file (name_version_arch.deb, a version’s colon written %3a), never by reading the
     # archive, and kept only when its SHA-256 is one the signed index gives that name and version.
     - name: Keep only the cached packages the signed index vouches for
