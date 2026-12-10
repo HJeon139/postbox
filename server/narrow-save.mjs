@@ -35,6 +35,8 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
   for (const id of sessionIds) {
     const execution = rt.running.executionOf(id);
     const se = rt.store.pending.session(id) ?? rt.s.sessions[id];
+    // Every Claude Code process here offers its grant from the spawn; a record without one (a host’s, or a test’s
+    // stand-in) has nothing to compare, and nothing is asked for it.
     if (!se || !execution || execution.retiring || typeof execution.control.grant !== 'function') continue;
     // A process still in its first turn holds old settings past it only once work is listed (found in review of #2173).
     const work = workOf(rt, id, execution);
@@ -45,8 +47,10 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
     const { now, next } = execution.control.grant(rt.s.sessions[id] ?? se, before, after);
     // The save itself narrows (before to after), and what it leaves narrows the process’s own grant: a save that changes
     // no grant asks nothing, even while the process runs on a grant a save before it narrowed.
+    // In its first turn, Stop ends the reply in progress too, so the question names it (found in review of #2173).
+    const stops = execution.outlived ? work : ['its reply in progress', ...work];
     if (narrows(next[0], next[1]) && narrows(now, next[1]))
-      hits.push({ id, handle: se.handle, where: rt.store.pending.thread(se.threadId)?.title ?? '', work });
+      hits.push({ id, handle: se.handle, where: rt.store.pending.thread(se.threadId)?.title ?? '', work: stops });
   }
   if (!hits.length) return () => {};
   if (!confirmed) {
@@ -56,6 +60,19 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
   return () => {
     for (const h of hits) rt.stop(h.id, { by: 'you', jobs: 'stop' });
   };
+}
+
+/**
+ * Whether the grant a turn would start with now is narrower than the one the process started with. A save narrowed it
+ * while the process’s first turn ran with nothing listed, which asked nothing: such a process doesn’t run on past that
+ * turn under the old grant (live-process.mjs, `narrowed`; found in review of #2173).
+ * @param {any} rt @param {string} sessionId @param {any} execution @returns {boolean}
+ */
+export function narrowedSince(rt, sessionId, execution) {
+  const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  if (!se || typeof execution.control.grant !== 'function') return false;
+  const { now, next } = execution.control.grant(rt.s.sessions[sessionId] ?? se, probeContext(rt, se, execution));
+  return narrows(now, next[0]);
 }
 
 /**

@@ -89,7 +89,8 @@ class LiveTurns {
     /** @param {any} e */
     this.read = (e) => this.readEvent(e);
     // From the spawn, not only once the first turn has ended: a save while the first turn runs with work listed asks too
-    // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with.
+    // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with. A runtime
+    // without the hook (a remote host’s, which runs no live process here) registers nothing.
     this.live?.control?.({
       holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
       // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
@@ -185,6 +186,9 @@ class LiveTurns {
     if (this.live.retiring()) return;
     // The first turn ends at its result only if the process runs on past it (stdin still open); once it has, every
     // turn the CLI starts ends at its own result, even after stdin has closed, since the CLI may start another.
+    // A save narrowed its grant during this first turn, before it listed work, and asked nothing (narrow-save.mjs): it
+    // doesn’t run on under the old grant. Stdin closes at this result, as on main, and the CLI finishes its work and exits.
+    if (!this.outlived && !this.child.stdin.writableEnded && this.live.narrowed?.()) this.child.stdin.end();
     if (!this.outlived && this.child.stdin.writableEnded) return;
     const turn = this.current;
     this.current = null;

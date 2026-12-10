@@ -31,7 +31,8 @@ test('#2173 a narrowing save while the first turn runs with a job listed asks, n
   assert.equal(r.rt.running.executionOf(r.se.id)?.outlived, false, 'still the first turn');
   assert.throws(
     () => updatePersonaGuarded(r.rt, r.se.personaId, NARROW),
-    (e) => narrowing(e) && /Run sleep then echo marker/.test(e.message),
+    (e) => narrowing(e) && /its reply in progress, Run sleep then echo marker/.test(e.message),
+    'it names the reply Stop would end too, and the job',
   );
   assert.deepEqual(r.store.state.personas[r.se.personaId].mcpOff ?? [], [], 'nothing saved');
   r.go();
@@ -44,15 +45,27 @@ test('#2173 a narrowing save while the first turn runs with nothing listed saves
   r.go();
 });
 
-test('#2173 after a narrowing saved during the first turn, a save that changes no grant asks nothing once the process runs on', {
+test('#2173 after a narrowing saved during the first turn, the process doesn’t run on under its old grant: stdin closes at the result', {
   timeout: 15_000,
 }, async () => {
   const r = await heldAt(12);
-  updatePersonaGuarded(r.rt, r.se.personaId, NARROW); // saved: nothing was listed yet
+  updatePersonaGuarded(r.rt, r.se.personaId, NARROW); // saved: nothing was listed yet, so nothing was asked
+  r.go(); // the job starts (22), and the first turn’s result comes (32) with it listed
+  await until(() => r.spawned[0].closedAfter >= 0, 'stdin closed');
+  assert.equal(r.spawned[0].closedAfter, 32, 'at the first result, as on main, though a job was listed');
+  assert.notEqual(r.rt.running.executionOf(r.se.id)?.outlived, true, 'it never ran on as a live process');
+});
+
+test('#2173 a save that widens, then one that narrows back to the grant the process started with, asks neither time', { timeout: 15_000 }, async () => {
+  const r = await heldAt(33); // the process runs on past its first turn (32), started on Auto, with its job running
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true, 'between turns');
+  assert.doesNotThrow(() => updatePersonaGuarded(r.rt, r.se.personaId, { permissionMode: 'bypass' }), 'widening asks nothing');
+  assert.doesNotThrow(
+    () => updatePersonaGuarded(r.rt, r.se.personaId, { permissionMode: 'auto' }),
+    'back to Auto narrows the setting, but not past what the process already runs with',
+  );
+  assert.equal(r.store.state.personas[r.se.personaId].permissionMode, 'auto');
   r.go();
-  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true, 'the process runs on past its first turn, with its job');
-  assert.doesNotThrow(() => updatePersonaGuarded(r.rt, r.se.personaId, { description: 'Builds things.' }), 'a description narrows nothing');
-  assert.equal(r.store.state.personas[r.se.personaId].description, 'Builds things.');
 });
 
 test('#2173 a process Postbox is already ending isn’t asked about again', { timeout: 15_000 }, async () => {
