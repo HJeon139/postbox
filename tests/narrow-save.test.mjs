@@ -1,0 +1,75 @@
+// #2156 (server/narrow-save.mjs; designs/architecture/background-processes.md, “A narrowed grant asks the person
+// first”, the owner’s decision of 10 December 2026, UTC): a save that narrows what a running Claude Code process may do
+// is refused, naming the work it would stop, until the person confirms; confirmed, it saves and stops the process; a
+// save that only widens, or one with no process running work, goes through with nothing asked. Through the normal turn
+// path with background-done (tests/fixtures/claude-code/, 2.1.296) held after its first result (line 33), its job running.
+
+import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { test } from 'node:test';
+import { updatePersonaGuarded } from '../server/narrow-save.mjs';
+import { room, until } from './live-process-room.mjs';
+
+/** @param {any} [patch] the session as its process starts */
+async function between(patch = null) {
+  const r = room(['background-done', 'block'], { pauseAfter: 33, resume: new Promise(() => {}) });
+  // It runs everything: Auto, the other mode a persona can have, allows less (permission-modes.mjs).
+  r.rt.updatePersona(r.persona.id, { permissionMode: 'bypass' });
+  if (patch) r.store.emit('session.patch', { id: r.se.id, patch });
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  return r;
+}
+
+const refused = (/** @type {() => unknown} */ save) => {
+  try {
+    save();
+  } catch (e) {
+    return /** @type {any} */ (e);
+  }
+  return null;
+};
+
+test('#2156 a persona save that narrows asks first, naming the work, and changes nothing until confirmed', { timeout: 15_000 }, async () => {
+  const { rt, persona, killed } = await between();
+  const before = rt.s.personas[persona.id].permissionMode;
+  const e = refused(() => updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto' }));
+  assert.equal(e?.code, 'narrows');
+  assert.equal(e?.status, 409);
+  assert.match(e.userMessage, /^Saving this stops @coder’s running work: /);
+  assert.equal(rt.s.personas[persona.id].permissionMode, before, 'not saved');
+  assert.equal(killed.length, 0, 'nothing stopped');
+});
+
+test('#2156 confirmed, the save goes through and the process ends as Stop ends it', { timeout: 15_000 }, async () => {
+  const { rt, se, persona, killed } = await between();
+  updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto', confirmStop: true });
+  assert.equal(rt.store.pending.persona(persona.id).permissionMode, 'auto', 'saved');
+  assert.equal(rt.running.executionOf(se.id)?.retiring ?? true, true, 'its token is refused from the save');
+  await until(() => killed.length > 0, 'the process got Stop’s signal');
+});
+
+test('#2156 a save that changes no grant asks nothing and stops nothing', { timeout: 15_000 }, async () => {
+  const { rt, persona, killed } = await between();
+  assert.doesNotThrow(() => updatePersonaGuarded(rt, persona.id, { description: 'Builds things.' }), 'no grant changed');
+  assert.equal(killed.length, 0);
+});
+
+test('#2156 with no process running work, a narrowing save asks nothing', { timeout: 15_000 }, async () => {
+  const r = room(['block']);
+  r.rt.updatePersona(r.persona.id, { permissionMode: 'bypass' });
+  assert.doesNotThrow(() => updatePersonaGuarded(r.rt, r.persona.id, { permissionMode: 'auto' }));
+  assert.equal(r.rt.store.pending.persona(r.persona.id).permissionMode, 'auto');
+});
+
+test('#2156 removing a conversation’s allow rule or a folder its process started with asks first too', { timeout: 15_000 }, async () => {
+  const { rt, se, killed } = await between({ rules: { allow: ['Bash(ls)'], ask: [], deny: [] }, addDirs: [tmpdir()] });
+  const rule = await rt
+    .changePermissionRule({ sessionId: se.id, behavior: 'allow', rule: 'Bash(ls)', where: 'conversation', remove: true })
+    .catch((/** @type {any} */ e) => e);
+  assert.equal(rule?.code, 'narrows', 'the rule');
+  const folder = await rt.changePermissionFolder({ sessionId: se.id, path: tmpdir(), remove: true }).catch((/** @type {any} */ e) => e);
+  assert.equal(folder?.code, 'narrows', 'the folder');
+  assert.deepEqual(rt.store.pending.session(se.id).rules.allow, ['Bash(ls)'], 'neither saved');
+  assert.equal(killed.length, 0);
+});

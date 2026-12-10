@@ -204,6 +204,11 @@ class LiveTurns {
       stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs),
       holding: () => this.stdinRead.holding(),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
+      // The arguments the process started with, and those a turn would start with now (#2156: whether a save narrows).
+      grant: (/** @type {any} */ session, /** @type {any} */ ctx) => ({
+        now: this.started.args,
+        next: argsNow({ ...this.started, session, message: { kind: 'user', text: '' }, ctx }).args,
+      }),
     });
   }
 

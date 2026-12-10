@@ -32,15 +32,23 @@ export function mayUse(rt, se, execution, message, { summarizeTo }) {
 export function enters(rt, se, execution, message, { summarizeTo }) {
   if (!execution.outlived || execution.refused || execution.held.length || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
   if (!mayUse(rt, se, execution, message, { summarizeTo })) return false;
-  const persona = rt.persona(se.personaId);
-  const probe = newTurn(se, message, persona, { where: se.threadId, slash: false, summarizeTo: null, asked: null });
+  return execution.control.admit(rt.s.sessions[se.id] ?? se, message, probeContext(rt, se, execution, message)) !== null;
+}
+
+/**
+ * The context a turn for `message` would have in the session’s live process now, from a turn that’s never begun: its
+ * token is the process’s, and it takes the rules the person allowed once, as the real turn does at its start.
+ * @param {any} rt @param {any} se @param {any} execution @param {any} [message]
+ */
+export function probeContext(rt, se, execution, message = { kind: 'user', text: '' }) {
+  const probe = newTurn(se, message, rt.persona(se.personaId), { where: se.threadId, slash: false, summarizeTo: null, asked: null });
   probe.token = execution.token;
   probe.allowOnce = se.allowOnce ?? [];
   // With the message’s attached files, as the real turn reads them (turn-run.mjs): each one’s Read rule is an argument a
   // process started for it would have, so a message with a file waits for the exit rather than failing at the write.
   const ctx = adapterContext(rt, se, probe);
   ctx.readFiles = attachedFiles(message, ctx.pathOf);
-  return execution.control.admit(rt.s.sessions[se.id] ?? se, message, ctx) !== null;
+  return ctx;
 }
 
 /**

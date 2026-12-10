@@ -32,6 +32,7 @@ import { liveStreams } from './live-streams.mjs';
 import { handleMcp } from './mcp.mjs';
 import { modelListsIn } from './model-lists.mjs';
 import { Narrator, narrationInstalled } from './narration/narrator.mjs';
+import { updatePersonaGuarded } from './narrow-save.mjs';
 import { pageState } from './page-state.mjs';
 import { createPersonaFor } from './persona-create.mjs';
 import { projectsRoute } from './project-routes.mjs';
@@ -376,7 +377,7 @@ export async function start({
     if (path === '/api/claude-sessions' && req.method === 'GET') return send(res, 200, { sessions: await rt.claudeSessions() });
     if (path === '/api/claude-sessions/attach' && req.method === 'POST') return send(res, 201, await rt.attachClaudeSession(body));
     if (path === '/api/personas' && req.method === 'POST') return send(res, 201, createPersonaFor(rt, store, body));
-    if ((m = path.match(/^\/api\/personas\/([^/]+)$/)) && req.method === 'PATCH') return send(res, 200, rt.updatePersona(m[1], body));
+    if ((m = path.match(/^\/api\/personas\/([^/]+)$/)) && req.method === 'PATCH') return send(res, 200, updatePersonaGuarded(rt, m[1], body));
     if (path === '/api/permissions/rules' && req.method === 'POST') return send(res, 200, await rt.changePermissionRule(body));
     if (path === '/api/permissions/folders' && req.method === 'POST') return send(res, 200, await rt.changePermissionFolder(body));
     // Remote hosts (#120): their routes, reads and writes (server/hosts-routes.mjs).
