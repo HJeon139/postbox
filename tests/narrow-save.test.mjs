@@ -114,3 +114,18 @@ test('#2156 an invalid save fails as it would, before anything is asked', { time
   const e = refused(() => updatePersonaGuarded(rt, persona.id, { permissionMode: 'auto', effort: 'enormous' }));
   assert.equal(e?.status, 422, e?.message);
 });
+
+test('#2156 after a first turn with an attached file, a save that changes no grant asks nothing, through the turn path', { timeout: 15_000 }, async () => {
+  const r = room(['background-done', 'block'], { pauseAfter: 33, resume: new Promise(() => {}) });
+  r.rt.updatePersona(r.persona.id, { permissionMode: 'bypass' });
+  r.rt.assets.attachmentPath = () => '/tmp/notes.txt';
+  r.rt.turnService.run(r.se.id, {
+    kind: 'user',
+    text: 'Read the notes, then run the job in the background.',
+    attachments: [{ kind: 'file', name: 'notes.txt' }],
+  });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  assert.ok(r.spawned[0].args.includes('Read(//tmp/notes.txt)'), 'the first turn had the file’s rule');
+  assert.doesNotThrow(() => updatePersonaGuarded(r.rt, r.persona.id, { description: 'Builds things.' }));
+  assert.equal(r.killed.length, 0);
+});

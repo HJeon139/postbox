@@ -84,3 +84,21 @@ test('#2156 in the permissions panel, removing a rule asks first; “Save and st
   await expect.poll(() => app.rt.store.pending.session(se.id).rules.allow, { message: 'removed' }).toEqual([]);
   expect(stops.n, 'stopped as Stop stops it').toBe(1);
 });
+
+test('#2156 in the permissions panel, keeping the old setting keeps the rule and reports nothing', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { t, se, stops } = agentWithWork('panelkeeper');
+  app.store.emit('session.patch', { id: se.id, patch: { rules: { allow: ['Bash(ls)'], ask: [], deny: [] } } });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await page.locator('header.topbar #conversation-actions').click();
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Permissions…', exact: true }).click();
+  const panel = page.locator('.dialog').filter({ has: page.locator('.perm-panel') });
+  await panel.getByRole('button', { name: /^Remove the allow rule Bash\(ls\)/ }).click();
+  await confirmDialog(page).getByRole('button', { name: 'Keep the old setting' }).click();
+  await expect(confirmDialog(page)).toHaveCount(0);
+  await expect(page.locator('.toast'), 'no failure').toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Remove the allow rule Bash\(ls\)/ }), 'the rule is still there').toHaveCount(1);
+  expect(app.rt.store.pending.session(se.id).rules.allow).toEqual(['Bash(ls)']);
+  expect(stops.n).toBe(0);
+});
