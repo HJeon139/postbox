@@ -12,23 +12,8 @@ import { readRules } from '../server/adapters/attached-files.mjs';
 import { sameProcess, sessionless, withoutAllowed } from '../server/adapters/claude-admit.mjs';
 import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
 import * as arrange from './arrange.mjs';
+import { idleProcess, lines, RECORDING, waits } from './live-admission-room.mjs';
 import { room, sleep, until } from './live-process-room.mjs';
-
-const RECORDING = 'delivery-routes/scenarioa-prime-framing1-plain-postresult';
-
-/** The first turn ended at its result (line 12) with its job running, the stand-in held there until `go`. */
-async function idleProcess() {
-  let go = () => {};
-  const resume = new Promise((r) => {
-    go = () => r(undefined);
-  });
-  const r = room([RECORDING, 'block'], { pauseAfter: 12, resume });
-  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
-  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
-  return { ...r, go };
-}
-
-const lines = (/** @type {any} */ run) => run.stdin.split('\n').filter(Boolean);
 
 test('#1975 only the session flags are left out of the comparison: a resumed session is the same process', () => {
   const start = ['-p', '--session-id', 's1', '--mcp-config', 'x', '--allowedTools', 'Read'];
@@ -55,18 +40,6 @@ test('#1975 a second message to an unchanged idle process enters it: no new proc
     'the written message’s turn has the reply the CLI gave it (line 18)',
   );
 });
-
-/** A message that can’t enter waits: nothing more is written, and it starts its own process at the exit. */
-async function waits(/** @type {(r: any) => void} */ change, /** @type {any} */ message = { kind: 'user', text: 'And then this.' }) {
-  const r = await idleProcess();
-  change(r);
-  r.rt.turnService.run(r.se.id, message);
-  await sleep(30);
-  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
-  assert.equal(r.rt.turns.has(r.se.id), false, 'no turn began');
-  r.go();
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
-}
 
 test('#1975 a changed grant waits for the exit: a rule added for the conversation', { timeout: 15_000 }, async () => {
   await waits((r) => arrange.setSession(r.rt, r.se.id, { rules: { allow: ['Bash(ls)'], ask: [], deny: [] } }));
