@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.17.2 (2026-12-10)
+
+### Fixes
+
+- **claude-code:** a live process keeps only the ended turns that still own a running task
+
 ## 5.17.1 (2026-12-10)
 
 ### Fixes
