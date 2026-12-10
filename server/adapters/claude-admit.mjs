@@ -50,6 +50,23 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
   return { args: [...args, ...STREAM_INPUT_ARGS], prompt: formatMessage(turned.message, attachmentPaths(ctx, null)) };
 }
 
+/**
+ * `args` without these rules in its `--allowedTools` list: what a process’s arguments are once its first turn’s own
+ * rules, the ones it had for that turn only, are left out. @param {string[]} args @param {string[]} rules
+ */
+export function withoutAllowed(args, rules) {
+  if (!rules.length) return args;
+  const drop = new Set(rules);
+  const out = [];
+  let inList = false;
+  for (const a of args) {
+    if (a.startsWith('--')) inList = a === '--allowedTools';
+    else if (inList && drop.has(a)) continue;
+    out.push(a);
+  }
+  return out;
+}
+
 /** Whether two argument lists are the same once the session flags are left out. @param {string[]} a @param {string[]} b */
 export function sameProcess(a, b) {
   const x = sessionless(a);

@@ -8,7 +8,9 @@
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { sameProcess, sessionless } from '../server/adapters/claude-admit.mjs';
+import { readRules } from '../server/adapters/attached-files.mjs';
+import { sameProcess, sessionless, withoutAllowed } from '../server/adapters/claude-admit.mjs';
+import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
 import * as arrange from './arrange.mjs';
 import { room, sleep, until } from './live-process-room.mjs';
 
@@ -133,4 +135,32 @@ test('#1975 a written message the process never took goes back to the inbox, unt
   const again = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id === entry.id);
   assert.notEqual(again?.resend, true, 'not a resend: the agent never had it');
   assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'and no failed reply');
+});
+
+test('#1975 a first turn’s attachment rule, its own only, doesn’t keep a later message out', () => {
+  const at = (/** @type {string[]} */ allowOnce) =>
+    claudeArgs({ persona: { handle: 'coder', model: 'claude-opus-5-5', permissionMode: 'auto' }, sessionId: 's1', resume: false, guide: 'G', allowOnce });
+  const first = at(readRules(['notes.txt']));
+  const next = at([]);
+  assert.equal(sameProcess(next, first), false, 'compared whole, the rule differs');
+  assert.equal(sameProcess(next, withoutAllowed(first, readRules(['notes.txt']))), true, 'left out, the same process');
+});
+
+test('#1975 a process whose first turn had a rule allowed once takes no later message, though the next turn has none (#2156)', {
+  timeout: 15_000,
+}, async () => {
+  let go = () => {};
+  const resume = new Promise((r) => {
+    go = () => r(undefined);
+  });
+  const r = room([RECORDING, 'block'], { pauseAfter: 12, resume });
+  arrange.setSession(r.rt, r.se.id, { allowOnce: ['Bash(ls)'] }); // the first turn takes it, and it’s gone after
+  r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });
+  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+  assert.deepEqual(r.store.state.sessions[r.se.id].allowOnce ?? [], [], 'the rule was that turn’s');
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  go();
+  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
 });

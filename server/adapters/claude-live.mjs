@@ -6,7 +6,8 @@
 // started it, however many turns later; the jobs still running at the exit are settled there (the runtime’s
 // turnExited). A backend or a turn without ctx.live never gets here.
 
-import { argsNow, sameProcess } from './claude-admit.mjs';
+import { readRules } from './attached-files.mjs';
+import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper, windowFor } from './claude-stream.mjs';
@@ -52,7 +53,10 @@ class LiveTurns {
     this.child = child;
     this.procs = procs;
     this.stdinRead = read;
-    this.started = { args, cwd, workRoot };
+    // The rules its first turn alone had, for that turn only: those the person allowed once, which keep any later
+    // message out (#2156), and a Read rule for each attached file, which a later turn doesn’t need (claude-admit.mjs).
+    const allowedOnce = first.ctx.allowOnce ?? [];
+    this.started = { args, cwd, workRoot, allowedOnce: allowedOnce.length > 0, scoped: [...allowedOnce, ...readRules(first.ctx.readFiles ?? [])] };
     /** @type {string | null} the Claude Code session the process runs, from its init */
     this.session = null;
     /** @type {LiveTurn | null} a message written into the idle process, whose turn starts at the next init */
@@ -127,8 +131,10 @@ class LiveTurns {
     if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
     // Its own folder only: a turn that would run in another folder starts a process of its own.
     if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
+    // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
+    if (this.started.allowedOnce) return null;
     const { args, prompt } = argsNow({ ...this.started, session, message, ctx });
-    if (!sameProcess(args, this.started.args)) return null;
+    if (!sameProcess(args, withoutAllowed(this.started.args, this.started.scoped))) return null;
     return () =>
       new Promise((resolve, reject) => {
         const mapper = mapperFor(ctx);
