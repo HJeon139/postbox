@@ -64,7 +64,11 @@ test('#2216 the author’s resolve of a reviewer’s thread makes it addressed; 
   s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
   assert.equal(s.thread('critic-1').status, 'addressed');
   assert.equal(s.thread('own-1').status, 'resolved');
-  assert.equal(s.rereviews('critic').length, 0, 'a turn that doesn’t revise wakes no reviewer');
+  await s.settle();
+  // Addressing a reviewer’s thread asks it to re-review, with or without a revision (the owner’s report: the author
+  // resolved reviewers’ comments without their being asked again).
+  assert.equal(s.rereviews('critic').length, 1, 'addressing without revising wakes its reviewer');
+  assert.match(formatMessage(s.rereviews('critic')[0].message), /revised your review of “plan” to revision 1|addressed/);
 });
 
 test('#2216 a revision over a reviewer’s threads makes one re-review for it; one that touches none makes none', async () => {
@@ -179,4 +183,14 @@ test('#2216 a reviewer’s re-review turn leaves the person’s unread answer to
   assert.equal(r.ok, false, 'so an update over it is refused (#123)');
   release.author();
   await s.settle();
+});
+
+test('#2216 an author turn that only replies, without revising or addressing, wakes no reviewer', async () => {
+  const s = setup();
+  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.settle();
+  s.update({ threads: s.item().block.threads.map((th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'Looking.' }] })) });
+  await s.settle();
+  assert.equal(s.thread('critic-1').status, 'open');
+  assert.equal(s.rereviews('critic').length, 0);
 });

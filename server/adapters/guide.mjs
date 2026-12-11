@@ -250,7 +250,7 @@ function reviewedNote(event) {
     return `${where} This block is closed, so it no longer asks the person: any update_block to it but an outcome, even one that only resolves a comment, asks them again.`;
   if (event.answered)
     return `${where} The person already answered this block: replying in update_block’s threads? or setting status to “resolved” there keeps their answer; changing its content or sending it back unchanged asks them again.`;
-  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until @${event.from} settles it, and your next revision asks @${event.from} to re-review. The block still waits on the person.`;
+  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until @${event.from} settles it, and @${event.from} is asked to re-review. The block still waits on the person.`;
 }
 
 /**
