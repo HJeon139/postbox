@@ -123,28 +123,9 @@ function measure(out) {
       s.textContent = e.data.lib;
       document.head.appendChild(s);
     }
-    const light = document.documentElement.dataset.theme === 'light';
-    const css = getComputedStyle(document.documentElement);
-    const v = (k) => css.getPropertyValue(k).trim();
     try {
-      window.mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: 'strict',
-        theme: 'base',
-        fontFamily: 'system-ui, sans-serif',
-        themeVariables: {
-          background: v('--sunk'),
-          primaryColor: v('--panel'),
-          primaryTextColor: v('--text'),
-          primaryBorderColor: v('--line-strong'),
-          lineColor: v('--dim'),
-          secondaryColor: v('--chip'),
-          tertiaryColor: v('--sunk'),
-          edgeLabelBackground: v('--sunk'),
-          fontSize: '13px',
-          darkMode: !light,
-        },
-      });
+      // Postbox’s look, from the page’s tokens (mermaid-style.js); strict, so diagram text can’t add links or script.
+      window.mermaid.initialize({ ...window.pbMermaid.config(), startOnLoad: false, securityLevel: 'strict' });
       const { svg } = await window.mermaid.render('d' + ++n, asWritten(String(e.data.src)));
       out.innerHTML = svg; // lint-allow dom: Mermaid’s own SVG, rendered with securityLevel strict in this sandboxed frame.
       out.setAttribute('aria-label', e.data.label || 'Diagram');

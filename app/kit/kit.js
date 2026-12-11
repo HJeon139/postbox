@@ -6,7 +6,7 @@
 //   postbox.saveState(obj) / postbox.restoreState()   survives unload, reload and new versions
 //   postbox.anchors({ name: element })   parts you can pin review comments to
 //   postbox.on('theme', fn)       called when light/dark changes (tokens update by themselves)
-//   postbox.load('d3' | 'katex' | 'mermaid')   loads a bundled library
+//   postbox.load('d3' | 'katex' | 'mermaid')   loads a bundled library (Mermaid in Postbox’s look, mermaid-style.js)
 //   postbox.charts.line / scatter / stacked / heatmap / table   charts that follow Workbench’s rules. Colors:
 //                                 the chart palettes and the status-only colors, with when to use each, are
 //                                 PALETTES in shared/limits.mjs, which the guide gives agents; these charts use
@@ -180,6 +180,8 @@
       s.textContent = js;
       document.head.appendChild(s);
       if (!window[name]) throw new Error(`The ${name} library didn’t load.`);
+      // Mermaid draws in Postbox’s look, and takes a theme switch before any of the app’s listeners (mermaid-style.js).
+      if (name === 'mermaid') window.pbMermaid?.adopt(window.mermaid, (fn) => listeners.theme.unshift(fn));
       return window[name];
     });
     return libs[name];
