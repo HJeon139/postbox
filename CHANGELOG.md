@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.20.5 (2026-12-11)
+
+### Fixes
+
+- **blocks:** a table's, a card's or a code block's control keeps focus
+- **blocks:** an asking block's control keeps focus when its label changes
+- **blocks:** find the block focus is in from focus, not a page search
+- **blocks:** a choice's option keeps focus when its agent adds one above it
+- **blocks:** an agent's update keeps focus on every asking block
+
 ## 5.20.4 (2026-12-11)
 
 ### Fixes
