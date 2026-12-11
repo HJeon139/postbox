@@ -99,8 +99,9 @@ test('#2214 a new title, format, language or filename keeps the revision and its
   update({ ...draft, content: v2, previous: draft.content });
   assert.equal(item().revision, 2);
   assert.equal(item().block.previous, draft.content, 'a revision’s diff is the previous it sent');
-  update({ ...draft, content: v2, title: 'plan-v2.md' });
+  const waiting = update({ ...draft, content: v2, title: 'plan-v2.md' });
   assert.equal(item().revision, 2, 'a title alone is no revision');
+  assert.match(waiting.message, /^Updated the title of plan; it still waits/, 'the reply names what was written');
   assert.equal(item().block.title, 'plan-v2.md', 'and it’s written');
   assert.equal(item().block.previous, draft.content, 'so the diff stays revision 2’s');
   update({ ...draft, content: v2, title: 'plan-v2.md', format: 'code', language: 'markdown', filename: 'plan.md' });
@@ -144,6 +145,51 @@ test('#2214 an app review the person approved asks again once its app has a new 
   assert.equal(r.ok, true, r.message);
   assert.equal(it().revision, 2, 'the new app version is the next revision');
   assert.equal(it().answered, false, 'so the approval of the old app asks again');
+  // Revision 2 is measured against the app it was made on: the author’s next reply is no revision.
+  const reply = (/** @type {string} */ text) =>
+    tools.update_block({
+      block: { ...app, threads: it().block.threads.map((th) => ({ ...th, comments: [...th.comments, { author: '@researcher', text }] })) },
+    });
+  assert.equal(reply('On it.').ok, true);
+  assert.equal(it().revision, 2, 'a reply on the revision of the new app is none');
+  // The person approves revision 2; the author’s next reply is no revision, and their approval stands.
+  rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [] }, 2);
+  it().answer.read = true;
+  const again = tools.update_block({
+    block: { ...app, threads: it().block.threads.map((th) => ({ ...th, comments: [...th.comments, { author: '@researcher', text: 'Thanks.' }] })) },
+  });
+  assert.equal(again.ok, true, again.message);
+  assert.equal(it().revision, 2, 'a reply after the app’s revision is none');
+  assert.equal(it().answered, true, 'and the approval stands');
+});
+
+test('#2214 an app review answered on its app’s newer version keeps the answer through a reply', () => {
+  const { t, rt, mine } = setup();
+  const tools = rt.toolsFor(mine.id);
+  const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
+  assert.equal(tools.show_app({ id: 'one', title: 'One', code: '<p>v1</p>', permissions: [] }).ok, true);
+  assert.equal(tools.show_block({ block: app }).ok, true);
+  const it = () => rt.store.items(t.id).find((i) => i.block?.id === 'rv-app');
+  // The app moves on to v2 before the person looks; they approve what the page shows, v2.
+  assert.equal(tools.update_app({ id: 'one', code: '<p>v2</p>' }).ok, true);
+  rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  it().answer.read = true;
+  const reply = () => tools.update_block({ block: { ...app, title: `The app, ${Date.now()}` } });
+  assert.equal(reply().ok, true);
+  assert.equal(it().revision ?? 1, 1, 'measured against the app they approved, not the one shown first');
+  assert.equal(it().answered, true);
+});
+
+test('#2214 an answered review sent back unchanged, previous left out, still asks again', () => {
+  const { t, rt, item, update } = setup();
+  const v2 = `${draft.content}\nA new line.`;
+  update({ ...draft, content: v2, previous: draft.content });
+  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 2);
+  item().answer.read = true;
+  const r = update({ ...draft, content: v2 });
+  assert.match(r.message, /asks again/);
+  assert.equal(item().answered, false);
+  assert.equal(item().revision, 3);
 });
 
 test('#2214 an outcome on an answered block, then a fallback-only update, keeps it answered with its outcome', () => {

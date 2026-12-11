@@ -143,7 +143,7 @@ sequenceDiagram
 
 ### Revisions don’t move the person
 
-- Only a change to the content (or its files, or, for an app review, the app) counts as a revision. Replies, resolves and reopens don’t. One count everywhere, written “revision N” in the header, the receipt and the bar.
+- Only a change to the content (or its files, or, for an app review, the app it reviews, `appId`, or that app’s code) counts as a revision. A data-only update of the app keeps its code, so it isn’t one. Replies, resolves and reopens don’t. One count everywhere, written “revision N” in the header, the receipt and the bar.
 - When a revision lands, the view stays as the person left it (Preview stays Preview), and the draft keeps its scroll anchor: the paragraph at the top of the view stays there. A notice under the buttons says “Revision 5 arrived · Show changes”, and Show changes opens the diff from the first revision the person saw, as now ([`intent.md`](intent.md), “Dynamic UI”).
 - An open comment box survives a revision: it stays open with its text, caret and focus, on its quote if the quote is still there, or with a note that its text changed if not.
 - Agents’ comments land in the column without moving the card the person is in, or the paragraph they’re reading.

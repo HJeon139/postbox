@@ -7,6 +7,7 @@ import { updateKind } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
+import { appCodeOf } from './apps.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
@@ -113,16 +114,16 @@ function asked(apps, se, existing, patch, where, method, ...how) {
 
 /**
  * What a review reads besides its text on an update: its images (#780), the update’s list or the last revision’s,
- * with what it replaces kept for the diff; or, for an app review, the version of the app it reviews, which the item
- * keeps (appVersion) since a new one is the next revision (#2214). newFiles: whether the person sees something new.
+ * with what it replaces kept for the diff; or, for an app review, the code of the app it reviews, which the item
+ * keeps (appCode, apps.mjs) since a new one is the next revision (#2214). newFiles: whether the person sees something new.
  * Not a review: nothing to keep.
  * @param {any} apps @param {any} block @param {any} existing @param {import('./review-files.mjs').ReviewFile[] | undefined} given
  */
 function reviewImages(apps, block, existing, given) {
   if (block.type !== 'review') return { files: null, newFiles: false };
   if (block.format === 'app') {
-    const appVersion = apps.store.pending.app(block.appId)?.current;
-    return { files: { appVersion }, newFiles: existing.appVersion !== undefined && appVersion !== existing.appVersion };
+    const appCode = appCodeOf(apps, block.appId);
+    return { files: { appCode }, newFiles: existing.appCode !== undefined && appCode !== existing.appCode };
   }
   const files = revisedFiles(existing, given);
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
@@ -143,10 +144,11 @@ function keptPrevious(block, was) {
 const UNSEEN = new Set(['fallback', 'version']);
 /**
  * What makes a review’s next revision (#2214, designs/review-experience.md, “Revisions don’t move the person”): its
- * content, or for an app review the app it reviews. Its files count too, and a new version of an app review’s app,
- * read apart (reviewImages). Anything else (its
- * threads, a reply, a resolve, a reopen or the agent’s own new thread, its title, format, language or filename) is
- * written in place: the person sees it at once and doesn’t answer it.
+ * content, or for an app review the app it reviews. Its files count too, and a new code of an app review’s app, read
+ * apart (reviewImages). Anything else (its threads, a reply, a resolve, a reopen or the agent’s own new thread, its
+ * title, format, language or filename) is written in place: the person sees it at once and doesn’t answer it. Two
+ * exceptions ask again as before: an update to a closed review, and an answered one sent back unchanged (#286). An
+ * app review shown before #2214 has no code recorded, so its first revision records it.
  */
 const REVISES = new Set(['content', 'appId']);
 
@@ -185,14 +187,16 @@ function keptWaiting(apps, where, existing, block, now) {
  * @param {{ now: number, reviews: Record<string, any> }} at
  */
 function keptAnswered(apps, where, existing, sent, { now, reviews }) {
-  const differ = changedKeys(sent, existing.block).filter((k) => k !== 'outcome');
-  if (!differ.length || existing.closed || !inPlace(sent, existing.block)) return null;
+  // Decided on what would be written, so one sent back unchanged asks again, though it left previous out (#286).
   const block = { ...keptPrevious(sent, existing.block), outcome: existing.block.outcome };
   // Read before the write, which patches the item in place.
   const wrote = changedKeys(block, existing.block);
+  if (!wrote.length || existing.closed || !inPlace(sent, existing.block)) return null;
   apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews });
-  const what = wrote.length ? `Updated the ${wrote.join(', ')} of ${sent.id}` : `Nothing in ${sent.id} changed`;
-  return { ok: true, message: `${what}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.` };
+  return {
+    ok: true,
+    message: `Updated the ${wrote.join(', ')} of ${sent.id}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.`,
+  };
 }
 
 /** The keys whose values differ between two blocks. @param {Record<string, any>} a @param {Record<string, any>} b */

@@ -3,6 +3,7 @@
 
 import { ASKING } from '../shared/catalog.mjs';
 import { buildEvent } from '../shared/events.mjs';
+import { appCodeOf } from './apps.mjs';
 import { answerQuestion, lateAnswer, waitingQuestion } from './ask-question.mjs';
 import { blockTitle } from './block-update.mjs';
 import { releaseNeed } from './card-needs.mjs';
@@ -89,8 +90,9 @@ export function act(rt, threadId, itemId, action, values, revision) {
   const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, values, { revision: current });
   if (!r.ok) throw Object.assign(httpError(422, r.error), { fieldErrors: r.fieldErrors });
   refuseRetired(rt.s.sessions[it.sessionId]);
-  // A review’s comments become the person’s threads on it, in the one write that records the answer (#1143).
-  const theirs = locks && !dismissed ? rt.apps.personAnswer(it, r.event, current) : null;
+  // A review’s comments become the person’s threads on it, in the one write that records the answer (#1143), built on
+  // the review as written: an author’s in-place reply or title held behind a commit stays (#2214), as review-correct.mjs does.
+  const theirs = locks && !dismissed ? rt.apps.personAnswer(rt.store.pending.item(threadId, itemId) ?? it, r.event, current) : null;
   const ev = theirs?.event ?? r.event;
   // An AskUserQuestion’s block (#521): the answer is its call’s result, so the agent has it now, and no event goes.
   const asked = waitingQuestion(rt, itemId);
@@ -100,6 +102,8 @@ export function act(rt, threadId, itemId, action, values, revision) {
       answered: true,
       answer: { action, values: ev.values, voice: r.voice, at: Date.now(), revision: current, read: asked },
       ...theirs?.patch,
+      // An app review answered on the app the page shows: that code is what a later reply is measured against (#2214).
+      ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId) } : {}),
       ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
     });
   rt.threads.addItem(threadId, answerItem(it, r.voice, ev.values));
