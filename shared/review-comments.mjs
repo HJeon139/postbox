@@ -26,6 +26,11 @@ export const VERDICTS = ['comment', 'approve', 'request_changes'];
  * stays resolved, with the same field.
  */
 export const OUTDATED = 'outdated';
+/**
+ * A thread’s status once the review’s agent resolved it and someone else started it (#2216): done for the agent’s
+ * progress, and settled, resolved or reopened, by its starter at its re-review, or by the person.
+ */
+export const ADDRESSED = 'addressed';
 /** A review’s threads on its draft: all but those whose text is gone (#2213). @param {{ threads?: any[] }} b */
 export const onDraft = (b) => (b.threads ?? []).filter((t) => !t.outdated);
 

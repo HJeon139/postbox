@@ -70,6 +70,8 @@ function threadOf(t, env) {
 function statusTag(t) {
   if (t.outdated) return h('span.status-tag', 'Outdated');
   if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
+  // Its author resolved it, and its starter hasn’t settled it yet (#2216).
+  if (t.status === 'addressed') return h('span.status-tag.ok', 'Addressed');
   return h('span.status-tag.open', 'Open');
 }
 
@@ -116,12 +118,13 @@ function threadActions(t, env) {
       },
       label,
     );
+  // An addressed thread waits on its starter or the person, who settles it either way (#2216).
   const row = h(
     'div.rv-thread-actions',
     h('button.btn.sm.ghost', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
     // Reopen stands beside Resolve’s place, never in it: a second click, however late, lands on nothing (#2215).
     t.status === 'resolved' ? h('span.btn.sm.ghost', { 'aria-hidden': 'true' }, 'Resolve') : set('resolved', 'Resolve'),
-    t.status === 'resolved' ? set('open', 'Reopen') : null,
+    t.status === 'open' ? null : set('open', 'Reopen'),
   );
   return row;
 }

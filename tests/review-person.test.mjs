@@ -65,7 +65,8 @@ test('#1143: a revision keeps the person’s threads, each following its text, e
   const r = update({ ...draft, revision: 2, content: v2, previous: DRAFT, threads: [{ ...last, status: 'resolved' }] });
   assert.equal(r.ok, true, r.message);
   const at = Object.fromEntries(item().block.threads.map((t) => [t.id, [t.line, t.status, t.comments[0].author]]));
-  assert.deepEqual(at, { 'you-1-1': [4, 'open', 'you'], 'you-1-2': [5, 'resolved', 'you'] });
+  // The person’s thread the agent resolves is addressed, for them to settle (#2216).
+  assert.deepEqual(at, { 'you-1-1': [4, 'open', 'you'], 'you-1-2': [5, 'addressed', 'you'] });
   assert.equal(item().block.threads.find((t) => t.id === 'you-1-1').quote, 'the quoted text');
 });
 

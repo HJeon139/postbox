@@ -12,7 +12,12 @@ export function threadsCount(threads) {
   const outdated = threads.filter((t) => t.outdated).length;
   // A resolved thread whose text went counts once, as outdated, so the counts add up to the whole.
   const resolved = threads.filter((t) => t.status === 'resolved' && !t.outdated).length;
-  return outdated ? `${resolved} resolved, ${outdated} outdated, of ${threads.length}` : `${resolved} of ${threads.length} resolved`;
+  // Addressed: resolved by the review’s agent, for its starter to settle (#2216).
+  const addressed = threads.filter((t) => t.status === 'addressed').length;
+  const also = addressed ? `${addressed} addressed, ` : '';
+  return outdated
+    ? `${resolved} resolved, ${also}${outdated} outdated, of ${threads.length}`
+    : `${resolved} of ${threads.length} resolved${addressed ? `, ${addressed} addressed` : ''}`;
 }
 
 const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };
@@ -32,7 +37,8 @@ export function reviewersOf(item, b) {
     by.set(r.handle, { n: (was?.n ?? 0) + r.threads.length, verdict: r.verdict ?? was?.verdict, revision: r.revision });
   }
   const said = [...by].map(([handle, r]) => {
-    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}` : '';
+    // A verdict on an earlier revision is stale until its reviewer re-reviews (#2216).
+    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}, stale` : '';
     return `${plural(r.n, 'comment')} from ${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
   });
   return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;

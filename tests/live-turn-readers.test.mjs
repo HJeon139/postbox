@@ -143,7 +143,7 @@ const KINDS = {
     ['autoResume:rt.turns.has', 'reattach:rt.turns.has', 'reattach:rt.turns.has', 'resume:rt.turns.has'],
     'admission: never resumed beside a live process',
   ],
-  'review-comments.mjs': [['reviewBlock:running.turnOf', 'reviewBlock:running.turnOf'], 'identity'],
+  'review-comments.mjs': [['<top>:running.turnOf', 'reviewBlock:running.turnOf'], 'identity'],
   'run-clock.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'refuseStart:running.busy', 'stopHeldTurn:rt.turns.get', 'unconfirmedStops:rt.turns.has'],
     'process control and admission; its stops reach an idle process too (working)',

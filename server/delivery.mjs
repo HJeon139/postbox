@@ -21,7 +21,7 @@ import { newId } from './store.mjs';
 import { arrival } from './turn-batch.mjs';
 
 /** Where an entry comes from (designs/rooms-at-scale.md, “What an entry is”). A notice never starts a turn. */
-export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'answer', 'event', 'check', 'scheduled', 'notice']);
+export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'rereview', 'answer', 'event', 'check', 'scheduled', 'notice']);
 
 /**
  * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed

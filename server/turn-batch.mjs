@@ -45,5 +45,7 @@ export function combineMessages(messages) {
 export function blockEvents(messages) {
   if (messages.length < 2 || !messages.every((m) => m.kind === 'event' && m.blockItemId && m.blockItemId === messages[0].blockItemId)) return null;
   const last = /** @type {any} */ (messages.at(-1));
+  // Each re-review is read from the block as it is now (review-rereview.mjs), so the newest says all of them (#2216).
+  if (messages.every((m) => m.event?.action === 'rereview')) return last;
   return { ...last, earlier: messages.slice(0, -1).map((m) => m.event) };
 }
