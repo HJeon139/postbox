@@ -33,10 +33,10 @@ test('#2214 replies and resolves at revision 10 leave it revision 10, and the ne
   expect(r.itemOf().revision).toBe(10);
   await synced(page, room.app);
   const changes = r.block.getByRole('radiogroup', { name: 'Changes' });
-  await expect(changes.getByRole('radio', { name: 'Diff v9 → v10', exact: true }), 'the diff is still the content’s').toBeVisible();
+  await expect(changes.getByRole('radio', { name: 'Diff revision 9 → 10', exact: true }), 'the diff is still the content’s').toBeVisible();
   await expect(r.block.getByText('Looking.').first(), 'and the replies show').toBeAttached();
   // Every reviewer reviewed this revision, so the bar names none as on an earlier one.
-  await expect(r.block.locator('.rv-reviewers')).not.toContainText(', on v');
+  await expect(r.block.locator('.rv-reviewers')).not.toContainText(', on revision');
 
   r.revise();
   expect(r.itemOf().revision).toBe(11);

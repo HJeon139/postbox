@@ -92,3 +92,35 @@ test('#2214 thirty content revisions with a reply between each read as revision 
     'each review is on the content revision it read',
   );
 });
+
+test('#2214 a new title, format, language or filename keeps the revision and its diff; a content change keeps the previous it sent', () => {
+  const { rt, t, item, update } = setup();
+  const v2 = `${draft.content}\nA new line.`;
+  update({ ...draft, content: v2, previous: draft.content });
+  assert.equal(item().revision, 2);
+  assert.equal(item().block.previous, draft.content, 'a revision’s diff is the previous it sent');
+  update({ ...draft, content: v2, title: 'plan-v2.md' });
+  assert.equal(item().revision, 2, 'a title alone is no revision');
+  assert.equal(item().block.title, 'plan-v2.md', 'and it’s written');
+  assert.equal(item().block.previous, draft.content, 'so the diff stays revision 2’s');
+  update({ ...draft, content: v2, title: 'plan-v2.md', format: 'code', language: 'markdown', filename: 'plan.md' });
+  assert.equal(item().revision, 2, 'nor a format, language or filename');
+  // The same on a review the person answered: it stays answered.
+  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 2);
+  item().answer.read = true;
+  update({ ...draft, content: v2, title: 'Final plan' });
+  assert.equal(item().revision, 2);
+  assert.equal(item().answered, true);
+});
+
+test('#2214 an app review’s app is what it reviews: another app is the next revision', () => {
+  const { t, update, rt, mine } = setup();
+  const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app' };
+  for (const id of ['one', 'two']) assert.equal(rt.toolsFor(mine.id).show_app({ id, title: id, code: '<p>hi</p>', permissions: [] }).ok, true);
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...app, appId: 'one' } }).ok, true);
+  const appItem = () => rt.store.items(t.id).find((i) => i.block?.id === 'rv-app');
+  update({ ...app, appId: 'one', title: 'Renamed' });
+  assert.equal(appItem().revision ?? 1, 1);
+  update({ ...app, appId: 'two' });
+  assert.equal(appItem().revision, 2);
+});

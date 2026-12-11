@@ -135,7 +135,7 @@ for (const width of [375, 1280]) {
       await room.idle();
       await synced(page, room.app);
       await viewRadio(block, 'Lines').click();
-      await block.locator('[aria-label="Changes"]').getByRole('radio', { name: 'Diff v1 → v2', exact: true }).click();
+      await block.locator('[aria-label="Changes"]').getByRole('radio', { name: 'Diff revision 1 → 2', exact: true }).click();
       const table = block.locator('.md-table');
       const rows = await table.locator('tr').evaluateAll((trs) =>
         trs.map((tr) => ({

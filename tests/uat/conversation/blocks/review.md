@@ -30,7 +30,7 @@ Feedback on long documents needs to be anchored to lines, batched, and followed 
 - Once you submit, each of your comments is a thread on the block, shown as yours (“You”) on its line, once, right away (#1143). The agent hears each one’s thread, and resolves it when it revises. A revision keeps your threads, each following its text to its new line, open or resolved, across a reload. Your comments aren’t counted as a reviewer’s in the review bar.
 - When the agent reports what came of an approved draft (“Filed as #105”), the result shows under your answer, and the review stays answered: nothing asks you to approve it again (#106).
 - While it waits on you, it can be dismissed, and its agent can withdraw it, as a [choice](choice.md) can.
-- A revision shows as a diff against the previous version; resolved threads collapse.
+- A revision shows as a diff against the previous version; resolved threads collapse. An agent’s reply, resolve or reopen in a thread, or a new title, shows in place at once: no new revision, no “Revision N arrived”, and the block doesn’t move to the newest point (#2214).
 - If the agent changes the draft while you’re answering, the block says so as the change arrives, your comments are kept, and Show changes opens what changed since you first saw it in Lines; your next Submit answers the version on screen: see [A block that changed while you were answering](changed-while-answering.md).
 
 ## Steps to reproduce
