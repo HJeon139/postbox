@@ -123,7 +123,8 @@ function reviewImages(apps, block, existing, given) {
   if (block.type !== 'review') return { files: null, newFiles: false };
   if (block.format === 'app') {
     const appCode = appCodeOf(apps, block.appId);
-    return { files: { appCode }, newFiles: existing.appCode !== undefined && appCode !== existing.appCode };
+    // One shown before #2214 has no code recorded, so its first update asks again, as every update did then.
+    return { files: { appCode }, newFiles: appCode !== existing.appCode };
   }
   const files = revisedFiles(existing, given);
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };

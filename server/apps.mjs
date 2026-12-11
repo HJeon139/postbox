@@ -270,10 +270,12 @@ export function updateApp(apps, sessionId, turn, threadId, endSegment, { id, cod
 /**
  * What an app review reviews of its app (#2214): its current version’s code, as a short hash. A new code is the
  * review’s next revision; a data-only update_app (#1751) keeps the code, so it isn’t. Read as written, as the
- * revision it decides is written. null for an app that’s gone. @param {any} apps @param {string} appId
+ * revision it decides is written. A permissions-only update keeps the code too, so it isn’t one either. version: the one
+ * the person’s page showed, for their answer; the current one by default. null for an app that’s gone.
+ * @param {any} apps @param {string} appId @param {number} [version]
  */
-export function appCodeOf(apps, appId) {
+export function appCodeOf(apps, appId, version = undefined) {
   const app = apps.store.pending.app(appId);
-  const code = app?.versions?.[app.current - 1]?.code;
+  const code = app?.versions?.[(version ?? app?.current) - 1]?.code;
   return typeof code === 'string' ? createHash('sha256').update(code).digest('hex').slice(0, 16) : null;
 }

@@ -217,3 +217,23 @@ test('#2214 an outcome on an answered block, then a fallback-only update, keeps 
   assert.equal(it().answered, true);
   assert.equal(it().block.outcome, 'Done A.');
 });
+
+test('#2214 an update_app that keeps the code is no revision of its review; an update to a closed review asks again', () => {
+  const { t, rt, mine } = setup();
+  const tools = rt.toolsFor(mine.id);
+  const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
+  assert.equal(tools.show_app({ id: 'one', title: 'One', code: '<p>v1</p>', permissions: [] }).ok, true);
+  assert.equal(tools.show_block({ block: app }).ok, true);
+  const it = () => rt.store.items(t.id).find((i) => i.block?.id === 'rv-app');
+  rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  it().answer.read = true;
+  assert.equal(tools.update_app({ id: 'one', code: '<p>v1</p>', permissions: ['net.fetch'] }).ok, true);
+  assert.equal(tools.update_block({ block: { ...app, title: 'Renamed' } }).ok, true);
+  assert.equal(it().revision ?? 1, 1, 'the same code, a new version: no revision');
+  assert.equal(it().answered, true);
+  // Withdrawn: closed, so any update asks again (#106), as on main.
+  assert.equal(tools.update_block({ block: { id: 'rv-app', withdraw: 'Stale.' } }).ok, true);
+  assert.equal(tools.update_block({ block: { ...app, title: 'Again' } }).ok, true);
+  assert.equal(it().revision, 2);
+  assert.equal(it().closed, null);
+});
