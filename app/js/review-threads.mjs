@@ -4,6 +4,7 @@
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { authorName, onDraft } from '/shared/review-comments.mjs';
+import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
@@ -44,7 +45,7 @@ function threadOf(t, env) {
           'span.meta',
           // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
           h('b', authorName(c.author).replace(/^@/, '')),
-          i === 0 ? h('span.status-tag', { class: resolved ? 'ok' : 'open' }, resolved ? [icon('check', 'i-sm'), 'Resolved'] : 'Open') : null,
+          i === 0 ? statusTag(t) : null,
           i === 0 ? quoted(t.quote) : null,
           c.edited ? h('span.status-tag', 'Edited') : null,
           i === mine && !open && !env.closed ? correctButton(t, env) : null,
@@ -54,6 +55,13 @@ function threadOf(t, env) {
     ),
     open ? correctionBox(t, env) : null,
   );
+}
+
+/** A thread’s status, as its first comment shows it: outdated once its text went (#2213). @param {any} t */
+function statusTag(t) {
+  if (t.outdated) return h('span.status-tag', 'Outdated');
+  if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
+  return h('span.status-tag.open', 'Open');
 }
 
 /**
@@ -179,7 +187,7 @@ export function outdatedList(env) {
   d.openOutdated ??= new Set();
   const items = gone.map((t) => {
     const who = authorName(t.comments[0]?.author ?? '').replace(/^@/, '');
-    const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${t.quote.slice(0, 59)}…` : t.quote}”` : '';
+    const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${cutText(t.quote, 59)}…` : t.quote}”` : '';
     const box = h(
       'details.rv-outdated-item',
       { open: d.openOutdated.has(t.id), ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
