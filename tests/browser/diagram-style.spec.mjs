@@ -129,6 +129,34 @@ for (const theme of /** @type {const} */ (['dark', 'light']))
     });
   });
 
+// The diagram frame sets Mermaid’s securityLevel to strict (app/kit/diagram.js), and a diagram’s own init directive
+// can’t change it. Mermaid cleans a node’s link at every level but loose, so the link’s address shows which drew it.
+test('a diagram’s frame draws at Mermaid’s strict level, which its own settings can’t change', async ({ page }) => {
+  const { rt } = app;
+  const t = rt.createThread({
+    projectId: Object.values(rt.store.state.projects)[0].id,
+    title: 'Diagram settings',
+    personaIds: [arrange.persona(rt, 'researcher').id],
+  });
+  const linked = 'flowchart LR\n  A[Shelf] --> B[Desk]\n  click A "javascript:void(0)"';
+  const text = [linked, `%%{init: {"securityLevel": "loose"}}%%\n${linked}`].map((src) => `\`\`\`mermaid\n${src}\n\`\`\``).join('\n\n');
+  const se = arrange.agentIn(rt, t.id);
+  arrange.post(rt, t.id, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text, status: 'done' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const figures = page.locator(`.transcript[data-thread="${t.id}"] figure.diagram`);
+  await expect(figures).toHaveCount(2);
+  for (const [i, which] of ['its frame’s settings', 'its own init directive'].entries()) {
+    await figures.nth(i).scrollIntoViewIfNeeded();
+    await expect(figures.nth(i).locator('iframe'), `the diagram with ${which} draws`).toHaveAttribute('data-sized', '1', { timeout: 20_000 });
+    const link = figures.nth(i).frameLocator('iframe').locator('#out svg a');
+    await expect(link, `the diagram with ${which} has its link`).toHaveCount(1);
+    // Strict drops the link’s address or blanks it; loose keeps it as written.
+    const href = await link.evaluate((a) => a.getAttribute('xlink:href') ?? a.getAttribute('href'));
+    expect.soft([null, 'about:blank'], `the diagram with ${which} is drawn at the strict level, not with “${href}”`).toContain(href);
+  }
+});
+
 /**
  * Shows an app that draws the sample flowchart with Mermaid, initialized with `init` (or never, when it’s null), and
  * draws it again when the theme changes. Returns its drawing’s box once all six nodes are drawn.
