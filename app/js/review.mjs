@@ -12,11 +12,12 @@ import { rerenderAround, reviewApp } from './review-app.mjs';
 import { addComposing, followOpen, reviewDraft, saveEdit, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
+import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
 import { reviewersOf, threadBox as threadsFor } from './review-threads.mjs';
-import { fullScreen, revisionOf, seg, setView, viewOf } from './review-view.mjs';
+import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
 // commented line by line; apps by the anchors they register. Comments stay drafts until you submit them all with a
@@ -26,6 +27,7 @@ export function renderReview(b, item, ctx, kit) {
   const { draft, seen, renderBlock, head, submit, errLine, outcomeLine } = kit;
   const d = reviewDraft(item, b.content, draft);
   const files = reviewFileKeys(ctx.threadId, item); // its attached images, as Preview resolves them (#780)
+  const onPage = d.on;
   // Draft comments name lines of the text they were written on. If the agent changed it under them (#123), each
   // follows its line into the new text; one whose line changed or went moves to the next line, marked. One on a
   // selection follows its quote (#179).
@@ -101,6 +103,7 @@ export function renderReview(b, item, ctx, kit) {
   // A review takes the transcript’s width (#179); box is what goes full screen.
   const box = h('div.rv-box', hd, answerReceipt(item));
   const node = h('div.rv-wide', { 'aria-labelledby': titleId }, box);
+  queueMicrotask(holdPlace(item, node, onPage, d.on));
   full?.fit(node, box, titleId);
 
   const threadsAt = (key) => (b.threads ?? []).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
@@ -326,5 +329,6 @@ export function renderReview(b, item, ctx, kit) {
       ),
     );
   }
+  if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   return node;
 }

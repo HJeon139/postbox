@@ -101,7 +101,7 @@ test('#123 a review that changed while you commented: the notice and diff show a
     await expect(block.locator('.g-mark[data-line="6"]'), 'revision 2 on screen').toBeAttached();
   });
   await test.step('with no click: the notice, the diff, your comment on its line, now line 4, and the notice never focused', async () => {
-    await expect(block.locator('.stale-note')).toHaveText(/^The agent changed this draft since you first saw it\./);
+    await expect(block.locator('.stale-note')).toHaveText(/^Revision 2 arrived\. Your comments are kept\./);
     const since = block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Changes since you looked', exact: true });
     await expect(since, 'the diff from the text you saw').toHaveAttribute('aria-checked', 'true');
     await expect(block.locator('.rv-line.add', { hasText: 'Seen on 22 October.' }), 'the added line is marked').toHaveCount(1);

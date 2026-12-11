@@ -4,7 +4,7 @@
 // caret and focus.
 
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors, synced } from './postbox.mjs';
+import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
@@ -29,6 +29,9 @@ async function typing(page, r, word) {
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
   return box;
 }
+/** Paragraph i in Preview. */
+const paragraph = (block, i) => block.locator('.rv-preview .md > p', { hasText: new RegExp(`^Paragraph ${i} `) });
+const topOf = (el) => el.evaluate((x) => x.getBoundingClientRect().top);
 const caret = (box) => box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart);
 
 for (const topic of [false, true]) {
@@ -46,5 +49,26 @@ for (const topic of [false, true]) {
     expect.soft(await caret(box), 'its caret').toBe(10);
     await page.keyboard.type('!');
     await expect.soft(box, 'what’s typed next goes in it').toHaveValue('Half a tho!ught');
+  });
+
+  test(`${where}, a revision keeps Preview and the paragraph at the top of the view, and its notice offers the changes`, async ({ page }) => {
+    const r = await room.open(page, `View kept${topic ? ', topic' : ''}`, { topic, revisions: 10 });
+    await viewRadio(r.block, 'Preview').click();
+    const reading = paragraph(r.block, 40);
+    await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
+    await settled(page);
+    const at = await topOf(reading);
+    r.round();
+    await synced(page, room.app);
+    await expect(r.block.locator('.stale-note')).toBeVisible();
+    await expect.soft(r.block.getByRole('status'), 'the notice').toHaveText('Revision 11 arrived. Your comments are kept.Show changes');
+    await settled(page);
+    await expect.soft(viewRadio(r.block, 'Preview'), 'Preview stays').toHaveAttribute('aria-checked', 'true');
+    expect.soft(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
+    await r.block.getByRole('button', { name: 'Show changes', exact: true }).click();
+    await expect.soft(viewRadio(r.block, 'Lines'), 'Show changes opens Lines').toHaveAttribute('aria-checked', 'true');
+    const diff = r.block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Diff v10 → v11', exact: true });
+    await expect.soft(diff, 'with the diff, and focus').toBeFocused();
+    await expect.soft(diff).toHaveAttribute('aria-checked', 'true');
   });
 }
