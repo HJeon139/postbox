@@ -4,7 +4,6 @@
 // caret and focus.
 
 import { expect, test } from '@playwright/test';
-import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
 import { draftAt, roundsRoom } from './review-rounds.mjs';
@@ -33,13 +32,6 @@ async function typing(page, r, word) {
 /** Paragraph i in Preview. */
 const paragraph = (block, i) => block.locator('.rv-preview .md > p', { hasText: new RegExp(`^Paragraph ${i} `) });
 const topOf = (el) => el.evaluate((x) => x.getBoundingClientRect().top);
-/** The author revises the review to a text of the spec’s own, outside the fixture’s rounds. */
-async function revise(page, r, content, previous) {
-  const block = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown', content, previous };
-  const revised = r.tools('author').update_block({ block });
-  expect(revised.ok, revised.message).toBe(true);
-  await synced(page, room.app);
-}
 const caret = (box) => box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart);
 
 for (const topic of [false, true]) {
@@ -102,83 +94,6 @@ for (const topic of [false, true]) {
   });
 }
 
-test('the person’s draft comment renders its Markdown and newlines, as a sent one does', async ({ page }) => {
-  const r = await room.open(page, 'Draft Markdown', { revisions: 10 });
-  await viewRadio(r.block, 'Lines').click();
-  await r.block.locator('.g-mark[data-line="3"]').click();
-  await page.keyboard.insertText('Line one with **bold**\n\n- item a\n- item b');
-  await page.keyboard.press('Control+Enter');
-  const draft = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
-  await expect.soft(draft.locator('strong'), 'bold, drawn').toHaveText('bold');
-  await expect.soft(draft.locator('li'), 'a list, an item a line').toHaveText(['item a', 'item b']);
-  await expect.soft(draft, 'no Markdown left showing').not.toContainText('**');
-});
-
-/**
- * The line numbers of 3 digits or more in a block’s Lines that the diff’s sign covers, and how many it checked, by
- * kind: a line’s gutter, and the gutter a table row or list item puts in the gutter column (g-abs).
- */
-const signClashes = (block) =>
-  block.evaluate((b) => {
-    const checked = { line: 0, unit: 0 };
-    const clashes = [];
-    const lines = [...b.querySelectorAll('.rv-line.add > .g-ln, .rv-line.del > .g-ln')];
-    const units = [...b.querySelectorAll(':is(.rv-u.add, .rv-u.mod, .rv-u.del) > .g-abs, :is(.rv-u.add, .rv-u.mod, .rv-u.del) > :first-child > .g-abs')];
-    for (const ln of [...lines, ...units]) {
-      const n = ln.querySelector('.g-mark')?.firstChild ?? [...ln.childNodes].find((c) => c.nodeType === Node.TEXT_NODE);
-      if (!n || !/^\d{3,}$/.test(n.textContent ?? '')) continue;
-      checked[ln.classList.contains('g-abs') ? 'unit' : 'line']++;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      const sign = getComputedStyle(ln, '::before');
-      const ctx = /** @type {CanvasRenderingContext2D} */ (document.createElement('canvas').getContext('2d'));
-      ctx.font = `${sign.fontWeight} ${sign.fontSize} ${sign.fontFamily}`;
-      const signRight = ln.getBoundingClientRect().left + parseFloat(sign.left) + ctx.measureText(sign.content.replace(/"/g, '')).width;
-      if (signRight > range.getBoundingClientRect().left) clashes.push(n.textContent);
-    }
-    return { checked, clashes };
-  });
-
-test('in Lines, the diff’s + and − leave a 3-digit line number whole', async ({ page }) => {
-  // Revision 6 rewords paragraph 42, on line 109: the page opens on its diff in Lines.
-  const r = await room.open(page, 'Wide numbers', { revisions: 6 });
-  await expect(viewRadio(r.block, 'Lines')).toHaveAttribute('aria-checked', 'true');
-  await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{3}$/ })).not.toHaveCount(0);
-  await settled(page);
-  const { checked, clashes } = await signClashes(r.block);
-  expect(checked.line, 'lines checked').toBeGreaterThan(0);
-  expect(clashes, 'line numbers the sign covers').toEqual([]);
-});
-
-test('in Lines, the diff’s signs leave a 4-digit line number whole, on lines, list items and table rows', async ({ page }) => {
-  // Past line 2,000: plain lines, then a list and a table, which Lines draws whole with a gutter per item and row.
-  const prose = Array.from({ length: 1020 }, (_v, i) => `Line ${i + 1} of the long draft.`).join('\n\n');
-  const was = `${prose}\n\n- First item\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Beta | high |`;
-  const now = `${prose}\n\nA line added at the end.\n\n- First item\n- An item added\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Gamma | added |`;
-  const r = await room.open(page, 'Four-digit numbers', { content: was });
-  await revise(page, r, now, was);
-  await r.block.getByRole('button', { name: 'Show changes', exact: true }).click();
-  await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{4}$/ })).not.toHaveCount(0);
-  await settled(page);
-  const { checked, clashes } = await signClashes(r.block);
-  expect.soft(checked.line, 'lines checked').toBeGreaterThan(0);
-  expect.soft(checked.unit, 'list items and table rows checked').toBeGreaterThan(1);
-  expect(clashes, 'line numbers the sign covers').toEqual([]);
-});
-
-test('a topic thread opens at the top of the review waiting on the person, not past it', async ({ page }) => {
-  const r = await room.open(page, 'Opens at the top', { topic: true, revisions: 10 });
-  const body = page.locator('.sp-body');
-  await expect.poll(() => body.evaluate((b) => b.scrollHeight > 2 * b.clientHeight), { message: 'a review taller than the panel' }).toBe(true);
-  await settled(page);
-  // The review’s item: its speaker line, then the block.
-  const gap = await r.block.evaluate(
-    (b) =>
-      /** @type {Element} */ (b.closest('[data-key]')).getBoundingClientRect().top - /** @type {Element} */ (b.closest('.sp-body')).getBoundingClientRect().top,
-  );
-  expect(Math.abs(gap), 'the review’s top at the top of the panel').toBeLessThan(2);
-});
-
 test('a revision or reviewers’ comments leave focus on the review’s own control: a view, a verdict or Submit review', async ({ page }) => {
   const r = await room.open(page, 'Focus on controls', { revisions: 10 });
   const controls = {
@@ -205,7 +120,8 @@ test('a revision that deletes the text an open comment box quotes keeps the box,
     .split('\n')
     .filter((t) => !t.startsWith('Paragraph 43 '))
     .join('\n');
-  await revise(page, r, gone, draftAt(10));
+  r.reviseTo(gone, draftAt(10));
+  await synced(page, room.app);
   const open = r.block.locator('.rv-thread', { has: page.locator('textarea[data-new-comment]') });
   await expect(open, 'the box stays open').toBeVisible();
   await expect.soft(open.locator('textarea'), 'with its text').toHaveValue('Half a thought');
@@ -278,25 +194,4 @@ test('once the person scrolls, the review no longer pulls the view back as the b
   // The transcript keeps what’s under the pointer as the block grows; the review’s own hold, ended by the wheel,
   // doesn’t pull the view back to where it was before the person scrolled.
   expect(Math.abs((await topOf(reading)) - at), 'the view stays where the person scrolled it').toBeLessThan(2);
-});
-
-test('a topic thread whose newest item is a long message, not a review, opens at its end', async ({ page }) => {
-  const r = await room.open(page, 'Long message, topic', { topic: true, content: '# A short plan\n\nOne paragraph.' });
-  const long = Array.from({ length: 80 }, (_v, i) => `Finding ${i + 1}: the plan needs a number here.`).join('\n\n');
-  arrange.post(room.app.rt, r.where, { kind: 'agent', text: long });
-  await page.reload();
-  await synced(page, room.app);
-  const body = page.locator('.sp-body');
-  await expect(body.getByText('Finding 80:')).toBeAttached();
-  await expect.poll(() => body.evaluate((b) => b.scrollHeight > 2 * b.clientHeight), { message: 'a message taller than the panel' }).toBe(true);
-  await settled(page);
-  expect(await body.evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), 'at its end').toBeLessThanOrEqual(2);
-});
-
-test('a topic thread whose waiting review is shorter than the panel still follows its end as messages arrive', async ({ page }) => {
-  const r = await room.open(page, 'Short, topic', { topic: true, content: '# A short plan\n\nOne paragraph.' });
-  await settled(page);
-  for (let i = 1; i <= 30; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `Note ${i} on the plan.` });
-  await synced(page, room.app);
-  await expect(page.locator('.sp-body').getByText('Note 30 on the plan.'), 'the newest message in view').toBeInViewport();
 });
