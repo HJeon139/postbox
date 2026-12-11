@@ -158,7 +158,7 @@ const RENDER = {
             role: b.multiple ? null : 'radio',
             'aria-checked': b.multiple ? null : String(on),
             'aria-pressed': b.multiple ? String(on) : null,
-            dataset: { n: String(i + 1) },
+            dataset: { n: String(i + 1), part: `option:${o.id}` },
             onclick: () => {
               if (o.id === '__other') {
                 d.otherOn = !d.otherOn;
@@ -214,6 +214,7 @@ const RENDER = {
             'button.btn.send',
             {
               type: 'button',
+              dataset: { part: 'send' },
               onclick: () => submit(item, ctx, 'choose', { selected: d.selected, ...(d.otherOn ? { other: d.other } : {}) }, setError),
             },
             label,
@@ -267,6 +268,7 @@ const RENDER = {
             'button.btn.send',
             {
               type: 'button',
+              dataset: { part: 'send' },
               // Only this version’s fields: one the agent removed meanwhile isn’t sent.
               onclick: () => submit(item, ctx, 'submit', Object.fromEntries(b.fields.map((f) => [f.id, own(d.values, f.id)])), setError),
             },
@@ -466,8 +468,8 @@ const RENDER = {
       node.append(
         h(
           'div.block-foot',
-          h('button.btn', { type: 'button', onclick: () => submit(item, ctx, 'confirm', {}, setError) }, b.confirmLabel),
-          h('button.btn', { type: 'button', onclick: () => submit(item, ctx, 'cancel', {}, setError) }, b.cancelLabel ?? 'Cancel'),
+          h('button.btn', { type: 'button', dataset: { part: 'confirm' }, onclick: () => submit(item, ctx, 'confirm', {}, setError) }, b.confirmLabel),
+          h('button.btn', { type: 'button', dataset: { part: 'cancel' }, onclick: () => submit(item, ctx, 'cancel', {}, setError) }, b.cancelLabel ?? 'Cancel'),
           err,
         ),
       );

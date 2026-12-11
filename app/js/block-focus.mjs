@@ -23,15 +23,35 @@ const keyOf = (el) => {
   return nameOf(el);
 };
 
+/**
+ * What a block’s renderer names a control by, when its label can change but it stays the same control: a choice’s
+ * option by its id, a Send or a confirm’s buttons by what they do (blocks.mjs, data-part). It alone finds that control
+ * again, so an option the agent removed takes focus with it and gives it to no other, which the next key would pick.
+ * @param {Element} el
+ */
+const partOf = (el) => (el instanceof HTMLElement ? (el.dataset.part ?? null) : null);
+
 /** The line a line’s comment button is on, or null for any other control. @param {Element} el */
 const lineOf = (el) => (el instanceof HTMLElement && el.matches('.g-mark[data-line]') ? Number(el.dataset.line) : null);
 
 /**
  * The control each block is to give focus back to in the next frame: it may be drawn again more than once before. A
  * line’s button keeps the text its line was in, so each revision before the frame moves it on.
- * @type {Map<string, { tag: string, name: string, key: string, line: number | null, on: string | undefined }>}
+ * @type {Map<string, { tag: string, part: string | null, name: string, key: string, line: number | null, on: string | undefined }>}
  */
 const pending = new Map();
+
+/**
+ * The control in the block drawn again that is the one held: a line’s button by its line, a control its renderer named
+ * by its part alone, and any other by its name, or by its place when its name is gone.
+ * @param {Element} now @param {{ tag: string, part: string | null, name: string, key: string, line: number | null }} held
+ */
+function sameControl(now, held) {
+  if (held.line !== null) return now.querySelector(`.g-mark[data-line="${held.line}"]`);
+  const all = [...now.querySelectorAll(held.tag)];
+  if (held.part !== null) return all.find((el) => partOf(el) === held.part);
+  return all.find((el) => nameOf(el) === held.name) ?? all.find((el) => keyOf(el) === held.key);
+}
 
 /**
  * Notes the control with focus in the block on the page for item, before it’s drawn again, and returns what gives the
@@ -48,7 +68,7 @@ export function keepBlockFocus(itemId, from, to) {
   // The block focus is in, found from focus itself: a search of the page for each block drawn grows with the page.
   const old = /** @type {HTMLElement | null | undefined} */ (active?.closest('[data-block-item]'));
   if (active && old?.dataset.blockItem === itemId)
-    pending.set(itemId, { tag: active.tagName, name: nameOf(active), key: keyOf(active), line: lineOf(active), on: from });
+    pending.set(itemId, { tag: active.tagName, part: partOf(active), name: nameOf(active), key: keyOf(active), line: lineOf(active), on: from });
   const want = pending.get(itemId);
   if (!want) return () => {};
   if (want.line !== null && want.on !== to) {
@@ -66,11 +86,7 @@ export function keepBlockFocus(itemId, from, to) {
     // Focus that fell to the page, or that the transcript put on the item around the block, wasn’t the person’s move.
     const focused = document.activeElement;
     if (!held || !now || (focused && focused !== document.body && !focused.contains(now))) return;
-    const all = [...now.querySelectorAll(held.tag)];
-    const same =
-      held.line !== null
-        ? now.querySelector(`.g-mark[data-line="${held.line}"]`)
-        : (all.find((el) => nameOf(el) === held.name) ?? all.find((el) => keyOf(el) === held.key));
+    const same = sameControl(now, held);
     if (same instanceof HTMLElement) same.focus({ preventScroll: true });
   };
 }

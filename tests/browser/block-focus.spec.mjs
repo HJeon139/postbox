@@ -32,23 +32,24 @@ const choice = (prompt, multiple = false) => ({
     { id: 'old', label: 'The old one' },
   ],
 });
-const confirm = (statement) => ({
+const confirm = (statement, confirmLabel = 'Delete it') => ({
   id: 'go',
   type: 'confirm',
   version: 1,
   title: 'Delete the bucket?',
   fallback: 'Delete the bucket?',
   statement,
-  confirmLabel: 'Delete it',
+  confirmLabel,
   cancelLabel: 'Keep it',
 });
-const form = (prompt) => ({
+const form = (prompt, submitLabel = undefined) => ({
   id: 'name',
   type: 'form',
   version: 1,
   title: 'Name the bucket',
   fallback: 'Name the bucket',
   prompt,
+  submitLabel,
   fields: [
     { id: 'bucket', label: 'Bucket name', kind: 'text' },
     { id: 'public', label: 'Public', kind: 'toggle' },
@@ -155,6 +156,65 @@ test('focus on a choice’s option stays on that option when the agent adds one 
   await updated(page, s, next, 'A shared one');
   await expect(s.el.getByRole('radio', { name: 'A new one' }), 'a key would pick another option').toBeFocused();
 });
+
+// A control whose label the update changes is still the same control (#2242’s review).
+const renamed = [
+  {
+    kind: 'a multiple choice’s Send, once the option picked is gone',
+    block: choice('Pick any.', true),
+    pick: (el) => el.getByRole('button', { name: 'The old one' }).click(),
+    next: { ...choice('Pick any. Not the old one.', true), options: choice('', true).options.slice(0, 2) },
+    text: 'Not the old one',
+    before: (el) => el.getByRole('button', { name: 'Send 1 choice' }),
+    after: (el) => el.getByRole('button', { name: 'Send choices' }),
+  },
+  {
+    kind: 'a confirm’s button with a new label',
+    block: confirm('This deletes **logs**.'),
+    next: confirm('This deletes **logs** and **backups**.', 'Delete both'),
+    text: 'backups',
+    before: (el) => el.getByRole('button', { name: 'Delete it' }),
+    after: (el) => el.getByRole('button', { name: 'Delete both' }),
+  },
+  {
+    kind: 'a form’s Send with a new label',
+    block: form('Name it.'),
+    next: form('Name it. Lowercase only.', 'Save the name'),
+    text: 'Lowercase only',
+    before: (el) => el.getByRole('button', { name: 'Send form' }),
+    after: (el) => el.getByRole('button', { name: 'Save the name' }),
+  },
+  {
+    kind: 'a choice’s option the agent renames',
+    block: choice('Pick one.'),
+    next: { ...choice('Pick one.'), prompt: 'Pick one. Renamed.', options: [...choice('').options.slice(0, 1), { id: 'new', label: 'A fresh one' }] },
+    text: 'Renamed',
+    before: (el) => el.getByRole('radio', { name: 'A new one' }),
+    after: (el) => el.getByRole('radio', { name: 'A fresh one' }),
+  },
+];
+
+for (const c of renamed) {
+  test(`an agent’s update keeps focus on ${c.kind}`, async ({ page }) => {
+    const s = await shown(page, c.block);
+    await c.pick?.(s.el);
+    await c.before(s.el).focus();
+    await updated(page, s, c.next, c.text);
+    await expect(c.after(s.el)).toBeFocused();
+  });
+}
+
+// An option the update removes takes focus with it: another option given focus would take the next key as a pick.
+for (const multiple of [false, true]) {
+  test(`a ${multiple ? 'multiple' : 'single'} choice’s option the agent removes gives focus to no other option`, async ({ page }) => {
+    const s = await shown(page, choice('Pick.', multiple));
+    await s.el.getByRole(multiple ? 'button' : 'radio', { name: 'A new one' }).focus();
+    const next = choice('Pick. Not a new one.', multiple);
+    next.options = next.options.filter((o) => o.id !== 'new');
+    await updated(page, s, next, 'Not a new one');
+    await expect(s.el.locator('.chip:focus')).toHaveCount(0);
+  });
+}
 
 test('an agent’s update leaves focus the person put elsewhere where it is', async ({ page }) => {
   const s = await shown(page, confirm('This deletes **logs**.'));
