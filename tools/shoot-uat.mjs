@@ -167,7 +167,8 @@ const PREPARE = {
     for (let i = 0; i < 6; i++) g.fillRect(40, 100 + i * 44, 560 - i * 50, 18);
     const png = new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'Screenshot of the shelf.png', { type: 'image/png' });
     const svg = new File(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], 'shelf-diagram.svg', { type: 'image/svg+xml' });
-    const { uploadFile, api } = await import('/app/js/client.mjs');
+    const { uploadFile } = await import('/app/js/upload-file.mjs');
+    const { api } = await import('/app/js/client.mjs');
     const attachments = [];
     for (const f of [png, svg]) {
       const up = await uploadFile(f);
