@@ -71,6 +71,9 @@ function refuseStale(rt, threadId, it, revision) {
   );
 }
 
+/** The version of an app review’s app the person’s page showed, as it sends it with the answer, or undefined. @param {any} values */
+const shownVersion = (values) => (Number.isInteger(values?.shownVersion) && values.shownVersion > 0 ? values.shownVersion : undefined);
+
 /** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
 export function act(rt, threadId, itemId, action, values, revision) {
   const it = rt.store.item(threadId, itemId);
@@ -103,10 +106,11 @@ export function act(rt, threadId, itemId, action, values, revision) {
       answer: { action, values: ev.values, voice: r.voice, at: Date.now(), revision: current, read: asked },
       ...theirs?.patch,
       // An app review answered on the app the page shows: that code is what a later reply is measured against (#2214).
-      ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId) } : {}),
+      ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId, shownVersion(values)) } : {}),
       ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
     });
-  rt.threads.addItem(threadId, answerItem(it, r.voice, ev.values));
+  // Named as the block is written: a title its agent changed in place, held behind a commit, names it (#2214).
+  rt.threads.addItem(threadId, answerItem(rt.store.pending.item(threadId, itemId) ?? it, r.voice, ev.values));
   const se = rt.s.sessions[it.sessionId];
   releaseNeed(rt, se, itemId);
   // A question whose call has gone gets its answer as an event, with its question and labels in words (#521).
