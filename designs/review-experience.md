@@ -183,7 +183,7 @@ Page cost is held to the scaling bound for live paths (O(1) in room history, at 
 - **Tracking:** #2221.
 - **Done in #2222, not yet merged:** images fit in Lines, which also stops Lines clipping long lines (#2206); and a topic thread’s full screen gives its review the window’s width (#2207). `tests/browser/review-full-width.spec.mjs` failed on `818855457` and passes with both.
 - **Decided:** the ten questions above, on 10 December 2026.
-- **Next:** the stages below. The paged thread store (decision 2) and streamed media (decision 4) each get their architecture decision first.
+- **Next:** the stages below. The paged thread store (decision 2) and streamed media (decision 4) each get their architecture decision first. Streamed media’s is proposed in [`architecture/review-media.md`](architecture/review-media.md).
 
 ```mermaid
 flowchart LR
