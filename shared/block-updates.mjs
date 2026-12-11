@@ -4,6 +4,7 @@
 
 import { notShown, withShape } from './block-examples.mjs';
 import { validateBlock } from './catalog.mjs';
+import { diffAsContent } from './review-content.mjs';
 
 /**
  * What an update_block does, in the order Postbox applies it (#854): withdraws the block, records an outcome on it,
@@ -25,6 +26,8 @@ export function updateKind(block) {
  */
 export function hostUpdateRefusal(block) {
   if (updateKind(block) !== 'block') return null;
+  const diff = diffAsContent(block, 'The update wasn’t applied.');
+  if (diff) return diff;
   const v = validateBlock(block, { origins: 'later' });
   return v.ok ? null : `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}`;
 }
@@ -36,6 +39,8 @@ export function hostUpdateRefusal(block) {
  * origin is Postbox’s to check. @param {unknown} block  the block as the agent sent it @returns {string | null}
  */
 export function hostShowRefusal(block) {
+  const diff = diffAsContent(block, 'The block wasn’t shown.');
+  if (diff) return diff;
   const app = block !== null && typeof block === 'object' && /** @type {any} */ (block).type === 'app';
   const v = validateBlock(app ? { ...block, intent: undefined } : block, { origins: 'later' });
   return v.ok ? null : notShown(v.errors, block);
