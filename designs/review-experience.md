@@ -147,6 +147,7 @@ sequenceDiagram
 - When a revision lands, the view stays as the person left it (Preview stays Preview), and the draft keeps its scroll anchor: the paragraph at the top of the view stays there. A notice under the buttons says “Revision 5 arrived · Show changes”, and Show changes opens the diff from the first revision the person saw, as now ([`intent.md`](intent.md), “Dynamic UI”).
 - An open comment box survives a revision: it stays open with its text, caret and focus, on its quote if the quote is still there, or with a note that its text changed if not.
 - Agents’ comments land in the column without moving the card the person is in, or the paragraph they’re reading.
+- The person’s own scroll is never held back or undone. An update that lands while they’re turning the wheel keeps their place, with each turn added on top (#2243).
 
 ### Media
 
