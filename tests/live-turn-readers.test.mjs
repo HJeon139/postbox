@@ -83,7 +83,7 @@ const KINDS = {
   'archive-runtime.mjs': [['running:live.all'], 'identity: hot turns kept out of the archive'],
   'ask-again.mjs': [['askAgain:rt.turns.get'], 'identity'],
   'ask-question.mjs': [['askOne:rt.turns.get', 'handOver:rt.turns.get'], 'identity'],
-  'block-unread.mjs': [['stillWaits:running.turnOf', 'unreadAnswer:running.turnOf', 'unreadSends:running.turnOf'], 'identity'],
+  'block-unread.mjs': [['mixedHeld:running.turnOf', 'stillWaits:running.turnOf', 'unreadAnswer:running.turnOf', 'unreadSends:running.turnOf'], 'identity'],
   'card-needs.mjs': [['<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'], 'identity and the ring'],
   'claude-mirror.mjs': [['pollMirror:rt.turns.has', 'pollMirror:running.executionOf'], 'identity: the live process’s own lines are skipped too'],
   'delivery.mjs': [['ready:running.busy'], 'admission: a live process keeps the session busy (2a)'],

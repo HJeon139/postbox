@@ -425,7 +425,8 @@ function renderItem(it, prev, ctx) {
         // An app review’s answer says which version of its app the page shows: the one it’s measured against (#2214).
         const sent = it.block?.format === 'app' && action === 'submit' ? { ...values, shownVersion: versionOf(it.block, false) } : values;
         const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
-        focusComposer();
+        // A thread’s resolve or reopen keeps focus on the thread’s control (#2215); an answer hands it to the composer.
+        if (action !== '@status') focusComposer();
         return r;
       };
       return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { act, threadId: ctx.threadId }), it.work ? workChip(it, ctx) : null);

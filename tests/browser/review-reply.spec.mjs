@@ -36,8 +36,11 @@ test('#2215 Comment by default; a reply in an agent’s thread, then a second ro
 
   // A reply in @critic’s first thread.
   const critic = r.itemOf().block.threads.find((/** @type {any} */ t) => t.comments[0].author === '@critic');
-  await r.block.getByRole('button', { name: 'Reply in critic’s thread' }).first().click();
-  const box = r.block.getByRole('textbox', { name: 'Reply in critic’s thread' });
+  await r.block
+    .getByRole('button', { name: /^Reply in critic’s thread/ })
+    .first()
+    .click();
+  const box = r.block.getByRole('textbox', { name: /^Reply in critic’s thread/ });
   await expect(box).toBeFocused();
   await box.fill('Agreed, **say why**.');
   await r.block.getByRole('button', { name: 'Add draft reply' }).click();
@@ -58,19 +61,48 @@ test('#2215 Comment by default; a reply in an agent’s thread, then a second ro
   // The review stays open: a second round, with Request changes, and no revision.
   await expect(r.block.locator('.answered-note')).toBeVisible();
   await verdict.getByRole('radio', { name: 'Request changes', exact: true }).click();
-  await r.block.getByRole('button', { name: 'Reply in critic’s thread' }).first().click();
-  await r.block.getByRole('textbox', { name: 'Reply in critic’s thread' }).fill('And one more.');
+  await r.block
+    .getByRole('button', { name: /^Reply in critic’s thread/ })
+    .first()
+    .click();
+  await r.block.getByRole('textbox', { name: /^Reply in critic’s thread/ }).fill('And one more.');
   await r.block.getByRole('button', { name: 'Add draft reply' }).click();
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect.poll(() => heard.filter((e) => e.action === 'submit').length, { message: 'and the second' }).toBe(2);
   expect(heard.filter((e) => e.action === 'submit').at(-1).values.verdict).toBe('request_changes');
   expect(r.itemOf().revision ?? 1, 'no revision').toBe(1);
   await expect(verdict.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict stands').toHaveAttribute('aria-checked', 'true');
+});
 
-  // Resolve, then reopen, @perf’s thread.
-  await r.block.getByRole('button', { name: 'Resolve perf’s thread' }).first().click();
-  await expect.poll(() => r.itemOf().block.threads.find((/** @type {any} */ t) => t.comments[0].author === '@perf').status).toBe('resolved');
-  await r.block.getByRole('button', { name: 'Reopen perf’s thread' }).first().click();
-  await expect.poll(() => r.itemOf().block.threads.find((/** @type {any} */ t) => t.comments[0].author === '@perf').status).toBe('open');
-  await expect.poll(() => heard.filter((e) => e.action === 'resolve' || e.action === 'reopen').map((e) => e.action)).toEqual(['resolve', 'reopen']);
+test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no one; Dismiss closes the review after a verdict', async ({ page }) => {
+  const r = await room.open(page, 'Resolve and dismiss');
+  r.comment();
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.getByRole('radio', { name: 'Approve', exact: true }).click();
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect.poll(() => r.itemOf().answered, { message: 'the verdict landed' }).toBe(true);
+  await expect(r.block.locator('.answered-note')).toBeVisible();
+  // Resolve, then reopen, @perf’s first thread: focus stays on its control, renamed by what it does now.
+  const perf = r.itemOf().block.threads.find((/** @type {any} */ t) => t.comments[0].author === '@perf');
+  const status = () => r.itemOf().block.threads.find((/** @type {any} */ t) => t.id === perf.id).status;
+  await r.block.locator(`[data-part="resolve:${perf.id}"]`).click();
+  await expect.poll(status).toBe('resolved');
+  await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`), 'focus stays on the thread’s control').toBeFocused();
+  await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`)).toHaveText('Reopen');
+  await page.keyboard.press('Enter');
+  await expect.poll(status).toBe('open');
+  // Neither wakes the author: each waits as a notice that rides its next turn (the owner’s ruling of 11 December 2026).
+  expect(heard.filter((e) => e.action === 'resolve' || e.action === 'reopen')).toEqual([]);
+  const author = arrange.agentIn(room.app.rt, r.thread.id, 'author');
+  expect(
+    room.app.rt.delivery
+      .waiting(author.id)
+      .filter((/** @type {any} */ e) => e.about?.threadId === perf.id)
+      .map((/** @type {any} */ e) => e.about.status),
+  ).toEqual(['resolved', 'open']);
+
+  // After the verdict, Dismiss still closes the review.
+  await r.block.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect.poll(() => r.itemOf().closed?.by).toBe('person');
 });

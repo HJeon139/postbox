@@ -1,6 +1,7 @@
 // The person resolves or reopens a thread on a review (#2215), any thread, whoever started it, as they would on a pull
-// request. It’s written in place, answers nothing and is no revision, and the review’s agent hears it as an event,
-// through its inbox as an answer does (designs/review-experience.md, “The person takes part like any reviewer”).
+// request. It’s written in place, answers nothing and is no revision. The review’s agent hears it with its next turn, as
+// a notice that wakes no one, and until it has, its updates keep the person’s status (unreadStatuses;
+// designs/review-experience.md, “The person takes part like any reviewer”, decision 7).
 
 import { OUTDATED, personNext, threadsError } from '../shared/review-comments.mjs';
 import { httpError, refuseRetired } from './helpers.mjs';
@@ -33,8 +34,24 @@ export function setThreadStatus(rt, threadId, itemId, values) {
   threadsError(next, full, personNext(it.handle));
   if (full.length) throw httpError(422, `That thread wasn’t reopened. ${full.join(' ')}`);
   rt.threads.patchItem(threadId, itemId, { block: { ...it.block, threads: next } });
-  const event = { blockId: it.block.id, revision: it.revision ?? 1, action: ACTIONS[status], values: { threadId: thread.id } };
+  // It wakes no one: it rides the author’s next turn, whatever starts it, as a notice delivered then, never dropped or
+  // merged into anything else (the owner’s ruling of 11 December 2026; designs/rooms-at-scale.md, “What an entry is”).
   const se = rt.s.sessions[it.sessionId];
-  if (se) rt.delivery.send({ sessionId: se.id, threadId, source: 'answer', itemId, from: 'you', message: { kind: 'event', event, blockItemId: itemId } });
+  const text = `[Postbox] The person ${status === 'resolved' ? 'resolved' : 'reopened'} ${thread.id} on your review “${it.block.id}” (revision ${it.revision ?? 1}).`;
+  const about = { itemId, threadId: thread.id, status };
+  if (se) rt.delivery.send({ sessionId: se.id, threadId, source: 'notice', text, about }, { wake: false });
   return { ok: true };
+}
+
+/**
+ * The statuses the person set on a review’s threads that its agent hasn’t read yet: their notices still wait in its
+ * inbox. A turn that took them has them. threadId → status, the newest last. @param {any} apps @param {string} sessionId
+ * @param {any} it  the review’s item
+ * @returns {Map<string, string>}
+ */
+export function unreadStatuses(apps, sessionId, it) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  for (const e of apps.delivery.waiting(sessionId)) if (e.about?.itemId === it.id) out.set(e.about.threadId, e.about.status);
+  return out;
 }
