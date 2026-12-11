@@ -26,12 +26,15 @@ export function startFromEntries(rt, sessionId) {
   if (!entries.length) return;
   // A plain batch is given turn-input.mjs’s text, built as the turn starts (inputOf); an entry with a message of its own
   // keeps it until Turns owns what reads it (#1427).
-  const given1 = given(rt, entries);
-  // Postbox’s notices that ride an event’s turn (delivery.mjs) go with the event, after it.
-  const notes = given1[0]?.kind === 'event' ? given1.filter((m) => m.kind === 'notice') : [];
-  const messages = notes.length ? given1.filter((m) => m.kind !== 'notice') : given1;
+  // Postbox’s notices that ride a turn of its own (delivery.mjs), whatever starts it, go with its message, after it:
+  // told by their entry’s source, since a command’s own message can be a notice (a summary’s request).
+  const riding = plainBatch(entries) ? [] : entries.filter((e, k) => k > 0 && e.source === 'notice');
+  const messages = given(
+    rt,
+    entries.filter((e) => !riding.includes(e)),
+  );
   const lead1 = blockEvents(messages) ?? combineMessages(messages);
-  const batch = notes.length ? { ...lead1, notices: notes.map((m) => m.text) } : lead1;
+  const batch = riding.length ? { ...lead1, notices: given(rt, riding).map((m) => m.text) } : lead1;
   // Its plain parts stay with it (`messages`, `as`), for what reads the person’s words or who woke the agent.
   const retried = retryMarks(entries);
   const message = plainBatch(entries)

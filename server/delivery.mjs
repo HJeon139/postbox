@@ -253,7 +253,8 @@ export class Delivery {
         if (sameBlockAnswer(lead, e)) same.push(e);
         else if (e.source !== 'notice') break;
       }
-      const notes = lead.message?.kind === 'event' ? waiting.filter((e) => e.source === 'notice') : [];
+      // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
+      const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');
       const taken = [lead, ...same, ...notes];
       for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
       return taken.map((e) => asTaken(this.store, e, turnId));
