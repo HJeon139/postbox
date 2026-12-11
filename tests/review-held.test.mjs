@@ -108,3 +108,11 @@ test('#2214 an app review answered on the version its page showed is measured ag
   assert.equal(it().answered, false);
   await h.store.close();
 });
+
+test('#2215 the person’s reply behind a held commit, in the thread the author just replied in, keeps both', async () => {
+  const end = await afterHeldReply((f, id) => f.rt.act(f.t.id, id, 'submit', { verdict: 'comment', comments: [{ threadId: 'own-1', text: 'Fine.' }] }, 1));
+  assert.deepEqual(
+    end.block.threads.map((/** @type {any} */ t) => [t.id, t.comments.map((/** @type {any} */ c) => c.text)]),
+    [['own-1', ['Check this.', 'Done it.', 'Fine.']]],
+  );
+});

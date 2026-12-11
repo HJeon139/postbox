@@ -78,6 +78,18 @@ function refuseStale(rt, threadId, it, revision) {
   );
 }
 
+/**
+ * Refuses a review’s send that says nothing new: no comments, and the verdict already standing. It would wake the
+ * review’s agent for nothing (#1975, #2215). As written, so a send held behind a commit counts.
+ * @param {any} rt @param {string} threadId @param {any} it @param {any} values
+ */
+function refuseNothingNew(rt, threadId, it, values) {
+  const standing = (rt.store.pending.item(threadId, it.id) ?? it).answer;
+  if (it.block.type !== 'review' || standing?.action !== 'submit' || (values?.comments ?? []).length) return;
+  if (values?.verdict === standing.values?.verdict)
+    throw httpError(422, 'Nothing new to send: your verdict stands as it is. Add a comment, or choose another verdict.');
+}
+
 /** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
 export function act(rt, threadId, itemId, action, values, revision) {
   const it = rt.store.item(threadId, itemId);
@@ -92,6 +104,7 @@ export function act(rt, threadId, itemId, action, values, revision) {
   const current = it.revision ?? 1;
   if (revision !== undefined && !Number.isInteger(revision)) throw httpError(422, 'The revision you answered must be a whole number.');
   if (locks) refuseStale(rt, threadId, it, revision);
+  if (locks && action === 'submit') refuseNothingNew(rt, threadId, it, values);
   // Dismiss closes a block that asks without answering it (#106), and the agent hears it as the person’s answer.
   const dismissed = locks && action === 'dismiss';
   const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, values, { revision: current });

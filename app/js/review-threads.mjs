@@ -3,7 +3,7 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, onDraft } from '/shared/review-comments.mjs';
+import { authorName, onDraft, PERSON } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
@@ -74,22 +74,44 @@ function statusTag(t) {
 }
 
 /**
+ * A thread as its controls name it, apart from the others: “critic’s thread on line 12”, “your thread on “the quote””,
+ * from the thread itself, so drawing a review’s threads costs one pass over them (#2215). @param {any} t
+ */
+function threadPlace(t) {
+  const by = t.comments[0]?.author;
+  const who = by === PERSON ? 'your thread' : `${String(by ?? 'this').replace(/^@/, '')}’s thread`;
+  if (typeof t.quote === 'string') return `${who} on “${t.quote.length > 40 ? `${t.quote.slice(0, 39)}…` : t.quote}”`;
+  if (typeof t.line === 'number') return `${who} on line ${t.line}`;
+  return typeof t.anchor === 'string' ? `${who} on ${t.anchor}` : who;
+}
+
+/**
  * Reply, and Resolve or Reopen, on any thread, whoever started it (#2215): a reply is a draft until the review is sent;
  * a resolve or reopen is written at once, and its agent hears it. @param {any} t @param {any} env
  */
 function threadActions(t, env) {
-  const { b, d, rerender } = env;
-  const where = placeOf({ threadId: t.id }, b);
+  const { d, rerender } = env;
+  const where = threadPlace(t);
   const reply = () => {
     startComment(d, { threadId: t.id });
     rerender();
   };
   // A refusal (the thread went outdated, the review closed) says so where it was pressed.
-  const said = (/** @type {any} */ e) => row.append(h('span.err', { role: 'alert' }, e.message));
+  // One alert, the newest: a second failed press replaces it.
+  const said = (/** @type {any} */ e) => {
+    row.querySelector('.err')?.remove();
+    row.append(h('span.err', { role: 'alert' }, e.message));
+  };
   const set = (/** @type {string} */ status, /** @type {string} */ label) =>
     h(
       'button.btn.sm.ghost',
-      { type: 'button', 'aria-label': `${label} ${where}`, onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said) },
+      {
+        type: 'button',
+        'aria-label': `${label} ${where}`,
+        // Resolve becomes Reopen: block-focus.mjs finds it again by this part, not its name (#2215).
+        'data-part': `resolve:${t.id}`,
+        onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said),
+      },
       label,
     );
   const row = h(
@@ -114,19 +136,21 @@ export function strayReplies(env) {
     .map((id) => {
       const t = (b.threads ?? []).find((x) => x.id === id) ?? { id, comments: [] };
       const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === id).map((/** @type {any} */ c) => draftOf(c, env));
-      const note = h('p.small.dim', `Your reply in ${placeOf({ threadId: id }, b)}, whose text is gone from the draft`);
-      return h('div.rv-thread', note, replies, !done && d.composing?.threadId === id ? replyBox(t, env) : null);
+      const note = h('p.small.dim', `Your reply in ${threadPlace(t)}, whose text is gone from the draft`);
+      return h('div.rv-thread.rv-stray', note, replies, !done && d.composing?.threadId === id ? replyBox(t, env) : null);
     });
 }
 
 /** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */
-function replyBox(t, { b, d, rerender }) {
+function replyBox(t, { d, rerender }) {
   const close = () => {
     stopComment(d);
-    /** @type {HTMLElement | null} */ (rerender().querySelector(`[data-reply="${CSS.escape(t.id)}"]`))?.focus();
+    // Back to its Reply, or, for a thread a revision took off the draft (strayReplies), to its draft reply.
+    const n = rerender();
+    /** @type {HTMLElement | null} */ (n.querySelector(`[data-reply="${CSS.escape(t.id)}"]`) ?? n.querySelector('.rv-stray [data-draft]'))?.focus();
   };
   return commentBox(d, {
-    label: `Reply in ${placeOf({ threadId: t.id }, b)}`,
+    label: `Reply in ${threadPlace(t)}`,
     mark: 'data-new-comment',
     opened: 'composeFocus',
     fields: ['composingText', 'composingSelection'],

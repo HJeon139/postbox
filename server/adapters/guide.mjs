@@ -165,7 +165,7 @@ Use the forms below whether or not the person asked for a block:
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
 
-The Postbox tools return at once: the answer arrives later as a new message. So ask, end your turn, and continue when it comes. A choice, form, confirm or review turns read-only once answered. Report what you did in your reply, or with update_block on the answered block with outcome set (Markdown, up to ${n('outcome')} characters): it shows under the answer, and the block stays answered. Update an answered block without outcome only to ask again.
+The Postbox tools return at once: the answer arrives later as a new message. So ask, end your turn, and continue when it comes. A choice, form or confirm turns read-only once answered; a review stays open. Report what you did in your reply, or with update_block on the answered block with outcome set (Markdown, up to ${n('outcome')} characters): it shows under the answer, and the block stays answered. Update an answered block without outcome only to ask again.
 
 ## Blocks
 
@@ -314,10 +314,10 @@ const lateQuestion = (q) => `It answers your AskUserQuestion “${q.text}”: ${
 const BACKGROUND = '[Postbox] Background for this turn: what waited for it and what happened since your last one. The request above is your task.';
 
 /**
- * One event as its agent reads it: what the person did in a block, or another agent’s review of it.
- * @param {any} event
+ * One event as its agent reads it: what the person did in a block, or another agent’s review of it. last: whether it’s
+ * the newest of a turn’s, which alone carries what to do next. @param {any} event @param {boolean} [last]
  */
-function eventBody(event) {
+function eventBody(event, last = true) {
   return [
     `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
@@ -332,7 +332,7 @@ function eventBody(event) {
     // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
     event.from ? reviewedNote(event) : '',
     // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
-    !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
+    last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
       ? `Each comment is on the block now, by its threadId: once you’ve handled one, keep it in update_block’s threads? with status: "resolved". Up to ${REVIEW_THREADS_OPEN} can be open at once.`
       : '',
     // From an app (#51): what Postbox counted, and the app’s own summary, which the person didn’t write.
@@ -355,7 +355,8 @@ function formatBody(message, pathOf) {
     }
     case 'event':
       // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
-      return [...(message.earlier ?? []), message.event].map(eventBody).join('\n\n');
+      // The instructions that follow a send come once, after the newest.
+      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event), ...(message.notices ?? [])].join('\n\n');
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).

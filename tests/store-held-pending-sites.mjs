@@ -17,7 +17,7 @@ export const PENDING = {
   // and stoppedNeed's block, maybe shown behind one.
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
-  'blocks.mjs': ['refusal', 'refuseStale', 'act', 'act'],
+  'blocks.mjs': ['refusal', 'refuseStale', 'refuseNothingNew', 'act', 'act'],
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
