@@ -11,12 +11,14 @@ import { h, icon, plural, timeOf, trusted } from './dom.mjs';
 import { rerenderAround, reviewApp } from './review-app.mjs';
 import { addComposing, followOpen, reviewDraft, saveEdit, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
+import { keepFocus } from './review-focus.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
+import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
 import { reviewersOf, threadBox as threadsFor } from './review-threads.mjs';
-import { fullScreen, revisionOf, seg, setView, viewOf } from './review-view.mjs';
+import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
 // commented line by line; apps by the anchors they register. Comments stay drafts until you submit them all with a
@@ -26,6 +28,7 @@ export function renderReview(b, item, ctx, kit) {
   const { draft, seen, renderBlock, head, submit, errLine, outcomeLine } = kit;
   const d = reviewDraft(item, b.content, draft);
   const files = reviewFileKeys(ctx.threadId, item); // its attached images, as Preview resolves them (#780)
+  const onPage = d.on;
   // Draft comments name lines of the text they were written on. If the agent changed it under them (#123), each
   // follows its line into the new text; one whose line changed or went moves to the next line, marked. One on a
   // selection follows its quote (#179).
@@ -101,6 +104,8 @@ export function renderReview(b, item, ctx, kit) {
   // A review takes the transcript’s width (#179); box is what goes full screen.
   const box = h('div.rv-box', hd, answerReceipt(item));
   const node = h('div.rv-wide', { 'aria-labelledby': titleId }, box);
+  queueMicrotask(holdPlace(item, node, onPage, d.on));
+  requestAnimationFrame(keepFocus(item.id, onPage, d.on));
   full?.fit(node, box, titleId);
 
   const threadsAt = (key) => (b.threads ?? []).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
@@ -126,6 +131,7 @@ export function renderReview(b, item, ctx, kit) {
     const lines = splitLines(b.content);
     const doc = h('div.rv-doc', { class: b.format === 'code' ? 'code-doc code' : '', role: 'list', 'aria-label': 'Lines' });
     const rows = isDiff ? diffLines(splitLines(before), lines) : lines.map((t, i) => ({ t, kind: 'same', n: i + 1 }));
+    if (rows.some((r) => (r.n ?? r.o ?? 0) > 99)) doc.classList.add('wide-ln');
     // Markdown renders by block (a table, list or fence as a whole), with a target per line inside it.
     const groups = b.format === 'markdown' ? groupReviewLines(rows) : rows.map((r) => ({ type: 'line', depth: 0, unit: rowUnit(r) }));
     const marked = (u) => u.lines.some((k) => threadsAt(k).length || draftsAt(k).length);
@@ -153,7 +159,9 @@ export function renderReview(b, item, ctx, kit) {
             if (e.target.closest('a, button, textarea, input, summary, .term, .rv-thread') || getSelection()?.toString()) return;
             compose(u.key);
           };
-    const threadsOf = (u) => u.lines.flatMap((k) => threadBox(k));
+    // A box opened on a selection in Preview shows under its first line here, so a change of view never closes it.
+    const onSelection = (k) => (typeof d.composing === 'object' && d.composing?.line === k ? threadBox(d.composing) : []);
+    const threadsOf = (u) => u.lines.flatMap((k) => [...threadBox(k), ...onSelection(k)]);
     // A thread under a line is an item of the Lines list too, so the list holds only its items (#858: axe’s
     // aria-required-children, once a thread has a button).
     const listed = (/** @type {HTMLElement[]} */ els) => {
@@ -324,5 +332,6 @@ export function renderReview(b, item, ctx, kit) {
       ),
     );
   }
+  if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   return node;
 }
