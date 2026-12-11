@@ -126,7 +126,7 @@ export function claimShown(rts, live, turn) {
 /** A card shown before a restart, waited on again. @param {RemoteTurns} rts @param {Live} live @param {{ threadId: string, it: any }} card @param {any} m */
 function waitOn(rts, live, card, m) {
   const rt = rts.rt;
-  const se = rt.s.sessions[live.sessionId];
+  const se = remoteOf(rts, live.sessionId);
   const p = new Promise((resolve) => rt.permissionWaits.set(card.it.id, { resolve, threadId: card.threadId, sessionId: live.sessionId }));
   offerNeed(
     rt,

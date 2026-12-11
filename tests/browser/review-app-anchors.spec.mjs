@@ -6,6 +6,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { attachPinRecordOnFailure, recordPin } from './pin-record.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 const BARE = '<main style="padding:12px;color:var(--text)"><h2>Corpus summary</h2><p>Twelve books.</p></main>';
@@ -32,6 +33,7 @@ test.afterAll(async () => {
   await app?.stop();
 });
 failOnPageErrors(test);
+attachPinRecordOnFailure();
 
 /** A room with an app and a review of it, open on the page once the app has passed its check. */
 async function review(page, id, code) {
@@ -77,6 +79,7 @@ test('#855 an app that names parts keeps its tags, and a tag’s click opens a c
   // As a person does: the pointer moves onto the app, which then takes it (app-pointer.mjs), and clicks the tag.
   const tag = await frame.getByRole('button', { name: 'Comment on chart' }).boundingBox();
   if (!tag) throw new Error('The chart’s tag has no box.');
+  await recordPin(page, block);
   await page.mouse.move(tag.x + tag.width / 2, tag.y + tag.height / 2, { steps: 4 });
   await expect(block.locator('iframe.app-iframe'), 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
   await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
@@ -95,6 +98,7 @@ postbox.anchors({ panel: document.getElementById('p'), chart: document.getElemen
   const part = await frame.locator('#c').boundingBox();
   if (!part) throw new Error('The chart has no box.');
   const at = { x: part.x + part.width / 2, y: part.y + part.height - 12 };
+  await recordPin(page, block);
   await page.mouse.move(at.x, at.y, { steps: 4 });
   await expect(block.locator('iframe.app-iframe'), 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
   await page.mouse.click(at.x, at.y);
@@ -112,6 +116,7 @@ test('a comment typed in a part’s box but not yet added goes with Submit revie
   const part = await block.frameLocator('iframe.app-iframe').locator('#c').boundingBox();
   if (!part) throw new Error('The chart has no box.');
   const at = { x: part.x + part.width / 2, y: part.y + part.height - 10 };
+  await recordPin(page, block);
   await page.mouse.move(at.x, at.y, { steps: 4 });
   await expect(block.locator('iframe.app-iframe'), 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
   await page.mouse.click(at.x, at.y);
@@ -137,6 +142,7 @@ test('#855 a part an app names “the whole app” gets no tag, so it and the wh
   // A comment on the chart, by its tag, as a person does: the pointer moves onto the app, which then takes it.
   const tag = await frame.getByRole('button', { name: 'Comment on chart' }).boundingBox();
   if (!tag) throw new Error('The chart’s tag has no box.');
+  await recordPin(page, block);
   await page.mouse.move(tag.x + tag.width / 2, tag.y + tag.height / 2, { steps: 4 });
   await expect(block.locator('iframe.app-iframe')).toHaveCSS('pointer-events', 'auto');
   await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
