@@ -228,6 +228,56 @@ test('once the person scrolls, the review no longer pulls the view back as the b
   // doesn’t pull the view back to where it was before the person scrolled.
   expect(Math.abs((await topOf(reading)) - at), 'the view stays where the person scrolled it').toBeLessThan(2);
 });
+// Found in the integrator’s review of #2224: the hold ends on a click or a key outside a field too, not only the wheel.
+// A click is followed by a scroll by script, as a scrollbar drag’s pointerdown is by its scroll, which fires nothing the
+// hold listens for; PageDown scrolls by itself. A hold still running would pull the view back as the block grows.
+for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<void>][]} */ ([
+  [
+    'a click',
+    async (_page, at) => {
+      await at.click({ position: { x: 4, y: 4 } });
+      await at.evaluate((x) => {
+        let el = x.parentElement;
+        while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+        el?.scrollBy(0, 120);
+      });
+    },
+  ],
+  [
+    'a key outside a field',
+    async (page) => {
+      await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
+      await page.keyboard.press('PageDown');
+    },
+  ],
+]))
+  test(`after ${how}, the review no longer pulls the view back as the block grows`, async ({ page }) => {
+    const r = await room.open(page, `Hold ends on ${how}`, { revisions: 10 });
+    await viewRadio(r.block, 'Preview').click();
+    const reading = paragraph(r.block, 40);
+    await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
+    r.comment();
+    await synced(page, room.app);
+    const before = await topOf(reading);
+    await act(page, reading);
+    await settled(page);
+    const at = await topOf(reading);
+    expect(Math.abs(at - before), 'the view moved').toBeGreaterThan(50);
+    await growAbove(r.block);
+    await settled(page);
+    expect(Math.abs((await topOf(reading)) - at), 'the view stays where it was moved').toBeLessThan(2);
+  });
+
+// Found in the same review: the notice is for a revision, so a review that hasn’t had one, or only got comments, has none.
+test('a review with no new revision, before or after a round of comments, shows no revision notice', async ({ page }) => {
+  const r = await room.open(page, 'No notice', { revisions: 10 });
+  await expect(r.block.locator('.stale-note'), 'when it’s shown').toHaveCount(0);
+  r.comment();
+  await synced(page, room.app);
+  await expect(r.block.locator('.rv-thread .meta b', { hasText: /^critic$/ })).not.toHaveCount(0);
+  await expect(r.block.locator('.stale-note'), 'after a round of comments').toHaveCount(0);
+});
+
 test('full screen, a revision keeps the paragraph at the top of the review’s view', async ({ page }) => {
   const r = await room.open(page, 'Full screen', { revisions: 10 });
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
