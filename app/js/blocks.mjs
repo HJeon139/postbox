@@ -9,6 +9,7 @@ import { own } from '/shared/state-assets.mjs';
 import { onPageOrigin } from '/shared/urls.mjs';
 import { asDrawn, closing } from './block-close.mjs';
 import { draft, drafts } from './block-drafts.mjs';
+import { keepFocus } from './block-focus.mjs';
 import { invalidBlock } from './block-invalid.mjs';
 import { fitChoiceOptions } from './choice-layout.mjs';
 import { codeBox, copyControls, showFilename } from './code-block.mjs';
@@ -79,6 +80,8 @@ export function renderBlock(item, ctx) {
   if (!item.valid) return invalidBlock(item);
   const b = item.block;
   track(item);
+  // An agent’s update keeps the person’s focus on the same control (#2241). A review notes its own: its lines move.
+  if (ASKING.has(b.type) && b.type !== 'review') requestAnimationFrame(keepFocus(item.id));
   const r = RENDER[b.type];
   const node = r(b, asDrawn(item), ctx);
   closing(node, item, (setError) => submit(item, ctx, 'dismiss', {}, setError));

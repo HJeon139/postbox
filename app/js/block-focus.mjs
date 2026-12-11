@@ -1,6 +1,8 @@
-// Focus on a review’s own controls kept when the block is drawn again (app/AGENTS.md, “Accessibility and keyboard”):
-// a view, a verdict, Submit review. A revision or another agent’s comments replace the whole block, and focus fell to
-// the page, so the next key went nowhere (#2208). Comment boxes keep their own focus and caret (review-comment-box.mjs).
+// Focus on an asking block’s own controls kept when the block is drawn again (app/AGENTS.md, “Accessibility and
+// keyboard”): a choice’s option, a confirm’s button, a form’s Send, a review’s view, verdict or Submit review. An agent’s
+// update or another agent’s comments replace the whole block, and focus fell to the page, so the next key went nowhere
+// (#2208, #2241). A field with an id keeps its caret through the transcript’s redraw (rerender-state.mjs, holdFocus),
+// and a review’s comment boxes keep their own (review-comment-box.mjs).
 
 import { followLines } from '/shared/review-diff.mjs';
 
@@ -21,19 +23,19 @@ const keyOf = (el) => {
 const lineOf = (el) => (el instanceof HTMLElement && el.matches('.g-mark[data-line]') ? Number(el.dataset.line) : null);
 
 /**
- * The control each review is to give focus back to in the next frame: it may be drawn again more than once before. A
+ * The control each block is to give focus back to in the next frame: it may be drawn again more than once before. A
  * line’s button keeps the text its line was in, so each revision before the frame moves it on.
  * @type {Map<string, { tag: string, key: string, line: number | null, on: string }>}
  */
 const pending = new Map();
 
 /**
- * Notes the control with focus in the review on the page for item, before it’s drawn again, and returns what gives the
+ * Notes the control with focus in the block on the page for item, before it’s drawn again, and returns what gives the
  * same control focus in the next frame, in the block on the page then, if nothing else has taken it by then: a repaint
  * the person made moves focus itself. A line’s button goes to the line its text moved to, and to none if the line
  * changed or went: Enter there would comment on other text. In a frame the page has worked out the new block’s styles
  * already, so focus() costs nothing more; given focus at once, it made the page do that twice.
- * @param {string} itemId @param {string} from  the text on the page @param {string} to  the text now
+ * @param {string} itemId @param {string} [from]  a review’s text on the page @param {string} [to]  its text now
  * @returns {() => void}
  */
 export function keepFocus(itemId, from, to) {
