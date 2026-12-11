@@ -11,6 +11,7 @@ import { asDrawn, closing } from './block-close.mjs';
 import { draft, drafts } from './block-drafts.mjs';
 import { keepBlockFocus } from './block-focus.mjs';
 import { invalidBlock } from './block-invalid.mjs';
+import { choiceKeys } from './choice-keys.mjs';
 import { fitChoiceOptions } from './choice-layout.mjs';
 import { codeBox, copyControls, showFilename } from './code-block.mjs';
 import { h, icon, plural, timeOf, trusted } from './dom.mjs';
@@ -221,23 +222,7 @@ const RENDER = {
           err,
         ),
       );
-      chips.addEventListener('keydown', (e) => {
-        const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (!dir) return;
-        const all = [...chips.querySelectorAll('.chip')];
-        const i = all.indexOf(document.activeElement);
-        if (i < 0) return;
-        e.preventDefault();
-        all[(i + dir + all.length) % all.length].focus();
-      });
-      node.addEventListener('keydown', (e) => {
-        if (b.multiple || e.target.matches('input, textarea') || !/^[1-9]$/.test(e.key)) return;
-        const btn = chips.querySelector(`[data-n="${e.key}"]`);
-        if (btn) {
-          e.preventDefault();
-          btn.click();
-        }
-      });
+      choiceKeys(node, chips, b.multiple);
     }
     return node;
   },
