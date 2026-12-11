@@ -6,10 +6,10 @@ import './md-images.mjs';
 import { ASKING } from '/shared/catalog.mjs';
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { own } from '/shared/state-assets.mjs';
-import { cutText } from '/shared/text-parts.mjs';
 import { onPageOrigin } from '/shared/urls.mjs';
 import { asDrawn, closing } from './block-close.mjs';
 import { draft, drafts } from './block-drafts.mjs';
+import { invalidBlock } from './block-invalid.mjs';
 import { fitChoiceOptions } from './choice-layout.mjs';
 import { codeBox, copyControls, showFilename } from './code-block.mjs';
 import { h, icon, plural, timeOf, trusted } from './dom.mjs';
@@ -119,29 +119,6 @@ async function submit(item, ctx, action, values, setError) {
     // A refusal for a revision the page hasn’t drawn yet says so; the new version, with its notice, replaces it as it arrives.
     setError(e.message, e.fieldErrors);
   }
-}
-
-// ── Invalid blocks: fallback text plus the raw block ─────────────────────────────────────
-
-function invalidBlock(item) {
-  const raw = JSON.stringify(item.raw, null, 2) ?? String(item.raw);
-  const why =
-    item.reason === 'unknown-type'
-      ? 'The block asked for a component this app’s catalog doesn’t have.'
-      : item.reason === 'newer-version'
-        ? 'The block is a newer version than this app reads.'
-        : 'The block had a problem, so it isn’t shown.';
-  return h(
-    'div.block',
-    { role: 'group' },
-    h('div.block-head', icon('warn', ''), h('span.title.grow', item.raw?.title ?? 'A block'), h('span.kind', 'Can’t show this block')),
-    h(
-      'div.block-body',
-      md(item.fallback),
-      h('p.small.dim', `This is the agent’s plain-text version. ${why} ${item.errors.join(' ')}`),
-      h('details.raw', h('summary', 'Show the raw block'), h('pre.mono', cutText(raw, 20000))),
-    ),
-  );
 }
 
 // ── Components ──────────────────────────────────────────────────────────────────────────
