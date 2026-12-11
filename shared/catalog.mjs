@@ -254,7 +254,6 @@ export const SCHEMAS = {
         const why = anchorError(t) ?? regionError(t);
         if (why) errs.push(`threads[${i}]: ${why}`);
         if (t.region !== undefined && b.format !== 'app') errs.push(`threads[${i}]: only an app review’s thread is on a region.`);
-        if (t.status === OUTDATED && !t.outdated) errs.push(`threads[${i}]: only Postbox marks a thread outdated, when its text goes; send it back as it is.`);
         // Edited marks only the person’s correction, which Postbox writes (#858): an agent’s comment never carries it.
         const marked = (t.comments ?? []).findIndex((c) => c.edited && c.author !== PERSON);
         if (marked >= 0) errs.push(`threads[${i}].comments[${marked}]: only the person’s correction is marked edited; leave edited out.`);

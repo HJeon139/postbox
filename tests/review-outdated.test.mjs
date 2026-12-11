@@ -10,8 +10,8 @@ import { keepReviewThreads } from '../server/review-comments.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
-import { onDraft } from '../shared/review-comments.mjs';
-import { EXCERPT_MAX, findLine, findQuote, followLines } from '../shared/review-diff.mjs';
+import { forgedOutdated, onDraft } from '../shared/review-comments.mjs';
+import { EXCERPT_MAX, excerptOf, findLine, findQuote, followLines } from '../shared/review-diff.mjs';
 import * as arrange from './arrange.mjs';
 
 /** n numbered filler lines, each its own text. @param {number} n @param {string} [tag] */
@@ -111,7 +111,8 @@ test('#2213 an excerpt is cut to 1,000 characters', () => {
   assert.match(out.threads[0].outdated.excerpt, /The quoted line\./, 'and keeps the thread’s own line');
 });
 
-test('#2213 an agent reads an outdated thread with the revision its place is on', () => {
+/** A room where @critic comments on line 2 of @researcher’s review, and @researcher revises that line away. */
+function roomWithOutdated() {
   const store = new Store(null);
   const rt = new Runtime({
     store,
@@ -124,11 +125,50 @@ test('#2213 an agent reads an outdated thread with the revision its place is on'
   const [mine, theirs] = ['researcher', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
   const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nCut this.\nTwo.' };
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 2, text: 'Why cut?' }] }).ok, true);
+  assert.equal(
+    rt.toolsFor(theirs.id).review_block({
+      blockId: 'plan',
+      comments: [
+        { line: 2, text: 'Why cut?' },
+        { line: 3, text: 'Keep.' },
+      ],
+    }).ok,
+    true,
+  );
   const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', previous: draft.content } });
   assert.equal(r.ok, true, r.message);
+  const item = () => store.items(t.id).find((i) => i.block?.id === 'plan');
+  return { rt, mine, theirs, draft, item };
+}
+
+test('#2213 an agent reads an outdated thread with the revision its place is on', () => {
+  const { rt, theirs } = roomWithOutdated();
   const read = rt.toolsFor(theirs.id).read_message({ id: 'plan' });
-  assert.match(read.message, /Comments on line 2 of revision 1, whose text is gone \(outdated, thread critic-1\):/);
+  assert.match(read.message, /Comments on line 2 of revision 1, whose text is gone \(it was “Cut this\.”\) \(outdated, thread critic-1\):/);
+});
+
+test('#2213 an agent that sends threads back with the status it read, outdated, has its revision applied', () => {
+  const { rt, mine, draft, item } = roomWithOutdated();
+  assert.equal(item().block.threads[0].status, 'outdated');
+  // As read_message gives them: “outdated”, without the record Postbox keeps; one it may also call outdated wrongly.
+  const read = item().block.threads.map(({ outdated: _, ...t }) => ({ ...t, status: 'outdated' }));
+  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.\nThree.', previous: 'One.\nTwo.', threads: read } });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(item().revision, 3);
+  const [gone, kept] = item().block.threads;
+  assert.deepEqual([gone.status, gone.outdated?.revision], ['outdated', 1], 'the outdated one keeps its record');
+  assert.equal(kept.status, 'open', 'and one Postbox didn’t mark keeps its stored status');
+  assert.equal(kept.outdated, undefined);
+});
+
+test('#2213 after what an agent sent is read back, an outdated thread with no record is refused', () => {
+  assert.deepEqual(
+    forgedOutdated([
+      { id: 'a', status: 'outdated' },
+      { id: 'b', status: 'outdated', outdated: { revision: 1, excerpt: '' } },
+    ]),
+    ['threads[0]: only Postbox marks a thread outdated, when its text goes.'],
+  );
 });
 
 test('#2213 a reviewer’s thread the author sends back, as its text goes, is outdated, whatever status it sends', () => {
@@ -142,4 +182,20 @@ test('#2213 a reviewer’s thread the author sends back, as its text goes, is ou
     assert.equal(out.threads[0].status, 'outdated', sent);
     assert.equal(out.threads[0].comments.at(-1).text, 'Fixed.');
   }
+});
+
+test('#2213 an excerpt’s edges never split a character, and stay within 1,000 characters', () => {
+  const wide = '😀'.repeat(600);
+  const x = excerptOf([wide, wide, 'Short.', wide, wide], 3, 3);
+  assert.ok(x.length <= EXCERPT_MAX);
+  assert.doesNotMatch(x, /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/, 'no half of a pair at either end');
+  assert.doesNotMatch(x, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/, 'nor anywhere');
+  assert.match(x, /\nShort\.\n/);
+});
+
+test('#2213 an excerpt’s guards: its own lines past 1,000 characters are cut alone, and a line past the end keeps the end', () => {
+  const long = 'x'.repeat(1500);
+  assert.equal(excerptOf(['a', long, 'b'], 2, 2), 'x'.repeat(EXCERPT_MAX), 'no room for the lines around it');
+  assert.equal(excerptOf(['a', 'b', 'c', 'd'], 9, 9), 'b\nc\nd', 'a thread stored past the text’s end keeps its last lines');
+  assert.equal(excerptOf([], 1, 1), '');
 });

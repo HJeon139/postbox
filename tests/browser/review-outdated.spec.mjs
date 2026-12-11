@@ -48,5 +48,18 @@ test('#2213 at revision 30, each thread is on its own text or outdated, and the 
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await expect(r.block.locator('.rv-thread'), 'only the threads on the draft are drawn on it').toHaveCount(threads.length - outdated.length);
-  await expect(r.block.locator('.review-bar')).toContainText(`${outdated.length} outdated`);
+  await expect(r.block.locator('.review-bar')).toContainText(`${outdated.length} outdated, of ${threads.length}`);
+  // The gutter marks only the lines with threads on the draft.
+  const onLines = new Set(threads.filter((/** @type {any} */ t) => !t.outdated).map((/** @type {any} */ t) => t.line));
+  expect(await r.block.locator('.rv-doc .marked').count(), 'no line marked for an outdated thread').toBeLessThanOrEqual(onLines.size);
+  // Preview draws only the threads on the draft too, and none of an outdated one’s words.
+  await viewRadio(r.block, 'Preview').click();
+  await expect(r.block.locator('.rv-preview .rv-thread'), 'Preview draws only those on the draft').toHaveCount(threads.length - outdated.length);
+  const said = outdated.find((/** @type {any} */ t) => t.comments.length === 2).comments[0].text;
+  await expect(r.block.getByText(said, { exact: true }), 'an outdated thread’s words are on no line').toHaveCount(0);
+  // Nor is its quote marked in the text: only the quotes of threads on the draft are.
+  const quoted = threads.filter((/** @type {any} */ t) => !t.outdated && typeof t.quote === 'string').length;
+  const marks = () => page.evaluate(() => /** @type {any} */ (CSS).highlights.get('rv-quote')?.size ?? 0);
+  await expect.poll(marks, { message: 'the quotes on the draft are marked' }).toBeGreaterThan(0);
+  expect(await marks(), 'and no outdated one').toBeLessThanOrEqual(quoted);
 });

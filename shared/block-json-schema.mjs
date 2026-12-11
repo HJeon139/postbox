@@ -27,14 +27,16 @@ const DESCRIPTION =
  * A review carries its images as files, which Postbox reads from the agent’s folder and takes off the block before
  * the catalog checks it (server/review-files.mjs, #780). It also omits what only Postbox writes on a thread from the
  * advertised schema: region.under, which the page fills from the kit (#856), and outdated, set when a revision takes a
- * thread’s text (#2213). @param {Record<string, any>} json @param {Record<string, any>} files
+ * thread’s text (#2213), with the status it names. @param {Record<string, any>} json @param {Record<string, any>} files
  */
 function forReview(json, files) {
   if (json.properties.type.enum[0] !== 'review') return json;
   const threads = json.properties.threads;
   if (!threads?.items?.properties) return { ...json, properties: { ...json.properties, files } };
-  const { outdated: _o, region, ...props } = threads.items.properties;
+  const { outdated: _o, region, status, ...rest } = threads.items.properties;
   const { under: _u, ...regionProps } = region?.properties ?? {};
+  // An agent sends a thread back with the status it read; outdated is Postbox’s, and taken back as stored.
+  const props = { ...rest, ...(status ? { status: { ...status, enum: status.enum?.filter((s) => s !== 'outdated') } } : {}) };
   const kept = region ? { ...props, region: { ...region, properties: regionProps } } : props;
   return { ...json, properties: { ...json.properties, files, threads: { ...threads, items: { ...threads.items, properties: kept } } } };
 }

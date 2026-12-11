@@ -6,6 +6,7 @@ import { withShape } from '../shared/block-examples.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
+import { forgedOutdated } from '../shared/review-comments.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { appCodeOf } from './apps.mjs';
 import { unreadAnswer } from './block-unread.mjs';
@@ -64,8 +65,8 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   const { existing, reviews, note, ...revised } = revisedReview(found, v.block);
   v.block = revised.block;
   if (v.block.type === 'review') {
-    const kept = validateBlock(v.block, { imageOrigins: apps.config.imageOrigins });
-    if (!kept.ok) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.errors.join(' ')}` };
+    const kept = keptErrors(apps, v.block);
+    if (kept.length) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.join(' ')}` };
   }
   // One that asks nothing new (inPlace) is written in place: an answered block stays so (#286, #901, #2214).
   const { files, newFiles } = reviewImages(apps, v.block, existing, given.files);
@@ -128,6 +129,15 @@ function reviewImages(apps, block, existing, given) {
   }
   const files = revisedFiles(existing, given);
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
+}
+
+/**
+ * Why a review update, with the threads it keeps, can’t be written: the catalog’s reasons, and an outdated thread
+ * Postbox didn’t mark (#2213). @param {any} apps @param {any} block
+ */
+function keptErrors(apps, block) {
+  const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
+  return [...(v.ok ? [] : v.errors), ...forgedOutdated(block.threads)];
 }
 
 /**
