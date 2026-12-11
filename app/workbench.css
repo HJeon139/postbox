@@ -701,7 +701,9 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 /* A rendered block wraps like a reply: a table column is never narrower than its longest word (break-word,
    unlike word-break: break-word, doesn't shrink it), and only a word wider than its column, a URL say, wraps. */
 .rv-doc .rv-block > .tx { padding: 8px 12px; white-space: normal; word-break: normal; overflow-wrap: break-word; }
-.rv-doc .g-ln.g-abs { position: absolute; left: 0; width: var(--gut); padding: 0 10px 0 0; }
+/* Only its top and bottom padding differ from a line’s: its number keeps a line’s right edge, so a sign has as much
+   room beside it as beside a line’s (#2212). */
+.rv-doc .g-ln.g-abs { position: absolute; left: 0; width: var(--gut); padding-block: 0; }
 .rv-u.marked { background: var(--mark); }
 .rv-u.add, .rv-u.mod { background: var(--diff-add); }
 .rv-u.del { background: var(--diff-del); text-decoration: line-through; text-decoration-color: var(--dim); }

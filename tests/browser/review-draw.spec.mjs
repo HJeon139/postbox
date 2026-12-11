@@ -80,4 +80,11 @@ test('in Lines, the diff’s signs leave a 4-digit line number whole, on lines, 
   expect.soft(checked.line, 'lines checked').toBeGreaterThan(0);
   expect.soft(checked.unit, 'list items and table rows checked').toBeGreaterThan(1);
   expect(clashes, 'line numbers the sign covers').toEqual([]);
+  // Whatever the font, a row’s or item’s number ends where a line’s does, so its sign has a line’s room beside it: within
+  // the 1 px of the line gutter’s border, which a row’s has not.
+  const rights = await r.block.evaluate((b) => {
+    const right = (sel) => Math.round(/** @type {Element} */ (b.querySelector(sel)).getBoundingClientRect().right);
+    return { line: right('.rv-line.add > .g-ln .g-mark'), unit: right(':is(.rv-u.add, .rv-u.mod) .g-abs .g-mark') };
+  });
+  expect(Math.abs(rights.unit - rights.line), `a row’s number ends at ${rights.unit}, a line’s at ${rights.line}`).toBeLessThanOrEqual(1);
 });
