@@ -58,7 +58,8 @@ test('#1208 an agent that echoes the person’s comment as by “You” has its 
     ],
     'the person’s words stay theirs, and the reply is added',
   );
-  assert.equal(after.status, 'resolved');
+  // Its line’s text changed with the update, so it’s outdated (#2213), off the draft, whatever status was sent.
+  assert.equal(after.status, 'outdated');
 });
 
 test('#1208 an echoed comment in a name that’s no one’s is dropped, the rest of the update applied, and the agent told', () => {
@@ -101,7 +102,7 @@ test('#1208 show_block refuses a review with a comment in another agent’s name
 });
 
 for (const label of ['The person', 'You'])
-  test(`#1208 an agent that resolves the person’s thread, echoing their comment as by “${label}”, has the thread resolved`, () => {
+  test(`#1208 an agent that resolves the person’s thread, echoing their comment as by “${label}”, has its words kept`, () => {
     const s = shown();
     s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
     arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
@@ -110,7 +111,8 @@ for (const label of ['The person', 'You'])
     const r = s.author.update_block({ block: { ...draft, content: DRAFT.replace(', then more', ''), threads: [echoed] } });
     assert.equal(r.ok, true, r.message);
     const after = s.item().block.threads.find((t) => t.id === thread.id);
-    assert.deepEqual([after.status, after.comments.map((c) => [c.author, c.text])], ['resolved', [['you', 'Shorter.']]]);
+    // Its line’s text changed with the update, so it’s outdated (#2213).
+    assert.deepEqual([after.status, after.comments.map((c) => [c.author, c.text])], ['outdated', [['you', 'Shorter.']]]);
   });
 
 test('#1208 its own thread echoed with a name the rule doesn’t take keeps its comments and takes its status', () => {

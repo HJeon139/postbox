@@ -106,8 +106,11 @@ export function keepReviewThreads(existing, block) {
       return !n && own(c);
     });
     // One started by anyone but the block’s agent (a reviewer, or the person, #1143) follows its text.
-    const { comments: _, status: __, ...place } = !own(before.comments[0]) ? placed(before) : t;
-    const status = before.status === OUTDATED || place.status === OUTDATED ? OUTDATED : t.status;
+    const there = !own(before.comments[0]) ? placed(before) : t;
+    const { comments: _, status: __, ...place } = there;
+    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213).
+    const gone = there.outdated ? there.status : null;
+    const status = gone ?? t.status;
     return { ...place, id: t.id, status, comments: [...before.comments, ...added] };
   });
   const ids = new Set(sent.map((t) => t.id));

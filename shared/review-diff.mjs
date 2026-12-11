@@ -36,7 +36,8 @@ export const NEAR = 20;
 /**
  * Where quote is in text, as an anchor (1-based lines and columns, endCol its last character’s), or null (#2213): there
  * exactly once, wherever that is, so a moved paragraph keeps its comments; there more than once, the place nearest line
- * if it’s within NEAR lines of it, so a short quote never lands on an unrelated word. One pass over the text, so a
+ * if it’s within NEAR lines of it, so a common quote doesn’t land on a match far from its line. (A quote found once
+ * follows it however far, the rule decided in designs/review-experience.md, “Threads”.) One pass over the text, so a
  * server can run it on a long draft.
  * @param {string} text @param {string} quote @param {number} line
  * @returns {{ line: number, col: number, endLine: number, endCol: number } | null}
@@ -102,6 +103,7 @@ const AROUND = 2;
  * @param {string[]} lines  the text it was on @param {number} line @param {number} endLine
  */
 export function excerptOf(lines, line, endLine) {
+  if (line > lines.length) return '';
   const own = cutText(lines.slice(line - 1, endLine).join('\n'), EXCERPT_MAX);
   const above = lines.slice(Math.max(0, line - 1 - AROUND), line - 1).join('\n');
   const below = lines.slice(endLine, endLine + AROUND).join('\n');
