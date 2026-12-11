@@ -129,6 +129,7 @@ export function renderReview(b, item, ctx, kit) {
     const lines = splitLines(b.content);
     const doc = h('div.rv-doc', { class: b.format === 'code' ? 'code-doc code' : '', role: 'list', 'aria-label': 'Lines' });
     const rows = isDiff ? diffLines(splitLines(before), lines) : lines.map((t, i) => ({ t, kind: 'same', n: i + 1 }));
+    if (rows.some((r) => (r.n ?? r.o ?? 0) > 99)) doc.classList.add('wide-ln');
     // Markdown renders by block (a table, list or fence as a whole), with a target per line inside it.
     const groups = b.format === 'markdown' ? groupReviewLines(rows) : rows.map((r) => ({ type: 'line', depth: 0, unit: rowUnit(r) }));
     const marked = (u) => u.lines.some((k) => threadsAt(k).length || draftsAt(k).length);

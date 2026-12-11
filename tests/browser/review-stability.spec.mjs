@@ -104,3 +104,25 @@ test('the person’s draft comment renders its Markdown and newlines, as a sent 
   await expect.soft(draft.locator('li'), 'a list, an item a line').toHaveText(['item a', 'item b']);
   await expect.soft(draft, 'no Markdown left showing').not.toContainText('**');
 });
+
+test('in Lines, the diff’s + and − leave a 3-digit line number whole', async ({ page }) => {
+  // Revision 6 rewords paragraph 42, on line 109: the page opens on its diff in Lines.
+  const r = await room.open(page, 'Wide numbers', { revisions: 6 });
+  await expect(viewRadio(r.block, 'Lines')).toHaveAttribute('aria-checked', 'true');
+  await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{3}$/ })).not.toHaveCount(0);
+  await settled(page);
+  const clashes = await r.block.evaluate((b) =>
+    [...b.querySelectorAll('.rv-line.add > .g-ln, .rv-line.del > .g-ln')].flatMap((ln) => {
+      const n = ln.querySelector('.g-mark')?.firstChild ?? [...ln.childNodes].find((c) => c.nodeType === Node.TEXT_NODE);
+      if (!n || !/^\d{3,}$/.test(n.textContent ?? '')) return [];
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const sign = getComputedStyle(ln, '::before');
+      const ctx = /** @type {CanvasRenderingContext2D} */ (document.createElement('canvas').getContext('2d'));
+      ctx.font = `${sign.fontWeight} ${sign.fontSize} ${sign.fontFamily}`;
+      const signRight = ln.getBoundingClientRect().left + parseFloat(sign.left) + ctx.measureText(sign.content.replace(/"/g, '')).width;
+      return signRight > range.getBoundingClientRect().left ? [n.textContent] : [];
+    }),
+  );
+  expect(clashes, 'line numbers the sign covers').toEqual([]);
+});

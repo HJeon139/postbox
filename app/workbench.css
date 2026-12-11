@@ -673,6 +673,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 /* An image in Lines sits outside .md, so it scales to fit here, as in Preview: at its natural width it widened the
    text column, and every line ran past the review’s edge (#2206). */
 .rv-doc img.md-img { max-width: 100%; height: auto; }
+/* A draft past line 99 gets a wider gutter, so a diff’s + and − leave a 3- or 4-digit line number whole (line 128 read
+   “+28”). Its text column is the one `.rv-doc` gives (fix/review-full-width makes that minmax(0, 1fr) too). */
+.rv-doc.wide-ln { grid-template-columns: 56px minmax(0, 1fr); }
+.rv-doc.wide-ln .g-ln.g-abs { width: 56px; }
 .rv-line { display: contents; }
 .rv-doc .g-ln { color: var(--dim); font-size: 11.5px; text-align: right; padding: 4px 10px 4px 0; user-select: none; position: relative; }
 .rv-line > .g-ln { border-right: 1px solid var(--line); }
