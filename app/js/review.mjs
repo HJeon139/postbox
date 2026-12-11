@@ -105,7 +105,7 @@ export function renderReview(b, item, ctx, kit) {
   const box = h('div.rv-box', hd, answerReceipt(item));
   const node = h('div.rv-wide', { 'aria-labelledby': titleId }, box);
   queueMicrotask(holdPlace(item, node, onPage, d.on));
-  queueMicrotask(keepFocus(item.id, node));
+  requestAnimationFrame(keepFocus(item.id));
   full?.fit(node, box, titleId);
 
   const threadsAt = (key) => (b.threads ?? []).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));

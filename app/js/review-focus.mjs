@@ -12,20 +12,31 @@ const keyOf = (el) =>
     el.closest('[role="radiogroup"]')?.getAttribute('aria-label') ?? null,
   ]);
 
+/** The control each review is to give focus back to in the next frame: it may be drawn again more than once before. */
+const pending = new Map();
+
 /**
  * Notes the control with focus in the review on the page for item, before it’s drawn again, and returns what gives the
- * same control in node, the new block, focus once it has taken its place, if nothing else has taken it by then: a
- * repaint the person made moves focus itself. @param {string} itemId @param {HTMLElement} node @returns {() => void}
+ * same control focus in the next frame, in the block on the page then, if nothing else has taken it by then: a repaint
+ * the person made moves focus itself. In a frame the page has worked out the new block’s styles already, so focus()
+ * costs nothing more; given focus at once, it made the page do that twice. @param {string} itemId
+ * @returns {() => void}
  */
-export function keepFocus(itemId, node) {
-  const old = document.querySelector(`[data-block-item="${CSS.escape(itemId)}"]`);
+export function keepFocus(itemId) {
+  const block = () => document.querySelector(`[data-block-item="${CSS.escape(itemId)}"]`);
   const active = document.activeElement;
-  if (!old || !(active instanceof HTMLElement) || !old.contains(active) || active.matches('textarea, input')) return () => {};
-  const key = keyOf(active);
+  const old = block();
+  if (old && active instanceof HTMLElement && old.contains(active) && !active.matches('textarea, input'))
+    pending.set(itemId, { tag: active.tagName, key: keyOf(active) });
+  if (!pending.has(itemId)) return () => {};
   return () => {
-    const now = document.activeElement;
-    if (!node.isConnected || (now && now !== document.body)) return;
-    const same = [...node.querySelectorAll(active.tagName)].find((el) => keyOf(el) === key);
+    const want = pending.get(itemId);
+    pending.delete(itemId);
+    const now = block();
+    // Focus that fell to the page, or that the transcript put on the item around the block, wasn’t the person’s move.
+    const focused = document.activeElement;
+    if (!want || !now || (focused && focused !== document.body && !focused.contains(now))) return;
+    const same = [...now.querySelectorAll(want.tag)].find((el) => keyOf(el) === want.key);
     if (same instanceof HTMLElement) same.focus({ preventScroll: true });
   };
 }
