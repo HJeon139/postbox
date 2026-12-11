@@ -126,3 +126,16 @@ test('in Lines, the diff’s + and − leave a 3-digit line number whole', async
   );
   expect(clashes, 'line numbers the sign covers').toEqual([]);
 });
+
+test('a topic thread opens at the top of the review waiting on the person, not past it', async ({ page }) => {
+  const r = await room.open(page, 'Opens at the top', { topic: true, revisions: 10 });
+  const body = page.locator('.sp-body');
+  await expect.poll(() => body.evaluate((b) => b.scrollHeight > 2 * b.clientHeight), { message: 'a review taller than the panel' }).toBe(true);
+  await settled(page);
+  // The review’s item: its speaker line, then the block.
+  const gap = await r.block.evaluate(
+    (b) =>
+      /** @type {Element} */ (b.closest('[data-key]')).getBoundingClientRect().top - /** @type {Element} */ (b.closest('.sp-body')).getBoundingClientRect().top,
+  );
+  expect(Math.abs(gap), 'the review’s top at the top of the panel').toBeLessThan(2);
+});
