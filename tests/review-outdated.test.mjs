@@ -1,6 +1,7 @@
 // #2213: a sent review thread whose text is gone after a revision is outdated, never moved onto other text. A quote found
 // exactly once in the new text follows it anywhere; found more than once, only a match within 20 lines of where it was.
-// A line comment follows its line’s exact text the same way. An outdated thread keeps its quote and place on the
+// A line comment follows its line only where the diff keeps it, in place or moved with a block (the owner’s ruling of
+// 11 December 2026). An outdated thread keeps its quote and place on the
 // revision it was on, and an excerpt: its lines and two on each side, up to 1,000 characters
 // (designs/review-experience.md, “Threads: states, collapse and the comment log”, and decision 9).
 import assert from 'node:assert/strict';
@@ -11,7 +12,8 @@ import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
 import { forgedOutdated, onDraft } from '../shared/review-comments.mjs';
-import { EXCERPT_MAX, excerptOf, findLine, findQuote, followLines } from '../shared/review-diff.mjs';
+import { EXCERPT_MAX, excerptOf, findQuote, followLines } from '../shared/review-diff.mjs';
+import { keptLines } from '../shared/review-follow.mjs';
 import * as arrange from './arrange.mjs';
 
 /** n numbered filler lines, each its own text. @param {number} n @param {string} [tag] */
@@ -28,12 +30,13 @@ test('#2213 a quote found once follows it anywhere; found more than once, only w
   assert.equal(findQuote(far, 'gone', 1), null);
 });
 
-test('#2213 a line follows its exact text by the same rule', () => {
-  const lines = ['Intro.', ...filler(30), 'Moved here.', '', 'x', ''];
-  assert.equal(findLine(lines, 'Moved here.', 2), 32, 'once: anywhere');
-  assert.equal(findLine(lines, '', 33), 33, 'more than once: the nearest within 20');
-  assert.equal(findLine(lines, '', 1), null, 'none within 20');
-  assert.equal(findLine(lines, 'Gone.', 2), null);
+test('#2213 past the line diff’s budget, lines found once on each side still pair, in order', () => {
+  // About 2,100 lines changed at both ends, so the changed middle is past the cells the line diff fills.
+  const was = filler(2100, 'w');
+  const now = ['Top.', ...was.slice(1, -1), 'Bottom.'];
+  const kept = keptLines(was, now);
+  assert.equal(kept.get(1000), 1000);
+  assert.equal(kept.has(1), false, 'a changed line isn’t kept');
 });
 
 test('#2213 a person’s draft on a quote that’s there twice, far apart, says its text changed', () => {
@@ -74,7 +77,7 @@ test('#2213 a thread whose quote is gone is outdated, with its quote, its revisi
   assert.equal(v.ok, true, `the catalog takes it: ${v.errors?.join(' ')}`);
 });
 
-test('#2213 a line comment on a changed line is outdated; one on a moved line follows it; a resolved one keeps its status', () => {
+test('#2213 a line comment on a changed line is outdated; one on a line moved alone too; a resolved one keeps its status', () => {
   const was = ['# Plan', '', 'Keep me.', 'Change me.', 'Move me.', 'End.'].join('\n');
   const now = ['# Plan', '', 'Keep me.', 'Changed.', 'End.', ...filler(30), 'Move me.'].join('\n');
   const at = (id, line, status = 'open') => ({ id, status, line, comments: said });
@@ -83,13 +86,13 @@ test('#2213 a line comment on a changed line is outdated; one on a moved line fo
   assert.equal(by.a.line, 3);
   assert.equal(by.b.status, 'outdated');
   assert.equal(by.b.outdated.excerpt, ['', 'Keep me.', 'Change me.', 'Move me.', 'End.'].join('\n'));
-  assert.equal(by.c.line, 36, 'a moved line is found once, so it follows');
-  assert.equal(by.c.outdated, undefined);
+  // A line moved alone is no block the diff keeps (decision 9, 11 December 2026): its text found once isn’t enough.
+  assert.equal(by.c.status, 'outdated', 'a line moved alone goes outdated');
   assert.equal(by.d.status, 'resolved', 'a resolved thread stays resolved');
   assert.equal(by.d.outdated?.revision, 3, 'and leaves the draft as outdated too');
   assert.deepEqual(
     onDraft(out).map((t) => t.id),
-    ['a', 'c'],
+    ['a'],
   );
 });
 
@@ -198,4 +201,36 @@ test('#2213 an excerpt’s guards: its own lines past 1,000 characters are cut a
   assert.equal(excerptOf(['a', long, 'b'], 2, 2), 'x'.repeat(EXCERPT_MAX), 'no room for the lines around it');
   assert.equal(excerptOf(['a', 'b', 'c', 'd'], 9, 9), 'b\nc\nd', 'a thread stored past the text’s end keeps its last lines');
   assert.equal(excerptOf([], 1, 1), '');
+});
+
+// The owner’s ruling of 11 December 2026 on #2232 (decision 9): a line comment follows only when the diff keeps its
+// line, in place or moved with a block around it, never by a match of its text alone.
+const lineThread = (id, line) => ({ id, status: 'open', line, comments: said });
+const placedLine = (was, now, line) => keepReviewThreads(item(was.join('\n'), [lineThread('x', line)]), { content: now.join('\n'), threads: [] }).threads[0];
+
+test('#2213 a comment on function a’s closing brace goes outdated when a is deleted, not onto b’s', () => {
+  const was = ['function a() {', '  return 1;', '}', 'function b() {', '  return null;', '}'];
+  const t = placedLine(was, ['function b() {', '  return null;', '}'], 3);
+  assert.equal(t.status, 'outdated');
+  assert.equal(t.line, 3, 'kept where it was, on the revision it was on');
+});
+
+test('#2213 a comment on a deleted function’s “return null;” goes outdated, not onto another one’s', () => {
+  const was = ['function a() {', '  return null;', '}', '', 'function b() {', '  return null;', '}'];
+  const t = placedLine(was, ['function b() {', '  return null;', '}'], 2);
+  assert.equal(t.status, 'outdated');
+});
+
+test('#2213 a comment on a blank line whose paragraph went goes outdated, not onto another blank line', () => {
+  const t = placedLine(['Intro.', '', 'Deleted paragraph.', '', 'End.'], ['Intro.', '', 'End.'], 4);
+  assert.equal(t.status, 'outdated');
+});
+
+test('#2213 a line the diff keeps follows it: shifted by lines added above, or moved with the block around it', () => {
+  const was = ['# Plan', '', 'Keep me.', 'Also me.', '', 'Tail.'];
+  assert.equal(placedLine(was, ['# Plan', 'New.', 'New too.', '', 'Keep me.', 'Also me.', '', 'Tail.'], 3).line, 5);
+  const moved = ['# Plan', '', 'Tail.', ...filler(30), 'Keep me.', 'Also me.', ''];
+  const t = placedLine(was, moved, 4);
+  assert.deepEqual([t.status, t.line], ['open', 35], 'a paragraph moved 30 lines keeps its comment');
+  assert.equal(placedLine(was, ['# Plan', '', 'Keep me, changed.', 'Also me.', '', 'Tail.'], 3).status, 'outdated', 'a changed line goes outdated');
 });

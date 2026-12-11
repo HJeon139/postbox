@@ -90,17 +90,6 @@ export function findQuote(text, quote, line) {
   return pick.chosen();
 }
 
-/**
- * The 1-based line of lines whose text is exactly text, by nearestOf’s rule, or null.
- * @param {string[]} lines @param {string} text @param {number} line
- */
-export function findLine(lines, text, line) {
-  /** @type {ReturnType<typeof nearestOf<number>>} */
-  const pick = nearestOf(line);
-  for (let i = 0; i < lines.length; i++) if (lines[i] === text && !pick.offer(i + 1, i + 1)) break;
-  return pick.chosen();
-}
-
 /** The most an outdated thread keeps of the text it was on (#2213, designs/review-experience.md, decision 9). */
 export const EXCERPT_MAX = 1000;
 /** The lines an excerpt keeps on each side of a thread’s own. */
