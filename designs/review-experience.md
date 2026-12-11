@@ -136,14 +136,14 @@ sequenceDiagram
   C->>P: review_block: approve, threads resolved
 ```
 
-- A reviewer that asked for changes, or whose threads were addressed, gets a re-review entry when the author revises over them. It is a new source of entries, added to the table in [`rooms-at-scale.md`](rooms-at-scale.md), “What an entry is”: **Re-review**, made by the author’s `update_block`, whose item is the block. Entries are never merged there (“Nothing is held, merged or dropped”), so three revisions before the reviewer runs make three entries, but one turn takes them all, and since each points at the block rather than copying it, that turn reads the newest revision, with the diff from the revision the reviewer last saw over its threads’ lines. A revision that touches none of its threads makes no entry. So a reviewer re-reads once for all the revisions made before its turn starts ([`review-guide.md`](review-guide.md), “Waits and waste”).
-- Author revises, reviewer re-reviews, reviewer requests changes, author revises is a wake cycle by design: each step is new work. Every review keeps its wake, approvals included, as the person ruled on 13 November 2026 and kept on 10 December 2026 (decision 10). So an approval wakes the author once; with nothing left to revise, the author’s turn ends without a revision, which wakes no reviewer unless it @-mentions one, and the cycle stops there. The chain limit stays the loop guard for a cycle that doesn’t settle.
-- Its verdict shows as “on v3, stale” until it answers. The bar shows each reviewer’s newest verdict and the revision it’s on.
+- A reviewer gets a re-review entry when the author addresses one of its threads (resolves it: “Threads: states, collapse and the comment log”), whether or not the content changed, or revises the text of one of them. An author marking a reviewer’s comment resolved without the reviewer being asked again is what the person reported (#2216), so addressing alone asks. It is a new source of entries, added to the table in [`rooms-at-scale.md`](rooms-at-scale.md), “What an entry is”: **Re-review**, made by the author’s `update_block`, whose item is the block. Entries are never merged there (“Nothing is held, merged or dropped”), so three revisions before the reviewer runs make three entries, but one turn takes them all, and since each points at the block rather than copying it, that turn reads the newest revision, with the diff from the revision the reviewer last saw over its threads’ lines. A revision that touches none of its threads makes no entry, and neither does an update that neither addresses nor revises. So a reviewer re-reads once for all the revisions made before its turn starts ([`review-guide.md`](review-guide.md), “Waits and waste”).
+- Author revises, reviewer re-reviews, reviewer requests changes, author revises is a wake cycle by design: each step is new work. Every review keeps its wake, approvals included, as the person ruled on 13 November 2026 and kept on 10 December 2026 (decision 10). So an approval wakes the author once; with nothing left to revise or address, the author’s turn ends without either, which wakes no reviewer unless it @-mentions one, and the cycle stops there. The chain limit stays the loop guard for a cycle that doesn’t settle.
+- Its verdict shows as “on revision 3, stale” until it answers. The bar shows each reviewer’s newest verdict and the revision it’s on.
 - The person is never woken for re-review. Their addressed threads show as such in the column, and they can resolve or reopen them when they read.
 
 ### Revisions don’t move the person
 
-- Only a change to the content (or its files) counts as a revision. Replies, resolves and reopens don’t. One count everywhere, written “revision N” in the header, the receipt and the bar.
+- Only a change to the content (or its files, or, for an app review, the app) counts as a revision. Replies, resolves and reopens don’t. One count everywhere, written “revision N” in the header, the receipt and the bar.
 - When a revision lands, the view stays as the person left it (Preview stays Preview), and the draft keeps its scroll anchor: the paragraph at the top of the view stays there. A notice under the buttons says “Revision 5 arrived · Show changes”, and Show changes opens the diff from the first revision the person saw, as now ([`intent.md`](intent.md), “Dynamic UI”).
 - An open comment box survives a revision: it stays open with its text, caret and focus, on its quote if the quote is still there, or with a note that its text changed if not.
 - Agents’ comments land in the column without moving the card the person is in, or the paragraph they’re reading.
@@ -166,9 +166,9 @@ The person decided these on 10 December 2026. Each is recorded on its issue.
 5. **Reading width in full screen** (#2218): the full width, with the column beside it.
 6. **The column, and the panel’s width** (#2218, #2211): the comment column, folding inline below about 900 px, and a topic thread’s panel that starts at a third of the window, from 440 to 900 px.
 7. **The answer after a verdict** (#2215): the block stays open, and each further send is an answer event that one turn of the author’s takes.
-8. **Re-review wakes** (#2216): a Re-review entry when the author revises over a reviewer’s threads, which one turn takes however many wait.
+8. **Re-review wakes** (#2216): a Re-review entry when the author addresses a reviewer’s thread, revised or not, or revises its text, which one turn takes however many wait. Addressing without a revision was added on 11 December 2026, from the person’s report on #2216 that the author resolves comments without the reviewer being asked.
 9. **What the log keeps of an outdated thread** (#2213, #2217): an excerpt, its lines and two on each side, up to 1,000 characters.
-10. **An approval’s wake** (#2216): every review keeps its wake, approvals included, as ruled on 13 November 2026. The cycle ends when the author has nothing to revise.
+10. **An approval’s wake** (#2216): every review keeps its wake, approvals included, as ruled on 13 November 2026. The cycle ends when the author has nothing left to revise or address.
 
 ## Tests that hold it
 
@@ -176,7 +176,7 @@ A fixture shared by the review specs, built on `tests/browser/review.mjs`: a scr
 - the person’s box, caret, focus, view and scroll anchor across a revision, and across a burst of agents’ comments;
 - every thread’s place after 30 revisions, with outdated ones in the log and none on the wrong text;
 - the revision count after replies and resolves;
-- re-review: one turn for a reviewer however many revisions land before it runs, none for a revision that touches none of its threads, and none for a reviewer after an author’s turn that doesn’t revise;
+- re-review: one turn for a reviewer however many revisions land before it runs, none for a revision that touches none of its threads, and none for a reviewer after an author’s turn that neither revises nor addresses;
 - the column’s and the log’s sizes at 135 threads, a 60-comment thread’s collapsed height, and a page of threads and of comments read in the same time at 100 and at 100,000;
 - a video larger than the old 20 MiB that starts playing before it has loaded, and a comment on one of its frames;
 - Lines and Preview filling the block, at 360, 1440 and 3370 px.

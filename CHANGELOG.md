@@ -2,6 +2,33 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.20.4 (2026-12-11)
+
+### Fixes
+
+- **ci:** disable the runner image's microsoft apt source before apt updates
+
+## 5.20.3 (2026-12-11)
+
+### Fixes
+
+- **review:** know a diff by its commit line, and svn's by its ==== line
+- **review:** refuse a review only when its content is a diff, in one check
+- **review:** refuse a diff given as a review's content, and say what to send
+- **review:** give a row's and item's gutter number a line's right edge
+- **review:** focus kept on a line’s button follows its line, and a renamed choice keeps it
+- **review:** focus goes back to a review’s control in the next frame
+- **review:** a full-screen review keeps the paragraph at the top of its view across a revision
+- **review:** an open box whose quote a revision deletes says its text changed
+- **review:** a repaint for agents’ work keeps focus on the review’s own controls
+- **review:** the gutter fits 4-digit line numbers, on lines and on list and table rows
+- **review:** a topic thread opens at the top of the review waiting on you
+- **review:** the diff’s + and − leave a 3-digit line number whole in Lines
+- **review:** the person’s draft comment renders its Markdown
+- **review:** agents’ comments leave the person’s open comment box in place
+- **review:** a revision keeps the person’s view and the paragraph they read
+- **review:** a revision keeps the person’s open comment box on a selection
+
 ## 5.20.2 (2026-12-11)
 
 ### Fixes
