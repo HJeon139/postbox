@@ -108,7 +108,8 @@ function draftOf(c, env) {
           ? null
           : h('button.btn.sm.ghost', { type: 'button', 'aria-label': `Delete your comment on ${placeOf(placeKey(c, b), b)}`, onclick: remove }, 'Delete'),
       ),
-      h('div', c.text),
+      // Drawn as it will be once sent, Markdown and newlines included.
+      h('div', { html: trusted(renderMarkdown(c.text)) }),
     ),
   );
 }

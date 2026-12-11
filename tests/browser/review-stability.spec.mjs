@@ -92,3 +92,15 @@ for (const topic of [false, true]) {
     await expect.soft(box).toHaveValue('Half a thought');
   });
 }
+
+test('the person’s draft comment renders its Markdown and newlines, as a sent one does', async ({ page }) => {
+  const r = await room.open(page, 'Draft Markdown', { revisions: 10 });
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.locator('.g-mark[data-line="3"]').click();
+  await page.keyboard.insertText('Line one with **bold**\n\n- item a\n- item b');
+  await page.keyboard.press('Control+Enter');
+  const draft = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
+  await expect.soft(draft.locator('strong'), 'bold, drawn').toHaveText('bold');
+  await expect.soft(draft.locator('li'), 'a list, an item a line').toHaveText(['item a', 'item b']);
+  await expect.soft(draft, 'no Markdown left showing').not.toContainText('**');
+});
