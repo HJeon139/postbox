@@ -55,8 +55,13 @@ const answer = (m) => !['correct', 'resolve', 'reopen'].includes(m?.event?.actio
  * order sent (#2215); else the answer on the block. @param {any} it  the answered block item
  */
 function unreadSends(apps, sessionId, it) {
-  const waiting = it.block.type === 'review' ? waitingEntries(apps, sessionId, it).map((e) => e.message?.event?.values) : [];
-  return waiting.length ? waiting : [it.answer.values ?? {}];
+  if (it.block.type !== 'review') return [it.answer.values ?? {}];
+  // Those held behind the live turn first, as one message when one turn took several (turn-batch.mjs, blockEvents).
+  const held = (apps.running.turnOf(sessionId)?.pending ?? [])
+    .filter((/** @type {any} */ p) => carriesAnswer(it)(p.message))
+    .flatMap((/** @type {any} */ p) => [...(p.message.earlier ?? []), p.message.event]);
+  const sends = [...held, ...waitingEntries(apps, sessionId, it).map((e) => e.message?.event)].filter((e) => answer({ event: e })).map((e) => e.values);
+  return sends.length ? sends : [it.answer.values ?? {}];
 }
 /** A message that carries the answer to this block. @param {any} it  the answered block item */
 const carriesAnswer = (it) => (/** @type {any} */ m) => m?.blockItemId === it.id && answer(m);

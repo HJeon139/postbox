@@ -61,7 +61,8 @@ function threadOf(t, env) {
     open ? correctionBox(t, env) : null,
     replies,
     replying ? replyBox(t, env) : null,
-    env.done || env.closed || replying ? null : threadActions(t, env),
+    // An outdated thread is on no line: its comments read, and the person’s last one corrects, but nothing else acts on it.
+    env.done || env.closed || replying || t.outdated ? null : threadActions(t, env),
   );
 }
 
@@ -83,13 +84,39 @@ function threadActions(t, env) {
     startComment(d, { threadId: t.id });
     rerender();
   };
-  const resolved = t.status === 'resolved';
-  const status = () => env.act('@status', { threadId: t.id, status: resolved ? 'open' : 'resolved' });
-  return h(
+  // A refusal (the thread went outdated, the review closed) says so where it was pressed.
+  const said = (/** @type {any} */ e) => row.append(h('span.err', { role: 'alert' }, e.message));
+  const set = (/** @type {string} */ status, /** @type {string} */ label) =>
+    h(
+      'button.btn.sm.ghost',
+      { type: 'button', 'aria-label': `${label} ${where}`, onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said) },
+      label,
+    );
+  const row = h(
     'div.rv-thread-actions',
     h('button.btn.sm.ghost', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
-    h('button.btn.sm.ghost', { type: 'button', 'aria-label': `${resolved ? 'Reopen' : 'Resolve'} ${where}`, onclick: status }, resolved ? 'Reopen' : 'Resolve'),
+    t.status === 'resolved' ? set('open', 'Reopen') : set('resolved', 'Resolve'),
   );
+  return row;
+}
+
+/**
+ * The person’s draft replies, and an open reply box, in threads a revision took off the draft (#2213): drawn under it,
+ * so what Submit would send is always on screen, to edit, delete or send. @param {any} env
+ */
+export function strayReplies(env) {
+  const { b, d, done } = env;
+  const shown = new Set(onDraft(b).map((t) => t.id));
+  const ids = new Set(d.comments.filter((/** @type {any} */ c) => c.threadId !== undefined).map((/** @type {any} */ c) => c.threadId));
+  if (!done && d.composing?.threadId !== undefined) ids.add(d.composing.threadId);
+  return [...ids]
+    .filter((id) => !shown.has(id))
+    .map((id) => {
+      const t = (b.threads ?? []).find((x) => x.id === id) ?? { id, comments: [] };
+      const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === id).map((/** @type {any} */ c) => draftOf(c, env));
+      const note = h('p.small.dim', `Your reply in ${placeOf({ threadId: id }, b)}, whose text is gone from the draft`);
+      return h('div.rv-thread', note, replies, !done && d.composing?.threadId === id ? replyBox(t, env) : null);
+    });
 }
 
 /** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */

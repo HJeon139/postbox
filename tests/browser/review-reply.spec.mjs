@@ -53,6 +53,7 @@ test('#2215 Comment by default; a reply in an agent’s thread, then a second ro
     )
     .toBe('Agreed, **say why**.');
   await expect.poll(() => heard.filter((e) => e.action === 'submit').length, { message: 'the author heard the send' }).toBe(1);
+  await expect(r.block.locator('.status-tag.draft'), 'what it sent left the draft').toHaveCount(0);
 
   // The review stays open: a second round, with Request changes, and no revision.
   await expect(r.block.locator('.answered-note')).toBeVisible();
