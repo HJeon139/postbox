@@ -30,7 +30,8 @@ export function correctionOf(id) {
 export const lastMine = (t) => t.comments.findLastIndex((/** @type {any} */ c) => c.author === PERSON);
 
 /** Where a thread is, as its correction’s box and button name it. @param {any} t @param {any} b */
-const placeIn = (t, b) => placeOf(placeKey(t, b), b);
+// An outdated thread’s place is on the revision its text went in (#2213), not the one on screen.
+const placeIn = (t, b) => `${placeOf(placeKey(t, b), b)}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`;
 
 /** Edit, on the person’s sent comment: its box opens with what they sent, in place of another correction’s. */
 export function correctButton(t, { b, itemId, rerender }) {
