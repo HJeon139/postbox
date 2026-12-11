@@ -11,8 +11,7 @@
 // An agent on a remote host (#120) works on the host’s files, which Postbox never reads: its edits show as the files
 // it named, on that host, with no lines, no diff and no Restore, under one line per host that says so.
 
-import { fileEffort, fileState, flagged, formatBytes, formatCost, formatTokens, signed, summarize, turnLine } from '/shared/work.mjs';
-import { fileGroups } from '/shared/work-groups.mjs';
+import { fileEffort, fileState, flagged, formatBytes, formatCost, formatTokens, signed, summarize } from '/shared/work.mjs';
 import { api, client } from './client.mjs';
 import { fill, h, icon, plural, timeOf } from './dom.mjs';
 import { heldFrame } from './held-frame.mjs';
@@ -20,8 +19,10 @@ import { closeWork, keepFocus, openDialog, openWork, toast } from './ui.mjs';
 import { assetsSection } from './work-assets.mjs';
 import { COMMAND_WORDS, commandsSection, GLYPH } from './work-commands.mjs';
 import { diffView } from './work-diff.mjs';
-import { watchGit } from './work-git.mjs';
+import { paintWork, workTarget } from './work-focus.mjs';
+import { watchGit, workChangesGit } from './work-git.mjs';
 import { editItem, editRow, editRows, hostNotes } from './work-hosts.mjs';
+import { cancelOverviewRefresh, cancelWorkRetries, loadWork, scheduleOverviewRefresh, workLoaded, workLoadNotice, workOverview } from './work-load.mjs';
 import { external, row, sec, short, spend } from './work-pane-parts.mjs';
 import { chatList, relevantSection, shownIds } from './work-relevant.mjs';
 import { dur, effortSection, externalSection, publishSection, readsSection, section, signedEl, vcsSection, who, workLink } from './work-sections.mjs';
@@ -48,6 +49,7 @@ const counts = (t) => [plural(t.files, 'file'), signedEl(t.added, t.deleted)];
  *   or section to open and go to; gitWatch: the pane’s git watcher, to share
  */
 export function mountWork(threadId, { turnId = null, at = null, gitWatch = null } = {}) {
+  void loadWork(threadId, turnId ? { turn: turnId } : {});
   const el = h('div.work-view', { tabindex: '-1', dataset: { thread: threadId } });
   let handle = null;
   const opened = new Set(at ? [at] : []); // ids of the items you opened, kept across repaints
@@ -78,6 +80,7 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
 
   const paint = () =>
     keepFocus(el, () => {
+      if (!workLoaded(threadId, turnId)) return fill(el, workLoadNotice(threadId, turnId));
       const entries = S().work?.[threadId] ?? [];
       const s = summarize(entries, { git, handle, turnId });
       const turn = turnId ? entries.find((e) => e.kind === 'turn' && e.id === turnId) : null;
@@ -401,18 +404,17 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
   // ── Live ──────────────────────────────────────────────────────────────────────────────
 
   // What the server sends waits while a press is down, so its click lands on the button it started on (#1010).
-  const live = heldFrame(el, paint);
+  const live = heldFrame(el, () => paintWork(el, at, paint));
   const off = client.on((ch) => {
-    if (ch.type === 'load' || ((ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === threadId)) live.soon();
+    if (ch.type === 'load') void loadWork(threadId, turnId ? { turn: turnId } : {});
+    if (ch.type === 'load' || (ch.type.startsWith('work.') && ch.data.convId === threadId)) live.soon();
   });
   paint();
   return {
     el,
     /** What to put focus on when the view opens: the item or section it was opened at, else the view. */
     target() {
-      const sec = at ? el.querySelector(`#${CSS.escape(at)}`) : null;
-      sec?.setAttribute('tabindex', '-1');
-      return /** @type {HTMLElement} */ ((at && el.querySelector(`#wsum-${CSS.escape(at)}`)) || sec || el);
+      return workTarget(el, at);
     },
     destroy() {
       off();
@@ -425,8 +427,6 @@ export function mountWork(threadId, { turnId = null, at = null, gitWatch = null 
 
 // ── The pane ────────────────────────────────────────────────────────────────────────────
 
-/** How many turns the pane shows before “Show earlier turns”. */
-const TURNS = 8;
 const failedCommand = (c) => c.state === 'failed' || c.state === 'denied';
 
 /**
@@ -457,21 +457,11 @@ export function mountWorkPane(threadId) {
     body,
   );
   let target = null; // the turn the pane was last opened at, from its line in the transcript
-  let allTurns = false;
+  let earlier = [];
   let allAssets = false;
   let allNow = false;
-  let allShown = false;
   let moreOpen = false;
   const openTurns = new Set();
-  /** @type {any} */
-  let git = null;
-  let gitError = '';
-  const gitNow = watchGit(threadId);
-  gitNow.listen(() => {
-    git = gitNow.data;
-    gitError = gitNow.error;
-    live.held();
-  });
   /** Opens Work full screen, at an item or section, or on one turn. */
   const go = (to) => openWork(threadId, { full: true, ...to });
 
@@ -482,7 +472,7 @@ export function mountWorkPane(threadId) {
       `${prefix}-${to.at}`,
       () => (to.turn ? go(to) : openWork(threadId, { at: to.at })),
       h('span.mono.wc-name', f.rel.replace(/^.*\//, ''), f.rel.includes('/') ? h('span.dim', ` ${f.rel.replace(/\/[^/]*$/, '')}`) : null),
-      flagged(f, git) ? h('span.work-tag.warn', icon('warn', 'i-sm'), 'Review') : null,
+      (f.review ?? flagged(f, null)) ? h('span.work-tag.warn', icon('warn', 'i-sm'), 'Review') : null,
       f.binary ? h('span.small.dim', 'binary') : signedEl(f.added, f.deleted),
     );
   const commandRow = (c, to, prefix) =>
@@ -500,18 +490,14 @@ export function mountWorkPane(threadId) {
 
   /** @param {any} s @param {Set<string>} skip  the files In this chat shows, not listed again */
   function files(s, skip) {
-    const groups = fileGroups(
-      s.files,
-      (f) => fileState(f, git),
-      (f) => flagged(f, git),
-    );
+    const groups = s.groups;
     const back = s.byState.unchanged.files;
-    const edits = editRows(s.edits);
+    const edits = s.edits;
     return sec(
       'wc-files',
       'Files',
-      s.total.files + edits.length ? String(s.total.files + edits.length) : '',
-      hostNotes(s.turns),
+      s.total.files + (s.editCount ?? 0) ? String(s.total.files + (s.editCount ?? 0)) : '',
+      hostNotes(s.hosts),
       // What To review said, once: a flagged file carries its tag and goes to the top of Files (#1446).
       s.flagged
         ? h(
@@ -525,7 +511,7 @@ export function mountWorkPane(threadId) {
         ? h('p.small', plural(s.total.files, 'file'), ' ', signedEl(s.total.added, s.total.deleted), back ? h('span.dim', ` · ${back} put back`) : null)
         : null,
       groups.length
-        ? groups.map(({ state: st, files: list }) => {
+        ? groups.map(({ state: st, files: list, total }) => {
             const rest = list.filter((f) => !skip.has(f.id));
             return h(
               'div.wc-group',
@@ -540,6 +526,8 @@ export function mountWorkPane(threadId) {
                 rest,
                 (f) => fileRow(f, { at: f.id }, 'wc-file'),
                 () => go({ at: 'work-files' }),
+                undefined,
+                total - (list.length - rest.length),
               ),
             );
           })
@@ -553,42 +541,41 @@ export function mountWorkPane(threadId) {
               edits,
               (g) => editRow(row, go, g, { at: g.id }, 'wc-edit'),
               () => go({ at: 'work-files' }),
+              undefined,
+              s.editCount,
             ),
           )
         : null,
-      gitError
-        ? h('p.small.dim', `Git couldn’t say where the changes stand: ${gitError}`)
-        : !git && s.files.length
-          ? h('p.small.dim', 'Asking git where each change stands…')
-          : null,
+      s.gitError ? h('p.small.dim', `Git couldn’t say where the changes stand: ${s.gitError}`) : null,
     );
   }
 
   function commands(s) {
-    if (!s.commands.length) return null;
-    const failed = s.commands.filter((c) => c.state === 'failed').length;
-    const newest = [...s.commands].reverse();
+    if (!s.commandCount) return null;
     return sec(
       'wc-commands',
       'Commands',
-      String(s.commands.length),
-      h('p.small', plural(s.commands.length, 'command'), failed ? h('span.work-exit.bad', ` · ${failed} failed`) : null),
+      String(s.commandCount),
+      h('p.small', plural(s.commandCount, 'command'), s.failedCount ? h('span.work-exit.bad', ` · ${s.failedCount} failed`) : null),
       short(
-        [...newest.filter(failedCommand), ...newest.filter((c) => !failedCommand(c))],
+        s.commands,
         (c) => commandRow(c, { at: c.id }, 'wc-cmd'),
         () => go({ at: 'work-commands' }),
+        undefined,
+        s.commandCount,
       ),
     );
   }
 
-  function turns(entries, list) {
-    if (!list.length) return null;
-    if (target && list.findIndex((x) => x.t.id === target) >= TURNS) allTurns = true;
-    const shown = allTurns ? list : list.slice(0, TURNS);
+  function turns(entries, summary) {
+    if (!summary.turnCount) return null;
+    const shown = [
+      ...new Map([...summary.lines, ...earlier.flatMap((key) => workOverview(threadId, key)?.lines ?? [])].map((row) => [row.t.id, row])).values(),
+    ];
     return sec(
       'wc-turns',
       'Turns',
-      String(list.length),
+      String(summary.turnCount),
       h(
         'div.wc-turns',
         shown.map(({ t, line }) => {
@@ -601,8 +588,10 @@ export function mountWorkPane(threadId) {
               open: built,
               ontoggle: () => {
                 if (d.open === built) return;
-                if (d.open) openTurns.add(t.id);
-                else openTurns.delete(t.id);
+                if (d.open) {
+                  openTurns.add(t.id);
+                  void loadWork(threadId, { turn: t.id });
+                } else openTurns.delete(t.id);
                 paint();
               },
             },
@@ -618,24 +607,26 @@ export function mountWorkPane(threadId) {
           return d;
         }),
       ),
-      shown.length < list.length
+      shown.length < summary.turnCount
         ? h(
             'button.btn.sm.ghost',
             {
               type: 'button',
               onclick: () => {
-                allTurns = true;
-                paint();
+                const before = earlier.length ? workOverview(threadId, earlier.at(-1))?.nextBefore : summary.nextBefore;
+                if (!before || earlier.includes(before)) return;
+                earlier.push(before);
+                void loadWork(threadId, { overview: true, before });
               },
             },
-            `Show ${plural(list.length - shown.length, 'earlier turn')}`,
+            `Show ${plural(summary.turnCount - shown.length, 'earlier turn')}`,
           )
         : null,
     );
   }
 
   function turnBody(entries, t) {
-    const s = summarize(entries, { git, turnId: t.id });
+    const s = summarize(entries, { turnId: t.id });
     return h(
       'div.wc-turn-body',
       s.files.length
@@ -699,50 +690,46 @@ export function mountWorkPane(threadId) {
   const paint = () =>
     keepFocus(body, () => {
       if (full || viewer.open) return;
+      const s = workOverview(threadId);
+      if (!s && client.workRooms.has(threadId)) return fill(body, workLoadNotice(threadId));
       const entries = S().work?.[threadId] ?? [];
-      const s = summarize(entries, { git });
       const showAll = () => {
         allAssets = true;
         paint();
       };
       // In this chat first, and what it shows isn’t listed again below (#1446).
-      const now = chat.current();
+      const now = chat.current(s?.relevant);
       const skip = shownIds(now, allNow);
       const assets = assetsSection(threadId, { all: allAssets, showAll, skip });
-      const showShown = () => {
-        allShown = true;
-        paint();
-      };
-      const shown = shownSection(threadId, shownNow.current(), S().apps, { all: allShown, showAll: showShown });
-      const lines = s.turns
-        .map((t) => ({ t, line: turnLine(entries, t.id) }))
-        .filter((x) => x.line)
-        .reverse();
-      if (!lines.length && !s.files.length && !s.edits.length && !s.commands.length && !s.external.length && !assets && !shown)
-        return fill(
-          body,
-          h('p.empty-note', 'Nothing yet. When an agent edits a file, runs a command or publishes something, it shows here, with what it took.'),
-        );
+      const shown = shownSection(threadId, shownNow.current(s?.shown), S().apps, {
+        total: s?.shownCount ?? 0,
+        showAll: () => go({ at: 'work-shown' }),
+      });
       const showNow = () => {
         allNow = true;
         paint();
       };
-      // Commands stay in view while one in the latest turn failed: that’s what needs a look.
-      const latest = s.turns.at(-1)?.id;
-      const failedNow = s.commands.some((c) => c.turnId === latest && failedCommand(c));
+      const relevant = relevantSection(threadId, now, { all: allNow, showAll: showNow });
+      if ((!s || (!s.lines.length && !s.groups.length && !s.edits.length && !s.commandCount && !s.external.length)) && !assets && !shown && !relevant)
+        return fill(
+          body,
+          h('p.empty-note', 'Nothing yet. When an agent edits a file, runs a command or publishes something, it shows here, with what it took.'),
+        );
       fill(
         body,
-        relevantSection(threadId, now, { all: allNow, showAll: showNow }),
+        relevant,
         shown,
         assets,
-        files(s, skip),
-        failedNow ? commands(s) : null,
-        more([
-          ['Commands', failedNow ? null : commands(s)],
-          ['Outside Postbox', external(s, go)],
-          ['Spend', spend(s, go)],
-          ['Turns', turns(entries, lines)],
-        ]),
+        s ? files(s, skip) : null,
+        s?.failedNow ? commands(s) : null,
+        s
+          ? more([
+              ['Commands', s.failedNow ? null : commands(s)],
+              ['Outside Postbox', external(s, go)],
+              ['Spend', spend(s, go)],
+              ['Turns', turns(entries, s)],
+            ])
+          : null,
       );
     });
 
@@ -751,11 +738,13 @@ export function mountWorkPane(threadId) {
   const chat = chatList(threadId, el, () => live.soon());
   const shownNow = shownList(threadId, el, () => live.soon());
   const off = client.on((ch) => {
-    const work = (ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === threadId;
+    const work = ch.type.startsWith('work.') && ch.data.convId === threadId;
     // A message added or finished: In this chat reads the latest ones.
     const said = (ch.type === 'item.add' || ch.type === 'item.patch') && ch.data.threadId === threadId && chat.said();
     // An app retired or brought back: Apps and reviews draws its tag.
     const retired = ch.type === 'app' && shownNow.appChanged(ch.data);
+    if (!full && (workChangesGit(ch, threadId) || (work && workOverview(threadId)?.stale))) scheduleOverviewRefresh(threadId, target);
+    if (ch.type === 'load' || (ch.type === 'turn.archive' && ch.data.convId === threadId)) earlier = [];
     if (ch.type === 'load' || ch.type.startsWith('asset') || work || said || retired) live.soon();
   });
   // An asset or file the address names, in place of the lists (#1446).
@@ -767,6 +756,7 @@ export function mountWorkPane(threadId) {
     showTurn(turnId, { focus = false } = {}) {
       target = turnId;
       openTurns.add(turnId);
+      void loadWork(threadId, { turn: turnId });
       moreOpen = true;
       paint();
       const d = body.querySelector(`#wturn-${CSS.escape(turnId)}`);
@@ -789,7 +779,7 @@ export function mountWorkPane(threadId) {
       full?.view.destroy();
       full = null;
       if (opts) {
-        const view = mountWork(threadId, { turnId: opts.turn ?? null, at: opts.at ?? null, gitWatch: gitNow });
+        const view = mountWork(threadId, { turnId: opts.turn ?? null, at: opts.at ?? null });
         full = { key, view };
         fill(body, view.el);
         body.scrollTop = 0;
@@ -800,7 +790,8 @@ export function mountWorkPane(threadId) {
     },
     destroy() {
       off();
-      gitNow.stop();
+      cancelOverviewRefresh(threadId);
+      cancelWorkRetries(threadId);
       full?.view.destroy();
       viewer.destroy();
       chat.destroy();

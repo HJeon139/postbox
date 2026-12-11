@@ -13,13 +13,14 @@ import { KNOWN_TOOLS } from './seed.mjs';
  * @param {{ store: any, rt: any, adapters: any, origin: string, demo: any, real: any, config: any, headers: any, me?: any }} ctx
  */
 export function pageState({ store, rt, adapters, origin, demo, real, config, headers, me = null }) {
+  const state = publicState(store.state);
   return {
     seq: store.state.seq,
     epoch: store.epoch, // the history the seq counts within; the stream request echoes it (server/live-streams.mjs)
     store: store.status, // whether changes are being saved, and why not (ST-3): the page’s status line
-    // Only its public keys (server/public-state.mjs), and no conversation’s items: the page loads those by range when it
-    // opens a conversation (/api/threads/:id/items, #1155), so opening the page costs the conversations, not their history.
-    state: { ...publicState(store.state), items: {}, inbox: pageInbox(store.state.inbox) },
+    // The page loads items and work by range, so opening the page costs the conversations, not their history.
+    state: { ...state, items: {}, work: {}, inbox: pageInbox(state.inbox) },
+    workRooms: Object.keys(state.work ?? {}),
     // Each thread’s header facts (shared/thread-header.mjs, #1155): what the page shows about a thread without its items.
     headers: publicHeaders(headers.all()),
     // The running turns’ live state, for a page that loads mid-turn (live-progress.md, “The buffer”), as it may see it.

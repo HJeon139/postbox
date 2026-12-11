@@ -119,6 +119,7 @@ for (const width of [375, 1280]) {
       await page.goto(`${app.origin}/#/t/${conv.id}`);
       await synced(page, app);
       const chip = page.locator(`#main .work-chip[href*="turn=${TURN}"]`);
+      await expect(chip).toHaveText(turnLine(app.store.state.work[conv.id], TURN));
       await chip.scrollIntoViewIfNeeded();
       await chip.hover();
       await page.mouse.down();

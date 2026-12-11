@@ -4,6 +4,13 @@
 
 import { client } from './client.mjs';
 
+// A turn ending, a commit or a restore changes where files stand.
+export function workChangesGit({ type, data }, threadId) {
+  if (data?.convId !== threadId) return false;
+  if (type === 'work.patch') return Boolean(data.patch.status || data.patch.restored);
+  return type === 'work.add' && ['commit', 'push', 'restore'].includes(data.entry.kind);
+}
+
 /**
  * Where each change stands, asked of git when Work opens and again once a turn ends, a commit or push lands, or a
  * file is restored. Calls back everyone listening on every answer; the pane’s two forms share one.
@@ -27,13 +34,9 @@ export function watchGit(threadId) {
     if (!stopped) for (const fn of [...listeners]) fn();
   };
   const off = client.on((ch) => {
-    if ((ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === threadId) {
-      // A turn that ended, a commit or a restore changes where files stand: ask git again, once things settle.
-      const done = ch.type === 'work.patch' ? ch.data.patch.status || ch.data.patch.restored : ['commit', 'push', 'restore'].includes(ch.data.entry.kind);
-      if (done) {
-        clearTimeout(timer);
-        timer = setTimeout(load, 800);
-      }
+    if (workChangesGit(ch, threadId)) {
+      clearTimeout(timer);
+      timer = setTimeout(load, 800);
     }
   });
   void load();

@@ -12,21 +12,21 @@ export const sec = (id, title, count, ...kids) =>
   h('section.wc-sec', { 'aria-labelledby': `${id}-h` }, h('h2.wc-h', { id: `${id}-h` }, title, count ? h('span.badge', count) : null), ...kids);
 export const row = (id, run, ...kids) => h('li', h('button.wc-row', { type: 'button', id, onclick: run }, ...kids));
 /** The first few of a list, then a row that opens the whole of it. */
-export const short = (list, make, all, n = SHORT) =>
+export const short = (list, make, all, n = SHORT, total = list.length) =>
   h(
     'ul.wc-list',
     list.slice(0, n).map(make),
-    list.length > n ? h('li', h('button.wc-row.wc-more', { type: 'button', onclick: all }, `All ${list.length}`, icon('right', 'i-sm'))) : null,
+    total > n ? h('li', h('button.wc-row.wc-more', { type: 'button', onclick: all }, `All ${total}`, icon('right', 'i-sm'))) : null,
   );
 
 /** What went out of Postbox: an issue, a pull request. @param {any} s @param {(to: any) => void} go */
 export function external(s, go) {
   if (!s.external.length) return null;
-  const list = [...s.external].reverse();
+  const list = [...s.external];
   return sec(
     'wc-external',
     'Outside Postbox',
-    String(list.length),
+    String(s.externalCount),
     h(
       'ul.wc-list.wc-plain',
       list
@@ -50,8 +50,8 @@ export function external(s, go) {
               : null,
           ),
         ),
-      list.length > SHORT
-        ? h('li', h('button.wc-row.wc-more', { type: 'button', onclick: () => go({ at: 'work-external' }) }, `All ${list.length}`, icon('right', 'i-sm')))
+      s.externalCount > SHORT
+        ? h('li', h('button.wc-row.wc-more', { type: 'button', onclick: () => go({ at: 'work-external' }) }, `All ${s.externalCount}`, icon('right', 'i-sm')))
         : null,
     ),
   );
@@ -59,7 +59,7 @@ export function external(s, go) {
 
 /** What the conversation’s turns took. @param {any} s @param {(to: any) => void} go */
 export function spend(s, go) {
-  if (!s.turns.length) return null;
+  if (!s.effort.turns) return null;
   const e = s.effort;
   const agents = s.byAgent.filter((a) => a.turns);
   return sec(

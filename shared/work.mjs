@@ -4,7 +4,7 @@
 
 import { pushesIn } from './git-push.mjs';
 import { formatDuration } from './text.mjs';
-import { ledgerIndex } from './work-index.mjs';
+import { addTurnDelta, emptyTurnTotals, hasWorkLine, LASTING_KINDS, ledgerIndex, TRIED_KINDS } from './work-index.mjs';
 
 /** Files larger than this are listed with their sizes, but not copied, diffed or restored. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -107,15 +107,12 @@ const add = (into, f) => {
   into.added += f.added ?? 0;
   into.deleted += f.deleted ?? 0;
 };
-const sumTokens = (t) => (t ? (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0) : 0);
-const sum = (ts) => ({
-  turns: ts.length,
-  ms: ts.reduce((n, t) => n + (t.ms ?? 0), 0),
-  toolCalls: ts.reduce((n, t) => n + (t.toolCalls ?? 0), 0),
-  costUsd: ts.reduce((n, t) => n + (t.costUsd ?? 0), 0),
-  tokens: ts.reduce((n, t) => n + sumTokens(t.tokens), 0),
-  priced: ts.some((t) => typeof t.costUsd === 'number'),
-});
+const sum = (ts) => {
+  const bucket = emptyTurnTotals();
+  for (const t of ts) addTurnDelta(bucket, t, 1);
+  const { pricedCount, ...totals } = bucket;
+  return { ...totals, priced: pricedCount > 0 };
+};
 
 /**
  * Where a file stands: the state git reports for it now, with “outside” for a file git doesn’t follow (outside a
@@ -149,19 +146,10 @@ export function lasting(f) {
 function effortByAgent({ turns, changes, files, commands, keptBy }) {
   const agents = new Map();
   const agent = (h) => {
-    if (!agents.has(h))
-      agents.set(h, { handle: h, turns: 0, ms: 0, toolCalls: 0, costUsd: 0, tokens: 0, commands: 0, failed: 0, written: 0, writtenDel: 0, ...zero() });
+    if (!agents.has(h)) agents.set(h, { handle: h, ...emptyTurnTotals(), commands: 0, failed: 0, written: 0, writtenDel: 0, ...zero() });
     return agents.get(h);
   };
-  for (const t of turns) {
-    const a = agent(t.handle);
-    a.turns += 1;
-    a.ms += t.ms ?? 0;
-    a.toolCalls += t.toolCalls ?? 0;
-    a.costUsd += t.costUsd ?? 0;
-    if (typeof t.costUsd === 'number') a.priced = true;
-    a.tokens += sumTokens(t.tokens);
-  }
+  for (const t of turns) addTurnDelta(agent(t.handle), t, 1);
   for (const c of changes) {
     const a = agent(c.handle);
     a.written += c.added ?? 0;
@@ -176,7 +164,20 @@ function effortByAgent({ turns, changes, files, commands, keptBy }) {
     a.commands += 1;
     if (c.state === 'failed') a.failed += 1;
   }
-  return [...agents.values()].sort((a, b) => b.added + b.deleted - (a.added + a.deleted) || b.turns - a.turns);
+  return [...agents.values()]
+    .map(({ pricedCount, ...a }) => (pricedCount > 0 ? { ...a, priced: true } : a))
+    .sort((a, b) => b.added + b.deleted - (a.added + a.deleted) || b.turns - a.turns);
+}
+
+/**
+ * The turns with an entry of one of `kinds`, from the entries summarize() already split by kind. A plain loop: it runs
+ * on every paint of the Work view, for one turn as for the whole room (found in review of #2195).
+ * @param {Record<string, any[]>} byKind @param {Iterable<string>} kinds @returns {Set<string>}
+ */
+function turnsOf(byKind, kinds) {
+  const out = new Set();
+  for (const k of kinds) for (const e of byKind[k] ?? []) out.add(e.turnId);
+  return out;
 }
 
 /**
@@ -193,9 +194,9 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   const inScope = (e) => turnIds.has(e.turnId);
   const changes = scope.filter((e) => e.kind === 'change' && inScope(e));
   const changedFiles = new Set(changes.map((c) => c.fileId));
-  // In one turn, a file shows what that turn did; otherwise, what all the agents’ turns left.
+  // In one turn, a file shows what that turn did once its record is loaded; otherwise, what all the agents’ turns left.
   const files = turnId
-    ? changes.map((c) => ({ ...fileById.get(c.fileId), ...c, id: c.fileId, changeId: c.id }))
+    ? changes.filter((c) => fileById.has(c.fileId)).map((c) => ({ ...fileById.get(c.fileId), ...c, id: c.fileId, changeId: c.id }))
     : [...fileById.values()].filter((f) => !handle || changedFiles.has(f.id));
   const byState = Object.fromEntries(STATES.map((s) => [s, zero()]));
   const total = zero();
@@ -221,8 +222,9 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
   // Turns that tried something (changed a file or ran a command) and left nothing lasting: no change, publish, commit,
   // push or write outside Postbox. A turn whose change a later one put back still has it in its list (#195). An edit
   // on a host may have lasted: Postbox can’t tell, so it doesn’t call that turn idle (#120).
-  const lastingTurn = new Set([...changes, ...commits, ...pushes, ...external, ...publishes, ...edits].map((e) => e.turnId));
-  const tried = new Set([...changes, ...commands].map((e) => e.turnId));
+  const byKind = { change: changes, command: commands, commit: commits, push: pushes, external, publish: publishes, edit: edits };
+  const lastingTurn = turnsOf(byKind, LASTING_KINDS);
+  const tried = turnsOf(byKind, TRIED_KINDS);
   const idle = turns.filter((t) => tried.has(t.id) && !lastingTurn.has(t.id));
   return {
     files,
@@ -267,9 +269,8 @@ export function carriedList(it) {
 
 /** One turn’s line for the transcript (“3 files +40 −12 · 2 commands · $0.31”), or null when it did no work. */
 export function turnLine(entries, turnId) {
+  if (!hasWorkLine(ledgerIndex(entries ?? []), turnId)) return null;
   const s = summarize(entries, { turnId });
-  if (!s.files.length && !s.edits.length && !s.commands.length && !s.external.length && !s.commits.length && !s.publishes.length && !s.reads.length)
-    return null;
   const parts = [];
   if (s.files.length) parts.push(`${s.files.length === 1 ? '1 file' : `${s.files.length} files`} ${signed(s.total.added, s.total.deleted)}`);
   if (s.edits.length) parts.push(`${s.edits.length === 1 ? '1 file' : `${s.edits.length} files`} edited on ${s.edits[0].host?.name ?? 'a host'}`);

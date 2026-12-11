@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withItems } from '../tools/uat/state-items.mjs';
+import { withHistory, withItems } from '../tools/uat/state-items.mjs';
 
 test('the runner’s state holds every thread’s items, read from its items route', async () => {
   const asked = [];
@@ -20,4 +20,19 @@ test('a thread deleted between the state and its items read has no items, and th
   const get = async (path) => (path.includes('gone') ? { error: 'That conversation doesn’t exist.' } : { items: [{ id: 'x' }] });
   const state = await withItems({ threads: { gone: {}, here: {} }, items: {} }, get);
   assert.deepEqual(state.items, { gone: [], here: [{ id: 'x' }] });
+});
+
+test('the runner restores work through range reads only for rooms with recorded work', async () => {
+  const asked = [];
+  const get = async (path) => {
+    if (path.includes('/items?')) return { items: [] };
+    asked.push(path);
+    const old = { index: 0, entry: { id: 'wk_old' } };
+    if (path.endsWith('before=wk_new')) return { entries: [old], before: null };
+    return { entries: [{ index: 1, entry: { id: 'wk_new' } }, old], before: 'wk_new' };
+  };
+  const answer = { state: { threads: { th_empty: {}, th_work: {} }, work: {} }, workRooms: ['th_work'] };
+  const result = await withHistory(answer, get);
+  assert.deepEqual(result.work, { th_work: [{ id: 'wk_old' }, { id: 'wk_new' }] });
+  assert.deepEqual(asked, ['/api/threads/th_work/work?limit=500', '/api/threads/th_work/work?limit=500&before=wk_new']);
 });

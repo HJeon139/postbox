@@ -230,3 +230,57 @@ test('what is kept of rejections is bounded: a count, and the first 20', () => {
   assert.equal(store.rejected?.first.length, 20);
   assert.equal(store.rejected?.first[0].seq, 1);
 });
+
+test('#2112: closing the last live stream drops store.liveStreams to 0 so work.patch builds no prior', () => {
+  const store = new Store(null);
+  const live = liveStreams(store, undefined, { running: { all: () => [] } });
+  try {
+    store.emit('project', { id: 'p', name: 'P' });
+    store.emit('thread', { id: 'c', projectId: 'p', title: 'T' });
+    store.emit('work.add', { convId: 'c', entry: { id: 'wc_1', kind: 'command', turnId: 'tu_1', handle: 'dev', state: 'running', command: 'ls' } });
+    /** @type {any[]} */
+    const patches = [];
+    store.subscribe((ev) => ev.type === 'work.patch' && patches.push(ev));
+    /** @type {Record<string, () => void>} */
+    const handlers = {};
+    const req = /** @type {any} */ ({ headers: {}, on: (ev, fn) => (handlers[ev] = fn) });
+    const res = /** @type {any} */ ({ writeHead() {}, write() {} });
+    live.stream(req, res, new URL('http://x/api/stream?since=0'));
+    assert.equal(store.liveStreams, 1);
+    store.emit('work.patch', { convId: 'c', id: 'wc_1', patch: { exit: 0 } });
+    assert.equal(patches[0].data.prior?.command, 'ls');
+    handlers.close?.();
+    assert.equal(store.liveStreams, 0);
+    store.emit('work.patch', { convId: 'c', id: 'wc_1', patch: { state: 'done' } });
+    assert.equal(Object.hasOwn(patches[1].data, 'prior'), false, 'no prior built after last stream closes');
+  } finally {
+    live.stop();
+  }
+});
+
+test('#2112: a throw while building work.patch prior falls back to undefined instead of rejecting the event', () => {
+  const store = new Store(null);
+  store.emit('project', { id: 'p', name: 'P' });
+  store.emit('thread', { id: 'c', projectId: 'p', title: 'T' });
+  store.emit('work.add', { convId: 'c', entry: { id: 'wc_1', kind: 'command', turnId: 'tu_1', handle: 'dev', state: 'running', command: 'ls' } });
+  store.liveStreams = 1;
+  /** @type {any[]} */
+  const patches = [];
+  store.subscribe((ev) => ev.type === 'work.patch' && patches.push(ev));
+  let thrown = false;
+  store.state.work = new Proxy(store.state.work, {
+    get(target, prop, receiver) {
+      if (prop === 'c' && !thrown) {
+        thrown = true;
+        throw new Error('prior lookup failed');
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+  store.emit('work.patch', { convId: 'c', id: 'wc_1', patch: { state: 'failed', exit: 7 } });
+  assert.equal(thrown, true);
+  assert.equal(store.rejected, null, 'valid work.patch must not be marked rejected when prior throws');
+  assert.equal(Object.hasOwn(patches[0].data, 'prior'), false);
+  assert.equal(store.state.work.c[0].state, 'failed');
+  assert.equal(store.state.work.c[0].exit, 7);
+});

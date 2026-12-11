@@ -20,7 +20,7 @@ import { reviewFindings } from './review.mjs';
 import { REVIEW_RAW_ROWS, readStore, readStreams, transcriptsFor, userSetup } from './run-files.mjs';
 import { readRun, runsRoot, writeJsonAtomic } from './runs.mjs';
 import { isTargeted, parseScenario, phaseCap } from './scenario.mjs';
-import { withItems } from './state-items.mjs';
+import { withHistory } from './state-items.mjs';
 import { gapFinding, phaseGoals } from './triggers.mjs';
 import { withoutPreset } from './verdicts.mjs';
 import { workspaceOf } from './workspace.mjs';
@@ -153,7 +153,7 @@ export async function recheck(dir, { root, opt, review }) {
       }
     }
     const get = async (/** @type {string} */ p) => (await fetch(origin + p)).json();
-    const state = await withItems((await get('/api/state')).state, get);
+    const state = await withHistory(await get('/api/state'), get);
     const main = Object.values(state.threads).find((t) => t.title === scenario.conversation && t.kind !== 'topic');
     if (!main) throw new Error(`No conversation called “${scenario.conversation}” in that run.`);
     await page.size(1440, 1000, { theme: 'light' });
