@@ -4,12 +4,17 @@
 /** A hunk header, “@@ -1,4 +1,5 @@”, with the new side’s start and count as groups 1 and 2. */
 export const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
+// A commit’s first line, as git log -p, git show (“commit <sha>”) and git format-patch (“From <sha> ”) print it.
+const COMMIT = /^(?:commit|From) [0-9a-f]{40}(?: |$)/;
+
 /**
- * Whether lines[i] starts a unified diff: git’s header, svn’s, a hunk header, or a “--- old” line with its
- * “+++ new” line after it. @param {string[]} lines @param {number} i
+ * Whether lines[i] starts a unified diff: a commit’s or git’s header, svn’s “Index:” with its “====” line, a hunk
+ * header, or a “--- old” line with its “+++ new” line after it. @param {string[]} lines @param {number} i
  */
 export function startsDiff(lines, i) {
   const line = lines[i] ?? '';
-  if (line.startsWith('diff --git ') || line.startsWith('Index: ') || HUNK.test(line)) return true;
-  return /^--- \S/.test(line) && /^\+\+\+ \S/.test(lines[i + 1] ?? '');
+  const next = lines[i + 1] ?? '';
+  if (line.startsWith('diff --git ') || COMMIT.test(line) || HUNK.test(line)) return true;
+  if (line.startsWith('Index: ')) return /^={4,}$/.test(next);
+  return /^--- \S/.test(line) && /^\+\+\+ \S/.test(next);
 }

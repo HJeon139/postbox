@@ -106,7 +106,16 @@ test('the whole text with the old one as previous is the way to show changes', a
 });
 
 test('a diff is known by how it starts: git’s or svn’s header, a ---/+++ pair, or a hunk header with or without counts', () => {
-  const starts = ['diff --git a/x b/x', 'Index: x', '--- a/x\n+++ b/x', '@@ -1 +1 @@', '@@ -1,2 +1,3 @@ function f() {'];
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  const starts = [
+    'diff --git a/x b/x',
+    `commit ${sha}`,
+    `From ${sha} Mon Sep 17 00:00:00 2001`,
+    'Index: x\n====',
+    '--- a/x\n+++ b/x',
+    '@@ -1 +1 @@',
+    '@@ -1,2 +1,3 @@ function f() {',
+  ];
   for (const start of starts)
     for (const content of [`${start}\n-a\n+b`, `\n\n${start}\r\n-a\r\n+b`]) {
       assert.ok(diffLineOf(code(content)), `code: ${JSON.stringify(content)}`);
@@ -117,6 +126,9 @@ test('a diff is known by how it starts: git’s or svn’s header, a ---/+++ pai
   // “---” alone is a rule, and a “---” line without its “+++” line isn’t a diff.
   assert.equal(diffLineOf(markdown('---\ntitle: Plan\n---\n# Plan')), null);
   assert.equal(diffLineOf(code('--- a/x\nnot a new side')), null);
+  // svn’s “Index:” needs its “====” line, and a commit line its whole hash.
+  assert.equal(diffLineOf(markdown('Index: the terms, A to Z\n\nApple, 3')), null);
+  assert.equal(diffLineOf(code('commit abc123 is the fix')), null);
 });
 
 test('a code review of a patch file itself still shows, by its language or its file name', () => {
