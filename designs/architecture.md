@@ -153,7 +153,7 @@ Each is one line: the decision, why, and where its detail is.
 | [live-progress.md](architecture/live-progress.md) | Live-only progress: the live frame, commit points, the buffer and what a restart keeps |
 | [sandbox.md](architecture/sandbox.md) | Sandboxed pages that load nothing |
 | [diagram-legibility.md](architecture/diagram-legibility.md) | The checks on a reply, and the pipeline that brings their findings to the agent |
-| [review-media.md](architecture/review-media.md) | A review’s GIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background, served by range, played with controls, and commented on by frame, region and line |
+| [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background and played while they copy, served by range, played with controls, commented on by frame, region and line, and removed when no revision keeps them |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |
 | [people.md](architecture/people.md) | Who is asking, a person’s record and profile, and what agents are told of them |
 | [hosted.md](architecture/hosted.md) | One Postbox for a team on a server (proposed): the address it answers, sign-in at the load balancer, who may reach a room, what assumed one computer, and the slices |

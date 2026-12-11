@@ -113,6 +113,7 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A review’s file route serves byte ranges** of files of any size, streamed from the blob store, to the same readers as today: the page on this computer, and hosted, a member of the item’s room. A range is checked against the file’s size, not its hash; a whole read is still checked against its hash.
 - **An SVG is agent content that could run script on Postbox’s origin if opened as a page.** It is drawn only through `<img>`, where a browser runs none of its script and loads nothing it names, and its route answers with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox; default-src 'none'`, so opening its URL downloads it.
 - **Files copy from an agent’s host in chunks the host’s broker opened** for that call, by a transfer id, never by a path Postbox names.
+- **A file still copying is served from its draft,** by the `copy` id on the item’s record, never a path, to the same readers, and only after its first 64 KiB is checked again; those bytes are hashed when the file is whole.
 - **Every transfer is held to its progress,** 64 KB every 30 seconds, copies and answers alike, and never to a total time.
 
 ## What reaches the browser
