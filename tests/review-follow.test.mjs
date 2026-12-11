@@ -62,3 +62,15 @@ test('#2213 past the diff’s budget, the lines found once in each text pair, an
   const kept2 = keptLines(twice, ['x', ...twice.slice(1)]);
   assert.equal(kept2.has(1), false, 'a brace found twice never follows by its text');
 });
+
+test('#2213 a moved block grows back from its unique line, and never onto a line the diff kept', () => {
+  const was = ['}', 'u8', '  return null;', 'u8', 'u8', 'x', '  return null;', '{', 'u0', '{', '{'];
+  const now = ['}', 'u8', '  return null;', 'u8', '  return null;', '{', 'u0', '{', 'u8', 'x', '{'];
+  const kept = keptLines(was, now);
+  assert.equal(kept.get(5), 9, 'grown back from x');
+  assert.equal(kept.get(6), 10);
+  const was2 = ['  return null;', 'u0', 'x', '', 'u0', '', '}'];
+  const now2 = ['u0', 'x', '', '  return null;', 'u0', '', '}'];
+  const lines = [...keptLines(was2, now2).values()];
+  assert.equal(new Set(lines).size, lines.length, 'no two old lines on one new line');
+});
