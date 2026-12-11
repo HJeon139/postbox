@@ -21,7 +21,9 @@ const FOCUSABLE = 'button, [href], input, select, textarea, summary, iframe, [ta
 export function viewOf(item, b, d, hasDiff) {
   if (b.format !== 'markdown') return 'lines';
   const revision = revisionOf(item, b);
-  if (d.mode && d.modeRev === revision) return d.mode;
+  // Once the page has drawn it, the view is the person’s: a revision that arrives keeps it (designs/review-experience.md,
+  // “Revisions don’t move the person”), and its notice offers the changes (revisedNote).
+  if (d.mode) return d.mode;
   let saved = null;
   try {
     saved = JSON.parse(localStorage.getItem(KEY(item.id)) ?? 'null');
@@ -29,18 +31,16 @@ export function viewOf(item, b, d, hasDiff) {
     // Storage that’s off or unreadable leaves the default.
   }
   const valid = saved?.mode === 'preview' || saved?.mode === 'lines' ? saved.mode : null;
-  // A revision with changes to read opens in Lines; one without keeps what the person chose last (#248).
-  d.mode = (saved?.revision === revision ? valid : null) ?? (hasDiff ? 'lines' : (d.mode ?? valid ?? 'preview'));
-  d.modeRev = revision;
+  // Opened at a revision with changes to read, it opens in Lines; at one without, in what the person chose last (#248).
+  d.mode = (saved?.revision === revision ? valid : null) ?? (hasDiff ? 'lines' : (valid ?? 'preview'));
   return d.mode;
 }
 
 /** The person picks Preview or Lines. @param {any} item @param {any} b @param {any} d @param {'preview' | 'lines'} mode */
 export function setView(item, b, d, mode) {
   d.mode = mode;
-  d.modeRev = revisionOf(item, b);
   try {
-    localStorage.setItem(KEY(item.id), JSON.stringify({ mode, revision: d.modeRev }));
+    localStorage.setItem(KEY(item.id), JSON.stringify({ mode, revision: revisionOf(item, b) }));
   } catch {
     // Without storage, the choice holds until a reload.
   }
@@ -138,3 +138,25 @@ addEventListener('keydown', (e) => {
     (e.shiftKey ? last : first).focus();
   }
 });
+
+/**
+ * The notice on a draft revised since the page showed it: which revision arrived, under the block’s buttons, so it
+ * never moves one under the pointer, and never taking focus. Show changes opens Lines with the diff from the text the
+ * person first saw, unless that’s already open. @param {number} revision @param {(() => void) | null} show
+ */
+export function revisedNote(revision, show) {
+  return h(
+    'div.callout.stale-note',
+    { role: 'status' },
+    icon('edit'),
+    h('span', `Revision ${revision} arrived. Your comments are kept.`),
+    show ? h('button.btn.sm.ghost', { type: 'button', onclick: show }, 'Show changes') : null,
+  );
+}
+
+/** Show changes: Lines, with the diff, and focus on the choice of changes. @param {any} item @param {any} b @param {any} d @param {() => HTMLElement} rerender */
+export function showChanges(item, b, d, rerender) {
+  setView(item, b, d, 'lines');
+  d.view = 'diff';
+  /** @type {HTMLElement | null} */ (rerender().querySelector('[aria-label="Changes"] [aria-checked="true"]'))?.focus();
+}
