@@ -14,6 +14,7 @@ import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
 import { revisedReview, withoutRecords } from './review-person.mjs';
+import { rereview } from './review-rereview.mjs';
 import { unreadStatuses } from './review-status.mjs';
 
 /**
@@ -108,7 +109,10 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
  * @param {'patchItem' | 'bringForward'} method @param {any[]} how
  */
 function asked(apps, se, existing, patch, where, method, ...how) {
+  // A revision over a reviewer’s threads asks it to re-review (#2216), once the revision is written.
+  const again = rereview(apps, se(), existing, patch, where);
   const done = apps.threads[method](where, existing.id, ...how, patch);
+  again();
   if (patch.turnId && ASKING.has(patch.block.type)) apps.bus.emit('block.asking', { se: se(), item: { ...existing, ...patch }, threadId: where });
   return done;
 }

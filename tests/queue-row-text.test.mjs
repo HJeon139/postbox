@@ -107,7 +107,8 @@ test('a message whose item the page hasn’t loaded has no text yet, for the que
 
 test('no entry of yours reads as a message from @you, before or after its item comes', () => {
   // A review is the one entry an agent sends without a mention: its from is the reviewer.
-  const of = (source) => entry(source, source === 'review' ? { from: 'critic' } : {});
+  // A re-review’s from is the block’s author (#2216).
+  const of = (source) => entry(source, source === 'review' || source === 'rereview' ? { from: 'critic' } : {});
   for (const source of SOURCES)
     for (const item of [undefined, { id: 'it_1', kind: 'block', block: { id: 'b', title: 'A card' } }]) {
       const e = of(source);

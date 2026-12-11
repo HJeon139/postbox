@@ -20,7 +20,7 @@ import { newId } from './store.mjs';
 import { arrival, plainMessage } from './turn-batch.mjs';
 
 /** Where an entry comes from (designs/rooms-at-scale.md, “What an entry is”). A notice never starts a turn. */
-export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'answer', 'event', 'check', 'scheduled', 'notice']);
+export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'rereview', 'answer', 'event', 'check', 'scheduled', 'notice']);
 
 /**
  * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed
@@ -41,14 +41,17 @@ const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.q
  */
 export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
 
+/** The sources whose entries on one block one turn takes together (sameBlockAnswer). */
+const BY_BLOCK = new Set(['answer', 'rereview']);
 /**
- * Whether e is another of the person’s answers on the block lead answers, as an event (#2215): a review takes more than
- * one send, and the sends its agent hasn’t read are taken by one turn, which reads them in the order sent
- * (designs/review-experience.md, decision 7). @param {any} lead @param {any} e
+ * Whether e is another entry on the block lead points at, of the same source, as an event: the person’s answers on a
+ * review, which takes more than one send (#2215), or a reviewer’s re-reviews of it (#2216). The ones its agent hasn’t
+ * read are taken by one turn, which reads them in the order sent (designs/review-experience.md, decisions 7 and 8).
+ * @param {any} lead @param {any} e
  */
 const sameBlockAnswer = (lead, e) =>
-  lead.source === 'answer' &&
-  e.source === 'answer' &&
+  BY_BLOCK.has(lead.source) &&
+  e.source === lead.source &&
   Boolean(lead.itemId) &&
   e.itemId === lead.itemId &&
   e.message?.kind === 'event' &&

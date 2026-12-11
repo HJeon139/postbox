@@ -90,7 +90,8 @@ test('#716 after a reviewer comments on an answered review, a resolve or a reply
   assert.match(kept.message, /stays answered/);
   assert.equal(item().answered, true);
   assert.deepEqual(item().answer, answer);
-  assert.equal(item().block.threads[0].status, 'resolved');
+  // A reviewer’s thread its author resolves is addressed, until the reviewer or the person settles it (#2216).
+  assert.equal(item().block.threads[0].status, 'addressed');
 
   const replied = rt.toolsFor(mine.id).update_block({
     block: { ...draft, threads: [{ ...resolved[0], comments: [...resolved[0].comments, { author: '@researcher', text: 'Done.' }] }] },

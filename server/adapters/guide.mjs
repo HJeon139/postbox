@@ -5,6 +5,7 @@ import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { formatLint } from '../checks.mjs';
+import { rereviewText } from '../review-rereview.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 
@@ -249,7 +250,7 @@ function reviewedNote(event) {
     return `${where} This block is closed, so it no longer asks the person: any update_block to it but an outcome, even one that only resolves a comment, asks them again.`;
   if (event.answered)
     return `${where} The person already answered this block: replying in update_block’s threads? or setting status to “resolved” there keeps their answer; changing its content or sending it back unchanged asks them again.`;
-  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it. The block still waits on the person.`;
+  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until @${event.from} settles it, and your next revision asks @${event.from} to re-review. The block still waits on the person.`;
 }
 
 /**
@@ -320,6 +321,8 @@ const BACKGROUND = '[Postbox] Background for this turn: what waited for it and w
  * the newest of a turn’s, which alone carries what to do next. @param {any} event @param {boolean} [last]
  */
 function eventBody(event, last = true) {
+  // A revision over the reviewer’s threads (#2216): what waits on it, read from the block as it is now.
+  if (event.action === 'rereview') return rereviewText(event);
   return [
     `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.

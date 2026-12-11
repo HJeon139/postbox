@@ -189,5 +189,6 @@ test('#133: in the person’s thread a reviewer replied in, the agent adds its o
     { author: '@researcher', text: 'Cut.' },
   ];
   const out = keepReviewThreads(existing, { content: 'a\nb', threads: [{ ...c1, line: 2, status: 'resolved', comments: sent }] });
-  assert.deepEqual(out.threads, [{ ...c1, status: 'resolved', comments: [...c1.comments, sent[3]] }]);
+  // The person started it, so the agent’s resolve makes it addressed (#2216).
+  assert.deepEqual(out.threads, [{ ...c1, status: 'addressed', comments: [...c1.comments, sent[3]] }]);
 });
