@@ -50,7 +50,11 @@ async function afterHeldReply(then) {
 }
 
 test('#2214 the person’s answer behind a held commit keeps the author’s in-place reply and new title', async () => {
-  const end = await afterHeldReply((f, id) => f.rt.act(f.t.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Cut this.' }] }, 1));
+  const end = await afterHeldReply((f, id) => {
+    f.rt.act(f.t.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Cut this.' }] }, 1);
+    const said = f.rt.store.pending.items(f.t.id).findLast((/** @type {any} */ i) => i.kind === 'voice');
+    assert.equal(said.answerTo.title, 'plan-v2.md', 'the answer’s line names the block as written');
+  });
   assert.equal(end.block.title, 'plan-v2.md', 'the new title stays');
   assert.deepEqual(
     end.block.threads.map((/** @type {any} */ t) => [t.id, t.comments.map((/** @type {any} */ c) => c.text)]),
