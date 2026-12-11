@@ -3,7 +3,6 @@
 // delegate to the module that owns their block, app, wake or read. Moved out of server/runtime.mjs; Runtime keeps
 // toolsFor, which delegates here.
 
-import { diffAsContent } from '../shared/review-content.mjs';
 import { termKey } from '../shared/term-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { readApp } from './app-publish.mjs';
@@ -31,13 +30,9 @@ export function toolsFor(rt, sessionId, turn = null) {
   const tools = {
     /** @param {{ block: any }} args @param {{ files?: AppFile[] }} [given]  data files Postbox read for show_app (#54) */
     show_block(args, given = {}) {
-      const diff = diffAsContent(args?.block, 'The block wasn’t shown.');
-      if (diff) return { ok: false, message: diff };
       return rt.apps.showBlock(sessionId, { turn, se, threadId, endSegment, tools: this }, args, given);
     },
     update_block(args, given = {}) {
-      const diff = diffAsContent(args?.block, 'The update wasn’t applied.');
-      if (diff) return { ok: false, message: diff };
       return rt.apps.updateBlock(sessionId, args, { turn, se, threadId, endSegment }, given);
     },
     review_block: (args) => rt.apps.reviewBlock(sessionId, args),

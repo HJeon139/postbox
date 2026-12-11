@@ -6,6 +6,7 @@ import { withShape } from '../shared/block-examples.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
+import { validateSent } from '../shared/review-content.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
@@ -49,7 +50,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   const kind = updateKind(block);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, { se, threadId });
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, { se, threadId });
-  const v = validateBlock(echoedAuthors(block), { imageOrigins: apps.config.imageOrigins });
+  const v = validateSent(echoedAuthors(block), { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return { ok: false, message: `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}` };
   const { where, existing: found } = shownBy(apps, sessionId, v.block.id, threadId(), se());
   if (!found) return notShown(apps, sessionId, v.block.id);

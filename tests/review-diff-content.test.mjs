@@ -1,11 +1,14 @@
 // A review’s content is the whole current text, never a diff of it (#2225): Postbox draws the diff from previous to
 // content itself, so show_block and update_block refuse a unified diff given as content, and say what to send.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { hostShowRefusal, hostUpdateRefusal } from '../shared/block-updates.mjs';
+import { LIMITS } from '../shared/limits.mjs';
+import { diffLineOf, validateSent } from '../shared/review-content.mjs';
 import * as arrange from './arrange.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +28,7 @@ class ScriptedAdapter {
   }
 }
 
-/** @researcher, who shows each block in a turn of its own. @param {Record<string, any>[]} calls  [tool, args] pairs */
+/** @researcher, who makes each call in a turn of its own. @param {[string, any][]} calls  [tool, args] pairs */
 async function run(calls) {
   const store = new Store(null);
   const adapter = new ScriptedAdapter();
@@ -37,7 +40,7 @@ async function run(calls) {
   store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
   const p = rt.createPersona({ handle: 'researcher' });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
-  const s = arrange.agentIn(rt, t.id, 'researcher');
+  arrange.agentIn(rt, t.id, 'researcher');
   for (const [tool, args] of calls) {
     adapter.next.push((c) => c.tools[tool](args));
     rt.sendMessage(t.id, { text: '@researcher go' });
@@ -45,39 +48,54 @@ async function run(calls) {
     await sleep(5);
   }
   const blocks = store.pending.items(t.id).filter((x) => x.kind === 'block');
-  return { results: adapter.results, blocks, s };
+  return { results: adapter.results, blocks };
 }
 
 const DIFF = ['--- a/plan.md', '+++ b/plan.md', '@@ -1,3 +1,4 @@', ' # Plan', '-We ship Monday.', '+We ship Tuesday.', '+', '+Then we test.'].join('\n');
 const PLAN = ['# Plan', '', 'We ship Tuesday.', '', 'Then we test.'].join('\n');
 const review = (fields) => ({ id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', ...fields });
+const code = (content, fields = {}) => review({ format: 'code', content, ...fields });
+const markdown = (content) => review({ format: 'markdown', content });
 
 for (const format of ['code', 'markdown'])
   test(`show_block refuses a ${format} review whose content is a diff, and says to send the whole text`, async () => {
     const { results, blocks } = await run([['show_block', { block: review({ format, content: DIFF }) }]]);
     assert.equal(results[0].ok, false);
-    assert.match(results[0].message, /content is a diff/);
+    assert.match(results[0].message, /^The block wasn’t shown: This review’s content is a diff \(“--- a\/plan\.md”\)/);
     assert.match(results[0].message, /whole current text/);
     assert.match(results[0].message, /previous/);
-    assert.match(results[0].message, /wasn’t shown/);
     assert.equal(blocks.length, 0, 'nothing is shown');
   });
 
 test('update_block refuses a diff as a review’s new content, and the draft stays', async () => {
   const { results, blocks } = await run([
-    ['show_block', { block: review({ format: 'markdown', content: PLAN }) }],
-    ['update_block', { block: review({ format: 'markdown', content: DIFF }) }],
+    ['show_block', { block: markdown(PLAN) }],
+    ['update_block', { block: markdown(DIFF) }],
   ]);
   assert.equal(results[0].ok, true);
   assert.equal(results[1].ok, false);
-  assert.match(results[1].message, /content is a diff/);
-  assert.match(results[1].message, /wasn’t applied/);
+  assert.match(results[1].message, /^The update was invalid and wasn’t applied: This review’s content is a diff/);
   assert.equal(blocks[0].block.content, PLAN);
+});
+
+test('a withdraw or an outcome echoing a review with a diff as content goes through, on Postbox and on a host', async () => {
+  const withdraw = { ...markdown(DIFF), withdraw: 'The plan is stale.' };
+  assert.equal(hostUpdateRefusal(withdraw), null);
+  assert.equal(hostUpdateRefusal({ ...markdown(DIFF), outcome: 'Filed as #1' }), null);
+  const { results, blocks } = await run([
+    ['show_block', { block: markdown(PLAN) }],
+    ['update_block', { block: withdraw }],
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.ok),
+    [true, true],
+  );
+  assert.ok(blocks[0].closed, 'the review is withdrawn');
 });
 
 test('the whole text with the old one as previous is the way to show changes', async () => {
   const { results, blocks } = await run([
-    ['show_block', { block: review({ format: 'markdown', content: '# Plan\n\nWe ship Monday.' }) }],
+    ['show_block', { block: markdown('# Plan\n\nWe ship Monday.') }],
     ['update_block', { block: review({ format: 'markdown', content: PLAN, previous: '# Plan\n\nWe ship Monday.' }) }],
   ]);
   assert.deepEqual(
@@ -87,27 +105,64 @@ test('the whole text with the old one as previous is the way to show changes', a
   assert.equal(blocks[0].block.content, PLAN);
 });
 
-test('a code review of a patch file itself still shows', async () => {
-  const { results } = await run([
-    ['show_block', { block: review({ id: 'a', format: 'code', language: 'diff', content: DIFF }) }],
-    ['show_block', { block: review({ id: 'b', format: 'code', filename: 'fix.patch', content: DIFF }) }],
-  ]);
-  assert.deepEqual(
-    results.map((r) => r.ok),
-    [true, true],
-  );
+test('a diff is known by how it starts: git’s or svn’s header, a ---/+++ pair, or a hunk header with or without counts', () => {
+  for (const start of ['diff --git a/x b/x', 'Index: x', '--- a/x\n+++ b/x', '@@ -1 +1 @@', '@@ -1,2 +1,3 @@ function f() {'])
+    for (const content of [`${start}\n-a\n+b`, `\n\n${start}\r\n-a\r\n+b`]) {
+      assert.ok(diffLineOf(code(content)), `code: ${JSON.stringify(content)}`);
+      assert.ok(diffLineOf(markdown(content)), `markdown: ${JSON.stringify(content)}`);
+    }
+  // A Markdown document with a bare hunk anywhere outside a fence is a diff too.
+  assert.equal(diffLineOf(markdown('# Changes\n\nHere they are:\n\n@@ -1 +1 @@\n-a\n+b')), '@@ -1 +1 @@');
+  // “---” alone is a rule, and a “---” line without its “+++” line isn’t a diff.
+  assert.equal(diffLineOf(markdown('---\ntitle: Plan\n---\n# Plan')), null);
+  assert.equal(diffLineOf(code('--- a/x\nnot a new side')), null);
 });
 
-test('a Markdown review that quotes a diff in a code fence still shows', async () => {
-  const content = ['# The change', '', '```diff', DIFF, '```', '', 'Approve it?'].join('\n');
-  const { results } = await run([['show_block', { block: review({ format: 'markdown', content }) }]]);
-  assert.equal(results[0].ok, true);
+test('a code review of a patch file itself still shows, by its language or its file name', () => {
+  for (const fields of [{ language: 'diff' }, { language: 'Patch' }, { filename: 'fix.patch' }, { filename: 'x.DIFF' }, { filename: 'x.rej' }])
+    assert.equal(validateSent(code(DIFF, fields)).ok, true, JSON.stringify(fields));
+  // The exception is a code review’s: a Markdown review isn’t a patch file, whatever it says.
+  assert.ok(diffLineOf(review({ format: 'markdown', content: DIFF, language: 'diff', filename: 'x.patch' })));
+});
+
+test('source with a diff in it, and Markdown that quotes one in a fence, still show', () => {
+  // Postbox’s own test, whose fixtures hold hunk headers, and its README, as code.
+  assert.equal(diffLineOf(code(readFileSync('tests/diff-added-lines.test.mjs', 'utf8'), { language: 'js' })), null);
+  assert.equal(diffLineOf(code(readFileSync('README.md', 'utf8'), { language: 'markdown' })), null);
+  assert.equal(diffLineOf(code(`const fixture = \`\n${DIFF}\n\`;`, { language: 'js' })), null);
+  for (const [open, close] of [
+    ['```diff', '```'],
+    ['~~~', '~~~'],
+    ['> ```', '> ```'],
+    ['- ```', '  ```'],
+  ])
+    assert.equal(diffLineOf(markdown(`# The change\n\n${open}\n${DIFF}\n${close}\n\nApprove it?`)), null, open);
+  // An unclosed fence runs to the end, as the page draws it.
+  assert.equal(diffLineOf(markdown(`# The change\n\n\`\`\`\n${DIFF}`)), null);
+});
+
+test('a code review’s fences are its own text, so a hunk inside one isn’t read as Markdown’s', () => {
+  assert.equal(diffLineOf(code(`\`\`\`\n${DIFF}\n\`\`\``)), null);
+  assert.equal(diffLineOf(code(`\`\`\`\n\`\`\`\n${DIFF}`)), null);
+});
+
+test('an app review’s content is never shown, so it isn’t checked', () => {
+  assert.equal(diffLineOf(review({ format: 'app', appId: 'a', content: DIFF })), null);
 });
 
 test('a remote host refuses a diff as a review’s content in the call, in Postbox’s words', () => {
-  const shown = hostShowRefusal(review({ format: 'code', content: DIFF }));
-  assert.match(String(shown), /content is a diff.*wasn’t shown/s);
-  const updated = hostUpdateRefusal(review({ format: 'markdown', content: DIFF }));
-  assert.match(String(updated), /content is a diff.*wasn’t applied/s);
-  assert.equal(hostShowRefusal(review({ format: 'code', filename: 'fix.patch', content: DIFF })), null);
+  assert.match(String(hostShowRefusal(code(DIFF))), /^The block wasn’t shown: This review’s content is a diff/);
+  assert.match(String(hostUpdateRefusal(markdown(DIFF))), /^The update was invalid and wasn’t applied: This review’s content is a diff/);
+  assert.equal(hostShowRefusal(code(DIFF, { filename: 'fix.patch' })), null);
+});
+
+test('a long run of fence characters is checked quickly', () => {
+  const n = LIMITS.longText;
+  for (const content of ['`'.repeat(n), '~'.repeat(n), '```\n'.repeat(n / 4), `# x\n${'`'.repeat(n - 4)}`]) {
+    const started = performance.now();
+    diffLineOf(markdown(content));
+    const took = performance.now() - started;
+    // A linear walk takes milliseconds; a backtracking pattern took seconds on these.
+    assert.ok(took < 1000, `${JSON.stringify(content.slice(0, 8))}… took ${Math.round(took)} ms`);
+  }
 });
