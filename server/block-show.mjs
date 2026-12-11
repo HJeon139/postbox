@@ -3,7 +3,7 @@
 
 import { notShown } from '../shared/block-examples.mjs';
 import { ASKING } from '../shared/catalog.mjs';
-import { PERSON } from '../shared/review-comments.mjs';
+import { forgedOutdated, PERSON } from '../shared/review-comments.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { appReceipt } from './app-check-status.mjs';
 import { withAppIntent, withIntentNote } from './app-intent.mjs';
@@ -39,6 +39,9 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
   // catalog took, of a type or version it doesn’t know, still shows its fallback.
   if (!v.ok && !(turn?.remote && NEWER.has(v.reason))) return { ok: false, message: notShown(v.errors, block) };
+  // Only Postbox marks a thread outdated (#2213): one shown so would be refused at every echo after.
+  const forged = v.ok && v.block.type === 'review' ? forgedOutdated(v.block.threads) : [];
+  if (forged.length) return { ok: false, message: notShown(forged, block) };
   // App ids are global. Yours already: it’s a new version. Another agent’s: yours gets a fresh id, and
   // theirs (its versions and saved state) is left alone.
   /** @type {string | null} */
