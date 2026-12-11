@@ -244,6 +244,22 @@ for (const c of renamed) {
   });
 }
 
+test('Expand keeps focus on the toggle once it’s drawn as Collapse', async ({ page }) => {
+  const s = await shown(page, table(['a', 'b']));
+  await s.el.getByRole('button', { name: 'Expand table' }).click();
+  await frames(page);
+  await expect(s.el.getByRole('button', { name: 'Collapse table' })).toBeFocused();
+});
+
+test('an agent’s update keeps focus on a sort button whose column it renames', async ({ page }) => {
+  const s = await shown(page, table(['a', 'b']));
+  await s.el.getByRole('button', { name: /^Name/ }).focus();
+  const next = table(['a', 'b', 'zed']);
+  next.columns = [{ id: 'name', label: 'Run name' }];
+  await updated(page, s, next, 'zed');
+  await expect(s.el.getByRole('button', { name: /^Run name/ })).toBeFocused();
+});
+
 // An option the update removes takes focus with it: another option given focus would take the next key as a pick.
 for (const multiple of [false, true]) {
   test(`a ${multiple ? 'multiple' : 'single'} choice’s option the agent removes gives focus to no other option`, async ({ page }) => {
