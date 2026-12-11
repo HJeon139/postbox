@@ -58,7 +58,7 @@ import { onConnected, onHostMessage } from './turns-messages.mjs';
 import { ask } from './turns-prompts.mjs';
 import { cancel, keepsCard, restore } from './turns-restore.mjs';
 import { checkStalls, onHostStatus, resume, tick } from './turns-resume.mjs';
-import { ON_HOST, TICK_MS } from './turns-shared.mjs';
+import { ON_HOST, remotes, TICK_MS } from './turns-shared.mjs';
 import { flushSnapshots, onStoreEvent } from './turns-snapshot.mjs';
 import { begin, leaveMoved, prepare } from './turns-start.mjs';
 import { busyOn, confirmStops, keepStops } from './turns-stops.mjs';
@@ -168,7 +168,8 @@ export class RemoteTurns {
 
   /** Sessions with a turn on a host, running or being attached again (for removeHost). @param {string} hostId */
   sessionsOn(hostId) {
-    return Object.values(this.rt.s.sessions)
+    // As written, so a turn recorded behind a held commit is among what removing the host stops (#1896).
+    return remotes(this)
       .filter((se) => se.remoteTurn?.hostId === hostId && (this.live.has(se.id) || ON_HOST.has(se.remoteTurn.state)))
       .map((se) => se.id);
   }

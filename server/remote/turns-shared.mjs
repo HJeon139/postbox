@@ -126,11 +126,12 @@ function withoutReplies(remoteTurn) {
 
 /** The session a host turn is (or was last) of. @param {RemoteTurns} rts @param {string} turn */
 export function sessionOfTurn(rts, turn) {
+  // As written: what it finds decides the writes that follow, so a turn recorded behind a held commit is found (#1896).
   const live = rts.byTurn.get(turn);
-  if (live) return rts.rt.s.sessions[live.sessionId] ?? null;
+  if (live) return remoteOf(rts, live.sessionId);
   const id = rts.restoring.get(turn) ?? rts.endedTurns.get(turn);
-  if (id) return rts.rt.s.sessions[id] ?? null;
-  return Object.values(rts.rt.s.sessions).find((se) => se.remoteTurn?.turn === turn) ?? null;
+  if (id) return remoteOf(rts, id);
+  return remotes(rts).find((se) => se.remoteTurn?.turn === turn) ?? null;
 }
 
 /**
