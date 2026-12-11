@@ -7,7 +7,7 @@ import { authorName } from '/shared/review-comments.mjs';
 import { h, icon, plural, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
-import { commentAt, parkComment, saveEdit } from './review-draft.mjs';
+import { composed, parkComment, saveEdit } from './review-draft.mjs';
 import { revisionOf } from './review-view.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
@@ -140,12 +140,15 @@ function editorOf(c, at, { b, d, rerender }) {
   });
 }
 
+/** The text a box quoted before a revision took it away, and that it changed. @param {unknown} gone */
+const goneQuote = (gone) => (typeof gone === 'string' ? h('span', quoted(gone), ' ', h('span.status-tag', 'Its text changed')) : null);
+
 /** The box a new comment is written in, focused as it opens. @param {any} key @param {any} env */
 function composer(key, { b, d, closeComposer }) {
   const add = (/** @type {string} */ value) => {
     const text = value.trim();
     if (!text) return;
-    d.comments.push(commentAt(key, text, b.format === 'app', d.composingRegion));
+    d.comments.push(composed(d, text, b.format === 'app'));
     closeComposer(key);
   };
   return commentBox(d, {
@@ -154,7 +157,7 @@ function composer(key, { b, d, closeComposer }) {
     opened: 'composeFocus',
     fields: ['composingText', 'composingSelection'],
     text: typeof d.composingText === 'string' ? d.composingText : '',
-    quote: typeof key === 'object' ? quoted(key.quote) : null,
+    quote: typeof key === 'object' ? quoted(key.quote) : goneQuote(d.composingGone),
     saveLabel: 'Add draft comment',
     hint: 'Ctrl+Enter adds it',
     onSave: add,

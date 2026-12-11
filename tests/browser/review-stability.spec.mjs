@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
-import { roundsRoom } from './review-rounds.mjs';
+import { draftAt, roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -32,6 +32,13 @@ async function typing(page, r, word) {
 /** Paragraph i in Preview. */
 const paragraph = (block, i) => block.locator('.rv-preview .md > p', { hasText: new RegExp(`^Paragraph ${i} `) });
 const topOf = (el) => el.evaluate((x) => x.getBoundingClientRect().top);
+/** The author revises the review to a text of the spec’s own, outside the fixture’s rounds. */
+async function revise(page, r, content, previous) {
+  const block = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown', content, previous };
+  const revised = r.tools('author').update_block({ block });
+  expect(revised.ok, revised.message).toBe(true);
+  await synced(page, room.app);
+}
 const caret = (box) => box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart);
 
 for (const topic of [false, true]) {
@@ -147,11 +154,7 @@ test('in Lines, the diff’s signs leave a 4-digit line number whole, on lines, 
   const was = `${prose}\n\n- First item\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Beta | high |`;
   const now = `${prose}\n\nA line added at the end.\n\n- First item\n- An item added\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Gamma | added |`;
   const r = await room.open(page, 'Four-digit numbers', { content: was });
-  const revised = r.tools('author').update_block({
-    block: { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown', content: now, previous: was },
-  });
-  expect(revised.ok, revised.message).toBe(true);
-  await synced(page, room.app);
+  await revise(page, r, now, was);
   await r.block.getByRole('button', { name: 'Show changes', exact: true }).click();
   await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{4}$/ })).not.toHaveCount(0);
   await settled(page);
@@ -191,4 +194,24 @@ test('a revision or reviewers’ comments leave focus on the review’s own cont
       await synced(page, room.app);
       await expect.soft(control, `${name} keeps focus over ${what}`).toBeFocused();
     }
+});
+
+test('a revision that deletes the text an open comment box quotes keeps the box, and says its text changed', async ({ page }) => {
+  const r = await room.open(page, 'Quote gone', { revisions: 10 });
+  await typing(page, r, 'schema43');
+  const gone = draftAt(10)
+    .split('\n')
+    .filter((t) => !t.startsWith('Paragraph 43 '))
+    .join('\n');
+  await revise(page, r, gone, draftAt(10));
+  const open = r.block.locator('.rv-thread', { has: page.locator('textarea[data-new-comment]') });
+  await expect(open, 'the box stays open').toBeVisible();
+  await expect.soft(open.locator('textarea'), 'with its text').toHaveValue('Half a thought');
+  await expect.soft(open.locator('textarea'), 'and focus').toBeFocused();
+  await expect.soft(open, 'it says its text changed').toContainText('Its text changed');
+  await expect.soft(open.locator('q.rv-quote'), 'and what it quoted').toHaveText('schema43');
+  // Added, it’s a draft comment that says so too.
+  await page.keyboard.press('Control+Enter');
+  const draft = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
+  await expect.soft(draft.locator('.status-tag', { hasText: 'Its text changed' }), 'the draft says so').toBeVisible();
 });
