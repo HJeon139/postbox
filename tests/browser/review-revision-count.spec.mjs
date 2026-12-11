@@ -43,3 +43,42 @@ test('#2214 replies and resolves at revision 10 leave it revision 10, and the ne
   await synced(page, room.app);
   await expect(r.block.getByText('Revision 11 arrived.', { exact: false })).toBeVisible();
 });
+
+test('#2214 a reply, a resolve, a reopen or a new title, each drawn as it lands, shows no “Revision N arrived” and moves nothing; a content revision does', async ({
+  page,
+}) => {
+  const r = await room.open(page, 'No notice for replies', { revisions: 3 });
+  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown', content: draftAt(3) };
+  r.comment();
+  await synced(page, room.app);
+  const author = r.tools('author');
+  const notice = r.block.getByText(/^Revision \d+ arrived\./);
+  const view = r.block.locator('[aria-label="View"] [aria-checked="true"]');
+  /** Where the review is: its place among the conversation’s items, which a revision that asks again would move to the end. */
+  const place = () =>
+    page.evaluate((id) => {
+      const items = [...document.querySelectorAll('#main > .item')];
+      return { at: items.findIndex((x) => x.querySelector(`[data-block-item="${id}"]`)), of: items.length };
+    }, r.itemOf().id);
+  const was = { place: await place(), view: await view.textContent() };
+  const threads = () => r.itemOf().block.threads;
+  const steps = {
+    'a reply': () => ({ threads: threads().map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text: 'Looking.' }] })) }),
+    'a resolve': () => ({ threads: threads().map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) }),
+    'a reopen': () => ({ threads: threads().map((/** @type {any} */ t) => ({ ...t, status: 'open' })) }),
+    'a new title': () => ({ title: 'storage-plan.md', threads: threads() }),
+  };
+  for (const [what, next] of Object.entries(steps)) {
+    const done = author.update_block({ block: { ...base, ...next() } });
+    expect(done.ok, done.message).toBe(true);
+    await synced(page, room.app);
+    await expect(notice, `${what}: no notice`).toHaveCount(0);
+    expect({ place: await place(), view: await view.textContent() }, `${what}: nothing moved`).toEqual(was);
+  }
+  await expect(r.block.getByText('storage-plan.md'), 'the new title shows').toBeVisible();
+  expect(r.itemOf().revision).toBe(3);
+
+  r.revise();
+  await synced(page, room.app);
+  await expect(notice, 'a content revision says so').toHaveText(/^Revision 4 arrived\./);
+});
