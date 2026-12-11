@@ -272,7 +272,9 @@ function reviewedNote(event) {
  */
 export function formatMessage(message, pathOf = () => null) {
   if (message.kind === 'input') return formatInput(message, pathOf);
-  const body = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
+  const said = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
+  // Postbox’s notices that rode this turn (delivery.mjs), after what started it: the person’s resolve, say (#2215).
+  const body = [said, ...(message.notices ?? [])].join('\n\n');
   // A command is the whole prompt: Claude Code runs it only when the prompt is /name and its arguments (#67).
   if (message.slash || typeof message.attach === 'string') return body;
   const facts = message.facts ? `[Postbox] What’s current in this room:\n\n${message.facts}` : '';
@@ -356,7 +358,7 @@ function formatBody(message, pathOf) {
     case 'event':
       // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
       // The instructions that follow a send come once, after the newest.
-      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event), ...(message.notices ?? [])].join('\n\n');
+      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event)].join('\n\n');
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).
