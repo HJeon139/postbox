@@ -45,8 +45,9 @@ const pending = new Map();
 export function keepBlockFocus(itemId, from, to) {
   const block = () => document.querySelector(`[data-block-item="${CSS.escape(itemId)}"]`);
   const active = document.activeElement;
-  const old = block();
-  if (old && active && old.contains(active))
+  // The block focus is in, found from focus itself: a search of the page for each block drawn grows with the page.
+  const old = /** @type {HTMLElement | null | undefined} */ (active?.closest('[data-block-item]'));
+  if (active && old?.dataset.blockItem === itemId)
     pending.set(itemId, { tag: active.tagName, name: nameOf(active), key: keyOf(active), line: lineOf(active), on: from });
   const want = pending.get(itemId);
   if (!want) return () => {};
