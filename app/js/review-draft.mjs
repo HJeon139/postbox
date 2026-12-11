@@ -186,6 +186,23 @@ export function markSent(d, revision) {
  */
 export const unsent = (d) => ({ ...d, comments: d.comments.filter((/** @type {any} */ c) => !Object.keys(c[SENT] ?? {}).length) });
 
+/**
+ * An answer that went: what it sent leaves the draft at once, by its own mark, with no clock compared, so a page whose
+ * clock runs ahead of the server’s never keeps a sent comment as a draft (#2215). @param {any} d @param {string} key
+ */
+function dropMarked(d, key) {
+  if (Array.isArray(d?.comments)) d.comments = d.comments.filter((/** @type {any} */ c) => !c[SENT]?.[key]);
+}
+
+/**
+ * An answer that landed: a block’s draft goes, but a review stays open (#2215), so only what this answer sent leaves
+ * its draft. @param {Map<string, any>} drafts @param {any} item @param {string} key  the answer’s, from markSent
+ */
+export function sentNow(drafts, item, key) {
+  if (item.block?.type === 'review') dropMarked(drafts.get(item.id), key);
+  else drafts.delete(item.id);
+}
+
 /** An answer that didn’t go: what it sent is unsent again, unless another answer sent it too. @param {any} d @param {string} key */
 export function unmarkSent(d, key) {
   for (const c of Array.isArray(d?.comments) ? d.comments : []) {

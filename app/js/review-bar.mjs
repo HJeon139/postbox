@@ -47,17 +47,24 @@ function reviewBar(item, b, d, { ctx, submit, errLine, rerender }) {
       {
         type: 'button',
         onclick: () => {
+          // One send at a time: a second press before the first lands would send its comments twice (#2003, #2215).
+          if (d.sending) return;
+          d.sending = true;
           // A comment open for editing goes as last typed, and one typed but not yet added goes too.
           saveEdit(d);
           addComposing(d, b.format === 'app');
-          submit(
-            item,
-            ctx,
-            'submit',
-            // moved and gone are only for the person: the agent gets each comment where it is now.
-            { verdict: d.verdict, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c) },
-            setError,
-          );
+          void Promise.resolve(
+            submit(
+              item,
+              ctx,
+              'submit',
+              // moved and gone are only for the person: the agent gets each comment where it is now.
+              { verdict: d.verdict, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c) },
+              setError,
+            ),
+          ).finally(() => {
+            d.sending = false;
+          });
         },
       },
       'Submit review',

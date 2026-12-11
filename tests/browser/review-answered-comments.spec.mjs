@@ -33,4 +33,5 @@ test('#716 a reviewer’s comments on an answered review show on their lines, an
   await expect(block.locator('.answered-note'), 'still answered').toBeVisible();
   // It stays open for more comments (#2215), and asks nothing of the person: it isn’t waiting on them.
   await expect.poll(() => itemOf().answered, { message: 'nothing asks again' }).toBe(true);
+  await expect(block.locator('.review-bar'), 'and the bar takes more').toBeVisible();
 });

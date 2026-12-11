@@ -21,7 +21,7 @@ import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { outdatedList, threadBox as threadsFor } from './review-threads.mjs';
+import { outdatedList, strayReplies, threadBox as threadsFor } from './review-threads.mjs';
 import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
@@ -120,7 +120,8 @@ export function renderReview(b, item, ctx, kit) {
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
   const correct = (threadId, text) => ctx.act('@correct', { threadId, text });
   const closed = item.closed?.by === 'agent' || Boolean(item.deletedAgent);
-  const threadBox = (key) => threadsFor(key, { b, d, done, closed, rerender, closeComposer, correct, act: ctx.act, itemId: item.id });
+  const threadEnv = { b, d, done, closed, rerender, closeComposer, correct, act: ctx.act, itemId: item.id };
+  const threadBox = (key) => threadsFor(key, threadEnv);
 
   if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, rerender, threadBox }));
   else if (mode === 'preview') {
@@ -270,9 +271,9 @@ export function renderReview(b, item, ctx, kit) {
     queueMicrotask(() => enhanceMarkdown(doc));
   }
 
-  box.append(...reviewFoot(item, b, d, { done, ctx, kit, rerender }));
+  box.append(...strayReplies(threadEnv), ...reviewFoot(item, b, d, { done, ctx, kit, rerender }));
   if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   // Under the bar, the threads a revision took the text of, readable until the comment log (#2217) replaces them.
-  box.append(...outdatedList({ b, d, done, closed, rerender, closeComposer, correct, itemId: item.id }));
+  box.append(...outdatedList(threadEnv));
   return node;
 }

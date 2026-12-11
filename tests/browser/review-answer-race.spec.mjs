@@ -178,7 +178,6 @@ test('#518 an answer that failed leaves its comments as drafts after its revisio
 // #2215: a review stays open after a verdict, so the Dismiss that follows a Submit closes it rather than being refused.
 test('#518 a Dismiss that lands after a Submit closes the review, and what the Submit sent isn’t a draft', async ({ page }) => {
   const r = await room(page, 'Twice');
-  allowPageError(page, /status of 409/);
   // Submit, then Dismiss before it’s answered: two controls, so two requests (one button takes one press until its
   // answer, #2102). The first answer lands, its reply held; the second closes the review, and its reply comes back first.
   const first = gate();
