@@ -21,6 +21,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'tests', 'uat', 'screenshots');
 // PB_PORT moves it, so sessions working in parallel don’t collide.
 const PORT = Number(process.env.PB_PORT ?? 4291);
+// The window’s height: a taller shot gets a taller window for itself (capture).
+const WINDOW = 1000;
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 
 // Finders: JS expressions run in the page.
@@ -183,7 +185,7 @@ const dataDir = join(tmpdir(), `pb-uat-${process.pid}`);
 const app = await start({ port: PORT, dataDir, fresh: true, demo: true, quiet: true, account: FIXTURE_PERSON });
 const origin = `http://127.0.0.1:${PORT}`;
 const page = await launch();
-await page.size(1280, 1000, { theme: 'light' });
+await page.size(1280, WINDOW, { theme: 'light' });
 let loads = 0;
 const goto = async (hash) => {
   // Each view opens as its address says: a conversation’s Work stays open only where the address asks for it, not
@@ -195,12 +197,70 @@ const goto = async (hash) => {
   await sleep(1200);
 };
 
+/**
+ * What in the shot hasn’t finished drawing, as a list of names: empty once everything has. A diagram’s and an app’s
+ * frame load only as they near the view (#695), and are drawn once they’ve taken their size (`data-sized`) or say
+ * they failed; an app far from the view has no frame until it nears it again. Images load lazily too, and math
+ * renders after the text (#2245).
+ */
+const undrawn = (finder) => `(() => {
+  const el = ${finder};
+  if (!el) return [];
+  // Only what shows in the shot, which is cut at 2400 px: a part scrolled out of its panel never loads, and isn’t shot.
+  const top = el.getBoundingClientRect().top;
+  const inShot = (n) => {
+    let { top: a, bottom: b } = n.getBoundingClientRect();
+    b = Math.min(b, top + 2400);
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY === 'visible') continue;
+      const r = p.getBoundingClientRect();
+      a = Math.max(a, r.top);
+      b = Math.min(b, r.bottom);
+    }
+    return b > a;
+  };
+  const all = (sel) => [el, ...el.querySelectorAll(sel)].filter((n) => n.matches(sel) && inShot(n));
+  return [
+    ...all('iframe[title="Diagram"]').filter((f) => !f.dataset.sized && !f.dataset.failed).map(() => 'a diagram'),
+    ...all('.app-body')
+      .filter((b) => !b.querySelector('iframe.app-iframe[data-sized]') && (!b.querySelector('.app-placeholder') || /Checking/.test(b.textContent)))
+      .map((b) => 'app ' + b.dataset.appId),
+    ...all('img').filter((i) => !i.complete || !i.naturalWidth).map((i) => 'image ' + (i.alt || i.src)),
+    ...all('.md-math:not(.rendered)').map(() => 'math'),
+  ];
+})()`;
+
 const missing = [];
+const notDrawn = [];
 async function capture(name, finder, prepare) {
   if (ONLY && !ONLY.has(name)) return;
   if (prepare) {
     await page.evaluate(PREPARE[prepare]).catch((e) => console.log(`  prepare ${prepare}: ${e.message}`));
     await sleep(700);
+  }
+  // A shot taller than the window gets a window that holds it, before anything draws: Chromium’s capture beyond the
+  // window grows it only for the shot, which lays the conversation out again after the wait, and lazy frames that came
+  // into view then were shot blank (#2245). Back to the usual size after the shot.
+  const tall = await page.evaluate(
+    `(() => { const el = ${finder}; return el ? Math.ceil(Math.min(Math.max(el.getBoundingClientRect().height, el.scrollHeight), 2400)) + 160 : 0; })()`,
+  );
+  if (tall > WINDOW) await page.size(1280, tall, { theme: 'light' });
+  try {
+    await shoot(name, finder);
+  } finally {
+    if (tall > WINDOW) await page.size(1280, WINDOW, { theme: 'light' });
+  }
+}
+
+/** Shoots what the finder finds, once what’s in the shot has drawn, cropped to it. */
+async function shoot(name, finder) {
+  const found = await page.evaluate(`(() => { const el = ${finder}; el?.scrollIntoView({ block: 'center' }); return !!el; })()`);
+  // What’s in view draws first, then the shot is measured: a diagram takes its drawn height only once it’s drawn.
+  const drawn = found && (await page.waitFor(`${undrawn(finder)}.length === 0`, { timeout: 20000 }).catch(() => false));
+  if (found && !drawn) {
+    notDrawn.push(name);
+    console.log(`  not drawn: ${name} (${(await page.evaluate(undrawn(finder)).catch(() => [])).join(', ')}), so no shot taken`);
+    return;
   }
   const rect = await page.evaluate(`(() => {
     const el = ${finder};
@@ -215,7 +275,7 @@ async function capture(name, finder, prepare) {
     return;
   }
   await sleep(300);
-  const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...rect, scale: 1 }, captureBeyondViewport: true });
+  const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...rect, scale: 1 }, captureBeyondViewport: false });
   const { writeFile } = await import('node:fs/promises');
   await writeFile(join(OUT, `${name}.png`), Buffer.from(data, 'base64'));
   console.log(`  ${name}.png  ${Math.round(rect.width)}×${Math.round(rect.height)}`);
@@ -271,6 +331,11 @@ try {
   // A shot the demo no longer makes fails the run once the rest are taken, so its finder or its scene gets fixed.
   if (missing.length) {
     console.log(`\nNot captured: ${missing.join(', ')}. Fix each finder in DURING or AFTER, or the demo scene it waits for.`);
+    process.exitCode = 1;
+  }
+  // A shot of a frame still loading would be blank: it isn’t written, and the run fails.
+  if (notDrawn.length) {
+    console.log(`\nNot drawn in time: ${notDrawn.join(', ')}. Each kept its old shot.`);
     process.exitCode = 1;
   }
   await page.close();
