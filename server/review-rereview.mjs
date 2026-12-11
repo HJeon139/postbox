@@ -1,10 +1,10 @@
-// Re-review (#2216): when a review’s agent revises over a reviewer’s threads, the reviewer gets a Re-review entry, an
-// entry of its own source pointing at the block (designs/rooms-at-scale.md, “What an entry is”). Entries are never
-// merged, but one turn takes all of a reviewer’s that wait on one block, and each is read from the block as it is when
-// the turn starts, so the reviewer reads the newest revision once. A revision that touches none of its threads makes
-// none, nor does an update that isn’t a revision, and the person is never woken for it. The reviewer settles its
-// addressed threads with review_block: an approval resolves them, and resolve or reopen name them
-// (designs/review-experience.md, “Re-review”, decisions 1 and 8).
+// Re-review (#2216): when a review’s agent addresses (resolves) a reviewer’s thread, revised or not, or revises the text
+// of one, the reviewer gets a Re-review entry, an entry of its own source pointing at the block
+// (designs/rooms-at-scale.md, “What an entry is”). Entries are never merged, but one turn takes all of a reviewer’s that
+// wait on one block, and each is read from the block as it is when the turn starts, so the reviewer reads the newest
+// revision once. An update that neither addresses nor revises one of its threads makes none, and the person is never
+// woken for it. The reviewer settles its addressed threads with review_block: an approval resolves them, and resolve or
+// reopen name them (designs/review-experience.md, “Re-review”, decisions 1 and 8).
 
 import { ADDRESSED, commentAt } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
