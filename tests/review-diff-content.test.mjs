@@ -106,7 +106,8 @@ test('the whole text with the old one as previous is the way to show changes', a
 });
 
 test('a diff is known by how it starts: git’s or svn’s header, a ---/+++ pair, or a hunk header with or without counts', () => {
-  for (const start of ['diff --git a/x b/x', 'Index: x', '--- a/x\n+++ b/x', '@@ -1 +1 @@', '@@ -1,2 +1,3 @@ function f() {'])
+  const starts = ['diff --git a/x b/x', 'Index: x', '--- a/x\n+++ b/x', '@@ -1 +1 @@', '@@ -1,2 +1,3 @@ function f() {'];
+  for (const start of starts)
     for (const content of [`${start}\n-a\n+b`, `\n\n${start}\r\n-a\r\n+b`]) {
       assert.ok(diffLineOf(code(content)), `code: ${JSON.stringify(content)}`);
       assert.ok(diffLineOf(markdown(content)), `markdown: ${JSON.stringify(content)}`);
@@ -126,9 +127,10 @@ test('a code review of a patch file itself still shows, by its language or its f
 });
 
 test('source with a diff in it, and Markdown that quotes one in a fence, still show', () => {
-  // Postbox’s own test, whose fixtures hold hunk headers, and its README, as code.
+  // Postbox’s own test, whose fixtures hold hunk headers, as code.
   assert.equal(diffLineOf(code(readFileSync('tests/diff-added-lines.test.mjs', 'utf8'), { language: 'js' })), null);
-  assert.equal(diffLineOf(code(readFileSync('README.md', 'utf8'), { language: 'markdown' })), null);
+  // A Markdown document reviewed as code, whose usage section shows a diff.
+  assert.equal(diffLineOf(code('# Usage\n\n```diff\n@@ -1 +1 @@\n-a\n+b\n```\n', { language: 'markdown' })), null);
   assert.equal(diffLineOf(code(`const fixture = \`\n${DIFF}\n\`;`, { language: 'js' })), null);
   for (const [open, close] of [
     ['```diff', '```'],
@@ -144,6 +146,31 @@ test('source with a diff in it, and Markdown that quotes one in a fence, still s
 test('a code review’s fences are its own text, so a hunk inside one isn’t read as Markdown’s', () => {
   assert.equal(diffLineOf(code(`\`\`\`\n${DIFF}\n\`\`\``)), null);
   assert.equal(diffLineOf(code(`\`\`\`\n\`\`\`\n${DIFF}`)), null);
+});
+
+test('a code review with no content is refused for that, not for a diff', () => {
+  const v = validateSent(review({ format: 'code' }));
+  assert.equal(v.ok, false);
+  assert.deepEqual(v.ok ? [] : v.errors, ['A code review needs content.']);
+});
+
+test('a block that is invalid and holds a diff gets both reasons, and keeps the catalog’s fallback', () => {
+  const v = validateSent({ ...code(DIFF), fallback: undefined });
+  assert.equal(v.ok, false);
+  if (v.ok) return;
+  assert.equal(v.errors.length, 2);
+  assert.match(v.errors[0], /fallback/);
+  assert.match(v.errors[1], /^This review’s content is a diff/);
+  assert.equal(v.fallback, 'This block couldn’t be shown, and it didn’t include a text version.');
+  // A block valid but for its diff keeps its own fallback.
+  const own = validateSent(code(DIFF));
+  assert.equal(own.ok ? null : own.fallback, 'The plan');
+});
+
+test('the line a refusal quotes is cut at 80 characters', () => {
+  const long = `@@ -1,2 +1,3 @@ ${'x'.repeat(100)}`;
+  const v = validateSent(code(`${long}\n-a\n+b`));
+  assert.ok(!v.ok && v.errors[0].includes(`(“${long.slice(0, 79)}…”)`), v.ok ? 'shown' : v.errors[0]);
 });
 
 test('an app review’s content is never shown, so it isn’t checked', () => {
