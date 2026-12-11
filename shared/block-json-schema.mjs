@@ -25,23 +25,18 @@ const DESCRIPTION =
 
 /**
  * A review carries its images as files, which Postbox reads from the agent’s folder and takes off the block before
- * the catalog checks it (server/review-files.mjs, #780). It also omits region.under from the advertised schema: the
- * page fills under from the kit, so agents never write it (#856). @param {Record<string, any>} json @param {Record<string, any>} files
+ * the catalog checks it (server/review-files.mjs, #780). It also omits what only Postbox writes on a thread from the
+ * advertised schema: region.under, which the page fills from the kit (#856), and outdated, set when a revision takes a
+ * thread’s text (#2213). @param {Record<string, any>} json @param {Record<string, any>} files
  */
 function forReview(json, files) {
   if (json.properties.type.enum[0] !== 'review') return json;
   const threads = json.properties.threads;
-  const region = threads?.items?.properties?.region;
-  const nextThreads = region?.properties?.under
-    ? (() => {
-        const { under: _, ...regionProps } = region.properties;
-        return {
-          ...threads,
-          items: { ...threads.items, properties: { ...threads.items.properties, region: { ...region, properties: regionProps } } },
-        };
-      })()
-    : threads;
-  return { ...json, properties: { ...json.properties, files, ...(nextThreads ? { threads: nextThreads } : {}) } };
+  if (!threads?.items?.properties) return { ...json, properties: { ...json.properties, files } };
+  const { outdated: _o, region, ...props } = threads.items.properties;
+  const { under: _u, ...regionProps } = region?.properties ?? {};
+  const kept = region ? { ...props, region: { ...region, properties: regionProps } } : props;
+  return { ...json, properties: { ...json.properties, files, threads: { ...threads, items: { ...threads.items, properties: kept } } } };
 }
 
 /**
