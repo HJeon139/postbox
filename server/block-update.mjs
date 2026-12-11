@@ -61,17 +61,17 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   // The person’s and other agents’ threads stay on a review, and its agent comments only as itself (#133, #1143).
   const { existing, reviews, note, ...revised } = revisedReview(found, v.block);
-  v.block = revised.block;
+  v.block = keptPrevious(revised.block, existing.block);
   if (v.block.type === 'review') {
     const kept = validateBlock(v.block, { imageOrigins: apps.config.imageOrigins });
     if (!kept.ok) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.errors.join(' ')}` };
   }
-  // One that changes only what the person can’t see (its fallback), or only whether a review’s threads are resolved
-  // (#901), asks nothing new, so an answered block stays answered, and an outcome can follow (#286).
+  // One that changes only what the person can’t see (its fallback), or a review’s threads (#901, #2214), asks nothing
+  // new, so an answered block stays answered, and an outcome can follow (#286).
   const { files, newFiles } = reviewImages(v.block, existing, given.files);
   if (existing.answered && !newFiles) {
-    const differ = unseenAware(v.block, existing.block).filter((k) => k !== 'outcome');
-    if (differ.length > 0 && !existing.closed && differ.every((k) => UNSEEN.has(k) || k === STATUS)) {
+    const differ = changedKeys(v.block, existing.block).filter((k) => k !== 'outcome');
+    if (differ.length > 0 && !existing.closed && differ.every((k) => UNSEEN.has(k) || k === THREADS)) {
       if (differ.length) apps.threads.patchItem(where, existing.id, { block: { ...v.block, outcome: existing.block.outcome }, updatedAt: now, ...reviews });
       // The images are the ones it already holds (no newFiles), so their blobs stay.
       if (given.files) given.held = true;
@@ -129,32 +129,42 @@ function reviewImages(block, existing, given) {
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
 }
 
+/**
+ * A review update whose content is the content it has isn’t a revision (#2214), so the text before it stays the diff
+ * the person reads, whatever previous the update sent or left out: an author replying in threads re-sends the block
+ * without it. @param {any} block  the update @param {any} was  the block as it is
+ */
+function keptPrevious(block, was) {
+  if (block.type !== 'review' || block.content !== was.content || block.previous === was.previous) return block;
+  const { previous: _p, ...rest } = block;
+  return was.previous === undefined ? rest : { ...rest, previous: was.previous };
+}
+
 // What a block holds that the person never sees: changing it alone doesn’t ask again (#286).
 const UNSEEN = new Set(['fallback', 'version']);
 
 /**
  * #593: an update to a block that asks and still waits, which changes nothing the person would answer (only what they can’t
- * see, or whether a review’s threads are resolved, which shows at once), is written in place. A new revision would
+ * see, or a review’s threads, which show at once), is written in place. A new revision would
  * refuse their answer as stale and mark “Changes since you looked” over an empty diff. A withdrawn or dismissed block
  * counts as answered, so an update to it asks again, as before.
  * Returns the tool’s reply, or null when the update asks again.
  * @param {any} apps @param {string} where @param {any} existing @param {any} block @param {number} now
  */
 function keptWaiting(apps, where, existing, block, now) {
-  const differ = unseenAware(block, existing.block);
-  if (!differ.every((k) => UNSEEN.has(k) || k === STATUS)) return null;
+  const differ = changedKeys(block, existing.block);
+  if (!differ.every((k) => UNSEEN.has(k) || k === THREADS)) return null;
   if (!differ.length) return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.` };
   apps.threads.patchItem(where, existing.id, { block, updatedAt: now });
   return { ok: true, message: `Updated the ${differ.join(', ')} of ${block.id}; it still waits on the person as it was, since nothing they’d answer changed.` };
 }
-const STATUS = 'threads’ status';
-/** Whether two lists of review threads differ only in their status. @param {any[]} [a] @param {any[]} [b] */
-const sameThreads = (a = [], b = []) => JSON.stringify(a.map(({ status, ...t }) => t)) === JSON.stringify(b.map(({ status, ...t }) => t));
 /**
- * The keys that differ between two blocks, with a change to the threads’ status alone named STATUS, which the person
- * sees at once and doesn’t answer (#593, #901). @param {Record<string, any>} block @param {Record<string, any>} was
+ * A review’s threads: a reply, a resolve, a reopen or the agent’s own new thread, which the person sees at once and
+ * doesn’t answer (#593, #901). Only a change to the content or its files is a revision (#2214), so the count the
+ * header, the receipt and the reviewers’ bar read is the content’s (designs/review-experience.md, “Revisions don’t
+ * move the person”).
  */
-const unseenAware = (block, was) => changedKeys(block, was).map((k) => (k === 'threads' && sameThreads(block.threads, was.threads) ? STATUS : k));
+const THREADS = 'threads';
 
 /** The keys whose values differ between two blocks. @param {Record<string, any>} a @param {Record<string, any>} b */
 const changedKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
