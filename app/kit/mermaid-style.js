@@ -1,7 +1,7 @@
 // Postbox’s look for every Mermaid diagram (#2237): a reply’s, a review’s, the side panel’s (diagram.js), and an agent app’s
 // (kit.js, postbox.load('mermaid')). Each part is drawn from the page’s tokens, so it follows the theme and, in an app,
 // the stage: cards for nodes, as Postbox draws its own (a panel fill, a firm edge, rounded corners), connectors in the
-// quieter ink, groups as a recessed region with a small heading, and notes as chips, never Mermaid’s yellow. Amber is
+// quieter ink, groups as an edge with a small heading, edge labels on the diagram’s own background, and notes as chips, never Mermaid’s yellow. Amber is
 // left out: nothing in a diagram is a control (designs/intent.md, “Visual language”).
 
 // A block, not a function: its consts stay out of the page’s globals, which an app’s own script shares.
@@ -70,7 +70,6 @@
     transitionColor: t.dim,
     transitionLabelColor: t.dim,
     specialStateColor: t.dim,
-    innerEndBackground: t.dim,
     // Entity-relationship and class diagrams.
     attributeBackgroundColorOdd: t.panel,
     attributeBackgroundColorEven: t.sunk,
@@ -92,17 +91,20 @@
       rect.actor, rect.note, rect.er.entityBox, .statediagram-state rect.label-container { rx: 8px; ry: 8px; }
       .node.default rect.label-container:not([rx]) { rx: 4px; ry: 4px; }
       .node.default rect.label-container[rx="5"] { rx: 14px; ry: 14px; }
-      .cluster rect, .statediagram-cluster rect.outer { rx: 10px; ry: 10px; }
+      .cluster rect, .statediagram-cluster rect.outer { rx: 10px; ry: 10px; stroke: ${t.line}; }
       .cluster-label .nodeLabel, .cluster-label span {
         text-transform: uppercase; letter-spacing: .06em; font-size: 12px; font-weight: 600; color: ${t.dim};
       }
-      .statediagram-cluster rect.inner { stroke: none; }
+      .statediagram-cluster.statediagram-cluster rect.inner { stroke: none; fill: none; }
+      .labelBkg, .edgeLabel .label span { background: ${t.bg}; }
+      .edgeLabel .label rect, .er.relationshipLabelBox { fill: ${t.bg}; }
       .flowchart-link, .transition { stroke-width: 1.5px; }
       .edgeLabel span, .edgeLabel p, .er.relationshipLabel { color: ${t.dim}; fill: ${t.dim}; }
       .edgeLabel p { padding: 0 4px; }
       .edgeTerminals .edgeLabel { font-size: 12px; }
       .edgeTerminals foreignObject { overflow: visible; }
       .actor-line { stroke-dasharray: 2 4; }
+      .sequenceNumber { font-family: inherit; }
       text.er.entityLabel[id*=-attr-] { font-size: 12px !important; }
       marker circle[fill=white] { fill: ${t.bg}; stroke: ${t.dim}; }
     `;
@@ -111,8 +113,9 @@
   // rounded one’s plainly round, so the three stay apart; other diagrams’ boxes are 8 px cards.
   // Only flowchart and state lines are drawn heavier: their arrowheads keep their own size. An ER, class or sequence
   // diagram’s markers grow with their line’s width, and an ER’s “zero” circle then slid under the relationship’s name.
-  // A group is marked by its edge and its heading, not a fill: an edge label’s background is the diagram’s, and on a
-  // filled group it showed as a box.
+  // A group is marked by its edge and its heading, not a fill, and every edge label sits on the diagram’s background:
+  // on a filled group, or on a class diagram’s panel or an ER diagram’s sunk box, it showed as a box. A composite
+  // state’s inner rect is left unfilled too, or its square corners notch the group’s rounded edge.
 
   /** Mermaid’s settings for a diagram in Postbox’s look, read from the page’s tokens now. */
   const config = () => {
@@ -131,7 +134,7 @@
       },
       themeCSS: css(t),
       // A sequence diagram’s actors are cards the height of a node, not Mermaid’s 65 px.
-      sequence: { height: 44, actorFontWeight: 500 },
+      sequence: { height: 44 },
       // An entity’s attributes are set at 0.85 of its name’s size, under the 12 px floor; the style sets them at 12.
       er: { fontSize: 13, stroke: t.dim, fill: t.panel },
     };

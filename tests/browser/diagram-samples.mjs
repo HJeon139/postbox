@@ -17,6 +17,7 @@ export const SAMPLES = {
   donation -->|gift| bindery -->|passes| shelf
   bindery -.->|fails| recycle[[recycle]]`,
   sequence: `sequenceDiagram
+  autonumber
   participant P as Person
   participant S as Server
   participant A as Agent

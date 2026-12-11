@@ -24,25 +24,27 @@ failOnPageErrors(test);
 const RULES = {
   flowchart: [
     'flowchart shapes keep their own corners',
-    'groups have 10 px corners and no fill of their own',
-    'group headings are small capitals',
+    'groups have 10 px corners, a quiet edge and no fill of their own',
+    'group headings are small spaced capitals in the quieter ink',
     'names are 13 px at medium weight',
     'flowchart and state lines are 1.5 px',
     'edge labels are the quieter ink',
     'a line stops short of its label',
+    'edge labels sit on the diagram’s background',
     'a node’s name has room on each side',
   ],
   sequence: ['cards have 8 px corners', 'names are 13 px at medium weight', 'lifelines are dotted', 'actors are 44 px cards'],
   state: [
     'cards have 8 px corners',
-    'groups have 10 px corners and no fill of their own',
+    'groups have 10 px corners, a quiet edge and no fill of their own',
     'a composite state draws one edge and no fill',
     'flowchart and state lines are 1.5 px',
     'edge labels are the quieter ink',
+    'edge labels sit on the diagram’s background',
     'a node’s name has room on each side',
   ],
-  er: ['cards have 8 px corners', 'edge labels are the quieter ink'],
-  class: ['names are 13 px at medium weight', 'a class’s ends aren’t cut off'],
+  er: ['cards have 8 px corners', 'edge labels are the quieter ink', 'edge labels sit on the diagram’s background'],
+  class: ['names are 13 px at medium weight', 'a class’s ends aren’t cut off', 'edge labels sit on the diagram’s background'],
 };
 
 /** Checks one diagram’s reading against Postbox’s look. */
@@ -60,8 +62,8 @@ function expectPostboxLook(kind, d) {
   if (kind !== 'class')
     expect.soft(d.node, `${kind}: a node is a card, a panel fill with a firm edge`).toEqual({ fill: d.tokens.panel, stroke: d.tokens['line-strong'] });
   expect.soft(d.edge, `${kind}: a connector is drawn in the quieter ink`).toBe(d.tokens.dim);
-  const plain = d.type.filter((t) => !t.title && t.transform !== 'none').map((t) => `${t.words}: ${t.transform}`);
-  expect.soft(plain, `${kind}: names and labels are in plain case`).toEqual([]);
+  const plain = d.type.filter((t) => !t.title && t.transform !== 'none normal').map((t) => `${t.words}: ${t.transform}`);
+  expect.soft(plain, `${kind}: names and labels are in plain case, unspaced`).toEqual([]);
   const sizes = d.type.filter((t) => !['12px', '13px'].includes(t.size)).map((t) => `${t.words}: ${t.size}`);
   expect.soft(sizes, `${kind}: text is set at 12 or 13 px`).toEqual([]);
   const fonts = d.type.filter((t) => t.font !== d.font).map((t) => `${t.words}: ${t.font}`);
@@ -117,7 +119,7 @@ for (const theme of /** @type {const} */ (['dark', 'light']))
       const d = await readDiagram(out);
       expect
         .soft(
-          d.type.filter((t) => t.transform !== 'none').map((t) => t.words),
+          d.type.filter((t) => t.transform !== 'none normal').map((t) => t.words),
           'names in plain case',
         )
         .toEqual([]);

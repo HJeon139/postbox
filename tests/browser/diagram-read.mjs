@@ -54,7 +54,13 @@ function readShapes(out) {
   const shown = (/** @type {Element} */ el) => el.getBoundingClientRect().width > 0 && !!words(el);
   const type = [...svg.querySelectorAll('text, foreignObject span, foreignObject p')].filter(shown).map((el) => {
     const s = getComputedStyle(el);
-    return { words: words(el), size: s.fontSize, font: s.fontFamily, transform: s.textTransform, title: !!el.closest('.cluster-label') };
+    return {
+      words: words(el),
+      size: s.fontSize,
+      font: s.fontFamily,
+      transform: `${s.textTransform} ${s.letterSpacing}`,
+      title: !!el.closest('.cluster-label'),
+    };
   });
   const overflow = [];
   let checked = 0;
@@ -84,9 +90,9 @@ function readShapes(out) {
 
 /**
  * Postbox’s rules for a diagram’s shapes, read: how many parts each found to check, and the parts that break it.
- * @param {Element} out @param {{ bg: string, dim: string }} tokens the page’s, as computed colors
+ * @param {Element} out @param {{ bg: string, line: string }} tokens the page’s, as computed colors
  */
-function readShapeRules(out, { bg }) {
+function readShapeRules(out, { bg, line }) {
   const svg = /** @type {SVGSVGElement} */ (out.querySelector('svg'));
   const css = (/** @type {Element} */ el) => getComputedStyle(el);
   const all = (/** @type {string} */ sel) =>
@@ -107,11 +113,21 @@ function readShapeRules(out, { bg }) {
   rule('cards have 8 px corners', all('rect.actor, rect.note, rect.er.entityBox, .statediagram-state rect.label-container'), (el) =>
     was(el.getAttribute('class') ?? '', css(el).rx, '8px'),
   );
-  rule('groups have 10 px corners and no fill of their own', all('.cluster rect, .statediagram-cluster rect.outer'), (el) =>
-    was('group', `${css(el).rx} ${css(el).fill}`, `10px ${bg}`),
+  rule('groups have 10 px corners, a quiet edge and no fill of their own', all('.cluster rect, .statediagram-cluster rect.outer'), (el) =>
+    was('group', `${css(el).rx} ${css(el).stroke} ${css(el).fill}`, `10px ${line} ${bg}`),
   );
   rule('a composite state draws one edge and no fill', all('.statediagram-cluster rect.inner'), (el) =>
-    was('inner', `${css(el).stroke} ${css(el).fill}`, `none ${bg}`),
+    was('inner', `${css(el).stroke} ${css(el).fill}`, 'none none'),
+  );
+  // Each layer Mermaid can paint behind an edge label: the box, the label’s wrapper and its words.
+  const behind = (/** @type {Element} */ el) => (el.tagName === 'rect' ? css(el).fill : css(el).backgroundColor);
+  rule(
+    'edge labels sit on the diagram’s background',
+    all('.edgeLabel .labelBkg, span.edgeLabel, .edgeLabel p, .edgeLabel rect, .er.relationshipLabelBox'),
+    (el) =>
+      ['rgba(0, 0, 0, 0)', 'none', bg].includes(behind(el))
+        ? null
+        : `${el.getAttribute('class') ?? el.tagName} “${words(el.closest('.edgeLabel') ?? el)}”: ${behind(el)}`,
   );
   rule('actors are 44 px cards', all('rect.actor'), (el) => was('actor', el.getAttribute('height') ?? '', '44'));
   // Mermaid sizes a class’s ends a pixel short of their words, so a box that clips them cuts their descenders off.
@@ -145,8 +161,12 @@ function readTypeRules(out, { dim }) {
   };
   const was = (/** @type {string} */ what, /** @type {string} */ got, /** @type {string} */ want) => (got === want ? null : `${what}: ${got}`);
   const words = (/** @type {Element} */ el) => el.textContent?.trim() ?? '';
-  rule('group headings are small capitals', all('.cluster-label span'), (el) =>
-    was(words(el), `${css(el).textTransform} ${css(el).fontWeight} ${css(el).fontSize}`, 'uppercase 600 12px'),
+  rule('group headings are small spaced capitals in the quieter ink', all('.cluster-label span'), (el) =>
+    was(
+      words(el),
+      `${css(el).textTransform} ${css(el).letterSpacing} ${css(el).fontWeight} ${css(el).fontSize} ${css(el).color}`,
+      `uppercase 0.72px 600 12px ${dim}`,
+    ),
   );
   rule(
     'names are 13 px at medium weight',
