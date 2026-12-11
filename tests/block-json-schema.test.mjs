@@ -29,6 +29,8 @@ const ACROSS = [
   /has two items with the /,
   // A region on an app (#856): its sums, its anchor, and the review’s format.
   /^threads\[\d+\]: (a region stays inside the app|a comment on a region names it|only an app review’s thread is on a region)/,
+  // An outdated thread carries where its text went (#2213).
+  /^threads\[\d+\]: only Postbox marks a thread outdated/,
 ];
 
 test('#1319 show_block offers one schema per catalog type, keyed by type, and update_block takes an outcome or a withdraw too', () => {

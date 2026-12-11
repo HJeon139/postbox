@@ -4,11 +4,11 @@
 // resolve them; a waiting block still waits on the person, who decides, while an answered review takes comments without
 // reopening it and a closed one refuses (#716). A revision that leaves one of those threads out keeps
 // it, following its line or quote into the new text, so a reviewer’s comment never vanishes from the draft: the block’s
-// agent resolves it instead.
+// agent resolves it instead. One whose text is gone is outdated, never moved onto other text (#2213).
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { commentErrors, MAX_COMMENTS, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
-import { findQuote, splitLines } from '../shared/review-diff.mjs';
+import { commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
+import { excerptOf, findLine, findQuote, splitLines } from '../shared/review-diff.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
@@ -77,11 +77,11 @@ export function reviewBlock(apps, sessionId, args) {
 
 /**
  * A review update keeps the threads review_block added that it leaves out, each following its quote, or its line’s
- * text, into the new text. The block’s agent resolves a reviewer’s thread; it can’t drop one, or change what anyone
- * said in it: a thread a reviewer took part in that it sends back keeps its stored comments, takes its status, and
- * gains the update’s new comments after them, except any in another name. One a reviewer or the person
- * started keeps its place too; the person’s threads are in reviews as well (#1143). So the caller validates the
- * result: kept threads can take it past the catalog’s limits.
+ * text, into the new text, or outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t
+ * drop one, or change what anyone said in it: a thread a reviewer took part in that it sends back keeps its stored
+ * comments, takes its status, and gains the update’s new comments after them, except any in another name. One a
+ * reviewer or the person started keeps its place too, and an outdated one its status; the person’s threads are in
+ * reviews as well (#1143). So the caller validates the result: kept threads can take it past the catalog’s limits.
  * @param {any} existing  the block item as it was @param {any} block  the update, validated
  */
 export function keepReviewThreads(existing, block) {
@@ -91,7 +91,7 @@ export function keepReviewThreads(existing, block) {
   const moves = typeof existing.block.content === 'string' && typeof block.content === 'string' && existing.block.content !== block.content;
   const was = moves ? splitLines(existing.block.content) : [];
   const now = moves ? splitLines(block.content) : [];
-  const placed = (t) => (moves ? follow(t, block.content, was, now) : t);
+  const placed = (t) => (moves ? follow(t, { to: block.content, was, now, revision: existing.revision ?? 1 }) : t);
   // Only in its agent’s name: ownComments told it of any other (#1143).
   const own = (c) => c.author === `@${existing.handle}`;
   const key = (c) => JSON.stringify([c.author, c.text]);
@@ -107,7 +107,8 @@ export function keepReviewThreads(existing, block) {
     });
     // One started by anyone but the block’s agent (a reviewer, or the person, #1143) follows its text.
     const { comments: _, status: __, ...place } = !own(before.comments[0]) ? placed(before) : t;
-    return { ...place, id: t.id, status: t.status, comments: [...before.comments, ...added] };
+    const status = before.status === OUTDATED || place.status === OUTDATED ? OUTDATED : t.status;
+    return { ...place, id: t.id, status, comments: [...before.comments, ...added] };
   });
   const ids = new Set(sent.map((t) => t.id));
   const left = [...stored.values()].filter((t) => !ids.has(t.id)).map(placed);
@@ -116,22 +117,23 @@ export function keepReviewThreads(existing, block) {
 
 /**
  * A thread moved from one text to the next in one pass, as a server can afford on a long draft (the person’s page
- * diffs line by line instead, review-diff.mjs): on a selection, to its quote nearest where it was; on a line, to that
- * line’s text nearest where it was. One whose text is gone stays on its line, as a line comment.
- * @param {any} t @param {string} to  the new text @param {string[]} was  the old text’s lines @param {string[]} now  the new
+ * diffs line by line instead, review-diff.mjs): on a selection, to its quote; on a line, to that line’s text; each by
+ * findQuote’s rule (#2213). One whose text is gone is outdated: it keeps its place on the revision it was on, with an
+ * excerpt of the text there, and is never moved onto other text. Once outdated, it stays where it was.
+ * @param {any} t @param {{ to: string, was: string[], now: string[], revision: number }} texts  the new text, the old
+ *   text’s lines, the new text’s, and the revision of the old
  */
-function follow(t, to, was, now) {
-  if (typeof t.line !== 'number') return t;
+function follow(t, { to, was, now, revision }) {
+  if (typeof t.line !== 'number' || t.outdated) return t;
   if (typeof t.quote === 'string') {
     const at = findQuote(to, t.quote, t.line);
     if (at) return { ...t, ...at };
-    const { col: _c, endLine: _l, endCol: _e, quote: _q, ...rest } = t;
-    return { ...rest, line: Math.min(t.line, now.length) };
+  } else {
+    const line = findLine(now, was[t.line - 1], t.line);
+    if (line) return { ...t, line };
   }
-  const text = was[t.line - 1];
-  let best = -1;
-  for (let i = 0; i < now.length; i++) if (now[i] === text && (best < 0 || Math.abs(i + 1 - t.line) < Math.abs(best + 1 - t.line))) best = i;
-  return { ...t, line: best > -1 ? best + 1 : Math.min(t.line, now.length) };
+  const outdated = { revision, excerpt: excerptOf(was, t.line, t.endLine ?? t.line) };
+  return { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated };
 }
 
 const no = (message) => ({ ok: false, message });

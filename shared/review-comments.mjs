@@ -20,6 +20,15 @@ export const COMMENT_MAX = 4000;
 export const MAX_COMMENTS = 50;
 export const VERDICTS = ['comment', 'approve', 'request_changes'];
 
+/**
+ * A thread’s status once its text is gone after a revision (#2213): it’s on no text of the draft, and keeps the place
+ * it had on the revision its outdated field names, with an excerpt of that text. A resolved thread whose text is gone
+ * stays resolved, with the same field.
+ */
+export const OUTDATED = 'outdated';
+/** A review’s threads on its draft: all but those whose text is gone (#2213). @param {{ threads?: any[] }} b */
+export const onDraft = (b) => (b.threads ?? []).filter((t) => !t.outdated);
+
 // How the person’s comments are stored in a review’s threads (#1143): only their answer writes it.
 export { PERSON };
 /** A comment’s author as people and agents read it: You, or an agent’s @handle. @param {string} author */

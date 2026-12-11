@@ -3,7 +3,7 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName } from '/shared/review-comments.mjs';
+import { authorName, onDraft } from '/shared/review-comments.mjs';
 import { h, icon, plural, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
@@ -19,7 +19,9 @@ const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === ke
  */
 export function threadBox(key, env) {
   const { b, d, done } = env;
-  const parts = (b.threads ?? []).filter((t) => on(b, t, key)).map((t) => threadOf(t, env));
+  const parts = onDraft(b)
+    .filter((t) => on(b, t, key))
+    .map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
   if (!done && d.composing === key) parts.push(composer(key, env));
   return parts;
@@ -163,6 +165,16 @@ function composer(key, { b, d, closeComposer }) {
     onSave: add,
     onCancel: () => closeComposer(key),
   });
+}
+
+/**
+ * The review bar’s count of a review’s threads: “3 of 5 resolved”, and how many are outdated (#2213), whose text went
+ * in a revision, so they’re on no line of the draft. @param {any[]} threads
+ */
+export function threadsCount(threads) {
+  const resolved = threads.filter((t) => t.status === 'resolved').length;
+  const outdated = threads.filter((t) => t.outdated).length;
+  return `${resolved} of ${threads.length} resolved${outdated ? `, ${outdated} outdated` : ''}`;
 }
 
 const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };

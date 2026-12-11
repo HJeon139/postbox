@@ -3,6 +3,7 @@
 // outcomeLine.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
+import { onDraft } from '/shared/review-comments.mjs';
 import { diffLines, followLines, splitLines } from '/shared/review-diff.mjs';
 import { reviewFileKeys } from '/shared/review-files.mjs';
 import { groupReviewLines, rowUnit } from '/shared/review-lines.mjs';
@@ -17,7 +18,7 @@ import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { reviewersOf, threadBox as threadsFor } from './review-threads.mjs';
+import { reviewersOf, threadsCount, threadBox as threadsFor } from './review-threads.mjs';
 import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
@@ -109,7 +110,8 @@ export function renderReview(b, item, ctx, kit) {
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
   full?.fit(node, box, titleId);
 
-  const threadsAt = (key) => (b.threads ?? []).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
+  // A thread whose text went in a revision is on no line of this one (#2213).
+  const threadsAt = (key) => onDraft(b).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
   const correct = (threadId, text) => ctx.act('@correct', { threadId, text });
@@ -118,7 +120,7 @@ export function renderReview(b, item, ctx, kit) {
 
   if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, rerender, threadBox }));
   else if (mode === 'preview') {
-    const all = [...(b.threads ?? []), ...d.comments];
+    const all = [...onDraft(b), ...d.comments];
     // The lines with threads or drafts, and a line’s open comment box, which a revision can leave on a line (#123).
     const keys = [...new Set([...all.map((x) => x.line), d.composing].filter((n) => typeof n === 'number'))].sort((x, y) => x - y);
     const ranged = all.filter((x) => typeof x.col === 'number');
@@ -267,7 +269,6 @@ export function renderReview(b, item, ctx, kit) {
   if (done) {
     box.append(h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item)));
   } else {
-    const resolved = (b.threads ?? []).filter((t) => t.status === 'resolved').length;
     const verdicts = [
       ['comment', 'Comment'],
       ['approve', 'Approve'],
@@ -284,7 +285,7 @@ export function renderReview(b, item, ctx, kit) {
         'div.block-foot.review-bar',
         h(
           'span.small',
-          b.threads?.length ? h('b', `${resolved} of ${b.threads.length} resolved`) : null,
+          b.threads?.length ? h('b', threadsCount(b.threads)) : null,
           b.threads?.length && d.comments.length ? ' · ' : '',
           d.comments.length ? h('b', plural(d.comments.length, 'draft comment')) : b.threads?.length ? '' : h('span.dim', 'No comments yet'),
           reviewersOf(item, b),
