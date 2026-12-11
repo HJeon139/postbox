@@ -90,6 +90,9 @@ test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no 
   await expect.poll(status).toBe('resolved');
   await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`), 'focus stays on the thread’s control').toBeFocused();
   await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`)).toHaveText('Reopen');
+  // Once the page has drawn the resolve, focus is still there, and Enter reopens.
+  await synced(page, room.app);
+  await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(status).toBe('open');
   // Neither wakes the author: each waits as a notice that rides its next turn (the owner’s ruling of 11 December 2026).
