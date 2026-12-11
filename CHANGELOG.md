@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.20.2 (2026-12-11)
+
+### Fixes
+
+- **app:** a topic thread's full screen gives its review the window's width
+- **app:** an image in a review's Lines view fits the review
+
 ## 5.20.1 (2026-12-11)
 
 ### Fixes
