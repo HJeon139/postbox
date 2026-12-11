@@ -168,13 +168,14 @@ function composer(key, { b, d, closeComposer }) {
 }
 
 /**
- * The review bar’s count of a review’s threads: “3 of 5 resolved”, and how many are outdated (#2213), whose text went
- * in a revision, so they’re on no line of the draft. @param {any[]} threads
+ * The review bar’s count of a review’s threads: “3 of 5 resolved”, or with some outdated (#2213), whose text went in a
+ * revision so they’re on no line of the draft, “3 resolved, 2 outdated, of 5”. @param {any[]} threads
  */
 export function threadsCount(threads) {
-  const resolved = threads.filter((t) => t.status === 'resolved').length;
   const outdated = threads.filter((t) => t.outdated).length;
-  return `${resolved} of ${threads.length} resolved${outdated ? `, ${outdated} outdated` : ''}`;
+  // A resolved thread whose text went counts once, as outdated, so the counts add up to the whole.
+  const resolved = threads.filter((t) => t.status === 'resolved' && !t.outdated).length;
+  return outdated ? `${resolved} resolved, ${outdated} outdated, of ${threads.length}` : `${resolved} of ${threads.length} resolved`;
 }
 
 const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };

@@ -1,7 +1,7 @@
 // The line diff a review block draws a revision with, and how draft comments follow their lines into the next text
 // (#123). Moved out of app/js/blocks.mjs. Pure, so the browser and the tests share it.
 
-import { cutText } from './text-parts.mjs';
+import { cutText, partEnd } from './text-parts.mjs';
 
 export const splitLines = (src) => String(src ?? '').split(/\r\n?|\n/);
 
@@ -34,11 +34,36 @@ export function followLines(comments, from, to) {
 export const NEAR = 20;
 
 /**
- * Where quote is in text, as an anchor (1-based lines and columns, endCol its last character’s), or null (#2213): there
- * exactly once, wherever that is, so a moved paragraph keeps its comments; there more than once, the place nearest line
- * if it’s within NEAR lines of it, so a common quote doesn’t land on a match far from its line. (A quote found once
- * follows it however far, the rule decided in designs/review-experience.md, “Threads”.) One pass over the text, so a
- * server can run it on a long draft.
+ * The rule a comment follows its text by (#2213), over its matches in order of line: the one match, wherever it is,
+ * so a moved paragraph keeps its comments; more than one, the nearest to line if it’s within NEAR lines of it, so a
+ * common quote doesn’t land on a match far from its line. (A match found once is followed however far, the rule
+ * decided in designs/review-experience.md, “Threads”.) offer(at, value) takes each match and says whether a later one
+ * could still count; chosen() is the value picked, or null.
+ * @template T @param {number} line
+ */
+function nearestOf(line) {
+  /** @type {T | null} */
+  let first = null;
+  /** @type {{ at: number, value: T } | null} */
+  let best = null;
+  let found = 0;
+  return {
+    /** @param {number} at  the match’s line @param {T} value */
+    offer(at, value) {
+      // Once it’s there twice, a match past NEAR lines below can’t be the one.
+      if (++found > 1 && at > line + NEAR) return false;
+      first ??= value;
+      if (Math.abs(at - line) <= NEAR && (!best || Math.abs(at - line) < Math.abs(best.at - line))) best = { at, value };
+      return true;
+    },
+    chosen: () => (found === 1 ? first : (best?.value ?? null)),
+  };
+}
+
+/**
+ * Where quote is in text, as an anchor (1-based lines and columns, endCol its last character’s), or null, by
+ * nearestOf’s rule. Matches may overlap (“aa” in “aaa” is there twice), which only makes it stricter. One pass over the
+ * text, so a server can run it on a long draft.
  * @param {string} text @param {string} quote @param {number} line
  * @returns {{ line: number, col: number, endLine: number, endCol: number } | null}
  */
@@ -47,12 +72,8 @@ export function findQuote(text, quote, line) {
   const q = quote.replace(/\r\n?/g, '\n');
   if (!q) return null;
   const inside = q.split('\n');
-  /** @typedef {{ line: number, col: number, endLine: number, endCol: number }} At */
-  /** @type {At | null} */
-  let first = null;
-  /** @type {At | null} */
-  let best = null;
-  let found = 0;
+  /** @type {ReturnType<typeof nearestOf<{ line: number, col: number, endLine: number, endCol: number }>>} */
+  const pick = nearestOf(line);
   let n = 1;
   let start = 0;
   let at = 0;
@@ -62,33 +83,22 @@ export function findQuote(text, quote, line) {
         n++;
         start = at + 1;
       }
-    // Once it’s there twice, a match past NEAR lines below can’t be the one.
-    if (++found > 1 && n > line + NEAR) break;
     const col = k - start + 1;
     const here = { line: n, col, endLine: n + inside.length - 1, endCol: (inside.length === 1 ? col - 1 : 0) + (inside.at(-1) ?? '').length };
-    first ??= here;
-    if (Math.abs(n - line) <= NEAR && (!best || Math.abs(n - line) < Math.abs(best.line - line))) best = here;
+    if (!pick.offer(n, here)) break;
   }
-  return found === 1 ? first : best;
+  return pick.chosen();
 }
 
 /**
- * The 1-based line of lines whose text is exactly text, by findQuote’s rule (#2213): the one line, wherever it is, or
- * the nearest to line within NEAR when there’s more than one; null when none is.
+ * The 1-based line of lines whose text is exactly text, by nearestOf’s rule, or null.
  * @param {string[]} lines @param {string} text @param {number} line
  */
 export function findLine(lines, text, line) {
-  let first = -1;
-  let best = -1;
-  let found = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i] !== text) continue;
-    if (++found > 1 && i + 1 > line + NEAR) break;
-    if (first < 0) first = i;
-    if (Math.abs(i + 1 - line) <= NEAR && (best < 0 || Math.abs(i + 1 - line) < Math.abs(best + 1 - line))) best = i;
-  }
-  const at = found === 1 ? first : best;
-  return at < 0 ? null : at + 1;
+  /** @type {ReturnType<typeof nearestOf<number>>} */
+  const pick = nearestOf(line);
+  for (let i = 0; i < lines.length; i++) if (lines[i] === text && !pick.offer(i + 1, i + 1)) break;
+  return pick.chosen();
 }
 
 /** The most an outdated thread keeps of the text it was on (#2213, designs/review-experience.md, decision 9). */
@@ -103,7 +113,8 @@ const AROUND = 2;
  * @param {string[]} lines  the text it was on @param {number} line @param {number} endLine
  */
 export function excerptOf(lines, line, endLine) {
-  if (line > lines.length) return '';
+  // A thread placed past the text’s end (stored on a line the text no longer has) keeps the text’s end.
+  if (line > lines.length) return lines.length ? excerptOf(lines, lines.length, lines.length) : '';
   const own = cutText(lines.slice(line - 1, endLine).join('\n'), EXCERPT_MAX);
   const above = lines.slice(Math.max(0, line - 1 - AROUND), line - 1).join('\n');
   const below = lines.slice(endLine, endLine + AROUND).join('\n');
@@ -113,7 +124,10 @@ export function excerptOf(lines, line, endLine) {
   if (room <= 0) return own;
   const tail = Math.min(below.length, Math.max(Math.floor(room / 2), room - above.length));
   const head = Math.min(above.length, room - tail);
-  return `${hasAbove ? `${above.slice(above.length - head)}\n` : ''}${own}${hasBelow ? `\n${below.slice(0, tail)}` : ''}`;
+  // Each side cut at a whole character (partEnd’s rule), never inside a surrogate pair.
+  const from = above.length - head;
+  const start = /[\uDC00-\uDFFF]/.test(above[from] ?? '') ? from + 1 : from;
+  return `${hasAbove ? `${above.slice(start)}\n` : ''}${own}${hasBelow ? `\n${below.slice(0, partEnd(below, tail))}` : ''}`;
 }
 
 /** A line diff (longest common subsequence), good enough for documents up to a few thousand lines. */

@@ -4,7 +4,7 @@
 // the answer writes the person’s, and only review_block another agent’s.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { PERSON, personNext, threadsError } from '../shared/review-comments.mjs';
+import { OUTDATED, PERSON, personNext, threadsError } from '../shared/review-comments.mjs';
 import { regionAnchor } from '../shared/review-regions.mjs';
 import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
@@ -142,6 +142,23 @@ export function personAnswer(apps, given, event, revision) {
 }
 
 /**
+ * An update’s threads with any sent back as “outdated”, the status the agent read, given what Postbox stored for
+ * them (#2213): an outdated one its record, which the agent never sees; any other its stored status, since only
+ * Postbox marks a thread outdated. A new one sent as outdated is open.
+ * @param {any} existing  the block item as it was @param {any} block  the update
+ */
+function readBack(existing, block) {
+  if (!block.threads?.some((t) => t.status === OUTDATED && !t.outdated)) return block;
+  const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
+  const threads = block.threads.map((t) => {
+    if (t.status !== OUTDATED || t.outdated) return t;
+    const was = stored.get(t.id);
+    return was?.outdated ? { ...t, status: was.status, outdated: was.outdated } : { ...t, status: was?.status ?? 'open' };
+  });
+  return { ...block, threads };
+}
+
+/**
  * A review update’s threads (#133, #1143): an answer from before #1143 becomes threads first, the update’s comments
  * in any name but its agent’s are left out, and the threads it leaves out that others started stay. existing is the
  * item as the update reads it, reviews what to write beside it when that changed, and note what the agent is told
@@ -155,7 +172,7 @@ export function revisedReview(found, block) {
   const own = ownComments(existing, block);
   return {
     existing,
-    block: keepReviewThreads(existing, own.block),
+    block: keepReviewThreads(existing, readBack(existing, own.block)),
     reviews: existing === found ? {} : { reviews: existing.reviews },
     note: droppedText(own.dropped, existing.handle),
   };
