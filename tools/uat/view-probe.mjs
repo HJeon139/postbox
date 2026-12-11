@@ -8,6 +8,12 @@ import { js } from '../browser.mjs';
 const SETTLE_PX = 0.5;
 /** How long to wait for that frame before calling the sample unsettled, in ms. */
 const FRAME_WAIT_MS = 200;
+/**
+ * How many pairs of reads a sample takes before it’s called unsettled. A view following a reply catches up a frame
+ * after a burst of words lands (#2073: with the stream 300 ms late, End’s sample read a 19 px gap, and the next frame
+ * was at the end), so one pair that disagrees is read again a frame on. A view that keeps moving disagrees every time.
+ */
+const PAIRS = 4;
 
 /**
  * One sample per transcript (main’s, and the side panel’s when it’s open): its mode, its anchor, the offset it
@@ -16,7 +22,8 @@ const FRAME_WAIT_MS = 200;
  * sample was of the same thread and page load (origin) and the item is still mounted; else null. Read twice, a frame
  * apart: settled when both agree within half a pixel, and the view’s smooth jump to the end isn’t still running
  * (data-view-moving): a slow machine can start that scroll frames after it’s asked for, and a sample taken then reads
- * following above the end (#1238).
+ * following above the end (#1238). A pair that disagrees is read again a frame on, up to PAIRS pairs, and the sample
+ * is the last read, settled only if its own pair agreed.
  * @param {(expr: string) => Promise<any>} ev  the driver’s page.evaluate
  * @param {Record<string, { origin: number, thread: string, anchorId: string }>} last  by where, the last sample’s anchor
  */
@@ -54,15 +61,19 @@ export const sampleViews = (ev, last) =>
     const agree = (a, b) =>
       a.mode === b.mode && a.anchorId === b.anchorId && near(a.actual, b.actual) && gapAgrees(a, b) &&
       near(a.prev && a.prev.actual, b.prev && b.prev.actual);
-    const first = els.map(read);
-    const framed = await new Promise((done) => {
-      requestAnimationFrame(() => done(true));
-      setTimeout(() => done(false), ${FRAME_WAIT_MS});
-    });
-    return els.map((el, i) => {
-      const s = read(el);
-      return { ...s, settled: framed && agree(first[i], s) && !el.dataset.viewMoving };
-    });
+    const frame = () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => done(true));
+        setTimeout(() => done(false), ${FRAME_WAIT_MS});
+      });
+    let first = els.map(read);
+    for (let pair = 1; ; pair++) {
+      const framed = await frame();
+      const now = els.map(read);
+      const samples = els.map((el, i) => ({ ...now[i], settled: framed && agree(first[i], now[i]) && !el.dataset.viewMoving }));
+      if (!framed || pair >= ${PAIRS} || samples.every((s) => s.settled)) return samples;
+      first = now;
+    }
   })(${js(last)})`);
 
 /**
