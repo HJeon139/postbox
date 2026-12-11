@@ -47,7 +47,7 @@ test('#2213 at revision 30, each thread is on its own text or outdated, and the 
 
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
-  await expect(r.block.locator('.rv-thread'), 'only the threads on the draft are drawn on it').toHaveCount(threads.length - outdated.length);
+  await expect(r.block.locator('.rv-doc .rv-thread'), 'only the threads on the draft are drawn on it').toHaveCount(threads.length - outdated.length);
   await expect(r.block.locator('.review-bar')).toContainText(`${outdated.length} outdated, of ${threads.length}`);
   // The gutter marks only the lines with threads on the draft.
   const onLines = new Set(threads.filter((/** @type {any} */ t) => !t.outdated).map((/** @type {any} */ t) => t.line));
@@ -56,10 +56,29 @@ test('#2213 at revision 30, each thread is on its own text or outdated, and the 
   await viewRadio(r.block, 'Preview').click();
   await expect(r.block.locator('.rv-preview .rv-thread'), 'Preview draws only those on the draft').toHaveCount(threads.length - outdated.length);
   const said = outdated.find((/** @type {any} */ t) => t.comments.length === 2).comments[0].text;
-  await expect(r.block.getByText(said, { exact: true }), 'an outdated thread’s words are on no line').toHaveCount(0);
+  await expect(r.block.locator('.rv-preview').getByText(said, { exact: true }), 'an outdated thread’s words are on no line').toHaveCount(0);
   // Nor is its quote marked in the text: only the quotes of threads on the draft are.
   const quoted = threads.filter((/** @type {any} */ t) => !t.outdated && typeof t.quote === 'string').length;
   const marks = () => page.evaluate(() => /** @type {any} */ (CSS).highlights.get('rv-quote')?.size ?? 0);
   await expect.poll(marks, { message: 'the quotes on the draft are marked' }).toBeGreaterThan(0);
   expect(await marks(), 'and no outdated one').toBeLessThanOrEqual(quoted);
+});
+
+test('#2213 under the review bar, each outdated thread opens to the text it was on and its comments', async ({ page }) => {
+  test.setTimeout(60_000);
+  const r = await room.open(page, 'Outdated list', { revisions: 10 });
+  const gone = r.itemOf().block.threads.filter((/** @type {any} */ t) => t.outdated);
+  expect(gone.length, 'revisions took some threads’ text').toBeGreaterThan(0);
+  await synced(page, room.app);
+  const list = r.block.getByRole('group', { name: 'Outdated comments' });
+  await expect(list.locator('details'), 'one for each outdated thread').toHaveCount(gone.length);
+  const first = list.locator('details').first();
+  await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'closed, its comments don’t show').toBeHidden();
+  await first.locator('summary').click();
+  await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'open, they do').toBeVisible();
+  await expect(first.locator('.rv-excerpt'), 'with the text it was on').toContainText(gone[0].outdated.excerpt.split('\n')[0]);
+  // It stays open as more lands.
+  r.comment();
+  await synced(page, room.app);
+  await expect(first.getByText(gone[0].comments[0].text, { exact: true })).toBeVisible();
 });
