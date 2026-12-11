@@ -147,11 +147,9 @@ test('in Lines, the diff’s signs leave a 4-digit line number whole, on lines, 
   const was = `${prose}\n\n- First item\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Beta | high |`;
   const now = `${prose}\n\nA line added at the end.\n\n- First item\n- An item added\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Gamma | added |`;
   const r = await room.open(page, 'Four-digit numbers', { content: was });
-  const revised = r
-    .tools('author')
-    .update_block({
-      block: { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown', content: now, previous: was },
-    });
+  const revised = r.tools('author').update_block({
+    block: { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown', content: now, previous: was },
+  });
   expect(revised.ok, revised.message).toBe(true);
   await synced(page, room.app);
   await r.block.getByRole('button', { name: 'Show changes', exact: true }).click();
@@ -174,4 +172,23 @@ test('a topic thread opens at the top of the review waiting on the person, not p
       /** @type {Element} */ (b.closest('[data-key]')).getBoundingClientRect().top - /** @type {Element} */ (b.closest('.sp-body')).getBoundingClientRect().top,
   );
   expect(Math.abs(gap), 'the review’s top at the top of the panel').toBeLessThan(2);
+});
+
+test('a revision or reviewers’ comments leave focus on the review’s own control: a view, a verdict or Submit review', async ({ page }) => {
+  const r = await room.open(page, 'Focus on controls', { revisions: 10 });
+  const controls = {
+    'the Preview radio': viewRadio(r.block, 'Preview'),
+    'a verdict': r.block.getByRole('radiogroup', { name: 'Verdict' }).getByRole('radio', { name: 'Approve', exact: true }),
+    'Submit review': r.block.getByRole('button', { name: 'Submit review', exact: true }),
+  };
+  for (const [name, control] of Object.entries(controls))
+    for (const [what, act] of /** @type {[string, () => void][]} */ ([
+      ['a revision', r.round],
+      ['reviewers’ comments', r.comment],
+    ])) {
+      await control.focus();
+      act();
+      await synced(page, room.app);
+      await expect.soft(control, `${name} keeps focus over ${what}`).toBeFocused();
+    }
 });
