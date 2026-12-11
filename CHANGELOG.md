@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.20.4 (2026-12-11)
+
+### Fixes
+
+- **ci:** disable the runner image's microsoft apt source before apt updates
+
 ## 5.20.3 (2026-12-11)
 
 ### Fixes
