@@ -1,5 +1,5 @@
-// #2241: an agent’s update to a block that asks the person something keeps the person’s focus on the control they
-// were on, so the next key goes to it. A choice’s option, a confirm’s button or a form’s Send button fell to the page,
+// #2241: an agent’s update to a block keeps the person’s focus on the control they were on, so the next key goes to
+// it. A choice’s option, a confirm’s button, a form’s Send, a table’s row action or a card’s action fell to the page,
 // since a redraw kept focus only on a control with an id (#739). The review’s own controls are held in
 // review-stability.spec.mjs (#2208).
 
@@ -55,6 +55,19 @@ const form = (prompt, submitLabel = undefined) => ({
     { id: 'public', label: 'Public', kind: 'toggle' },
   ],
 });
+
+const table = (rows) => ({
+  id: 'runs',
+  type: 'table',
+  version: 1,
+  title: 'Runs',
+  fallback: 'Runs',
+  columns: [{ id: 'name', label: 'Name' }],
+  rows: rows.map((name) => ({ id: name, cells: { name } })),
+  rowAction: { id: 'open', label: 'Open' },
+});
+const card = (body, actions) => ({ id: 'job', type: 'card', version: 1, title: 'The job', fallback: 'The job', body, actions });
+const code = (text) => ({ id: 'snippet', type: 'code', version: 1, title: 'A snippet', fallback: 'A snippet', language: 'js', code: text });
 
 let n = 0;
 /** Shows the block in a conversation of its own, and returns its tools and its block on the page. */
@@ -191,6 +204,33 @@ const renamed = [
     text: 'Renamed',
     before: (el) => el.getByRole('radio', { name: 'A new one' }),
     after: (el) => el.getByRole('radio', { name: 'A fresh one' }),
+  },
+  {
+    kind: 'a table’s row action, with a row added above its row',
+    block: table(['alpha', 'beta']),
+    next: table(['zero', 'alpha', 'beta']),
+    text: 'zero',
+    before: (el) => el.getByRole('row', { name: /beta/ }).getByRole('button', { name: 'Open' }),
+    after: (el) => el.getByRole('row', { name: /beta/ }).getByRole('button', { name: 'Open' }),
+  },
+  {
+    kind: 'a card’s action with a new label, and another added before it',
+    block: card('It failed.', [{ id: 'retry', label: 'Retry' }]),
+    next: card('It failed twice.', [
+      { id: 'logs', label: 'Show logs' },
+      { id: 'retry', label: 'Retry again' },
+    ]),
+    text: 'failed twice',
+    before: (el) => el.getByRole('button', { name: 'Retry' }),
+    after: (el) => el.getByRole('button', { name: 'Retry again' }),
+  },
+  {
+    kind: 'a code block’s Copy',
+    block: code('let a = 1;'),
+    next: code('let a = 2;'),
+    text: 'let a = 2;',
+    before: (el) => el.getByRole('button', { name: 'Copy' }),
+    after: (el) => el.getByRole('button', { name: 'Copy' }),
   },
 ];
 

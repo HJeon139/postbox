@@ -1,8 +1,8 @@
-// Focus on an asking block’s own controls kept when the block is drawn again (app/AGENTS.md, “Accessibility and
-// keyboard”): a choice’s option, a confirm’s button, a form’s Send, a review’s view, verdict or Submit review. An agent’s
-// update or another agent’s comments replace the whole block, and focus fell to the page, so the next key went nowhere
-// (#2208, #2241). A field with an id keeps its caret through the transcript’s redraw (rerender-state.mjs, holdFocus),
-// and a review’s comment boxes keep their own (review-comment-box.mjs).
+// Focus on a block’s own controls kept when the block is drawn again (app/AGENTS.md, “Accessibility and keyboard”): a
+// choice’s option, a confirm’s button, a form’s Send, a table’s row action, a card’s action, a review’s view, verdict
+// or Submit review. An agent’s update or another agent’s comments replace the whole block, and focus fell to the page,
+// so the next key went nowhere (#2208, #2241). A field with an id keeps its caret through the transcript’s redraw
+// (rerender-state.mjs, holdFocus), and a review’s comment boxes keep their own (review-comment-box.mjs).
 
 import { followLines } from '/shared/review-diff.mjs';
 
@@ -25,8 +25,9 @@ const keyOf = (el) => {
 
 /**
  * What a block’s renderer names a control by, when its label can change but it stays the same control: a choice’s
- * option by its id, a Send or a confirm’s buttons by what they do (blocks.mjs, data-part). It alone finds that control
- * again, so an option the agent removed takes focus with it and gives it to no other, which the next key would pick.
+ * option by its id, a table’s row action by its row, a card’s action by its id, a Send or a confirm’s buttons by what
+ * they do (blocks.mjs, data-part). It alone finds that control again, so an option the agent removed takes focus with
+ * it and gives it to no other, which the next key would pick.
  * @param {Element} el
  */
 const partOf = (el) => (el instanceof HTMLElement ? (el.dataset.part ?? null) : null);

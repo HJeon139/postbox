@@ -82,7 +82,7 @@ export function renderBlock(item, ctx) {
   const b = item.block;
   track(item);
   // An agent’s update keeps the person’s focus on the same control (#2241). A review notes its own: its lines move.
-  if (ASKING.has(b.type) && b.type !== 'review') requestAnimationFrame(keepBlockFocus(item.id));
+  if (b.type !== 'review') requestAnimationFrame(keepBlockFocus(item.id));
   const r = RENDER[b.type];
   const node = r(b, asDrawn(item), ctx);
   closing(node, item, (setError) => submit(item, ctx, 'dismiss', {}, setError));
@@ -291,6 +291,7 @@ const RENDER = {
           type: 'button',
           'aria-label': d.expanded ? 'Collapse table' : 'Expand table',
           'aria-pressed': String(d.expanded),
+          dataset: { part: 'expand' },
           onclick: () => {
             d.expanded = !d.expanded;
             node.replaceWith(renderBlock(item, ctx));
@@ -306,6 +307,7 @@ const RENDER = {
         'button',
         {
           type: 'button',
+          dataset: { part: `sort:${c.id}` },
           onclick: () => {
             d.dir = d.sort === c.id ? -d.dir : 1;
             d.sort = c.id;
@@ -329,6 +331,7 @@ const RENDER = {
               'button.btn.sm.ghost',
               {
                 type: 'button',
+                dataset: { part: `row:${r.id}` },
                 onclick: () =>
                   ctx.act(b.rowAction.id, { rowId: r.id }).catch((e) => {
                     status.textContent = e.message;
@@ -428,7 +431,15 @@ const RENDER = {
         ? h(
             'div.block-foot',
             b.actions.map((a) =>
-              h('button.btn', { type: 'button', onclick: () => ctx.act(a.id, {}).catch((e) => status.replaceChildren(errLine(e.message))) }, a.label),
+              h(
+                'button.btn',
+                {
+                  type: 'button',
+                  dataset: { part: `action:${a.id}` },
+                  onclick: () => ctx.act(a.id, {}).catch((e) => status.replaceChildren(errLine(e.message))),
+                },
+                a.label,
+              ),
             ),
             status,
           )
