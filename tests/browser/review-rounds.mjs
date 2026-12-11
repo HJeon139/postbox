@@ -1,9 +1,10 @@
 // A review driven through many revisions, as real ones run (designs/review-experience.md, “Tests that hold it”): a
 // scripted @author and three reviewers, @critic, @perf and @style, on a Markdown draft of about 150 lines with an image
-// and a Mermaid diagram. Each round, every reviewer comments on a line and on a quote; then the author replies to the
-// open threads, resolves them, and revises the text. Revision 3 deletes a paragraph and revision 5 moves one. The
-// review can be in the conversation or in a topic thread, whose turns speak there. Agents act only through
-// rt.toolsFor(sessionId, turn): show_block, update_block and review_block.
+// wider than any review and a Mermaid diagram. Each round, every reviewer comments on a line and on a quote, @style at
+// length; then the author replies to the open threads, resolves them, and revises the text. Revision 3 deletes a
+// paragraph, revision 5 moves one, and revision 7 inserts three near the top. The review can be in the conversation or
+// in a topic thread, whose turns speak there. Agents act only through rt.toolsFor(sessionId, turn): show_block,
+// update_block and review_block.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,6 +20,8 @@ const PARAGRAPHS = 60;
 export const DELETED = 10;
 export const MOVED = 20;
 const MOVED_TO = 44;
+/** The paragraphs revision 7 inserts after paragraph 2, numbered past the draft’s own so no comment lands on them. */
+export const INSERTED = [100, 101, 102];
 const WORDS = ['budget', 'latency', 'cache', 'schema', 'rollout', 'queue', 'index', 'quota', 'replica', 'shard'];
 
 /** Paragraph i’s text as written first: its number, and a word of its own, which quotes find. */
@@ -37,6 +40,7 @@ export function draftAt(revision) {
       paras = paras.filter((p) => p !== moved);
       paras.splice(paras.findIndex((p) => p.i === MOVED_TO) + 1, 0, moved);
     }
+    if (r === 7) paras.splice(3, 0, ...INSERTED.map((i) => ({ i, text: paragraphText(i) })));
   }
   const out = ['# The storage plan', ''];
   for (const [k, p] of paras.entries()) {
@@ -64,6 +68,15 @@ function quoteOn(revision, i) {
   return { line, col, endLine: line, endCol: col + quote.length - 1, quote };
 }
 
+/** @style’s comment: several paragraphs and a list, as a careful reviewer writes. @param {number} line @param {number} revision */
+const longComment = (line, revision) =>
+  [
+    `@style on line ${line} in revision ${revision}: this paragraph reads well on its own, but it leans on terms the plan hasn’t defined yet.`,
+    'Either define them where they first appear, or link to the glossary. A reader who lands here from a search won’t have read the parts above.',
+    '- Say what the budget covers.\n- Say who signs off on it.\n- Say when it is reviewed again.',
+    'The numbers would also read better in a table, with a row per quarter and the units in the header, so they line up when compared.',
+  ].join('\n\n');
+
 /**
  * Starts a spec’s Postbox with the author, the reviewers and the image the draft shows, in the author’s folder.
  * open(page, title, { topic, revisions }) shows the review in a conversation of its own, or in a topic thread there,
@@ -75,7 +88,8 @@ export async function roundsRoom(name) {
   const { rt, store } = app;
   const folder = join(app.root, 'author-folder');
   await mkdir(join(folder, 'figs'), { recursive: true });
-  await writeFile(join(folder, 'figs/load.png'), png(320, 120, 0, 0x60));
+  // Wider than any review, so it has to fit (#2206).
+  await writeFile(join(folder, 'figs/load.png'), png(1600, 120, 0, 0x60));
   const projectId = Object.values(rt.store.state.projects)[0].id;
   store.emit('project', { ...rt.s.projects[projectId], folder });
   // The agents’ turns are scripted here, so what Postbox delivers them asks nothing back.
@@ -84,12 +98,12 @@ export async function roundsRoom(name) {
   const personas = ['author', ...REVIEWERS].map((handle) => arrange.persona(rt, handle) ?? rt.createPersona({ handle }));
   /**
    * @param {import('@playwright/test').Page} page @param {string} title
-   * @param {{ topic?: boolean, revisions?: number }} [opts]  topic: show it in a topic thread; revisions: drive it to
-   *   that many before the page opens
+   * @param {{ topic?: boolean, revisions?: number, content?: string }} [opts]  topic: show it in a topic thread;
+   *   revisions: drive it to that many before the page opens; content: a draft of the spec’s own, not driven in rounds
    */
-  async function open(page, title, { topic = false, revisions = 1 } = {}) {
+  async function open(page, title, { topic = false, revisions = 1, content = draftAt(1) } = {}) {
     const thread = rt.createThread({ projectId, title, personaIds: personas.map((p) => p.id) });
-    const r = await shownReview(app, thread, topic);
+    const r = await shownReview(app, thread, topic, content);
     r.to(revisions);
     await page.goto(`${app.origin}/#/t/${thread.id}${topic ? `/side/${r.where}` : ''}`);
     await synced(page, app);
@@ -102,9 +116,9 @@ export async function roundsRoom(name) {
 
 /**
  * The author shows the review in the conversation, or in a topic thread it starts there, and the agents’ rounds on it.
- * @param {any} app @param {any} thread @param {boolean} topic
+ * @param {any} app @param {any} thread @param {boolean} topic @param {string} content
  */
-async function shownReview(app, thread, topic) {
+async function shownReview(app, thread, topic, content) {
   const { rt, store } = app;
   const sessionOf = (/** @type {string} */ handle) => arrange.agentIn(rt, thread.id, handle);
   let where = thread.id;
@@ -116,7 +130,7 @@ async function shownReview(app, thread, topic) {
   const tools = (/** @type {string} */ handle) => rt.toolsFor(sessionOf(handle).id, /** @type {any} */ ({ threadId: where }));
   const blockId = `plan-${thread.id}`;
   const base = { id: blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown' };
-  const block = { ...base, content: draftAt(1), files: [{ path: 'figs/load.png' }] };
+  const block = { ...base, content, files: [{ path: 'figs/load.png' }] };
   const { args, files } = await arrange.blockFiles(rt, sessionOf('author').id, 'show_block', { block });
   const shown = tools('author').show_block(args, { files });
   expect(shown.ok, shown.message).toBe(true);
@@ -131,14 +145,19 @@ async function shownReview(app, thread, topic) {
  */
 function rounds(base, itemOf, tools) {
   let revision = 1;
+  /** How many comments the reviewers sent, each a thread of its own. */
+  let sent = 0;
   function comment() {
     for (const [k, handle] of REVIEWERS.entries()) {
       const onLine = lineOf(revision, (revision * 3 + k * 11 + 1) % PARAGRAPHS) || 1;
       const quoted = (revision * 5 + k * 13 + 2) % PARAGRAPHS;
-      const comments = [{ line: onLine, text: `@${handle} on line ${onLine} in revision ${revision}: say why.` }];
+      const comments = [
+        { line: onLine, text: handle === 'style' ? longComment(onLine, revision) : `@${handle} on line ${onLine} in revision ${revision}: say why.` },
+      ];
       if (lineOf(revision, quoted)) comments.push({ ...quoteOn(revision, quoted), text: `@${handle} asks about this in revision ${revision}.` });
       const said = tools(handle).review_block({ blockId: base.id, verdict: k === 0 ? 'request_changes' : 'comment', comments });
       expect(said.ok, said.message).toBe(true);
+      sent += comments.length;
     }
   }
   function revise() {
@@ -157,5 +176,5 @@ function rounds(base, itemOf, tools) {
   const to = (n) => {
     while (revision < n) round();
   };
-  return { comment, revise, round, to, revision: () => revision };
+  return { comment, revise, round, to, revision: () => revision, sent: () => sent };
 }
