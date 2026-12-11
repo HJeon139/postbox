@@ -77,13 +77,15 @@ Postbox and the daemon speak JSON lines over the SSH channel’s stdio. No socke
 | `write { turn, line }` | A line for a held stdin |
 | `answer { turn, prompt, result }` | Answers a permission prompt waiting in the shim. A prompt’s identity is its turn and its ID, since each turn’s shim picks its own IDs; the daemon also names each one (`entry`), which is what Postbox tells a resend from another prompt by ([#353](https://github.com/HJeon139/postbox/issues/353)) |
 | `reply { turn, id, ok, text }` | Answers a tool call the daemon passed on, such as `search_assets` |
+| `file-read { transfer, offset }` | Planned ([review-media.md](review-media.md), “The copy runs in the background”): the next chunks of a review file the broker recorded for a queued `show_block` or `update_block`, from that offset, at most 4 of 1 MiB unanswered. The daemon reopens the file by its record (same device, inode and size) and closes it after 60 s with no read. A queued call with files carries `{ name, path, size, type, transfer }` for each, in place of base64 |
+| `file-end { transfer }` | Planned: Postbox has the whole file, or canceled its copy; the daemon drops the transfer’s record |
 | `check` | Runs the host’s `signInCheck`, as an argument list with no shell |
 | `signins` | Asks whether each harness the welcome found is signed in, by that harness’s own status command (`claude auth status`, `codex login status`, `kiro-cli whoami --format json`, in `server/remote/host/harness-signin.mjs`), run as an argument list with no shell and no stdin, with a turn’s environment, for at most 15 s; a sign-in is kept 60 s, and a sign-out or unknown is asked again next time. `signed { harnesses: [{ name, state, method?, expiresAt? }] }` answers it, one entry per harness: `signed-in`, `signed-out` or `unknown`, and when signed in the method (such as `claude.ai` or `BuilderId`) and when it runs out (epoch ms, or null). The command’s output never crosses, since it names the account. A daemon from before it refuses it as a message it doesn’t carry, which Postbox reads as unknown ([#1608](https://github.com/HJeon139/postbox/issues/1608)) |
 | `stop { turn }` | SIGINT to the turn’s process group, then SIGKILL after a grace period, once the runner is matched. For Codex, `turn/interrupt` first |
 | `ack { turn, upTo }` | Postbox has applied lines up to that offset |
 | `remove` | Stops everything and deletes `~/.postbox-remote`. If a runner is still alive after Stop’s grace period and a further wait, it deletes nothing and says so: deleting its records and the token would leave it running with nothing on either machine able to stop it |
 
-The daemon sends back stream lines with their offsets, turn endings, queued tool calls and waiting prompts. A line’s offset is its identity, so on reconnect Postbox asks for everything after the last one it applied, and applies each once.
+The daemon sends back stream lines with their offsets, turn endings, queued tool calls and waiting prompts, and, planned, `file-chunk { transfer, offset, base64 }` for a `file-read`, or `file-gone { transfer, why }` when the file is gone or no longer the one checked. A line’s offset is its identity, so on reconnect Postbox asks for everything after the last one it applied, and applies each once.
 
 ## Stop sends SIGINT
 
