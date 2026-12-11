@@ -1,7 +1,8 @@
 // Which lines of a review's text a revision keeps (#2213, designs/review-experience.md, decision 9 as the owner ruled it
 // on 11 December 2026): a sent line comment follows its line only when the diff keeps that line, unchanged in place or
-// moved with a block around it, and never by a match of its text alone, so a comment on one function's closing brace
-// never lands on another's. Pure, so the server and the tests share it.
+// moved inside a block with a line found once in each text, and never by a match of its text alone, so a comment on a
+// deleted function's closing brace never lands on another's. Where the line diff itself pairs two alike lines, it
+// follows the diff, as the page draws it. Pure, so the server and the tests share it.
 
 import { diffLines } from './review-diff.mjs';
 
@@ -9,14 +10,12 @@ import { diffLines } from './review-diff.mjs';
 const CELLS = 4_000_000;
 /** The fewest lines a moved block has for its lines to follow it. */
 const BLOCK = 2;
-/** The most places a dropped line is looked for among the added ones. */
-const LOOKS = 20;
 
 /**
- * Each old line the diff keeps, 1-based, with its line in the new text. The lines the two texts start and end with
- * pair first; the rest pair by the line diff, or, past CELLS, by the lines found exactly once in each (as patience
- * diff anchors them). Then a run of BLOCK or more old lines the diff dropped that appears whole among the new lines it
- * added is a moved block, and its lines pair too. Linear in the text, but for the diff of its changed middle.
+ * Each old line the diff keeps, 1-based, with its line in the new text: the diff the page draws (diffLines), whose
+ * lines the two texts start with pair first, as it pairs them; past CELLS, the lines found exactly once in each pair
+ * instead (as patience diff anchors them). Then a run of BLOCK or more old lines the diff dropped that appears whole
+ * among the new lines it added, holding a line found once in each text, is a moved block, and its lines pair too. Linear in the text, but for the diff of its changed middle.
  * @param {string[]} was @param {string[]} now
  * @returns {Map<number, number>}
  */
@@ -25,15 +24,12 @@ export function keptLines(was, now) {
   const kept = new Map();
   let head = 0;
   while (head < was.length && head < now.length && was[head] === now[head]) kept.set(head + 1, ++head);
-  let tail = 0;
-  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) {
-    kept.set(was.length - tail, now.length - tail);
-    tail++;
-  }
-  const a = was.slice(head, was.length - tail);
-  const b = now.slice(head, now.length - tail);
+  // No trim at the end: the line diff pairs a text’s last lines its own way, and the page draws that diff.
+  const a = was.slice(head);
+  const b = now.slice(head);
   const pairs = a.length * b.length <= CELLS ? diffPairs(a, b) : onceEachPairs(a, b);
-  for (const [i, j] of [...pairs, ...movedPairs(a, b, pairs)]) kept.set(head + i + 1, head + j + 1);
+  const once = onceInEach(was, now);
+  for (const [i, j] of [...pairs, ...movedPairs(a, b, pairs, once)]) kept.set(head + i + 1, head + j + 1);
   return kept;
 }
 
@@ -85,33 +81,50 @@ function onceEachPairs(a, b) {
 
 /**
  * The pairs of 0-based lines in blocks the diff dropped and added elsewhere whole: each run of BLOCK or more dropped old
- * lines that reads the same as a run of added new lines. @param {string[]} a @param {string[]} b
- * @param {[number, number][]} pairs  what the diff kept @returns {[number, number][]}
+ * lines that reads the same as a run of added new lines around a line found once in each text, grown out from that line
+ * both ways. Linear in the text: each line joins at most one run.
+ * @param {string[]} a @param {string[]} b @param {[number, number][]} pairs  what the diff kept
+ * @param {(line: string) => boolean} once  whether a line is found once in each text @returns {[number, number][]}
  */
-function movedPairs(a, b, pairs) {
+function movedPairs(a, b, pairs, once) {
   const usedA = new Set(pairs.map(([i]) => i));
   const usedB = new Set(pairs.map(([, j]) => j));
-  /** @type {Map<string, number[]>} where each added line is, by its text */
+  /** @type {Map<string, number>} where each added line found once is */
   const added = new Map();
-  for (const [j, x] of b.entries()) if (!usedB.has(j)) added.set(x, [...(added.get(x) ?? []), j]);
+  for (const [j, x] of b.entries()) if (!usedB.has(j) && once(x)) added.set(x, j);
+  const free = (/** @type {number} */ i, /** @type {number} */ j) =>
+    i >= 0 && j >= 0 && i < a.length && j < b.length && !usedA.has(i) && !usedB.has(j) && a[i] === b[j];
   /** @type {[number, number][]} */
   const out = [];
   for (let i = 0; i < a.length; i++) {
-    if (usedA.has(i)) continue;
-    let best = { j: -1, n: 0 };
-    // The first few places each line was added, so a text of many blank lines costs no more than a few looks a line.
-    for (const j of (added.get(a[i]) ?? []).slice(0, LOOKS)) {
-      let n = 0;
-      while (i + n < a.length && j + n < b.length && !usedA.has(i + n) && !usedB.has(j + n) && a[i + n] === b[j + n]) n++;
-      if (n > best.n) best = { j, n };
-    }
-    if (best.n < BLOCK) continue;
-    for (let k = 0; k < best.n; k++) {
-      out.push([i + k, best.j + k]);
+    const j = added.get(a[i]);
+    if (j === undefined || usedA.has(i) || usedB.has(j)) continue;
+    let back = 0;
+    while (free(i - back - 1, j - back - 1)) back++;
+    let ahead = 1;
+    while (free(i + ahead, j + ahead)) ahead++;
+    if (back + ahead < BLOCK) continue;
+    for (let k = -back; k < ahead; k++) {
+      out.push([i + k, j + k]);
       usedA.add(i + k);
-      usedB.add(best.j + k);
+      usedB.add(j + k);
     }
-    i += best.n - 1;
   }
   return out;
+}
+
+/**
+ * Whether a line is found exactly once in each text. One pass over each. @param {string[]} was @param {string[]} now
+ * @returns {(line: string) => boolean}
+ */
+function onceInEach(was, now) {
+  const count = (/** @type {string[]} */ xs) => {
+    /** @type {Map<string, number>} */
+    const m = new Map();
+    for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+    return m;
+  };
+  const inWas = count(was);
+  const inNow = count(now);
+  return (line) => inWas.get(line) === 1 && inNow.get(line) === 1;
 }
