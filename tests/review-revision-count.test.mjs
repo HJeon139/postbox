@@ -237,3 +237,23 @@ test('#2214 an update_app that keeps the code is no revision of its review; an u
   assert.equal(it().revision, 2);
   assert.equal(it().closed, null);
 });
+
+test('#2214 an app review answered on a version that doesn’t exist, or with no code recorded, asks again on its next update', () => {
+  for (const how of ['no such version', 'no code recorded']) {
+    const { t, rt, mine } = setup();
+    const tools = rt.toolsFor(mine.id);
+    const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
+    assert.equal(tools.show_app({ id: 'one', title: 'One', code: '<p>v1</p>', permissions: [] }).ok, true);
+    assert.equal(tools.show_block({ block: app }).ok, true);
+    const it = () => rt.store.items(t.id).find((i) => i.block?.id === 'rv-app');
+    rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [], ...(how === 'no such version' ? { shownVersion: 99 } : {}) }, 1);
+    if (how === 'no code recorded') {
+      const { appCode: _c, ...rest } = it();
+      arrange.setItem(rt, t.id, it().id, { ...rest, appCode: undefined });
+    }
+    it().answer.read = true;
+    assert.equal(tools.update_block({ block: { ...app, title: 'Renamed' } }).ok, true);
+    assert.equal(it().revision, 2, how);
+    assert.equal(it().answered, false, how);
+  }
+});
