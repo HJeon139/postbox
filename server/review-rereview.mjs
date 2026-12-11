@@ -17,10 +17,11 @@ const WAITING = new Set(['open', ADDRESSED]);
 const linesOf = (lines, t) => (typeof t.line === 'number' ? lines.slice(t.line - 1, t.endLine ?? t.line).join('\n') : '');
 
 /**
- * Whether a revision is over a thread that waited: it’s addressed now, or its text changed or went.
+ * Whether a revision is over a thread that waited: it addressed it, or its text changed or went.
  * @param {any} before @param {any} after @param {string[]} was @param {string[]} now
  */
-const over = (before, after, was, now) => after.status === ADDRESSED || Boolean(after.outdated) || linesOf(was, before) !== linesOf(now, after);
+const over = (before, after, was, now) =>
+  (after.status === ADDRESSED && before.status !== ADDRESSED) || Boolean(after.outdated && !before.outdated) || linesOf(was, before) !== linesOf(now, after);
 
 /**
  * The Re-review entries a review’s revision makes, one for each reviewer whose threads it is over (#2216), as a
@@ -63,7 +64,8 @@ function send(apps, { author, handles, members, existing, patch, where }) {
       source: 'rereview',
       itemId: existing.id,
       from: author.handle,
-      message: { kind: 'event', event, blockItemId: existing.id },
+      // No blockItemId: a re-review isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
+      message: { kind: 'event', event },
     });
   }
 }

@@ -156,3 +156,27 @@ test('#2216 the person settles any addressed thread', async () => {
   s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   assert.equal(s.thread('critic-1').status, 'resolved');
 });
+
+test('#2216 a reviewer’s re-review turn leaves the person’s unread answer to the author unread', async () => {
+  /** @type {Record<string, () => void>} */
+  const release = {};
+  const s = setup(async (handle, m) => {
+    if (m.kind !== 'event' && !release[handle]) await new Promise((r) => (release[handle] = r));
+  });
+  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.settle();
+  // Both are busy: critic’s re-review and the person’s answer to revision 2 wait.
+  s.rt.sendMessage(s.t.id, { text: '@author @critic keep going' });
+  for (let i = 0; i < 100 && !(release.author && release.critic); i++) await sleep(5);
+  s.update({ content: V1.replace('We index first.', 'We index first, now.'), previous: V1 });
+  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }] }, 2);
+  release.critic();
+  for (let i = 0; i < 100 && !s.rereviews('critic').length; i++) await sleep(5);
+  await sleep(20);
+  assert.equal(s.rereviews('critic').length, 1);
+  assert.equal(s.item().answer.read, false, 'the author hasn’t read it');
+  const r = s.rt.toolsFor(s.author.id).update_block({ block: { ...base, content: V1, threads: s.item().block.threads } });
+  assert.equal(r.ok, false, 'so an update over it is refused (#123)');
+  release.author();
+  await s.settle();
+});
