@@ -58,7 +58,7 @@ async function review(page, id, code) {
 
 test('#855 an app that names no parts says so, and the person comments on the whole app', async ({ page }) => {
   const { block, blockId } = await review(page, 'bare', BARE);
-  await expect(block.locator('.rv-pins p'), 'the hint says there’s nothing to click').toHaveText('This app marks no parts to comment on.');
+  await expect(block.locator('.rv-pins p[data-app-hint]'), 'the hint says there’s nothing to click').toHaveText('This app marks no parts to comment on.');
   await block.getByRole('button', { name: 'Comment on the whole app' }).click();
   const box = page.getByRole('textbox', { name: 'Comment on the whole app' });
   await expect(box, 'a comment box on the whole app, with focus in it').toBeFocused();
@@ -72,7 +72,9 @@ test('#855 an app that names no parts says so, and the person comments on the wh
 
 test('#855 an app that names parts keeps its tags, and a tag’s click opens a comment box on that part', async ({ page }) => {
   const { block } = await review(page, 'named', NAMED);
-  await expect(block.locator('.rv-pins p'), 'the hint points at the highlighted parts').toHaveText('Or click a highlighted part of the app to comment on it.');
+  await expect(block.locator('.rv-pins p[data-app-hint]'), 'the hint points at the highlighted parts').toHaveText(
+    'Or click a highlighted part of the app to comment on it.',
+  );
   await expect(block.getByRole('button', { name: 'Comment on the whole app' }), 'and the whole app still takes a comment').toBeVisible();
   const frame = block.frameLocator('iframe.app-iframe');
   await expect(frame.locator('.pb-anchor-tag'), 'a name tag on each part').toHaveText(['title', 'chart']);
@@ -129,7 +131,7 @@ test('a comment typed in a part’s box but not yet added goes with Submit revie
 
 test('#855 an app that names its parts only after an await gets the hint for its parts, not “no parts”', async ({ page }) => {
   const { block } = await review(page, 'late', LATE);
-  await expect(block.locator('.rv-pins p'), 'once it names its title').toHaveText('Or click a highlighted part of the app to comment on it.');
+  await expect(block.locator('.rv-pins p[data-app-hint]'), 'once it names its title').toHaveText('Or click a highlighted part of the app to comment on it.');
   await expect(block.frameLocator('iframe.app-iframe').locator('.pb-anchor-tag'), 'its tag').toHaveText(['title']);
 });
 

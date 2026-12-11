@@ -669,7 +669,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 
 /* ───────── Review ───────── */
 
-.rv-doc { display: grid; grid-template-columns: 44px 1fr; font-size: 13.5px; position: relative; }
+/* --gut is the gutter’s width, for lines and for the rows and items a rendered block puts in it (.g-abs). A draft past
+   line 99 (wide-ln) gets room for four digits beside a diff’s + or −, which covered the first digit before (#2212). */
+.rv-doc { --gut: 44px; display: grid; grid-template-columns: var(--gut) 1fr; font-size: 13.5px; position: relative; }
+.rv-doc.wide-ln { --gut: 64px; }
 /* An image in Lines sits outside .md, so it scales to fit here, as in Preview: at its natural width it widened the
    text column, and every line ran past the review’s edge (#2206). */
 .rv-doc img.md-img { max-width: 100%; height: auto; }
@@ -698,7 +701,9 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 /* A rendered block wraps like a reply: a table column is never narrower than its longest word (break-word,
    unlike word-break: break-word, doesn't shrink it), and only a word wider than its column, a URL say, wraps. */
 .rv-doc .rv-block > .tx { padding: 8px 12px; white-space: normal; word-break: normal; overflow-wrap: break-word; }
-.rv-doc .g-ln.g-abs { position: absolute; left: 0; width: 44px; padding: 0 10px 0 0; }
+/* Only its top and bottom padding differ from a line’s: its number keeps a line’s right edge, so a sign has as much
+   room beside it as beside a line’s (#2212). */
+.rv-doc .g-ln.g-abs { position: absolute; left: 0; width: var(--gut); padding-block: 0; }
 .rv-u.marked { background: var(--mark); }
 .rv-u.add, .rv-u.mod { background: var(--diff-add); }
 .rv-u.del { background: var(--diff-del); text-decoration: line-through; text-decoration-color: var(--dim); }

@@ -154,7 +154,7 @@ test.describe('dark', () => {
   });
 });
 
-test('#248 a draft revised without a revision of its own opens each revision in Lines, as v2 then v3, with its diff', async ({ page }) => {
+test('#248 a draft revised without a revision of its own shows as v2 then v3, and Show changes opens its diff in Lines', async ({ page }) => {
   const { rt } = room.app;
   const { thread, block, itemOf } = await room.withReview(page, 'Revised');
   await expect(block.locator('.block-head .small.dim').filter({ hasText: /^v\d+$/ })).toHaveText('v1');
@@ -164,7 +164,14 @@ test('#248 a draft revised without a revision of its own opens each revision in 
     await expect.poll(() => itemOf().revision, { message: `revision ${n}` }).toBe(n);
     await room.idle();
     await synced(page, room.app);
-    await expect(viewRadio(block, 'Lines'), `revision ${n} opens in Lines`).toHaveAttribute('aria-checked', 'true');
+    await expect(block.getByRole('status'), `revision ${n}’s notice`).toContainText(`Revision ${n} arrived.`);
+    // The view stays the person’s (designs/review-experience.md, “Revisions don’t move the person”): Preview, until
+    // they ask for the changes, and Lines after.
+    if (n === 2) {
+      await expect(viewRadio(block, 'Preview'), 'revision 2 keeps Preview').toHaveAttribute('aria-checked', 'true');
+      await block.getByRole('button', { name: 'Show changes', exact: true }).click();
+    }
+    await expect(viewRadio(block, 'Lines'), `revision ${n} in Lines`).toHaveAttribute('aria-checked', 'true');
     await expect(changes.getByRole('radio'), `v${n}, with its diff`).toHaveText([`Diff v${n - 1} → v${n}`, `v${n}`]);
   }
 });

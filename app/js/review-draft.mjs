@@ -9,6 +9,8 @@ export const newReviewDraft = (content) => ({
   composing: null,
   composingText: '',
   composingSelection: null,
+  // The text the open box quoted, once a revision took it away: the box stays, on that line, and says so.
+  composingGone: null,
   // The region of the app the open new comment is on, if the person marked one (#856), and the box being marked.
   composingRegion: null,
   marking: null,
@@ -44,6 +46,7 @@ export function startComment(draft, key, region = null) {
   draft.composing = key;
   draft.composingText = parked ? parked.text : '';
   draft.composingSelection = null;
+  draft.composingGone = null;
   draft.composingRegion = region;
   // A comment box opened leaves marking a region (#856).
   draft.marking = null;
@@ -84,8 +87,17 @@ export function commentAt(key, text, app, region = null) {
  */
 export function addComposing(draft, app) {
   const text = typeof draft.composingText === 'string' ? draft.composingText.trim() : '';
-  if (draft.composing !== null && text) draft.comments = [...draft.comments, commentAt(draft.composing, text, app, draft.composingRegion)];
+  if (draft.composing !== null && text) draft.comments = [...draft.comments, composed(draft, text, app)];
   stopComment(draft);
+}
+
+/**
+ * The open box’s new comment, with the text it quoted if a revision took that away, so the draft says so as the box did.
+ * @param {any} draft @param {string} text @param {boolean} app
+ */
+export function composed(draft, text, app) {
+  const c = commentAt(draft.composing, text, app, draft.composingRegion);
+  return typeof draft.composingGone === 'string' ? { ...c, gone: draft.composingGone } : c;
 }
 
 /** Closes the open comment box and forgets its unfinished text. @param {any} draft */
@@ -93,6 +105,7 @@ export function stopComment(draft) {
   draft.composing = null;
   draft.composingText = '';
   draft.composingSelection = null;
+  draft.composingGone = null;
   draft.composingRegion = null;
 }
 
@@ -130,10 +143,15 @@ function follow(key, from, to) {
 
 /**
  * The open comment box, and the text set aside for one (#858), go with their line or selection when the agent revises
- * the text. An app’s part (a string) stays. @param {any} draft @param {string} from @param {string} to
+ * the text. A box whose quote is gone stays open on its line, and keeps the quote to say its text changed. An app’s
+ * part (a string) stays. @param {any} draft @param {string} from @param {string} to
  */
 export function followOpen(draft, from, to) {
-  if (draft.composing !== null && typeof draft.composing !== 'string') draft.composing = follow(draft.composing, from, to);
+  if (draft.composing !== null && typeof draft.composing !== 'string') {
+    const quote = typeof draft.composing === 'object' ? draft.composing.quote : null;
+    draft.composing = follow(draft.composing, from, to);
+    if (quote && typeof draft.composing === 'number') draft.composingGone = quote;
+  }
   draft.parked = draft.parked.map((p) => (typeof p.key === 'string' ? p : { ...p, key: follow(p.key, from, to) }));
 }
 
