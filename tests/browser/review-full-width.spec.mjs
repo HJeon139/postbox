@@ -1,5 +1,6 @@
 // A review uses the width it’s given (#179, #486): in Lines, an image wider than the review fits it, as it does in
-// Preview, so one wide figure doesn’t widen every line past the review’s edge.
+// Preview, so one wide figure doesn’t widen every line past the review’s edge; and a topic thread’s full screen gives
+// its review the window’s width, past the message column, as the conversation does, while its messages keep to it.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -79,3 +80,23 @@ for (const inTopic of [false, true])
     expect(lines.runs, 'no line runs past the review’s edge').toBeLessThanOrEqual(lines.width);
     expect(lines.images[0], 'the image is drawn no wider than the review').toBeLessThanOrEqual(lines.width);
   });
+
+test('a topic thread’s full screen gives its review the window’s width, and its messages keep to the column', async ({ page }) => {
+  const { t, where, item } = await showWide('Full screen', { inTopic: true });
+  arrange.post(app.rt, where, { kind: 'user', text: 'A message in the thread.' });
+  await page.goto(`${app.origin}/#/t/${t.id}/side/${where}`);
+  await synced(page, app);
+  const block = page.locator(`[data-block-item="${item.id}"]`);
+  await expect(block).toBeVisible();
+  await page.locator('#thread-full').click();
+  await expect(page.locator('.sidepanel.pane-full')).toBeVisible();
+  const widths = await page.evaluate((id) => {
+    const w = (/** @type {Element | null} */ e) => Math.round(e?.getBoundingClientRect().width ?? 0);
+    const message = [...document.querySelectorAll('.sidepanel .col.turn')].find((c) => c.textContent?.includes('A message in the thread.'));
+    const column = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--col-w'));
+    return { window: innerWidth, block: w(document.querySelector(`[data-block-item="${id}"]`)), message: w(message ?? null), column };
+  }, item.id);
+  expect(widths.block, 'the review is wider than the message column').toBeGreaterThan(widths.column);
+  expect(widths.block, 'it takes most of the window').toBeGreaterThan(widths.window * 0.9);
+  expect(widths.message, 'a message keeps to the column').toBeLessThanOrEqual(widths.column);
+});
