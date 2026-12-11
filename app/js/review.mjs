@@ -153,7 +153,9 @@ export function renderReview(b, item, ctx, kit) {
             if (e.target.closest('a, button, textarea, input, summary, .term, .rv-thread') || getSelection()?.toString()) return;
             compose(u.key);
           };
-    const threadsOf = (u) => u.lines.flatMap((k) => threadBox(k));
+    // A box opened on a selection in Preview shows under its first line here, so a change of view never closes it.
+    const onSelection = (k) => (typeof d.composing === 'object' && d.composing?.line === k ? threadBox(d.composing) : []);
+    const threadsOf = (u) => u.lines.flatMap((k) => [...threadBox(k), ...onSelection(k)]);
     // A thread under a line is an item of the Lines list too, so the list holds only its items (#858: axe’s
     // aria-required-children, once a thread has a button).
     const listed = (/** @type {HTMLElement[]} */ els) => {
