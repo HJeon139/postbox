@@ -1,8 +1,9 @@
 // Which lines of a review's text a revision keeps (#2213, designs/review-experience.md, decision 9 as the owner ruled it
 // on 11 December 2026): a sent line comment follows its line only when the diff keeps that line, unchanged in place or
-// moved inside a block with a line found once in each text, and never by a match of its text alone, so a comment on a
-// deleted function's closing brace never lands on another's. Where the line diff itself pairs two alike lines, it
-// follows the diff, as the page draws it. Pure, so the server and the tests share it.
+// moved inside a block with a line found once in each text, and never by a match of its text alone. Where the line diff
+// itself pairs two alike lines, as when one function's body changes and the next is deleted, the comment follows that
+// diff, as the page draws it, so a deleted function's closing brace can carry its comment onto the brace the diff kept
+// in its place. Pure, so the server and the tests share it.
 
 import { diffLines } from './review-diff.mjs';
 
