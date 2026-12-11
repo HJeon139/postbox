@@ -6,17 +6,21 @@
 
 import { followLines } from '/shared/review-diff.mjs';
 
+/** A control by its tag, role, name and text. @param {Element} el */
+const nameOf = (el) => JSON.stringify([el.tagName, el.getAttribute('role'), el.getAttribute('aria-label'), el.textContent?.trim()]);
+
 /**
- * What tells a control apart from the others in its block, where it’ll be after a revision: a radio by its group and
- * its place there, since a choice like “Diff v9 → v10” is renamed by one; anything else by its tag, role, name and text.
- * A line’s comment button is found by its line instead (lineOf), which a revision can move.
+ * Where a control is found when its name is gone after a revision: a radio by its group and its place there, since a
+ * choice like “Diff v9 → v10” is renamed by one; anything else by its name. A choice’s option keeps its name when the
+ * agent adds one above it, so its name finds it first (#2241). A line’s comment button is found by its line instead
+ * (lineOf), which a revision can move.
  * @param {Element} el
  */
 const keyOf = (el) => {
   const group = el.closest('[role="radiogroup"]');
   if (el.getAttribute('role') === 'radio' && group)
     return JSON.stringify(['radio', group.getAttribute('aria-label'), [...group.querySelectorAll('[role="radio"]')].indexOf(el)]);
-  return JSON.stringify([el.tagName, el.getAttribute('role'), el.getAttribute('aria-label'), el.textContent?.trim()]);
+  return nameOf(el);
 };
 
 /** The line a line’s comment button is on, or null for any other control. @param {Element} el */
@@ -25,7 +29,7 @@ const lineOf = (el) => (el instanceof HTMLElement && el.matches('.g-mark[data-li
 /**
  * The control each block is to give focus back to in the next frame: it may be drawn again more than once before. A
  * line’s button keeps the text its line was in, so each revision before the frame moves it on.
- * @type {Map<string, { tag: string, key: string, line: number | null, on: string }>}
+ * @type {Map<string, { tag: string, name: string, key: string, line: number | null, on: string | undefined }>}
  */
 const pending = new Map();
 
@@ -42,7 +46,8 @@ export function keepFocus(itemId, from, to) {
   const block = () => document.querySelector(`[data-block-item="${CSS.escape(itemId)}"]`);
   const active = document.activeElement;
   const old = block();
-  if (old && active && old.contains(active)) pending.set(itemId, { tag: active.tagName, key: keyOf(active), line: lineOf(active), on: from });
+  if (old && active && old.contains(active))
+    pending.set(itemId, { tag: active.tagName, name: nameOf(active), key: keyOf(active), line: lineOf(active), on: from });
   const want = pending.get(itemId);
   if (!want) return () => {};
   if (want.line !== null && want.on !== to) {
@@ -60,8 +65,11 @@ export function keepFocus(itemId, from, to) {
     // Focus that fell to the page, or that the transcript put on the item around the block, wasn’t the person’s move.
     const focused = document.activeElement;
     if (!held || !now || (focused && focused !== document.body && !focused.contains(now))) return;
+    const all = [...now.querySelectorAll(held.tag)];
     const same =
-      held.line !== null ? now.querySelector(`.g-mark[data-line="${held.line}"]`) : [...now.querySelectorAll(held.tag)].find((el) => keyOf(el) === held.key);
+      held.line !== null
+        ? now.querySelector(`.g-mark[data-line="${held.line}"]`)
+        : (all.find((el) => nameOf(el) === held.name) ?? all.find((el) => keyOf(el) === held.key));
     if (same instanceof HTMLElement) same.focus({ preventScroll: true });
   };
 }

@@ -147,6 +147,15 @@ test('an agent’s update keeps focus and the caret in a form’s text field, an
   await expect.soft(field, 'the next key goes in at the caret').toHaveValue('my-bucXket');
 });
 
+test('focus on a choice’s option stays on that option when the agent adds one above it', async ({ page }) => {
+  const s = await shown(page, choice('Pick one.'));
+  await s.el.getByRole('radio', { name: 'A new one' }).focus();
+  const next = choice('Pick one. Or a shared one.');
+  next.options.unshift({ id: 'shared', label: 'A shared one' });
+  await updated(page, s, next, 'A shared one');
+  await expect(s.el.getByRole('radio', { name: 'A new one' }), 'a key would pick another option').toBeFocused();
+});
+
 test('an agent’s update leaves focus the person put elsewhere where it is', async ({ page }) => {
   const s = await shown(page, confirm('This deletes **logs**.'));
   await s.el.getByRole('button', { name: 'Keep it' }).focus();
