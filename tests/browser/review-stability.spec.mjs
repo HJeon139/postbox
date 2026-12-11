@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
-import { draftAt, roundsRoom } from './review-rounds.mjs';
+import { draftAt, lineOf, roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -111,6 +111,39 @@ test('a revision or reviewers’ comments leave focus on the review’s own cont
       await synced(page, room.app);
       await expect.soft(control, `${name} keeps focus over ${what}`).toBeFocused();
     }
+});
+
+test('focus on a line’s comment button follows that line when a revision inserts lines above it', async ({ page }) => {
+  // Revision 7 inserts three paragraphs near the top, moving paragraph 40 down six lines.
+  const r = await room.open(page, 'Focus follows its line', { revisions: 6 });
+  await expect(viewRadio(r.block, 'Lines')).toHaveAttribute('aria-checked', 'true');
+  await r.block.locator(`.g-mark[data-line="${lineOf(6, 40)}"]`).focus();
+  r.round();
+  await synced(page, room.app);
+  await expect(r.block.getByRole('status')).toContainText('Revision 7 arrived.');
+  await expect(r.block.locator(`.g-mark[data-line="${lineOf(7, 40)}"]`), 'paragraph 40’s button, on its new line').toBeFocused();
+});
+
+test('focus on a line’s comment button that a revision deletes goes to no other line', async ({ page }) => {
+  const r = await room.open(page, 'Focus on a deleted line', { revisions: 6 });
+  await r.block.locator(`.g-mark[data-line="${lineOf(6, 40)}"]`).focus();
+  const without40 = draftAt(6)
+    .split('\n')
+    .filter((t) => !t.startsWith('Paragraph 40 '))
+    .join('\n');
+  r.reviseTo(without40, draftAt(6));
+  await synced(page, room.app);
+  await expect(r.block.getByRole('status')).toContainText('Revision 7 arrived.');
+  await expect(r.block.locator('.g-mark:focus'), 'Enter would comment on other text').toHaveCount(0);
+});
+
+test('focus on the choice of changes stays on it when a revision renames it', async ({ page }) => {
+  const r = await room.open(page, 'Focus on the diff', { revisions: 9 });
+  const changes = r.block.getByRole('radiogroup', { name: 'Changes' });
+  await changes.getByRole('radio', { name: 'Diff v8 → v9', exact: true }).focus();
+  r.round();
+  await synced(page, room.app);
+  await expect(changes.getByRole('radio', { name: 'Diff v9 → v10', exact: true }), 'the same choice, under its new name').toBeFocused();
 });
 
 test('a revision that deletes the text an open comment box quotes keeps the box, and says its text changed', async ({ page }) => {
