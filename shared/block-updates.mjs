@@ -3,7 +3,7 @@
 // here, so none of them can judge a block differently.
 
 import { notShown, withShape } from './block-examples.mjs';
-import { validateBlock } from './catalog.mjs';
+import { validateSent } from './review-content.mjs';
 
 /**
  * What an update_block does, in the order Postbox applies it (#854): withdraws the block, records an outcome on it,
@@ -25,7 +25,7 @@ export function updateKind(block) {
  */
 export function hostUpdateRefusal(block) {
   if (updateKind(block) !== 'block') return null;
-  const v = validateBlock(block, { origins: 'later' });
+  const v = validateSent(block, { origins: 'later' });
   return v.ok ? null : `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}`;
 }
 
@@ -37,7 +37,7 @@ export function hostUpdateRefusal(block) {
  */
 export function hostShowRefusal(block) {
   const app = block !== null && typeof block === 'object' && /** @type {any} */ (block).type === 'app';
-  const v = validateBlock(app ? { ...block, intent: undefined } : block, { origins: 'later' });
+  const v = validateSent(app ? { ...block, intent: undefined } : block, { origins: 'later' });
   return v.ok ? null : notShown(v.errors, block);
 }
 

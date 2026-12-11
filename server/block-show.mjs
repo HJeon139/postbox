@@ -2,8 +2,9 @@
 // new version of it (updateApp, server/apps.mjs); an id that names another session's app gets a fresh one.
 
 import { notShown } from '../shared/block-examples.mjs';
-import { ASKING, validateBlock } from '../shared/catalog.mjs';
+import { ASKING } from '../shared/catalog.mjs';
 import { PERSON } from '../shared/review-comments.mjs';
+import { validateSent } from '../shared/review-content.mjs';
 import { appReceipt } from './app-check-status.mjs';
 import { withAppIntent, withIntentNote } from './app-intent.mjs';
 import { registerApp } from './apps.mjs';
@@ -33,7 +34,7 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   if (other !== null) return { ok: false, message: otherAuthorText(other, se().handle) };
   const saidIntent = block?.type === 'app' ? block.intent : undefined;
   block = withAppIntent(block);
-  const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
+  const v = validateSent(block, { imageOrigins: apps.config.imageOrigins });
   // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
   // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
   // catalog took, of a type or version it doesn’t know, still shows its fallback.

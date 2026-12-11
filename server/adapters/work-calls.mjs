@@ -3,6 +3,8 @@
 // command, and an MCP tool is mcp__<server>__<tool>. Without these, Work showed nothing a Codex or Antigravity agent
 // changed or ran, and their replies had no work line.
 
+import { HUNK } from '../../shared/unified-diff.mjs';
+
 /**
  * The command inside a shell’s -lc wrapper, which Codex puts around every command it runs (recorded:
  * /bin/zsh -lc 'git status --short'), so Work shows what the agent asked for and reads git and gh in it.
@@ -31,7 +33,7 @@ export function beforePatch(after, diff) {
   let at = 0;
   let inHunk = false;
   for (const row of String(diff).split('\n')) {
-    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(row);
+    const h = HUNK.exec(row);
     if (h) {
       // A hunk that adds nothing names the line before it.
       const start = h[2] === '0' ? Number(h[1]) : Math.max(Number(h[1]) - 1, 0);
