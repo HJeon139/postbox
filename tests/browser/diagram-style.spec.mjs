@@ -8,6 +8,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { readDiagram } from './diagram-read.mjs';
 import { SAMPLES } from './diagram-samples.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -19,94 +20,42 @@ test.beforeAll(async () => {
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
-// Each reader runs in a diagram’s frame, so each holds the little it needs itself.
-
-/**
- * The page’s tokens as computed colors, and every color the diagram paints with: its shapes’ fills and strokes, the
- * arrowheads its lines end in, its SVG text’s fill and its HTML labels’ color.
- * @param {Element} out
- */
-function readPaint(out) {
-  const svg = /** @type {SVGSVGElement} */ (out.querySelector('svg'));
-  const css = getComputedStyle(document.documentElement);
-  const probe = document.body.appendChild(document.createElement('i'));
-  const rgb = (/** @type {string} */ value) => {
-    probe.style.color = value;
-    return getComputedStyle(probe).color;
-  };
-  const names = ['bg', 'panel', 'sunk', 'chip', 'line', 'line-strong', 'text', 'dim'];
-  const tokens = Object.fromEntries(names.map((k) => [k, rgb(css.getPropertyValue(`--${k}`).trim())]));
-  probe.remove();
-  const unpainted = new Set(['none', 'rgba(0, 0, 0, 0)', 'transparent']);
-  const shown = (/** @type {Element} */ el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
-  const name = (/** @type {Element} */ el) => `${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').trim().replace(/\s+/g, '.')}`;
-  const shapes = [...svg.querySelectorAll('rect, path, polygon, circle, ellipse, line, polyline')];
-  // The markers a shown line ends in, by the id its marker-start or marker-end names.
-  const ends = new Set(shapes.filter(shown).flatMap((el) => ['marker-start', 'marker-end'].map((a) => /url\(#(.+)\)/.exec(el.getAttribute(a) ?? '')?.[1])));
-  const paints = [];
-  for (const el of shapes) {
-    const marker = el.closest('marker');
-    if (marker ? !ends.has(marker.id) : !shown(el)) continue;
-    const s = getComputedStyle(el);
-    if (!unpainted.has(s.fill)) paints.push(`${name(el)} fill ${s.fill}`);
-    if (!unpainted.has(s.stroke) && Number.parseFloat(s.strokeWidth) > 0) paints.push(`${name(el)} stroke ${s.stroke}`);
-  }
-  for (const el of svg.querySelectorAll('text, foreignObject span, foreignObject p')) {
-    if (!shown(el) || !el.textContent?.trim()) continue;
-    const s = getComputedStyle(el);
-    paints.push(`${name(el)} “${el.textContent.trim()}” text ${el.closest('foreignObject') ? s.color : s.fill}`);
-  }
-  return { tokens, paints };
-}
-
-/**
- * The diagram’s words with their type, the words that run past the shape they’re drawn in (each node’s, each sequence
- * actor’s and note’s, each entity’s), the page’s own font, and a node’s and a connector’s paint.
- * @param {Element} out
- */
-function readShapes(out) {
-  const svg = /** @type {SVGSVGElement} */ (out.querySelector('svg'));
-  const words = (/** @type {Element} */ el) => el.textContent?.trim() ?? '';
-  const shown = (/** @type {Element} */ el) => el.getBoundingClientRect().width > 0 && !!words(el);
-  const type = [...svg.querySelectorAll('text, foreignObject span, foreignObject p')].filter(shown).map((el) => {
-    const s = getComputedStyle(el);
-    return { words: words(el), size: s.fontSize, font: s.fontFamily, transform: s.textTransform, title: !!el.closest('.cluster-label') };
-  });
-  const overflow = [];
-  let checked = 0;
-  // A label with no shape found around it counts as past its box: the check never passes by finding nothing.
-  const inside = (/** @type {Element} */ inner, /** @type {Element | null} */ outer) => {
-    checked++;
-    const a = inner.getBoundingClientRect();
-    const b = outer?.getBoundingClientRect();
-    if (!b || a.left < b.left || a.right > b.right || a.top < b.top || a.bottom > b.bottom) overflow.push(words(inner));
-  };
-  for (const node of svg.querySelectorAll('g.node'))
-    for (const label of [...node.querySelectorAll('.nodeLabel')].filter(shown))
-      inside(label, node.querySelector(':scope > rect, :scope > polygon, :scope > path, :scope > g.label-container'));
-  for (const box of svg.querySelectorAll('rect.actor, rect.note, rect.er.entityBox'))
-    for (const label of [...(box.parentElement?.querySelectorAll(':scope > text') ?? [])].filter(shown)) inside(label, box);
-  const node = svg.querySelector('.node rect.label-container, rect.actor, rect.er.entityBox');
-  const edge = svg.querySelector('.flowchart-link, .transition, .messageLine0, .er.relationshipLine, .relation');
-  return {
-    type,
-    overflow,
-    checked,
-    font: getComputedStyle(document.body).fontFamily,
-    node: node && { fill: getComputedStyle(node).fill, stroke: getComputedStyle(node).stroke, rx: getComputedStyle(node).rx },
-    edge: edge && getComputedStyle(edge).stroke,
-  };
-}
-
-/** Reads one drawn diagram, its frame’s `#out`. @param {import('@playwright/test').Locator} out */
-const readDiagram = async (out) => ({ ...(await out.evaluate(readPaint)), ...(await out.evaluate(readShapes)) });
+/** The rules each diagram type has parts for, so a rule that finds nothing to check fails. */
+const RULES = {
+  flowchart: [
+    'cards have 8 px corners',
+    'groups have 10 px corners and no fill of their own',
+    'group headings are small capitals',
+    'names are 13 px at medium weight',
+    'flowchart and state lines are 1.5 px',
+    'edge labels are the quieter ink',
+    'a line stops short of its label',
+    'a node’s name has room on each side',
+  ],
+  sequence: ['cards have 8 px corners', 'names are 13 px at medium weight', 'lifelines are dotted', 'actors are 44 px cards'],
+  state: [
+    'cards have 8 px corners',
+    'groups have 10 px corners and no fill of their own',
+    'a composite state draws one edge and no fill',
+    'flowchart and state lines are 1.5 px',
+    'edge labels are the quieter ink',
+    'a node’s name has room on each side',
+  ],
+  er: ['cards have 8 px corners', 'edge labels are the quieter ink'],
+  class: ['names are 13 px at medium weight', 'a class’s ends aren’t cut off'],
+};
 
 /** Checks one diagram’s reading against Postbox’s look. */
 function expectPostboxLook(kind, d) {
   const allowed = new Set(Object.values(d.tokens));
-  const off = d.paints.filter((p) => !allowed.has(p.slice(p.lastIndexOf(' rgb') + 1)));
-  expect.soft(d.paints.length && d.type.length, `${kind}: shapes and words were read`).toBeGreaterThan(0);
+  expect.soft(d.paints.length, `${kind}: shapes’ paint was read`).toBeGreaterThan(0);
+  expect.soft(d.words.length, `${kind}: words’ paint was read`).toBeGreaterThan(0);
+  const off = [...d.paints, ...d.words].filter((p) => !allowed.has(p.slice(p.lastIndexOf(' rgb') + 1)));
   expect.soft([...new Set(off)], `${kind}: every color is one of the page’s tokens`).toEqual([]);
+  if (kind === 'er') expect.soft(d.markerCircles, `${kind}: its “zero” circles were read`).toBeGreaterThan(0);
+  for (const [name, r] of Object.entries(d.rules)) expect.soft(r.wrong, `${kind}: ${name}`).toEqual([]);
+  for (const name of RULES[kind.replace(/^the app’s /, '').replace(/, drawn again$/, '')] ?? [])
+    expect.soft(d.rules[name]?.checked, `${kind}: “${name}” found parts to check`).toBeGreaterThan(0);
   // A class diagram draws its classes as paths, which have no corners to round; the color check holds their paint.
   if (kind !== 'class')
     expect
@@ -152,8 +101,8 @@ for (const theme of /** @type {const} */ (['dark', 'light']))
       }
     });
 
-    test('an app’s Mermaid draws in Postbox’s look, on the app’s stage, and takes the other theme when it draws again', async ({ page }) => {
-      const out = await showDiagramApp(page, `Where books come from, ${theme}`, '{ startOnLoad: false }');
+    test('an app’s Mermaid, never set up, draws in Postbox’s look on the app’s stage, and takes the other theme when it draws again', async ({ page }) => {
+      const out = await showDiagramApp(page, `Where books come from, ${theme}`, null);
       const first = await readDiagram(out);
       expectPostboxLook('the app’s flowchart', first);
       // The app draws again on the kit’s theme event, as an app that follows the theme does.
@@ -164,17 +113,26 @@ for (const theme of /** @type {const} */ (['dark', 'light']))
       expectPostboxLook('the app’s flowchart, drawn again', await readDiagram(out));
     });
 
-    test('an app that names its own Mermaid theme keeps it, with its names in plain case', async ({ page }) => {
-      const out = await showDiagramApp(page, `Its own theme, ${theme}`, "{ startOnLoad: false, theme: 'forest' }");
-      const { type } = await readDiagram(out);
-      expect(type.filter((t) => t.transform !== 'none').map((t) => t.words)).toEqual([]);
+    test('an app that names its own Mermaid theme and style keeps both, with its names in plain case', async ({ page }) => {
+      const init = "{ theme: 'forest', themeCSS: '.node rect { stroke-width: 3px; }' }";
+      const out = await showDiagramApp(page, `Its own theme, ${theme}`, init);
+      const d = await readDiagram(out);
+      expect
+        .soft(
+          d.type.filter((t) => t.transform !== 'none').map((t) => t.words),
+          'names in plain case',
+        )
+        .toEqual([]);
+      expect.soft(d.node?.fill, 'its own theme’s fill, not Postbox’s').not.toBe(d.tokens.panel);
+      const width = await out.locator('svg .node rect.label-container').evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).strokeWidth))]);
+      expect.soft(width, 'its own style').toEqual(['3px']);
     });
   });
 
 /**
- * Shows an app that draws the sample flowchart with Mermaid, initialized with `init`, and draws it again when the theme
- * changes. Returns its drawing’s box once all six nodes are drawn.
- * @param {import('@playwright/test').Page} page @param {string} title @param {string} init
+ * Shows an app that draws the sample flowchart with Mermaid, initialized with `init` (or never, when it’s null), and
+ * draws it again when the theme changes. Returns its drawing’s box once all six nodes are drawn.
+ * @param {import('@playwright/test').Page} page @param {string} title @param {string | null} init
  */
 async function showDiagramApp(page, title, init) {
   const { rt } = app;
@@ -183,14 +141,16 @@ async function showDiagramApp(page, title, init) {
   const code = `<div id="out"></div><script>
 const laidOut = () => new Promise((go) => { const look = () => (document.body.clientWidth > 0 ? go() : requestAnimationFrame(look)); look(); });
 let n = 0;
+let draw = null;
+// Listening before Mermaid loads, as an app that sets up its theme first does.
+postbox.on('theme', () => draw?.());
 Promise.all([postbox.load('mermaid'), postbox.ready]).then(async ([mermaid]) => {
   await laidOut();
-  mermaid.initialize(${init});
-  const draw = async () => {
+  ${init ? `mermaid.initialize(${init});` : ''}
+  draw = async () => {
     const { svg } = await mermaid.render('m' + ++n, ${JSON.stringify(SAMPLES.flowchart)});
     document.getElementById('out').innerHTML = svg;
   };
-  postbox.on('theme', draw);
   await draw();
 });
 </script>`;

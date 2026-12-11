@@ -180,8 +180,8 @@
       s.textContent = js;
       document.head.appendChild(s);
       if (!window[name]) throw new Error(`The ${name} library didn’t load.`);
-      // Mermaid draws in Postbox’s look unless the app names its own (mermaid-style.js).
-      if (name === 'mermaid') window.pbMermaid?.adopt(window.mermaid);
+      // Mermaid draws in Postbox’s look, and takes a theme switch before any of the app’s listeners (mermaid-style.js).
+      if (name === 'mermaid') window.pbMermaid?.adopt(window.mermaid, (fn) => listeners.theme.unshift(fn));
       return window[name];
     });
     return libs[name];
