@@ -4,11 +4,10 @@
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { authorName, onDraft } from '/shared/review-comments.mjs';
-import { h, icon, plural, trusted } from './dom.mjs';
+import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, parkComment, saveEdit } from './review-draft.mjs';
-import { revisionOf } from './review-view.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -191,38 +190,4 @@ export function outdatedList(env) {
     return box;
   });
   return [h('div.rv-outdated', { role: 'group', 'aria-label': 'Outdated comments' }, h('p.small.dim', `Outdated: their text is gone (${gone.length})`), items)];
-}
-
-/**
- * The review bar’s count of a review’s threads: “3 of 5 resolved”, or with some outdated (#2213), whose text went in a
- * revision so they’re on no line of the draft, “3 resolved, 2 outdated, of 5”. @param {any[]} threads
- */
-export function threadsCount(threads) {
-  const outdated = threads.filter((t) => t.outdated).length;
-  // A resolved thread whose text went counts once, as outdated, so the counts add up to the whole.
-  const resolved = threads.filter((t) => t.status === 'resolved' && !t.outdated).length;
-  return outdated ? `${resolved} resolved, ${outdated} outdated, of ${threads.length}` : `${resolved} of ${threads.length} resolved`;
-}
-
-const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };
-/** A verdict’s label, by an own key only: a name every object inherits shows as given. */
-const verdictLabel = (v) => (Object.hasOwn(VERDICTS, v) ? VERDICTS[v] : v);
-/**
- * Who else reviewed the draft (#133), for its review bar: “2 comments from @critic (Request changes)”. Their comments
- * are threads on it; their verdict doesn’t answer it. @param {any} item @param {any} b
- */
-export function reviewersOf(item, b) {
-  /** @type {Map<string, { n: number, verdict?: string, revision: number }>} */
-  const by = new Map();
-  for (const r of item.reviews ?? []) {
-    // The person’s own review (#1143) is their answer, not a reviewer’s.
-    if (r.person) continue;
-    const was = by.get(r.handle);
-    by.set(r.handle, { n: (was?.n ?? 0) + r.threads.length, verdict: r.verdict ?? was?.verdict, revision: r.revision });
-  }
-  const said = [...by].map(([handle, r]) => {
-    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}` : '';
-    return `${plural(r.n, 'comment')} from ${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
-  });
-  return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;
 }
