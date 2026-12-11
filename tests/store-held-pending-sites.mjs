@@ -46,8 +46,8 @@ export const PENDING = {
   'ask-question.mjs': ['handOver'], // a host question’s blocks this turn answered, whose answers go on when the host ends its call (#1059)
   'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
-  'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown
-  'block-update.mjs': ['shownBy'], // update_block of a block the turn just showed
+  'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown, and an app review’s app version (#2214)
+  'block-update.mjs': ['reviewImages', 'shownBy'], // update_block of a block the turn just showed, and an app review’s app version (#2214)
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class)
   'posted-since.mjs': ['postsIn', 'postedSince'], // seed finals from pending items and read the entry’s own item, whose turn’s later parts aren’t newer posts; both affect the take (#1044)

@@ -108,9 +108,11 @@ test('#2214 a new title, format, language or filename keeps the revision and its
   // The same on a review the person answered: it stays answered.
   rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 2);
   item().answer.read = true;
-  update({ ...draft, content: v2, title: 'Final plan' });
+  const r = update({ ...draft, content: v2, title: 'Final plan', format: 'code', language: 'markdown', filename: 'plan.md' });
   assert.equal(item().revision, 2);
   assert.equal(item().answered, true);
+  assert.equal(item().block.previous, draft.content, 'the answered revision’s diff is kept too');
+  assert.match(r.message, /^Updated the title of plan; it stays answered/, 'the reply names what was written, not the previous it kept');
 });
 
 test('#2214 an app review’s app is what it reviews: another app is the next revision', () => {
@@ -123,4 +125,49 @@ test('#2214 an app review’s app is what it reviews: another app is the next re
   assert.equal(appItem().revision ?? 1, 1);
   update({ ...app, appId: 'two' });
   assert.equal(appItem().revision, 2);
+});
+
+test('#2214 an app review the person approved asks again once its app has a new version, though the author only replies', () => {
+  const { t, rt, mine, theirs } = setup();
+  const tools = rt.toolsFor(mine.id);
+  const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
+  assert.equal(tools.show_app({ id: 'one', title: 'One', code: '<p>v1</p>', permissions: [] }).ok, true);
+  assert.equal(tools.show_block({ block: app }).ok, true);
+  const it = () => rt.store.items(t.id).find((i) => i.block?.id === 'rv-app');
+  rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  it().answer.read = true;
+  const said = rt.toolsFor(theirs.id).review_block({ blockId: 'rv-app', comments: [{ anchor: 'the app', text: 'The footer clips.' }] });
+  assert.equal(said.ok, true, said.message);
+  assert.equal(tools.update_app({ id: 'one', code: '<p>v2</p>' }).ok, true);
+  const threads = it().block.threads.map((th) => ({ ...th, status: 'resolved', comments: [...th.comments, { author: '@researcher', text: 'Fixed in v2.' }] }));
+  const r = tools.update_block({ block: { ...app, threads } });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(it().revision, 2, 'the new app version is the next revision');
+  assert.equal(it().answered, false, 'so the approval of the old app asks again');
+});
+
+test('#2214 an outcome on an answered block, then a fallback-only update, keeps it answered with its outcome', () => {
+  const { t, rt, mine } = setup();
+  const tools = rt.toolsFor(mine.id);
+  const pick = {
+    id: 'pick',
+    type: 'choice',
+    version: 1,
+    fallback: 'Pick one.',
+    prompt: 'Which?',
+    options: [
+      { id: 'a', label: 'A' },
+      { id: 'b', label: 'B' },
+    ],
+  };
+  assert.equal(tools.show_block({ block: pick }).ok, true);
+  const it = () => rt.store.items(t.id).find((i) => i.block?.id === 'pick');
+  rt.act(t.id, it().id, 'choose', { selected: ['a'] }, 1);
+  it().answer.read = true;
+  assert.equal(tools.update_block({ block: { id: 'pick', outcome: 'Done A.' } }).ok, true);
+  const r = tools.update_block({ block: { ...pick, fallback: 'Pick one, please.' } });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(it().revision ?? 1, 1);
+  assert.equal(it().answered, true);
+  assert.equal(it().block.outcome, 'Done A.');
 });

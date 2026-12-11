@@ -67,19 +67,12 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
     if (!kept.ok) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.errors.join(' ')}` };
   }
   // One that asks nothing new (inPlace) is written in place: an answered block stays so (#286, #901, #2214).
-  const { files, newFiles } = reviewImages(v.block, existing, given.files);
-  if (existing.answered && !newFiles) {
-    const differ = changedKeys(v.block, existing.block).filter((k) => k !== 'outcome');
-    if (differ.length > 0 && !existing.closed && inPlace(v.block, existing.block)) {
-      const block = { ...keptPrevious(v.block, existing.block), outcome: existing.block.outcome };
-      apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews });
-      // The images are the ones it already holds (no newFiles), so their blobs stay.
-      if (given.files) given.held = true;
-      return {
-        ok: true,
-        message: `${differ.length ? `Updated the ${differ.join(', ')} of ${v.block.id}` : `Nothing in ${v.block.id} changed`}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.${note}`,
-      };
-    }
+  const { files, newFiles } = reviewImages(apps, v.block, existing, given.files);
+  const stays = existing.answered && !newFiles ? keptAnswered(apps, where, existing, v.block, { now, reviews }) : null;
+  if (stays) {
+    // The images are the ones it already holds (no newFiles), so their blobs stay.
+    if (given.files) given.held = true;
+    return { ...stays, message: stays.message + note };
   }
   const kept = ASKING.has(v.block.type) && !existing.answered && !newFiles ? keptWaiting(apps, where, existing, v.block, now) : null;
   if (kept) {
@@ -119,12 +112,18 @@ function asked(apps, se, existing, patch, where, method, ...how) {
 }
 
 /**
- * A review’s images on an update (#780): the update’s list, or the last revision’s, with what it replaces kept for
- * the diff, and whether the person sees a different list. Not a review: nothing to keep.
- * @param {any} block @param {any} existing @param {import('./review-files.mjs').ReviewFile[] | undefined} given
+ * What a review reads besides its text on an update: its images (#780), the update’s list or the last revision’s,
+ * with what it replaces kept for the diff; or, for an app review, the version of the app it reviews, which the item
+ * keeps (appVersion) since a new one is the next revision (#2214). newFiles: whether the person sees something new.
+ * Not a review: nothing to keep.
+ * @param {any} apps @param {any} block @param {any} existing @param {import('./review-files.mjs').ReviewFile[] | undefined} given
  */
-function reviewImages(block, existing, given) {
+function reviewImages(apps, block, existing, given) {
   if (block.type !== 'review') return { files: null, newFiles: false };
+  if (block.format === 'app') {
+    const appVersion = apps.store.pending.app(block.appId)?.current;
+    return { files: { appVersion }, newFiles: existing.appVersion !== undefined && appVersion !== existing.appVersion };
+  }
   const files = revisedFiles(existing, given);
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
 }
@@ -144,7 +143,8 @@ function keptPrevious(block, was) {
 const UNSEEN = new Set(['fallback', 'version']);
 /**
  * What makes a review’s next revision (#2214, designs/review-experience.md, “Revisions don’t move the person”): its
- * content, or for an app review the app it reviews. Its files count too, read apart (reviewImages). Anything else (its
+ * content, or for an app review the app it reviews. Its files count too, and a new version of an app review’s app,
+ * read apart (reviewImages). Anything else (its
  * threads, a reply, a resolve, a reopen or the agent’s own new thread, its title, format, language or filename) is
  * written in place: the person sees it at once and doesn’t answer it.
  */
@@ -169,12 +169,32 @@ function inPlace(block, was) {
  * @param {any} apps @param {string} where @param {any} existing @param {any} block @param {number} now
  */
 function keptWaiting(apps, where, existing, block, now) {
-  const differ = changedKeys(block, existing.block);
   if (!inPlace(block, existing.block)) return null;
+  // Named by what’s written: the revision’s previous stays, whatever was sent.
+  const written = keptPrevious(block, existing.block);
+  const differ = changedKeys(written, existing.block);
   if (!differ.length) return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.` };
-  apps.threads.patchItem(where, existing.id, { block: keptPrevious(block, existing.block), updatedAt: now });
+  apps.threads.patchItem(where, existing.id, { block: written, updatedAt: now });
   return { ok: true, message: `Updated the ${differ.join(', ')} of ${block.id}; it still waits on the person as it was, since nothing they’d answer changed.` };
 }
+/**
+ * An update to an answered block that asks nothing new (inPlace), written in place so it stays answered, with its
+ * outcome (#286, #901, #2214); its reply names what was written, not what was sent. Returns the tool’s reply, or null
+ * when the update asks again: one identical to the block, or that changes what the person would answer.
+ * @param {any} apps @param {string} where @param {any} existing @param {any} sent  the update, checked
+ * @param {{ now: number, reviews: Record<string, any> }} at
+ */
+function keptAnswered(apps, where, existing, sent, { now, reviews }) {
+  const differ = changedKeys(sent, existing.block).filter((k) => k !== 'outcome');
+  if (!differ.length || existing.closed || !inPlace(sent, existing.block)) return null;
+  const block = { ...keptPrevious(sent, existing.block), outcome: existing.block.outcome };
+  // Read before the write, which patches the item in place.
+  const wrote = changedKeys(block, existing.block);
+  apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews });
+  const what = wrote.length ? `Updated the ${wrote.join(', ')} of ${sent.id}` : `Nothing in ${sent.id} changed`;
+  return { ok: true, message: `${what}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.` };
+}
+
 /** The keys whose values differ between two blocks. @param {Record<string, any>} a @param {Record<string, any>} b */
 const changedKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 

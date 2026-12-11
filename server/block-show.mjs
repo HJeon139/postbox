@@ -57,6 +57,8 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   endSegment();
   // A review’s images (#780), read and checked before the call reached here, stay with the item.
   const files = v.ok && v.block.type === 'review' && given.files ? { files: given.files } : {};
+  // An app review keeps the version of the app it was shown on: a new one is its next revision (#2214, block-update.mjs).
+  if (v.ok && v.block.type === 'review' && v.block.format === 'app') Object.assign(files, { appVersion: apps.store.pending.app(v.block.appId)?.current });
   const it = apps.threads.addItem(threadId(), { ...blockItem(sessionId, se, turn, block, v), ...files });
   if (v.ok && ASKING.has(v.block.type)) apps.bus.emit('block.asking', { se: se(), item: it, threadId: threadId() });
   if (files.files) given.held = true; // the item holds them, so keptIfShown keeps their blobs (#828)
