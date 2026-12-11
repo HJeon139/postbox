@@ -47,10 +47,17 @@ function nearest(els, top) {
 }
 
 /**
+ * Where the person is in a review.
+ * @typedef {object} Place
+ * @property {Element} scroller  the box that scrolls the review
+ * @property {number} at  the place’s top on the screen
+ * @property {number} [line]  the source line it’s at
+ * @property {string} [box]  or the mark of the comment box with focus
+ */
+
+/**
  * The place held on each review that a repaint put back, until the person moves the view: a repaint while it holds
  * keeps the same place, since the block may not have finished sizing since the last one.
- * @typedef {{ scroller: Element, at: number, line?: number, box?: string }} Place  at: its top on the screen; line: the
- *   source line it’s at, or box: the mark of the comment box with focus
  * @type {Map<string, Place & { stop: () => void }>}
  */
 const holding = new Map();
