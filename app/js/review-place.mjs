@@ -1,7 +1,8 @@
 // Where the person is in a review, kept when it’s drawn again for something an agent did: a revision, or a reviewer’s
-// comments (designs/review-experience.md, “Revisions don’t move the person”). The part of the draft at the top of the
-// view stays where it was on the screen, followed into the revised text by its line. A repaint the person made (a
-// click, a view they chose) isn’t held: it’s drawn from the same item.
+// comments (designs/review-experience.md, “Revisions don’t move the person”). The comment box the person is typing in
+// stays where it was on the screen; without one, the part of the draft at the top of the view does, followed into the
+// revised text by its line. A repaint the person made (a click, a view they chose) isn’t held: it’s drawn from the
+// same block.
 
 import { followLines } from '/shared/review-diff.mjs';
 
@@ -48,21 +49,32 @@ function nearest(els, top) {
 /**
  * The place held on each review that a repaint put back, until the person moves the view: a repaint while it holds
  * keeps the same place, since the block may not have finished sizing since the last one.
- * @type {Map<string, { scroller: Element, line: number, at: number, stop: () => void }>}
+ * @typedef {{ scroller: Element, at: number, line?: number, box?: string }} Place  at: its top on the screen; line: the
+ *   source line it’s at, or box: the mark of the comment box with focus
+ * @type {Map<string, Place & { stop: () => void }>}
  */
 const holding = new Map();
-/** What the person does to move the view. */
+/** What the person does to move the view: keys typed into a field don’t. */
 const MOVES = ['wheel', 'keydown', 'pointerdown', 'touchstart'];
+const typed = (/** @type {Event} */ e) => e.type === 'keydown' && e.target instanceof Element && !!e.target.closest('textarea, input');
+/** The marks of a review’s comment boxes: a new comment’s, a draft’s open for editing, and a correction’s (#858). */
+const BOXES = ['data-new-comment', 'data-edit-draft', 'data-correcting'];
 
 /**
- * Where the person is in old, the review on the page: the source line nearest the top of the view, and its place on
- * the screen. @param {Element} old @returns {{ scroller: Element, line: number, at: number } | null}
+ * Where the person is in old, the review on the page: the comment box with focus, or the source line nearest the top
+ * of the view. @param {Element} old @returns {Place | null}
  */
 function placeIn(old) {
   const scroller = scrollerOf(old);
+  const active = document.activeElement;
+  const box = active instanceof HTMLTextAreaElement && old.contains(active) ? BOXES.find((m) => active.hasAttribute(m)) : undefined;
+  if (active && box) return { scroller, box, at: active.getBoundingClientRect().top };
   const first = nearest(linesIn(old), viewTop(scroller));
   return first ? { scroller, line: lineOf(first), at: first.getBoundingClientRect().top } : null;
 }
+
+/** Where a place is in node, the new block. @param {HTMLElement} node @param {Place} p @returns {Element | undefined} */
+const findIn = (node, p) => (p.box ? (node.querySelector(`textarea[${p.box}]`) ?? undefined) : linesIn(node).find((el) => lineOf(el) >= (p.line ?? 0)));
 
 /**
  * Notes where the person is in the review now on the page for item, before it’s drawn again for a new block, and
@@ -78,10 +90,10 @@ export function holdPlace(item, node, from, to) {
   if (!old || !drawnFrom.has(old) || drawnFrom.get(old) === item.block) return () => {};
   const held = holding.get(item.id) ?? placeIn(old);
   if (!held) return () => {};
-  const { scroller, at } = held;
-  const [{ line }] = from === to ? [held] : followLines([{ line: held.line }], from, to);
+  const followed = held.box || from === to ? held : { ...held, line: followLines([{ line: held.line }], from, to)[0].line };
+  const { scroller, at } = followed;
   const place = () => {
-    const now = linesIn(node).find((el) => lineOf(el) >= /** @type {number} */ (line));
+    const now = findIn(node, followed);
     const by = now ? now.getBoundingClientRect().top - at : 0;
     if (Math.abs(by) >= 1) scroller.scrollTop += by;
   };
@@ -92,11 +104,12 @@ export function holdPlace(item, node, from, to) {
     const sizes = new ResizeObserver(() => (node.isConnected ? place() : stop()));
     const stop = () => {
       sizes.disconnect();
-      for (const m of MOVES) removeEventListener(m, stop, true);
+      for (const m of MOVES) removeEventListener(m, moved, true);
       if (holding.get(item.id)?.stop === stop) holding.delete(item.id);
     };
+    const moved = (/** @type {Event} */ e) => typed(e) || stop();
     sizes.observe(node);
-    for (const m of MOVES) addEventListener(m, stop, true);
-    holding.set(item.id, { scroller, line: /** @type {number} */ (line), at, stop });
+    for (const m of MOVES) addEventListener(m, moved, true);
+    holding.set(item.id, { ...followed, stop });
   };
 }

@@ -71,4 +71,24 @@ for (const topic of [false, true]) {
     await expect.soft(diff, 'with the diff, and focus').toBeFocused();
     await expect.soft(diff).toHaveAttribute('aria-checked', 'true');
   });
+
+  test(`${where}, a burst of reviewers’ comments leaves the open comment box where it is, with its focus`, async ({ page }) => {
+    const r = await room.open(page, `Burst${topic ? ', topic' : ''}`, { topic, revisions: 10 });
+    // On paragraph 43, the one after a paragraph @perf comments on in each round at revision 10.
+    const box = await typing(page, r, 'schema43');
+    // The box at the foot of the view, so the new threads land between it and the top of the view.
+    await box.evaluate((x) => x.scrollIntoView({ block: 'end' }));
+    await settled(page);
+    const at = await topOf(box);
+    // Three rounds of every reviewer’s comments, many of them on lines above the box.
+    for (let i = 0; i < 3; i++) {
+      r.comment();
+      await synced(page, room.app);
+    }
+    await expect(r.block.locator('.rv-thread .meta b', { hasText: /^critic$/ })).not.toHaveCount(0);
+    await settled(page);
+    expect.soft(Math.abs((await topOf(box)) - at), 'the box stays under the pointer').toBeLessThan(2);
+    await expect.soft(box, 'with its focus').toBeFocused();
+    await expect.soft(box).toHaveValue('Half a thought');
+  });
 }
