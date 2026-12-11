@@ -130,3 +130,16 @@ test('#2213 an agent reads an outdated thread with the revision its place is on'
   const read = rt.toolsFor(theirs.id).read_message({ id: 'plan' });
   assert.match(read.message, /Comments on line 2 of revision 1, whose text is gone \(outdated, thread critic-1\):/);
 });
+
+test('#2213 a reviewer’s thread the author sends back, as its text goes, is outdated, whatever status it sends', () => {
+  const was = ['a', 'Gone soon.', 'b'].join('\n');
+  const t = { id: 'x', status: 'open', line: 2, comments: said };
+  for (const sent of ['open', 'resolved']) {
+    const out = keepReviewThreads(item(was, [t]), {
+      content: 'a\nb',
+      threads: [{ ...t, status: sent, comments: [...said, { author: '@author', text: 'Fixed.' }] }],
+    });
+    assert.equal(out.threads[0].status, 'outdated', sent);
+    assert.equal(out.threads[0].comments.at(-1).text, 'Fixed.');
+  }
+});
