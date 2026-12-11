@@ -670,6 +670,9 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 /* ───────── Review ───────── */
 
 .rv-doc { display: grid; grid-template-columns: 44px 1fr; font-size: 13.5px; position: relative; }
+/* An image in Lines sits outside .md, so it scales to fit here, as in Preview: at its natural width it widened the
+   text column, and every line ran past the review’s edge (#2206). */
+.rv-doc img.md-img { max-width: 100%; height: auto; }
 .rv-line { display: contents; }
 .rv-doc .g-ln { color: var(--dim); font-size: 11.5px; text-align: right; padding: 4px 10px 4px 0; user-select: none; position: relative; }
 .rv-line > .g-ln { border-right: 1px solid var(--line); }
