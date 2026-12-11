@@ -8,6 +8,7 @@ import { enhanceMarkdown } from './apps.mjs';
 import { api, client, itemIn, S, sessionsOf, threadLink } from './client.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { fetchRange } from './item-ranges.mjs';
+import { openAtReview } from './side-open.mjs';
 import { mountComposer, mountTranscript } from './thread.mjs';
 import { navigate, openMenu, say, toast } from './ui.mjs';
 
@@ -56,7 +57,10 @@ export function mountSidePanel(parentId, sideId) {
   );
   // A file dropped anywhere on the panel attaches to the panel’s composer, not the conversation’s.
   comp?.dropZone(el);
-  requestAnimationFrame(() => tr.settle());
+  requestAnimationFrame(() => {
+    tr.settle();
+    if (topic) openAtReview(tr.el);
+  });
   return {
     el,
     destroy() {

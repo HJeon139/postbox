@@ -47,7 +47,7 @@ const STALE_TEXT = {
   choice: 'The agent changed this since you first saw it. Your choice is kept where the new version still has it.',
   form: 'The agent changed this since you first saw it. Your answers are kept: check them against the new version.',
   confirm: 'The agent changed this since you first saw it. What it asks you to confirm is the text above.',
-  review: 'The agent changed this draft since you first saw it. Lines marks what changed, and your comments are kept.',
+  review: null, // a draft’s review says so itself, with Show changes (review-view.mjs, revisedNote)
   // An app review has no lines to mark.
   reviewApp: 'The agent changed this since you looked. Your comments are kept.',
 };
@@ -55,7 +55,7 @@ const staleNote = (item) => {
   if (!seen.get(item.id)?.stale || item.answered || item.closed) return null;
   const b = item.block;
   const text = STALE_TEXT[b.type === 'review' && b.format === 'app' ? 'reviewApp' : b.type];
-  return h('div.callout.stale-note', { id: `${item.id}-stale`, role: 'status' }, icon('edit'), h('span', text));
+  return text && h('div.callout.stale-note', { id: `${item.id}-stale`, role: 'status' }, icon('edit'), h('span', text));
 };
 const md = (src, cls = '') => h(`div.md${cls}`, { html: trusted(renderMarkdown(src)) });
 const KIND = {
