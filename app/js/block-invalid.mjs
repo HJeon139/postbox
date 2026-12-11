@@ -1,4 +1,4 @@
-// A block the page can’t show, moved out of app/js/blocks.mjs: the agent’s fallback text, why, and the raw block.
+// A block the page can’t show: the agent’s fallback text, why it isn’t shown, and the raw block.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { cutText } from '/shared/text-parts.mjs';
