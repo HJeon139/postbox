@@ -1,6 +1,6 @@
 # The review experience: what breaks over many revisions, and the overhaul
 
-**Status:** draft 1, 10 December 2026. Proposed, for the person’s review. Nothing in “The overhaul” is built yet. Two defects found here are fixed on the branch `fix/review-full-width` (“Where this stands”). When a part lands, [`agent-apps.md`](agent-apps.md) (the review block) and [`intent.md`](intent.md) (“Dynamic UI”, “Layout”) change in the same pull request.
+**Status:** draft 1, 10 December 2026. Proposed, for the person’s review. Tracked in #2221, with an issue for each finding. Nothing in “The overhaul” is built yet. Two defects found here are fixed on the branch `fix/review-full-width` (“Where this stands”). When a part lands, [`agent-apps.md`](agent-apps.md) (the review block) and [`intent.md`](intent.md) (“Dynamic UI”, “Layout”) change in the same pull request.
 
 ## Why
 
@@ -152,11 +152,13 @@ sequenceDiagram
 
 ## Decisions for the person
 
-1. **Who settles an addressed thread.** Proposed: the thread’s starter (an agent at its re-review, or the person), with the person able to settle any. The alternative is to let the author resolve outright, as now, and only notify the starter.
-2. **The 50-comment limit.** Proposed: fold, never refuse, bounded by the byte budget. The alternative keeps the limit and shows the person that a thread is full.
-3. **The default verdict.** Proposed: Comment, and Request changes only when chosen.
-4. **Video and SVG.** Proposed: both, as above, after the security review. Either can wait while large GIFs go first.
-5. **Reading width in full screen Preview.** Proposed: about 100 characters with the rail beside it. The alternative is the full width.
+Each is on its issue, labeled `needs decision`.
+
+1. **Who settles an addressed thread** (#2216). Proposed: the thread’s starter (an agent at its re-review, or the person), with the person able to settle any. The alternative is to let the author resolve outright, as now, and only notify the starter.
+2. **The 50-comment limit** (#2217). Proposed: fold, never refuse, bounded by the byte budget. The alternative keeps the limit and shows the person that a thread is full.
+3. **The default verdict** (#2215). Proposed: Comment, and Request changes only when chosen.
+4. **Video and SVG** (#2219). Proposed: both, as above, after the security review. Either can wait while large GIFs go first.
+5. **Reading width in full screen Preview** (#2218). Proposed: about 100 characters with the rail beside it. The alternative is the full width.
 
 ## Tests that hold it
 
@@ -172,16 +174,17 @@ Page cost is held to the scaling bound for live paths (O(1) in room history, at 
 
 ## Where this stands
 
-- **Done, on `fix/review-full-width`, not yet merged:** images fit in Lines, which also stops Lines clipping long lines; and a topic thread’s full screen gives its review the window’s width. `tests/browser/review-full-width.spec.mjs` failed on `818855457` and passes with both.
-- **Next:** the person’s decisions above, then the stages below.
+- **Tracking:** #2221.
+- **Done, on `fix/review-full-width`, not yet merged:** images fit in Lines, which also stops Lines clipping long lines (#2206); and a topic thread’s full screen gives its review the window’s width (#2207). `tests/browser/review-full-width.spec.mjs` failed on `818855457` and passes with both.
+- **Next:** the person’s decisions above, each on its issue with `needs decision`, then the stages below.
 
 ```mermaid
 flowchart LR
-  F[1. The 10 and 30 revision fixture] --> S[2. Stability: revisions and bursts keep the person’s place]
-  F --> M[3. Thread model: count, outdated, addressed, replies, re-review]
-  M --> R[4. Rail, collapse and comment log]
+  F["1. The 10 and 30 revision fixture: #2205"] --> S["2. Stability: #2208, #2209, #2210, #2211, #2212"]
+  F --> M["3. Thread model: #2214, #2213, #2215, #2216"]
+  M --> R["4. Comment log and collapse #2217, then the rail #2218"]
   S --> R
-  M --> G[5. Media: formats and figure regions]
+  M --> G["5. Media: #2219, figure regions #2220"]
 ```
 
 Stages 2 and 3 can run side by side: 2 is the page, 3 is the server and `shared/`. Stage 4 needs both. Stage 5 needs 3’s thread shape.
