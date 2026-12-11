@@ -125,6 +125,8 @@ A live sprint or CI board from the team’s own files is the second case.
 
 **The second private key** (#1488). `appNotes`, with its events `app.note`, `app.notes.dropped` and `app.notes.read`, holds what each app sent its agent without the person’s click: a note, which starts no turn. It is private for the same reasons, and held the same ways: the note route answers `{ ok, noted: true }`, `read_app` is its one reader, and `tests/app-notes.test.mjs` holds that `server/app-notes.mjs` is the one server module that reads it. `tests/published-kept-out.test.mjs` sends a second secret as a note through the page’s route and finds it in none of the answers it checks.
 
+**A private key for review threads, proposed** (#2217). `reviewThreads`, with its event `review.thread`, indexes each review’s open threads by reference into the review’s own file. It is private for its size, not for what it holds: it grows with a review’s open threads, and the browser tab needs only the summary on the item and the records it reads a page at a time. One module reads it, `server/review-store.mjs`, as only `server/app-notes.mjs` reads `appNotes`, and a test holds that. The page comes from `GET /api/threads/:id/items/:itemId/review`, through a projection in `server/public-state.mjs` that answers nothing while `items` isn’t public, takes the page from that module, and carries only cards, log entries and comments, the fields the summary and the comment log show; `tests/published-kept-out.test.mjs` gains the route’s case ([review-threads.md](review-threads.md), “What reaches the browser”).
+
 ```mermaid
 flowchart TD
   T[EVENTS and the state-key lists] --> R[the reducer]

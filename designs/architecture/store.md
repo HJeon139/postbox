@@ -14,6 +14,7 @@ Part of [the architecture](../architecture.md). How Postbox keeps its data, and 
 - **One writer.** A lock file in the data folder (`store.lock`) refuses a second Postbox. Revisit when a second process is designed.
 - **A history epoch** made at each load tells a tab on a lost timeline to resync.
 - **Data model unchanged:** key/value and documents, never a relational schema; older shapes lifted on read, never rewritten.
+- **A review’s threads** (proposed, #2217) go to an append-only file of the review’s own beside the log. Its lines are synced before the commit that names them, so a crash leaves only bytes nothing names, and the state names them by offset, so a page of them reads in constant time ([review-threads.md](review-threads.md)).
 - **Detail:** `designs/508/storage-design.md`, and requirements ST-1 to ST-4 and PF-9 in `designs/508/requirements.md`.
 
 **What the design needs from a store**

@@ -147,6 +147,7 @@ Each is one line: the decision, why, and where its detail is.
 | [adapters.md](architecture/adapters.md) | The four backends, the harness-event contract, the guide and the shared limits |
 | [agent-setup.md](architecture/agent-setup.md) | What a turn is given: setting sources, publishing tools, writes outside Postbox, MCP servers, skills, hooks, tools, model and effort |
 | [permissions.md](architecture/permissions.md) | Modes, permission cards, prompts bound to their calls, refusals, answers and the permissions panel |
+| [review-threads.md](architecture/review-threads.md) | A review’s threads and comments with no cap (proposed, #2217): one append-only file a review, a private index of open threads, and pages read by cursor |
 | [shared-memory.md](architecture/shared-memory.md) | Catch-up, the turn envelope, deliveries and topic threads |
 | [attached-sessions.md](architecture/attached-sessions.md) | A terminal’s Claude Code session as an agent |
 | [narration.md](architecture/narration.md) | The local voice in its own process |
