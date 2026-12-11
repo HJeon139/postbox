@@ -1,6 +1,8 @@
 // Where server code reads store.pending, by file and function, with the reason each read decides a write: the pending
 // sites tests/store-held-guard.test.mjs places. Moved out of that file, which had reached its length limit.
 
+import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
+
 /** store.pending reads. */
 export const PENDING = {
   'net-fetch-line.mjs': ['lastReply'], // the agent’s last reply, which the fetch line patches: a write, so a held reply counts (#1482)
@@ -128,17 +130,7 @@ export const PENDING = {
   'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
-  // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
-  // behind a held commit, so the write doesn’t bring one back (#119).
-  'remote/host-admin.mjs': ['removeHost', 'setProjectHostFolder'],
-  'remote/turns-end.mjs': ['stoppedHung'], // the hung host turn’s own replies
-  'remote/turns-prompt-cards.mjs': ['permissionCards'], // a host turn’s own cards, and a question’s blocks (#1059): the sweep its callers settle, and the calls an attach after a restart holds (#353)
-  'remote/turns-resume.mjs': ['reattach'], // the replayed turn’s replies, replaced in a sweep
-  // A remote turn’s session as written, for each read that decides a write of its remoteTurn (its replies, stops, state,
-  // resume count), and every session as written, for the sweeps that resume or check one: each maybe written behind a
-  // held commit (#623).
-  'remote/turns-shared.mjs': ['remoteOf', 'remotes'],
-  'remote/turns.mjs': ['noteAttach', 'noteAttach'], // the session and the persona: whether it awaits attach, which decides a delivery’s wait, with the persona as written (#1135)
+  ...REMOTE_PENDING,
   // moveUnplaced: whether the reply as written holds a moved step decides what is written of it, its move or the whole step (#2091).
   'reply-segment.mjs': ['wordsSegment', 'placeStep', 'moveUnplaced'], // whether the turn’s open part is still its thread’s last decides where its next words and steps go
   // The conversation createThread just wrote, with the agents it joined: its route’s answer is its own write, which a
