@@ -101,7 +101,7 @@ stateDiagram-v2
   Open --> Outdated: its text is gone after a revision
   Addressed --> Outdated: its text is gone after a revision
   Resolved --> Open: a reply, or the person’s or its starter’s Reopen
-  Outdated --> Open: a reply, shown with its excerpt
+  Outdated --> Open: a reply, on its quote if found once, else on its line with its excerpt
   Open --> Deleted: the author deletes a thread it started
   Addressed --> Deleted: the author deletes a thread it started
   Resolved --> Deleted: the author deletes a thread it started
