@@ -15,11 +15,6 @@ export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
   if (done) {
     return h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item));
   }
-  const verdicts = [
-    ['comment', 'Comment'],
-    ['approve', 'Approve'],
-    ['request_changes', 'Request changes'],
-  ];
   const err = h('span');
   const setError = (m) => {
     d.error = m;
@@ -36,25 +31,7 @@ export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
       reviewersOf(item, b),
     ),
     h('span.grow'),
-    h(
-      'span.seg',
-      { role: 'radiogroup', 'aria-label': 'Verdict' },
-      verdicts.map(([v, l]) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(d.verdict === v),
-            onclick: () => {
-              d.verdict = v;
-              rerender();
-            },
-          },
-          l,
-        ),
-      ),
-    ),
+    verdictChoice(d, rerender),
     h(
       'button.btn.send',
       {
@@ -76,5 +53,34 @@ export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
       'Submit review',
     ),
     err,
+  );
+}
+
+const VERDICTS = [
+  ['comment', 'Comment'],
+  ['approve', 'Approve'],
+  ['request_changes', 'Request changes'],
+];
+
+/** The verdict the review is sent with, one of three. @param {any} d @param {() => HTMLElement} rerender */
+function verdictChoice(d, rerender) {
+  return h(
+    'span.seg',
+    { role: 'radiogroup', 'aria-label': 'Verdict' },
+    VERDICTS.map(([v, l]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(d.verdict === v),
+          onclick: () => {
+            d.verdict = v;
+            rerender();
+          },
+        },
+        l,
+      ),
+    ),
   );
 }
