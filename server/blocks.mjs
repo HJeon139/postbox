@@ -10,6 +10,7 @@ import { releaseNeed } from './card-needs.mjs';
 import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
+import { STATUS, setThreadStatus } from './review-status.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
 import { resolveViewAsk } from './view-app/consent.mjs';
 import { stopRequested } from './write-intent.mjs';
@@ -30,13 +31,15 @@ const ANSWERED_BY = {
 };
 
 /**
- * The acts that never answer the item they’re on: a reaction, on any message, block or app (#251), and the person’s
- * correction of their own comment on a review they answered (#858).
+ * The acts that never answer the item they’re on: a reaction, on any message, block or app (#251), the person’s
+ * correction of their own comment on a review they answered (#858), and their resolve or reopen of a review’s thread
+ * (#2215).
  * @type {Record<string, (rt: any, threadId: string, itemId: string, values: any) => any>}
  */
 const NOT_ANSWERS = {
   [REACT]: (rt, threadId, itemId, values) => rt.threads.toggleReaction(threadId, itemId, values?.emoji),
   [CORRECT]: (rt, threadId, itemId, values) => correctComment(rt, threadId, itemId, values),
+  [STATUS]: (rt, threadId, itemId, values) => setThreadStatus(rt, threadId, itemId, values),
 };
 
 /**
@@ -49,6 +52,10 @@ function refusal(rt, threadId, it) {
   const held = rt.store.pending.item(threadId, it.id) ?? it;
   const closed = [it, held].find((b) => b.closed?.by === 'agent')?.closed;
   if (closed) return { message: `@${closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.` };
+  // A review stays open after a verdict, for more comments and a new verdict, until the person dismisses it (#2215).
+  if (it.block.type === 'review' && [it, held].some((b) => b.closed))
+    return { message: 'You dismissed this review, so it takes no more comments. Say it in a message instead.' };
+  if (it.block.type === 'review') return null;
   if (it.answered || held.answered) return { message: 'You already answered this. Only a new block, or an update to it, can ask again.', answered: true };
   return null;
 }

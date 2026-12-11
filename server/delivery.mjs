@@ -41,6 +41,19 @@ const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.q
  */
 export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
 
+/**
+ * Whether e is another of the person’s answers on the block lead answers, as an event (#2215): a review takes more than
+ * one send, and the sends its agent hasn’t read are taken by one turn, which reads them in the order sent
+ * (designs/review-experience.md, decision 7). @param {any} lead @param {any} e
+ */
+const sameBlockAnswer = (lead, e) =>
+  lead.source === 'answer' &&
+  e.source === 'answer' &&
+  Boolean(lead.itemId) &&
+  e.itemId === lead.itemId &&
+  e.message?.kind === 'event' &&
+  lead.message?.kind === 'event';
+
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
  * An entry as stored, in the shape server/turn-input.mjs reads: `itemId` or `text`, never both; `from` the sender’s
@@ -231,8 +244,10 @@ export class Delivery {
     if (alone(lead)) {
       // A turn that already has its message (threadId) takes none: this one waits for a turn of its own.
       if (threadId !== undefined) return [];
-      this.patch(lead, { state: 'taken', takenBy: turnId });
-      return [asTaken(this.store, lead, turnId)];
+      // The person’s sends on one block that wait take one turn together (#2215): each still its own entry.
+      const taken = [lead, ...waiting.filter((e) => e !== lead && sameBlockAnswer(lead, e))];
+      for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
+      return taken.map((e) => asTaken(this.store, e, turnId));
     }
     // The lead first, whatever its size, so nothing that arrived before it uses the budget up; then the rest in order,
     // until one doesn’t fit. They’re taken, and given, in the order they arrived. Only the entries sized are given

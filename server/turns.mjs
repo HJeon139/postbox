@@ -11,7 +11,7 @@ import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
 import { threadRefs } from './send-message.mjs';
 import { newId } from './store.mjs';
-import { combineMessages, plainMessage } from './turn-batch.mjs';
+import { blockEvents, combineMessages, plainMessage } from './turn-batch.mjs';
 import { turnInput } from './turn-input.mjs';
 
 /**
@@ -26,7 +26,8 @@ export function startFromEntries(rt, sessionId) {
   if (!entries.length) return;
   // A plain batch is given turn-input.mjs’s text, built as the turn starts (inputOf); an entry with a message of its own
   // keeps it until Turns owns what reads it (#1427).
-  const batch = combineMessages(given(rt, entries));
+  const messages = given(rt, entries);
+  const batch = blockEvents(messages) ?? combineMessages(messages);
   // Its plain parts stay with it (`messages`, `as`), for what reads the person’s words or who woke the agent.
   const retried = retryMarks(entries);
   const message = plainBatch(entries)

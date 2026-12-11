@@ -742,6 +742,9 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-excerpt { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--dim); }
 .rv-outdated-item .rv-thread { margin: 6px 0 0; }
 .rv-thread .reply { padding: 8px 10px; display: flex; gap: 6px; }
+/* Reply and Resolve on every thread (#2215), and the person’s replies in it until sent. */
+.rv-thread-actions { display: flex; gap: 6px; padding: 4px 6px; border-top: 1px solid var(--line); }
+.rv-thread .rv-thread { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
 .status-tag.ok { color: var(--good); } .status-tag.open { color: var(--accent); } .status-tag.draft { color: var(--dim); border-style: dashed; }
 .review-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
