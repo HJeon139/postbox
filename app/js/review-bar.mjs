@@ -2,8 +2,8 @@
 // answered, or the review bar, with the threads’ count, the reviewers, the verdict and Submit.
 
 import { h, icon, plural, timeOf } from './dom.mjs';
+import { reviewersOf, threadsCount } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
-import { reviewersOf, threadsCount } from './review-threads.mjs';
 
 /**
  * @param {any} item @param {any} b @param {any} d  the review’s local answer
