@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { png } from '../png.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 
 const LONG = 'A paragraph long enough to wrap across the review’s whole width, so its lines show where the review’s edge is. '.repeat(3);
@@ -58,7 +58,10 @@ const linesLayout = (block) =>
     return {
       width: doc.clientWidth,
       runs: doc.scrollWidth,
-      images: [...doc.querySelectorAll('img')].map((i) => Math.round(i.getBoundingClientRect().width)),
+      images: [...doc.querySelectorAll('img')].map((i) => {
+        const r = i.getBoundingClientRect();
+        return { width: Math.round(r.width), height: Math.round(r.height) };
+      }),
     };
   });
 
@@ -73,12 +76,14 @@ for (const inTopic of [false, true])
     await expect(block.locator('.rv-preview img')).toBeVisible();
     await viewRadio(block, 'Lines').click();
     await expect(block.locator('.rv-doc:not(.rv-preview) img')).toBeVisible();
-    // An image loads after the lines are laid out, so wait for it to have its size.
-    await expect.poll(async () => (await linesLayout(block)).images.length).toBe(1);
+    await settled(page);
     const lines = await linesLayout(block);
     expect(lines.width, 'the review has room to lay out').toBeGreaterThan(200);
     expect(lines.runs, 'no line runs past the review’s edge').toBeLessThanOrEqual(lines.width);
-    expect(lines.images[0], 'the image is drawn no wider than the review').toBeLessThanOrEqual(lines.width);
+    const [image] = lines.images;
+    expect(image.width, 'the image is drawn no wider than the review').toBeLessThanOrEqual(lines.width);
+    // Its width and height attributes are its natural size: scaled to fit, it keeps its shape (3000 × 200).
+    expect(Math.abs(image.height - (image.width * 200) / 3000), `drawn ${image.width} × ${image.height}, in proportion`).toBeLessThanOrEqual(2);
   });
 
 test('a topic thread’s full screen gives its review the window’s width, and its messages keep to the column', async ({ page }) => {
@@ -90,6 +95,7 @@ test('a topic thread’s full screen gives its review the window’s width, and 
   await expect(block).toBeVisible();
   await page.locator('#thread-full').click();
   await expect(page.locator('.sidepanel.pane-full')).toBeVisible();
+  await settled(page);
   const widths = await page.evaluate((id) => {
     const w = (/** @type {Element | null} */ e) => Math.round(e?.getBoundingClientRect().width ?? 0);
     const message = [...document.querySelectorAll('.sidepanel .col.turn')].find((c) => c.textContent?.includes('A message in the thread.'));
