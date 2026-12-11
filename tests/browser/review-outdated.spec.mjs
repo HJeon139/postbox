@@ -76,9 +76,22 @@ test('#2213 under the review bar, each outdated thread opens to the text it was 
   await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'closed, its comments don’t show').toBeHidden();
   await first.locator('summary').click();
   await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'open, they do').toBeVisible();
+  await expect(first.locator('.status-tag').first(), 'tagged Outdated, not Open').toHaveText('Outdated');
   await expect(first.locator('.rv-excerpt'), 'with the text it was on').toContainText(gone[0].outdated.excerpt.split('\n')[0]);
   // It stays open as more lands.
   r.comment();
   await synced(page, room.app);
   await expect(first.getByText(gone[0].comments[0].text, { exact: true })).toBeVisible();
+});
+
+test('#2213 the person’s outdated comment offers Edit on its line of the revision it was on', async ({ page }) => {
+  const text = 'One.\nTwo, to be cut.\nThree.';
+  const r = await room.open(page, 'Outdated edit', { content: text });
+  room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [{ line: 2, text: 'Too vague.' }] }, 1);
+  await expect.poll(() => r.itemOf().answer?.read, { message: 'the author read the comment' }).toBe(true);
+  r.reviseTo('One.\nThree.', text);
+  await synced(page, room.app);
+  const list = r.block.getByRole('group', { name: 'Outdated comments' });
+  await list.locator('summary').first().click();
+  await expect(list.getByRole('button', { name: 'Edit your sent comment on line 2 of revision 1' })).toBeVisible();
 });
