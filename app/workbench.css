@@ -669,14 +669,13 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 
 /* ───────── Review ───────── */
 
-.rv-doc { display: grid; grid-template-columns: 44px 1fr; font-size: 13.5px; position: relative; }
+/* --gut is the gutter’s width, for lines and for the rows and items a rendered block puts in it (.g-abs). A draft past
+   line 99 (wide-ln) gets room for four digits beside a diff’s + or −, which covered the first digit before (#2212). */
+.rv-doc { --gut: 44px; display: grid; grid-template-columns: var(--gut) 1fr; font-size: 13.5px; position: relative; }
+.rv-doc.wide-ln { --gut: 64px; }
 /* An image in Lines sits outside .md, so it scales to fit here, as in Preview: at its natural width it widened the
    text column, and every line ran past the review’s edge (#2206). */
 .rv-doc img.md-img { max-width: 100%; height: auto; }
-/* A draft past line 99 gets a wider gutter, so a diff’s + and − leave a 3- or 4-digit line number whole (line 128 read
-   “+28”). Its text column is the one `.rv-doc` gives (fix/review-full-width makes that minmax(0, 1fr) too). */
-.rv-doc.wide-ln { grid-template-columns: 56px minmax(0, 1fr); }
-.rv-doc.wide-ln .g-ln.g-abs { width: 56px; }
 .rv-line { display: contents; }
 .rv-doc .g-ln { color: var(--dim); font-size: 11.5px; text-align: right; padding: 4px 10px 4px 0; user-select: none; position: relative; }
 .rv-line > .g-ln { border-right: 1px solid var(--line); }
@@ -702,7 +701,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 /* A rendered block wraps like a reply: a table column is never narrower than its longest word (break-word,
    unlike word-break: break-word, doesn't shrink it), and only a word wider than its column, a URL say, wraps. */
 .rv-doc .rv-block > .tx { padding: 8px 12px; white-space: normal; word-break: normal; overflow-wrap: break-word; }
-.rv-doc .g-ln.g-abs { position: absolute; left: 0; width: 44px; padding: 0 10px 0 0; }
+.rv-doc .g-ln.g-abs { position: absolute; left: 0; width: var(--gut); padding: 0 10px 0 0; }
 .rv-u.marked { background: var(--mark); }
 .rv-u.add, .rv-u.mod { background: var(--diff-add); }
 .rv-u.del { background: var(--diff-del); text-decoration: line-through; text-decoration-color: var(--dim); }
