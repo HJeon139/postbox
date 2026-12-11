@@ -8,7 +8,8 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
-import { excerptOf, findLine, findQuote, splitLines } from '../shared/review-diff.mjs';
+import { excerptOf, findQuote, splitLines } from '../shared/review-diff.mjs';
+import { keptLines } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
@@ -91,7 +92,8 @@ export function keepReviewThreads(existing, block) {
   const moves = typeof existing.block.content === 'string' && typeof block.content === 'string' && existing.block.content !== block.content;
   const was = moves ? splitLines(existing.block.content) : [];
   const now = moves ? splitLines(block.content) : [];
-  const placed = (t) => (moves ? follow(t, { to: block.content, was, now, revision: existing.revision ?? 1 }) : t);
+  const kept = moves ? keptLines(was, now) : new Map();
+  const placed = (t) => (moves ? follow(t, { to: block.content, was, kept, revision: existing.revision ?? 1 }) : t);
   // Only in its agent’s name: ownComments told it of any other (#1143).
   const own = (c) => c.author === `@${existing.handle}`;
   const key = (c) => JSON.stringify([c.author, c.text]);
@@ -119,22 +121,20 @@ export function keepReviewThreads(existing, block) {
 }
 
 /**
- * A thread moved from one text to the next in one pass, as a server can afford on a long draft (the person’s page
- * diffs line by line instead, review-diff.mjs): on a selection, to its quote; on a line, to that line’s text; each by
- * findQuote’s rule (#2213). One whose text is gone is outdated: it keeps its place on the revision it was on, with an
- * excerpt of the text there, and is never moved onto other text. Once outdated, it stays where it was.
- * @param {any} t @param {{ to: string, was: string[], now: string[], revision: number }} texts  the new text, the old
- *   text’s lines, the new text’s, and the revision of the old
+ * A thread moved from one text to the next (#2213): on a selection, to its quote, by findQuote’s rule (found once,
+ * anywhere; more than once, the nearest within NEAR lines); on a line, to that line only where the diff keeps it, in
+ * place or moved with a block around it (keptLines, the owner’s ruling of 11 December 2026), never by its text alone.
+ * One whose text is gone is outdated: it keeps its place on the revision it was on, with an excerpt of the text
+ * there, and is never moved onto other text. Once outdated, it stays where it was.
+ * @param {any} t @param {{ to: string, was: string[], kept: Map<number, number>, revision: number }} texts  the new
+ *   text, the old text’s lines, the old lines the diff keeps with their new ones, and the revision of the old
  */
-function follow(t, { to, was, now, revision }) {
+function follow(t, { to, was, kept, revision }) {
   if (typeof t.line !== 'number' || t.outdated) return t;
   if (typeof t.quote === 'string') {
     const at = findQuote(to, t.quote, t.line);
     if (at) return { ...t, ...at };
-  } else {
-    const line = findLine(now, was[t.line - 1], t.line);
-    if (line) return { ...t, line };
-  }
+  } else if (kept.has(t.line)) return { ...t, line: kept.get(t.line) };
   const outdated = { revision, excerpt: excerptOf(was, t.line, t.endLine ?? t.line) };
   return { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated };
 }
