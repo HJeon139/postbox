@@ -41,7 +41,10 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
   const addressed = r.block.locator('.rv-thread .status-tag', { hasText: /^Addressed$/ });
   await expect(addressed.first()).toBeVisible();
   const before = await addressed.count();
-  await r.block.getByRole('button', { name: 'Resolve critic’s thread' }).first().click();
+  await r.block
+    .getByRole('button', { name: /^Resolve critic’s thread/ })
+    .first()
+    .click();
   await expect(addressed, 'the person settled one').toHaveCount(before - 1);
   expect(
     rereviews.some((x) => x.handle === 'author'),
