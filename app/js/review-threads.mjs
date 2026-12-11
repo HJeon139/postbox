@@ -8,7 +8,7 @@ import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
-import { composed, parkComment, saveEdit } from './review-draft.mjs';
+import { composed, parkComment, saveEdit, startComment, stopComment } from './review-draft.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -23,7 +23,8 @@ export function threadBox(key, env) {
     .filter((t) => on(b, t, key))
     .map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
-  if (!done && d.composing === key) parts.push(composer(key, env));
+  // A reply’s box is drawn in its thread (threadOf).
+  if (!done && d.composing === key && key?.threadId === undefined) parts.push(composer(key, env));
   return parts;
 }
 
@@ -35,6 +36,10 @@ function threadOf(t, env) {
   const resolved = t.status === 'resolved';
   const mine = lastMine(t);
   const open = !env.closed && correctingIn(env.itemId) === t.id;
+  const { d } = env;
+  // The person’s replies in it, until sent, and the box one is written in (#2215).
+  const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env));
+  const replying = !env.done && d.composing?.threadId === t.id;
   return h(
     'div.rv-thread',
     { class: resolved ? 'resolved' : '' },
@@ -54,6 +59,9 @@ function threadOf(t, env) {
       ),
     ),
     open ? correctionBox(t, env) : null,
+    replies,
+    replying ? replyBox(t, env) : null,
+    env.done || env.closed || replying ? null : threadActions(t, env),
   );
 }
 
@@ -62,6 +70,50 @@ function statusTag(t) {
   if (t.outdated) return h('span.status-tag', 'Outdated');
   if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
   return h('span.status-tag.open', 'Open');
+}
+
+/**
+ * Reply, and Resolve or Reopen, on any thread, whoever started it (#2215): a reply is a draft until the review is sent;
+ * a resolve or reopen is written at once, and its agent hears it. @param {any} t @param {any} env
+ */
+function threadActions(t, env) {
+  const { b, d, rerender } = env;
+  const where = placeOf({ threadId: t.id }, b);
+  const reply = () => {
+    startComment(d, { threadId: t.id });
+    rerender();
+  };
+  const resolved = t.status === 'resolved';
+  const status = () => env.act('@status', { threadId: t.id, status: resolved ? 'open' : 'resolved' });
+  return h(
+    'div.rv-thread-actions',
+    h('button.btn.sm.ghost', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
+    h('button.btn.sm.ghost', { type: 'button', 'aria-label': `${resolved ? 'Reopen' : 'Resolve'} ${where}`, onclick: status }, resolved ? 'Reopen' : 'Resolve'),
+  );
+}
+
+/** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */
+function replyBox(t, { b, d, rerender }) {
+  const close = () => {
+    stopComment(d);
+    /** @type {HTMLElement | null} */ (rerender().querySelector(`[data-reply="${CSS.escape(t.id)}"]`))?.focus();
+  };
+  return commentBox(d, {
+    label: `Reply in ${placeOf({ threadId: t.id }, b)}`,
+    mark: 'data-new-comment',
+    opened: 'composeFocus',
+    fields: ['composingText', 'composingSelection'],
+    text: typeof d.composingText === 'string' ? d.composingText : '',
+    quote: null,
+    saveLabel: 'Add draft reply',
+    hint: 'Ctrl+Enter adds it',
+    onSave: (value) => {
+      if (!value.trim()) return;
+      d.comments.push({ threadId: t.id, text: value.trim() });
+      close();
+    },
+    onCancel: close,
+  });
 }
 
 /**

@@ -16,8 +16,10 @@ export const CATCH_UP_CHARS = 16000;
 export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
   const a = it.answer;
   const at = new Date(a.at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const n = Array.isArray(a.values?.comments) ? a.values.comments.length : 0;
-  const full = JSON.stringify(a.values ?? {});
+  // A review takes more than one send (#2215): the refusal gives every one still waiting, in the order sent.
+  const sends = unreadSends(apps, sessionId, it);
+  const n = sends.reduce((k, v) => k + (Array.isArray(v?.comments) ? v.comments.length : 0), 0);
+  const full = JSON.stringify(sends.length > 1 ? sends : (a.values ?? {}));
   const what =
     a.action === 'dismiss'
       ? 'they dismissed it'
@@ -42,11 +44,20 @@ export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
 }
 
 /**
- * The answer itself, not a correction of one of its comments the person sent since (review-correct.mjs): that one
- * still comes, as the refusal gives only the answer (#1810).
+ * The answer itself, not a correction of one of its comments the person sent since (review-correct.mjs), nor their
+ * resolve or reopen of a thread (review-status.mjs): those still come, as the refusal gives only the answer (#1810).
  * @param {any} m
  */
-const answer = (m) => m?.event?.action !== 'correct';
+const answer = (m) => !['correct', 'resolve', 'reopen'].includes(m?.event?.action);
+
+/**
+ * The values of each answer the refusal gives: on a review, every send still waiting in the agent’s inbox, in the
+ * order sent (#2215); else the answer on the block. @param {any} it  the answered block item
+ */
+function unreadSends(apps, sessionId, it) {
+  const waiting = it.block.type === 'review' ? waitingEntries(apps, sessionId, it).map((e) => e.message?.event?.values) : [];
+  return waiting.length ? waiting : [it.answer.values ?? {}];
+}
 /** A message that carries the answer to this block. @param {any} it  the answered block item */
 const carriesAnswer = (it) => (/** @type {any} */ m) => m?.blockItemId === it.id && answer(m);
 /** Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”). */
@@ -73,7 +84,7 @@ function stillWaits(apps, sessionId, it) {
 function settleWaiting(apps, sessionId, it) {
   const entries = waitingEntries(apps, sessionId, it);
   // The entry a turn took for it, whose turn now never starts: left taken, a restart would give it again. A turn that
-  // takes an answer takes it alone (Delivery.take), so all it took is the answer’s.
+  // takes an answer takes only that block’s answers (Delivery.take, #2215), so all it took is theirs.
   for (const p of apps.turns.takeQueued(sessionId, carriesAnswer(it))) entries.push(...apps.delivery.takenBy(sessionId, p.message.turnId));
   if (entries.length) apps.delivery.deliveredNow(entries);
 }

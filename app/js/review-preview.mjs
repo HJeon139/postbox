@@ -79,7 +79,7 @@ function placeThreads(md, { keys, composing, threadBox }) {
     p.tail = nodes.at(-1) ?? p.tail;
   };
   for (const key of keys) put(key, threadBox(key));
-  if (composing && typeof composing === 'object') put(composing.line, threadBox(composing));
+  if (composing && typeof composing === 'object' && composing.threadId === undefined) put(composing.line, threadBox(composing));
 }
 
 /** The part of the draft (a child of the rendered Markdown) a node is in. @param {Element} md @param {Node} node */

@@ -175,11 +175,12 @@ test('#518 an answer that failed leaves its comments as drafts after its revisio
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'the comment that never went is a draft').toHaveCount(1);
 });
 
-test('#518 a second answer refused as already answered leaves what the first one sent out of the draft', async ({ page }) => {
+// #2215: a review stays open after a verdict, so the Dismiss that follows a Submit closes it rather than being refused.
+test('#518 a Dismiss that lands after a Submit closes the review, and what the Submit sent isn’t a draft', async ({ page }) => {
   const r = await room(page, 'Twice');
   allowPageError(page, /status of 409/);
   // Submit, then Dismiss before it’s answered: two controls, so two requests (one button takes one press until its
-  // answer, #2102). The first answer lands, its reply held; the second is refused, and its refusal comes back first.
+  // answer, #2102). The first answer lands, its reply held; the second closes the review, and its reply comes back first.
   const first = gate();
   const second = gate();
   const reply = gate();
@@ -199,9 +200,9 @@ test('#518 a second answer refused as already answered leaves what the first one
   await away(page, app, r.projectId);
   first.open();
   await expect.poll(() => r.now().answer?.read).toBe(true);
-  const refused = page.waitForResponse((res) => res.url().endsWith(`/items/${r.item.id}/act`) && res.status() === 409);
+  const closed = page.waitForResponse((res) => res.url().endsWith(`/items/${r.item.id}/act`) && res.ok());
   second.open();
-  await refused;
+  await closed;
   revise(r);
   await back(page, app, r.t.id);
   await expect(r.block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();

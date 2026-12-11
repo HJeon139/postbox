@@ -114,7 +114,7 @@ async function submit(item, ctx, action, values, setError) {
     // Revised while this answer was on its way: every revision draws from this one draft, so what the person started
     // on the newer one stays (#518). What this answer sent leaves it where that revision is drawn (reviewDraft).
     if ((seen.get(item.id)?.revision ?? 0) > asked) return;
-    drafts.delete(item.id);
+    if (item.block?.type !== 'review') drafts.delete(item.id); // a review stays open (#2215): reviewDraft drops what it sent
     forgetReviewDraft(item.id);
     seen.delete(item.id);
   } catch (e) {

@@ -4,7 +4,7 @@ import { followLines } from '/shared/review-follow.mjs';
 import { restoreReviewDraft } from './review-draft-store.mjs';
 
 /** The first local answer for a review block. @param {string} content */
-export const newReviewDraft = (content) => ({
+export const newReviewDraft = (content, verdict = 'comment') => ({
   comments: [],
   composing: null,
   composingText: '',
@@ -24,7 +24,8 @@ export const newReviewDraft = (content) => ({
   editFocus: false,
   // Which box last had focus, kept while it’s rebuilt, so a repaint gives focus back only to the box that had it.
   focusedBox: null,
-  verdict: 'request_changes',
+  // Comment unless the person chooses otherwise (#2215); after a verdict, that verdict, which stands until changed.
+  verdict,
   view: 'diff',
   error: null,
   on: content,
@@ -116,9 +117,10 @@ export function stopComment(draft) {
  * @param {any} item @param {string} content @param {(id: string, make: () => any) => any} draft  the blocks’ draft store
  */
 export function reviewDraft(item, content, draft) {
-  const d = draft(item.id, () => restoreReviewDraft(item.id, item, newReviewDraft(content)));
-  if (item.answer?.action === 'submit') d.comments = [];
-  else dropSent(d, item.priorAnswer);
+  const standing = item.answer?.values?.verdict ?? item.priorAnswer?.verdict;
+  const d = draft(item.id, () => restoreReviewDraft(item.id, item, newReviewDraft(content, standing)));
+  // The review stays open after a send (#2215): only what a send took leaves the draft, and what’s written since stays.
+  dropSent(d, item.answer?.action === 'submit' ? item.answer : item.priorAnswer);
   return d;
 }
 
@@ -137,6 +139,8 @@ export function saveEdit(draft) {
 
 /** A comment box’s place, a line or a selection, followed into the revised text as its comments are (#123). */
 function follow(key, from, to) {
+  // A reply’s box is in its thread, wherever the thread is (#2215).
+  if (typeof key === 'object' && key.threadId !== undefined) return key;
   const [c] = followLines([typeof key === 'number' ? { line: key } : key], from, to);
   return typeof c.col === 'number' ? c : (c.line ?? null);
 }
@@ -175,6 +179,12 @@ export function markSent(d, revision) {
   for (const c of Array.isArray(d?.comments) ? d.comments : []) c[SENT] = { ...c[SENT], [key]: mark };
   return key;
 }
+
+/**
+ * The draft as it’s kept over a reload (#1144): without the comments a send took, which become threads as it lands, so
+ * a reload after a send in a review that stays open (#2215) never draws them twice. @param {any} d
+ */
+export const unsent = (d) => ({ ...d, comments: d.comments.filter((/** @type {any} */ c) => !Object.keys(c[SENT] ?? {}).length) });
 
 /** An answer that didn’t go: what it sent is unsent again, unless another answer sent it too. @param {any} d @param {string} key */
 export function unmarkSent(d, key) {

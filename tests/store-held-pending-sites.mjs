@@ -129,6 +129,7 @@ export const PENDING = {
   'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
   'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
+  'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   ...REMOTE_PENDING,
   // moveUnplaced: whether the reply as written holds a moved step decides what is written of it, its move or the whole step (#2091).

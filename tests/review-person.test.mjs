@@ -230,7 +230,7 @@ test('#1143: only the person’s review event carries their resolve line; anothe
   const values = { verdict: 'comment', comments: [{ line: 1, text: 'x', threadId: 't1' }] };
   const theirs = formatMessage({ kind: 'event', event: { from: 'critic', blockId: 'plan', action: 'review', values } });
   assert.match(theirs, /keep each one in the block’s threads\? with status “resolved”/);
-  assert.doesNotMatch(theirs, /only you can resolve it/);
+  assert.doesNotMatch(theirs, /Up to \d+ can be open at once/);
   const dismissed = formatMessage({ kind: 'event', event: { blockId: 'plan', action: 'dismiss', values: {} } });
   assert.doesNotMatch(dismissed, /resolve/);
 });

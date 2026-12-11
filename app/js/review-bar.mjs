@@ -1,5 +1,6 @@
 // The foot of a review block (moved out of app/js/review.mjs, at its size ceiling): the person’s answer once they
-// answered, or the review bar, with the threads’ count, the reviewers, the verdict and Submit.
+// answered, and, until they dismiss the review, the review bar, with the threads’ count, the reviewers, the verdict and
+// Submit. After a verdict the bar stays, for more comments and a new verdict (#2215).
 
 import { h, icon, plural, timeOf } from './dom.mjs';
 import { reviewersOf, threadsCount } from './review-bar-summary.mjs';
@@ -8,13 +9,22 @@ import { addComposing, saveEdit } from './review-draft.mjs';
 /**
  * @param {any} item @param {any} b @param {any} d  the review’s local answer
  * @param {{ done: boolean, ctx: any, kit: any, rerender: () => HTMLElement }} env
- * @returns {HTMLElement}
+ * @returns {HTMLElement[]}
  */
 export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
   const { submit, errLine, outcomeLine } = kit;
-  if (done) {
-    return h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item));
-  }
+  const answered = item.answer
+    ? h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item))
+    : null;
+  if (done) return answered ? [answered] : [];
+  return [answered, reviewBar(item, b, d, { ctx, submit, errLine, rerender })].filter((x) => x !== null);
+}
+
+/**
+ * The bar the person sends their review from. @param {any} item @param {any} b @param {any} d
+ * @param {{ ctx: any, submit: any, errLine: any, rerender: () => HTMLElement }} env
+ */
+function reviewBar(item, b, d, { ctx, submit, errLine, rerender }) {
   const err = h('span');
   const setError = (m) => {
     d.error = m;
