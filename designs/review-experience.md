@@ -1,6 +1,6 @@
 # The review experience: what breaks over many revisions, and the overhaul
 
-**Status:** draft 3, 10 December 2026, after the second review of #2223. Proposed, for the person’s review. Tracked in #2221, with an issue for each finding. Nothing in “The overhaul” is built yet. Two defects found here are fixed in #2222 (“Where this stands”). When a part lands, [`agent-apps.md`](agent-apps.md) (the review block) and [`intent.md`](intent.md) (“Dynamic UI”, “Layout”) change in the same pull request.
+**Status:** draft 4, 10 December 2026. The person decided its ten open questions on 10 December 2026 (“Decisions”). Tracked in #2221, with an issue for each finding. Nothing in “The overhaul” is built yet. Two defects found here are fixed in #2222 (“Where this stands”). When a part lands, [`agent-apps.md`](agent-apps.md) (the review block) and [`intent.md`](intent.md) (“Dynamic UI”, “Layout”) change in the same pull request.
 
 ## Why
 
@@ -87,7 +87,7 @@ flowchart LR
 - The draft takes the block’s width, minus a column of about 360 px on the right. Each open thread’s card sits in the column level with its text; its text is highlighted and a thin line joins the two. Cards that would overlap stack downward. The card you’re in is pulled level with its text, and the others move around it, never it.
 - Below a block width of about 900 px, the column folds into the draft as today’s inline cards, each collapsed to one line until opened. A topic thread’s panel (at most 900 px, below) always shows them folded, by intent: its full screen shows the column.
 - Preview and Lines use the same column, so text flows the same way in both, and both fill the width.
-- Full screen keeps the column, and caps the draft at a reading width (about 100 characters) only in Preview, centered with the column beside it. Lines stays full width, since code and diffs want it.
+- Full screen keeps the column, and the draft takes the rest of the window’s width, in Preview and in Lines (decision 5).
 - A topic thread opens at its review’s top, and its panel starts at a third of the window, from 440 px to 900 px, which changes [`intent.md`](intent.md), “Layout”, for every topic thread (decision 6). Its line in the conversation says when a review there waits on the person.
 
 ### Threads: states, collapse and the comment log
@@ -107,7 +107,7 @@ stateDiagram-v2
 - **Addressed is new.** When the author resolves a thread someone else started, it becomes addressed, not resolved. The thread’s starter settles it: a reviewer agent when it re-reviews (“Re-review”, below), or the person with one click. Nothing waits on that: the author goes on working, and an addressed thread counts as done for the author’s own progress.
 - **Outdated is new.** After a revision, a sent thread whose quote or line text is gone becomes outdated. It keeps its quote, the revision it was made on, and an excerpt of the text around it: its lines and two on each side, cut to 1,000 characters. It is never moved onto other text. A quote that appears exactly once in the new text follows it anywhere, so a moved paragraph keeps its comments. A quote that appears more than once follows only the match within 20 lines of where it was, and is outdated if there is none. A line comment follows its line’s exact text the same way.
 - **Resolved and outdated threads leave the column** for the comment log: a list under the draft, grouped by revision, newest first, each entry one line until opened. A count on the block’s bar says how many are there. Opening an outdated one shows its excerpt, not the whole revision: the block keeps only `content` and `previous` (up to 200,000 characters each, `LIMITS.longText`), and keeping 30 revisions would put megabytes into every state snapshot.
-- **Long threads collapse.** A thread shows its first comment and its newest two, with “Show N more replies” between, which expands in place and stays expanded. Collapse is only how it’s drawn: the comments stay in the thread. The catalog’s cap of 50 comments a thread (`shared/catalog.mjs`) rises to 500, still bounded by the review’s 2 MiB of comment text (`REVIEW_THREADS_BYTES`), its 1,000 threads (`REVIEW_THREADS_MAX`) and 200 open ones (`REVIEW_THREADS_OPEN`). A reply past 500, or past the byte budget, is refused with what to do, and the thread says it’s full, so the person sees it (decision 2).
+- **Long threads collapse, and nothing caps a review’s comments.** A thread shows its first comment and its newest two, with “Show N more replies” between, which expands in place and stays expanded. Threads and their comments move out of the block into a store of their own, read in pages of a fixed size, so a review holds any number of threads and a thread any number of comments, and each page reads in constant time however many there are (decision 2). The catalog’s caps go with them: 50 comments a thread (`shared/catalog.mjs`), 1,000 threads and 200 open (`REVIEW_THREADS_MAX`, `REVIEW_THREADS_OPEN`) and 2 MiB of comment text (`REVIEW_THREADS_BYTES`). The block keeps counts and what the page shows first: the open threads, newest page first. Agents read threads by page too. Where the store lives, how a page reaches the browser (a route that answers with state carries only public keys, `AGENTS.md`, “Security boundaries”) and how an agent pages through it are decided in a child of [`architecture.md`](architecture.md) before its code lands.
 
 ### The person takes part like any reviewer
 
@@ -132,7 +132,7 @@ sequenceDiagram
 ```
 
 - A reviewer that asked for changes, or whose threads were addressed, gets a re-review entry when the author revises over them. It is a new source of entries, added to the table in [`rooms-at-scale.md`](rooms-at-scale.md), “What an entry is”: **Re-review**, made by the author’s `update_block`, whose item is the block. Entries are never merged there (“Nothing is held, merged or dropped”), so three revisions before the reviewer runs make three entries, but one turn takes them all, and since each points at the block rather than copying it, that turn reads the newest revision, with the diff from the revision the reviewer last saw over its threads’ lines. A revision that touches none of its threads makes no entry. So a reviewer re-reads once for all the revisions made before its turn starts ([`review-guide.md`](review-guide.md), “Waits and waste”).
-- Author revises, reviewer re-reviews, reviewer requests changes, author revises is a wake cycle by design: each step is new work. Today every `review_block` wakes the block’s author, whatever its verdict (`server/review-comments.mjs`; rooms-at-scale.md, “What an entry is”: a review keeps its wake), so only the chain limit, a loop guard, would end it. Proposed: an approval with nothing new, whose comments only settle the reviewer’s addressed threads, becomes a notice to the author, which starts no turn and rides its next one once the inbox’s notices do (“None rides today”). A review always carries at least one comment today (`review_block` refuses fewer), so settling a thread is what such an approval sends. That changes the Review row in rooms-at-scale.md and `server/review-comments.mjs`, and ends the cycle at the approval (decision 10).
+- Author revises, reviewer re-reviews, reviewer requests changes, author revises is a wake cycle by design: each step is new work. Every review keeps its wake, approvals included, as the person ruled on 13 November 2026 and kept on 10 December 2026 (decision 10). So an approval wakes the author once; with nothing left to revise, the author’s turn ends without a revision, which wakes no reviewer, and the cycle stops there. The chain limit stays the loop guard for a cycle that doesn’t settle.
 - Its verdict shows as “on v3, stale” until it answers. The bar shows each reviewer’s newest verdict and the revision it’s on.
 - The person is never woken for re-review. Their addressed threads show as such in the column, and they can resolve or reopen them when they read.
 
@@ -147,23 +147,23 @@ sequenceDiagram
 
 - **Images fit in both views** (#2222).
 - **Comments on part of an image or a diagram.** A click marks a point and a drag a box, as on an app (#856), with arrow keys for the keyboard. The comment stays on the figure’s line and adds a region in the image’s own pixels, which the agent can use on its own file directly. A diagram’s region is in its drawing’s units, with the node labels under it when its sandbox can say. A region follows its line, and becomes outdated when the image file or diagram source changes. `review_block` takes the same region, so agents can point at a figure too. This changes the contract: today a region is only on an app review’s thread, in CSS px of its frame (`REGION`, `shared/review-regions.mjs`; `shared/catalog.mjs`), and `review_block` refuses one on a Markdown review. A figure’s region is in its own pixels, bounded by `reviewImageSide` (8,192 px), and [`agent-apps.md`](agent-apps.md) (the review block) changes with it.
-- **More formats, each with its risk named.** GIF up to 20 MiB, with the total every image one revision carries (`reviewImagesBytes`, 20 MiB today) raised to 50 MiB so one recording leaves room for its other figures. Video (MP4, WebM) shown with controls and no autoplay, from the item’s route as images are. SVG is a boundary change: drawn in an `<img>` its scripts don’t run, but the same URL opened directly would run them on Postbox’s origin, against “Agent and app content is data” (`AGENTS.md`, “Security boundaries”). So an SVG is served with `Content-Security-Policy: sandbox` and `Content-Disposition: attachment`, and drawn only through `<img>`. Each is decided in [`architecture/security-boundaries.md`](architecture/security-boundaries.md) before its code lands.
+- **GIF, video and SVG, streamed, with no size cap of their own** (decision 4). Large videos and other large objects stream: the item’s route answers HTTP range requests, Postbox copies an agent’s file into its store as a stream, never whole in memory, and the person’s page plays it while it loads. A transfer never blocks the person or an agent, and a stalled one is cut off by a deadline on its progress, not on its total time (#2064). The 5 MiB a file and 20 MiB a revision (`reviewImageBytes`, `reviewImagesBytes`) give way to the store’s own bound. Video and GIF play with controls (play, pause, seek, frame step) and no autoplay. A comment on a video or a GIF names a frame, its time and frame number, and may mark a point or box on it, as on an image. A comment on a long text object names a line, as on the draft. SVG is a boundary change: drawn in an `<img>` its scripts don’t run, but the same URL opened directly would run them on Postbox’s origin, against “Agent and app content is data” (`AGENTS.md`, “Security boundaries”). So an SVG is served with `Content-Security-Policy: sandbox` and `Content-Disposition: attachment`, and drawn only through `<img>`. Streaming, the frame anchor and SVG are each decided in [`architecture/security-boundaries.md`](architecture/security-boundaries.md) and a child of [`architecture.md`](architecture.md) before their code lands.
 - **One file the block can’t take is refused alone.** The review shows, that file’s place shows its alt text and why, and the agent is told which file and why.
 
-## Decisions for the person
+## Decisions
 
-Each is on its issue, labeled `needs decision`.
+The person decided these on 10 December 2026. Each is recorded on its issue.
 
-1. **Who settles an addressed thread** (#2216). Proposed: the thread’s starter (an agent at its re-review, or the person), with the person able to settle any. The alternative is to let the author resolve outright, as now, and only notify the starter.
-2. **The comments a thread holds** (#2217). Proposed: 500, bounded by the byte budget, and a full thread says so. The alternative keeps 50, and says so.
-3. **The default verdict** (#2215). Proposed: Comment, and Request changes only when chosen.
-4. **Video and SVG** (#2219). Proposed: both, as above, after the security review. Either can wait while large GIFs go first.
-5. **Reading width in full screen Preview** (#2218). Proposed: about 100 characters with the column beside it. The alternative is the full width.
-6. **The column itself** (#2218), and the panel’s width (#2211). Proposed: the column, and a panel that starts at a third of the window. The alternative is the comment log and collapse alone (#2217), with comments inline as now, which may fix most of the height on its own.
-7. **The answer after a verdict** (#2215). Proposed: the block stays open and each send is an answer event, as above. The alternative keeps one answer per revision.
-8. **Re-review wakes** (#2216). Proposed: a Re-review entry for the reviewer when the author revises over its threads, which one turn takes however many wait. The alternative is only marking the verdict stale, and waking no one.
-9. **What the log keeps of an outdated thread** (#2213, #2217). Proposed: an excerpt of its lines and two on each side, up to 1,000 characters.
-10. **An approval with nothing new** (#2216). Proposed: an approval whose comments only settle the reviewer’s addressed threads, adding no new thread and no reply, becomes a notice to the author that starts no turn, so the review cycle ends there. It depends on the inbox’s notices riding a turn, designed in rooms-at-scale.md but not built (“None rides today”). The alternative keeps a review’s wake, as the person ruled on 13 November 2026, and leaves the chain limit to end the cycle.
+1. **Who settles an addressed thread** (#2216): the thread’s starter, an agent at its re-review or the person, and the person can settle any.
+2. **How many comments a review holds** (#2217): no cap. Threads and comments page, at constant time a page, however many there are.
+3. **The default verdict** (#2215): Comment, and Request changes only when chosen.
+4. **Media** (#2219, #2220): GIF, video and SVG, streamed so very large videos and objects load and play, with playback controls, and comments on a frame and on a line.
+5. **Reading width in full screen** (#2218): the full width, with the column beside it.
+6. **The column, and the panel’s width** (#2218, #2211): the comment column, folding inline below about 900 px, and a topic thread’s panel that starts at a third of the window, from 440 to 900 px.
+7. **The answer after a verdict** (#2215): the block stays open, and each further send is an answer event that one turn of the author’s takes.
+8. **Re-review wakes** (#2216): a Re-review entry when the author revises over a reviewer’s threads, which one turn takes however many wait.
+9. **What the log keeps of an outdated thread** (#2213, #2217): an excerpt, its lines and two on each side, up to 1,000 characters.
+10. **An approval’s wake** (#2216): every review keeps its wake, approvals included, as ruled on 13 November 2026. The cycle ends when the author has nothing to revise.
 
 ## Tests that hold it
 
@@ -171,8 +171,9 @@ A fixture shared by the review specs, built on `tests/browser/review.mjs`: a scr
 - the person’s box, caret, focus, view and scroll anchor across a revision, and across a burst of agents’ comments;
 - every thread’s place after 30 revisions, with outdated ones in the log and none on the wrong text;
 - the revision count after replies and resolves;
-- re-review: one turn for a reviewer however many revisions land before it runs, none for a revision that touches none of its threads, and none for the author after an approval with nothing new;
-- the column’s and the log’s sizes at 135 threads, and a 60-comment thread’s collapsed height;
+- re-review: one turn for a reviewer however many revisions land before it runs, none for a revision that touches none of its threads, and none for a reviewer after an author’s turn that doesn’t revise;
+- the column’s and the log’s sizes at 135 threads, a 60-comment thread’s collapsed height, and a page of threads and of comments read in the same time at 100 and at 100,000;
+- a video larger than the old 20 MiB that starts playing before it has loaded, and a comment on one of its frames;
 - Lines and Preview filling the block, at 360, 1440 and 3370 px.
 
 Page cost is held to the scaling bound for live paths (O(1) in room history, at most linear in threads shown): the column draws only the threads in view, and a collapsed thread draws three comments.
@@ -181,7 +182,8 @@ Page cost is held to the scaling bound for live paths (O(1) in room history, at 
 
 - **Tracking:** #2221.
 - **Done in #2222, not yet merged:** images fit in Lines, which also stops Lines clipping long lines (#2206); and a topic thread’s full screen gives its review the window’s width (#2207). `tests/browser/review-full-width.spec.mjs` failed on `818855457` and passes with both.
-- **Next:** the person’s decisions above, each on its issue with `needs decision`, then the stages below.
+- **Decided:** the ten questions above, on 10 December 2026.
+- **Next:** the stages below. The paged thread store (decision 2) and streamed media (decision 4) each get their architecture decision first.
 
 ```mermaid
 flowchart LR
