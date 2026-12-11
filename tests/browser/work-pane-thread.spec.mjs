@@ -80,9 +80,11 @@ async function threadFull(page, { width, height }) {
   await expect(ta).toHaveValue('A draft reply');
   const r = await page.locator('.sidepanel.pane-full').boundingBox();
   expect([r.width, r.height], 'the window').toEqual([width, height]);
-  // At the message column’s width.
-  const col = Math.round((await page.locator('.sidepanel.pane-full .sp-body .transcript').boundingBox()).width);
-  expect(col <= 760 && col >= Math.min(760, width - 48), `the column is ${col} px`).toBe(true);
+  // Its messages at the message column’s width: the transcript itself is uncapped, so a review in it can widen (#2207).
+  // The narrowest bound leaves room for the body’s and the transcript’s padding, 14 and 24 px a side.
+  const read = page.locator(`.sidepanel.pane-full .sp-body .transcript > .col[data-key="${before.key}"]`);
+  const col = Math.round((await read.boundingBox()).width);
+  expect(col <= 760 && col >= Math.min(760, width - 2 * (14 + 24)), `the column is ${col} px`).toBe(true);
   // The message you were reading starts where it did, though the wider column makes it shorter.
   await stillAt(page, before, 'the message you were reading stayed put');
   await noSideways(page, 'with the thread full screen');
