@@ -6,10 +6,12 @@ import './md-images.mjs';
 import { ASKING } from '/shared/catalog.mjs';
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { own } from '/shared/state-assets.mjs';
-import { cutText } from '/shared/text-parts.mjs';
 import { onPageOrigin } from '/shared/urls.mjs';
 import { asDrawn, closing } from './block-close.mjs';
 import { draft, drafts } from './block-drafts.mjs';
+import { keepBlockFocus } from './block-focus.mjs';
+import { invalidBlock } from './block-invalid.mjs';
+import { choiceKeys } from './choice-keys.mjs';
 import { fitChoiceOptions } from './choice-layout.mjs';
 import { codeBox, copyControls, showFilename } from './code-block.mjs';
 import { h, icon, plural, timeOf, trusted } from './dom.mjs';
@@ -79,6 +81,8 @@ export function renderBlock(item, ctx) {
   if (!item.valid) return invalidBlock(item);
   const b = item.block;
   track(item);
+  // An agent’s update keeps the person’s focus on the same control (#2241). A review notes its own: its lines move.
+  if (b.type !== 'review') requestAnimationFrame(keepBlockFocus(item.id));
   const r = RENDER[b.type];
   const node = r(b, asDrawn(item), ctx);
   closing(node, item, (setError) => submit(item, ctx, 'dismiss', {}, setError));
@@ -121,29 +125,6 @@ async function submit(item, ctx, action, values, setError) {
   }
 }
 
-// ── Invalid blocks: fallback text plus the raw block ─────────────────────────────────────
-
-function invalidBlock(item) {
-  const raw = JSON.stringify(item.raw, null, 2) ?? String(item.raw);
-  const why =
-    item.reason === 'unknown-type'
-      ? 'The block asked for a component this app’s catalog doesn’t have.'
-      : item.reason === 'newer-version'
-        ? 'The block is a newer version than this app reads.'
-        : 'The block had a problem, so it isn’t shown.';
-  return h(
-    'div.block',
-    { role: 'group' },
-    h('div.block-head', icon('warn', ''), h('span.title.grow', item.raw?.title ?? 'A block'), h('span.kind', 'Can’t show this block')),
-    h(
-      'div.block-body',
-      md(item.fallback),
-      h('p.small.dim', `This is the agent’s plain-text version. ${why} ${item.errors.join(' ')}`),
-      h('details.raw', h('summary', 'Show the raw block'), h('pre.mono', cutText(raw, 20000))),
-    ),
-  );
-}
-
 // ── Components ──────────────────────────────────────────────────────────────────────────
 
 const RENDER = {
@@ -177,7 +158,7 @@ const RENDER = {
             role: b.multiple ? null : 'radio',
             'aria-checked': b.multiple ? null : String(on),
             'aria-pressed': b.multiple ? String(on) : null,
-            dataset: { n: String(i + 1) },
+            dataset: { n: String(i + 1), part: `option:${o.id}` },
             onclick: () => {
               if (o.id === '__other') {
                 d.otherOn = !d.otherOn;
@@ -233,6 +214,7 @@ const RENDER = {
             'button.btn.send',
             {
               type: 'button',
+              dataset: { part: 'send' },
               onclick: () => submit(item, ctx, 'choose', { selected: d.selected, ...(d.otherOn ? { other: d.other } : {}) }, setError),
             },
             label,
@@ -241,23 +223,7 @@ const RENDER = {
           err,
         ),
       );
-      chips.addEventListener('keydown', (e) => {
-        const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (!dir) return;
-        const all = [...chips.querySelectorAll('.chip')];
-        const i = all.indexOf(document.activeElement);
-        if (i < 0) return;
-        e.preventDefault();
-        all[(i + dir + all.length) % all.length].focus();
-      });
-      node.addEventListener('keydown', (e) => {
-        if (b.multiple || e.target.matches('input, textarea') || !/^[1-9]$/.test(e.key)) return;
-        const btn = chips.querySelector(`[data-n="${e.key}"]`);
-        if (btn) {
-          e.preventDefault();
-          btn.click();
-        }
-      });
+      choiceKeys(node, chips, b.multiple);
     }
     return node;
   },
@@ -302,6 +268,7 @@ const RENDER = {
             'button.btn.send',
             {
               type: 'button',
+              dataset: { part: 'send' },
               // Only this version’s fields: one the agent removed meanwhile isn’t sent.
               onclick: () => submit(item, ctx, 'submit', Object.fromEntries(b.fields.map((f) => [f.id, own(d.values, f.id)])), setError),
             },
@@ -324,6 +291,7 @@ const RENDER = {
           type: 'button',
           'aria-label': d.expanded ? 'Collapse table' : 'Expand table',
           'aria-pressed': String(d.expanded),
+          dataset: { part: 'expand' },
           onclick: () => {
             d.expanded = !d.expanded;
             node.replaceWith(renderBlock(item, ctx));
@@ -339,6 +307,7 @@ const RENDER = {
         'button',
         {
           type: 'button',
+          dataset: { part: `sort:${c.id}` },
           onclick: () => {
             d.dir = d.sort === c.id ? -d.dir : 1;
             d.sort = c.id;
@@ -362,6 +331,7 @@ const RENDER = {
               'button.btn.sm.ghost',
               {
                 type: 'button',
+                dataset: { part: `row:${r.id}` },
                 onclick: () =>
                   ctx.act(b.rowAction.id, { rowId: r.id }).catch((e) => {
                     status.textContent = e.message;
@@ -461,7 +431,15 @@ const RENDER = {
         ? h(
             'div.block-foot',
             b.actions.map((a) =>
-              h('button.btn', { type: 'button', onclick: () => ctx.act(a.id, {}).catch((e) => status.replaceChildren(errLine(e.message))) }, a.label),
+              h(
+                'button.btn',
+                {
+                  type: 'button',
+                  dataset: { part: `action:${a.id}` },
+                  onclick: () => ctx.act(a.id, {}).catch((e) => status.replaceChildren(errLine(e.message))),
+                },
+                a.label,
+              ),
             ),
             status,
           )
@@ -501,8 +479,8 @@ const RENDER = {
       node.append(
         h(
           'div.block-foot',
-          h('button.btn', { type: 'button', onclick: () => submit(item, ctx, 'confirm', {}, setError) }, b.confirmLabel),
-          h('button.btn', { type: 'button', onclick: () => submit(item, ctx, 'cancel', {}, setError) }, b.cancelLabel ?? 'Cancel'),
+          h('button.btn', { type: 'button', dataset: { part: 'confirm' }, onclick: () => submit(item, ctx, 'confirm', {}, setError) }, b.confirmLabel),
+          h('button.btn', { type: 'button', dataset: { part: 'cancel' }, onclick: () => submit(item, ctx, 'cancel', {}, setError) }, b.cancelLabel ?? 'Cancel'),
           err,
         ),
       );

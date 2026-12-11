@@ -7,11 +7,11 @@ import { diffLines, followLines, splitLines } from '/shared/review-diff.mjs';
 import { reviewFileKeys } from '/shared/review-files.mjs';
 import { groupReviewLines, rowUnit } from '/shared/review-lines.mjs';
 import { enhanceMarkdown } from './apps.mjs';
+import { keepBlockFocus } from './block-focus.mjs';
 import { h, icon, plural, timeOf, trusted } from './dom.mjs';
 import { rerenderAround, reviewApp } from './review-app.mjs';
 import { addComposing, followOpen, reviewDraft, saveEdit, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
-import { keepFocus } from './review-focus.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
@@ -105,7 +105,7 @@ export function renderReview(b, item, ctx, kit) {
   const box = h('div.rv-box', hd, answerReceipt(item));
   const node = h('div.rv-wide', { 'aria-labelledby': titleId }, box);
   queueMicrotask(holdPlace(item, node, onPage, d.on));
-  requestAnimationFrame(keepFocus(item.id, onPage, d.on));
+  requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
   full?.fit(node, box, titleId);
 
   const threadsAt = (key) => (b.threads ?? []).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
