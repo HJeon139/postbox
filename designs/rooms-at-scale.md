@@ -141,7 +141,7 @@ The sources cover everything that starts a turn today (the callers of `deliver` 
 | Person | The person’s message that names no one, for the agent that spoke last there | `targetsOf` in `server/send-message.mjs` | The message |
 | Command | A `/` command, or the person’s request for a thread’s summary | `server/agent-commands.mjs`, `server/share-back.mjs` | The command’s item, or the request’s text |
 | Review | A review of the agent’s block | `review_block` | The block |
-| Re-review | The author’s revision over the agent’s threads on its block: one it addressed, or whose text changed or went (#2216). One turn takes all of a reviewer’s that wait on one block, read from the block as it is then | `update_block` (`server/review-rereview.mjs`) | The block |
+| Re-review | The author’s update that addresses one of the agent’s threads on its block, revised or not, or its revision that changes or removes their text (#2216). One turn takes all of a reviewer’s that wait on one block, read from the block as it is then | `update_block` (`server/review-rereview.mjs`) | The block |
 | Answer | The person’s answer on a block, a card or an ask | `server/blocks.mjs`, `server/tool-ask.mjs`, `server/permission-cards.mjs`, `server/view-app/consent.mjs` | The block or card |
 | Event | What an app sent for the person’s click | `server/apps.mjs` (`appEvent`) | The event’s text |
 | Check | What a check found in the agent’s work | `server/lint-delivery.mjs` | Text |

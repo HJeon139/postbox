@@ -24,15 +24,16 @@ const over = (before, after, was, now) =>
   (after.status === ADDRESSED && before.status !== ADDRESSED) || Boolean(after.outdated && !before.outdated) || linesOf(was, before) !== linesOf(now, after);
 
 /**
- * The Re-review entries a review’s revision makes, one for each reviewer whose threads it is over (#2216), as a
- * function that sends them once the revision is written, so each reads it. Read before the write, which patches the
+ * The Re-review entries a review’s update makes, one for each reviewer whose threads it is over (#2216): one it
+ * addresses, revised or not, as the author resolving a reviewer’s comment asks that reviewer again; or, in a revision,
+ * one whose text changed or went. As a function that sends them once the update is written, so each reads it. Read before the write, which patches the
  * item in place. The person’s threads make none: they read them when they look.
  * @param {any} apps @param {any} author  the session that revises @param {any} existing  the review as it is
  * @param {any} patch  the revision to write @param {string} where  the thread the review is in
  * @returns {() => void}
  */
 export function rereview(apps, author, existing, patch, where) {
-  if (patch.block?.type !== 'review' || patch.revision === (existing.revision ?? 1)) return () => {};
+  if (patch.block?.type !== 'review') return () => {};
   const before = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   const was = splitLines(existing.block.content);
   const now = splitLines(patch.block.content);
@@ -57,7 +58,7 @@ function send(apps, { author, handles, members, existing, patch, where }) {
   for (const handle of handles) {
     const se = members.find((/** @type {any} */ s) => s?.handle === handle && !s.retiredFork);
     if (!se) continue;
-    const event = { blockId: patch.block.id, revision: patch.revision, action: 'rereview', from: author.handle };
+    const event = { blockId: patch.block.id, revision: patch.revision ?? existing.revision ?? 1, action: 'rereview', from: author.handle };
     apps.delivery.send({
       sessionId: se.id,
       threadId: where,
@@ -91,7 +92,10 @@ export function rereviewMessage(it, handle, message) {
  */
 export function rereviewText(event) {
   const { reviewed, threads = [] } = event.values ?? {};
-  const head = `[Postbox] @${event.from} revised your review of “${event.blockId}” to revision ${event.revision} (you last reviewed revision ${reviewed}).`;
+  const head =
+    event.revision > reviewed
+      ? `[Postbox] @${event.from} revised your review of “${event.blockId}” to revision ${event.revision} (you last reviewed revision ${reviewed}).`
+      : `[Postbox] @${event.from} addressed your threads on “${event.blockId}” in revision ${event.revision}, the one you reviewed.`;
   const each = threads.map(
     (/** @type {any} */ t) => `- ${t.at} (${t.status}, thread ${t.threadId})${t.now ? `, now “${t.now}”` : ''}: ${t.last.author}: ${t.last.text}`,
   );

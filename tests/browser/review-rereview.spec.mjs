@@ -37,7 +37,7 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
 
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
-  await expect(r.block.locator('.rv-reviewers'), 'each verdict is on revision 1, stale').toContainText('(Request changes), on v1, stale');
+  await expect(r.block.locator('.rv-reviewers'), 'each verdict is on revision 1, stale').toContainText('(Request changes), on revision 1, stale');
   const addressed = r.block.locator('.rv-thread .status-tag', { hasText: /^Addressed$/ });
   await expect(addressed.first()).toBeVisible();
   const before = await addressed.count();
