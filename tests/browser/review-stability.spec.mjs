@@ -195,3 +195,17 @@ test('once the person scrolls, the review no longer pulls the view back as the b
   // doesn’t pull the view back to where it was before the person scrolled.
   expect(Math.abs((await topOf(reading)) - at), 'the view stays where the person scrolled it').toBeLessThan(2);
 });
+test('full screen, a revision keeps the paragraph at the top of the review’s view', async ({ page }) => {
+  const r = await room.open(page, 'Full screen', { revisions: 10 });
+  await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await viewRadio(r.block, 'Preview').click();
+  const reading = paragraph(r.block, 40);
+  await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
+  await settled(page);
+  const at = await topOf(reading);
+  r.round();
+  await synced(page, room.app);
+  await expect(r.block.getByRole('status')).toContainText('Revision 11 arrived.');
+  await settled(page);
+  expect(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
+});

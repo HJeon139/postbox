@@ -49,7 +49,6 @@ function nearest(els, top) {
 /**
  * Where the person is in a review.
  * @typedef {object} Place
- * @property {Element} scroller  the box that scrolls the review
  * @property {number} at  the place’s top on the screen
  * @property {number} [line]  the source line it’s at
  * @property {string} [box]  or the mark of the comment box with focus
@@ -72,12 +71,21 @@ const BOXES = ['data-new-comment', 'data-edit-draft', 'data-correcting'];
  * of the view. @param {Element} old @returns {Place | null}
  */
 function placeIn(old) {
-  const scroller = scrollerOf(old);
   const active = document.activeElement;
   const box = active instanceof HTMLTextAreaElement && old.contains(active) ? BOXES.find((m) => active.hasAttribute(m)) : undefined;
-  if (active && box) return { scroller, box, at: active.getBoundingClientRect().top };
-  const first = nearest(linesIn(old), viewTop(scroller));
-  return first ? { scroller, line: lineOf(first), at: first.getBoundingClientRect().top } : null;
+  if (active && box) return { box, at: active.getBoundingClientRect().top };
+  const first = nearest(linesIn(old), viewTop(scrollerOf(old)));
+  return first ? { line: lineOf(first), at: first.getBoundingClientRect().top } : null;
+}
+
+/**
+ * Scrolls what holds el by px: found from the new block, since a review full screen is its own scroll box, drawn anew
+ * with it. It sets scrollTop rather than going through carryView, which would keep the transcript’s anchor on the
+ * block’s top and so pull the view back; the transcript takes the move as the person’s, and its anchor from there.
+ * @param {Element} el @param {number} px
+ */
+function scrollBy(el, px) {
+  scrollerOf(el).scrollTop += px;
 }
 
 /** Where a place is in node, the new block. @param {HTMLElement} node @param {Place} p @returns {Element | undefined} */
@@ -98,16 +106,15 @@ export function holdPlace(item, node, from, to) {
   const held = holding.get(item.id) ?? placeIn(old);
   if (!held) return () => {};
   const followed = held.box || from === to ? held : { ...held, line: followLines([{ line: held.line }], from, to)[0].line };
-  const { scroller, at } = followed;
   const place = () => {
     const now = findIn(node, followed);
-    const by = now ? now.getBoundingClientRect().top - at : 0;
-    if (Math.abs(by) >= 1) scroller.scrollTop += by;
+    const by = now ? now.getBoundingClientRect().top - followed.at : 0;
+    if (now && Math.abs(by) >= 1) scrollBy(now, by);
   };
   return () => {
     holding.get(item.id)?.stop();
     if (!node.isConnected) return;
-    place();
+    // Its first call comes once the new block is laid out, before it’s painted, so placing it there forces no layout.
     const sizes = new ResizeObserver(() => (node.isConnected ? place() : stop()));
     const stop = () => {
       sizes.disconnect();
