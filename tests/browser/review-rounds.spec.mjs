@@ -39,7 +39,8 @@ for (const topic of [false, true])
       // all resolved with a reply.
       expect.soft(threads.length, 'a thread for every comment sent').toBe(r.sent());
       expect.soft(r.sent(), 'at least a line comment from each reviewer a round').toBeGreaterThanOrEqual((revisions - 1) * REVIEWERS.length);
-      expect.soft(threads.every((t) => t.status === 'resolved' && t.comments.at(-1).author === '@author')).toBe(true);
+      // Each resolved by the author, or outdated once its text went (#2213).
+      expect.soft(threads.every((t) => ['outdated', 'resolved'].includes(t.status) && t.comments.at(-1).author === '@author')).toBe(true);
       expect.soft(threads.some((t) => typeof t.quote === 'string')).toBe(true);
       await synced(page, room.app);
       await expect.soft(r.block.locator('img.md-img')).toHaveCount(1);
