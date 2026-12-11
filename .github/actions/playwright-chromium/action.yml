@@ -34,6 +34,12 @@ runs:
         # one for the same image OS: apt fetches only what that one lacks.
         key: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-${{ steps.apt.outputs.image }}-playwright-${{ steps.apt.outputs.playwright }}-${{ inputs.only-shell }}
         restore-keys: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-
+    # The image also ships Microsoft’s apt source, which Postbox installs nothing from. On 11 Dec 2026 it answered 403,
+    # and every `apt-get update` here and in Playwright’s install exited 100 before a spec ran (#2239). So it goes before
+    # any update, found by its URI; the step below still restores Ubuntu’s archive when that was the only source (#2183).
+    - name: Disable the image’s Microsoft apt sources
+      shell: bash
+      run: sudo "$GITHUB_ACTION_PATH/disable-microsoft-sources.sh"
     # GitHub’s ubuntu-26.04 image 20261207.23.1 can ship with only packages.microsoft.com and no Ubuntu archive (#2183),
     # so apt can’t verify cached packages or install Chromium’s fonts. Check the source files via has-ubuntu-archive.sh
     # and restore Ubuntu’s archive (archive.ubuntu.com serves x64 only) when it is missing.
