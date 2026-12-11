@@ -735,6 +735,11 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-thread .c .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 3px; }
 .rv-thread .c .meta b { color: var(--text); font-weight: 600; }
 .rv-thread.resolved { background: var(--sunk); }
+/* Outdated threads under the review bar (#2213), until the comment log (#2217). */
+.rv-outdated { padding: 6px 12px 10px; }
+.rv-outdated-item summary { cursor: pointer; font-size: 13px; }
+.rv-excerpt { margin: 6px 0; white-space: pre-wrap; font-size: 12px; color: var(--dim); }
+.rv-outdated-item .rv-thread { margin: 6px 0 0; }
 .rv-thread .reply { padding: 8px 10px; display: flex; gap: 6px; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
 .status-tag.ok { color: var(--good); } .status-tag.open { color: var(--accent); } .status-tag.draft { color: var(--dim); border-style: dashed; }

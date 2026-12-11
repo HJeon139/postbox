@@ -168,6 +168,32 @@ function composer(key, { b, d, closeComposer }) {
 }
 
 /**
+ * The threads a revision took the text of (#2213), under the review bar, until the comment log replaces this list
+ * (#2217): the owner’s ruling of 11 December 2026, so none is unreadable meanwhile. Each opens to the text it was on
+ * (its excerpt) and its comments, where the person can correct their last one as in any thread. Which are open is
+ * kept across a repaint. @param {any} env  as threadBox takes it
+ */
+export function outdatedList(env) {
+  const { b, d } = env;
+  const gone = (b.threads ?? []).filter((t) => t.outdated);
+  if (!gone.length) return [];
+  d.openOutdated ??= new Set();
+  const items = gone.map((t) => {
+    const who = authorName(t.comments[0]?.author ?? '').replace(/^@/, '');
+    const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${t.quote.slice(0, 59)}…` : t.quote}”` : '';
+    const box = h(
+      'details.rv-outdated-item',
+      { open: d.openOutdated.has(t.id), ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
+      h('summary', `Line ${t.line ?? '–'} of revision ${t.outdated.revision}${what} · ${who}`),
+      h('pre.rv-excerpt', t.outdated.excerpt),
+      threadOf(t, env),
+    );
+    return box;
+  });
+  return [h('div.rv-outdated', { role: 'group', 'aria-label': 'Outdated comments' }, h('p.small.dim', `Outdated: their text is gone (${gone.length})`), items)];
+}
+
+/**
  * The review bar’s count of a review’s threads: “3 of 5 resolved”, or with some outdated (#2213), whose text went in a
  * revision so they’re on no line of the draft, “3 resolved, 2 outdated, of 5”. @param {any[]} threads
  */

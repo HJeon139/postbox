@@ -19,7 +19,7 @@ import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { threadBox as threadsFor } from './review-threads.mjs';
+import { outdatedList, threadBox as threadsFor } from './review-threads.mjs';
 import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
@@ -268,6 +268,8 @@ export function renderReview(b, item, ctx, kit) {
   }
 
   box.append(reviewFoot(item, b, d, { done, ctx, kit, rerender }));
+  // Under the bar, the threads a revision took the text of, readable until the comment log (#2217) replaces them.
+  box.append(...outdatedList({ b, d, done, closed, rerender, closeComposer, correct, itemId: item.id }));
   if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   return node;
 }
