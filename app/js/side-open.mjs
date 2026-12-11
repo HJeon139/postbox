@@ -1,6 +1,7 @@
 // Where a topic thread’s panel opens: at its end, as a conversation does, unless its newest item is a review waiting
-// on the person that’s taller than the panel. Then it opens at the review’s top, where reading it starts, not at its
-// last comment (designs/review-experience.md, “Layout: a comment rail beside the draft”; it opened 973 px past it).
+// on the person. Then it opens at the review’s top, where reading it starts, not at its last comment
+// (designs/review-experience.md, “Layout: a comment column beside the draft”; it opened 973 px past it). A review
+// shorter than the panel lands at the end either way, since the view can’t scroll past it.
 
 import { jumpTo } from './view-jump.mjs';
 
@@ -23,9 +24,7 @@ export function openAtReview(transcript) {
 
 /** @param {HTMLElement} transcript */
 function atReview(transcript) {
-  const box = transcript.closest('.sp-body');
   const last = itemsIn(transcript).at(-1);
   // A review still waiting on the person has its review bar, with Submit review.
-  if (!box || !last?.querySelector('.review-bar')) return;
-  if (last.offsetHeight > box.clientHeight) jumpTo(last, 'start');
+  if (last?.querySelector('.review-bar')) jumpTo(last, 'start');
 }
