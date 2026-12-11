@@ -77,7 +77,7 @@ function readShapes(out) {
     overflow,
     checked,
     font: getComputedStyle(document.body).fontFamily,
-    node: node && { fill: getComputedStyle(node).fill, stroke: getComputedStyle(node).stroke, rx: getComputedStyle(node).rx },
+    node: node && { fill: getComputedStyle(node).fill, stroke: getComputedStyle(node).stroke },
     edge: edge && getComputedStyle(edge).stroke,
   };
 }
@@ -98,7 +98,13 @@ function readShapeRules(out, { bg }) {
   };
   const was = (/** @type {string} */ what, /** @type {string} */ got, /** @type {string} */ want) => (got === want ? null : `${what}: ${got}`);
   const words = (/** @type {Element} */ el) => el.textContent?.trim() ?? '';
-  rule('cards have 8 px corners', all('.node rect.label-container, rect.actor, rect.note, rect.er.entityBox'), (el) =>
+  // A rectangle “[ ]” has no rx of its own, a rounded one “( )” Mermaid’s 5, a stadium “([ ])” half its height.
+  const corners = { null: '4px', 5: '14px' };
+  rule('flowchart shapes keep their own corners', all('.node.default rect.label-container'), (el) => {
+    const own = el.getAttribute('rx');
+    return was(`rx ${own}`, css(el).rx, corners[String(own)] ?? `${own}px`);
+  });
+  rule('cards have 8 px corners', all('rect.actor, rect.note, rect.er.entityBox, .statediagram-state rect.label-container'), (el) =>
     was(el.getAttribute('class') ?? '', css(el).rx, '8px'),
   );
   rule('groups have 10 px corners and no fill of their own', all('.cluster rect, .statediagram-cluster rect.outer'), (el) =>

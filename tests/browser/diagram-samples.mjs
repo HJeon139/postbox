@@ -6,7 +6,7 @@ export const SAMPLES = {
   flowchart: `flowchart LR
   subgraph src["Source"]
     order["📦 order"]
-    donation["🎁 donation"]
+    donation("🎁 donation")
   end
   subgraph chk["Check"]
     catalog(["🏷️ catalog"])

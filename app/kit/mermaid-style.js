@@ -89,7 +89,9 @@
       .label { font-size: 13px; }`;
   const css = (t) => `${PLAIN}
       .node .nodeLabel, .actor tspan { font-weight: 500; }
-      .node rect.label-container, rect.actor, rect.note, rect.er.entityBox { rx: 8px; ry: 8px; }
+      rect.actor, rect.note, rect.er.entityBox, .statediagram-state rect.label-container { rx: 8px; ry: 8px; }
+      .node.default rect.label-container:not([rx]) { rx: 4px; ry: 4px; }
+      .node.default rect.label-container[rx="5"] { rx: 14px; ry: 14px; }
       .cluster rect, .statediagram-cluster rect.outer { rx: 10px; ry: 10px; }
       .cluster-label .nodeLabel, .cluster-label span {
         text-transform: uppercase; letter-spacing: .06em; font-size: 12px; font-weight: 600; color: ${t.dim};
@@ -104,6 +106,9 @@
       text.er.entityLabel[id*=-attr-] { font-size: 12px !important; }
       marker circle[fill=white] { fill: ${t.bg}; stroke: ${t.dim}; }
     `;
+  // A flowchart’s shape is its meaning, and Mermaid marks it by the rect’s own rx: none for a rectangle “[ ]”, 5 for a
+  // rounded one “( )”, half its height for a stadium “([ ])”. Each keeps its own corners, a rectangle’s crisp and a
+  // rounded one’s plainly round, so the three stay apart; other diagrams’ boxes are 8 px cards.
   // Only flowchart and state lines are drawn heavier: their arrowheads keep their own size. An ER, class or sequence
   // diagram’s markers grow with their line’s width, and an ER’s “zero” circle then slid under the relationship’s name.
   // A group is marked by its edge and its heading, not a fill: an edge label’s background is the diagram’s, and on a

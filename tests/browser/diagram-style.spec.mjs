@@ -23,7 +23,7 @@ failOnPageErrors(test);
 /** The rules each diagram type has parts for, so a rule that finds nothing to check fails. */
 const RULES = {
   flowchart: [
-    'cards have 8 px corners',
+    'flowchart shapes keep their own corners',
     'groups have 10 px corners and no fill of their own',
     'group headings are small capitals',
     'names are 13 px at medium weight',
@@ -58,9 +58,7 @@ function expectPostboxLook(kind, d) {
     expect.soft(d.rules[name]?.checked, `${kind}: “${name}” found parts to check`).toBeGreaterThan(0);
   // A class diagram draws its classes as paths, which have no corners to round; the color check holds their paint.
   if (kind !== 'class')
-    expect
-      .soft(d.node, `${kind}: a node is a card, a panel fill with a firm, rounded edge`)
-      .toEqual({ fill: d.tokens.panel, stroke: d.tokens['line-strong'], rx: '8px' });
+    expect.soft(d.node, `${kind}: a node is a card, a panel fill with a firm edge`).toEqual({ fill: d.tokens.panel, stroke: d.tokens['line-strong'] });
   expect.soft(d.edge, `${kind}: a connector is drawn in the quieter ink`).toBe(d.tokens.dim);
   const plain = d.type.filter((t) => !t.title && t.transform !== 'none').map((t) => `${t.words}: ${t.transform}`);
   expect.soft(plain, `${kind}: names and labels are in plain case`).toEqual([]);
