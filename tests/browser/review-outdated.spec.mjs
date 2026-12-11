@@ -1,0 +1,52 @@
+// #2213: after 30 revisions on the many-revision fixture, every thread is on its own text, or outdated with its quote,
+// the revision it was on and an excerpt; none sits on text it wasn’t written about. A moved paragraph’s comments
+// follow it, and the page draws no outdated thread on the draft.
+
+import { expect, test } from '@playwright/test';
+import { quoteOf } from '../../shared/review-comments.mjs';
+import { failOnPageErrors, synced } from './postbox.mjs';
+import { viewRadio } from './review.mjs';
+import { draftAt, MOVED, roundsRoom } from './review-rounds.mjs';
+
+/** @type {Awaited<ReturnType<typeof roundsRoom>>} */
+let room;
+test.beforeAll(async () => {
+  room = await roundsRoom('review-outdated');
+});
+test.afterAll(async () => {
+  await room?.app.stop();
+});
+failOnPageErrors(test);
+
+/** The line a line comment was written on, and its revision, from what the fixture’s reviewer said. @param {any} t */
+function writtenOn(t) {
+  const m = /on line (\d+) in revision (\d+)/.exec(t.comments[0].text);
+  if (!m) throw new Error(`No line in “${t.comments[0].text}”`);
+  return draftAt(Number(m[2])).split('\n')[Number(m[1]) - 1];
+}
+
+test('#2213 at revision 30, each thread is on its own text or outdated, and the page draws only those on the draft', async ({ page }) => {
+  test.setTimeout(60_000);
+  const r = await room.open(page, 'Outdated threads', { revisions: 30 });
+  const lines = draftAt(30).split('\n');
+  const threads = r.itemOf().block.threads;
+  const outdated = threads.filter((/** @type {any} */ t) => t.outdated);
+  expect(outdated.length, 'revisions took some threads’ text').toBeGreaterThan(0);
+  for (const t of threads) {
+    const what = `${t.id}: ${t.comments[0].text.slice(0, 60)}`;
+    if (t.outdated) {
+      expect.soft(t.outdated.revision, `${what} names the revision it was on`).toBeLessThan(30);
+      expect.soft(t.outdated.excerpt, `${what} keeps the text it was on`).toContain(t.quote ?? writtenOn(t));
+    } else if (typeof t.quote === 'string') expect.soft(quoteOf(lines, t), `${what} is on its quote`).toBe(t.quote);
+    else expect.soft(lines[t.line - 1], `${what} is on its line’s text`).toBe(writtenOn(t));
+  }
+  // @perf quoted paragraph 20 at revision 1; revision 5 moved it 24 paragraphs down, and its quote went with it.
+  const moved = threads.find((/** @type {any} */ t) => t.quote === `budget${MOVED}` && t.comments[0].text.includes('revision 1.'));
+  expect(moved?.outdated, 'the moved paragraph’s comment followed it').toBeUndefined();
+  expect(lines[moved.line - 1]).toContain(`Paragraph ${MOVED} `);
+
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  await expect(r.block.locator('.rv-thread'), 'only the threads on the draft are drawn on it').toHaveCount(threads.length - outdated.length);
+  await expect(r.block.locator('.review-bar')).toContainText(`${outdated.length} outdated`);
+});

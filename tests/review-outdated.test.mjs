@@ -1,0 +1,132 @@
+// #2213: a sent review thread whose text is gone after a revision is outdated, never moved onto other text. A quote found
+// exactly once in the new text follows it anywhere; found more than once, only a match within 20 lines of where it was.
+// A line comment follows its line’s exact text the same way. An outdated thread keeps its quote and place on the
+// revision it was on, and an excerpt: its lines and two on each side, up to 1,000 characters
+// (designs/review-experience.md, “Threads: states, collapse and the comment log”, and decision 9).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { keepReviewThreads } from '../server/review-comments.mjs';
+import { Runtime } from '../server/runtime.mjs';
+import { Store } from '../server/store.mjs';
+import { validateBlock } from '../shared/catalog.mjs';
+import { onDraft } from '../shared/review-comments.mjs';
+import { EXCERPT_MAX, findLine, findQuote, followLines } from '../shared/review-diff.mjs';
+import * as arrange from './arrange.mjs';
+
+/** n numbered filler lines, each its own text. @param {number} n @param {string} [tag] */
+const filler = (n, tag = 'f') => Array.from({ length: n }, (_v, i) => `${tag}${i + 1}`);
+
+test('#2213 a quote found once follows it anywhere; found more than once, only within 20 lines; else nowhere', () => {
+  const text = [...filler(40), 'the budget rises', ...filler(5, 'g')].join('\n');
+  assert.deepEqual(findQuote(text, 'budget', 1), { line: 41, col: 5, endLine: 41, endCol: 10 }, 'once: anywhere, 40 lines away');
+  const twice = ['width one', ...filler(30), 'width two', ...filler(30, 'g'), 'width three'].join('\n');
+  assert.equal(findQuote(twice, 'width', 40)?.line, 32, 'more than once: the nearest within 20 lines');
+  assert.equal(findQuote(twice, 'width', 47)?.line, 32);
+  const far = ['width one', ...filler(30), 'width two'].join('\n');
+  assert.equal(findQuote(far, 'width', 60), null, 'more than once and none within 20 lines: nowhere');
+  assert.equal(findQuote(far, 'gone', 1), null);
+});
+
+test('#2213 a line follows its exact text by the same rule', () => {
+  const lines = ['Intro.', ...filler(30), 'Moved here.', '', 'x', ''];
+  assert.equal(findLine(lines, 'Moved here.', 2), 32, 'once: anywhere');
+  assert.equal(findLine(lines, '', 33), 33, 'more than once: the nearest within 20');
+  assert.equal(findLine(lines, '', 1), null, 'none within 20');
+  assert.equal(findLine(lines, 'Gone.', 2), null);
+});
+
+test('#2213 a person’s draft on a quote that’s there twice, far apart, says its text changed', () => {
+  const v1 = ['a', 'the width', 'b'].join('\n');
+  const v2 = ['a', 'b', ...filler(30), 'the width', ...filler(30, 'g'), 'the width'].join('\n');
+  const [c] = followLines([{ line: 2, col: 5, endLine: 2, endCol: 9, quote: 'width', text: 'Why?' }], v1, v2);
+  assert.equal(c.gone, 'width', 'it isn’t put on either');
+});
+
+/** A review item as it was, with a reviewer’s threads, at a revision. */
+function item(content, threads, revision = 3) {
+  return {
+    handle: 'author',
+    revision,
+    block: { id: 'plan', type: 'review', format: 'markdown', content, threads },
+    reviews: [{ handle: 'critic', revision, threads: threads.map((t) => t.id) }],
+  };
+}
+const said = [{ author: '@critic', text: 'Why?' }];
+
+test('#2213 a thread whose quote is gone is outdated, with its quote, its revision and an excerpt, on no other text', () => {
+  const was = ['# Plan', '', 'One.', 'Two.', 'The width is fixed.', 'Four.', 'Five.', 'Six.', 'Also width here.'].join('\n');
+  const now = ['# Plan', '', 'One.', 'Two.', 'Four.', 'Five.', 'Six.', 'Also width here.'].join('\n');
+  const quoted = { id: 'critic-1', status: 'open', line: 5, col: 5, endLine: 5, endCol: 9, quote: 'width', comments: said };
+  // “width” is still there once, on line 8 now, 3 lines away: a quote found once follows it, so pick a longer one.
+  const gone = { ...quoted, id: 'critic-2', col: 5, endCol: 19, quote: 'width is fixed.' };
+  const out = keepReviewThreads(item(was, [gone]), { content: now, threads: [] });
+  const [t] = out.threads;
+  assert.equal(t.status, 'outdated');
+  assert.deepEqual(
+    { line: t.line, col: t.col, endLine: t.endLine, endCol: t.endCol, quote: t.quote },
+    { line: 5, col: 5, endLine: 5, endCol: 19, quote: 'width is fixed.' },
+    'its place on the revision it was on',
+  );
+  assert.deepEqual(t.outdated, { revision: 3, excerpt: ['One.', 'Two.', 'The width is fixed.', 'Four.', 'Five.'].join('\n') });
+  assert.deepEqual(onDraft(out), [], 'and it is off the draft');
+  const v = validateBlock({ ...item(was, []).block, ...out, version: 1, title: 't', fallback: 'f' });
+  assert.equal(v.ok, true, `the catalog takes it: ${v.errors?.join(' ')}`);
+});
+
+test('#2213 a line comment on a changed line is outdated; one on a moved line follows it; a resolved one keeps its status', () => {
+  const was = ['# Plan', '', 'Keep me.', 'Change me.', 'Move me.', 'End.'].join('\n');
+  const now = ['# Plan', '', 'Keep me.', 'Changed.', 'End.', ...filler(30), 'Move me.'].join('\n');
+  const at = (id, line, status = 'open') => ({ id, status, line, comments: said });
+  const out = keepReviewThreads(item(was, [at('a', 3), at('b', 4), at('c', 5), at('d', 4, 'resolved')]), { content: now, threads: [] });
+  const by = Object.fromEntries(out.threads.map((t) => [t.id, t]));
+  assert.equal(by.a.line, 3);
+  assert.equal(by.b.status, 'outdated');
+  assert.equal(by.b.outdated.excerpt, ['', 'Keep me.', 'Change me.', 'Move me.', 'End.'].join('\n'));
+  assert.equal(by.c.line, 36, 'a moved line is found once, so it follows');
+  assert.equal(by.c.outdated, undefined);
+  assert.equal(by.d.status, 'resolved', 'a resolved thread stays resolved');
+  assert.equal(by.d.outdated?.revision, 3, 'and leaves the draft as outdated too');
+  assert.deepEqual(
+    onDraft(out).map((t) => t.id),
+    ['a', 'c'],
+  );
+});
+
+test('#2213 an outdated thread is never placed again, and the author can’t reopen it', () => {
+  const was = ['a', 'Gone soon.', 'b'].join('\n');
+  const v2 = ['a', 'b'].join('\n');
+  const first = keepReviewThreads(item(was, [{ id: 'x', status: 'open', line: 2, comments: said }]), { content: v2, threads: [] });
+  const v3 = ['a', 'Gone soon.', 'b'].join('\n');
+  const again = keepReviewThreads(item(v2, first.threads, 4), { content: v3, threads: [{ ...first.threads[0], status: 'open' }] });
+  assert.deepEqual(again.threads[0], first.threads[0], 'it stays as it was outdated, on revision 3');
+});
+
+test('#2213 an excerpt is cut to 1,000 characters', () => {
+  const long = 'w'.repeat(900);
+  const was = [long, long, 'The quoted line.', long, long].join('\n');
+  const out = keepReviewThreads(item(was, [{ id: 'x', status: 'open', line: 3, comments: said }]), { content: 'Other.', threads: [] });
+  assert.ok(out.threads[0].outdated.excerpt.length <= EXCERPT_MAX);
+  assert.equal(EXCERPT_MAX, 1000);
+  assert.match(out.threads[0].outdated.excerpt, /The quoted line\./, 'and keeps the thread’s own line');
+});
+
+test('#2213 an agent reads an outdated thread with the revision its place is on', () => {
+  const store = new Store(null);
+  const rt = new Runtime({
+    store,
+    adapters: new AdapterRegistry().register({ name: 'mock', async folderFor() {}, fork() {}, async deliver() {} }),
+    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
+  });
+  store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
+  const personas = ['researcher', 'critic'].map((handle) => rt.createPersona({ handle }).id);
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: personas });
+  const [mine, theirs] = ['researcher', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
+  const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nCut this.\nTwo.' };
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 2, text: 'Why cut?' }] }).ok, true);
+  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', previous: draft.content } });
+  assert.equal(r.ok, true, r.message);
+  const read = rt.toolsFor(theirs.id).read_message({ id: 'plan' });
+  assert.match(read.message, /Comments on line 2 of revision 1, whose text is gone \(outdated, thread critic-1\):/);
+});

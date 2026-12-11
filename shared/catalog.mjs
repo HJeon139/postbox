@@ -8,7 +8,8 @@
 import { appFontErrors } from './app-fonts.mjs';
 import { option, options } from './catalog-options.mjs';
 import { INTENT_CHARS, LIMITS, REVIEW_THREADS_MAX } from './limits.mjs';
-import { ANCHOR, anchorError, author, PERSON, threadsError } from './review-comments.mjs';
+import { ANCHOR, anchorError, author, OUTDATED, PERSON, threadsError } from './review-comments.mjs';
+import { EXCERPT_MAX } from './review-diff.mjs';
 import { REGION, regionClashes, regionError } from './review-regions.mjs';
 import { bool, described, id, int, jsonOf, list, num, obj, oneOf, scalar, str, typeName } from './schema.mjs';
 import { isSafeUrl, LOCAL_HTTP } from './urls.mjs';
@@ -232,7 +233,9 @@ export const SCHEMAS = {
             anchor: str({ min: 1, max: 80 }),
             // A region the person marked on an app (#856), as a comment on it carries it.
             region: REGION,
-            status: oneOf('open', 'resolved'),
+            status: oneOf('open', 'resolved', OUTDATED),
+            // Its text went in a revision (#2213): that revision, and the text it was on there. Postbox writes it.
+            outdated: obj({ revision: int({ min: 1, max: 9999 }), excerpt: str({ max: EXCERPT_MAX }) }, ['revision', 'excerpt']),
             // edited: the person’s correction of their last comment in the thread, after they submitted (#858,
             // review-correct.mjs); it goes at the thread’s end, after any reply to the comment it corrects.
             comments: list(obj({ author, text: str({ min: 1, max: 4000 }), edited: bool() }, ['author', 'text']), { min: 1, max: 50 }),
@@ -251,6 +254,7 @@ export const SCHEMAS = {
         const why = anchorError(t) ?? regionError(t);
         if (why) errs.push(`threads[${i}]: ${why}`);
         if (t.region !== undefined && b.format !== 'app') errs.push(`threads[${i}]: only an app review’s thread is on a region.`);
+        if (t.status === OUTDATED && !t.outdated) errs.push(`threads[${i}]: only Postbox marks a thread outdated, when its text goes; send it back as it is.`);
         // Edited marks only the person’s correction, which Postbox writes (#858): an agent’s comment never carries it.
         const marked = (t.comments ?? []).findIndex((c) => c.edited && c.author !== PERSON);
         if (marked >= 0) errs.push(`threads[${i}].comments[${marked}]: only the person’s correction is marked edited; leave edited out.`);

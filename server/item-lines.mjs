@@ -24,6 +24,9 @@ export const clipItem = (s, n, id) => {
   return `${kept}… (${count(kept.length)} of ${count(t.length)} characters; read_message { id: "${id}" } has the rest)`;
 };
 
+/** Where an outdated thread’s place is (#2213): the revision its text went from. @param {any} th */
+const goneFrom = (th) => (th.outdated ? ` of revision ${th.outdated.revision}, whose text is gone` : '');
+
 /**
  * What a block holds, as text an agent can read and quote (#153): a review, card or code block’s content, a choice
  * or form’s prompt and options or fields, any other block’s fallback, and the person’s answer if there is one. An
@@ -40,7 +43,7 @@ function blockContent(it) {
       // With its id, so the block's agent can resolve a thread its revision fixed (update_block's threads, #791).
       for (const th of b.threads ?? [])
         out.push(
-          `Comments on ${commentAt(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(th.comments.map((c) => `${commenter(c.author)}${c.edited ? ' (correcting their earlier comment in this thread)' : ''}: ${c.text}`))}`,
+          `Comments on ${commentAt(th)}${goneFrom(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(th.comments.map((c) => `${commenter(c.author)}${c.edited ? ' (correcting their earlier comment in this thread)' : ''}: ${c.text}`))}`,
         );
       break;
     case 'card':
