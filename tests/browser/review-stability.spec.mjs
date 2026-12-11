@@ -4,6 +4,7 @@
 // caret and focus.
 
 import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
 import { draftAt, roundsRoom } from './review-rounds.mjs';
@@ -77,6 +78,7 @@ for (const topic of [false, true]) {
     const diff = r.block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Diff v10 → v11', exact: true });
     await expect.soft(diff, 'with the diff, and focus').toBeFocused();
     await expect.soft(diff).toHaveAttribute('aria-checked', 'true');
+    await expect.soft(r.block.getByRole('button', { name: 'Show changes', exact: true }), 'not offered while the diff is open').toHaveCount(0);
   });
 
   test(`${where}, a burst of reviewers’ comments leaves the open comment box where it is, with its focus`, async ({ page }) => {
@@ -214,4 +216,87 @@ test('a revision that deletes the text an open comment box quotes keeps the box,
   await page.keyboard.press('Control+Enter');
   const draft = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect.soft(draft.locator('.status-tag', { hasText: 'Its text changed' }), 'the draft says so').toBeVisible();
+});
+
+/** Grows the review by 300 px above everything in it, as a diagram or an image sizing itself would. */
+const growAbove = (block) =>
+  block.evaluate((b) => b.querySelector('.rv-box')?.prepend(Object.assign(document.createElement('div'), { style: 'height: 300px' })));
+
+test('a box opened on a selection in Preview stays open, with its text, in Lines and back in Preview', async ({ page }) => {
+  const r = await room.open(page, 'Box across views', { revisions: 10 });
+  await typing(page, r, 'shard49');
+  for (const view of ['Lines', 'Preview']) {
+    await viewRadio(r.block, view).click();
+    await expect.soft(r.block.getByRole('textbox', { name: 'Comment on “shard49”' }), `open in ${view}, with its text`).toHaveValue('Half a thought');
+  }
+});
+
+test('paragraphs inserted above the view leave the paragraph at its top where it was', async ({ page }) => {
+  // Revision 7 inserts three paragraphs near the top of the draft.
+  const r = await room.open(page, 'Inserted above', { revisions: 6 });
+  await viewRadio(r.block, 'Preview').click();
+  const reading = paragraph(r.block, 40);
+  await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
+  await settled(page);
+  const at = await topOf(reading);
+  r.round();
+  await synced(page, room.app);
+  await expect(r.block.getByRole('status')).toContainText('Revision 7 arrived.');
+  await settled(page);
+  expect(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
+});
+
+test('typing in the open box during a burst of comments keeps it held as the block grows above it', async ({ page }) => {
+  const r = await room.open(page, 'Typing in a burst', { revisions: 10 });
+  const box = await typing(page, r, 'schema43');
+  await box.evaluate((x) => x.scrollIntoView({ block: 'end' }));
+  await settled(page);
+  const at = await topOf(box);
+  r.comment();
+  await synced(page, room.app);
+  await page.keyboard.type(' more');
+  // Just above the box, below the middle of the view, which the transcript itself holds.
+  await box.evaluate((x) => x.closest('.rv-thread')?.before(Object.assign(document.createElement('div'), { style: 'height: 300px' })));
+  await settled(page);
+  expect.soft(Math.abs((await topOf(box)) - at), 'the box stays where it was').toBeLessThan(2);
+  await expect.soft(box).toHaveValue('Half a tho moreught');
+});
+
+test('once the person scrolls, the review no longer pulls the view back as the block grows', async ({ page }) => {
+  const r = await room.open(page, 'Hold ends', { revisions: 10 });
+  await viewRadio(r.block, 'Preview').click();
+  const reading = paragraph(r.block, 40);
+  await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
+  r.comment();
+  await synced(page, room.app);
+  await page.mouse.move(640, 450);
+  await page.mouse.wheel(0, 120);
+  await settled(page);
+  const at = await topOf(reading);
+  await growAbove(r.block);
+  await settled(page);
+  // The transcript keeps what’s under the pointer as the block grows; the review’s own hold, ended by the wheel,
+  // doesn’t pull the view back to where it was before the person scrolled.
+  expect(Math.abs((await topOf(reading)) - at), 'the view stays where the person scrolled it').toBeLessThan(2);
+});
+
+test('a topic thread whose newest item is a long message, not a review, opens at its end', async ({ page }) => {
+  const r = await room.open(page, 'Long message, topic', { topic: true, content: '# A short plan\n\nOne paragraph.' });
+  const long = Array.from({ length: 80 }, (_v, i) => `Finding ${i + 1}: the plan needs a number here.`).join('\n\n');
+  arrange.post(room.app.rt, r.where, { kind: 'agent', text: long });
+  await page.reload();
+  await synced(page, room.app);
+  const body = page.locator('.sp-body');
+  await expect(body.getByText('Finding 80:')).toBeAttached();
+  await expect.poll(() => body.evaluate((b) => b.scrollHeight > 2 * b.clientHeight), { message: 'a message taller than the panel' }).toBe(true);
+  await settled(page);
+  expect(await body.evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), 'at its end').toBeLessThanOrEqual(2);
+});
+
+test('a topic thread whose waiting review is shorter than the panel still follows its end as messages arrive', async ({ page }) => {
+  const r = await room.open(page, 'Short, topic', { topic: true, content: '# A short plan\n\nOne paragraph.' });
+  await settled(page);
+  for (let i = 1; i <= 30; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `Note ${i} on the plan.` });
+  await synced(page, room.app);
+  await expect(page.locator('.sp-body').getByText('Note 30 on the plan.'), 'the newest message in view').toBeInViewport();
 });
