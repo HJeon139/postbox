@@ -42,7 +42,7 @@ const pending = new Map();
  * @param {string} itemId @param {string} [from]  a review’s text on the page @param {string} [to]  its text now
  * @returns {() => void}
  */
-export function keepFocus(itemId, from, to) {
+export function keepBlockFocus(itemId, from, to) {
   const block = () => document.querySelector(`[data-block-item="${CSS.escape(itemId)}"]`);
   const active = document.activeElement;
   const old = block();
