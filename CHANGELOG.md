@@ -2,6 +2,33 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.20.1 (2026-12-11)
+
+### Fixes
+
+- **work:** summarize's lasting and tried turns from a plain loop
+- **remote:** read the sessions that decide a host's writes as written
+- **uat:** read a view sample again when its pair disagrees, up to four pairs
+- **work:** place single Retry notice on newest listed turn and restore summarize() speed
+- **work:** drop in-flight pane reads canceled when the Work pane closes
+- **work:** hide Retry notice during automatic retries and cancel timers on pane close
+- **server:** keep streams intact in liveStreams.stop() so close() destroys them (#2112)
+- **work:** build live work.patch prior only while an event stream is open
+- **work:** send prior null on live work.patch frames needing no prior
+- **work:** refresh compact overview on unheld backlog patch without prior
+- **work:** keep work.patch prior on live stream frames only
+- **work:** maintain compact overview totals incrementally
+- **work:** apply streamed updates to the compact overview
+- **work:** merge only new or repositioned history records
+- **work:** load a bounded overview for the compact pane
+- **work:** retry failed pane and transcript reads with backoff
+- **work:** keep the public ledger allowlist in the projection
+- **work:** retry failed file reads in the viewer
+- **work:** refresh the ledger after a turn archive
+- **work:** publish history once and recover failed reads
+- **work:** load file records alongside their changes
+- **work:** load ledger history on demand
+
 ## 5.20.0 (2026-12-10)
 
 ### Features
