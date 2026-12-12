@@ -32,8 +32,10 @@ export function draftAt(revision) {
   /** @type {{ i: number, text: string }[]} */
   let paras = Array.from({ length: PARAGRAPHS }, (_v, i) => ({ i, text: paragraphText(i) }));
   for (let r = 2; r <= revision; r++) {
-    const touched = paras.find((p) => p.i === (r * 7) % PARAGRAPHS);
-    if (touched) touched.text += ` Revised in revision ${r}.`;
+    // Every revision changes the text: one that would touch the deleted paragraph touches the first instead, so the
+    // draft is never the same as the one before (#2214: only a content change is a revision).
+    const touched = paras.find((p) => p.i === (r * 7) % PARAGRAPHS) ?? paras[0];
+    touched.text += ` Revised in revision ${r}.`;
     if (r === 3) paras = paras.filter((p) => p.i !== DELETED);
     if (r === 5) {
       const moved = /** @type {{ i: number, text: string }} */ (paras.find((p) => p.i === MOVED));

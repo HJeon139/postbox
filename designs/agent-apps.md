@@ -47,7 +47,7 @@ When you act in a block or an app, the agent receives one message:
 { "kind": "event", "event": { "blockId": "start-book", "revision": 1, "action": "choose", "values": { "selected": ["walden"] } } }
 ```
 
-The event is built and checked by [`shared/events.mjs`](../shared/events.mjs) before it’s sent. `revision` is the revision of the block you answered: 1 when it’s shown, and one more with each `update_block`. Apps’ events have none. A form with mistakes doesn’t produce an event: you see a message under each field instead (“Enter a number from 5 to 200.”). These are all the messages an agent can receive:
+The event is built and checked by [`shared/events.mjs`](../shared/events.mjs) before it’s sent. `revision` is the revision of the block you answered: 1 when it’s shown, and one more with each `update_block` that changes what you’d answer. A review’s revision counts only its content, its files, or for an app review the app it reviews and that app’s code (a data-only update keeps the code): anything else, its threads (a reply, resolve or reopen) or its title, shows at once, in place (#2214). Apps’ events have none. A form with mistakes doesn’t produce an event: you see a message under each field instead (“Enter a number from 5 to 200.”). These are all the messages an agent can receive:
 
 | `kind` | When | Fields |
 |---|---|---|

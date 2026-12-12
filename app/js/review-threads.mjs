@@ -182,7 +182,7 @@ export function reviewersOf(item, b) {
     by.set(r.handle, { n: (was?.n ?? 0) + r.threads.length, verdict: r.verdict ?? was?.verdict, revision: r.revision });
   }
   const said = [...by].map(([handle, r]) => {
-    const on = r.revision !== revisionOf(item, b) ? `, on v${r.revision}` : '';
+    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}` : '';
     return `${plural(r.n, 'comment')} from ${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
   });
   return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;

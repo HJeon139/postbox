@@ -15,7 +15,7 @@ export const PENDING = {
   // and stoppedNeed's block, maybe shown behind one.
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
-  'blocks.mjs': ['refusal', 'refuseStale'],
+  'blocks.mjs': ['refusal', 'refuseStale', 'act', 'act'],
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
@@ -44,7 +44,7 @@ export const PENDING = {
   'app-retire.mjs': ['retireApp', 'retireApp', 'retireApp'], // retire_app of an app the turn may have just shown
   'ask-again.mjs': ['askAgain'], // the agent’s kept turns, set at its turn’s start maybe behind a held commit, which decide whether its card is re-tied (#1868)
   'ask-question.mjs': ['handOver'], // a host question’s blocks this turn answered, whose answers go on when the host ends its call (#1059)
-  'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown
+  'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp', 'appCodeOf'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown; an app review’s code as written (#2214)
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown
   'block-update.mjs': ['shownBy'], // update_block of a block the turn just showed
@@ -125,6 +125,7 @@ export const PENDING = {
   'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
   'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
+  'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted

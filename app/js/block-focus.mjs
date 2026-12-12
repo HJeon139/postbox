@@ -11,7 +11,7 @@ const nameOf = (el) => JSON.stringify([el.tagName, el.getAttribute('role'), el.g
 
 /**
  * Where a control is found when its name is gone after a revision: a radio by its group and its place there, since a
- * choice like “Diff v9 → v10” is renamed by one; anything else by its name. A choice’s option keeps its name when the
+ * choice like “Diff revision 9 → 10” is renamed by one; anything else by its name. A choice’s option keeps its name when the
  * agent adds one above it, so its name finds it first (#2241). A line’s comment button is found by its line instead
  * (lineOf), which a revision can move.
  * @param {Element} el
