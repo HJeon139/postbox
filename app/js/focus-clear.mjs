@@ -5,6 +5,8 @@
 // from staying at the end when the thread panel opened or an app grew (#88), so this scrolls only when the composer
 // covers what has focus, and only down, toward the end the view sticks to.
 
+import { isGivenBack } from './focus-back.mjs';
+
 /** Room for the focus ring (2 px, 2 px out) and a little air above the composer. */
 const AIR = 8;
 
@@ -46,5 +48,5 @@ function keepClear(el) {
 // After the frame the browser scrolls the newly focused element into view in.
 document.addEventListener('focusin', (e) => {
   const el = e.target;
-  if (el instanceof Element) requestAnimationFrame(() => keepClear(el));
+  if (el instanceof Element && !isGivenBack(el)) requestAnimationFrame(() => keepClear(el));
 });

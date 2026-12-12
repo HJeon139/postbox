@@ -37,6 +37,26 @@ export function enhanceMarkdown(root) {
   linkRoomRefs(root);
 }
 
+/**
+ * Moves each diagram old has drawn to its place in next, the same item drawn again, both on the page: the same source
+ * in the same theme stays drawn, where a new frame would load Mermaid again and be blank until it had (#2243). Only
+ * where the browser can move a frame without reloading it (moveBefore); elsewhere it’s drawn again, as a new one is.
+ * @param {Element} old @param {Element} next
+ */
+export function keepDiagrams(old, next) {
+  const drawn = [...old.querySelectorAll('figure.diagram')];
+  if (!drawn.length || !('moveBefore' in Element.prototype)) return;
+  for (const fig of next.querySelectorAll('figure.md-mermaid:not(.done)')) {
+    const at = drawn.findIndex((box) => sourceOf.get(box) === `${theme()} ${fig.textContent}`);
+    if (at < 0) continue;
+    const [box] = drawn.splice(at, 1);
+    /** @type {any} */ (fig.parentNode).moveBefore(box, fig);
+    fig.remove();
+  }
+}
+/** What each diagram’s box shows: the theme it was drawn in, and its source. @type {WeakMap<Element, string>} */
+const sourceOf = new WeakMap();
+
 /** Puts a Mermaid figure's source in a sandboxed frame that draws it, with Show source. @param {Element} fig */
 function drawDiagram(fig) {
   fig.classList.add('done');
@@ -63,6 +83,7 @@ function drawDiagram(fig) {
     'Show source',
   );
   const box = h('figure.diagram', h('div.d-bar', h('span.label.grow', 'Diagram'), btn), iframe, pre);
+  sourceOf.set(box, `${theme()} ${src}`);
   fig.replaceWith(box);
   listen(iframe, box, src);
 }
