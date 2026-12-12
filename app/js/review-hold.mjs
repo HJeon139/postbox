@@ -12,29 +12,12 @@ export function scrollerOf(el) {
 }
 
 /** The top of what a scroller shows, on the screen. @param {Element} s */
-export const viewTop = (s) => (s === document.scrollingElement || s === document.documentElement ? 0 : s.getBoundingClientRect().top);
+const viewTop = (s) => (s === document.scrollingElement || s === document.documentElement ? 0 : s.getBoundingClientRect().top);
 
 /** A review’s parts that start on a source line: Preview’s runs of text, marked by the renderer, and Lines’ line marks. @param {Element} node */
 export const linesIn = (node) => /** @type {HTMLElement[]} */ ([...node.querySelectorAll('.rv-preview .md [data-sl], .rv-doc .g-mark[data-line]')]);
 /** The source line a part starts. @param {HTMLElement} el */
 export const lineOf = (el) => Number(el.dataset.sl ?? el.dataset.line);
-
-/**
- * The part in view whose top is nearest the view’s: what the person reads, rather than a part above it whose last line
- * still shows, with threads that can grow between the two. @param {HTMLElement[]} els @param {number} top
- */
-export function nearest(els, top) {
-  let best = null;
-  let gap = Infinity;
-  for (const el of els) {
-    const r = el.getBoundingClientRect();
-    if (r.bottom <= top) continue;
-    if (Math.abs(r.top - top) >= gap) break;
-    best = el;
-    gap = Math.abs(r.top - top);
-  }
-  return best;
-}
 
 /**
  * Where the person is in a review.
@@ -44,55 +27,114 @@ export function nearest(els, top) {
  * @property {string} [box]  or the mark of the comment box with focus
  */
 
-/** Where a place is in node, the new block. @param {HTMLElement} node @param {Place} p @returns {Element | undefined} */
-const findIn = (node, p) => (p.box ? (node.querySelector(`textarea[${p.box}]`) ?? undefined) : linesIn(node).find((el) => lineOf(el) >= (p.line ?? 0)));
+/**
+ * The part of node, a review’s block, whose top is nearest the top of the view in box: what the person reads, rather
+ * than a part above it whose last line still shows, with threads that can grow between the two. It can be out of sight
+ * while a thread fills the view, but none is nearest while the whole block is. Searched from the part at i, since the
+ * view moves a little at a time.
+ * @param {Element} node @param {Element} box @param {number} [i] @returns {{ part: HTMLElement, i: number } | null}
+ */
+export function nearest(node, box, i = 0) {
+  const top = viewTop(box);
+  const r = node.getBoundingClientRect();
+  if (!node.contains(box) && (r.bottom <= top || r.top >= top + box.clientHeight)) return null;
+  const els = linesIn(node);
+  if (!els.length) return null;
+  const reaches = (/** @type {number} */ k) => els[k].getBoundingClientRect().bottom > top;
+  let k = Math.min(Math.max(i, 0), els.length - 1);
+  if (reaches(k)) while (k > 0 && reaches(k - 1)) k--;
+  else while (k < els.length - 1 && !reaches(k)) k++;
+  const gap = (/** @type {number} */ j) => Math.abs(els[j].getBoundingClientRect().top - top);
+  if (k + 1 < els.length && gap(k + 1) < gap(k)) k++;
+  return { part: els[k], i: k };
+}
 
 /**
- * What puts followed, the place, back in node, the new block, with the person’s scroll since added to it.
+ * Where the place is among node’s parts on source lines: the element it’s at, and taking it again where the person
+ * reads in box, the view, searched from where it was. The parts are found each time: some are replaced once the block
+ * is on the page, as a diagram’s is by its frame.
+ * @param {HTMLElement} node @param {Place} followed
+ */
+function lineCursor(node, followed) {
+  /** The part the place is at, and its index. @type {HTMLElement | undefined} */
+  let part;
+  let i = 0;
+  /** The element the place is at: the comment box with focus, or its line’s part. */
+  const placed = () => {
+    if (followed.box) return node.querySelector(`textarea[${followed.box}]`);
+    if (followed.line === undefined) return null;
+    if (part?.isConnected) return part;
+    const lines = linesIn(node);
+    i = lines.findIndex((el) => lineOf(el) >= /** @type {number} */ (followed.line));
+    part = lines[i];
+    return part ?? null;
+  };
+  /** Takes the place again where the person reads now, after a scroll: none while the block is out of view. */
+  const renote = (/** @type {Element} */ box) => {
+    if (followed.box) return;
+    const near = nearest(node, box, i);
+    part = near?.part;
+    followed.line = part && lineOf(part);
+    if (!near) return;
+    i = near.i;
+    followed.at = near.part.getBoundingClientRect().top;
+  };
+  return { placed, renote };
+}
+
+/**
+ * What keeps followed, the place, in node, the new block: put back as the block sizes, with the person’s scroll
+ * added to it, and taken again where they read as they scroll, so it’s always a line near the top of the view.
+ * place() is called as the hold starts, as the block changes size, and on each scroll of the box that holds it.
  * @param {HTMLElement} node @param {Place} followed
  */
 export function placer(node, followed) {
-  // What holds the new block, found from it, since a review full screen is its own scroll box, drawn anew with it.
-  /** @type {Element | null} */
-  let box = null;
+  const { placed, renote } = lineCursor(node, followed);
+  // What holds the new block, found from it: full screen, the review’s own box.
+  const box = scrollerOf(placed() ?? node);
+  const full = node.contains(box);
+  const transcript = /** @type {HTMLElement | null} */ (full ? null : node.closest('.transcript'));
   /**
-   * Where the person’s scroll shows. In a transcript, the block’s top on the screen: a window carry, or the
-   * transcript holding its place through growth above the block, scrolls without moving it, and growth inside the
-   * block doesn’t move it either. Full screen, the box’s scrollTop: nothing else scrolls it.
+   * Where a scroll shows. In a transcript, the block’s top on the screen: scrolling by what joined the page above the
+   * block, as the window and the transcript do, doesn’t move it. Full screen, the box’s scrollTop.
    */
-  const shown = () => {
-    if (!box) return 0;
-    if (node.contains(box)) return -box.scrollTop;
-    return node.getBoundingClientRect().top;
+  const shown = () => (full ? -box.scrollTop : node.getBoundingClientRect().top);
+  /** That, as the hold last left it, and how far down the block the place was. */
+  let left = shown();
+  let down = Number.NaN;
+  /**
+   * How far down the person’s scroll has moved the place since: every scroll of the box that the page didn’t make. The
+   * transcript makes one, of as much as the block grew above what it holds, to put that back before the hold does.
+   */
+  const scrolled = () => {
+    const moved = shown() - left;
+    const grown = (placed()?.getBoundingClientRect().top ?? Number.NaN) - shown() - down;
+    return Math.abs(grown) >= 1 && Math.abs(moved + grown) < 1 ? 0 : moved;
   };
-  /** That, as the hold last left it. */
-  let left = 0;
-  /** How far down the person’s scroll has moved the place since the hold last put it back. */
-  const scrolled = () => (box ? shown() - left : 0);
-  // In a transcript the hold’s move is the page’s, not the person’s: reading, the transcript takes its anchor and what
-  // it holds where the view is now (holdView), or it puts the same growth back again. Not carryView, which keeps them
-  // where they were: its anchor on the block’s top, whose place on the screen the move changed, pulled the view back.
-  // Following the end, it holds nothing to put back, and holdView there would take a turn up for its own move.
-  /** Puts the place back, and says whether it’s still in view: once the person has scrolled it out, there’s none. */
+  // In a transcript the hold’s move is the page’s, not the person’s: the transcript takes its anchor and what it holds
+  // where the view is now (holdView), or it puts the same growth back again. Not carryView, which keeps them where they
+  // were: its anchor on the block’s top, whose place on the screen the move changed, pulled the view back. Following
+  // the end, the transcript goes back there after it, in the same frame.
   const place = () => {
-    const el = findIn(node, followed);
-    if (!el) return true;
+    if (!node.isConnected) return;
     const moved = scrolled();
     followed.at += moved;
-    box ??= scrollerOf(el);
-    const r = el.getBoundingClientRect();
-    const top = viewTop(box);
-    if (moved && (followed.at + r.height <= top || followed.at >= top + box.clientHeight)) return false;
-    const by = r.top - followed.at;
+    const el = placed();
+    const by = el ? el.getBoundingClientRect().top - followed.at : 0;
     if (Math.abs(by) >= 1) {
       box.scrollTop += by;
-      const transcript = node.contains(box) ? null : node.closest('.transcript');
-      if (transcript instanceof HTMLElement && transcript.dataset.viewMode === 'reading') holdView(transcript);
+      if (transcript) holdView(transcript);
     }
     left = shown();
-    return true;
+    // Only once they’ve scrolled: the block drawn anew is still sizing, and the line they read before it stays the place.
+    if (moved) renote(box);
+    down = (placed()?.getBoundingClientRect().top ?? Number.NaN) - left;
   };
-  /** The box that holds the block, once found. */
-  const holder = () => box;
-  return { place, scrolled, holder };
+  /** The place as it is now, with the person’s scroll since; null while the block is out of view. */
+  const now = () => {
+    if (!followed.box && followed.line === undefined) return null;
+    // Drawn again twice at once, the first is off the page already: the place is as it was last.
+    return { ...followed, at: followed.at + (node.isConnected ? scrolled() : 0) };
+  };
+  return { place, now, box };
 }

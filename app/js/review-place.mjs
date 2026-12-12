@@ -5,7 +5,8 @@
 // same block.
 
 import { followLines } from '/shared/review-diff.mjs';
-import { lineOf, linesIn, nearest, placer, scrollerOf, viewTop } from './review-hold.mjs';
+import { lineOf, linesIn, nearest, placer, scrollerOf } from './review-hold.mjs';
+import { canScroll } from './scroll-input.mjs';
 
 /** @typedef {import('./review-hold.mjs').Place} Place */
 
@@ -17,18 +18,21 @@ const drawnFrom = new WeakMap();
 
 /**
  * The place held on each review that a repaint put back, until the person acts on the page: a repaint while it holds
- * keeps the same place, since the block may not have finished sizing since the last one. Once the person has scrolled
- * since, it’s null: the place is where they scrolled to, noted afresh.
- * @type {Map<string, { kept: () => Place | null, stop: () => void }>}
+ * keeps the same place, as it is now (placer), since the block may not have finished sizing since the last one.
+ * @type {Map<string, { now: () => Place | null, stop: () => void }>}
  */
 const holding = new Map();
 /**
- * What the person does that can change the page under the view, a click or a key, ends the hold: keys typed into a
- * field don’t. Their scroll, a wheel turn, doesn’t: the hold goes on, the turn added to the place, so the block’s own
- * sizing after a repaint still doesn’t move them, and their turn is neither held back nor undone (#2243).
+ * What the person does that can change the page under the view ends the hold: a click, or a key that isn’t typed into a
+ * field or a scroll’s. Their scroll, by wheel, touch or keys, doesn’t: the hold goes on, the scroll added to the place,
+ * so the block’s own sizing after a repaint still doesn’t move them, and their scroll is neither held back nor undone
+ * (#2243).
  */
-const MOVES = ['keydown', 'pointerdown', 'touchstart'];
-const typed = (/** @type {Event} */ e) => e.type === 'keydown' && e.target instanceof Element && !!e.target.closest('textarea, input');
+const MOVES = ['keydown', 'click'];
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+/** A key that changes nothing on the page: one that scrolls, one typed into a field, or a modifier. @param {Event} e */
+const harmless = (e) =>
+  e instanceof KeyboardEvent && (canScroll(e) || MODIFIERS.has(e.key) || (e.target instanceof Element && !!e.target.closest('textarea, input')));
 /** What puts each held review’s place back, by its block. */
 const placing = /** @type {WeakMap<Element, () => void>} */ (new WeakMap());
 /**
@@ -46,22 +50,31 @@ const BOXES = ['data-new-comment', 'data-edit-draft', 'data-correcting'];
 
 /**
  * Where the person is in old, the review on the page: the comment box with focus, or the source line nearest the top
- * of the view. @param {Element} old @returns {Place | null}
+ * of the view; null with none of it in view. @param {Element} old @returns {Place | null}
  */
 function placeIn(old) {
   const active = document.activeElement;
   const box = active instanceof HTMLTextAreaElement && old.contains(active) ? BOXES.find((m) => active.hasAttribute(m)) : undefined;
   if (active && box) return { box, at: active.getBoundingClientRect().top };
-  const first = nearest(linesIn(old), viewTop(scrollerOf(old)));
-  return first ? { line: lineOf(first), at: first.getBoundingClientRect().top } : null;
+  const near = nearest(old, scrollerOf(linesIn(old)[0] ?? old));
+  return near && { line: lineOf(near.part), at: near.part.getBoundingClientRect().top };
+}
+
+/** The key of the item before the one a block is in. @param {Element} block */
+const itemBefore = (block) => /** @type {HTMLElement | null | undefined} */ (block.closest('.transcript > [data-key]')?.previousElementSibling)?.dataset.key;
+/** Whether the person reads block: it’s across the middle of the window, as the transcript has it, or has their focus. @param {Element} block */
+function isRead(block) {
+  const r = block.getBoundingClientRect();
+  const middle = innerHeight / 2;
+  return (r.top <= middle && r.bottom >= middle) || block.contains(document.activeElement);
 }
 
 /**
  * Notes where the person is in the review now on the page for item, before it’s drawn again for a new block, and
  * returns what puts it back once node, the new block, has taken its place. A diagram or an image in the new block
  * sizes itself after that, and the page doesn’t anchor its scrolling (workbench.css), so the place is put back on
- * each change of the block’s size, their scroll added to it, until they click or press a key (MOVES) or scroll the
- * place out of view. A repaint of the same block holds nothing.
+ * each change of the block’s size, their scroll added to it, until they click or press a key (MOVES). A repaint of
+ * the same block holds nothing.
  * @param {any} item @param {HTMLElement} node @param {string} from  the text on the page @param {string} to  the text
  * now @returns {() => void}
  */
@@ -69,34 +82,42 @@ export function holdPlace(item, node, from, to) {
   const old = document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`);
   drawnFrom.set(node, item.block);
   if (!old || !drawnFrom.has(old) || drawnFrom.get(old) === item.block) return () => {};
-  const held = holding.get(item.id)?.kept() ?? placeIn(old);
-  if (!held) return () => {};
+  const held = holding.get(item.id)?.now() ?? placeIn(old);
+  const [wasAfter, read] = [itemBefore(old), isRead(old)];
+  if (!held) return () => holding.get(item.id)?.stop();
   const followed = held.box || from === to ? { ...held } : { ...held, line: followLines([{ line: held.line }], from, to)[0].line };
-  const { place, scrolled, holder } = placer(node, followed);
-  return () => {
+  const start = () => {
     holding.get(item.id)?.stop();
-    if (!node.isConnected) return;
+    // Moved to the end of the conversation (#92), it takes the person along only if it’s what they were reading.
+    if (!node.isConnected || (!read && itemBefore(node) !== wasAfter)) return;
+    const { place, now, box } = placer(node, followed);
     const stop = () => {
       for (const el of sized) {
         sizes.unobserve(el);
         placing.delete(el);
       }
       for (const m of MOVES) removeEventListener(m, moved, true);
+      removeEventListener('scroll', onScroll, true);
       if (holding.get(item.id)?.stop === stop) holding.delete(item.id);
     };
-    const moved = (/** @type {Event} */ e) => typed(e) || stop();
+    const moved = (/** @type {Event} */ e) => harmless(e) || stop();
+    /** A scroll of the box that holds the block: the place goes with the person’s. @param {Event} e */
+    const onScroll = (e) => (e.target === box || (e.target === document && box === document.scrollingElement)) && place();
     // Put back now, before the person’s next wheel turn can land: full screen, the new box is at its top until then.
     // It lays the new block out, once; the observer’s first call comes before it’s painted, and puts back what sized.
     place();
     // What changes size as the draft sizes: the block, and full screen, what’s in its own box, fixed over the window,
     // while the block keeps its height in the conversation.
-    const box = holder();
-    const sized = [node, ...(box && node.contains(box) ? box.children : [])];
+    const sized = [node, ...(node.contains(box) ? box.children : [])];
     for (const el of sized) {
-      placing.set(el, () => (node.isConnected && place() ? undefined : stop()));
+      placing.set(el, () => (node.isConnected ? place() : stop()));
       sizes.observe(el);
     }
     for (const m of MOVES) addEventListener(m, moved, true);
-    holding.set(item.id, { kept: () => (Math.abs(scrolled()) < 1 ? followed : null), stop });
+    addEventListener('scroll', onScroll, { capture: true, passive: true });
+    holding.set(item.id, { now, stop });
   };
+  // After the block’s diagrams are drawn (review-preview.mjs), so it’s put back once, at the sizes they’re known to
+  // take: a second scroll by the page in the next frame made Chromium drop a key’s steps on their way (#2243).
+  return () => queueMicrotask(start);
 }
