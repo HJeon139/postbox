@@ -114,7 +114,7 @@ test('#468 text being typed stays in its comment box when another agent comments
   expect(await box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart)).toBe(24);
 });
 
-test('#133 another agent’s comments show on their lines with its name; the bar says who reviewed it, and it still waits on you', async ({ page }) => {
+test('#133 another agent’s comments show on their lines with its name; the bar says what its verdict was, and it still waits on you', async ({ page }) => {
   const { rt, store } = room.app;
   const { thread, block, blockId, itemOf, sessionOf } = await room.withReview(page, 'Reviewed');
   // @drafter revises it in a turn of its own, so it needs you for revision 2.
@@ -143,7 +143,7 @@ test('#133 another agent’s comments show on their lines with its name; the bar
     .filter({ hasText: 'A clearer title.' })
     .evaluate((x) => /** @type {HTMLElement | null} */ (x.previousElementSibling?.querySelector('.g-mark'))?.dataset.line);
   expect(first, 'its comment on line 1, under it').toBe('1');
-  await expect(block.locator('.review-bar .rv-reviewers')).toHaveText(' · 2 comments from reader (Request changes)');
+  await expect(block.locator('.review-bar .rv-said')).toHaveText('2 open · reader asked for changes to revision 2');
   await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'it still waits on you').toBeVisible();
   // Its event is a turn the person didn’t start, so it leaves what @drafter needs from you as it was.
   expect(

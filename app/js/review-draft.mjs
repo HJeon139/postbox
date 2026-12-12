@@ -25,7 +25,8 @@ export const newReviewDraft = (content) => ({
   // Which box last had focus, kept while it’s rebuilt, so a repaint gives focus back only to the box that had it.
   focusedBox: null,
   verdict: 'request_changes',
-  view: 'diff',
+  // Lines as they are, or with what the revision changed: 'plain' or 'diff', once it’s first drawn (viewOf).
+  view: null,
   error: null,
   on: content,
 });

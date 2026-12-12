@@ -1,7 +1,7 @@
 // #518: the person approves a review, the agent reads the approval and revises the draft, and the block asks again.
 // Before, the approval vanished: the block showed only “Changes since you looked”, with Approve back, and nothing said
-// whether the approval counted. Now the revised block keeps a receipt of what they answered, for which revision and
-// when, and says the agent has revised it since. Answering it clears the receipt. At 375 and 1280 px.
+// whether the approval counted. Now the revised block’s controls say what they answered, for which revision and when,
+// beside the revision’s own number in its header. Answering it clears that. At 375 and 1280 px.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -30,9 +30,7 @@ test.afterAll(async () => {
 failOnPageErrors(test);
 
 for (const width of [375, 1280])
-  test(`#518 a review revised after the person approved it says what they approved, and that the agent has revised it since (${width} px)`, async ({
-    page,
-  }) => {
+  test(`#518 a review revised after the person approved it says what they approved, beside the new revision’s number (${width} px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const { rt, store } = app;
     const t = rt.createThread({
@@ -61,10 +59,10 @@ for (const width of [375, 1280])
     const said = tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nA new export button.` } });
     expect(said.ok, said.message).toBe(true);
     await synced(page, app);
-    const receipt = block.locator('.rv-receipt');
+    const receipt = block.locator('.review-bar .rv-said');
     const time = await page.evaluate(async (ms) => (await import('/app/js/dom.mjs')).timeOf(ms), at);
-    await expect(receipt).toHaveText(`You approved revision 1 at ${time}. The agent has revised it since.`);
-    await expect(receipt, 'it reports, and asks nothing').toHaveAttribute('role', 'status');
+    await expect(receipt).toHaveText(`You approved revision 1 at ${time}`);
+    await expect(block.locator('.rv-revision')).toContainText('Revision 2');
     await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'revision 2 takes its own answer').toBeEnabled();
     await approve();
     await expect(receipt, 'answering revision 2 clears the receipt').toHaveCount(0);
@@ -85,5 +83,5 @@ test('#518 a receipt whose saved verdict is a name every object inherits says �
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   const time = await page.evaluate(async (ms) => (await import('/app/js/dom.mjs')).timeOf(ms), at);
-  await expect(page.locator(`#main [data-key="${item.id}"] .rv-receipt`)).toHaveText(`You answered revision 1 at ${time}. The agent has revised it since.`);
+  await expect(page.locator(`#main [data-key="${item.id}"] .rv-said`)).toHaveText(`You answered revision 1 at ${time}`);
 });
