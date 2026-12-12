@@ -6,7 +6,6 @@ import { withShape } from '../shared/block-examples.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
-import { forgedOutdated } from '../shared/review-comments.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { appCodeOf } from './apps.mjs';
 import { unreadAnswer } from './block-unread.mjs';
@@ -14,7 +13,7 @@ import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
-import { revisedReview } from './review-person.mjs';
+import { revisedReview, withoutRecords } from './review-person.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -52,7 +51,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   const kind = updateKind(block);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, { se, threadId });
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, { se, threadId });
-  const v = validateSent(echoedAuthors(block), { imageOrigins: apps.config.imageOrigins });
+  const v = validateSent(withoutRecords(echoedAuthors(block)), { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return { ok: false, message: `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}` };
   const { where, existing: found } = shownBy(apps, sessionId, v.block.id, threadId(), se());
   if (!found) return notShown(apps, sessionId, v.block.id);
@@ -131,13 +130,10 @@ function reviewImages(apps, block, existing, given) {
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
 }
 
-/**
- * Why a review update, with the threads it keeps, can’t be written: the catalog’s reasons, and an outdated thread
- * Postbox didn’t mark (#2213). @param {any} apps @param {any} block
- */
+/** Why a review update, with the threads it keeps, can’t be written: the catalog’s reasons. @param {any} apps @param {any} block */
 function keptErrors(apps, block) {
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
-  return [...(v.ok ? [] : v.errors), ...forgedOutdated(block.threads)];
+  return v.ok ? [] : v.errors;
 }
 
 /**

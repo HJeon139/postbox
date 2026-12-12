@@ -1,4 +1,4 @@
-// #2213's guards, each held by a test: only Postbox marks a thread outdated, at show_block and on the kept block; a new
+// #2213's guards, each held by a test: only Postbox writes an outdated thread’s record, and no update changes one; a new
 // thread sent as outdated is open; an excerpt never ends on half a character; an agent reads an outdated thread's place
 // on its revision; and the advertised schema leaves the outdated status out.
 import assert from 'node:assert/strict';
@@ -26,29 +26,82 @@ function room() {
   return { rt, t, mine, theirs, item };
 }
 
-test('#2213 show_block refuses a thread marked outdated without Postbox’s record', () => {
-  const { rt, mine } = room();
-  const r = rt
-    .toolsFor(mine.id)
-    .show_block({ block: { ...draft, threads: [{ id: 'x', status: 'outdated', line: 1, comments: [{ author: '@researcher', text: 'Hm.' }] }] } });
-  assert.equal(r.ok, false);
-  assert.match(r.message, /only Postbox marks a thread outdated/);
+const FORGED = { revision: 99, excerpt: 'never said' };
+
+test('#2213 an outdated record an agent sends is never stored, on either tool: a new thread sent as outdated is open', () => {
+  const { rt, mine, item } = room();
+  const own = { id: 'x', status: 'outdated', outdated: FORGED, line: 1, comments: [{ author: '@researcher', text: 'Hm.' }] };
+  // A record of any shape is dropped, not refused: an echo is never the agent’s mistake to fix.
+  const odd = { ...own, id: 'y', status: 'open', outdated: 'what' };
+  for (const tool of /** @type {const} */ (['show_block', 'update_block'])) {
+    const r = rt.toolsFor(mine.id)[tool]({ block: { ...draft, threads: [own, odd] } });
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual(
+      item().block.threads.map((/** @type {any} */ t) => [t.id, t.status, t.outdated]),
+      [
+        ['x', 'open', undefined],
+        ['y', 'open', undefined],
+      ],
+      tool,
+    );
+  }
 });
 
-test('#2213 a stored thread outdated without its record, sent back, is refused on the kept block; a new one sent outdated is open', () => {
+test('#2213 a thread stored outdated without its record, as by hand, is open again once its agent sends it back', () => {
   const { rt, t, mine, item } = room();
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
-  // As a review stored by hand, or before the record, could hold one.
-  const forged = { id: 'x', status: 'outdated', line: 1, comments: [{ author: '@researcher', text: 'Hm.' }] };
-  arrange.setItem(rt, t.id, item().id, { block: { ...item().block, threads: [forged] } });
-  const refused = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', threads: [forged] } });
-  assert.equal(refused.ok, false);
-  assert.match(refused.message, /only Postbox marks a thread outdated/);
-  arrange.setItem(rt, t.id, item().id, { block: { ...item().block, threads: [] } });
-  const own = { id: 'own-1', status: 'outdated', line: 2, comments: [{ author: '@researcher', text: 'Mine.' }] };
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: [own] } });
+  const bare = { id: 'x', status: 'outdated', line: 1, comments: [{ author: '@researcher', text: 'Hm.' }] };
+  arrange.setItem(rt, t.id, item().id, { block: { ...item().block, threads: [bare] } });
+  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', threads: [bare] } });
   assert.equal(r.ok, true, r.message);
-  assert.equal(item().block.threads[0].status, 'open', 'a new thread sent as outdated is open');
+  assert.equal(item().block.threads[0].status, 'open');
+});
+
+test('#2213 no update its author can send changes an outdated thread’s place, status or record, whoever started it', () => {
+  const says = (/** @type {string} */ author, /** @type {string} */ text) => ({ author, text });
+  for (const starter of ['researcher', 'critic']) {
+    const { rt, t, mine, theirs, item } = room();
+    const threads = starter === 'researcher' ? [{ id: 'th', status: 'open', line: 2, comments: [says('@researcher', 'Cut this.')] }] : [];
+    assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, threads } }).ok, true);
+    const reply = starter === 'researcher' ? { threadId: 'th', text: 'Agreed.' } : { line: 2, text: 'Why?' };
+    assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [reply] }).ok, true);
+    // The revision that removes line 2 leaves the thread out.
+    assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', previous: draft.content } }).ok, true);
+    const gone = item().block.threads[0];
+    assert.equal(gone.status, 'outdated', starter);
+    assert.match(gone.outdated.excerpt, /Cut “this”/);
+    let content = 'One.\nTwo.';
+    for (const status of ['open', 'resolved', 'outdated'])
+      for (const outdated of [undefined, FORGED, gone.outdated])
+        for (const place of [{ line: 2 }, { line: 1, col: 1, endLine: 1, endCol: 3, quote: 'One' }, {}])
+          for (const revises of [false, true]) {
+            if (revises) content += '\nMore.';
+            const sent = { id: gone.id, status, ...place, ...(outdated ? { outdated } : {}), comments: gone.comments };
+            const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content, threads: [sent] } });
+            assert.equal(r.ok, true, r.message);
+            assert.deepEqual(item().block.threads, [gone], `${starter}: ${JSON.stringify(sent)}`);
+            // A resolve that changes nothing is said, so the author doesn’t send it again.
+            if (status === 'resolved') assert.match(r.message, new RegExp(`${gone.id} is outdated: its text is gone from the draft, so it wasn’t resolved`));
+            else assert.doesNotMatch(r.message, /is outdated/);
+          }
+    assert.ok(t);
+  }
+});
+
+test('#2213 a thread its author started, with a reviewer’s reply, sent back as it was read follows its text, or goes outdated', () => {
+  const { rt, mine, theirs, item } = room();
+  const own = { id: 'own-1', status: 'open', line: 2, comments: [{ author: '@researcher', text: 'Keep?' }] };
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, threads: [own] } }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ threadId: 'own-1', text: 'Yes.' }] }).ok, true);
+  const revise = (/** @type {string} */ content, /** @type {any} */ place = {}) => {
+    const [t] = item().block.threads;
+    const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content, threads: [{ ...t, ...place }] } });
+    assert.equal(r.ok, true, r.message);
+    return item().block.threads[0];
+  };
+  assert.equal(revise(`New.\n${draft.content}`).line, 3, 'sent back on line 2, it follows');
+  assert.equal(revise(`Newer.\nNew.\n${draft.content}`, { line: 1 }).line, 1, 'moved by its author, it stays where it’s put');
+  assert.equal(revise('New.\nTwo.').status, 'outdated');
 });
 
 test('#2213 an excerpt around a line of odd length never leaves half a character at either edge', () => {

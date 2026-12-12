@@ -142,20 +142,51 @@ export function personAnswer(apps, given, event, revision) {
 }
 
 /**
- * An update’s threads with any sent back as “outdated”, the status the agent read, given what Postbox stored for
- * them (#2213): an outdated one its record, which the agent never sees; any other its stored status, since only
- * Postbox marks a thread outdated. A new one sent as outdated is open.
- * @param {any} existing  the block item as it was @param {any} block  the update
+ * An agent’s review, as sent, without the records of where a thread’s text went, which only Postbox writes (#2213):
+ * one an agent sends is an echo, or made up, and is never an error. A thread it calls outdated is open unless
+ * Postbox stored it so (readBack). Anything else as it is, for validateBlock to refuse. @param {any} block
  */
-function readBack(existing, block) {
-  if (!block.threads?.some((t) => t.status === OUTDATED && !t.outdated)) return block;
-  const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
-  const threads = block.threads.map((t) => {
-    if (t.status !== OUTDATED || t.outdated) return t;
-    const was = stored.get(t.id);
-    return was?.outdated ? { ...t, status: was.status, outdated: was.outdated } : { ...t, status: was?.status ?? 'open' };
+export function withoutRecords(block) {
+  if (block?.type !== 'review' || !Array.isArray(block.threads)) return block;
+  const threads = block.threads.map((/** @type {any} */ t) => {
+    if (!t || typeof t !== 'object' || !Object.hasOwn(t, 'outdated')) return t;
+    const { outdated: _o, ...rest } = t;
+    return rest;
   });
   return { ...block, threads };
+}
+
+/** A new review’s threads: none is outdated, since no text of it has gone (#2213). @param {any} block  validated */
+export const noneOutdated = (block) => readBack({ block: {} }, block);
+
+/**
+ * An update’s threads with what only Postbox says of each (#2213): one whose text went keeps its place, status and
+ * record as stored, whatever was sent and whoever started it; any other sent as “outdated” keeps its stored status,
+ * and a new one is open.
+ * @param {any} existing  the block item as it was @param {any} block  the update, without records
+ */
+function readBack(existing, block) {
+  if (!block.threads?.length) return block;
+  const stored = new Map((existing.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t]));
+  const threads = block.threads.map((/** @type {any} */ t) => {
+    const was = stored.get(t.id);
+    if (was?.outdated) return { ...was, comments: t.comments };
+    if (t.status !== OUTDATED) return t;
+    return { ...t, status: was && was.status !== OUTDATED ? was.status : 'open' };
+  });
+  return { ...block, threads };
+}
+
+/**
+ * What the agent is told of threads it sent resolved that are outdated, their text gone with this revision or before,
+ * so it doesn’t send them again. @param {any} sent  the update @param {any} kept  the review it makes
+ */
+function goneText(sent, kept) {
+  const resolves = new Set((sent.threads ?? []).filter((/** @type {any} */ t) => t.status === 'resolved').map((/** @type {any} */ t) => t.id));
+  return (kept.threads ?? [])
+    .filter((/** @type {any} */ t) => t.status === OUTDATED && resolves.has(t.id))
+    .map((/** @type {any} */ t) => ` ${t.id} is outdated: its text is gone from the draft, so it wasn’t resolved, and nothing more is needed.`)
+    .join('');
 }
 
 /**
@@ -170,10 +201,11 @@ export function revisedReview(found, block) {
   // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
   const existing = answerThreads(ownedAuthors(found));
   const own = ownComments(existing, block);
+  const kept = keepReviewThreads(existing, readBack(existing, own.block));
   return {
     existing,
-    block: keepReviewThreads(existing, readBack(existing, own.block)),
+    block: kept,
     reviews: existing === found ? {} : { reviews: existing.reviews },
-    note: droppedText(own.dropped, existing.handle),
+    note: droppedText(own.dropped, existing.handle) + goneText(block, kept),
   };
 }
