@@ -140,6 +140,7 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 4.11 | A click, and then an update | the place held before the click is let go | Today; a test (#2244) |
 | 4.12 | A thread opens at its review’s top, and a comment redraws the review before its diagram has | it’s still at its top | New (#2251: 1 of 10 loads lands past it) |
 | 4.13 | The person scrolls, clicks or types as it opens | it’s never moved back to the top | Today; a test (#2251) |
+| 4.14 | The newest message shrinks at the end, and still reaches just past the middle of the view | it stays where it was; a little shorter, and the end comes back | Today; a test (#2256) |
 
 It also settles five parts of #2244 that can go with every spec still passing: each gets a test that needs it, or is deleted.
 
