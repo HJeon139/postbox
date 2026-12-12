@@ -128,18 +128,36 @@ test('#1320 a button that held still, or moved 1 px or less, is no finding', asy
   assert.deepEqual(POINTER_CHECKS[0].run(facts), []);
 });
 
-/** What byText finds among controls with these texts and labels. @param {string} name @param {[string, string?][]} controls */
+/**
+ * What byText finds among controls, each with the parts its text is in, as a menu’s row has its label and its time, and
+ * its aria-label. @param {string} name @param {{ parts: string[], label?: string }[]} controls
+ */
 function found(name, controls) {
-  const els = controls.map(([textContent, label]) => ({ textContent, offsetParent: {}, getAttribute: () => label ?? null }));
+  const els = controls.map(({ parts, label }) => ({
+    textContent: parts.join(''),
+    childNodes: parts.map((data) => ({ nodeType: 1, childNodes: [{ nodeType: 3, data }] })),
+    offsetParent: {},
+    getAttribute: () => label ?? null,
+  }));
   return new Function('at', `return ${byText('at', 'button', name)}`)({ querySelectorAll: () => els })?.textContent;
 }
 
 test('a name that ends in a number finds that number, never a longer one that starts with it', () => {
-  const rows = /** @type {[string][]} */ ([['Revision 12 · 2 resolvedjust now'], ['Revision 11just now'], ['Revision 1 · 4 resolved2 min ago']]);
-  assert.equal(found('Revision 1', rows), rows[2][0]);
-  assert.equal(found('critic’s thread on line 1', [['Reply', 'Reply in critic’s thread on line 13']]), undefined);
-  // Anything else still matches by part, whatever signs it holds.
-  assert.equal(found('delete (2 files)?', [['Delete (2 files)? Yes']]), 'Delete (2 files)? Yes');
+  const rows = [
+    { parts: ['Revision 12 · 2 resolved', 'just now'] },
+    { parts: ['Revision 11', 'just now'] },
+    { parts: ['Revision 1 · 4 resolved', '2 min ago'] },
+  ];
+  assert.equal(found('Revision 1', rows), 'Revision 1 · 4 resolved2 min ago');
+  assert.equal(found('critic’s thread on line 1', [{ parts: ['Reply'], label: 'Reply in critic’s thread on line 13' }]), undefined);
+  // Anything else still matches by part, whatever signs it holds, and a word drawn in two parts is one word.
+  assert.equal(found('delete (2 files)?', [{ parts: ['Delete (2 files)? Yes'] }]), 'Delete (2 files)? Yes');
+  assert.equal(found('Postbox', [{ parts: ['Post', 'box'] }]), 'Postbox');
+});
+
+test('a revision’s row is found once its time starts with a digit', () => {
+  const rows = [{ parts: ['Revision 12', 'just now'] }, { parts: ['Revision 1', '2 min ago'] }];
+  assert.equal(found('Revision 1', rows), 'Revision 12 min ago');
 });
 
 test('act presses the button, then the row of the menu it opens', async (t) => {
