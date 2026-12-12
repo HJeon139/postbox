@@ -10,7 +10,7 @@ import { releaseNeed } from './card-needs.mjs';
 import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
-import { STATUS, setThreadStatus } from './review-status.mjs';
+import { STATUS, setThreadStatus, settlePast } from './review-status.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
 import { resolveViewAsk } from './view-app/consent.mjs';
 import { stopRequested } from './write-intent.mjs';
@@ -127,7 +127,9 @@ export function act(rt, threadId, itemId, action, values, revision) {
       ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
     });
   // Named as the block is written: a title its agent changed in place, held behind a commit, names it (#2214).
-  rt.threads.addItem(threadId, answerItem(rt.store.pending.item(threadId, itemId) ?? it, r.voice, ev.values));
+  const written = rt.store.pending.item(threadId, itemId) ?? it;
+  rt.threads.addItem(threadId, answerItem(written, r.voice, ev.values));
+  settlePast(rt, written);
   const se = rt.s.sessions[it.sessionId];
   releaseNeed(rt, se, itemId);
   // A question whose call has gone gets its answer as an event, with its question and labels in words (#521).

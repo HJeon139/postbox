@@ -138,6 +138,18 @@ test('#2215 a thread the person just reopened isn’t dropped by an update that 
   assert.equal(s.threads().length, 1);
 });
 
+test('#2215 nor is one whose text a revision took meanwhile', async () => {
+  const s = await room();
+  const own = { id: 'own-1', status: 'resolved', line: 4, comments: [{ author: '@researcher', text: 'Note.' }] };
+  assert.equal(s.update({ threads: [...s.threads(), own] }).ok, true);
+  await s.busy();
+  s.status('own-1', 'open');
+  assert.equal(s.update({ content: '# Plan\n\nWe index first.' }).ok, true);
+  assert.equal(s.update({ title: 'Renamed', threads: s.threads().filter((/** @type {any} */ t) => t.id !== 'own-1') }).ok, true);
+  assert.equal(s.threads().find((/** @type {any} */ t) => t.id === 'own-1')?.status, 'outdated');
+  await s.release();
+});
+
 test('#2215 a Stop loses nothing the person did in a review: each send, a correction and a resolve reach the author', async () => {
   const s = await room();
   await s.busy();
@@ -170,4 +182,20 @@ test('#2215 the person’s resolve rides a turn Send now starts, and waits behin
     assert.match(turn, slash ? /\/compact/ : /urgent/);
     assert.equal(/The person resolved critic-1/.test(turn), !slash, turn);
   }
+});
+
+test('#2215 a status the person set, overtaken by their reply, stays overtaken though the thread comes to read it again', async () => {
+  const s = await room();
+  const own = { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Note.' }] };
+  assert.equal(s.update({ threads: [...s.threads(), own] }).ok, true);
+  await s.busy();
+  s.status('own-1', 'resolved');
+  s.send([{ threadId: 'own-1', text: 'No, wait.' }]);
+  assert.equal(s.update({}).ok, false, 'it reads the reply, and not yet that they had resolved it');
+  // Its author resolves its own thread, as the person first had, and opens it again: both are its to do.
+  const own1 = (/** @type {string} */ status) => s.threads().map((/** @type {any} */ t) => (t.id === 'own-1' ? { ...t, status } : t));
+  assert.equal(s.update({ threads: own1('resolved') }).ok, true);
+  const r = s.update({ threads: own1('open') });
+  assert.equal(s.threads().find((/** @type {any} */ t) => t.id === 'own-1').status, 'open', r.message);
+  await s.release();
 });

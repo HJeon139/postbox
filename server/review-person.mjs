@@ -198,15 +198,14 @@ function goneText(sent, kept) {
  * item as the update reads it, reviews what to write beside it when that changed, and note what the agent is told
  * of comments left out. Not a review: the block as it is.
  * @param {any} found  the block item as it was @param {any} block  the update, validated
- * @param {Map<string, string>} [unread]  the statuses the person set that the agent hasn’t read (#2215)
+ * @param {Map<string, string | null>} [unread]  the statuses the person set that the agent hasn’t read (#2215)
  */
 export function revisedReview(found, block, unread = new Map()) {
   if (block.type !== 'review') return { existing: found, block, reviews: {}, note: '' };
   // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
   const existing = answerThreads(ownedAuthors(found));
   const own = ownComments(existing, block);
-  const set = standing(existing, unread);
-  const kept = keptStatuses(own.block, keepReviewThreads(existing, readBack(existing, own.block), set.keys()), set);
+  const kept = keptStatuses(own.block, keepReviewThreads(existing, readBack(existing, own.block), unread.keys()), unread, standing(existing, unread));
   return {
     existing,
     block: kept.block,
@@ -218,7 +217,7 @@ export function revisedReview(found, block, unread = new Map()) {
 /**
  * The unread statuses that still stand: a reply since, the person’s or a reviewer’s, or the thread’s starter, may have
  * changed one, and then that is the thread’s, not the notice’s.
- * @param {any} existing  the block item @param {Map<string, string>} unread  threadId → the person’s status
+ * @param {any} existing  the block item @param {Map<string, string | null>} unread  threadId → the person’s status
  */
 function standing(existing, unread) {
   const now = new Map((existing.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t.status]));
@@ -229,14 +228,15 @@ function standing(existing, unread) {
  * The update’s threads with the status the person set on any whose notice the agent hasn’t read (unreadStatuses,
  * review-status.mjs), so its update can’t undo it, or drop the thread, unseen (#2215); and what the agent is told.
  * @param {any} sent  the update as sent @param {any} block  the update, its threads kept
- * @param {Map<string, string>} unread  threadId → the person’s status, where it stands
+ * @param {Map<string, string | null>} unread  what they set, by thread @param {Map<string, string | null>} stands  those that still do
  */
-function keptStatuses(sent, block, unread) {
+function keptStatuses(sent, block, unread, stands) {
   const ids = new Set((sent.threads ?? []).map((/** @type {any} */ t) => t.id));
   const said = ([id, status]) => `${id} (${status === 'resolved' ? 'resolved' : 'reopened'})`;
-  const kept = [...unread].filter(([id]) => !ids.has(id)).map(said);
+  const here = new Map((block.threads ?? []).map((/** @type {any} */ t) => [t.id, t.status]));
+  const kept = [...unread].filter(([id]) => here.has(id) && !ids.has(id)).map(([id, status]) => said([id, status ?? here.get(id)]));
   const threads = (block.threads ?? []).map((t) => {
-    const status = unread.get(t.id);
+    const status = stands.get(t.id);
     if (!status || t.status === status || t.outdated) return t;
     kept.push(said([t.id, status]));
     return { ...t, status };

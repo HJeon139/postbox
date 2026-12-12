@@ -28,7 +28,7 @@ export function startFromEntries(rt, sessionId) {
   // keeps it until Turns owns what reads it (#1427).
   // Postbox’s notices that ride a turn of its own (delivery.mjs), whatever starts it, go with its message, after it:
   // told by their entry’s source, since a command’s own message can be a notice (a summary’s request).
-  const riding = plainBatch(entries) ? [] : entries.filter((e, k) => k > 0 && e.source === 'notice');
+  const riding = plainBatch(entries) ? [] : entries.filter((e) => e.source === 'notice');
   const messages = given(
     rt,
     entries.filter((e) => !riding.includes(e)),
