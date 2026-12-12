@@ -132,17 +132,78 @@ test('a message the server refuses goes back to the draft, and isn’t sent agai
   expect(said()).toEqual([]);
 });
 
-test('a message an earlier version kept, in its one list, is sent', async ({ page }) => {
-  const { thread, said, open } = room();
-  await page.addInitScript(
-    ([threadId]) => {
-      if (sessionStorage.getItem('seeded')) return;
-      sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('pb-outbox', JSON.stringify([{ threadId, text: 'written offline before', attachments: [], clientId: 'old-1' }]));
+test('messages sent within one millisecond are sent by the next page in the order they were sent', async ({ page, context }) => {
+  const { said, open } = room();
+  // Ids that sort the other way round, all in one millisecond.
+  await page.addInitScript(() => {
+    let n = 99;
+    crypto.randomUUID = () => /** @type {any} */ (`id-${n--}`);
+    const now = Date.now();
+    Date.now = () => now;
+  });
+  const tries = await open(page, never);
+  const texts = ['one', 'two', 'three', 'four'];
+  for (const text of texts) await send(page, text);
+  await expect.poll(() => tries.length).toBeGreaterThan(0);
+  await page.close();
+  const next = await context.newPage();
+  await open(next);
+  await expect.poll(said).toEqual(texts);
+});
+
+/** Before the first page loads, leaves `list` as an earlier version kept it, and fills the rest of the storage if `full`. */
+async function earlier(context, list, { full = false } = {}) {
+  const page = await context.newPage();
+  await page.route(`${app.origin}/seed`, (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto(`${app.origin}/seed`);
+  await page.evaluate(
+    ([kept, fill]) => {
+      localStorage.setItem('pb-outbox', JSON.stringify(kept));
+      for (let size = fill ? 1 << 22 : 0; size >= 1; size = Math.floor(size / 2))
+        try {
+          for (let n = 0; ; n++) localStorage.setItem(`fill-${size}-${n}`, 'x'.repeat(size));
+        } catch {}
     },
-    [thread.id],
+    /** @type {const} */ ([list, full]),
   );
-  await open(page);
-  await expect.poll(said).toEqual(['written offline before']);
-  await expect.poll(() => stored(page)).toBe(0);
+  await page.close();
+}
+const OLD = ['m1', 'm2', 'm3', 'm4', 'm5'];
+/** Five messages whose ids don’t sort in the order they were sent. */
+const oldList = (threadId) => OLD.map((text, i) => ({ threadId, text, attachments: [], clientId: `${'dbeac'[i]}-${threadId}` }));
+
+for (const full of [false, true])
+  test(`messages an earlier version kept, in its one list, are sent in order, once${full ? ', with the storage full' : ''}`, async ({ page, context }) => {
+    const { thread, said, open } = room();
+    await earlier(context, oldList(thread.id), { full });
+    const tries = await open(page);
+    await expect.poll(said).toEqual(OLD);
+    await expect.poll(() => stored(page)).toBe(0);
+    expect(tries).toEqual(OLD);
+  });
+
+test('a page closed partway through an earlier version’s list leaves the rest to the next, each under the same id', async ({ page, context }) => {
+  const { thread, said, open } = room();
+  // Kept before messages had ids, two of them alike, and with no room to store one.
+  const texts = ['m1', 'again', 'again', 'm4'];
+  await earlier(
+    context,
+    texts.map((text) => ({ threadId: thread.id, text, attachments: [] })),
+    { full: true },
+  );
+  // The first is answered; the server takes the second, and its answer never comes.
+  const tries = await open(page, async (route, n) => {
+    if (n === 1) return route.continue();
+    if (n === 2) await route.fetch();
+    await never();
+  });
+  const other = await context.newPage();
+  const others = await open(other);
+  await expect.poll(said).toEqual(['m1', 'again']);
+  await expect.poll(() => tries.length).toBe(2);
+  expect(others, 'a second page leaves the list to the first').toEqual([]);
+  await page.close();
+  await expect.poll(said, { message: 'none lost, and none stored twice' }).toEqual(texts);
+  await expect.poll(() => stored(other)).toBe(0);
+  expect(others, 'the answered one isn’t sent again').toEqual(['again', 'again', 'm4']);
 });

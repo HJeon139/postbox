@@ -10,7 +10,7 @@
 /** @typedef {{ threadId: string, text: string, attachments?: any[], clientId: string }} Unsent */
 
 const PREFIX = 'pb-outbox-';
-/** Where every unsent message was kept as one list, before each had its own key. */
+/** Where an earlier version kept every unsent message, as one list. Its messages stay there until they’re answered. */
 const LIST_KEY = 'pb-outbox';
 /** Names this page as the one that sends a message. */
 const PAGE = crypto.randomUUID();
@@ -31,25 +31,51 @@ function read(key, missing = null) {
     return missing;
   }
 }
-/** @param {Unsent} message @param {string} page */
-function write(message, page) {
+
+/** When this page last kept a message. The next is later, even within one millisecond, so their order holds. */
+let lastAt = 0;
+/** Keeps a message this page is about to send. One kept already stays as it is. @param {Unsent} message */
+export function keepUnsent(message) {
+  const key = PREFIX + message.clientId;
+  if (listed.has(message.clientId) || read(key)) return;
+  lastAt = Math.max(Date.now(), lastAt + 1);
   try {
-    localStorage.setItem(PREFIX + message.clientId, JSON.stringify({ ...message, page, at: Date.now() }));
+    localStorage.setItem(key, JSON.stringify({ ...message, page: PAGE, at: lastAt }));
   } catch {
     // No storage, or none left: the message still goes, from this page alone.
   }
 }
 
-/** Keeps a message this page is about to send. One kept already stays as it is. @param {Unsent} message */
-export function keepUnsent(message) {
-  if (!read(PREFIX + message.clientId)) write(message, PAGE);
-}
-
 /** The server answered, so the message is kept no longer. @param {string} clientId */
 export function dropUnsent(clientId) {
   try {
-    localStorage.removeItem(PREFIX + clientId);
+    if (listed.has(clientId)) dropListed(clientId);
+    else localStorage.removeItem(PREFIX + clientId);
   } catch {}
+}
+
+/** The place in the earlier version’s list of each message this page took from it. @type {Map<string, number>} */
+const listed = new Map();
+/** A listed message’s id. One kept before messages had ids is named by its place, so every try of it has the same id. */
+const listedId = (/** @type {any} */ message, /** @type {number} */ i) => message.clientId ?? `list ${i} ${message.text}`;
+
+/** Takes the earlier version’s list, in its order. It isn’t moved, which could fail partway with the storage full. */
+function takeList(/** @type {(message: Unsent) => void} */ take) {
+  for (const [i, message] of read(LIST_KEY, []).entries()) {
+    if (!message.threadId) continue; // answered
+    const clientId = listedId(message, i);
+    listed.set(clientId, i);
+    take({ ...message, clientId });
+  }
+}
+/** Empties an answered message’s place, so the others keep theirs, and the list goes with its last message. */
+function dropListed(/** @type {string} */ clientId) {
+  const i = /** @type {number} */ (listed.get(clientId));
+  const list = read(LIST_KEY, []);
+  // A tab still running the earlier version may have written the list anew.
+  if (list[i]?.threadId && listedId(list[i], i) === clientId) list[i] = {};
+  if (list.some((/** @type {any} */ m) => m.threadId)) localStorage.setItem(LIST_KEY, JSON.stringify(list));
+  else localStorage.removeItem(LIST_KEY);
 }
 
 /** Every message kept, by any page, in the order they were sent. @returns {(Unsent & { page: string, at: number })[]} */
@@ -79,17 +105,14 @@ export function takeUnsent(take) {
       return untilClosed();
     });
   };
-  for (const message of read(LIST_KEY, [])) write({ clientId: crypto.randomUUID(), ...message }, 'the list');
-  dropList();
+  if (read(LIST_KEY))
+    whenClosed('the list', () => {
+      takeList(take);
+      return untilClosed();
+    });
   for (const { page } of kept()) waitFor(page);
   addEventListener('storage', (e) => {
     const page = e.key?.startsWith(PREFIX) && e.newValue && read(e.key)?.page;
     if (page) waitFor(page);
   });
-}
-
-function dropList() {
-  try {
-    localStorage.removeItem(LIST_KEY);
-  } catch {}
 }
