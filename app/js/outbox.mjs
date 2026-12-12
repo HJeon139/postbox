@@ -12,7 +12,8 @@ import { say, toast } from './ui.mjs';
 /**
  * What has left a composer and isn’t in its conversation yet (#2102): each shows as a row there from the press, so the
  * press is answered on the page in its own frame, however long the server takes. A message, or a `/` or `!` line.
- * @type {{ threadId: string, text: string, attachments?: any[], sending: true }[]}
+ * `again` marks one on its way when Send now was pressed: if it fails, it’s tried again at once.
+ * @type {{ threadId: string, text: string, attachments?: any[], sending: true, again: boolean }[]}
  */
 export const sending = [];
 /** How long a sent message’s row waits for the message itself to reach the page, when the stream is late or held. */
@@ -20,7 +21,7 @@ const SHOWN_MS = 10_000;
 
 /** A row for what’s on its way, shown now. @param {string} threadId @param {string} text @param {any[]} [attachments] */
 function going(threadId, text, attachments = []) {
-  const row = /** @type {const} */ ({ threadId, text, attachments, sending: true });
+  const row = { threadId, text, attachments, sending: /** @type {const} */ (true), again: false };
   sending.push(row);
   client.emit({ type: 'outbox' });
   return row;
@@ -80,8 +81,9 @@ const RETRY_MS = [1000, 2000, 4000, 8000];
 const SLOW_RETRY_MS = 30_000;
 let retryTimer = 0;
 let retries = 0;
+const connected = () => client.connection === 'open' && navigator.onLine !== false;
 function retrySoon() {
-  if (retryTimer || client.connection !== 'open' || navigator.onLine === false) return;
+  if (retryTimer || !connected()) return;
   const delay = RETRY_MS[retries] ?? SLOW_RETRY_MS;
   retries++;
   retryTimer = window.setTimeout(() => {
@@ -112,7 +114,8 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
     if (e.offline) {
       outbox.push({ threadId, text, attachments, clientId });
       saveOutbox();
-      retrySoon(); // first, so the repaint knows which try comes next
+      if (row.again && connected()) sendOutboxNow();
+      else retrySoon(); // first, so the repaint knows which try comes next
       return true;
     }
     toast({ title: 'Your message didn’t send', text: e.message, level: 'blocking' });
@@ -128,14 +131,23 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
 
 /** What the outbox waits on: the connection, a quick try, or the slow tries, past the quick ones. */
 export function outboxWait() {
-  if (client.connection !== 'open' || navigator.onLine === false) return 'connection';
+  if (!connected()) return 'connection';
   return retries > RETRY_MS.length ? 'slow' : 'soon';
 }
 /**
- * Sends the outbox now, in place of the pending try: Send now, past the quick tries, or a connection that opened,
- * which also counts the tries from the first (`fresh`).
+ * Send now, past the quick tries. A message on its way isn’t in the outbox, so the press is kept with it: it isn’t sent
+ * twice at once, and if this try fails the next goes at once, not 30 s later.
  */
-export function sendOutboxNow({ fresh = false } = {}) {
+export function pressSendNow() {
+  for (const row of sending) row.again = true;
+  sendOutboxNow();
+}
+
+/**
+ * Sends the outbox now, in place of the pending try: Send now, or a connection that opened, which also counts the tries
+ * from the first (`fresh`).
+ */
+function sendOutboxNow({ fresh = false } = {}) {
   window.clearTimeout(retryTimer);
   retryTimer = 0;
   if (fresh) retries = 0;

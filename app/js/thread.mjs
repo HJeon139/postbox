@@ -32,7 +32,7 @@ import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
 import { beyondItem } from './item-ranges.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
-import { handOff, outbox, outboxWait, sending, sendMessage, sendOutboxNow } from './outbox.mjs';
+import { handOff, outbox, outboxWait, pressSendNow, sending, sendMessage } from './outbox.mjs';
 import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.mjs';
 import { openPermissions } from './permissions.mjs';
 import { pressing, still } from './press-still.mjs';
@@ -1319,7 +1319,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     paintOfflineQueue(
       queue,
       [...sending, ...outbox].filter((x) => x.threadId === threadId),
-      { wait: outboxWait(), sendNow: sendOutboxNow },
+      { wait: outboxWait(), sendNow: pressSendNow },
     );
     // An ask about a turn that has since ended goes with it.
     for (const id of [...asked.keys()]) if (!busy(S().sessions[id])) asked.delete(id);
