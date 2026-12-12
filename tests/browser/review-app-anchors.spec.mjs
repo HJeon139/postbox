@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { clickInApp } from './app-pointer.mjs';
 import { attachPinRecordOnFailure, recordPin } from './pin-record.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 
 const BARE = '<main style="padding:12px;color:var(--text)"><h2>Corpus summary</h2><p>Twelve books.</p></main>';
 const NAMED = `<main style="padding:12px;color:var(--text)"><h2 id="t">Corpus summary</h2><div id="c" style="height:80px">Chart</div></main>
@@ -105,6 +105,9 @@ postbox.anchors({ panel: document.getElementById('p'), chart: document.getElemen
   await expect(page.getByRole('textbox', { name: 'Comment on panel' }), 'not on the panel around it').toHaveCount(0);
   await page.getByRole('textbox', { name: 'Comment on chart' }).press('Escape');
   // The app’s own button inside the part does what it does, and opens no comment.
+  // Once the closed box’s room is gone, and the app has moved for it.
+  await expect(page.getByRole('textbox', { name: 'Comment on chart' })).toHaveCount(0);
+  await settled(page);
   const count = await frame.getByRole('button', { name: 'Count' }).boundingBox();
   if (!count) throw new Error('The chart’s button has no box.');
   await clickInApp(page, block.locator('iframe.app-iframe'), { x: count.x + count.width / 2, y: count.y + count.height / 2 });
