@@ -8,6 +8,7 @@ import { correctingIn } from './review-correct.mjs';
 import { verdictDid } from './review-receipt.mjs';
 import { revisionOf } from './review-view.mjs';
 import { openMenu, toast } from './ui.mjs';
+import { jumpTo } from './view-jump.mjs';
 
 /** The older revision each review shows, with its text, or null for one whose text wasn’t kept. @type {Map<string, { revision: number, text: string | null }>} */
 const viewing = new Map();
@@ -114,9 +115,8 @@ export function redraw(item, ctx) {
 /** Goes back to the draft, at a thread in it. @param {any} item @param {any} ctx @param {string} threadId */
 export function backToThread(item, ctx, threadId) {
   viewing.delete(item.id);
-  redraw(item, ctx)
-    ?.querySelector(`[data-thread="${CSS.escape(threadId)}"]`)
-    ?.scrollIntoView({ block: 'center' });
+  const thread = redraw(item, ctx)?.querySelector(`[data-thread="${CSS.escape(threadId)}"]`);
+  if (thread) jumpTo(thread);
 }
 
 /** The text Changes compares with, when the review doesn’t carry it: the revision before, as kept. @type {Map<string, { revision: number, text: string }>} */
