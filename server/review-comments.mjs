@@ -8,8 +8,8 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
-import { excerptOf, findQuote, splitLines } from '../shared/review-diff.mjs';
-import { keptLines } from '../shared/review-follow.mjs';
+import { excerptOf, splitLines } from '../shared/review-diff.mjs';
+import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
@@ -90,10 +90,9 @@ export function keepReviewThreads(existing, block) {
   const stored = new Map((existing.block.threads ?? []).filter((t) => theirs.has(t.id)).map((t) => [t.id, t]));
   if (!stored.size) return block;
   const moves = typeof existing.block.content === 'string' && typeof block.content === 'string' && existing.block.content !== block.content;
+  const { at } = moves ? places(existing.block.content, block.content) : { at: () => null };
   const was = moves ? splitLines(existing.block.content) : [];
-  const now = moves ? splitLines(block.content) : [];
-  const kept = moves ? keptLines(was, now) : new Map();
-  const placed = (t) => (moves ? follow(t, { to: block.content, was, kept, revision: existing.revision ?? 1 }) : t);
+  const placed = (t) => (moves ? follow(t, { at, was, revision: existing.revision ?? 1 }) : t);
   // Only in its agent’s name: ownComments told it of any other (#1143).
   const own = (c) => c.author === `@${existing.handle}`;
   const key = (c) => JSON.stringify([c.author, c.text]);
@@ -121,20 +120,16 @@ export function keepReviewThreads(existing, block) {
 }
 
 /**
- * A thread moved from one text to the next (#2213): on a selection, to its quote, by findQuote’s rule (found once,
- * anywhere; more than once, the nearest within NEAR lines); on a line, to that line only where the diff keeps it, in
- * place or moved with a block around it (keptLines, the owner’s ruling of 11 December 2026), never by its text alone.
- * One whose text is gone is outdated: it keeps its place on the revision it was on, with an excerpt of the text
- * there, and is never moved onto other text. Once outdated, it stays where it was.
- * @param {any} t @param {{ to: string, was: string[], kept: Map<number, number>, revision: number }} texts  the new
- *   text, the old text’s lines, the old lines the diff keeps with their new ones, and the revision of the old
+ * A thread moved from one text to the next (#2213), to the place a draft there goes to (places, review-follow.mjs). One
+ * whose text is gone is outdated: it keeps its place on the revision it was on, with an excerpt of the text there, and
+ * is never moved onto other text. Once outdated, it stays where it was.
+ * @param {any} t @param {{ at: (t: any) => any, was: string[], revision: number }} texts  where the revision puts a
+ *   comment, the old text’s lines, and its revision
  */
-function follow(t, { to, was, kept, revision }) {
+function follow(t, { at, was, revision }) {
   if (typeof t.line !== 'number' || t.outdated) return t;
-  if (typeof t.quote === 'string') {
-    const at = findQuote(to, t.quote, t.line);
-    if (at) return { ...t, ...at };
-  } else if (kept.has(t.line)) return { ...t, line: kept.get(t.line) };
+  const place = at(t);
+  if (place) return { ...t, ...place };
   const outdated = { revision, excerpt: excerptOf(was, t.line, t.endLine ?? t.line) };
   return { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated };
 }
