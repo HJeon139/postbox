@@ -2,7 +2,8 @@
 // failure says which of them broke, and how the room came to it. To look further: node tests/review-model.mjs 1 2000
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INVARIANTS, play, told } from './review-model.mjs';
+import { play } from './review-model.mjs';
+import { INVARIANTS, told } from './review-model-invariants.mjs';
 
 /** Rooms played at once: each waits on its own turns, so together they take little longer than one. */
 const AT_ONCE = 12;

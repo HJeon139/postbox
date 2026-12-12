@@ -7,20 +7,9 @@ import { pathToFileURL } from 'node:url';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { sendEntryNow } from '../server/entry-queue.mjs';
 import * as arrange from './arrange.mjs';
+import { told } from './review-model-invariants.mjs';
 import { HANDLES, ModelRoom } from './review-model-room.mjs';
 
-/** What must always hold, and what it protects. */
-export const INVARIANTS = {
-  'said once': 'a comment anyone said is on the review once: never lost, never doubled',
-  'on its text': 'a thread on a line is on the words it was said of, or outdated',
-  'their status stands': 'a status the person set stays until someone newer changes it, or the author has heard it',
-  'a reply reopens': 'a reply in a resolved or outdated thread, by anyone, opens it',
-  'nothing unread revised over': 'the author never revises over an answer of the person’s it hasn’t been given',
-  'heard once': 'the author hears each send and each review: once, and at least once across a restart',
-  'no empty turn': 'no turn starts for a re-review with nothing in it for its reviewer',
-  'goes quiet': 'once everyone stops, every turn ends and nothing waits',
-  'their status heard': 'the author hears each status the person set, by its next turn',
-};
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
 class Play extends ModelRoom {
@@ -113,11 +102,13 @@ class Play extends ModelRoom {
     let threads = structuredClone(stale ? this.copy : this.threads()) ?? [];
     const text = this.words1('author');
     const lines = this.lines();
-    const how = this.pick(['addresses', 'replies', 'rewords', 'adds a line', 'sends back', 'notes', 'leaves out', 'renames']);
+    const how = this.pick(['addresses', 'replies', 'rewords', 'adds a line', 'sends back', 'rewords its own', 'notes', 'leaves out', 'renames']);
     const target = threads.length ? this.pick(threads) : null;
     if (how === 'addresses') threads = threads.map((/** @type {any} */ t) => (this.chance(60) ? { ...t, status: 'resolved' } : t));
     if (how === 'replies' && target) target.comments.push({ author: '@author', text });
     if (how === 'rewords') lines[this.r(lines.length)] = this.words1('line');
+    const own = threads.find((/** @type {any} */ t) => t.comments[0].author === '@author');
+    if (how === 'rewords its own' && own) own.comments[0].text = text;
     if (how === 'adds a line') lines.splice(this.r(lines.length), 0, this.words1('line'));
     if (how === 'notes') threads.push({ id: `own-${this.n}`, status: this.pick(['open', 'resolved']), line: 1, comments: [{ author: '@author', text }] });
     if (how === 'leaves out') threads = threads.filter(() => this.chance(50));
@@ -136,6 +127,7 @@ class Play extends ModelRoom {
     if (how === 'replies' && target && this.threads().some((/** @type {any} */ t) => t.id === target.id))
       this.says('author', { threadId: target.id, text }, before);
     if (how === 'notes') this.says('author', { text }, before);
+    if (how === 'rewords its own' && own) this.says('author', { threadId: own.id, text }, before);
     this.newer(before, (id) => this.set.get(id)?.heard !== false);
   }
 
@@ -283,10 +275,6 @@ export async function play(seed, steps = 40) {
   }
   return { broken: room.broken, story: room.story };
 }
-
-/** One failure as it's read: what broke, what that protects, and how it came to it. @param {number} seed @param {Awaited<ReturnType<typeof play>>} r */
-export const told = (seed, { broken: [{ name, what }], story }) =>
-  `seed ${seed} broke “${name}” (${/** @type {any} */ (INVARIANTS)[name]}): ${what}\n${story.slice(-Number(process.env.STORY ?? 18)).join('\n')}`;
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [from, to] = [Number(process.argv[2] ?? 1), Number(process.argv[3] ?? 200)];
