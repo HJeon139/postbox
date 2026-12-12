@@ -76,6 +76,23 @@ test('#2213 the menu lists every revision, newest first, with what finished on i
   await expect(menuOf(r)).toBeFocused();
 });
 
+test('#2213 the menu’s counts are the tags on that revision: one resolved before its text went is resolved', async ({ page }) => {
+  const text = 'One.\nTwo.\nThree.';
+  const r = await room.open(page, 'Counts and tags', { content: text });
+  const comments = [1, 2].map((line) => ({ line, text: `On ${line}.` }));
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown' };
+  const threads = () => r.itemOf().block.threads;
+  const send = (/** @type {any} */ block) => expect(r.tools('author').update_block({ block: { ...base, ...block } }).ok).toBe(true);
+  send({ content: text, threads: threads().map((/** @type {any} */ t) => (t.id === 'critic-1' ? { ...t, status: 'resolved' } : t)) });
+  send({ content: 'Three.', threads: threads() });
+  await synced(page, room.app);
+  await menuOf(r).click();
+  await expect(page.getByRole('menuitem', { name: /^Revision 1/ })).toContainText('1 resolved, 1 outdated');
+  await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
+  await expect(r.block.locator('.rv-thread .status-tag')).toHaveText(['Resolved', 'Outdated']);
+});
+
 test('#2213 what the person is writing waits in the draft while they read an older revision, and a revision that lands leaves them there', async ({ page }) => {
   const r = await room.open(page, 'Reading back', { revisions: 4 });
   await viewRadio(r.block, 'Lines').click();

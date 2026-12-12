@@ -70,8 +70,9 @@ function oldText(t, env) {
  * stays while the person writes in it, that its text changed. @param {any} t @param {any} env
  */
 function statusTag(t, env) {
-  if (t.outdated) return h('span.status-tag', env.past ? 'Outdated' : 'Its text changed');
+  if (t.outdated && !env.past) return h('span.status-tag', 'Its text changed');
   if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
+  if (t.outdated) return h('span.status-tag', 'Outdated');
   return h('span.status-tag.open', 'Open');
 }
 
