@@ -84,6 +84,24 @@ test('a topic thread whose newest item is a long message, not a review, opens at
   expect(await body.evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), 'at its end').toBeLessThanOrEqual(2);
 });
 
+test('a topic thread whose newest item is a choice, a block but not a review, opens at its end', async ({ page }) => {
+  const r = await room.open(page, 'Choice, topic', { topic: true, content: '# A short plan\n\nOne paragraph.' });
+  // Taller than the panel, so its top and its end are different places.
+  const options = Array.from({ length: 12 }, (_v, i) => ({ id: `o${i}`, label: `Option ${i + 1}`, description: 'It needs a number here. '.repeat(8) }));
+  const shown = r.tools('author').show_block({
+    block: { id: 'which', type: 'choice', version: 1, title: 'Which plan?', fallback: 'Which plan?', prompt: 'Which plan first?', options },
+  });
+  expect(shown.ok, shown.message).toBe(true);
+  await page.reload();
+  await synced(page, room.app);
+  const body = page.locator('.sp-body');
+  const choice = body.locator('[data-block-item]').last();
+  await expect(choice).toContainText('Which plan first?');
+  await settled(page);
+  expect(await choice.evaluate((b) => b.clientHeight), 'a choice taller than the panel').toBeGreaterThan(await body.evaluate((b) => b.clientHeight));
+  expect(await body.evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), 'at its end').toBeLessThanOrEqual(2);
+});
+
 test('a topic thread whose waiting review is shorter than the panel still follows its end as messages arrive', async ({ page }) => {
   const r = await room.open(page, 'Short, topic', { topic: true, content: '# A short plan\n\nOne paragraph.' });
   await settled(page);
