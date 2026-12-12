@@ -1,6 +1,6 @@
 // The local answer in one review block, and which comment box is open. Kept outside the renderer at its size ceiling.
 
-import { followLines } from '/shared/review-diff.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 import { restoreReviewDraft } from './review-draft-store.mjs';
 
 /** The first local answer for a review block. @param {string} content */

@@ -2,10 +2,12 @@
 // shares with the other renderers come in as kit: draft, seen, renderBlock, head, submit, errLine and
 // outcomeLine.
 
+import { diffLines } from '/shared/line-diff.mjs';
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { onDraft } from '/shared/review-comments.mjs';
-import { diffLines, followLines, splitLines } from '/shared/review-diff.mjs';
+import { splitLines } from '/shared/review-diff.mjs';
 import { reviewFileKeys } from '/shared/review-files.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 import { groupReviewLines, rowUnit } from '/shared/review-lines.mjs';
 import { enhanceMarkdown } from './apps.mjs';
 import { keepBlockFocus } from './block-focus.mjs';

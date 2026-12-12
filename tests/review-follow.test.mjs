@@ -2,7 +2,7 @@
 // keeps it, the diff the page draws (diffLines), or where it moved inside a block with a line found once in each text.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffLines } from '../shared/review-diff.mjs';
+import { diffLines } from '../shared/line-diff.mjs';
 import { keptLines } from '../shared/review-follow.mjs';
 
 const filler = (n, tag = 'f') => Array.from({ length: n }, (_v, i) => `${tag}${i + 1}`);
