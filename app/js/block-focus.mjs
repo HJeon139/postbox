@@ -50,7 +50,10 @@ const pending = new Map();
 function sameControl(now, held) {
   if (held.line !== null) return now.querySelector(`.g-mark[data-line="${held.line}"]`);
   const all = [...now.querySelectorAll(held.tag)];
-  if (held.part !== null) return all.find((el) => partOf(el) === held.part);
+  // An addressed thread’s Resolve and Reopen are one part, since a press leaves only one of them (#2216): the same name
+  // first, so a redraw the person didn’t make never moves focus from one to the other.
+  const same = held.part === null ? [] : all.filter((el) => partOf(el) === held.part);
+  if (held.part !== null) return same.find((el) => nameOf(el) === held.name) ?? same[0];
   return all.find((el) => nameOf(el) === held.name) ?? all.find((el) => keyOf(el) === held.key);
 }
 
