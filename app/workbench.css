@@ -753,9 +753,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 ::highlight(rv-quote) { background-color: var(--mark); }
 .rv-quote { color: var(--dim); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 48ch; }
 /* Full screen: the review’s own box, fixed over the window; the block keeps its height in the conversation. */
-.rv-box.rv-full { position: fixed; inset: 0; z-index: 34; overflow: auto; background: var(--panel); overscroll-behavior: contain;
-  animation: pb-full-in .14s ease-out; }
-@media (prefers-reduced-motion: reduce) { .rv-box.rv-full { animation: none; } }
+.rv-box.rv-full { position: fixed; inset: 0; z-index: 34; overflow: auto; background: var(--panel); overscroll-behavior: contain; }
+/* Only as it opens: drawn again for an agent’s update, it would flash what’s behind it each time (#2243). */
+.rv-box.rv-full.opening { animation: pb-full-in .14s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rv-box.rv-full.opening { animation: none; } }
 .rv-box.rv-full > .block-head, .rv-box.rv-full > .review-bar { position: sticky; z-index: 3; background: var(--panel); }
 .rv-box.rv-full > .block-head { top: 0; }
 .rv-box.rv-full > .review-bar { bottom: 0; }

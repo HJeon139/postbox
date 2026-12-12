@@ -4,6 +4,7 @@
 
 import { cutText } from '/shared/text-parts.mjs';
 import { h } from './dom.mjs';
+import { giveBackFocus } from './focus-back.mjs';
 
 /**
  * Where a comment is, as its box and buttons name it (#858): “line 3”, an app’s part, or the text a selection quotes.
@@ -39,7 +40,7 @@ function refocus(ta, d, opened, mark, saved, text) {
   const had = d.focusedBox === mark && (nowhere || (ownerOf.get(active) === d && active.hasAttribute(mark)));
   const open = d[opened] || had;
   d[opened] = false;
-  if (open) queueMicrotask(() => restoreComposer(ta, saved, text));
+  if (open) queueMicrotask(() => restoreComposer(ta, saved, text, had));
 }
 
 /**
@@ -56,9 +57,10 @@ const tracked = (d, mark) => ({
   },
 });
 
-/** Restores focus and the saved selection after the box is rebuilt. */
-function restoreComposer(ta, saved, text) {
-  ta.focus();
+/** Restores focus and the saved selection after the box is rebuilt: had, it stays where it was on the screen. */
+function restoreComposer(ta, saved, text, had) {
+  if (had) giveBackFocus(ta);
+  else ta.focus();
   const start = Math.min(saved[0] ?? text.length, text.length);
   ta.setSelectionRange(start, Math.min(saved[1] ?? start, text.length));
 }

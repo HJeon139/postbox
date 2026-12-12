@@ -5,6 +5,7 @@
 // (rerender-state.mjs, holdFocus), and a review’s comment boxes keep their own (review-comment-box.mjs).
 
 import { followLines } from '/shared/review-diff.mjs';
+import { giveBackFocus } from './focus-back.mjs';
 
 /** A control by its tag, role, name and text. @param {Element} el */
 const nameOf = (el) => JSON.stringify([el.tagName, el.getAttribute('role'), el.getAttribute('aria-label'), el.textContent?.trim()]);
@@ -88,6 +89,6 @@ export function keepBlockFocus(itemId, from, to) {
     const focused = document.activeElement;
     if (!held || !now || (focused && focused !== document.body && !focused.contains(now))) return;
     const same = sameControl(now, held);
-    if (same instanceof HTMLElement) same.focus({ preventScroll: true });
+    if (same instanceof HTMLElement) giveBackFocus(same);
   };
 }

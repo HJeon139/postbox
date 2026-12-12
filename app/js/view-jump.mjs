@@ -72,6 +72,19 @@ export function jumpTo(el, block = 'center') {
 }
 
 /**
+ * Puts el’s item back with its top at top on the screen, where it was before its transcript was drawn again, and makes
+ * it the anchor, kept until you scroll. @param {Element} el @param {number} top
+ */
+export function jumpBack(el, top) {
+  const item = el.closest('.transcript > [data-key]');
+  const view = item?.parentElement ? views.get(item.parentElement) : undefined;
+  const s = view?.box();
+  if (!view || !s || !(item instanceof HTMLElement)) return;
+  s.scrollTop += drawnRect(item, item).top - top;
+  view.pin(item);
+}
+
+/**
  * Scrolls s so el is where block says, and pins its item.
  * @param {Jumpable} view @param {Element} s @param {HTMLElement} item @param {Element} el
  * @param {'start' | 'center' | 'nearest'} block

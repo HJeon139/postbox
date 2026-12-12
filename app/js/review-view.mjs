@@ -78,6 +78,15 @@ let full = null;
  * @type {Map<string, number>}
  */
 const fullAt = new Map();
+/** The review the person is opening full screen now: it fades in then, and not each time it’s drawn again (#2243). @type {string | null} */
+let opening = null;
+
+/** Said by a review’s block once it’s no longer full screen. */
+export const FULL_CLOSED = 'reviewfullclosed';
+/** The box on the page is box: one drawn again for an agent’s update keeps it (review-full.mjs). @param {HTMLElement} box */
+export function fullIn(box) {
+  if (full) full.box = box;
+}
 
 /**
  * The full-screen button for a review’s head, and fit, which makes the block drawn full screen if it is.
@@ -86,8 +95,14 @@ const fullAt = new Map();
 export function fullScreen(id, rerender) {
   const toggle = (node) => {
     if (fullAt.has(id)) fullAt.delete(id);
-    else fullAt.set(id, node.offsetHeight);
-    /** @type {HTMLElement | null} */ (rerender().querySelector('.rv-full-btn'))?.focus();
+    else {
+      fullAt.set(id, node.offsetHeight);
+      opening = id;
+    }
+    const block = rerender();
+    /** @type {HTMLElement | null} */ (block.querySelector('.rv-full-btn'))?.focus();
+    // The conversation behind it catches up with what waited (thread.mjs).
+    if (!fullAt.has(id)) block.dispatchEvent(new Event(FULL_CLOSED, { bubbles: true }));
   };
   const btn = h('button.btn.icon.sm.rv-full-btn', { type: 'button', 'aria-label': fullAt.has(id) ? 'Exit full screen' : 'Full screen' }, icon('expand'));
   return {
@@ -99,6 +114,8 @@ export function fullScreen(id, rerender) {
       // The block keeps its height in the conversation, so nothing below it jumps.
       node.style.minHeight = `${fullAt.get(id)}px`;
       box.classList.add('rv-full');
+      if (opening === id) box.classList.add('opening');
+      opening = null;
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
       box.setAttribute('aria-labelledby', titleId);
