@@ -14,7 +14,7 @@ import { keepBlockFocus } from './block-focus.mjs';
 import { h, trusted } from './dom.mjs';
 import { rerenderAround, reviewApp } from './review-app.mjs';
 import { reviewFoot } from './review-bar.mjs';
-import { followOpen, reviewDraft, startComment, stopComment, unsent } from './review-draft.mjs';
+import { followOpen, reviewDraft, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { holdPlace } from './review-place.mjs';
@@ -42,7 +42,8 @@ export function renderReview(b, item, ctx, kit) {
     followOpen(d, d.on, b.content);
     d.on = b.content;
   }
-  if (!item.closed) keepReviewDraft(item.id, item.revision ?? 1, unsent(d));
+  // Kept whole until a send lands (#2215): a reload while it’s on its way finds it, and leaves out what landed.
+  if (!item.closed) keepReviewDraft(item.id, item.revision ?? 1, d);
   // An app review keeps its app’s frame across it (#1726): only what’s around the app changes.
   const rerender = () => rerenderAround(item.id, node, () => renderBlock(item, ctx));
   const compose = (key) => {

@@ -93,6 +93,7 @@ function verdictChoice(d, rerender) {
           'aria-checked': String(d.verdict === v),
           onclick: () => {
             d.verdict = v;
+            d.sentOn = null;
             rerender();
           },
         },

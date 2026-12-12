@@ -6,7 +6,7 @@
 // what that answer sent (#2215). A full storage fails quietly.
 
 import { LIMITS } from '/shared/limits.mjs';
-import { commentErrors, MAX_COMMENTS, VERDICTS } from '/shared/review-comments.mjs';
+import { commentErrors, MAX_COMMENTS, PERSON, VERDICTS } from '/shared/review-comments.mjs';
 
 const storageKey = (itemId) => `pb-review-draft-${itemId}`;
 /** The most review drafts kept: each can hold a review’s whole text, so a cap keeps them from filling the storage. */
@@ -30,6 +30,17 @@ const PLACE = ['line', 'col', 'endLine', 'endCol', 'anchor'];
 const sameComment = (c, s) => c.text === s.text && (c.threadId === undefined ? PLACE.every((k) => c[k] === s[k]) : c.threadId === s.threadId);
 
 /**
+ * What the person has said in a review’s threads, each as the comment that said it: a new thread’s on its place, a
+ * reply in its thread. @param {any} b
+ */
+const personSaid = (b) =>
+  (b.threads ?? []).flatMap((/** @type {any} */ t) =>
+    t.comments.flatMap((/** @type {any} */ c, /** @type {number} */ i) =>
+      c.author === PERSON ? [i ? { threadId: t.id, text: c.text } : { ...t, text: c.text }] : [],
+    ),
+  );
+
+/**
  * Keeps a review draft’s comments and verdict, or forgets the entry once it has no comments. O(its comments), and
  * nothing is written when the value is the one kept last.
  * @param {string} itemId @param {number} revision  the revision the comments are on @param {any} d  the draft
@@ -38,7 +49,7 @@ export function keepReviewDraft(itemId, revision, d) {
   const comments = d.comments.filter(usable).slice(0, MAX_COMMENTS);
   // The text they were written on goes with them, so a reload follows them into a revision as an open page does.
   const on = typeof d.on === 'string' && d.on.length <= LIMITS.longText ? d.on : null;
-  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, on }) : '';
+  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, sentOn: d.sentOn, comments, on }) : '';
   if (last.get(itemId) === value) return;
   last.set(itemId, value);
   try {
@@ -97,9 +108,11 @@ export function restoreReviewDraft(itemId, item, d) {
   }
   if (!kept || !Array.isArray(kept.comments)) return d;
   // A reload before the page drew a send that landed finds what it sent still kept: those are threads now (#2215).
-  const sent = item.answer?.values?.comments ?? [];
+  const sent = [...(item.answer?.values?.comments ?? []), ...personSaid(item.block)];
   const comments = kept.comments.filter((/** @type {any} */ c) => usable(c) && !sent.some((/** @type {any} */ s) => sameComment(c, s))).slice(0, MAX_COMMENTS);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
-  return { ...d, verdict, comments, on };
+  let { sentOn } = d;
+  if (verdict !== d.verdict) sentOn = Number.isInteger(kept.sentOn) ? kept.sentOn : null;
+  return { ...d, verdict, sentOn, comments, on };
 }

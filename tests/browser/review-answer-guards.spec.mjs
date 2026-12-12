@@ -81,3 +81,69 @@ test('#2215 a review’s app stays loaded far off screen, after a verdict too', 
   await expect(under.locator('.app-placeholder', { hasText: 'Unloaded while off screen' }), 'the app under it unloaded').toHaveCount(1);
   await expect(review.locator('iframe.app-iframe'), 'the review’s app is still there').toHaveCount(1);
 });
+
+test('#2215 a reload while a send is on its way loses nothing: a draft again, and once it lands, no draft', async ({ page }) => {
+  for (const lands of [false, true]) {
+    const { thread, itemOf, tools } = room(`In flight, ${lands ? 'lands' : 'lost'}`);
+    const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nTwo.' };
+    expect(tools.show_block({ block }).ok).toBe(true);
+    await page.goto(`${app.origin}/#/t/${thread.id}`);
+    await synced(page, app);
+    const { id } = itemOf('plan');
+    const review = page.locator(`#main [data-key="${id}"]`);
+    await review.getByRole('radio', { name: 'Lines' }).click();
+    await review.getByRole('button', { name: 'Comment on line 2', exact: true }).click();
+    await page.keyboard.type('My long careful comment');
+    await review.getByRole('button', { name: 'Add draft comment' }).click();
+    // The answer’s request stays on its way, while an agent’s update draws the review again.
+    let posted = false;
+    await page.route('**/act', (route) => {
+      posted = true;
+      if (lands) app.rt.act(thread.id, id, 'submit', route.request().postDataJSON().values, 1);
+    });
+    await review.getByRole('button', { name: 'Submit review', exact: true }).click();
+    await expect.poll(() => posted).toBe(true);
+    if (!lands) expect(tools.update_block({ block: { ...block, title: 'renamed.md' } }).ok).toBe(true);
+    await synced(page, app);
+    // The reload ends the request: let go first, it would land.
+    await page.reload();
+    await page.unroute('**/act');
+    await synced(page, app);
+    await review.getByRole('radio', { name: 'Lines' }).click();
+    await expect(review.getByText('My long careful comment', { exact: true }), 'once, as a draft or as sent').toHaveCount(1);
+    await expect(review.locator('.status-tag.draft')).toHaveCount(lands ? 0 : 1);
+  }
+});
+
+test('#2215 a new revision starts at Comment after an approval, on an open page and after a reload; a verdict chosen since stays', async ({ page }) => {
+  const { thread, itemOf, tools } = room('Verdict asked again');
+  const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.' };
+  expect(tools.show_block({ block }).ok).toBe(true);
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  const review = page.locator('#main .rv-box');
+  const chosen = review.getByRole('radiogroup', { name: 'Verdict' }).locator('[aria-checked="true"]');
+  const approve = async () => {
+    await review.getByRole('radio', { name: 'Approve', exact: true }).click();
+    await review.getByRole('button', { name: 'Submit review', exact: true }).click();
+    await expect(review.locator('.answered-note')).toBeVisible();
+    await expect(chosen, 'the verdict that stands').toHaveText('Approve');
+    await expect.poll(() => itemOf('plan').answer?.read).toBe(true);
+  };
+  const revise = async (/** @type {string} */ content) => {
+    expect(tools.update_block({ block: { ...block, content } }).ok).toBe(true);
+    await synced(page, app);
+  };
+  await approve();
+  await revise('One.\nTwo.');
+  await expect(chosen, 'the person hasn’t approved this text').toHaveText('Comment');
+  await approve();
+  await revise('One.\nTwo.\nThree.');
+  await page.reload();
+  await synced(page, app);
+  await expect(chosen).toHaveText('Comment');
+  // Chosen on this revision and not sent, it’s the person’s, whatever lands.
+  await review.getByRole('radio', { name: 'Request changes', exact: true }).click();
+  await revise('One.\nTwo.\nThree.\nFour.');
+  await expect(chosen).toHaveText('Request changes');
+});

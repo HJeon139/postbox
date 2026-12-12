@@ -24,8 +24,10 @@ export const newReviewDraft = (content, verdict = 'comment') => ({
   editFocus: false,
   // Which box last had focus, kept while it’s rebuilt, so a repaint gives focus back only to the box that had it.
   focusedBox: null,
-  // Comment unless the person chooses otherwise (#2215); after a verdict, that verdict, which stands until changed.
+  // Comment unless the person chooses otherwise (#2215); after a verdict, that verdict, which stands until they change
+  // it, on the revision it was sent on (sentOn, null for one chosen since and not sent).
   verdict,
+  sentOn: null,
   view: 'diff',
   error: null,
   on: content,
@@ -117,8 +119,11 @@ export function stopComment(draft) {
  * @param {any} item @param {string} content @param {(id: string, make: () => any) => any} draft  the blocks’ draft store
  */
 export function reviewDraft(item, content, draft) {
-  const standing = item.answer?.values?.verdict ?? item.priorAnswer?.verdict;
-  const d = draft(item.id, () => restoreReviewDraft(item.id, item, newReviewDraft(content, standing)));
+  const standing = item.answered ? item.answer : null;
+  const start = () => ({ ...newReviewDraft(content, standing?.values?.verdict), sentOn: standing?.values?.verdict ? (standing.revision ?? 1) : null });
+  const d = draft(item.id, () => restoreReviewDraft(item.id, item, start()));
+  // A newer revision asks again: the verdict sent on the one before isn’t the person’s on this text (decision 3).
+  if (!item.answered && d.sentOn !== null && (item.priorAnswer?.revision ?? 0) >= d.sentOn) Object.assign(d, { verdict: 'comment', sentOn: null });
   // The review stays open after a send (#2215): only what a send took leaves the draft, and what’s written since stays.
   dropSent(d, item.answer?.action === 'submit' ? item.answer : item.priorAnswer);
   return d;
@@ -177,14 +182,9 @@ export function markSent(d, revision) {
   const key = String(++answers);
   const mark = { revision, at: Date.now() };
   for (const c of Array.isArray(d?.comments) ? d.comments : []) c[SENT] = { ...c[SENT], [key]: mark };
+  if (d && 'sentOn' in d) d.sentOn = revision;
   return key;
 }
-
-/**
- * The draft as it’s kept over a reload (#1144): without the comments a send took, which become threads as it lands, so
- * a reload after a send in a review that stays open (#2215) never draws them twice. @param {any} d
- */
-export const unsent = (d) => ({ ...d, comments: d.comments.filter((/** @type {any} */ c) => !Object.keys(c[SENT] ?? {}).length) });
 
 /**
  * An answer that went: what it sent leaves the draft at once, by its own mark, with no clock compared, so a page whose
@@ -205,6 +205,7 @@ export function sentNow(drafts, item, key) {
 
 /** An answer that didn’t go: what it sent is unsent again, unless another answer sent it too. @param {any} d @param {string} key */
 export function unmarkSent(d, key) {
+  if (d && 'sentOn' in d) d.sentOn = null;
   for (const c of Array.isArray(d?.comments) ? d.comments : []) {
     const { [key]: _, ...rest } = c[SENT] ?? {};
     c[SENT] = rest;
