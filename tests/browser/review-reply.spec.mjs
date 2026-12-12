@@ -219,3 +219,20 @@ test('#2215 a double click on Resolve, a second one however late, or Enter held 
   await page.keyboard.press('Enter');
   await expect.poll(() => r.itemOf().block.threads[2].status).toBe('open');
 });
+
+test('#2215 what was said of the draft and what the person sent are apart in the controls row', async ({ page }) => {
+  // Wide enough for both on one line.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const r = await room.open(page, 'Apart', { content: 'One.' });
+  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'request_changes', comments: [{ line: 1, text: 'Why?' }] }).ok).toBe(true);
+  await synced(page, room.app);
+  await r.block.getByRole('radio', { name: 'Approve' }).click();
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(r.block.locator('.rv-said .answered-note')).toBeVisible();
+  const gap = await r.block.locator('.rv-said').evaluate((said) => {
+    const text = document.createRange();
+    text.selectNode(/** @type {Node} */ (said.firstChild));
+    return /** @type {Element} */ (said.querySelector('.answered-note')).getBoundingClientRect().left - text.getBoundingClientRect().right;
+  });
+  expect(gap).toBeGreaterThanOrEqual(8);
+});
