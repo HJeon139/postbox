@@ -44,10 +44,11 @@ export function stepped(store) {
 /**
  * Writes a buffer whole through a handle: a write may take fewer bytes than given.
  * @param {import('node:fs/promises').FileHandle} fh @param {Buffer} buf @param {string} name  what’s being written, for the error
+ * @param {number | null} [at]  where in the file, or null for where the handle is
  */
-export async function writeAll(fh, buf, name) {
+export async function writeAll(fh, buf, name, at = null) {
   for (let off = 0; off < buf.length; ) {
-    const { bytesWritten } = await fh.write(buf, off, buf.length - off);
+    const { bytesWritten } = await fh.write(buf, off, buf.length - off, at === null ? null : at + off);
     if (!(bytesWritten > 0)) throw new Error(`${name} took none of the ${buf.length - off} bytes left to write.`);
     off += bytesWritten;
   }
