@@ -18,6 +18,7 @@ export const PENDING = {
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
   'blocks.mjs': ['refusal', 'refuseStale', 'refuseNothingNew', 'act', 'act'],
+  'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
@@ -61,8 +62,8 @@ export const PENDING = {
   // the item an entry gives the turn whole, maybe settled in the same held write; the person’s message, posted at send
   // and the thread a summary request summarizes, maybe opened behind a held commit, for where its reply posts (#1425)
   // and an input’s entries’ items, their files and its thread, maybe written in the same held write (#1427); and
-  // whether a review’s block is still answered when its entry starts the turn (#716)
-  'turns.mjs': ['inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'personMessage'],
+  // whether a review’s block is still answered when its entry starts the turn (#716), and a re-review’s (#2216)
+  'turns.mjs': ['inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'messageOf', 'personMessage'],
   'turn-service.mjs': ['retryEntries'], // whether the session a Retry wakes is still failed, maybe written behind a held commit (#1429)
   'queue-convert.mjs': ['convertOne', 'convertOne', 'notDelivered'], // the agents a stored queue's row waited for or came from, and the item an earlier conversion posted for it, read as the start's writes leave them (#1423)
   // A wake's schedule, maybe just scheduled, changed or removed behind a held commit: arming its timer, firing it,
@@ -130,6 +131,9 @@ export const PENDING = {
   'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
   'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
+  // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
+  // maybe written behind a held commit
+  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'reviewStopped'],
   'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   ...REMOTE_PENDING,

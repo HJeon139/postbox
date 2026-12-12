@@ -2,7 +2,7 @@
 // version menu is (apps.mjs), and the older one the person is reading, read-only, with the finished comments made on it
 // on the words they were about. The server files each thread under the revision it was started on (item.past).
 
-import { OUTDATED } from '/shared/review-comments.mjs';
+import { hasLeft, OUTDATED } from '/shared/review-comments.mjs';
 import { ago, h, icon, plural } from './dom.mjs';
 import { correctingIn } from './review-correct.mjs';
 import { verdictDid } from './review-receipt.mjs';
@@ -13,8 +13,8 @@ import { jumpTo } from './view-jump.mjs';
 /** The older revision each review shows, with its text, or null for one whose text wasn’t kept. @type {Map<string, { revision: number, text: string | null }>} */
 const viewing = new Map();
 
-/** Whether a thread is done: settled, or its text gone. @param {any} t */
-const finished = (t) => t.status === 'resolved' || t.status === OUTDATED;
+/** Whether a thread is done: settled, or its text gone with no reply since. @param {any} t */
+const finished = (t) => t.status === 'resolved' || hasLeft(t);
 
 /** The finished threads started on a revision, each where it was there. @param {any} b @param {any} entry  of item.past */
 const finishedOn = (b, entry) => {

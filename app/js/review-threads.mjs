@@ -3,12 +3,12 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, PERSON } from '/shared/review-comments.mjs';
+import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
-import { composed, parkComment, saveEdit, startComment, stopComment } from './review-draft.mjs';
-import { backToThread, stays } from './review-revisions.mjs';
+import { composed, parkComment, saveEdit, stopComment } from './review-draft.mjs';
+import { threadActions, threadPlace } from './review-thread-actions.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -65,8 +65,7 @@ function threadOf(t, env) {
     open ? correctionBox(t, env) : null,
     replies,
     replying ? replyBox(t, env) : null,
-    // An outdated thread is on no line: its comments read, and the person’s last one corrects, but nothing else acts on it.
-    env.over || replying || t.outdated ? null : threadActions(t, env),
+    env.over || replying ? null : threadActions(t, env),
   );
 }
 
@@ -77,80 +76,16 @@ function oldText(t, env) {
 }
 
 /**
- * A thread’s status, as its first comment shows it: outdated once its text went (#2213), and in the draft, where it
- * stays while the person writes in it, that its text changed. @param {any} t @param {any} env
+ * A thread’s status, as its first comment shows it, and in the draft, where one is while it’s open or the person writes
+ * in it, that its text changed (#2213). @param {any} t @param {any} env
  */
 function statusTag(t, env) {
-  if (t.outdated && !env.past) return h('span.status-tag', 'Its text changed');
-  if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
-  if (t.outdated) return h('span.status-tag', 'Outdated');
-  return h('span.status-tag.open', 'Open');
-}
-
-/**
- * A thread as its controls name it, apart from the others: “critic’s thread on line 12”, “your thread on “the quote””,
- * from the thread itself, so drawing a review’s threads costs one pass over them (#2215). @param {any} t
- */
-function threadPlace(t) {
-  const by = t.comments[0]?.author;
-  const who = by === PERSON ? 'your thread' : `${String(by ?? 'this').replace(/^@/, '')}’s thread`;
-  if (typeof t.quote === 'string') return `${who} on “${t.quote.length > 40 ? `${t.quote.slice(0, 39)}…` : t.quote}”`;
-  if (typeof t.line === 'number') return `${who} on line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`;
-  return typeof t.anchor === 'string' ? `${who} on ${t.anchor}` : who;
-}
-
-/**
- * Reply, and Resolve or Reopen, on any thread, whoever started it (#2215): a reply is a draft until the review is sent;
- * a resolve or reopen is written at once, and its agent hears it. On an older revision, which is read-only, either goes
- * back to the draft, with the thread in it. @param {any} t @param {any} env
- */
-function threadActions(t, env) {
-  const { item, ctx, past, rerender } = env;
-  const where = threadPlace(t);
-  const reply = () => {
-    startComment(env.mine, { threadId: t.id });
-    if (past) backToThread(item, ctx, t.id);
-    else rerender();
-  };
-  // A refusal (the thread went outdated, the review closed) says so where it was pressed.
-  // One alert, the newest: a second failed press replaces it.
-  const said = (/** @type {any} */ e) => {
-    row.querySelector('.err')?.remove();
-    row.append(h('span.err', { role: 'alert' }, e.message));
-  };
-  const set = async (/** @type {string} */ status) => {
-    // It stays where it’s pressed until the next revision, though it’s done: taken away at once, the next one would be
-    // under a second click.
-    if (!past) stays(item, t.id);
-    try {
-      await ctx.act('@status', { threadId: t.id, status });
-      if (past) backToThread(item, ctx, t.id);
-    } catch (e) {
-      said(e);
-    }
-  };
-  const button = (/** @type {string} */ status, /** @type {string} */ label) =>
-    h(
-      `button.btn.sm${status === 'open' ? '.rv-reopen' : ''}`,
-      {
-        type: 'button',
-        'aria-label': `${label} ${where}`,
-        // Resolve becomes Reopen: block-focus.mjs finds it again by this part, not its name (#2215).
-        'data-part': `resolve:${t.id}`,
-        // Enter held down presses it over and over, as focus goes from Resolve to Reopen: only the first counts.
-        onkeydown: (/** @type {KeyboardEvent} */ e) => e.repeat && e.preventDefault(),
-        onclick: () => void set(status),
-      },
-      label,
-    );
-  // Reopen is at the row’s other end, never in Resolve’s place: a second click, however late, lands on nothing (#2215).
-  const settles = t.status === 'resolved' ? button('open', 'Reopen') : button('resolved', 'Resolve');
-  const row = h(
-    'div.rv-thread-actions',
-    h('button.btn.sm', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
-    settles,
-  );
-  return row;
+  const changed = t.outdated && !env.past ? h('span.status-tag', 'Its text changed') : null;
+  if (t.status === OUTDATED) return changed ?? h('span.status-tag', 'Outdated');
+  if (t.status === 'resolved') return [h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved'), changed];
+  // Its author resolved it, and its starter hasn’t settled it yet (#2216).
+  if (t.status === ADDRESSED) return [h('span.status-tag.ok', 'Addressed'), changed];
+  return [h('span.status-tag.open', 'Open'), changed];
 }
 
 /** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */

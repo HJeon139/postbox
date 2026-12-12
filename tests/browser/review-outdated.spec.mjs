@@ -27,7 +27,7 @@ function writtenOn(t) {
 
 test('#2213 at revision 30, each thread is on its own text or outdated, and the page draws only the open ones', async ({ page }) => {
   test.setTimeout(60_000);
-  const r = await room.open(page, 'Outdated threads', { revisions: 30 });
+  const r = await room.open(page, 'Outdated threads', { revisions: 30, settled: true });
   const lines = draftAt(30).split('\n');
   const threads = r.itemOf().block.threads;
   const outdated = threads.filter((/** @type {any} */ t) => t.outdated);

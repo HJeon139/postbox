@@ -154,7 +154,7 @@ test('#2215 a comment the person resolves stays where it is until the next revis
 });
 
 test('#2215 Reply or Reopen on an older revision goes back to the draft, with that comment in it', async ({ page }) => {
-  const r = await room.open(page, 'From an older revision', { revisions: 3 });
+  const r = await room.open(page, 'From an older revision', { revisions: 3, settled: true });
   const openFirst = async () => {
     await r.block.locator('.rv-revision').click();
     await page.getByRole('menuitem', { name: /^Revision 1/ }).click();

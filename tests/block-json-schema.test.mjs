@@ -179,3 +179,17 @@ test('#1319 the tool list stays a sane size with the schemas in it', () => {
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
   assert.ok(bytes < 48 * 1024, `${bytes} bytes`);
 });
+
+test('#2216 every array in the tool list says what it holds: some model APIs refuse a tool whose array doesn’t', () => {
+  let arrays = 0;
+  const walk = (/** @type {any} */ x, /** @type {string} */ at) => {
+    if (!x || typeof x !== 'object') return;
+    if (x.type === 'array' || (Array.isArray(x.type) && x.type.includes('array'))) {
+      arrays++;
+      assert.ok(x.items, `${at} has items`);
+    }
+    for (const [k, v] of Object.entries(x)) walk(v, `${at}.${k}`);
+  };
+  for (const t of TOOL_DEFS) walk(t.inputSchema, t.name);
+  assert.ok(arrays > 30, `${arrays} arrays read`);
+});
