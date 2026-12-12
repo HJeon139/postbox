@@ -8,7 +8,7 @@
 
 import { reviewFolder } from './review-folders.mjs';
 import { ReviewIndex } from './review-index.mjs';
-import { readJournal, readSpans, writeJournal } from './review-journal.mjs';
+import { journalRows, readJournal, readSpans, writeJournal } from './review-journal.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Line} Line
@@ -28,6 +28,8 @@ export class ReviewStore {
   /** Each review’s index, for the store’s epoch. @type {Map<string, Promise<ReviewIndex>>} */
   #indexes = new Map();
   #epoch = '';
+  /** How many changes were ever sent. */
+  #changes = 0;
 
   /** @param {import('./store.mjs').Store} store */
   constructor(store) {
@@ -41,6 +43,7 @@ export class ReviewStore {
    * @returns {Promise<[from: number, to: number] | null>}  the bytes its lines fill; rejects, with nothing changed, when it’s refused
    */
   change(threadId, itemId, decide) {
+    this.#changes++;
     const key = keyOf(threadId, itemId);
     const done = (this.#queues.get(key) ?? Promise.resolve()).then(() => this.#change(threadId, itemId, decide));
     const ended = done.then(
@@ -51,9 +54,12 @@ export class ReviewStore {
     return done;
   }
 
-  /** Waits for every change under way: before the store closes, so none writes to a folder another Postbox has. */
+  /** Waits for every change under way, and any sent meanwhile: before the store closes, so none writes to a folder another Postbox has. */
   async settled() {
-    await Promise.all(this.#queues.values());
+    for (let seen = -1; seen !== this.#changes; ) {
+      seen = this.#changes;
+      await Promise.all(this.#queues.values());
+    }
   }
 
   /**
@@ -77,7 +83,11 @@ export class ReviewStore {
   async #read(threadId, itemId, find) {
     const { entries, next } = find(await this.#index(threadId, itemId));
     const spans = entries.flatMap((e) => e.comments ?? [e]);
-    const words = (await readSpans(this.store.io, this.#path(threadId, itemId), spans)).map(commentOf);
+    const lines = await readSpans(this.store.io, this.#path(threadId, itemId), spans).catch((e) => {
+      this.#indexes.delete(keyOf(threadId, itemId)); // damaged since: read again at the next use, which counts what’s lost
+      throw e;
+    });
+    const words = lines.map(commentOf);
     const filled = entries.map(({ at: _at, length: _length, ...e }) =>
       e.comments ? { ...e, comments: words.splice(0, e.comments.length) } : { ...words.shift(), ...e },
     );
@@ -89,20 +99,20 @@ export class ReviewStore {
     const { store } = this;
     const { epoch } = store;
     this.#mustTake(epoch, threadId, itemId);
-    const index = await this.#index(threadId, itemId);
+    const index = await this.#index(threadId, itemId).catch(nothingChanged);
     const keptSince = (/** @type {number} */ after, /** @type {number} */ to) => this.#keptSince(index, this.#path(threadId, itemId), after, to);
     const decision = await decide({ index, item: store.pending.item(threadId, itemId), keptSince });
     if (!decision) return null;
     const { lines, patch, sent } = decision;
     this.#mustTake(epoch, threadId, itemId); // the store may have closed meanwhile, and then nothing is written
-    const rows = lines.map((line) => Buffer.from(`${JSON.stringify(line)}\n`));
     const gap = Buffer.from(lines.length && index.torn ? '\n' : '');
+    const from = index.size + gap.length;
+    const rows = journalRows(lines, from);
     const bytes = Buffer.concat([gap, ...rows]);
     if (lines.length) await this.#write(threadId, itemId, index, bytes);
     // One tick from here: nothing comes between the check, the event, the index and who hears it.
     this.#mustTake(epoch, threadId, itemId);
     const review = { size: index.size + bytes.length, lines: index.lines + lines.length };
-    const from = index.size + gap.length;
     store.emit('item.patch', { threadId, id: itemId, patch: { ...patch, review } });
     if (lines.length) index.append(lines, rows, from);
     sent?.();
@@ -111,15 +121,10 @@ export class ReviewStore {
 
   /** Writes bytes where the journal ends. After one that failed, the journal is read again. @param {string} threadId @param {string} itemId @param {ReviewIndex} index @param {Buffer} bytes */
   async #write(threadId, itemId, index, bytes) {
-    try {
-      await writeJournal(this.store.io, this.#path(threadId, itemId), bytes, index.size, index.isNew);
-    } catch (e) {
+    await writeJournal(this.store.io, this.#path(threadId, itemId), bytes, index.size, index.isNew).catch((e) => {
       this.#indexes.delete(keyOf(threadId, itemId));
-      throw new Error(
-        `Nothing was changed: Postbox couldn’t write this review’s comments (${e.code ?? e.message}). Free some space, or check its data folder, then try again.`,
-        { cause: e },
-      );
-    }
+      nothingChanged(e);
+    });
   }
 
   /** Refuses a change the store can’t take: it’s closed, it was loaded again since the change was decided, or the review is gone. @param {string} epoch @param {string} threadId @param {string} itemId */
@@ -148,7 +153,7 @@ export class ReviewStore {
   async #load(path, { size, lines } = { size: 0, lines: 0 }) {
     const index = new ReviewIndex();
     const { torn, missing } = await readJournal(this.store.io, path, size, (line, span) => index.add(line, span));
-    return Object.assign(index, { size, lines, torn, isNew: missing || size === 0 });
+    return Object.assign(index, { size, lines, torn, isNew: missing });
   }
 
   /** @param {ReviewIndex} index @param {string} path @param {number} after @param {number} to @returns {Promise<Run[][] | null>} */
@@ -168,6 +173,11 @@ export class ReviewStore {
     if (!path) throw new Error('A review’s comments need a data folder.');
     return path;
   }
+}
+
+/** @param {Error} e @returns {never} */
+function nothingChanged(e) {
+  throw new Error(`Nothing was changed: ${e.message}`, { cause: e });
 }
 
 const GONE = 'This review was deleted with its conversation, so it has no comments and takes none.';

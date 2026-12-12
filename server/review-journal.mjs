@@ -1,9 +1,13 @@
 // A review’s journal on the disk (designs/architecture/review-threads.md, “The journal”): its lines read up to the size
 // its item names, written there and synced, and read back by where they are. Nothing past that size was ever named, so
 // a write goes over it and nothing cuts the file.
+//
+// Each line ends in z, the CRC-32 of where it starts and of the rest of it. One that doesn’t match isn’t what was
+// written there, though it may read as a line: two halves joined, or a whole one copied from elsewhere.
 
 import { constants } from 'node:fs';
 import { dirname } from 'node:path';
+import { crc32 } from './crc32.mjs';
 import { madeFolder, syncFolder } from './review-folders.mjs';
 import { writeAll } from './store-commit.mjs';
 
@@ -14,31 +18,85 @@ import { writeAll } from './store-commit.mjs';
 export const PIECE = 256 * 1024;
 const NEWLINE = 10;
 
+/** Never through a link, and never waiting on a pipe, as server/agent-files.mjs opens a file. */
+const PLAIN = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+const NOT_A_FILE = 'it isn’t a file of its own';
+
 /**
- * Reads a journal’s lines up to size, a piece at a time, and gives each that’s JSON. One that isn’t is skipped: the
- * caller counts what it got. @param {Io} io @param {string} path @param {number} size
- * @param {(line: any, span: Span) => void} each
- * @returns {Promise<{ torn: boolean, missing: boolean }>}  whether it doesn’t end in a newline at size, and whether there’s no file
+ * Opens a journal, if it’s a file of its own, and closes it once used. @template T @param {Io} io @param {string} path
+ * @param {number} flags @param {(file: import('node:fs/promises').FileHandle, size: number) => Promise<T>} use @returns {Promise<T>}
  */
-export async function readJournal(io, path, size, each) {
-  const file = await io.open(path, 'r').catch((e) => (e.code === 'ENOENT' ? null : Promise.reject(e)));
-  if (!file) return { torn: size > 0, missing: true };
-  const lines = new Lines(each);
-  let at = 0;
-  let last = NEWLINE;
+async function withFile(io, path, flags, use) {
+  const file = await io.open(path, flags | PLAIN, 0o600).catch((e) => {
+    throw ['ELOOP', 'EMLINK', 'EISDIR', 'ENXIO'].includes(e.code) ? new Error(NOT_A_FILE) : e;
+  });
   try {
-    while (at < size) {
-      const { bytesRead, buffer } = await file.read(Buffer.allocUnsafe(Math.min(PIECE, size - at)), 0, null, at);
-      if (!bytesRead) break;
-      lines.take(buffer.subarray(0, bytesRead));
-      at += bytesRead;
-      last = buffer[bytesRead - 1];
-    }
+    const about = await file.stat();
+    if (!about.isFile()) throw new Error(NOT_A_FILE);
+    return await use(file, about.size);
   } finally {
     await file.close();
   }
+}
+
+/** What a person can do about a journal that failed. */
+const NEXT = { read: 'Check its data folder, then try again.', write: 'Free some space, or check its data folder, then try again.' };
+/** @param {'read' | 'write'} what @param {any} e */
+const failed = (what, e) => new Error(`Postbox couldn’t ${what} this review’s comments (${e.code ?? e.message}). ${NEXT[what]}`, { cause: e });
+
+/** The end of a line that starts at a byte, after the rest of it: always as long. @param {number} at @param {Buffer} rest */
+const endOf = (at, rest) =>
+  `,"z":"${crc32(rest, crc32(Buffer.from(String(at))))
+    .toString(16)
+    .padStart(8, '0')}"}`;
+const END = ',"z":"00000000"}'.length;
+
+/** Lines as they’re written from a byte on, each with its check. @param {import('./review-index.mjs').Line[]} lines @param {number} at @returns {Buffer[]} */
+export function journalRows(lines, at) {
+  return lines.map((line) => {
+    const rest = Buffer.from(JSON.stringify(line).slice(0, -1));
+    const row = Buffer.concat([rest, Buffer.from(`${endOf(at, rest)}\n`)]);
+    at += row.length;
+    return row;
+  });
+}
+
+/** A line’s value, or null when its bytes aren’t those written there. @param {Buffer} bytes  without its newline @param {number} at */
+function lineOf(bytes, at) {
+  const rest = bytes.subarray(0, -END);
+  return bytes.subarray(-END).toString() === endOf(at, rest) ? JSON.parse(bytes.toString()) : null;
+}
+
+/**
+ * Reads a journal’s lines up to size, a piece at a time, and gives each that is as it was written. Another is skipped:
+ * the caller counts what it got. @param {Io} io @param {string} path @param {number} size
+ * @param {(line: any, span: Span) => void} each
+ * @returns {Promise<{ torn: boolean, missing: boolean }>}  whether it doesn’t end in a newline at size, and whether there’s none with lines that count
+ */
+export async function readJournal(io, path, size, each) {
+  if (!size) return { torn: false, missing: true };
+  try {
+    return { torn: await withFile(io, path, constants.O_RDONLY, (file) => readTo(file, size, each)), missing: false };
+  } catch (e) {
+    if (e.code === 'ENOENT') return { torn: true, missing: true };
+    throw failed('read', e);
+  }
+}
+
+/** Reads an open journal’s lines, and says whether it doesn’t end in a newline at size. @param {import('node:fs/promises').FileHandle} file @param {number} size @param {(line: any, span: Span) => void} each */
+async function readTo(file, size, each) {
+  const lines = new Lines(each);
+  let at = 0;
+  let last = NEWLINE;
+  while (at < size) {
+    const { bytesRead, buffer } = await file.read(Buffer.allocUnsafe(Math.min(PIECE, size - at)), 0, null, at);
+    if (!bytesRead) break;
+    lines.take(buffer.subarray(0, bytesRead));
+    at += bytesRead;
+    last = buffer[bytesRead - 1];
+  }
   lines.end(); // the last one may have lost only its newline
-  return { torn: at < size || last !== NEWLINE, missing: false };
+  return at < size || last !== NEWLINE;
 }
 
 /**
@@ -92,43 +150,47 @@ class Lines {
     const bytes = this.parts.length === 1 ? this.parts[0] : Buffer.concat(this.parts);
     const whole = bytes.length > 0 && !this.broken;
     this.#fresh();
-    if (!whole) return;
-    try {
-      this.each(JSON.parse(bytes.toString()), { at: this.start, length: bytes.length });
-    } catch {
-      // A damaged line, or JSON that isn’t a journal’s: not read, so it’s counted as lost.
-    }
+    const line = whole && lineOf(bytes, this.start);
+    if (line) this.each(line, { at: this.start, length: bytes.length });
   }
 }
 
 /**
- * Writes lines at a place in the journal and syncs them, and for one nothing was named in yet, its folders and its name
- * in them. @param {Io} io @param {string} path @param {Buffer} bytes @param {number} at @param {boolean} isNew
+ * Writes bytes at a place in the journal and syncs them. For one nothing was named in yet, it makes its folders, and
+ * syncs every name down to it each time, since an earlier try may have made them and not synced them. Bytes that don’t
+ * start with a newline follow what’s there, so if that was cut short since it was read, they’re refused.
+ * @param {Io} io @param {string} path @param {Buffer} bytes @param {number} at @param {boolean} isNew
  */
 export async function writeJournal(io, path, bytes, at, isNew) {
-  if (isNew) madeFolder(dirname(path));
-  const file = await io.open(path, isNew ? constants.O_RDWR | constants.O_CREAT : 'r+', 0o600);
   try {
-    await writeAll(file, bytes, 'A review’s journal', at);
-    await file.sync();
-  } finally {
-    await file.close();
+    const folder = dirname(path);
+    if (isNew) madeFolder(folder);
+    await withFile(io, path, constants.O_RDWR | (isNew ? constants.O_CREAT : 0), async (file, size) => {
+      if (size < at && bytes[0] !== NEWLINE) throw new Error('it was cut short while Postbox ran');
+      await writeAll(file, bytes, 'A review’s journal', at);
+      await file.sync();
+    });
+    if (isNew) for (const named of [dirname(folder), dirname(dirname(folder)), folder]) syncFolder(named);
+  } catch (e) {
+    throw failed('write', e);
   }
-  if (isNew) syncFolder(dirname(path));
 }
 
 /** Reads these lines back, in the order asked. @param {Io} io @param {string} path @param {Span[]} spans @returns {Promise<any[]>} */
 export async function readSpans(io, path, spans) {
   if (!spans.length) return [];
-  const file = await io.open(path, 'r');
   try {
-    return await Promise.all(
-      spans.map(async ({ at, length }) => {
-        const { buffer } = await file.read(Buffer.alloc(length), 0, length, at);
-        return JSON.parse(buffer.toString());
-      }),
+    return await withFile(io, path, constants.O_RDONLY, (file) =>
+      Promise.all(
+        spans.map(async ({ at, length }) => {
+          const { buffer } = await file.read(Buffer.alloc(length), 0, length, at);
+          const line = lineOf(buffer, at);
+          if (!line) throw new Error('a line isn’t what was written');
+          return line;
+        }),
+      ),
     );
-  } finally {
-    await file.close();
+  } catch (e) {
+    throw failed('read', e);
   }
 }

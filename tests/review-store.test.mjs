@@ -8,8 +8,10 @@ import * as io from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { notYetIn } from '../server/review-store.mjs';
+import { notYetIn, ReviewStore } from '../server/review-store.mjs';
 import { AT, add, again, everything, journalDisk, journalIn, lost, replies, room, starts, words } from './review-store-fixture.mjs';
+import { disk, handleWith } from './store-jsonl-fixture.mjs';
+import { eio, hold } from './store-retry-fixture.mjs';
 
 test('#2217 a torn last line is gone, and the next comment is whole', async () => {
   const r = await room();
@@ -146,6 +148,62 @@ test('#2217 settled() waits for the changes under way, so the store can close af
   await store.close();
 });
 
+test('#2217 settled() waits for a change sent while it waits, too', async () => {
+  const faults = /** @type {any} */ ({});
+  const { store, reviews } = await room(undefined, { io: journalDisk(faults) });
+  const held = [hold(), hold()];
+  const gates = [...held];
+  faults.write = async (/** @type {any} */ handle, /** @type {any[]} */ args) => {
+    await gates.shift()?.wait();
+    return handle.write(...args);
+  };
+  const first = add(reviews, starts('t1', 'One.'));
+  await held[0].reached;
+  let settled = false;
+  const waiting = reviews.settled().then(() => (settled = true));
+  const second = add(reviews, replies('t1', 'Two.'));
+  held[0].release();
+  await first;
+  await held[1].reached;
+  assert.equal(settled, false, 'the second is still writing');
+  held[1].release();
+  await Promise.all([second, waiting]);
+  await store.close();
+});
+
+test('#2217 a journal that isn’t a file of its own is refused in plain words, and what it leads to is left alone', async () => {
+  let open = 0;
+  const counted = disk({
+    async open(/** @type {string} */ path, /** @type {any[]} */ ...rest) {
+      const handle = await /** @type {any} */ (io).open(path, ...rest);
+      if (!path.includes('reviews')) return handle;
+      open++;
+      return handleWith(handle, { close: () => handle.close().then(() => open--) });
+    },
+  });
+  const { dir, store, reviews } = await room(undefined, { io: counted });
+  await io.mkdir(dirname(journalIn(dir)), { recursive: true });
+  const other = join(dir, 'other.txt');
+  await io.writeFile(other, 'Someone’s file.');
+  for (const [what, make] of /** @type {[string, () => Promise<any>][]} */ ([
+    ['a link', () => io.symlink(other, journalIn(dir))],
+    ['a folder', () => io.mkdir(journalIn(dir))],
+  ])) {
+    await make();
+    const why = /Nothing was changed: Postbox couldn’t write this review’s comments \(it isn’t a file of its own\)/;
+    await assert.rejects(add(reviews, starts('t1', 'One.')), why, what);
+    store.emit('item.patch', { threadId: 'th', id: 'it', patch: { review: { size: 5, lines: 1 } } });
+    await assert.rejects(words(new ReviewStore(store)), /^Error: Postbox couldn’t read this review’s comments \(it isn’t a file of its own\)/, what);
+    store.emit('item.patch', { threadId: 'th', id: 'it', patch: { review: { size: 0, lines: 0 } } });
+    await io.rm(journalIn(dir), { recursive: true });
+  }
+  assert.equal(await io.readFile(other, 'utf8'), 'Someone’s file.');
+  assert.equal(open, 0, 'each is closed');
+  await add(reviews, starts('t1', 'One.'));
+  assert.deepEqual(await words(reviews), [['One.']]);
+  await store.close();
+});
+
 test('#2217 who hears a change is told in the tick of its event', async () => {
   const { store, reviews } = await room();
   /** @type {any[]} */
@@ -186,27 +244,38 @@ test('#2217 the person’s comment sent again with its id isn’t added twice, a
 test('#2217 a journal is the owner’s alone, and its name is on the disk before its event', async (t) => {
   const faults = /** @type {any} */ ({});
   const r = await room(undefined, { io: journalDisk(faults) });
-  // The first write fails, so the file is there with nothing named in it.
+  const path = journalIn(r.dir);
+  /** @type {string[]} */
+  const opened = [];
+  const real = { openSync: fs.openSync, fsyncSync: fs.fsyncSync };
+  let fails = true;
+  fs.openSync = /** @type {any} */ (
+    (/** @type {any} */ folder, /** @type {any[]} */ ...rest) => {
+      opened.push(String(folder));
+      return /** @type {any} */ (real.openSync)(folder, ...rest);
+    }
+  );
+  fs.fsyncSync = (fd) => {
+    if (fails) throw eio('the folder’s sync failed');
+    real.fsyncSync(fd);
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    Object.assign(fs, real);
+    syncBuiltinESMExports();
+  });
+  // Its folders are made but not synced, then the file is there with nothing named in it: the next write does it all.
+  await assert.rejects(add(r.reviews, starts('t1', 'One.')), /EIO/);
+  fails = false;
   faults.write = () => Promise.reject(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }));
   await assert.rejects(add(r.reviews, starts('t1', 'One.')), /ENOSPC/);
   delete faults.write;
-  /** @type {string[]} */
-  const synced = [];
-  const real = fs.openSync;
-  fs.openSync = /** @type {any} */ (
-    (/** @type {any} */ path, /** @type {any[]} */ ...rest) => {
-      synced.push(String(path));
-      return /** @type {any} */ (real)(path, ...rest);
-    }
-  );
-  syncBuiltinESMExports();
-  t.after(() => {
-    fs.openSync = real;
-    syncBuiltinESMExports();
-  });
-  const path = journalIn(r.dir);
-  await r.reviews.change(...AT, () => ({ lines: [starts('t1', 'One.')], sent: () => synced.push('the event') }));
-  assert.deepEqual(synced.filter((p) => [dirname(path), join(r.dir, 'reviews'), r.dir, 'the event'].includes(p)).slice(-2), [dirname(path), 'the event']);
+  opened.length = 0;
+  await r.reviews.change(...AT, () => ({ lines: [starts('t1', 'One.')], sent: () => opened.push('the event') }));
+  assert.deepEqual(opened, [join(r.dir, 'reviews'), r.dir, dirname(path), 'the event']);
+  opened.length = 0;
+  await add(r.reviews, replies('t1', 'Two.'));
+  assert.deepEqual(opened, [], 'only once');
   const mode = async (/** @type {string} */ p) => (await io.stat(p)).mode & 0o777;
   assert.deepEqual([await mode(path), await mode(dirname(path))], [0o600, 0o700]);
   await r.store.close();

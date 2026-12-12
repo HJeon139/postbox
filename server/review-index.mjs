@@ -26,6 +26,9 @@
  * @typedef {{ id: string, by: string, started: number, status: Status, place: Place, on: number, old: OldText | null, key: number, comments: Span[] }} Thread
  */
 
+/** A thread with a change made: what of it changes. @param {Thread} thread @param {Change} change */
+export const changed = (thread, { s = thread.status, p = thread.place, on = thread.on, x = thread.old }) => ({ status: s, place: p, on, old: x });
+
 export const isOpen = (/** @type {Status} */ status) => status === 'open' || status === 'addressed';
 
 export class ReviewIndex {
@@ -57,9 +60,10 @@ export class ReviewIndex {
     return this.lines - this.read;
   }
 
-  /** Takes the journal’s next line. One whose thread’s first line is lost isn’t read. @param {Line} line @param {Span} span */
+  /** Takes the journal’s next line. One whose thread’s first line is lost, or whose thread, author or words aren’t text, isn’t read. @param {Line} line @param {Span} span */
   add(line, span) {
     if (line.k === 'c') {
+      if (![line.t, line.a, line.x].every((v) => typeof v === 'string')) return;
       const thread = this.threads.get(line.t) ?? this.#started(line);
       if (!thread) return;
       const comment = { ...span, thread };
@@ -99,9 +103,9 @@ export class ReviewIndex {
   }
 
   /** @param {Thread} thread @param {Change} change */
-  #changed(thread, { s = thread.status, p = thread.place, on = thread.on, x = thread.old }) {
+  #changed(thread, change) {
     const was = thread.status;
-    Object.assign(thread, { status: s, place: p, on, old: x });
+    const { status: s } = Object.assign(thread, changed(thread, change));
     if (s === was || (isOpen(s) && isOpen(was))) return;
     this.#listOf(thread, was).delete(thread.id);
     thread.key = ++this.#key;

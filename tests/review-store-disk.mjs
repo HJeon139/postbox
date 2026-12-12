@@ -116,6 +116,7 @@ export class Disk {
         const file = this.files.get(path);
         if (file) Object.assign(file, { synced: file.bytes, writes: [] });
       },
+      stat: async () => ({ size: this.#file(path).bytes.length, isFile: () => true }),
       close: async () => {},
     };
   }

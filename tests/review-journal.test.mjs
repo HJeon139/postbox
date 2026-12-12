@@ -4,11 +4,13 @@
 import assert from 'node:assert/strict';
 import * as io from 'node:fs/promises';
 import { test } from 'node:test';
+import { journalRows } from '../server/review-journal.mjs';
 import { sentComments } from '../server/review-pages.mjs';
 import { ReviewStore } from '../server/review-store.mjs';
 import { Store } from '../server/store.mjs';
 import { Disk } from './review-store-disk.mjs';
 import { AT, add, again, everything, journalDisk, journalIn, lost, replies, room, starts, walk, words } from './review-store-fixture.mjs';
+import { random } from './seeded-random.mjs';
 
 /** A room on a disk in memory, so a test can open it once for each byte. */
 async function inMemory() {
@@ -38,14 +40,8 @@ test('#2217 a journal cut at any byte counts what’s lost and reads the rest, a
   await add(r.reviews, ...LINES);
   await r.store.flush();
   const whole = await bytesOf(r);
-  const ends = LINES.map(
-    (_l, i) =>
-      Buffer.byteLength(
-        LINES.slice(0, i + 1)
-          .map((l) => `${JSON.stringify(l)}\n`)
-          .join(''),
-      ) - 1,
-  );
+  const ends = [...whole.keys()].filter((i) => whole[i] === 10);
+  assert.equal(ends.length, LINES.length);
   for (let cut = 0; cut <= whole.length; cut++) {
     const why = `cut at byte ${cut} of ${whole.length}`;
     let now = await reopened(r, whole.subarray(0, cut));
@@ -90,7 +86,7 @@ test('#2217 a missing journal loses every line, and new comments are taken', asy
   await add(now.reviews, starts('t9', 'Nine.'));
   await add(now.reviews, replies('t9', 'Ten.'));
   const { size } = now.store.item(...AT).review;
-  const added = [starts('t9', 'Nine.'), replies('t9', 'Ten.')].map((l) => `${JSON.stringify(l)}\n`).join('');
+  const added = Buffer.concat(journalRows([starts('t9', 'Nine.'), replies('t9', 'Ten.')], review.size + 1));
   assert.equal(size, review.size + 1 + added.length, 'one newline, before the first');
   now = await again(now);
   assert.equal(await lost(now.reviews), 5);
@@ -122,11 +118,10 @@ test('#2217 damage inside a journal loses only the lines it’s in, and the repl
     const now = await reopened(r, bytes);
     return [await lost(now.reviews), (await everything(now.reviews)).open.map((t) => t.comments)];
   };
-  assert.deepEqual(await damaged('Two', '"},'), [1, [['Three.', 'Four.']]], 'one comment');
-  assert.deepEqual(await damaged('"p"', '"q"'), [2, [['Three.', 'Four.']]], 'a thread’s first line, so its reply too');
-  assert.deepEqual(await damaged('"on"', '"om"'), [2, [['Three.', 'Four.']]], 'the revision it was started on');
+  assert.deepEqual(await damaged('Two', '"},'), [1, [['Three.', 'Four.']]], 'one comment, no longer JSON');
+  assert.deepEqual(await damaged('One', 'Own'), [2, [['Three.', 'Four.']]], 'a thread’s first words, one letter off, so its reply too');
   assert.deepEqual(
-    await damaged('"ch"', '"cx"'),
+    await damaged('"resolved"', '"outdated"'),
     [
       1,
       [
@@ -134,19 +129,83 @@ test('#2217 damage inside a journal loses only the lines it’s in, and the repl
         ['One.', 'Two, é.'],
       ],
     ],
-    'a change of threads',
+    'a status',
   );
-  assert.deepEqual(
-    await damaged('"s"', '"z"'),
-    [
-      1,
-      [
-        ['Three.', 'Four.'],
-        ['One.', 'Two, é.'],
-      ],
-    ],
-    'a kind there isn’t',
+});
+
+/** Lines that say which they are, so one shown where it isn’t from is seen. */
+const NAMED = Array.from({ length: 12 }, (_v, i) => [starts(`t${i + 10}`, `[t${i + 10}] first`), replies(`t${i + 10}`, `[t${i + 10}] again`)]).flat();
+/** What a journal with these bytes shows, held to what was said. @param {any} r @param {Buffer} bytes @param {string} why */
+async function shownOf(r, bytes, why) {
+  const now = await reopened(r, bytes);
+  const shown = (await everything(now.reviews)).open.flatMap((t) => t.comments.map((/** @type {string} */ x) => [t.id, x]));
+  for (const [id, x] of shown) assert.ok(x === `[${id}] first` || x === `[${id}] again`, `${why}: ${id} says “${x}”`);
+  assert.equal(new Set(shown.flat()).size, shown.length + new Set(shown.map(([id]) => id)).size, `${why}: none twice`);
+  assert.equal(await lost(now.reviews), NAMED.length - shown.length, `${why}: what isn’t shown is counted`);
+  return shown.length;
+}
+
+test('#2217 a journal’s line that isn’t what was written there is lost, though it reads as one: two halves, or a whole one copied', async () => {
+  const r = await inMemory();
+  await add(r.reviews, ...NAMED);
+  await r.store.flush();
+  const whole = await bytesOf(r);
+  const rows = journalRows(NAMED, 0);
+  // Two lines as long as each other: the second’s whole bytes over the first’s.
+  const [one, two] = [4, 6].map((n) => rows.slice(0, n).reduce((at, row) => at + row.length, 0));
+  assert.equal(rows[4].length, rows[6].length);
+  const copied = Buffer.from(whole);
+  rows[6].copy(copied, one);
+  assert.equal(JSON.parse(copied.subarray(one, one + rows[4].length - 1).toString()).t, 't13', 'it’s a line of t13’s, where t12’s was');
+  assert.equal(await shownOf(r, copied, 'a line copied'), NAMED.length - 2);
+  // The words of one with the end of the other, in the place of both.
+  const [from, to] = [whole.indexOf(' first', one), whole.indexOf(' first', two)];
+  const halves = Buffer.concat([whole.subarray(0, from), whole.subarray(to)]);
+  assert.equal(JSON.parse(halves.subarray(one, halves.indexOf(10, one)).toString()).x, '[t12] first');
+  await shownOf(r, halves, 'two halves');
+  // And any stretch of the file copied over another.
+  const draw = random(3);
+  for (let i = 0; i < 400; i++) {
+    const bytes = Buffer.from(whole);
+    const length = 1 + draw(300);
+    const source = draw(whole.length - length);
+    whole.copy(bytes, draw(whole.length - length), source, source + length);
+    await shownOf(r, bytes, `stretch ${i}`);
+  }
+});
+
+test('#2217 a comment whose thread, author or words aren’t text is lost, and so is a line of a kind there isn’t', async () => {
+  const r = await inMemory();
+  await add(
+    r.reviews,
+    starts('t1', 'One.'),
+    replies('t1', /** @type {any} */ (undefined)),
+    replies(/** @type {any} */ (7), 'Two.'),
+    replies('t1', 'Three.', { a: null }),
+    /** @type {any} */ ({ k: 'q' }),
   );
+  await r.store.flush();
+  const now = await reopened(r, await bytesOf(r));
+  assert.deepEqual([await words(now.reviews), await lost(now.reviews)], [[['One.']], 4]);
+});
+
+test('#2217 a journal cut short or damaged while Postbox runs refuses one comment or page, then counts what’s lost and takes the next', async () => {
+  const r = await room();
+  await add(r.reviews, ...LINES);
+  const { size } = r.store.item(...AT).review;
+  await io.truncate(journalIn(r.dir), size - 10);
+  await assert.rejects(add(r.reviews, starts('t8', 'Eight.')), /Nothing was changed: .*\(it was cut short while Postbox ran\)/);
+  await add(r.reviews, starts('t9', 'Nine.'));
+  let now = await again(r);
+  assert.deepEqual([await words(now.reviews), await lost(now.reviews)], [[['Nine.'], ['Three.']], 1]);
+  const bytes = await io.readFile(journalIn(r.dir));
+  bytes.write('Them', bytes.indexOf('Nine'));
+  await io.writeFile(journalIn(r.dir), bytes);
+  await assert.rejects(words(now.reviews), /couldn’t read this review’s comments \(a line isn’t what was written\)/);
+  assert.deepEqual([await words(now.reviews), await lost(now.reviews)], [[['Three.']], 2]);
+  now = await again(now);
+  assert.equal(await lost(now.reviews), 2);
+  await now.store.close();
 });
 
 test('#2217 a comment added after the journal’s last newline was damaged is on a line of its own', async () => {
@@ -170,7 +229,8 @@ test('#2217 a journal that can’t be read once is read at the next use', async 
   faults.read = () => {
     throw Object.assign(new Error('the read failed'), { code: 'EIO' });
   };
-  await assert.rejects(words(reviews), /the read failed/);
+  await assert.rejects(words(reviews), /Postbox couldn’t read this review’s comments \(EIO\)\. Check its data folder/);
+  await assert.rejects(add(reviews, replies('t1', 'Two.')), /Nothing was changed: Postbox couldn’t read this review’s comments \(EIO\)/);
   delete faults.read;
   assert.deepEqual(await words(reviews), [['One.']]);
   await r.store.close();
@@ -179,16 +239,12 @@ test('#2217 a journal that can’t be read once is read at the next use', async 
 test('#2217 zeros between two halves of lines never make one of them', async () => {
   const r = await inMemory();
   const PIECE = 256 * 1024;
-  const first = `${JSON.stringify(starts('t1', 'x'.repeat(1_000)))}\n`;
-  const pad = `${JSON.stringify(starts('t2', 'One.'))}\n`;
+  const before = Buffer.concat(journalRows([starts('t1', 'x'.repeat(1_000)), starts('t2', 'One.')], 0));
   await add(r.reviews, starts('t1', 'x'.repeat(1_000)), starts('t2', 'One.'));
-  const halves = [JSON.stringify(starts('t3', 'The start')).split('start')[0], `end."${JSON.stringify(starts('t3', '')).split('"x":""')[1]}\n`];
-  // The zeros end where a piece does, so the next one starts with the other half.
-  const bytes = Buffer.concat([
-    Buffer.from(first + pad + halves[0]),
-    Buffer.alloc(PIECE - first.length - pad.length - halves[0].length),
-    Buffer.from(halves[1]),
-  ]);
+  // A whole line, its check right for where it starts, but for the zeros in it. They end where a piece does, so the
+  // next one starts with the other half.
+  const [row] = journalRows([starts('t3', 'In two halves.')], before.length);
+  const bytes = Buffer.concat([before, row.subarray(0, 40), Buffer.alloc(PIECE - before.length - 40), row.subarray(40)]);
   r.store.emit('item.patch', { threadId: 'th', id: 'it', patch: { review: { size: bytes.length, lines: 3 } } });
   await r.store.flush();
   const now = await reopened(r, bytes);
