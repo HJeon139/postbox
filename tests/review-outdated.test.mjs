@@ -71,7 +71,7 @@ test('#2213 a thread whose quote is gone is outdated, with its quote, its revisi
     { line: 5, col: 5, endLine: 5, endCol: 19, quote: 'width is fixed.' },
     'its place on the revision it was on',
   );
-  assert.deepEqual(t.outdated, { revision: 3, excerpt: ['One.', 'Two.', 'The width is fixed.', 'Four.', 'Five.'].join('\n') });
+  assert.deepEqual(t.outdated, { revision: 3, excerpt: ['One.', 'Two.', 'The width is fixed.', 'Four.', 'Five.'].join('\n'), row: 2 });
   assert.deepEqual(onDraft(out), [], 'and it is off the draft');
   const v = validateBlock({ ...item(was, []).block, ...out, version: 1, title: 't', fallback: 'f' });
   assert.equal(v.ok, true, `the catalog takes it: ${v.errors?.join(' ')}`);
@@ -179,7 +179,7 @@ test('#2213 a reviewer’s thread the author sends back, as its text goes, is ou
 
 test('#2213 an excerpt’s edges never split a character, and stay within 1,000 characters', () => {
   const wide = '😀'.repeat(600);
-  const x = excerptOf([wide, wide, 'Short.', wide, wide], 3, 3);
+  const x = excerptOf([wide, wide, 'Short.', wide, wide], 3, 3).excerpt;
   assert.ok(x.length <= EXCERPT_MAX);
   assert.doesNotMatch(x, /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/, 'no half of a pair at either end');
   assert.doesNotMatch(x, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/, 'nor anywhere');
@@ -188,9 +188,9 @@ test('#2213 an excerpt’s edges never split a character, and stay within 1,000 
 
 test('#2213 an excerpt’s guards: its own lines past 1,000 characters are cut alone, and a line past the end keeps the end', () => {
   const long = 'x'.repeat(1500);
-  assert.equal(excerptOf(['a', long, 'b'], 2, 2), 'x'.repeat(EXCERPT_MAX), 'no room for the lines around it');
-  assert.equal(excerptOf(['a', 'b', 'c', 'd'], 9, 9), 'b\nc\nd', 'a thread stored past the text’s end keeps its last lines');
-  assert.equal(excerptOf([], 1, 1), '');
+  assert.equal(excerptOf(['a', long, 'b'], 2, 2).excerpt, 'x'.repeat(EXCERPT_MAX), 'no room for the lines around it');
+  assert.equal(excerptOf(['a', 'b', 'c', 'd'], 9, 9).excerpt, 'b\nc\nd', 'a thread stored past the text’s end keeps its last lines');
+  assert.equal(excerptOf([], 1, 1).excerpt, '');
 });
 
 // The owner’s ruling of 11 December 2026 on #2232 (decision 9): a line comment follows only when the diff keeps its

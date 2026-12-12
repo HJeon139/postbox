@@ -107,7 +107,7 @@ test('#2213 a thread its author started, with a reviewer’s reply, sent back as
 test('#2213 an excerpt around a line of odd length never leaves half a character at either edge', () => {
   const wide = '😀'.repeat(600);
   for (const own of ['S', 'Sh', 'Sho', 'Shor', 'Short']) {
-    const x = excerptOf([wide, wide, own, wide, wide], 3, 3);
+    const x = excerptOf([wide, wide, own, wide, wide], 3, 3).excerpt;
     assert.doesNotMatch(x, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/, own);
   }
 });
@@ -154,4 +154,13 @@ test('#2213 an outdated quote’s excerpt holds every line it was on, and two on
   const r = rt.toolsFor(mine.id).update_block({ block: { ...block, content: 'Zero.\nSeven.' } });
   assert.equal(r.ok, true, r.message);
   assert.equal(item().block.threads[0].outdated.excerpt, lines.slice(0, 7).join('\n'));
+});
+
+test('#2213 an agent reads the line its outdated comment was on, though a long line above it was cut', () => {
+  const { rt, mine, theirs } = room();
+  const block = { ...draft, content: [`${'long '.repeat(300)}`, `${'longer '.repeat(300)}`, 'The line.', 'Below.'].join('\n') };
+  assert.equal(rt.toolsFor(mine.id).show_block({ block }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why?' }] }).ok, true);
+  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...block, content: 'Below.' } }).ok, true);
+  assert.match(rt.toolsFor(theirs.id).read_message({ id: 'plan' }).message, /whose text is gone \(it was “The line\.”\)/);
 });

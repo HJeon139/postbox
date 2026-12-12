@@ -27,8 +27,8 @@ export const clipItem = (s, n, id) => {
 /** Where an outdated thread’s place is (#2213): the revision its text went from. @param {any} th */
 const goneFrom = (th) => {
   if (!th.outdated) return '';
-  // A line comment names its line’s text then, from the excerpt (its lines and two above); a quote already shows it.
-  const was = typeof th.quote === 'string' ? '' : (th.outdated.excerpt.split('\n')[Math.min(th.line - 1, 2)] ?? '');
+  // A line comment names its line’s text then, from the excerpt, which says which line it is; a quote already shows it.
+  const was = typeof th.quote === 'string' ? '' : (th.outdated.excerpt.split('\n')[th.outdated.row ?? 0] ?? '');
   return ` of revision ${th.outdated.revision}, whose text is gone${was ? ` (it was “${cutText(was, 200)}”)` : ''}`;
 };
 
