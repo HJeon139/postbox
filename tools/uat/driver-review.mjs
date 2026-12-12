@@ -8,7 +8,7 @@ import { ITEM } from './selectors.mjs';
 export const REVIEW_COMMENTS = {
   type: 'array',
   description:
-    'review: comments on lines, by the line number shown beside each line, or replies in a thread, by the name its buttons give it (“critic’s thread on line 12”). Each has a line or a thread.',
+    'review: comments on lines, by the line number shown beside each line, or replies in a thread, by its line as items show it (“critic on line 12 …”) or the name its buttons give it (“critic’s thread on line 12”). Each has a line or a thread.',
   items: {
     type: 'object',
     properties: { line: { type: 'string' }, thread: { type: 'string' }, text: { type: 'string' } },
@@ -18,8 +18,8 @@ export const REVIEW_COMMENTS = {
 
 /**
  * Answers a review block as a person does: a draft comment on each line, in Lines (its gutter button, the box, “Add
- * draft comment”), or a draft reply in the thread it names (its Reply, the box, “Add draft reply”, #2215), then the
- * verdict, then Submit review. Request changes and Comment need a comment to say what.
+ * draft comment”), or a draft reply in the thread it names (its line, which opens it, its Reply, the box, “Add draft
+ * reply”, #2215), then the verdict, then Submit review. Request changes and Comment need a comment to say what.
  * @param {string} key
  * @param {{ verdict?: string, comments?: { line?: string, thread?: string, text: string }[] }} review
  */
@@ -38,7 +38,7 @@ export async function review({ ev, clickAt, byText, typeInto }, key, { verdict =
   if (comments.some((c) => !c.thread) && (await ev(`!!${view}`))) await clickAt(byText(view, '[role=radio]', 'Lines'), '“Lines”');
   for (const { line, thread, text } of comments) {
     if (thread) {
-      await reply({ clickAt, byText, typeInto }, key, thread, text);
+      await reply({ ev, clickAt, byText, typeInto }, key, thread, text);
       continue;
     }
     const n = String(line)
@@ -54,14 +54,23 @@ export async function review({ ev, clickAt, byText, typeInto }, key, { verdict =
 }
 
 /**
- * A draft reply in one thread, by the name its controls give it (“critic’s thread on line 12”), or the whole name of
- * its Reply, Resolve or Reopen, as items() lists them.
+ * A draft reply in one thread, by the name its controls give it (“critic’s thread on line 12”), the whole name of its
+ * Reply, Resolve or Reopen, or its line (“critic on line 12 …”), as items() lists them. A thread is one line until it’s
+ * opened (#2217), so one whose Reply isn’t on screen is opened first.
  */
-async function reply({ clickAt, byText, typeInto }, key, thread, text) {
+async function reply({ ev, clickAt, byText, typeInto }, key, thread, text) {
   const where = String(thread)
     .replace(/^(reply in|resolve|reopen)\s+/i, '')
     .trim();
-  await clickAt(byText(ITEM(key), 'button[data-reply]', `Reply in ${where}`), `Reply in “${where}”`);
+  let button = byText(ITEM(key), 'button[data-reply]', `Reply in ${where}`);
+  if (!(await ev(`!!${button}`))) {
+    const line = byText(ITEM(key), 'button.rv-one', where.replace(/^your thread on /i, 'You on ').replace(/’s thread on /, ' on '));
+    const id = await ev(`${line}?.closest('[data-thread]').dataset.thread`);
+    if (!id) throw new Error(`Couldn’t find a thread “${where}” in that review. Name it as its line shows it, or as its buttons do.`);
+    if (await ev(`${line}.getAttribute('aria-expanded') === 'false'`)) await clickAt(line, `the line of “${where}”`);
+    button = `${ITEM(key)}?.querySelector(${js(`button[data-reply="${id}"]`)})`;
+  }
+  await clickAt(button, `Reply in “${where}”`);
   // The one open box: back from an older revision, the thread is on the line its text is on now, so its name can differ.
   await typeInto(`${ITEM(key)}?.querySelector('textarea[data-new-comment]')`, String(text), `the reply box in “${where}”`);
   await clickAt(byText(ITEM(key), 'button', 'Add draft reply'), '“Add draft reply”');
