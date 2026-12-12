@@ -55,8 +55,12 @@ export function unfold(itemId, id) {
   stateOf(itemId, id).folded = 0;
 }
 
-/** A thread’s first words, on one line. @param {any} t */
-const firstWords = (t) => plainText(t.comments[0].text.slice(0, 600)).replace(/\s+/g, ' ').trim();
+/** A thread’s first words, on one line: of one that’s only code, the code’s first line. @param {any} t */
+function firstWords(t) {
+  const text = t.comments[0].text.slice(0, 600);
+  const code = () => text.split('\n').find((/** @type {string} */ line) => line.trim() && !/^\s*(`{3}|~{3})/.test(line));
+  return (plainText(text) || code() || 'Code').replace(/\s+/g, ' ').trim();
+}
 
 /**
  * The line: a button that opens the thread under it, or closes it. Its name is what it shows, with where the thread is.

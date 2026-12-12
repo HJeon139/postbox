@@ -1,6 +1,7 @@
 // #2217: a press on a thread’s line draws that thread alone, and everything a redraw of the review does holds there too:
 // what’s in its comments is drawn, the line stays under the pointer at the end of a conversation, and a thread the
-// person wrote in stays open once their draft is gone. Found in the internal review of #2259.
+// person wrote in stays open once their draft is gone. And what a line says of a comment that’s only code, and what
+// stays selected of words rewritten. Found in the reviews of #2259.
 
 import { expect, test } from '@playwright/test';
 import { writeAsset } from '../../server/assets.mjs';
@@ -56,6 +57,29 @@ test('an asset a comment names is a link once its line is pressed', async ({ pag
   await viewRadio(r.block, 'Lines').click();
   await lineOf(r, 'critic-1').click();
   await expect(threadOf(r, 'critic-1').locator('.c a')).toHaveCount(2);
+});
+
+test('an app review’s line stays where it was pressed at the end of a conversation, and its frame isn’t loaded again', async ({ page }) => {
+  const r = await room.open(page, 'An app at the end', { content: 'One.' });
+  const author = r.tools('author');
+  expect(author.show_app({ id: 'board-end', title: 'Board', code: '<h1>One</h1>' }).ok).toBe(true);
+  const look = { id: 'look-end', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board-end' };
+  expect(author.show_block({ block: look }).ok).toBe(true);
+  const comments = [{ anchor: 'the heading', text: 'A sentence that says what’s wrong here. '.repeat(40) }];
+  expect(r.tools('critic').review_block({ blockId: 'look-end', comments }).ok).toBe(true);
+  await synced(page, room.app);
+  const block = page.locator('[data-block-item]', { has: page.locator('iframe.app-iframe') });
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await settled(page);
+  await expect(page.locator('.transcript', { has: block }), 'at the end').toHaveAttribute('data-view-mode', 'following');
+  const line = block.locator('.rv-one');
+  const frame = await block.locator('iframe.app-iframe').elementHandle();
+  const was = await topOf(line);
+  await line.click();
+  await settled(page);
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  expect(Math.abs((await topOf(line)) - was)).toBeLessThan(2);
+  expect(await block.locator('iframe.app-iframe').evaluate((f, was) => f === was, frame)).toBe(true);
 });
 
 test('full screen, a line stays where it was pressed', async ({ page }) => {
@@ -133,4 +157,32 @@ test('a thread the person’s draft held open stays open once the draft is delet
   await expect(threadOf(r, 'critic-1').locator('.status-tag.draft')).toHaveCount(0);
   await expect(lineOf(r, 'critic-1')).toHaveAttribute('aria-expanded', 'true');
   await expect(threadOf(r, 'critic-1').locator('.c')).toHaveCount(1);
+});
+
+test('a comment that’s only code has the code’s first line as its words', async ({ page }) => {
+  const r = await room.open(page, 'Only code', { content: 'One.\nTwo.' });
+  const texts = ['```js\n\n  const a_b = `x`;\nlet c;\n```', '```\n```', '~~~\nls __x__\n~~~', 'See:\n\n```\nls\n```'];
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: texts.map((text) => ({ line: 1, text })) }).ok).toBe(true);
+  await synced(page, room.app);
+  await expect(r.block.locator('.rv-one .rv-words')).toHaveText(['const a_b = `x`;', 'Code', 'ls __x__', 'See:']);
+});
+
+test('2.7 words its agent rewrites under a selection aren’t selected in their new reading', async ({ page }) => {
+  const r = await room.open(page, 'Rewritten', { content: 'One.\nTwo.' });
+  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.' };
+  const says = (/** @type {string} */ text) => {
+    const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: '@author', text }] }];
+    expect(r.tools('author').update_block({ block: { ...base, threads } }).ok).toBe(true);
+    return synced(page, room.app);
+  };
+  await says('It costs ten.');
+  await viewRadio(r.block, 'Lines').click();
+  await lineOf(r, 'own-1').click();
+  await threadOf(r, 'own-1')
+    .locator('.c')
+    .getByText('It costs')
+    .evaluate((p) => getSelection()?.selectAllChildren(p));
+  await says('Nobody knows what it costs.');
+  await expect(threadOf(r, 'own-1').locator('.c')).toContainText('Nobody knows');
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
 });
