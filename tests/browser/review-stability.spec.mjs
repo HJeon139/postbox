@@ -233,7 +233,7 @@ for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<voi
       await at.evaluate((x) => {
         let el = x.parentElement;
         while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-        el?.scrollBy(0, 120);
+        (el ?? document.documentElement).scrollBy(0, 120);
       });
     },
   ],
