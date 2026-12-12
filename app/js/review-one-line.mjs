@@ -1,6 +1,7 @@
-// A comment thread on a review as one line until it’s opened (#2217, designs/review-experience.md, “Threads: states, collapse and the comment log”): who
-// started it, its status, its quote, its first words and how many replies, as a row of Work’s list is. What the person
-// opens stays open, and no comment they can see folds away, whatever agents do, until a reload.
+// A comment thread on a review as one line until it’s opened (#2217, designs/review-experience.md, “Threads: states,
+// collapse and older revisions”): who started it, its status, its quote, its first words and how many replies, as a row
+// of Work’s list is. What the person opens stays open, and no comment they can see folds away, whatever agents do, until
+// a reload.
 
 import { authorName, PERSON } from '/shared/review-comments.mjs';
 import { plainText } from '/shared/text.mjs';

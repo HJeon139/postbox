@@ -163,6 +163,25 @@ test('2.7 words selected in an opened thread stay selected as a comment arrives'
   expect(await selected()).toBe('hy fir');
 });
 
+test('2.7 words its agent rewrites under a selection aren’t selected in their new reading', async ({ page }) => {
+  const r = await room.open(page, 'Rewritten', { content: 'One.\nTwo.' });
+  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.' };
+  const says = (/** @type {string} */ text) => {
+    const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: '@author', text }] }];
+    expect(r.tools('author').update_block({ block: { ...base, threads } }).ok).toBe(true);
+    return synced(page, room.app);
+  };
+  await says('It costs ten.');
+  await viewRadio(r.block, 'Lines').click();
+  await lineOf(r, 'own-1').click();
+  await said(r, 'own-1')
+    .getByText('It costs')
+    .evaluate((p) => getSelection()?.selectAllChildren(p));
+  await says('Nobody knows what it costs.');
+  await expect(said(r, 'own-1')).toContainText('Nobody knows');
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
+});
+
 test('2.8 a thread with the person’s draft or open box in it is open, and the draft isn’t folded or counted', async ({ page }) => {
   const r = await withThreads(page, 'Draft in it', { more: 5 });
   await lineOf(r, 'critic-1').click();
