@@ -94,6 +94,24 @@ function asWritten(src) {
     .join('\n');
 }
 
+/**
+ * Resolves once the page is laid out: now, or when its frame is shown. Mermaid places a drawing by measuring its words,
+ * and in Chromium nothing in a frame that isn’t shown has a size (one in a message drawn again off screen, or in a
+ * hidden box), though the page keeps the width it had: drawn then, it’s blank, or Mermaid fails.
+ */
+function laidOut() {
+  const shown = () => document.body.getClientRects().length > 0;
+  if (shown()) return Promise.resolve();
+  return new Promise((done) => {
+    const seen = new ResizeObserver(() => {
+      if (!shown()) return;
+      seen.disconnect();
+      done();
+    });
+    seen.observe(document.body);
+  });
+}
+
 /** What the page reports once it has drawn: its drawing’s height, and its text’s size as shown. */
 function measure(out) {
   // The diagram is scaled to fit; its text ends up at fontSize × (shown width ÷ natural width).
@@ -123,6 +141,8 @@ function measure(out) {
       s.textContent = e.data.lib;
       document.head.appendChild(s);
     }
+    // Mermaid draws in one step from here to the measuring, so the page can’t lose its layout partway.
+    await laidOut();
     try {
       // Postbox’s look, from the page’s tokens (mermaid-style.js); strict, so diagram text can’t add links or script.
       window.mermaid.initialize({ ...window.pbMermaid.config(), startOnLoad: false, securityLevel: 'strict' });
@@ -140,7 +160,7 @@ function measure(out) {
       const line = err?.hash?.loc?.first_line ?? +(/line (\d+)/i.exec(message)?.[1] ?? 0);
       post({ type: 'error', render: true, message, line: line || null });
     }
-    requestAnimationFrame(() => post({ type: 'size', ...measure(out) }));
+    post({ type: 'size', ...measure(out) });
   });
   post({ type: 'ready' });
 })();

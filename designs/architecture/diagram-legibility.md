@@ -4,7 +4,7 @@ Part of [the architecture](../architecture.md).
 
 **Decision.** Two checks find Mermaid diagrams too small to read, and a third, on the server, finds one Mermaid can’t parse (“Syntax, checked on the server”, below). All three reach the agent as a `lint` message that says what to change. Each diagram is reported once.
 - **The estimate** ([`shared/diagram-lint.mjs`](../../shared/diagram-lint.mjs)) runs on each finished reply. It reads the Mermaid source well enough to estimate the layout’s width, and from that the size its text ends up at in the 728 px column. It also flags too many boxes, one row of many boxes, and long sequences.
-- **The measurement** happens in the browser after a diagram renders: its text size is 13 px × the scale it was drawn at. Anything under 10 px at the conversation’s width is reported to the server, unless the estimate already caught it.
+- **The measurement** happens in the browser after a diagram renders: its text size is 13 px × the scale it was drawn at. Anything under 10 px at the conversation’s width is reported to the server, unless the estimate already caught it. A diagram draws, and is measured, only while its frame is laid out ([`app/kit/diagram.js`](../../app/kit/diagram.js)): in a frame that isn’t shown Chromium gives its words no size, so it would draw blank or fail for good, and its agent would be told of a fault it doesn’t have.
 
 **What it rests on**
 - **It’s the symptom people see.** A wide diagram doesn’t fail; it shrinks. Text size is the measure that matches what a reader experiences, so both checks use it.
