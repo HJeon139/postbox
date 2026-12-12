@@ -132,12 +132,13 @@ function placer(existing, block) {
 }
 
 /**
- * A thread only the block’s agent has spoken in, as the update sends it: back where it was read, it follows its text like
- * any other; put elsewhere, it’s there, unless it quotes words that aren’t. @param {any} t @param {any} before  as stored
+ * A thread only the block’s agent has spoken in, as the update sends it: it follows its text like any other, wherever
+ * it’s sent, since a copy read before has a line that is another by now. With its first comment rewritten, it’s about
+ * what its author puts it on, unless it quotes words that aren’t there. @param {any} t @param {any} before  as stored
  * @param {(t: any) => any} placed @param {string | undefined} content  the new text
  */
 function placeSent(t, before, placed, content) {
-  const moved = PLACE.some((k) => !isDeepStrictEqual(t[k], before[k]));
+  const moved = t.comments[0]?.text !== before.comments[0]?.text && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k]));
   if (moved && (typeof t.quote !== 'string' || quoteOf(splitLines(content ?? ''), t) === t.quote)) return t;
   return withStatus(placed(before), t.status);
 }

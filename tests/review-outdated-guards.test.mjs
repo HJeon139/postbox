@@ -105,7 +105,7 @@ const ON_LINE = { line: 2 };
 const ON_WORDS = { line: 2, col: 1, endLine: 2, endCol: 3, quote: 'Two' };
 
 for (const place of [ON_LINE, ON_WORDS])
-  test(`#2213 an author’s own thread ${place.quote ? 'quoting words' : 'on a line'} follows its text: sent back as read, or, once someone replied, wherever it’s sent`, () => {
+  test(`#2213 an author’s own thread ${place.quote ? 'quoting words' : 'on a line'} follows its text, wherever a copy read before puts it`, () => {
     for (const replied of [false, true]) {
       const { revise } = ownThread(place, { replied });
       assert.equal(revise('New.\nOne.\nTwo.\nThree.').line, 3, 'sent back as read, it follows');
@@ -113,13 +113,15 @@ for (const place of [ON_LINE, ON_WORDS])
       assert.deepEqual([gone.status, gone.line, gone.outdated.revision], ['outdated', 3, 2], `replied: ${replied}`);
     }
     // A copy read two revisions ago: its line is another by now.
-    const { revise, read } = ownThread(place, { replied: true });
-    const stale = read();
-    revise('New.\nOne.\nTwo.\nThree.');
-    assert.equal(revise('Newer.\nNew.\nOne.\nTwo.\nThree.', stale).line, 4, 'Postbox alone places a thread someone replied in');
+    for (const replied of [false, true]) {
+      const { revise, read } = ownThread(place, { replied });
+      const stale = read();
+      revise('New.\nOne.\nTwo.\nThree.');
+      assert.equal(revise('Newer.\nNew.\nOne.\nTwo.\nThree.', stale).line, 4, `replied: ${replied}`);
+    }
   });
 
-test('#2213 an author moves a thread only it has spoken in, but never to words that aren’t there', () => {
+test('#2213 an author that rewrites a thread only it has spoken in puts it where it says, but never on words that aren’t there', () => {
   const { revise } = ownThread(ON_WORDS, { replied: false });
   const now = 'New.\nOne.\nTwo.\nThree.';
   assert.equal(revise(now, { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'This one.' }] }).line, 4);
