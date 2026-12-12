@@ -120,7 +120,7 @@ test('#2216 a review that says nothing new is refused, and wakes no one; a first
   const s = setup();
   const review = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
   assert.match(review({ verdict: 'comment' }).message, /^Nothing new to send/, 'a bare comment says nothing');
-  assert.equal(review({ verdict: 'approve' }).ok, true);
+  assert.match(review({ verdict: 'approve' }).message, /^Sent your review of @author’s plan \(revision 1\)\. @author hears it now/, 'not “Added 0 comments”');
   await s.settle();
   assert.equal(reviewsHeard(s), 1, 'decision 10: an approval wakes the author');
   const again = review({ verdict: 'approve' });
