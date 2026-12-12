@@ -79,7 +79,7 @@ export function reviewBlock(apps, sessionId, args) {
 
 /** What the reviewer is told its review did. @param {any} it @param {{ n: number, revision: number, did: string, heard: string }} r */
 const addedText = (it, { n, revision, did, heard }) =>
-  `Added ${n} comment${n === 1 ? '' : 's'} to @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`;
+  `${n ? `Added ${n} comment${n === 1 ? '' : 's'} to` : 'Sent your review of'} @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`;
 
 /**
  * The review as an entry in the block’s author’s inbox, and what the reviewer is told of it. Every review keeps its
@@ -87,7 +87,7 @@ const addedText = (it, { n, revision, did, heard }) =>
  * @param {any} apps @param {string} sessionId  the reviewer’s @param {{ it: any, where: string, from: string, event: any }} r
  */
 function tellAuthor(apps, sessionId, { it, where, from, event }) {
-  let heard = `@${it.handle} hears them now, and can revise.`;
+  let heard = `@${it.handle} hears ${event.values.comments.length ? 'them' : 'it'} now, and can revise.`;
   if (countWake(apps, where)) return `@${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}`;
   try {
     // A review is the one entry an agent makes without an @-mention: its block’s author’s, pointing at the block. Until
