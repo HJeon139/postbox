@@ -37,7 +37,7 @@ Further rules, each a test of its own:
 - **Closed is the review’s state, not its threads’.** While it’s closed, `review_block` is refused and no thread has buttons. Any `update_block` opens the review again, with its threads as they were (today).
 - **An agent that has left the room:** its review’s threads have no buttons (today).
 
-**Waiting on the owner’s choice of UI (12 December 2026).** Where finished threads are reached, the look of a thread’s line and its buttons, and the notice of a new revision are being designed as one, with the app’s own components. The owner’s rules for it: a revision drop-down, not a footer; buttons that look like buttons; and a block ends with its bottom controls, with nothing below them. Until then “log” in the table and sheets means “where finished threads are reached”, and the rows of 2 and 3 that say where something sits or looks aren’t final. What each action does is.
+**The UI is decided, and sheets 2 and 3 are being rewritten to it (12 December 2026).** The owner chose a revision menu in the review’s header. An older revision opens read-only, with its own text and the finished comments made on it, each filed under the revision it was started on. There is no comment log. Preview, Lines and Changes are one switch, buttons have borders, and the block ends with one row of controls, with nothing below it. Until the rewrite lands, “log” in the table and the sheets means “the older revision a thread was started on”, and only what each action does is final.
 
 ## 1. The panel’s width (#2211)
 
@@ -105,7 +105,6 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.19 | The 30-revision room, its reviewers settling | the review is under 5,000 px at 1440 (29,147 before) | New (measured: 3,896) |
 | 3.20 | 1,000 finished threads, not shown | none of them is drawn, or drawn again by an update | New (measured: 181 ms to show 950) |
 
-**Accepted:** the log isn’t grouped by revision, because no thread records which revision it finished at. 7 starts recording it, and 9 groups by it.
 
 ## 4. Your place inside a comment
 
@@ -172,7 +171,7 @@ Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with to
 | 7.6 | A review is withdrawn, then updated | its open threads are back in the draft | Today |
 | 7.7 | A stopped or capped reviewer’s re-review, after the move | asked again at the next update | Today |
 | 7.8 | The move is held behind a commit | every reader sees the old shape whole or the new: the ones in `tests/store-held-guard.test.mjs`, the page, and a host’s snapshot | Today |
-| 7.9 | A thread finishes | the revision it finished at, and its text then, are recorded | New |
+| 7.9 | A thread finishes | its text then is recorded, and it’s found under the revision it was started on | Ruling |
 | 7.10 | The conversation, or its topic thread, is erased, also with a change under way or a crash midway | the review’s files are gone | Design |
 | 7.11 | An older Postbox opens the folder | it refuses, naming the version to run | Design |
 | 7.12 | 1,000 finished threads | the state and its snapshot are the size of the open ones | Design |
@@ -213,7 +212,7 @@ Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with to
 | 9.8 | A draft of 1,000 comments, and a reload | all are there | New |
 | 9.9 | An agent reads a long review | a page, and how to read the next | Design |
 | 9.10 | A cursor is nonsense, or from another review | refused, with nothing read | Design |
-| 9.11 | The log | grouped by the revision each finished at, newest first; those from before 7 under “Earlier” | Design; place waiting |
+| 9.11 | An older revision with more than 50 finished threads is opened | the first 50, then the rest as the person asks | New |
 | 9.12 | A host with the laptop away reads past the first page | the first page, saying the rest needs the link | Design |
 
 ## Rows of intent.md this changes

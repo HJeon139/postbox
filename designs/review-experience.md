@@ -75,7 +75,7 @@ flowchart LR
   subgraph Review[The review block]
     direction LR
     D[Draft: Preview or Lines, full width] --> R[Open threads: one line each, under their text]
-    R --> L[Comment log: resolved and outdated]
+    R -->|finished, at the next revision| L[The older revision each was started on]
   end
   P[The person] -- select text, click a line, or mark a figure --> D
   P -- reply, resolve, reopen --> R
@@ -89,7 +89,7 @@ flowchart LR
 - Preview and Lines draw threads the same way, and both fill the width, in full screen too (decision 5).
 - A topic thread opens at its review’s top, and its panel starts at a third of the window, from 440 px to 900 px, which changes [`intent.md`](intent.md), “Layout”, for every topic thread (decision 6). Its line in the conversation says when a review there waits on the person.
 
-### Threads: states, collapse and the comment log
+### Threads: states, collapse and older revisions
 
 ```mermaid
 stateDiagram-v2
@@ -110,8 +110,7 @@ stateDiagram-v2
 
 - **Addressed is new.** When the author resolves a thread someone else started, it becomes addressed, not resolved. The thread’s starter settles it: a reviewer agent when it re-reviews (“Re-review”, below), or the person with one click. Nothing waits on that: the author goes on working, and an addressed thread counts as done for the author’s own progress.
 - **Outdated is new.** After a revision, a sent thread whose quote or line text is gone becomes outdated. It keeps its quote, the revision it was made on, and an excerpt of the text around it: its lines and two on each side, cut to 1,000 characters. It is never moved onto other text, and a reply that reopens it puts it back where its quote is found once, or on its line if every revision since kept that line, or else above the review’s controls with its excerpt ([`architecture/review-threads.md`](architecture/review-threads.md), “Changes to a thread”, decided 11 December 2026). A quote that appears exactly once in the new text follows it anywhere, so a moved paragraph keeps its comments. A quote that appears more than once stays with its own line: where the diff keeps that line, the same line where it’s found once in each text, or the one it became in its run of changes; on it, the same one of two. Otherwise, as when a row is both moved and reworded, it follows only the nearest match within 20 lines, and is outdated if there is none. No word of a line says where the line went: it may be another row’s now, as an owner is. A line comment follows its line only where the line diff the page draws keeps that line, or where it moved inside a block with a line found once in each text, never by a match of its text alone. Where the line diff itself pairs two alike lines, as when one function’s body changes and the next is deleted, the comment follows that diff, as the page draws it, so a deleted function’s closing brace can carry its comment onto the brace the diff kept in its place. Postbox places every thread, whatever place an update sends, since the update may come from a copy read before; an author who wants a comment elsewhere deletes its thread and starts another. A review that changes format, to an app or back, outdates every thread on what it no longer has. The person’s drafts follow by the same rule, over the same diff (`shared/review-follow.mjs`), so a draft and a sent comment never part; a draft whose text is gone stays on the line nearest, marked. A line comment whose line isn’t kept is outdated with its excerpt (the person’s ruling of 11 December 2026 on #2232).
-- **Resolved and outdated threads leave the draft** for the comment log: reached from the block’s own controls, never from a list below them (the owner’s rule of 12 December 2026: a block ends with its bottom controls). Its UI is being designed. It’s grouped by the revision each finished at once the store records one ([`review-cases.md`](review-cases.md), 7 and 9). A count on the block’s bar says how many are there. Opening an outdated one shows its excerpt, not the whole revision: the block keeps only `content` and `previous` (up to 200,000 characters each, `LIMITS.longText`), and keeping 30 revisions would put megabytes into every state snapshot.
-- **Until the comment log lands** (#2217), outdated threads are listed under the review bar, plainly: each opens to its excerpt and its comments, and the person can read them and correct their own last comment, as in any thread. No collapse or paging; the log replaces the list (the person’s ruling of 11 December 2026 on #2232, so no thread is unreadable meanwhile).
+- **Resolved and outdated threads leave the draft** when the next revision lands, and are read on the older revision each was started on. The review’s header has a revision menu, the one apps have, which says how many finished threads each revision has. An older revision opens read-only, with its own text: Postbox keeps each replaced text once, in the blob store, and the item keeps its hash, so no text goes into a state snapshot. One from before that has no text, and shows its threads with their excerpts. Nothing is listed below the controls: a block ends with them (the owner’s rule and choice, 12 December 2026).
 - **Long threads collapse, and nothing caps a review’s comments.** A thread shows its first comment and its newest two, with “Show N more replies” between, which expands in place and stays expanded. Threads and their comments move out of the block into a store of their own, read in pages of a fixed size, so a review holds any number of threads and a thread any number of comments, and each page reads in constant time however many there are (decision 2). The catalog’s caps go with them: 50 comments a thread (`shared/catalog.mjs`), 1,000 threads and 200 open (`REVIEW_THREADS_MAX`, `REVIEW_THREADS_OPEN`) and 2 MiB of comment text (`REVIEW_THREADS_BYTES`). The block keeps counts and one page of a fixed size: the newest open threads. Agents read threads by page too. Where the store lives, how a page reaches the browser and how an agent pages through it are decided in [`architecture/review-threads.md`](architecture/review-threads.md) (proposed): one append-only file a review, an index in memory derived from it, and pages of a fixed size.
 
 ### The person takes part like any reviewer
@@ -136,7 +135,7 @@ sequenceDiagram
   C->>P: review_block: approve, threads resolved
 ```
 
-- A reviewer gets a re-review entry when the author addresses one of its threads (resolves it: “Threads: states, collapse and the comment log”), whether or not the content changed, or revises the text of one of them. An author marking a reviewer’s comment resolved without the reviewer being asked again is what the person reported (#2216), so addressing alone asks. It is a new source of entries, added to the table in [`rooms-at-scale.md`](rooms-at-scale.md), “What an entry is”: **Re-review**, made by the author’s `update_block`, whose item is the block. Entries are never merged there (“Nothing is held, merged or dropped”), so three revisions before the reviewer runs make three entries, but one turn takes them all, and since each points at the block rather than copying it, that turn reads the newest revision, with the diff from the revision the reviewer last saw over its threads’ lines. A revision that touches none of its threads makes no entry, and neither does an update that neither addresses nor revises. So a reviewer re-reads once for all the revisions made before its turn starts ([`review-guide.md`](review-guide.md), “Waits and waste”).
+- A reviewer gets a re-review entry when the author addresses one of its threads (resolves it: “Threads: states, collapse and older revisions”), whether or not the content changed, or revises the text of one of them. An author marking a reviewer’s comment resolved without the reviewer being asked again is what the person reported (#2216), so addressing alone asks. It is a new source of entries, added to the table in [`rooms-at-scale.md`](rooms-at-scale.md), “What an entry is”: **Re-review**, made by the author’s `update_block`, whose item is the block. Entries are never merged there (“Nothing is held, merged or dropped”), so three revisions before the reviewer runs make three entries, but one turn takes them all, and since each points at the block rather than copying it, that turn reads the newest revision, with the diff from the revision the reviewer last saw over its threads’ lines. A revision that touches none of its threads makes no entry, and neither does an update that neither addresses nor revises. So a reviewer re-reads once for all the revisions made before its turn starts ([`review-guide.md`](review-guide.md), “Waits and waste”).
 - Author revises, reviewer re-reviews, reviewer requests changes, author revises is a wake cycle by design: each step is new work. Every review keeps its wake, approvals included, as the person ruled on 13 November 2026 and kept on 10 December 2026 (decision 10). So an approval wakes the author once; with nothing left to revise or address, the author’s turn ends without either, which wakes no reviewer unless it @-mentions one, and the cycle stops there. The chain limit stays the loop guard for a cycle that doesn’t settle.
 - Its verdict shows as “on revision 3, stale” until it answers. The bar shows each reviewer’s newest verdict and the revision it’s on.
 - The person is never woken for re-review. Their addressed threads show as such in the draft, and they can resolve or reopen them when they read; their Approve resolves them all, as a reviewer’s does (decision 1).
@@ -177,11 +176,11 @@ A fixture shared by the review specs, built on `tests/browser/review.mjs`: a scr
 - every thread’s place after 30 revisions, with outdated ones in the log and none on the wrong text;
 - the revision count after replies and resolves;
 - re-review: one turn for a reviewer however many revisions land before it runs, none for a revision that touches none of its threads, and none for a reviewer after an author’s turn that neither revises nor addresses;
-- the draft’s and the log’s sizes at revision 30, a long thread’s collapsed height, and a page of threads and of comments read in the same time at 100 and at 100,000;
+- the draft’s size at revision 30, a long thread’s collapsed height, and a page of threads and of comments read in the same time at 100 and at 100,000;
 - a video larger than the old 20 MiB that starts playing before it has loaded, and a comment at a time in it;
 - Lines and Preview filling the block, at 375, 1440 and 3370 px.
 
-Page cost is held to the scaling bound for live paths (O(1) in room history, at most linear in threads shown): a closed thread draws one line, an open one its first comment and its newest two, and a closed log nothing.
+Page cost is held to the scaling bound for live paths (O(1) in room history, at most linear in threads shown): a closed thread draws one line, an open one its first comment and its newest two, and an older revision nothing until it’s opened.
 
 ## Where this stands
 
@@ -193,7 +192,7 @@ Page cost is held to the scaling bound for live paths (O(1) in room history, at 
 flowchart LR
   F["Stage 1, the fixture at 10 and 30 revisions: #2205"] --> S["Stage 2, stability: #2208, #2209, #2210, #2212"]
   F --> M["Stage 3, the thread model: #2214, #2213, #2215, #2216"]
-  M --> R["Stage 4, one line each, the comment log, then the store: #2217, #2211"]
+  M --> R["Stage 4, one line each, then the store: #2217, #2211"]
   S --> R
   M --> G["Stage 5, media #2219 and figure regions #2220"]
 ```

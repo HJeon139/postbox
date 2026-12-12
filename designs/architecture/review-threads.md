@@ -36,11 +36,11 @@ flowchart LR
 | **A change of threads** | `k: "s"`, `r` revision, `ch`: up to 500 of `[thread id, { s: status, p: place, on: revision, x: old text }]`, with only what changed. Each that finishes a thread on the draft, resolved or outdated, carries `x`, its excerpt then |
 | **A revision** | `k: "r"`, `r` its number, `kept`: what `keptLines()` gives (`shared/review-follow.mjs`), moved blocks included, as runs of `[old line, new line, count]`. Every revision writes one: unchanged text is one whole run, and a change of format is `[]` |
 
-A status is `open`, `addressed`, `resolved`, `outdated` or `deleted`. For an outdated thread, `on` is the revision before its text went, as `outdated.revision` is today. So the journal records the revision each thread finished at, which nothing does today.
+A status is `open`, `addressed`, `resolved`, `outdated` or `deleted`. For an outdated thread, `on` is the revision before its text went, as `outdated.revision` is today. A finished thread is shown on the revision it was started on, which its first line says.
 
 ### The index
 
-For each thread: its starter, status, place, old text, finishing revision, a key, and each comment’s offset, length, author and text hash; and the ids of the person’s comments. The **key** is a number that goes up by one each time a thread opens, finishes or is deleted, so the open and the finished lists are each in key order. It’s outside the state, as `shared/item-index.mjs` keeps its own.
+For each thread: its starter, the revision it was started on, status, place, old text, a key, and each comment’s offset, length, author and text hash; and the ids of the person’s comments. The **key** is a number that goes up by one each time a thread opens, finishes or is deleted, so the open and the finished lists are each in key order. It’s outside the state, as `shared/item-index.mjs` keeps its own.
 
 ### What the item keeps
 
@@ -107,14 +107,14 @@ Measured with the prototype on the developer’s Mac on 12 December 2026, at 4 c
 
 ### Deleting a thread
 
-`update_block` takes `{ id, delete: true }` on a thread its author started, in any state, and writes one `s` line. The comment log says “Deleted by @author at revision 7, with 3 comments from @critic and 1 from you”. Its id stays taken, a reply or a correction is refused, and no page gives its words. What the person wrote there unread still reaches the author at its next turn. A delete hides: the words stay in the journal until the conversation is erased, and the log’s line and the author’s answer say so.
+`update_block` takes `{ id, delete: true }` on a thread its author started, in any state, and writes one `s` line. Its place there says “Deleted by @author at revision 7, with 3 comments from @critic and 1 from you”. Its id stays taken, a reply or a correction is refused, and no page gives its words. What the person wrote there unread still reaches the author at its next turn. A delete hides: the words stay in the journal until the conversation is erased, and that line and the author’s answer say so.
 
 ## Pages
 
 | Page | Size | Cursor |
 |---|---|---|
 | Open threads: all, on a range of lines, or one starter’s | 20 | the last one’s key |
-| The comment log: finished and deleted, newest first | 50 | the last one’s key |
+| One revision’s finished and deleted threads, newest first | 50 | the revision and the last one’s key |
 | A thread’s comments, newest first | 50 | the thread’s id and a comment’s number |
 | One send’s comments, in the order sent | 50 | the answer line’s item id and a comment’s number |
 
@@ -150,7 +150,7 @@ The prototype ran 1,400 random rooms on the real store, with failed and half-wri
 
 ## Existing rooms
 
-A review moves on its first write, or in a background pass, one at a time. The queue reads it as `revisedReview` does (`server/review-person.mjs`), with comments kept only in an old answer. It writes the journal, then one `item.patch` that adds `review` and `reviewers`, replaces `block` whole without its threads, and sets `reviews` and `unasked` to `null`: a key set to `undefined` isn’t in the event log’s JSON, so a restart would bring it back. Readers look for `review` first, so one that runs while the event is held reads the old shape, whole, or the new. Until then readers build the first page from the old shape. A moved thread’s `on` is the current revision, or its `outdated.revision`. One resolved before the move has no finishing revision, so the log lists it under “Earlier”.
+A review moves on its first write, or in a background pass, one at a time. The queue reads it as `revisedReview` does (`server/review-person.mjs`), with comments kept only in an old answer. It writes the journal, then one `item.patch` that adds `review` and `reviewers`, replaces `block` whole without its threads, and sets `reviews` and `unasked` to `null`: a key set to `undefined` isn’t in the event log’s JSON, so a restart would bring it back. Readers look for `review` first, so one that runs while the event is held reads the old shape, whole, or the new. Until then readers build the first page from the old shape. A moved thread’s `on` is the current revision, or its `outdated.revision`. It’s filed under the revision `item.past` has it under.
 
 `DATA_FORMAT` goes up by one, by hand, since a stored `item.patch` means something new (`server/store-format.mjs`). An older Postbox then refuses the folder, naming the version to run. A fresh start removes `reviews` too (`server/store-recover.mjs`).
 
