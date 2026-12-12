@@ -145,7 +145,7 @@ The sources cover everything that starts a turn today (the callers of `deliver` 
 | Event | What an app sent for the person’s click | `server/apps.mjs` (`appEvent`) | The event’s text |
 | Check | What a check found in the agent’s work | `server/lint-delivery.mjs` | Text |
 | Scheduled | A scheduled wake coming due | `server/scheduled-wakes.mjs` | Its note, as text |
-| Copy failed | Planned ([architecture/review-media.md](architecture/review-media.md)): a review file Postbox couldn’t copy after its call returned, told to the block’s author | `item.file`’s `failed` | The block |
+| Copy failed | Planned ([architecture/review-media.md](architecture/review-media.md)): a review file Postbox couldn’t copy after its call returned, told to the block’s author | A copy failing (the item’s `item.patch`) | The block |
 | Notice | Something Postbox tells an agent that it needn’t act on now | None rides today: a notice starts a turn of its own (`refusedMentions` in `server/mention-wakes.mjs`) | Text |
 
 - **A review is the one entry an agent causes without an @-mention** (the person’s ruling of 13 November 2026 that a review keeps its wake). It goes through the same inbox, not a path of its own.
