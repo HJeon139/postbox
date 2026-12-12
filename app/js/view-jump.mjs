@@ -56,7 +56,8 @@ function drawnRect(item, el) {
  * @param {Element} el @param {'start' | 'center' | 'nearest'} [block]
  */
 export function jumpTo(el, block = 'center') {
-  const item = el.closest('.transcript > [data-key]');
+  // A review full screen scrolls in its own box, over the transcript (review-view.mjs, fullScreen).
+  const item = el.closest('.rv-full') ? null : el.closest('.transcript > [data-key]');
   const view = item?.parentElement ? views.get(item.parentElement) : undefined;
   const s = view?.box();
   if (!view || !s || !(item instanceof HTMLElement)) {
