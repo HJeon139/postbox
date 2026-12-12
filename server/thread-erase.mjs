@@ -2,6 +2,7 @@
 // last agent (#320). Kept apart from server/runtime.mjs, which is at its size; it takes the runtime first. It reads the
 // threads and sessions pending, as the deletes that call it do: one made behind a held commit is erased too.
 
+import { setAside } from './review-folders.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
 
 /**
@@ -26,8 +27,15 @@ export function eraseThreads(rt, ids, why, stopped = []) {
     }
     for (const app of Object.values(rt.store.pending.apps())) if (app.threadId === id) rt.store.emit('remove', { kind: 'app', id: app.id });
   }
+  // Its reviews’ files are set aside before the threads go, and removed once the erase is on disk.
+  const removeReviews = setAside(rt.store, ids);
   // A conversation’s root takes its room’s assets with it (#516 S3, the person’s choice of 2 November 2026); a topic or
   // side thread alone is never a room, so it takes none.
   for (const id of ids) if (!rt.store.pending.thread(id)?.parentId) rt.store.emit('asset.erase', { room: id, at: Date.now() });
   for (const id of [...ids].reverse()) rt.store.emit('remove', { kind: 'thread', id });
+  removeReviews().catch((e) =>
+    console.error(
+      `Postbox couldn’t remove a deleted conversation’s review files yet: ${e.message.replace(/\.$/, '')}. It finishes at the next Retry or start.`,
+    ),
+  );
 }

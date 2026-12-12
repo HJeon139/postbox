@@ -167,6 +167,17 @@ function rounds(base, itemOf, tools) {
       sent += comments.length;
     }
   }
+  /** @perf comments on every other paragraph, on its line or its quote in turn: a tall draft, with no line’s threads filling the view. */
+  function spread() {
+    const at = Array.from({ length: PARAGRAPHS }, (_v, i) => i).filter((i) => i % 2 && lineOf(revision, i));
+    const comments = at.map((i) => ({
+      ...(i % 4 === 1 ? { line: lineOf(revision, i) } : quoteOn(revision, i)),
+      text: `@perf on paragraph ${i} in revision ${revision}: how much?`,
+    }));
+    const said = tools('perf').review_block({ blockId: base.id, verdict: 'comment', comments });
+    expect(said.ok, said.message).toBe(true);
+    sent += comments.length;
+  }
   function revise() {
     const threads = (itemOf().block.threads ?? []).map((/** @type {any} */ t) =>
       t.status === 'open' ? { ...t, status: 'resolved', comments: [...t.comments, { author: '@author', text: `Done in revision ${revision + 1}.` }] } : t,
@@ -183,5 +194,5 @@ function rounds(base, itemOf, tools) {
   const to = (n) => {
     while (revision < n) round();
   };
-  return { comment, revise, round, to, revision: () => revision, sent: () => sent };
+  return { comment, spread, revise, round, to, revision: () => revision, sent: () => sent };
 }

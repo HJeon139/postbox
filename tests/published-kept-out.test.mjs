@@ -162,7 +162,7 @@ const GET_ROUTES = {
     status: 200,
   },
   '^\\/api\\/threads\\/([^/]+)\\/work\\/git$': { paths: (i) => [`/api/threads/${i.thread}/work/git`], status: 200 },
-  // A file’s diff, a command’s output, a room asset, a changed file, an app’s data file, a review’s image and an upload
+  // A file’s diff, a command’s output, a room asset, a changed file, an app’s data file, a review’s image or older revision, and an upload
   // answer one file’s bytes, by id; this room has none, so each answers its 404, never the state.
   '^\\/api\\/threads\\/([^/]+)\\/work\\/files\\/([^/]+)\\/diff$': { paths: (i) => [`/api/threads/${i.thread}/work/files/wf_none/diff`], status: 404 },
   '^\\/api\\/threads\\/([^/]+)\\/work\\/commands\\/([^/]+)\\/output$': {
@@ -174,6 +174,10 @@ const GET_ROUTES = {
   '^\\/api\\/apps\\/([^/]+)\\/files\\/([^/]+)$': { paths: (i) => [`/api/apps/${i.app}/files/none.json`], status: 404 },
   '^\\/api\\/threads\\/([^/]+)\\/items\\/([^/]+)\\/files\\/([^/]+)$': {
     paths: (i) => [`/api/threads/${i.thread}/items/${i.item}/files/none.png`],
+    status: 404,
+  },
+  '^\\/api\\/threads\\/([^/]+)\\/items\\/([^/]+)\\/revisions\\/(\\d+)$': {
+    paths: (i) => [`/api/threads/${i.thread}/items/${i.item}/revisions/1`],
     status: 404,
   },
   '^\\/api\\/files\\/([^/]+)$': { paths: () => ['/api/files/fi_none'], status: 404 },

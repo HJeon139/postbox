@@ -4,14 +4,17 @@
 // SHA-256 (servedReviewFile), never by a path in the content.
 
 import { basename } from 'node:path';
-import { LIMITS, REVIEW_IMAGES } from '../shared/limits.mjs';
+import { LIMITS, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
 import { AgentFileError, FILE_NAME } from './agent-files.mjs';
 import { imageInfo } from './image-check.mjs';
+import { skippedFile, skippedText } from './review-skips.mjs';
 
 /** A review’s file as the item keeps it. @typedef {{ name: string, ref: string|null, sha256: string, size: number, type: string, width: number, height: number }} ReviewFile */
-
-const MiB = 1024 * 1024;
+/** @typedef {import('./image-check.mjs').ImageInfo} ImageInfo */
+/** @typedef {import('./review-skips.mjs').SkipCode} SkipCode */
+/** @typedef {import('./review-skips.mjs').SkippedFile} SkippedFile */
+/** The files a show or an update carries for a review; held is set once its item took them. @typedef {{ files?: ReviewFile[], skipped?: SkippedFile[], held?: boolean }} GivenFiles */
 
 /**
  * The relative path an agent gave, kept as a key Markdown can name only when it’s plain (§1): relative, with no
@@ -25,57 +28,102 @@ export function keptRef(path) {
 }
 
 /**
- * Checks a list of files a review names and stores each: its count and names, its bytes by content, its size, and
- * the revision’s total. read(path, max, what) gives a file’s bytes: the agent’s folder here, or a host’s base64.
+ * Looks at the files a review names and stores the ones it can take, in the order sent: the first LIMITS.appFiles,
+ * each by its name, its bytes and its size, then what they come to together. One it can’t take is skipped, with why
+ * (#2219), and never fails the others. read(f, max, what) gives a file’s bytes: the agent’s folder here, or a host’s base64.
  * @param {import('./asset-service.mjs').Assets} assets @param {unknown} wanted  [{ name?, path }]
- * @param {(f: any, max: number, what: string) => Promise<Buffer>} read
- * @returns {Promise<{ files: ReviewFile[], settle: (keep: boolean) => Promise<void> }>}
+ * @param {(f: any, max: number, what: string) => Promise<Buffer>} read @param {string} [content]  the draft
+ * @returns {Promise<{ files: ReviewFile[], skipped: SkippedFile[], more: number, settle: (keep: boolean) => Promise<void> }>}
+ *   more: how many it skipped past the ones it lists (REVIEW_SKIPPED.files)
  */
-export async function storeReviewFiles(assets, wanted, read) {
+export async function storeReviewFiles(assets, wanted, read, content = '') {
   if (!Array.isArray(wanted)) throw new AgentFileError('files is a list: [{ name?, path }].');
-  if (wanted.length > LIMITS.appFiles) throw new AgentFileError(`A review carries up to ${LIMITS.appFiles} files.`);
   const { blobs } = assets;
   if (!blobs) throw new AgentFileError('This Postbox can’t store files.');
-  // Every file is read and checked before any is stored, so a call refused at its last file leaves no blob behind.
-  /** @type {{ name: string, path: unknown, buf: Buffer, info: { type: string, width: number, height: number } }[]} */
+  // Every file is read and checked before any is stored, so a call refused for its block leaves no blob behind.
+  /** @type {{ name: string, path: string, buf: Buffer, info: ImageInfo }[]} */
   const checked = [];
-  let total = 0;
-  for (const f of wanted) {
-    const path = typeof f === 'string' ? f : f?.path;
-    const name = String((typeof f === 'object' && f?.name) || basename(String(path ?? '')));
-    if (!FILE_NAME.test(name)) throw new AgentFileError(`“${name}” can’t name a file: use letters, digits and - _ . (up to 64).`);
-    if (checked.some((x) => x.name === name)) throw new AgentFileError(`Two files are named “${name}”.`);
-    const buf = await read(f, REVIEW_IMAGES.reviewImageBytes, `the image “${name}” (up to ${REVIEW_IMAGES.reviewImageBytes / MiB} MiB)`);
-    total += buf.length;
-    if (total > REVIEW_IMAGES.reviewImagesBytes) throw new AgentFileError(`A review’s images are up to ${REVIEW_IMAGES.reviewImagesBytes / MiB} MiB together.`);
-    checked.push({ name, path, buf, info: imageOf(name, buf) });
+  /** @type {SkippedFile[]} */
+  const skipped = [];
+  for (const f of wanted.slice(0, LIMITS.appFiles)) {
+    const file = namedFile(f);
+    const got = await checkedFile(file, f, checked, read);
+    if ('buf' in got) checked.push({ ...file, ...got });
+    else skipped.push(skippedFile(file, got.skip, content));
   }
+  const past = wanted.slice(LIMITS.appFiles);
+  const listed = past.slice(0, REVIEW_SKIPPED.files - skipped.length);
+  for (const f of listed) skipped.push(skippedFile(namedFile(f), 'past', content));
+  return { ...(await stored(blobs, checked)), skipped, more: past.length - listed.length };
+}
+
+/** A file’s name and path as a call gives them: its own name, or its path’s last part. @param {any} f @returns {{ name: string, path: any }} */
+function namedFile(f) {
+  const path = typeof f === 'string' ? f : f?.path;
+  return { name: typeof f?.name === 'string' && f.name ? f.name : basename(typeof path === 'string' ? path : ''), path };
+}
+
+/**
+ * One file’s bytes, type and size, or why the review can’t take it beside the ones it already has.
+ * @param {{ name: string, path: unknown }} file @param {any} f  the file as the call gave it, for read
+ * @param {{ name: string, buf: Buffer }[]} before @param {(f: any, max: number, what: string) => Promise<Buffer>} read
+ * @returns {Promise<{ buf: Buffer, info: ImageInfo } | { skip: SkipCode | { why: string } }>}
+ */
+async function checkedFile({ name, path }, f, before, read) {
+  if (typeof path !== 'string' || !path.trim()) return { skip: 'no-path' };
+  if (!FILE_NAME.test(name)) return { skip: 'name' };
+  if (before.some((x) => x.name === name)) return { skip: 'same-name' };
+  /** @type {Buffer} */
+  let buf;
+  try {
+    buf = await read(f, REVIEW_IMAGES.reviewImageBytes, `the file “${name}”`);
+  } catch (e) {
+    if (e instanceof AgentFileError && e.code) return { skip: e.code };
+    // The system refused to open or read it, and its message names the path. Anything else is a bug, and is thrown.
+    if (e instanceof Error && 'syscall' in e) return { skip: 'unopened' };
+    throw e;
+  }
+  const info = imageOf(buf);
+  if ('why' in info) return { skip: info };
+  if (before.reduce((sum, x) => sum + x.buf.length, buf.length) > REVIEW_IMAGES.reviewImagesBytes) return { skip: 'together' };
+  return { buf, info };
+}
+
+/** An image’s type and size by its bytes, or why a review can’t take it. @param {Buffer} buf @returns {ImageInfo | { why: string }} */
+function imageOf(buf) {
+  try {
+    return imageInfo(buf);
+  } catch (e) {
+    const { code, message } = /** @type {Error & { code?: string }} */ (e);
+    if (!code) throw e;
+    // Its other refusals already say what to send.
+    return { why: code === 'not-an-image' ? `${message} Send one of those instead.` : message };
+  }
+}
+
+/**
+ * Checked files put in the blob store, staged: the call that carries them settles them once it’s known whether the
+ * block was shown (keptIfShown).
+ * @param {import('./blobs.mjs').Blobs} blobs @param {{ name: string, path: string, buf: Buffer, info: ImageInfo }[]} checked
+ * @returns {Promise<{ files: ReviewFile[], settle: (keep: boolean) => Promise<void> }>}
+ */
+async function stored(blobs, checked) {
   /** @type {ReviewFile[]} */
-  const stored = [];
-  // Staged: the call that carries them settles them once it’s known whether the block was shown (keptIfShown).
+  const files = [];
   /** @type {{ sha256: string, fresh: boolean }[]} */
   const puts = [];
   try {
     for (const { name, path, buf, info } of checked) {
       const { sha256, size, fresh } = await blobs.put(buf, { staged: true });
       puts.push({ sha256, fresh });
-      stored.push({ name, ref: keptRef(path), sha256, size, ...info });
+      files.push({ name, ref: keptRef(path), sha256, size, ...info });
     }
   } catch (e) {
     // A put that failed settled its own hold (Blobs.put); the ones before it are released here, so none is left.
     await blobs.settle(puts, false);
     throw e;
   }
-  return { files: stored, settle: (keep) => blobs.settle(puts, keep) };
-}
-
-/** An image’s type and size by its bytes (imageInfo), refused in the agent’s words with its name. @param {string} name @param {Buffer} buf */
-function imageOf(name, buf) {
-  try {
-    return imageInfo(buf);
-  } catch (e) {
-    throw new AgentFileError(`The image “${name}”: ${e instanceof Error ? e.message : String(e)}`);
-  }
+  return { files, settle: (keep) => blobs.settle(puts, keep) };
 }
 
 /**
@@ -91,7 +139,7 @@ const fromFolders = (assets, sessionId) => (f, max, what) => assets.agentFile(se
  * for a remote turn (server/remote/turns-tools.mjs), which only that path passes.
  * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {string} name  the tool @param {any} args
  * @param {(f: any, max: number, what: string) => Promise<Buffer>} [read]
- * @returns {Promise<{ args: any, files?: ReviewFile[], settle?: (keep: boolean) => Promise<void> }>}
+ * @returns {Promise<{ args: any, files?: ReviewFile[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }>}
  */
 export async function blockFiles(assets, sessionId, name, args, read = fromFolders(assets, sessionId)) {
   if (!carriesBlockFiles(name, args)) return { args };
@@ -101,24 +149,25 @@ export async function blockFiles(assets, sessionId, name, args, read = fromFolde
     throw new AgentFileError('A review’s files go with a revision, not with a withdraw or an outcome. Send it without files.');
   if (block.type !== 'review') throw new AgentFileError('Only a review block carries files: images its Markdown shows. Send this block without files.');
   const { files: wanted, ...rest } = block;
-  const { files, settle } = await storeReviewFiles(assets, wanted, read);
-  return { args: { ...args, block: rest }, files, settle };
+  return { args: { ...args, block: rest }, ...(await storeReviewFiles(assets, wanted, read, String(rest.content ?? ''))) };
 }
 
 /**
  * Runs the tool a call’s review images go with, and settles them (#780, #828): kept when an item took them, and
  * removed from the blob store otherwise, so a call that refused, threw, or answered without showing them leaves no
  * blob behind. The tool says an item took them by setting given.held where it writes them onto the item
- * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing.
- * @param {{ args: any, files?: any[], settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
+ * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
+ * file that was skipped, and why (#2219).
+ * @param {{ args: any, files?: any[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
  *   app’s data files, staged the same way (stageFiles, #1702)
- * @param {(given: { files?: any[], held?: boolean }) => any} call  the tool, given the files
+ * @param {(given: { files?: any[], skipped?: SkippedFile[], held?: boolean }) => any} call  the tool, given the files
  */
 export async function keptIfShown(app, call) {
-  /** @type {{ files?: any[], held?: boolean }} */
-  const given = app.files ? { files: app.files, held: false } : {};
+  /** @type {{ files?: any[], skipped?: SkippedFile[], held?: boolean }} */
+  const given = app.files ? { files: app.files, skipped: app.skipped, held: false } : {};
   try {
-    return await call(given);
+    const reply = await call(given);
+    return given.held && app.skipped?.length ? { ...reply, message: `${reply.message}${skippedText(app.skipped, app.more ?? 0)}` } : reply;
   } finally {
     await app.settle?.(given.held === true);
   }

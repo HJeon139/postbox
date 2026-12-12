@@ -98,6 +98,8 @@ async function landIn(itemId, thread, wanted, pressed) {
   await frame();
   await frame();
   node = find() ?? node;
+  // A review that shows an older revision goes back to the one that waits (review-revisions.mjs).
+  /** @type {HTMLElement | null} */ (node.querySelector('[data-part="revision-back"]'))?.click();
   jumpTo(node);
   // Tell its transcript now, as its scroll event would a frame later: what grows in between (an app’s check giving way to
   // its frame) would read as the view having stopped short of the end, and be held there, the item under the composer (#410).

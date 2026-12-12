@@ -29,7 +29,7 @@ import { sortedRows } from './table-sort.mjs';
 // The answer says which revision it’s for, so one the agent replaced before the page drew it is refused instead of
 // landing on text they didn’t see. When the page draws a newer revision, it says so at once, with the diff from the
 // text they saw (stale), and their next click answers what’s on screen: a change never costs a click to find out.
-/** @type {Map<string, { revision: number, block: any, stale: { block: any } | null }>} */
+/** @type {Map<string, { revision: number, block: any, stale: { block: any, revision: number } | null }>} */
 const seen = new Map();
 function track(item) {
   if (!ASKING.has(item.block.type) || item.answered) return void seen.delete(item.id);
@@ -39,26 +39,18 @@ function track(item) {
   if (rev <= s.revision) return;
   // The diff is from the first version the page showed, however many revisions arrive before the person answers, so a
   // change in one of them is never hidden by the next. A refusal’s error, from before this version arrived, is moot.
-  Object.assign(s, { revision: rev, block: item.block, stale: { block: s.stale?.block ?? s.block } });
+  Object.assign(s, { revision: rev, block: item.block, stale: s.stale ?? { block: s.block, revision: s.revision } });
   const d = drafts.get(item.id);
   if (d) d.error = null;
 }
-// The notice on a block the agent changed after the page showed it. It goes below the block’s buttons, so it never
-// moves one under a pointer, and it never takes focus: it reports what happened, and asks nothing.
-const STALE_TEXT = {
-  choice: 'The agent changed this since you first saw it. Your choice is kept where the new version still has it.',
-  form: 'The agent changed this since you first saw it. Your answers are kept: check them against the new version.',
-  confirm: 'The agent changed this since you first saw it. What it asks you to confirm is the text above.',
-  review: null, // a draft’s review says so itself, with Show changes (review-view.mjs, revisedNote)
-  // An app review has no lines to mark.
-  reviewApp: 'The agent changed this since you looked. Your comments are kept.',
-};
-const staleNote = (item) => {
-  if (!seen.get(item.id)?.stale || item.answered || item.closed) return null;
-  const b = item.block;
-  const text = STALE_TEXT[b.type === 'review' && b.format === 'app' ? 'reviewApp' : b.type];
-  return text && h('div.callout.stale-note', { id: `${item.id}-stale`, role: 'status' }, icon('edit'), h('span', text));
-};
+// A choice, form or confirm the agent changed after the page showed it says so in its header, beside its kind: there it
+// moves no button, and nothing is below them (the owner, 12 December 2026). It never takes focus: it reports, and asks
+// nothing. A review shows its new revision’s number there instead.
+const SAYS_CHANGED = new Set(['choice', 'form', 'confirm']);
+const staleNote = (item) =>
+  SAYS_CHANGED.has(item.block.type) && seen.get(item.id)?.stale && !item.answered && !item.closed
+    ? h('span.small.dim.stale-note', { id: `${item.id}-stale`, role: 'status' }, 'Changed', h('span', ' since you first saw it'))
+    : null;
 const md = (src, cls = '') => h(`div.md${cls}`, { html: trusted(renderMarkdown(src)) });
 const KIND = {
   choice: 'Choice',
@@ -87,7 +79,7 @@ export function renderBlock(item, ctx) {
   const node = r(b, asDrawn(item), ctx);
   closing(node, item, (setError) => submit(item, ctx, 'dismiss', {}, setError));
   const note = staleNote(item);
-  if (note) node.append(note);
+  if (note) node.querySelector('.block-head > .kind')?.before(note);
   node.classList.add('block');
   node.setAttribute('role', 'group');
   node.dataset.blockItem = item.id;

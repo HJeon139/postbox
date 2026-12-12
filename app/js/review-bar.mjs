@@ -1,16 +1,17 @@
 // The foot of a review block (moved out of app/js/review.mjs, at its size ceiling): the person’s answer once they
-// answered, or the review bar, with the threads’ count, the reviewers, the verdict and Submit.
+// answered, or the review bar, with what’s open and what reviewers said, the verdict and Submit. Nothing goes below it: a
+// block ends at its controls (designs/intent.md, “Dynamic UI”).
 
-import { h, icon, plural, timeOf } from './dom.mjs';
-import { reviewersOf, threadsCount } from './review-bar-summary.mjs';
+import { h, icon, timeOf } from './dom.mjs';
+import { barText } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
 
 /**
  * @param {any} item @param {any} b @param {any} d  the review’s local answer
- * @param {{ done: boolean, ctx: any, kit: any, rerender: () => HTMLElement }} env
+ * @param {{ done: boolean, ctx: any, kit: any, threads: any[], rerender: () => HTMLElement }} env  threads: those the draft shows
  * @returns {HTMLElement}
  */
-export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
+export function reviewFoot(item, b, d, { done, ctx, kit, threads, rerender }) {
   const { submit, errLine, outcomeLine } = kit;
   if (done) {
     return h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item));
@@ -23,14 +24,7 @@ export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
   setError(d.error);
   return h(
     'div.block-foot.review-bar',
-    h(
-      'span.small',
-      b.threads?.length ? h('b', threadsCount(b.threads)) : null,
-      b.threads?.length && d.comments.length ? ' · ' : '',
-      d.comments.length ? h('b', plural(d.comments.length, 'draft comment')) : b.threads?.length ? '' : h('span.dim', 'No comments yet'),
-      reviewersOf(item, b),
-    ),
-    h('span.grow'),
+    h('span.small.dim.rv-said', barText(item, d, threads)),
     verdictChoice(d, rerender),
     h(
       'button.btn.send',

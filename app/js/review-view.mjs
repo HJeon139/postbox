@@ -19,10 +19,12 @@ const FOCUSABLE = 'button, [href], input, select, textarea, summary, iframe, [ta
  * @param {any} item @param {any} b @param {any} d @param {boolean} hasDiff @returns {'preview' | 'lines'}
  */
 export function viewOf(item, b, d, hasDiff) {
+  // Opened at a revision with changes to read, it shows them; one that arrives later moves the person to no other view.
+  d.view ??= hasDiff ? 'diff' : 'plain';
   if (b.format !== 'markdown') return 'lines';
   const revision = revisionOf(item, b);
   // Once the page has drawn it, the view is the person’s: a revision that arrives keeps it (designs/review-experience.md,
-  // “Revisions don’t move the person”), and its notice offers the changes (revisedNote).
+  // “Revisions don’t move the person”); Changes shows what it changed.
   if (d.mode) return d.mode;
   let saved = null;
   try {
@@ -48,20 +50,21 @@ export function setView(item, b, d, mode) {
 
 /**
  * Two or more choices, one pressed. After a choice the block is drawn again, and focus stays on it.
- * @param {string} label @param {[string, string][]} options  value and label @param {string} value
+ * @param {string} label @param {[string, string, boolean?][]} options  value, label, and whether it can’t be chosen @param {string} value
  * @param {(v: string) => HTMLElement} choose  draws the block again
  */
 export function seg(label, options, value, choose) {
   return h(
     'span.seg',
     { role: 'radiogroup', 'aria-label': label },
-    options.map(([v, text]) =>
+    options.map(([v, text, off]) =>
       h(
         'button',
         {
           type: 'button',
           role: 'radio',
           'aria-checked': String(v === value),
+          disabled: off === true,
           onclick: () => /** @type {HTMLElement | null} */ (choose(v).querySelector(`[aria-label="${label}"] [aria-checked="true"]`))?.focus(),
         },
         text,
@@ -78,6 +81,15 @@ let full = null;
  * @type {Map<string, number>}
  */
 const fullAt = new Map();
+/** The review the person is opening full screen now: it fades in then, and not each time it’s drawn again (#2243). @type {string | null} */
+let opening = null;
+
+/** Said by a review’s block once it’s no longer full screen. */
+export const FULL_CLOSED = 'reviewfullclosed';
+/** The box on the page is box: one drawn again for an agent’s update keeps it (review-full.mjs). @param {HTMLElement} box */
+export function fullIn(box) {
+  if (full) full.box = box;
+}
 
 /**
  * The full-screen button for a review’s head, and fit, which makes the block drawn full screen if it is.
@@ -86,8 +98,14 @@ const fullAt = new Map();
 export function fullScreen(id, rerender) {
   const toggle = (node) => {
     if (fullAt.has(id)) fullAt.delete(id);
-    else fullAt.set(id, node.offsetHeight);
-    /** @type {HTMLElement | null} */ (rerender().querySelector('.rv-full-btn'))?.focus();
+    else {
+      fullAt.set(id, node.offsetHeight);
+      opening = id;
+    }
+    const block = rerender();
+    /** @type {HTMLElement | null} */ (block.querySelector('.rv-full-btn'))?.focus();
+    // The conversation behind it catches up with what waited (thread.mjs).
+    if (!fullAt.has(id)) block.dispatchEvent(new Event(FULL_CLOSED, { bubbles: true }));
   };
   const btn = h('button.btn.icon.sm.rv-full-btn', { type: 'button', 'aria-label': fullAt.has(id) ? 'Exit full screen' : 'Full screen' }, icon('expand'));
   return {
@@ -99,6 +117,8 @@ export function fullScreen(id, rerender) {
       // The block keeps its height in the conversation, so nothing below it jumps.
       node.style.minHeight = `${fullAt.get(id)}px`;
       box.classList.add('rv-full');
+      if (opening === id) box.classList.add('opening');
+      opening = null;
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
       box.setAttribute('aria-labelledby', titleId);
@@ -138,25 +158,3 @@ addEventListener('keydown', (e) => {
     (e.shiftKey ? last : first).focus();
   }
 });
-
-/**
- * The notice on a draft revised since the page showed it: which revision arrived, under the block’s buttons, so it
- * never moves one under the pointer, and never taking focus. Show changes opens Lines with the diff from the text the
- * person first saw, unless that’s already open. @param {number} revision @param {(() => void) | null} show
- */
-export function revisedNote(revision, show) {
-  return h(
-    'div.callout.stale-note',
-    { role: 'status' },
-    icon('edit'),
-    h('span', `Revision ${revision} arrived. Your comments are kept.`),
-    show ? h('button.btn.sm.ghost', { type: 'button', onclick: show }, 'Show changes') : null,
-  );
-}
-
-/** Show changes: Lines, with the diff, and focus on the choice of changes. @param {any} item @param {any} b @param {any} d @param {() => HTMLElement} rerender */
-export function showChanges(item, b, d, rerender) {
-  setView(item, b, d, 'lines');
-  d.view = 'diff';
-  /** @type {HTMLElement | null} */ (rerender().querySelector('[aria-label="Changes"] [aria-checked="true"]'))?.focus();
-}

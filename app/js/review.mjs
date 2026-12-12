@@ -4,7 +4,6 @@
 
 import { diffLines } from '/shared/line-diff.mjs';
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { onDraft } from '/shared/review-comments.mjs';
 import { splitLines } from '/shared/review-diff.mjs';
 import { reviewFileKeys } from '/shared/review-files.mjs';
 import { followLines } from '/shared/review-follow.mjs';
@@ -14,23 +13,28 @@ import { keepBlockFocus } from './block-focus.mjs';
 import { h, trusted } from './dom.mjs';
 import { rerenderAround, reviewApp } from './review-app.mjs';
 import { reviewFoot } from './review-bar.mjs';
-import { followOpen, reviewDraft, startComment, stopComment } from './review-draft.mjs';
+import { followOpen, newReviewDraft, reviewDraft, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
+import { reviewBox } from './review-head.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
-import { answerReceipt } from './review-receipt.mjs';
+import { comparedWith, inDraft, viewed } from './review-revisions.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { outdatedList, threadBox as threadsFor } from './review-threads.mjs';
-import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
+import { threadAlone, threadBox as threadsFor } from './review-threads.mjs';
+import { setView, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
 // commented line by line; apps by the anchors they register. Comments stay drafts until you submit them all with a
 // verdict. A revision shows as a diff, with each of your comments marked resolved or open.
 
-export function renderReview(b, item, ctx, kit) {
+export function renderReview(now, item, ctx, kit) {
   const { draft, seen, renderBlock, head } = kit;
-  const d = reviewDraft(item, b.content, draft);
+  const mine = reviewDraft(item, now.content, draft);
+  // An older revision is read in the draft’s place, with nothing of the person’s draft on it, and none of it changed.
+  const past = viewed(item, now);
+  const b = past ? { ...now, ...past.was, content: past.text ?? '', previous: undefined } : now;
+  const d = past ? { ...newReviewDraft(b.content), mode: mine.mode, view: 'plain' } : mine;
   const files = reviewFileKeys(ctx.threadId, item); // its attached images, as Preview resolves them (#780)
   const onPage = d.on;
   // Draft comments name lines of the text they were written on. If the agent changed it under them (#123), each
@@ -42,7 +46,7 @@ export function renderReview(b, item, ctx, kit) {
     followOpen(d, d.on, b.content);
     d.on = b.content;
   }
-  if (!item.answered) keepReviewDraft(item.id, item.revision ?? 1, d);
+  if (!item.answered && !past) keepReviewDraft(item.id, item.revision ?? 1, d);
   // An app review keeps its app’s frame across it (#1726): only what’s around the app changes.
   const rerender = () => rerenderAround(item.id, node, () => renderBlock(item, ctx));
   const compose = (key) => {
@@ -56,77 +60,40 @@ export function renderReview(b, item, ctx, kit) {
     if (typeof key === 'object' && key) return focusQuote(n, key);
     /** @type {HTMLElement | null} */ (n.querySelector(`.g-mark[data-line="${CSS.escape(String(key))}"]`))?.focus();
   };
-  const done = item.answered;
-  // After the agent changed the draft on screen (blocks.mjs, track), the diff is from the text the person first saw,
-  // unless that is exactly the agent’s own previous, whose diff the review offers as it always did. The change alone
-  // never switches Preview to Lines: which view is open stays the person’s.
-  const stale = done ? null : (seen.get(item.id)?.stale ?? null);
-  const saw = stale && b.format !== 'app' ? String(stale.block.content ?? '') : null;
-  const since = saw !== null && saw !== b.previous ? saw : null;
-  const before = since ?? b.previous;
-  const hasDiff = since !== null || !!b.previous;
+  const done = item.answered || past !== null;
+  // After the agent changed the draft on screen (blocks.mjs, track), the diff is from the text the person first saw. The
+  // change alone switches no view: which is open stays the person’s.
+  const compared = past || b.format === 'app' ? null : comparedWith(item, b, done ? null : (seen.get(item.id)?.stale ?? null));
   const mode = viewOf(item, b, d, !!b.previous);
-  const isDiff = hasDiff && d.view === 'diff' && mode === 'lines';
-  const views = [];
-  if (b.format === 'markdown')
-    views.push(
-      seg(
-        'View',
-        [
-          ['preview', 'Preview'],
-          ['lines', 'Lines'],
-        ],
-        mode,
-        (m) => {
-          setView(item, b, d, /** @type {'preview' | 'lines'} */ (m));
-          return rerender();
-        },
-      ),
-    );
-  if (hasDiff && mode === 'lines') {
-    // One count, written “revision N” in the header, the receipt and the bar (#2214).
-    const diff = since !== null ? 'Changes since you looked' : `Diff revision ${revisionOf(item, b) - 1} → ${revisionOf(item, b)}`;
-    const plain = since !== null ? 'Current' : `Revision ${revisionOf(item, b)}`;
-    views.push(
-      seg(
-        'Changes',
-        [
-          ['diff', diff],
-          ['plain', plain],
-        ],
-        isDiff ? 'diff' : 'plain',
-        (v) => {
-          d.view = v;
-          return rerender();
-        },
-      ),
-    );
-  } else views.push(h('span.small.dim', `Revision ${revisionOf(item, b)}`));
-  const full = b.format === 'app' ? null : fullScreen(item.id, rerender);
-  const [hd, titleId] = head(b, [...views, full?.btn], `Review · ${{ markdown: 'Markdown', code: 'Code', app: 'App' }[b.format]}`);
-  hd.querySelector('.title').classList.add('mono');
-  hd.querySelector('.title').style.fontSize = '13px';
-  // A review takes the transcript’s width (#179); box is what goes full screen.
-  const box = h('div.rv-box', hd, answerReceipt(item));
-  const node = h('div.rv-wide', { 'aria-labelledby': titleId }, box);
+  const isDiff = compared !== null && d.view === 'diff' && mode === 'lines';
+  const { box, node } = reviewBox(b, mine, { item, mode, isDiff, compared, past, ctx, head, rerender });
   queueMicrotask(holdPlace(item, node, onPage, d.on));
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
-  full?.fit(node, box, titleId);
 
-  // A thread whose text went in a revision is on no line of this one (#2213).
-  const threadsAt = (key) => onDraft(b).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
+  const threads = past ? past.threads : inDraft(item, b, splitLines(b.content ?? '').length);
+  const threadsAt = (key) => threads.filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
   const correct = (threadId, text) => ctx.act('@correct', { threadId, text });
   const closed = item.closed?.by === 'agent' || Boolean(item.deletedAgent);
-  const threadBox = (key) => threadsFor(key, { b, d, done, closed, rerender, closeComposer, correct, itemId: item.id });
+  const threadBox = (key) =>
+    threadsFor(key, { b, d, done, closed: closed || past !== null, past: past !== null, threads, rerender, closeComposer, correct, itemId: item.id });
 
-  if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, rerender, threadBox }));
+  if (past && (past.text === null || b.format === 'app')) {
+    box.append(
+      h(
+        'div.rv-bare',
+        threads.map((t) => threadAlone(t, { b, d, done, closed: true, past: true, threads, rerender, itemId: item.id })),
+      ),
+    );
+    return node;
+  }
+  if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox }));
   else if (mode === 'preview') {
-    const all = [...onDraft(b), ...d.comments];
+    const all = [...threads, ...d.comments];
     // The lines with threads or drafts, and a line’s open comment box, which a revision can leave on a line (#123).
     const keys = [...new Set([...all.map((x) => x.line), d.composing].filter((n) => typeof n === 'number'))].sort((x, y) => x - y);
-    const ranged = all.filter((x) => typeof x.col === 'number');
+    const ranged = all.filter((x) => typeof x.col === 'number' && (past || !x.outdated));
     // A click that selects nothing chooses its line: Lines, with that line’s comment box open.
     const pick = (line) => {
       setView(item, b, d, 'lines');
@@ -136,11 +103,11 @@ export function renderReview(b, item, ctx, kit) {
   } else {
     const lines = splitLines(b.content);
     const doc = h('div.rv-doc', { class: b.format === 'code' ? 'code-doc code' : '', role: 'list', 'aria-label': 'Lines' });
-    const rows = isDiff ? diffLines(splitLines(before), lines) : lines.map((t, i) => ({ t, kind: 'same', n: i + 1 }));
+    const rows = isDiff ? diffLines(splitLines(compared.text), lines) : lines.map((t, i) => ({ t, kind: 'same', n: i + 1 }));
     if (rows.some((r) => (r.n ?? r.o ?? 0) > 99)) doc.classList.add('wide-ln');
     // Markdown renders by block (a table, list or fence as a whole), with a target per line inside it.
     const groups = b.format === 'markdown' ? groupReviewLines(rows) : rows.map((r) => ({ type: 'line', depth: 0, unit: rowUnit(r) }));
-    const marked = (u) => u.lines.some((k) => threadsAt(k).length || draftsAt(k).length);
+    const marked = (u) => u.lines.some((k) => threadsAt(k).some((t) => past || !t.outdated) || draftsAt(k).length);
     const unitClass = (u) => [u.kind === 'same' ? '' : u.kind, marked(u) ? 'marked' : ''].join(' ');
     // The line is the comment target: clicking it, or its gutter mark (the button keyboards and screen
     // readers reach), opens its comment box. A click on a link or a thread inside it does its own thing.
@@ -269,9 +236,6 @@ export function renderReview(b, item, ctx, kit) {
     queueMicrotask(() => enhanceMarkdown(doc));
   }
 
-  box.append(reviewFoot(item, b, d, { done, ctx, kit, rerender }));
-  if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
-  // Under the bar, the threads a revision took the text of, readable until the comment log (#2217) replaces them.
-  box.append(...outdatedList({ b, d, done, closed, rerender, closeComposer, correct, itemId: item.id }));
+  if (!past) box.append(reviewFoot(item, b, d, { done, ctx, kit, threads, rerender }));
   return node;
 }

@@ -373,7 +373,7 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .md blockquote { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); color: var(--dim); }
 /* A Markdown image (#218): no wider than its column. One that can’t load, or whose address isn’t one, says so instead. */
 .md img.md-img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
-.md .md-img-failed, .md .img-failed { display: inline-flex; font-size: 12px; color: var(--alert-ink); }
+.md-img-failed, .md .img-failed { display: inline-flex; font-size: 12px; color: var(--alert-ink); }
 .caret { display: inline-block; width: 7px; height: 15px; vertical-align: -2px; margin-left: 2px; background: var(--accent); border-radius: 1px; animation: pb-breathe 1s steps(2) infinite; }
 .shot .caret { animation: none; }
 
@@ -569,6 +569,8 @@ details.activity > .work-record-link { display: inline-block; margin: 4px 0 0 22
 /* The title keeps its longest word whole, so a narrow head wraps the kind under it before it squeezes the title under
    the kind (#681, a review’s “schema.md” at 375 px). */
 .block-head .title { font-size: 14px; min-width: min-content; }
+.stale-note { white-space: nowrap; }
+@media (max-width: 700px) { .stale-note > span { display: none; } }
 .block-head .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
 /* A tool’s name is an identifier: it keeps its case on permission and refusal cards (#150). */
 .block-head .kind .tool-name { text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
@@ -671,7 +673,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 
 /* --gut is the gutter’s width, for lines and for the rows and items a rendered block puts in it (.g-abs). A draft past
    line 99 (wide-ln) gets room for four digits beside a diff’s + or −, which covered the first digit before (#2212). */
-.rv-doc { --gut: 44px; display: grid; grid-template-columns: var(--gut) 1fr; font-size: 13.5px; position: relative; }
+.rv-doc { --gut: 44px; display: grid; grid-template-columns: var(--gut) minmax(0, 1fr); font-size: 13.5px; position: relative; }
 .rv-doc.wide-ln { --gut: 64px; }
 /* An image in Lines sits outside .md, so it scales to fit here, as in Preview: at its natural width it widened the
    text column, and every line ran past the review’s edge (#2206). */
@@ -735,16 +737,16 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-thread .c .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 3px; }
 .rv-thread .c .meta b { color: var(--text); font-weight: 600; }
 .rv-thread.resolved { background: var(--sunk); }
-/* Outdated threads under the review bar (#2213), until the comment log (#2217). */
-.rv-outdated { padding: 6px 12px 10px; }
-.rv-outdated-item summary { cursor: pointer; font-size: 13px; outline-offset: -2px; }
-.rv-outdated-item[open] + .rv-outdated-item { margin-top: 10px; }
-.rv-excerpt { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--dim); }
-.rv-outdated-item .rv-thread { margin: 6px 0 0; }
+/* The text a thread was on, once it’s gone from the draft (#2213). */
+.rv-old { margin: 8px 10px 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+/* An older revision’s threads, where its text wasn’t kept. */
+.rv-bare { padding: 6px 0; }
 .rv-thread .reply { padding: 8px 10px; display: flex; gap: 6px; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
 .status-tag.ok { color: var(--good); } .status-tag.open { color: var(--accent); } .status-tag.draft { color: var(--dim); border-style: dashed; }
 .review-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rv-said { flex: 1 1 200px; min-width: 0; }
+@media (max-width: 700px) { .rv-box .block-head .kind, .rv-when { display: none; } }
 /* A review takes the transcript’s width, past the reading column, while its agent’s name and work line keep to it
    (#179). Preview prose uses that width for detailed feedback (#486). */
 .col.turn:has(> .block.rv-wide) { max-width: none; }
@@ -759,9 +761,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 ::highlight(rv-quote) { background-color: var(--mark); }
 .rv-quote { color: var(--dim); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 48ch; }
 /* Full screen: the review’s own box, fixed over the window; the block keeps its height in the conversation. */
-.rv-box.rv-full { position: fixed; inset: 0; z-index: 34; overflow: auto; background: var(--panel); overscroll-behavior: contain;
-  animation: pb-full-in .14s ease-out; }
-@media (prefers-reduced-motion: reduce) { .rv-box.rv-full { animation: none; } }
+.rv-box.rv-full { position: fixed; inset: 0; z-index: 34; overflow: auto; background: var(--panel); overscroll-behavior: contain; }
+/* Only as it opens: drawn again for an agent’s update, it would flash what’s behind it each time (#2243). */
+.rv-box.rv-full.opening { animation: pb-full-in .14s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rv-box.rv-full.opening { animation: none; } }
 .rv-box.rv-full > .block-head, .rv-box.rv-full > .review-bar { position: sticky; z-index: 3; background: var(--panel); }
 .rv-box.rv-full > .block-head { top: 0; }
 .rv-box.rv-full > .review-bar { bottom: 0; }
@@ -775,6 +778,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 :root[data-theme="light"] .toggle[aria-checked="true"] .track { background: var(--on); border-color: var(--on); }
 :root[data-theme="light"] .toggle[aria-checked="true"] .track::after { background: var(--on-ink); }
 :root[data-theme="light"] .seg button[aria-pressed="true"], :root[data-theme="light"] .seg button[aria-checked="true"] { background: var(--on); color: var(--on-ink); box-shadow: none; }
+.seg button:disabled { opacity: .5; cursor: not-allowed; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ───────── Composer ───────── */
@@ -913,7 +917,7 @@ html.store-down .sidepanel { padding-bottom: 44px; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 2px; }
 .menu .label { padding: 6px 8px 3px; }
 /* An app’s versions (#36): each summary is clipped to one line, so a long one doesn’t make the menu tall or wide. */
-.menu.versions { max-width: min(420px, calc(100vw - 16px)); }
+.menu.versions { max-width: min(420px, calc(100vw - 16px)); max-height: min(440px, calc(100vh - 16px)); }
 .menu.versions .mi .grow, .menu.versions .mi .d { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .toasts { position: fixed; z-index: 60; right: 16px; top: 60px; display: flex; flex-direction: column; gap: 8px; width: 340px; pointer-events: none; }
@@ -1023,7 +1027,7 @@ html.store-down .sidepanel { padding-bottom: 44px; }
   .msg-actions [data-glyph]:disabled::before { background: GrayText; }
 }
 .turn.me .msg-actions { justify-content: flex-end; }
-.msg-actions .replies { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent); text-decoration: none;
+.msg-actions .replies { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 13px; color: var(--accent); text-decoration: none;
   padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .msg-actions .replies:hover { border-color: var(--accent); }
 .msg-actions .replies .dim { color: var(--dim); }

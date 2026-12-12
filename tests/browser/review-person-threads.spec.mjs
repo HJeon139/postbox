@@ -76,5 +76,5 @@ test('#1143 after a revision that changes one commented line, and a reload, both
   await expect
     .poll(() => placed(block, [BOLD, LOW]), { message: 'each comment on its line, once' })
     .toEqual({ marked: [5, 12], threads: [['Open'], ['Open']] });
-  await expect(block.locator('.review-bar'), 'the bar counts them').toContainText('0 of 2 resolved');
+  await expect(block.locator('.review-bar'), 'the bar counts them').toContainText('2 open');
 });

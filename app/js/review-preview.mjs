@@ -284,6 +284,18 @@ function mark(id, ranges) {
   toAdd.add(id);
   if (toAdd.size === 1) requestAnimationFrame(addMarks);
 }
+/**
+ * Runs move, which takes a review’s text to another place whole, and leaves its marks on it: moved, the text’s ranges
+ * would stay behind where it was. @param {string} id @param {() => void} move
+ */
+export function keepMarks(id, move) {
+  const ranges = (marked.get(id) ?? []).map((r) => ({ r, from: r.startContainer, at: r.startOffset, to: r.endContainer, end: r.endOffset }));
+  move();
+  for (const { r, from, at, to, end } of ranges) {
+    r.setStart(from, at);
+    r.setEnd(to, end);
+  }
+}
 // Going to another conversation draws it in the same task, so a frame later a range off the page is one from a review
 // no longer shown. Its ranges hold its text, and so its old page: they go then, not only past 50 reviews (#945).
 addEventListener('hashchange', () =>

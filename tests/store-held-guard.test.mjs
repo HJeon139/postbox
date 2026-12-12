@@ -41,6 +41,7 @@ const PUBLISHED = {
   'read-message.mjs': ['readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
+  'review-revisions.mjs': ['servedRevision'], // an older revision’s text, as an HTTP answer to the page (#2213)
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
   'share-back.mjs': ['shareToConversation'], // the topic’s question before the item; the item itself reads store.pending (#2067)
   'shell-runs.mjs': ['stopShellCommand'], // the person’s Stop on a command they see

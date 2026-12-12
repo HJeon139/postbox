@@ -51,23 +51,32 @@ export function rerenderAround(itemId, node, build) {
     return n;
   }
   graft(cur, n, app, slot);
-  onPage.set(itemId, new WeakRef(cur));
+  keepOnPage(itemId, cur);
   return cur;
+}
+
+/** Keeps an item’s block on the page the one its later renders’ handlers find. @param {string} itemId @param {HTMLElement} block */
+export const keepOnPage = (itemId, block) => void onPage.set(itemId, new WeakRef(block));
+
+/** Gives old the attributes of next, and no others. @param {Element} old @param {Element} next */
+export function copyAttributes(old, next) {
+  for (const a of [...old.attributes]) if (!next.hasAttribute(a.name)) old.removeAttribute(a.name);
+  // lint-allow dom: the names and values are copied from the block Postbox’s own render just built with h(), never from agent data.
+  for (const a of [...next.attributes]) old.setAttribute(a.name, a.value);
 }
 
 /**
  * Makes old look like new, keeping keep where new has slot: on the way down to it, each element takes new’s attributes
- * and its other children. Only the elements around the app are rebuilt; the app’s own element stays where it is.
+ * and its other children. Only the elements around it are rebuilt; keep, an app’s element or the box of a review full
+ * screen (review-full.mjs), stays where it is.
  * @param {Element} old @param {Element} next @param {Element} keep @param {Element} slot
  */
-function graft(old, next, keep, slot) {
+export function graft(old, next, keep, slot) {
   if (next === slot) return;
   const oldWay = [...old.children].find((c) => c.contains(keep));
   const newWay = [...next.children].find((c) => c.contains(slot));
   if (!oldWay || !newWay) throw new Error('The review’s block changed shape around its app.');
-  for (const a of [...old.attributes]) if (!next.hasAttribute(a.name)) old.removeAttribute(a.name);
-  // lint-allow dom: the names and values are copied from the block Postbox’s own render just built with h(), never from agent data.
-  for (const a of [...next.attributes]) old.setAttribute(a.name, a.value);
+  copyAttributes(old, next);
   const kids = [...next.childNodes];
   const at = kids.indexOf(newWay);
   for (const c of [...old.childNodes]) if (c !== oldWay) c.remove();
@@ -79,20 +88,19 @@ function graft(old, next, keep, slot) {
 /**
  * The app and its comments, by anchor.
  * @param {any} b  the review block
- * @param {{ itemId: string, d: any, done: boolean, rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement }} env
+ * @param {{ itemId: string, d: any, done: boolean, shown: any[], rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement }} env
+ *   shown: the threads drawn here, without those that finished on an older revision
  */
-export function reviewApp(b, { itemId, d, done, rerender, threadBox }) {
+export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {
   const key = `${b.appId}:${done ? 'answered' : 'review'}`;
   // Rebuilt around the app on the page (rerenderAround): this one is only a place for it, and mounts nothing.
   const kept = keeping?.itemId === itemId && keeping.key === key;
   const appEl = h('div.rv-app', { 'data-app': key, ...(kept ? { 'data-kept': '' } : {}) });
   const pins = h('div.rv-pins');
   if (!done) renumberDraft(b, d);
-  const anchors = new Set(
-    [...(b.threads ?? []).map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(d.composing ? [d.composing] : [])].filter(Boolean),
-  );
+  const anchors = new Set([...shown.map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(d.composing ? [d.composing] : [])].filter(Boolean));
   const version = versionOf(b, done);
-  const regions = regionsOf(b, d);
+  const regions = regionsOf(shown, d);
   for (const a of anchors) {
     // Whether the region is drawn at the frame’s width is said once the frame is laid out (paintMarks).
     const note = regions.has(a) ? h('span', { 'data-region-note': a }, regionNote(regions.get(a), version, null)) : null;
@@ -108,7 +116,7 @@ export function reviewApp(b, { itemId, d, done, rerender, threadBox }) {
     startComment(d, WHOLE_APP);
     rerender();
   };
-  const marks = { b, d, done, version, rerender };
+  const marks = { b, d, done, shown, version, rerender };
   if (!done) {
     const mark = markControls(itemId, marks);
     pins.append(h('div.rv-app-actions', h('button.btn.sm', { type: 'button', onclick: onWhole }, 'Comment on the whole app'), mark.button), hint);

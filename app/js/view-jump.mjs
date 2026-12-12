@@ -56,7 +56,8 @@ function drawnRect(item, el) {
  * @param {Element} el @param {'start' | 'center' | 'nearest'} [block]
  */
 export function jumpTo(el, block = 'center') {
-  const item = el.closest('.transcript > [data-key]');
+  // A review full screen scrolls in its own box, over the transcript (review-view.mjs, fullScreen).
+  const item = el.closest('.rv-full') ? null : el.closest('.transcript > [data-key]');
   const view = item?.parentElement ? views.get(item.parentElement) : undefined;
   const s = view?.box();
   if (!view || !s || !(item instanceof HTMLElement)) {
@@ -69,6 +70,19 @@ export function jumpTo(el, block = 'center') {
   const halted = view.halt();
   place(view, s, item, el, block);
   if (halted) requestAnimationFrame(() => place(view, s, item, el, block));
+}
+
+/**
+ * Puts el’s item back with its top at top on the screen, where it was before its transcript was drawn again, and makes
+ * it the anchor, kept until you scroll. @param {Element} el @param {number} top
+ */
+export function jumpBack(el, top) {
+  const item = el.closest('.transcript > [data-key]');
+  const view = item?.parentElement ? views.get(item.parentElement) : undefined;
+  const s = view?.box();
+  if (!view || !s || !(item instanceof HTMLElement)) return;
+  s.scrollTop += drawnRect(item, item).top - top;
+  view.pin(item);
 }
 
 /**
