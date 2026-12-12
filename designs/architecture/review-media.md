@@ -59,7 +59,7 @@ The review owns its files. Each is kept at `reviews/<thread id>/<item id>.files/
 - **The source record,** the real path with its device, inode, size and modified time in nanoseconds, is a small file beside the copy. It never enters the state, so it never reaches a page.
 - **An unfinished copy** also has a marker in `reviews/copying/`, naming its thread and item. A restart reads that folder alone and starts each again.
 - **Old revisions’ files:** the newest 8 replaced files stay (`reviewPastFiles`), up to 1 GiB, the newest always. The rest are removed after the commit that drops them or, after a crash, at the review’s next write.
-- **Erasing a conversation and a fresh start** clear the folder by the rules of [review-threads.md](review-threads.md) (“When something fails”, “Existing rooms”). Whichever lands first, pull request 2 here or the comments’ move, builds them.
+- **Erasing a conversation and a fresh start** clear the folder by the rules of [review-threads.md](review-threads.md) (“When something fails”, “Existing rooms”). The pull request that keeps older revisions’ texts builds them, before any of these.
 - **Files from before this** stay in the blob store (`server/blobs.mjs`).
 
 ## The copy

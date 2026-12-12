@@ -100,10 +100,10 @@ Measured with the prototype on the developer’s Mac on 12 December 2026, at 4 c
 
 A revision replaces a review’s text. The replaced one is kept, so the person can open that revision and read the comments made on it (the owner’s choice, 12 December 2026). It’s built in stage 3, before the journal, and the journal changes nothing of it.
 
-- **Where:** the blob store (`server/blobs.mjs`), named by its hash and written once, before the event that names it. The item keeps `{ revision, at, sha256 }` for each, and no text goes into the state or a snapshot. A text is nowhere else: the journal holds comments, and the old text an outdated thread keeps is an excerpt for showing it without opening the revision.
-- **How it’s read:** by the item’s own route, by revision number, to whoever may read the item, hosted too. A hash never comes from a request, and every miss is the same 404.
-- **When it goes:** with the conversation, unless another item names the same hash.
-- **What bounds it:** one text is at most 200,000 characters (`LIMITS.longText`), and one that comes back is stored once. There’s no cap on revisions, so 30 long ones take up to about 6 MB on the disk, and nothing in memory.
+- **Where:** the review’s own folder, at `reviews/<thread id>/<item id>.texts/<revision>`, `0600` in folders made `0700`. It’s written under a temporary name, synced and renamed before the event that names it, so a file a crash leaves is named by nothing. The item keeps `{ revision, at, sha256 }` for each, and no text goes into the state or a snapshot. A text is nowhere else: the journal holds comments, and the old text an outdated thread keeps is an excerpt for showing it without opening the revision.
+- **How it’s read:** by the item’s own route, by revision number, to whoever may read the item, hosted too. The path is built from ids the state holds, every miss is the same 404, and a text that doesn’t match its hash says it can’t be shown.
+- **When it goes:** with the conversation, as the whole folder does (“When something fails”). Not the blob store (`server/blobs.mjs`): nothing removes a blob when a conversation is erased. This is the first thing kept under `reviews/`, so it brings the erase and fresh-start rules the journal and media rely on.
+- **What bounds it:** one text is at most 200,000 characters (`LIMITS.longText`). There’s no cap on revisions, so 30 long ones take up to about 6 MB on the disk, and nothing in memory.
 - **They decide nothing.** Where a reopened comment goes is read from the journal’s `kept` runs, which cost one read however long the texts are.
 
 ## Changes to a thread
