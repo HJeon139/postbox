@@ -734,6 +734,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-thread { grid-column: 2; margin: 6px 12px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 /* Closed, it sits closer to what’s after it; its margin above stays, so the line doesn’t move as it’s pressed. */
 .rv-thread:has(> .rv-one:only-child) { margin-bottom: 4px; }
+/* Threads on one line sit together, as Work’s rows do. What’s opened moves only what’s under it. */
+.rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -2px; }
+.rv-preview .rv-thread:has(> .rv-one:only-child) { margin-bottom: 0; }
+.rv-preview .rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -8px; }
 /* A thread is one line until it’s opened, as a row of Work’s is (.work-item). */
 .rv-one { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
 .rv-one:hover { background: var(--sunk); }

@@ -58,6 +58,14 @@ test('2.1 each thread is one line at its text: who, its status, its quote, its f
   await viewRadio(r.block, 'Preview').click();
   await expect(one).toContainText('Why first?');
   await expect(said(r, 'critic-1')).toHaveCount(0);
+  // And in Changes, opened there too.
+  r.reviseTo(`${TEXT}\nFour.`, TEXT);
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Changes').click();
+  await expect(r.block.locator('.rv-line.add')).toContainText('Four.');
+  await expect(one).toHaveAttribute('aria-expanded', 'false');
+  await one.click();
+  await expect(said(r, 'critic-1').first()).toContainText('Why first?');
 });
 
 test('2.2, 2.12 a press opens it in place with its buttons, and another closes it', async ({ page }) => {
@@ -218,6 +226,14 @@ test('2.14 forty threads on a line are forty lines under it, in the order they c
   const lines = r.block.locator('.rv-one');
   await expect(lines).toHaveCount(40);
   expect((await lines.allInnerTexts()).map((t) => /Point (\d+)\./.exec(t)?.[1])).toEqual(comments.map((_, i) => String(i)));
+  // Together, as one list, in either view.
+  for (const view of ['Lines', 'Preview']) {
+    await viewRadio(r.block, view).click();
+    const boxes = await lines.evaluateAll((els) =>
+      els.slice(0, 6).map((el) => /** @type {Element} */ (el.closest('.rv-thread')).getBoundingClientRect().toJSON()),
+    );
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].top - boxes[i - 1].bottom, `${view}, ${i}`).toBeCloseTo(2, 0);
+  }
 });
 
 test('2.15 each line is a button that says who, the status, the place and whether it’s open, and works by keyboard', async ({ page }) => {
