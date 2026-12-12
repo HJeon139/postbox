@@ -81,6 +81,14 @@ function scrollToEnd(v, smooth = false) {
 function release(v) {
   if (v.el.style.marginBottom) v.el.style.removeProperty('margin-bottom');
 }
+// Only while the newest message still reaches the middle of the view, which is where the view holds what you read
+// (view-hold.mjs, middleOf): past that, the room itself is there, with nothing left to hold still. A review whose finished
+// comments leave it loses more than a screen’s height (#2213), and the room was all you saw. Then the end comes back.
+/** @param {View} v @param {Element} s @param {number} px */
+function keepRoom(v, s, px) {
+  if (px > s.clientHeight / 2) release(v);
+  else v.el.style.marginBottom = `${px}px`;
+}
 // After anything changes size: back to the bottom while stuck, else keep what you were reading in place.
 /** @param {View} v */
 function follow(v) {
@@ -109,8 +117,7 @@ function follow(v) {
     const now = measure(v, s);
     const heldNow = Number.parseFloat(v.el.style.marginBottom) || 0;
     if (now.width !== v.held.width) release(v);
-    else if (now.end < v.held.end && Math.abs(now.last - v.held.last) < 1 && v.held.end > s.clientHeight)
-      v.el.style.marginBottom = `${heldNow + v.held.end - now.end}px`;
+    else if (now.end < v.held.end && Math.abs(now.last - v.held.last) < 1 && v.held.end > s.clientHeight) keepRoom(v, s, heldNow + v.held.end - now.end);
     // What grows back, a running reply after its steps fold, takes the room held for it first: added to, never given
     // back, the room grew with each shrink and regrowth, and following scrolled into it until nothing showed. Only the
     // newest message’s growth: what grows above it moves it down, and the room keeps it where it was.
