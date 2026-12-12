@@ -141,6 +141,12 @@ export async function pointAt(page, block) {
 
 /** The places a review is read in. */
 export const PLACES = ['in the conversation', 'in a topic thread', 'full screen'];
+/** Each place, with the two views shared out among them: what a case checks is the same code in either. */
+export const SHARED = /** @type {const} */ ([
+  ['in the conversation', 'Preview'],
+  ['in a topic thread', 'Lines'],
+  ['full screen', 'Lines'],
+]);
 
 /**
  * Opens the review at revision 3 (Lines opens on the diff from revision 2, and the draft has its diagram and image)

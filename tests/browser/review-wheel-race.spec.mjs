@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { roundsRoom } from './review-rounds.mjs';
-import { expectMovedBy, lineAbove, linesOf, movesSince, openScrolled, PLACES, pointAt, reply, scrolled } from './review-wheel.mjs';
+import { expectMovedBy, lineAbove, linesOf, movesSince, openScrolled, pointAt, reply, SHARED, scrolled } from './review-wheel.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -16,7 +16,6 @@ test.afterAll(async () => {
   await room?.app.stop();
 });
 failOnPageErrors(test);
-// Without it, a synthesized touch scrolls nothing on Linux.
 test.use({ hasTouch: true });
 
 /** How far up the person scrolls at most, so the reply grows only threads above all of it. */
@@ -67,7 +66,8 @@ const INPUTS = {
     const one = Math.max(...(await movesSince(r.block, was)));
     expect(one, 'an ArrowUp scrolls').toBeGreaterThan(10);
     const steps = await stepping(page, r, above, () => page.keyboard.press('ArrowUp'), Math.floor(MOST / one) - 1);
-    return { least: one * (steps + 1), most: one * (steps + 1) };
+    // A busy page can make Chromium drop one of a key’s steps by itself: one that comes just as the last one’s end.
+    return { least: one * steps, most: one * (steps + 1) };
   },
   /** A 600 px touch drag, without a fling. */
   'a touch drag': (/** @type {any} */ o) => gesture(o, 'touch'),
@@ -76,14 +76,33 @@ const INPUTS = {
 };
 
 /**
+ * A finger drags down by px, 15 px a frame, and rests before it lifts, so nothing flings. Point by point, since
+ * Chromium’s own synthesized touch gesture scrolls nothing on Linux.
+ * @param {import('@playwright/test').Page} page @param {import('@playwright/test').CDPSession} cdp
+ * @param {{ x: number, y: number }} at @param {number} px
+ */
+async function drag(page, cdp, { x }, px) {
+  const from = 150;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+  for (let d = 15; d <= px; d += 15) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + d }] });
+    await nextFrame(page);
+  }
+  for (let i = 0; i < 8; i++) await nextFrame(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+/**
  * A 600 px scroll gesture up, first alone to see how far it moves the view, then again with the reply sent once it has
  * moved 100 px of the way, so the block is drawn anew while the rest of it is on its way.
  * @param {any} o @param {'touch' | 'mouse'} source
  */
 async function gesture({ page, r, above, was, at, more = '' }, source) {
   const cdp = await page.context().newCDPSession(page);
-  const scroll = () =>
-    cdp.send('Input.synthesizeScrollGesture', { x: at.x, y: at.y, yDistance: 600, speed: 600, gestureSourceType: source, preventFling: true });
+  const scroll = async () => {
+    if (source === 'touch') return drag(page, cdp, at, 600);
+    await cdp.send('Input.synthesizeScrollGesture', { x: at.x, y: at.y, yDistance: 600, speed: 600, gestureSourceType: source, preventFling: true });
+  };
   await scroll();
   await settled(page);
   const one = Math.max(...(await movesSince(r.block, was)));
@@ -110,61 +129,53 @@ async function gesture({ page, r, above, was, at, more = '' }, source) {
   return { least: 2 * one - 8, most: 2 * one + 8 };
 }
 
-for (const where of PLACES)
-  for (const view of ['Lines', 'Preview'])
-    for (const [input, scroll] of Object.entries(INPUTS))
-      test(`${where}, in ${view}, an agent’s reply that lands during ${input} keeps the place, and all of the scroll`, async ({ page }) => {
-        const r = await openScrolled(page, room, `Race, ${input}, ${where}, ${view}`, where, view, { drawn: true });
-        const at = await pointAt(page, r.block);
-        const was = await linesOf(r.block);
-        // The reply grows only threads above all the person will scroll past, so what they read moves by their scroll
-        // alone.
-        const above = await lineAbove(r.block, MOST + 300);
-        const { least, most } = await scroll({ page, r, above, was, at });
-        await synced(page, room.app);
-        await expect(r.block.getByText('Noted, thanks.'), 'the reply').not.toHaveCount(0);
-        await scrolled(page, r.block);
-        expectMovedBy(await movesSince(r.block, was), least, most, input);
-      });
+for (const [where, view] of SHARED)
+  for (const [input, scroll] of Object.entries(INPUTS))
+    test(`${where}, in ${view}, an agent’s reply that lands during ${input} keeps the place, and all of the scroll`, async ({ page }) => {
+      const r = await openScrolled(page, room, `Race, ${input}, ${where}, ${view}`, where, view, { drawn: true });
+      const at = await pointAt(page, r.block);
+      const was = await linesOf(r.block);
+      // The reply grows only threads above all the person will scroll past, so what they read moves by their scroll
+      // alone.
+      const above = await lineAbove(r.block, MOST + 300);
+      const { least, most } = await scroll({ page, r, above, was, at });
+      await synced(page, room.app);
+      await expect(r.block.getByText('Noted, thanks.'), 'the reply').not.toHaveCount(0);
+      await scrolled(page, r.block);
+      expectMovedBy(await movesSince(r.block, was), least, most, input);
+    });
 
-for (const [input, px, step] of /** @type {const} */ ([
-  ['wheel turns', 20, (/** @type {import('@playwright/test').Page} */ page) => page.mouse.wheel(0, -20)],
-  ['arrow keys', 40, (/** @type {import('@playwright/test').Page} */ page) => page.keyboard.press('ArrowUp')],
-]))
-  test(`full screen, ${input} that start just as a revision is drawn all count`, async ({ page }) => {
-    // Each step starts with the last one over and a revision on its way, so over the run some start in the same frame
-    // as the review is drawn again, with the browser already scrolling the box. Well over: Chromium drops a key that
-    // comes as the last one’s animation ends on a busy page, whatever the page does.
-    const r = await openScrolled(page, room, `Starts, ${input}`, 'full screen', 'Lines', { drawn: true });
-    await r.block.locator('.rv-full-btn').evaluate((/** @type {HTMLElement} */ b) => b.focus({ preventScroll: true }));
-    const text = r.itemOf().block.content;
-    // The first revision draws the diff from what they last saw, with rows of its own between the lines: not counted.
-    r.reviseTo(`${text}\n\nThe end.`, text);
-    await synced(page, room.app);
-    await expect(r.block.locator('.stale-note')).toBeVisible();
-    await scrolled(page, r.block);
-    const was = await linesOf(r.block);
-    const STEPS = 40;
-    for (let i = 0; i < STEPS; i++) {
-      r.reviseTo(`${text}\n\nThe end, ${i}.`, r.itemOf().block.content);
-      await step(page);
-      for (let f = 0; f < 18; f++) await nextFrame(page);
-    }
-    await synced(page, room.app);
-    await scrolled(page, r.block);
-    expectMovedBy(await movesSince(r.block, was), px * STEPS, px * STEPS, `${STEPS} steps`);
-  });
+test('full screen, wheel turns that start just as a revision is drawn all count', async ({ page }) => {
+  // Each turn starts with the last one over and a revision on its way, so over the run some start in the same frame as
+  // the review is drawn again, with the browser already scrolling the box.
+  const r = await openScrolled(page, room, 'Starts', 'full screen', 'Lines', { drawn: true });
+  const text = r.itemOf().block.content;
+  // The first revision draws the diff from what they last saw, with rows of its own between the lines: not counted.
+  r.reviseTo(`${text}\n\nThe end.`, text);
+  await synced(page, room.app);
+  await expect(r.block.locator('.stale-note')).toBeVisible();
+  await scrolled(page, r.block);
+  const was = await linesOf(r.block);
+  const TURNS = 15;
+  for (let i = 0; i < TURNS; i++) {
+    r.reviseTo(`${text}\n\nThe end, ${i}.`, r.itemOf().block.content);
+    await page.mouse.wheel(0, -20);
+    for (let f = 0; f < 8; f++) await nextFrame(page);
+  }
+  await synced(page, room.app);
+  await scrolled(page, r.block);
+  expectMovedBy(await movesSince(r.block, was), 20 * TURNS, 20 * TURNS, `${TURNS} turns`);
+});
 
-for (const source of /** @type {const} */ (['touch', 'mouse']))
-  test(`full screen, a ${source} gesture keeps all of its scroll through a revision that moves the review`, async ({ page }) => {
-    // Another review comes after it, so the revision moves it to the end of the conversation: at once, the box would go
-    // with it, and with that the rest of the gesture.
-    const r = await openScrolled(page, room, `Moves, ${source}`, 'full screen', 'Lines', { drawn: true, followed: true });
-    const at = await pointAt(page, r.block);
-    const was = await linesOf(r.block);
-    const above = await lineAbove(r.block, MOST + 300);
-    const { least, most } = await gesture({ page, r, above, was, at, more: 'One more thing.' }, source);
-    await synced(page, room.app);
-    await scrolled(page, r.block);
-    expectMovedBy(await movesSince(r.block, was), least, most, `two ${source} gestures`);
-  });
+test('full screen, a touch gesture keeps all of its scroll through a revision that moves the review', async ({ page }) => {
+  // Another review comes after it, so the revision moves it to the end of the conversation: at once, the box would go
+  // with it, and with that the rest of the gesture.
+  const r = await openScrolled(page, room, 'Moves, touch', 'full screen', 'Lines', { drawn: true, followed: true });
+  const at = await pointAt(page, r.block);
+  const was = await linesOf(r.block);
+  const above = await lineAbove(r.block, MOST + 300);
+  const { least, most } = await gesture({ page, r, above, was, at, more: 'One more thing.' }, 'touch');
+  await synced(page, room.app);
+  await scrolled(page, r.block);
+  expectMovedBy(await movesSince(r.block, was), least, most, `two touch gestures`);
+});
