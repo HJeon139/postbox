@@ -66,7 +66,7 @@ export function renderReview(now, item, ctx, kit) {
   const compared = past || b.format === 'app' ? null : comparedWith(item, b, done ? null : (seen.get(item.id)?.stale ?? null));
   const mode = viewOf(item, b, d, !!b.previous);
   const isDiff = compared !== null && d.view === 'diff' && mode === 'lines';
-  const { box, node } = reviewBox(b, now, d, { item, mode, isDiff, compared, past, ctx, head, rerender });
+  const { box, node } = reviewBox(b, mine, { item, mode, isDiff, compared, past, ctx, head, rerender });
   queueMicrotask(holdPlace(item, node, onPage, d.on));
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
