@@ -5,6 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { clickInApp } from './app-pointer.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 // An app that names a part, and holds what the person types in it.
@@ -40,9 +41,7 @@ test('#1726 commenting on an app in a review keeps the app as the person left it
   // The person types in the app, as they would to try it.
   const input = await frame.getByRole('textbox', { name: 'Filter' }).boundingBox();
   if (!input) throw new Error('The app’s field has no box.');
-  await page.mouse.move(input.x + 20, input.y + input.height / 2, { steps: 4 });
-  await expect(iframe, 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
-  await page.mouse.click(input.x + 20, input.y + input.height / 2);
+  await clickInApp(page, iframe, { x: input.x + 20, y: input.y + input.height / 2 });
   await page.keyboard.type('poetry');
   await expect(frame.getByRole('textbox', { name: 'Filter' })).toHaveValue('poetry');
   await iframe.evaluate((el) => {
@@ -67,9 +66,7 @@ test('#1726 commenting on an app in a review keeps the app as the person left it
   // A part’s tag, clicked as a person does.
   const tag = await frame.getByRole('button', { name: 'Comment on title' }).boundingBox();
   if (!tag) throw new Error('The title’s tag has no box.');
-  await page.mouse.move(tag.x + tag.width / 2, tag.y + tag.height / 2, { steps: 4 });
-  await expect(iframe).toHaveCSS('pointer-events', 'auto');
-  await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+  await clickInApp(page, iframe, { x: tag.x + tag.width / 2, y: tag.y + tag.height / 2 });
   await expect(page.getByRole('textbox', { name: 'Comment on title' }), 'a comment box on the title').toBeVisible();
   await same('a tag’s click');
   // The review still sends what was drafted.
