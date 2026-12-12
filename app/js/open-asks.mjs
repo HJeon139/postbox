@@ -1,9 +1,9 @@
 // Open blocks (#69): asking blocks you left open from an earlier turn, shown quietly beside their agent as
-// “1 open review”, a button under an agent’s row.
+// “1 open review”, a button under an agent’s row. A message’s link to its topic thread says the same of the reviews there.
 
 import { client, headerOf } from './client.mjs';
 import { h, plural } from './dom.mjs';
-import { WeakElements } from './held-weakly.mjs';
+import { onChangeWhileAlive, WeakElements } from './held-weakly.mjs';
 import { goToItem } from './needs-nav.mjs';
 
 const S = () => client.state;
@@ -82,3 +82,24 @@ client.on((ch) => {
   if (buttons.size > KEEP) for (const el of buttons) if (!el.isConnected) buttons.delete(el);
   for (const el of buttons) if (el.isConnected && (!only || el.dataset.openAsks === only)) paintOpenAsks(el);
 });
+
+// ── A topic thread’s open reviews ───────────────────────────────────────────────────────
+/**
+ * “ · 1 open review” on a message’s link to its topic thread, while a review there waits on the person; empty otherwise
+ * (#2211). It follows the thread’s header, so it’s right whether or not the page has loaded the thread.
+ * @param {string} threadId  the topic thread
+ */
+export function threadReviewsEl(threadId) {
+  const el = h('span', { dataset: { reviewsIn: threadId } });
+  paintThreadReviews(el);
+  onChangeWhileAlive(el, threadReviewsChanged);
+  return el;
+}
+function threadReviewsChanged(el, ch) {
+  if (ch.type === 'header' && ch.data.threadId === el.dataset.reviewsIn) paintThreadReviews(el);
+}
+function paintThreadReviews(el) {
+  const n = headerOf(el.dataset.reviewsIn).asks.filter((ask) => ask.type === 'review').length;
+  el.hidden = !n;
+  el.textContent = n ? ` · ${plural(n, ...ASK_NOUNS.review.map((noun) => `open ${noun}`))}` : '';
+}

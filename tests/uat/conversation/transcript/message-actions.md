@@ -11,7 +11,7 @@ Starting a topic thread must be discoverable without hovering. And a message nee
 ## Expected functionality
 
 - Reply in thread is always visible under every finished message.
-- Once a thread exists, it becomes “N replies · last reply …” with an unread badge.
+- Once a thread exists, it becomes “N replies · last reply …” with an unread badge. While a review in the thread waits on you it also says “1 open review”, as the agent’s row does for its blocks, and stops once you answer (#2211).
 - Copy link, under every finished message, copies the message’s address: its conversation’s or thread’s, with `?m=` and the message’s id (#168). Opened, a reload, Back or a new tab included, it scrolls the message into view, focuses it and outlines it for a moment. One that names a message the thread doesn’t have opens the thread and says “That message isn’t here”.
 - Going to what an agent needs (⌃J, “Next that needs you”, a pulsing ring) goes to its ask’s address, so Back returns to where you were, and opens the Work left open in that conversation when the window has room for it beside the conversation. The ask is focused, not a reaction under it.
 - In a topic thread, each reply has Send to conversation. It waits for its answer after one click, so a double click posts once, and the reply then shows “Sent to the conversation” instead. A reply that went back as a summary shows it too (#93).
