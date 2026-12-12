@@ -14,6 +14,7 @@ import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
 import { revisedReview } from './review-person.mjs';
+import { notKept, pastWith } from './review-revisions.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -83,6 +84,12 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   /** @type {Record<string, any>} */
   const patch = { block: v.block, answered: false, answer: null, closed: null, revision: (existing.revision ?? 1) + 1, updatedAt: now, ...files, ...reviews };
   Object.assign(patch, priorAnswerOf(existing));
+  if (v.block.type === 'review')
+    try {
+      patch.past = pastWith(apps.store, where, existing);
+    } catch (e) {
+      return notKept(existing, e);
+    }
   if (v.block.type === 'progress') Object.assign(patch, stampSteps(existing, v.block, now));
   // Asking again belongs to this turn, so its end shows the person this agent needs them (#69).
   if (ASKING.has(v.block.type) && turn) patch.turnId = turn.id;

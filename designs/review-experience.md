@@ -148,6 +148,21 @@ sequenceDiagram
 - An open comment box survives a revision: it stays open with its text, caret and focus, on its quote if the quote is still there, or with a note that its text changed if not.
 - Agents’ comments land in the column without moving the card the person is in, or the paragraph they’re reading.
 
+### Older revisions
+
+The person can open any revision and read it with the comments made on it (the owner’s choice, 12 December 2026, over showing the comments alone). Two things are kept when a revision replaces another, and neither changes afterwards (`server/review-revisions.mjs`):
+
+- **Its text,** in a file of its own, `reviews/<thread id>/<item id>.texts/<revision>` in the data folder, `0600` in folders made `0700`. It’s written under a temporary name, synced, renamed, and its folder synced, before the event that names it. One a crash leaves unnamed is written over when that revision comes again. One text is at most 200,000 characters, and there’s no cap on revisions, so 30 long ones are about 6 MB on the disk and nothing in memory.
+- **Which revision it was,** in the item’s `past`: `{ revision, at, sha256, threads }`. `threads` names the threads started on it with their first place, `{ id, line, … }`, so each is read on the words it was about while its line in the draft goes on with the text. It holds nothing else, so the comment journal (#2217) can drop it: a thread’s first line there says the same.
+
+**Not in the item,** which goes to every page and into every snapshot. **Not in the blob store** either: it shares a file between everything with the same bytes, and nothing there is removed when a conversation is erased.
+
+**Reading one:** `GET /api/threads/:id/items/:itemId/revisions/:n` answers whoever may read the item, hosted too, since who is asking is settled before any route. The path is built from ids the state holds and the revision the item names, never from the request; the text goes out as plain text, checked against its hash, and every miss is the same 404.
+
+**When a text can’t be written** (a full disk), the revision is refused and the agent is told what to do next, so no revision’s text is lost without a word. Revisions replaced before this were never kept, and an app review has no text, since its app keeps its own versions.
+
+**Erasing:** a thread’s folder goes with it, and only on evidence of it (`server/review-folders.mjs`). The folder is renamed `<thread id>.erased`, the thread is removed, and the folder goes once that is on the disk. A load or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the erase never reached the disk. Any other folder nothing names is kept, as a room’s asset is. A fresh start removes them all.
+
 ### Media
 
 - **Images fit in both views** (#2222).
