@@ -220,6 +220,28 @@ test('2.9, 2.11 what the person sends is open until a reload, and Edit is on the
   await expect(edit).toHaveCount(1);
 });
 
+test('an opened thread has one line between any two of its parts: comments, a draft, an open box and its buttons', async ({ page }) => {
+  const r = await withThreads(page, 'One border', { more: 4 });
+  await lineOf(r, 'critic-1').click();
+  /** Where a part’s bottom border and the next one’s top border are both drawn. */
+  const doubled = () =>
+    threadOf(r, 'critic-1').evaluate((t) => {
+      const px = (/** @type {Element} */ el, /** @type {'borderBottomWidth' | 'borderTopWidth'} */ side) => Number.parseFloat(getComputedStyle(el)[side]);
+      return [...t.children].flatMap((el) =>
+        el.nextElementSibling && px(el, 'borderBottomWidth') + px(el.nextElementSibling, 'borderTopWidth') !== 1 ? [el.className] : [],
+      );
+    });
+  expect(await doubled(), 'above its buttons').toEqual([]);
+  await threadOf(r, 'critic-1')
+    .getByRole('button', { name: /^Reply/ })
+    .click();
+  expect(await doubled(), 'above a box').toEqual([]);
+  await page.keyboard.type('A draft.');
+  await page.keyboard.press('Control+Enter');
+  await expect(threadOf(r, 'critic-1').locator('.status-tag.draft')).toBeVisible();
+  expect(await doubled(), 'above a draft, and under it').toEqual([]);
+});
+
 test('2.14 forty threads on a line are forty lines under it, in the order they came', async ({ page }) => {
   const comments = Array.from({ length: 40 }, (_, i) => ({ line: 1, text: `Point ${i}.` }));
   const r = await withThreads(page, 'Forty', { comments });
