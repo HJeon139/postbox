@@ -228,7 +228,7 @@ test('#2217 a thread resolved in the same change as a revision has its place and
   assert.deepEqual([(await on.thread('t1')).place.line, (await on.thread('t1')).old], [3, null]);
   // Two changes before it, the first of its place.
   const made = /** @type {any[]} */ ([{ p: { line: 2 }, on: 3 }, { s: 'addressed' }].map((change) => ({ k: 's', r: 3, ch: [['t1', change]] })));
-  assert.deepEqual(finish(await on.thread('t1'), 'resolved', 3, ['One.', 'Two.'], made), { s: 'resolved', on: 3, x: ['One.\nTwo.', 1] });
+  assert.deepEqual(finish(await on.thread('t1'), 'resolved', 3, ['One.', 'Two.', 'Three.'], made), { s: 'resolved', on: 3, x: ['One.\nTwo.\nThree.', 1] });
 });
 
 test('#2217 a thread opens with its old text when the journal lost what a revision kept', async () => {
