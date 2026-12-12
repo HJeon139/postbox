@@ -14,6 +14,22 @@ test.beforeAll(async () => {
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
+/**
+ * Runs the page’s clock in short steps until a count of reads reaches `n`. A retry’s timer starts only once the page has
+ * handled the failed answer before it, which takes real time: one step per delay can pass before its timer exists.
+ * @param {import('@playwright/test').Page} page @param {() => number} count @param {number} n
+ */
+const runUntilReads = (page, count, n) =>
+  expect
+    .poll(
+      async () => {
+        await page.clock.runFor(500);
+        return count();
+      },
+      { intervals: [50], timeout: 15_000 },
+    )
+    .toBe(n);
+
 test('#2194 closing the Work pane cancels pending overview retries', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
   await page.clock.install();
@@ -58,10 +74,12 @@ test('#2194 exhausted turn retries stop at the bound and show one Retry notice i
   const command = page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`);
   await expect.poll(() => attempts).toBe(1);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
-  // Exhaust all 4 automatic retries (500 + 1000 + 2000 + 4000 ms), then verify no further retries fire.
-  for (const step of [500, 1000, 2000, 4000, 5000]) await page.clock.runFor(step);
-  expect(attempts).toBe(5);
+  // Exhaust all 4 automatic retries (500 + 1000 + 2000 + 4000 ms). The notice shows once the last has failed with no
+  // retry left to run; then verify no further retries fire.
+  await runUntilReads(page, () => attempts, 5);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
+  await page.clock.runFor(5000);
+  expect(attempts).toBe(5);
   // Clicking Retry hides the notice immediately while the manual retry is in flight (`running ||`), then draws rows.
   let releaseManual;
   unavailable = false;
@@ -207,8 +225,7 @@ test('#2194 closing the Work pane leaves failing transcript turn retries running
   await page.clock.runFor(100);
   expect(turnCalls).toBe(1);
   await page.getByRole('button', { name: 'Close Work' }).click();
-  await page.clock.runFor(500);
-  await expect.poll(() => turnCalls).toBe(2);
+  await runUntilReads(page, () => turnCalls, 2);
   await page.clock.resume();
   await expect(page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`)).toBeVisible();
 });
@@ -259,7 +276,6 @@ test('#2194 a failed batch whose newest turn has only a record still shows one R
   await page.goto(`${app.origin}/#/t/${convId}`);
   await expect.poll(() => attempts).toBe(1);
   expect(lastBatch.at(-1)).toBe('tu_rec_only');
-  for (const step of [500, 1000, 2000, 4000]) await page.clock.runFor(step);
-  expect(attempts).toBe(5);
+  await runUntilReads(page, () => attempts, 5);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
 });
