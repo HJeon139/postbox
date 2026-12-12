@@ -1,0 +1,118 @@
+// What a review’s journal says, in memory (designs/architecture/review-threads.md, “The index”): each thread with its
+// status, place and where its comments’ words are in the file. It holds no words, and it’s derived: the journal read
+// from its start, a line at a time (server/review-journal.mjs), always gives the same one. The shapes of those lines are here.
+
+/** @typedef {'open' | 'addressed' | 'resolved' | 'outdated' | 'deleted'} Status */
+/** @typedef {Record<string, any>} Place  a line, with columns and a quote for a selection, or an app’s anchor and region, or a file’s media */
+/** @typedef {[excerpt: string, row: number]} OldText  a thread’s text as it finished, with the lines around it, and which of them is its first (excerptOf) */
+/** @typedef {[old: number, now: number, count: number]} Run  lines a revision kept, one after another in both texts */
+/**
+ * What a change leaves of a thread, with only what’s new: its status; its place, and the revision whose text that is on;
+ * and its old text, or null once it’s back on its text.
+ * @typedef {{ s?: Status, p?: Place, on?: number, x?: OldText | null }} Change
+ */
+/**
+ * A comment: its thread, author, words, whether it’s the person’s correction, and the id the page gave the person’s. A
+ * thread’s first also has its place, and the revision that’s on.
+ * @typedef {{ k: 'c', t: string, a: string, x: string, e?: boolean, i?: string, p?: Place, on?: number }} CommentLine
+ * @typedef {{ k: 's', r: number, ch: [threadId: string, change: Change][] }} ChangeLine  up to 500 threads changed on revision r
+ * @typedef {{ k: 'r', r: number, kept: Run[] }} RevisionLine  a revision, and which lines it kept of the one before
+ * @typedef {CommentLine | ChangeLine | RevisionLine} Line
+ */
+/** @typedef {{ at: number, length: number }} Span  where a line is in the journal, in bytes, without its newline */
+/**
+ * started: the revision it was started on. on: the revision its place is on. old: its old text, while it isn’t on its
+ * own. key: goes up each time a thread opens, finishes or is deleted, so a list in key order is in that order.
+ * @typedef {{ id: string, by: string, started: number, status: Status, place: Place, on: number, old: OldText | null, key: number, comments: Span[] }} Thread
+ */
+
+export const isOpen = (/** @type {Status} */ status) => status === 'open' || status === 'addressed';
+
+export class ReviewIndex {
+  /** @type {Map<string, Thread>} */
+  threads = new Map();
+  /** The open and addressed threads, in key order. @type {Map<string, Thread>} */
+  open = new Map();
+  /** The finished and deleted ones, under the revision each was started on, in key order. @type {Map<number, Map<string, Thread>>} */
+  finished = new Map();
+  /** Every comment, with its thread, in the journal’s order, so a send is found by the bytes it fills. @type {(Span & { thread: Thread })[]} */
+  comments = [];
+  /** The ids of the person’s comments, so one sent again isn’t added twice. @type {Set<string>} */
+  sent = new Set();
+  /** Where each revision’s line is. @type {Map<number, Span>} */
+  revisions = new Map();
+  /** The journal’s bytes that count, and the lines in them, as the review’s item says. */
+  size = 0;
+  lines = 0;
+  /** How many of those lines were read. */
+  read = 0;
+  /** The journal doesn’t end in a newline at size, since it was cut short or is missing: the next write starts with one. */
+  torn = false;
+  /** There’s no file yet, or nothing named in it: the next write makes it. */
+  isNew = true;
+  #key = 0;
+
+  /** How many lines a cut, missing or damaged journal lost. */
+  get lost() {
+    return this.lines - this.read;
+  }
+
+  /** Takes the journal’s next line. One whose thread’s first line is lost isn’t read. @param {Line} line @param {Span} span */
+  add(line, span) {
+    if (line.k === 'c') {
+      const thread = this.threads.get(line.t) ?? this.#started(line);
+      if (!thread) return;
+      const comment = { ...span, thread };
+      thread.comments.push(comment);
+      this.comments.push(comment);
+      if (line.i) this.sent.add(line.i);
+    } else if (line.k === 's') {
+      for (const [id, change] of line.ch) {
+        const thread = this.threads.get(id);
+        if (thread) this.#changed(thread, change);
+      }
+    } else if (line.k === 'r') this.revisions.set(line.r, span);
+    else return;
+    this.read++;
+  }
+
+  /** Takes lines just written from a byte on. @param {Line[]} lines @param {Buffer[]} rows  each as written @param {number} from */
+  append(lines, rows, from) {
+    for (const [i, line] of lines.entries()) {
+      this.add(line, { at: from, length: rows[i].length - 1 });
+      from += rows[i].length;
+    }
+    this.lines += lines.length;
+    this.size = from;
+    this.torn = false;
+    this.isNew = false;
+  }
+
+  /** @param {CommentLine} line @returns {Thread | null} */
+  #started({ t, a, p, on }) {
+    if (!p || !on) return null;
+    /** @type {Thread} */
+    const thread = { id: t, by: a, started: on, status: 'open', place: p, on, old: null, key: ++this.#key, comments: [] };
+    this.threads.set(t, thread);
+    this.open.set(t, thread);
+    return thread;
+  }
+
+  /** @param {Thread} thread @param {Change} change */
+  #changed(thread, { s = thread.status, p = thread.place, on = thread.on, x = thread.old }) {
+    const was = thread.status;
+    Object.assign(thread, { status: s, place: p, on, old: x });
+    if (s === was || (isOpen(s) && isOpen(was))) return;
+    this.#listOf(thread, was).delete(thread.id);
+    thread.key = ++this.#key;
+    this.#listOf(thread, s).set(thread.id, thread);
+  }
+
+  /** @param {Thread} thread @param {Status} status */
+  #listOf(thread, status) {
+    if (isOpen(status)) return this.open;
+    const list = this.finished.get(thread.started) ?? new Map();
+    this.finished.set(thread.started, list);
+    return list;
+  }
+}
