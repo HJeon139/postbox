@@ -155,6 +155,10 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.35 | A reviewer approves, and a revision landed since it last read the review | the approval stands on the revision it read, and it’s told of the newer one | New (#2234) |
 | 3.36 | A reviewer reopens its thread, and the author’s update comes from a copy read before | the thread stays open, and the answer says so | New (#2234) |
 | 3.37 | A revision lands after a reviewer settled everything | it isn’t asked again for nothing | New (#2234) |
+| 3.38 | The person types in one box, then opens another: a reply in another thread, or a comment on a line | what they typed is there when they open the first again | New (#2259) |
+| 3.39 | A thread they closed grows to 30 comments, and they open it | the first and the newest two, as one opened for the first time (2.3) | New (#2259) |
+| 3.40 | An update lands between pressing the mouse down on a thread’s line or button and letting it up | the press counts | New (#2259) |
+| 3.41 | A comment on an app review has math or a diagram | it’s drawn, as in a draft’s comments | New (#2259) |
 
 ## 4. Your place inside a comment
 
