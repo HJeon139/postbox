@@ -2,7 +2,7 @@
 // its item names, written there and synced, and read back by where they are. Nothing past that size was ever named, so
 // a write goes over it and nothing cuts the file.
 //
-// Each line ends in z, the CRC-32 of where it starts and of the rest of it. One that doesn’t match isn’t what was
+// Each line ends in z, the CRC-32 of the rest of it, started from its own offset. One that doesn’t match isn’t what was
 // written there, though it may read as a line: two halves joined, or a whole one copied from elsewhere.
 
 import { constants } from 'node:fs';
@@ -44,11 +44,8 @@ const NEXT = { read: 'Check its data folder, then try again.', write: 'Free some
 /** @param {'read' | 'write'} what @param {any} e */
 const failed = (what, e) => new Error(`Postbox couldn’t ${what} this review’s comments (${e.code ?? e.message}). ${NEXT[what]}`, { cause: e });
 
-/** The end of a line that starts at a byte, after the rest of it: always as long. @param {number} at @param {Buffer} rest */
-const endOf = (at, rest) =>
-  `,"z":"${crc32(rest, crc32(Buffer.from(String(at))))
-    .toString(16)
-    .padStart(8, '0')}"}`;
+/** The end of a line, after the rest of it: always as long. Its check starts from where the line does, so in any other place it’s another. @param {number} at @param {Buffer} rest */
+const endOf = (at, rest) => `,"z":"${crc32(rest, at).toString(16).padStart(8, '0')}"}`;
 const END = ',"z":"00000000"}'.length;
 
 /** Lines as they’re written from a byte on, each with its check. @param {import('./review-index.mjs').Line[]} lines @param {number} at @returns {Buffer[]} */
