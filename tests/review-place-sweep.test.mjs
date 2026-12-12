@@ -155,6 +155,40 @@ test('#2213 a quote goes with a line moved on its own whole; moved and reworded 
   assert.equal(bothPlaces(far, [...far.slice(1), 'Zed has the budget today'], [onWords(far, 1, 'budget')]).server[0], null);
 });
 
+test('#2213 a quote gone from its line, there twice elsewhere, follows to a match 20 lines off, above or below, and no farther', () => {
+  const on = 50;
+  for (const off of [-21, -20, 20, 21]) {
+    const was = Array.from({ length: 100 }, (_v, i) => `line ${i + 1}`)
+      .with(on - 1, 'own budget')
+      .with(on + off - 1, 'a budget')
+      .with(off < 0 ? 98 : 0, 'the budget');
+    const { server, page } = bothPlaces(was, was.with(on - 1, 'own sum'), [onWords(was, on, 'budget')]);
+    assert.equal(server[0]?.[0], Math.abs(off) > 20 ? undefined : on + off, `${off} lines off`);
+    assert.deepEqual(server, page);
+  }
+});
+
+test('#2213 a quote in long runs like it is looked for within 20 lines of its own, in well under a second for 200 threads', () => {
+  const quote = `${'-'.repeat(1_999)}|`;
+  // One line as long as a draft can be, with the quote at both ends, then the same in many lines.
+  for (const was of [
+    [`${quote}${'-'.repeat(190_000)}`, quote],
+    [quote, ...Array.from({ length: 90 }, () => '-'.repeat(2_000)), quote],
+  ]) {
+    const on = { line: was.length, col: 1, endLine: was.length, endCol: quote.length, quote };
+    const now = was.with(-1, `--${quote}!`);
+    const t0 = performance.now();
+    const { server } = bothPlaces(
+      was,
+      now,
+      Array.from({ length: 200 }, () => on),
+    );
+    const ms = performance.now() - t0;
+    assert.deepEqual(server.at(-1)?.slice(0, 2), [was.length, 3]);
+    assert.ok(ms < 1_000, `${Math.round(ms)} ms`);
+  }
+});
+
 test('#2213 past the pairs a diff compares, a run’s lines pair by their place in it', () => {
   const was = Array.from({ length: 700 }, () => 'old words here');
   const now = Array.from({ length: 700 }, () => 'new words there');
