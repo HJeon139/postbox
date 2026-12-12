@@ -93,34 +93,76 @@ test('a send that keeps failing with the stream open is tried every 30 s on its 
   releases.get(worker.id)?.();
 });
 
+/**
+ * A message past its quick tries, with its first 30 s try held on its way: the 6th POST, which `answer` fails or lets
+ * through. POSTs after it fail while `failing` says so. The line with Send now stays meanwhile.
+ */
+async function heldTry(page, words, { failing = () => false } = {}) {
+  await page.clock.install();
+  const { thread, worker } = await busyAgent(page);
+  const text = `@${worker.handle} ${words}`;
+  let posts = 0;
+  /** @type {((how: 'fail' | 'send') => void) | undefined} */
+  let answer;
+  await page.route(POSTS, async (route) => {
+    posts++;
+    let how = posts < 6 || failing() ? 'fail' : 'send';
+    if (posts === 6) how = await new Promise((done) => (answer = done));
+    return how === 'fail' ? route.abort('connectionreset') : route.continue();
+  });
+  allowPageError(page, /ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|NetworkError|Failed to load resource/, { times: 50 });
+  await page.locator('#composer-input').fill(text);
+  await page.locator('#composer-input').press('Enter');
+  const tried = row(page, words);
+  await runTries(page, tried, () => posts, { from: 1, waits: QUICK });
+  await page.clock.runFor(SLOW);
+  await expect.poll(() => Boolean(answer), { message: 'the 30 s try is on its way' }).toBe(true);
+  await expect(tried).toContainText('Sending');
+  const button = page.locator('.composer .outbox-slow').getByRole('button', { name: 'Send now' });
+  const waiting = () => arrange.personWaiting(app.rt, thread.id);
+  return { text, tried, button, waiting, posts: () => posts, answer: (how) => answer?.(how), end: () => releases.get(worker.id)?.() };
+}
+
 test('Send now pressed while a try is on its way tries again at once if that one fails, not 30 s later', async ({ page }) => {
   // The line with Send now stays while the 30 s try is on its way, when the outbox itself is empty: the press found
   // nothing there to send, so it did nothing.
-  await page.clock.install();
-  const { thread, worker } = await busyAgent(page);
-  let posts = 0;
-  /** @type {(() => void) | undefined} */
-  let failHeld;
-  await page.route(POSTS, async (route) => {
-    posts++;
-    if (posts === 6) await new Promise((done) => (failHeld = () => done(undefined)));
-    return posts < 7 ? route.abort('connectionreset') : route.continue();
-  });
-  allowPageError(page, /ERR_CONNECTION_RESET|NetworkError|Failed to load resource/, { times: 50 });
-  await page.locator('#composer-input').fill(`@${worker.handle} pressed in flight`);
-  await page.locator('#composer-input').press('Enter');
-  const tried = row(page, 'pressed in flight');
-  await runTries(page, tried, () => posts, { from: 1, waits: QUICK });
-  await page.clock.runFor(SLOW);
-  await expect.poll(() => Boolean(failHeld), { message: 'the 30 s try is on its way' }).toBe(true);
-  await expect(tried).toContainText('Sending');
-  await page.locator('.composer .outbox-slow').getByRole('button', { name: 'Send now' }).click();
-  expect(posts, 'one try at a time: the press waits for the one on its way').toBe(6);
-  failHeld?.();
-  await expect.poll(() => posts, { message: 'it fails, and the next goes at once' }).toBe(7);
-  await expect.poll(() => arrange.personWaiting(app.rt, thread.id)).toEqual([`@${worker.handle} pressed in flight`]);
+  const { text, tried, button, waiting, posts, answer, end } = await heldTry(page, 'pressed in flight');
+  await button.click();
+  expect(posts(), 'one try at a time: the press waits for the one on its way').toBe(6);
+  answer('fail');
+  await expect.poll(posts, { message: 'it fails, and the next goes at once' }).toBe(7);
+  await expect.poll(waiting).toEqual([text]);
   await expect(tried).toHaveCount(0);
-  releases.get(worker.id)?.();
+  end();
+});
+
+test('Send now pressed while a try is on its way sends nothing more if that one gets through', async ({ page }) => {
+  const { text, tried, button, waiting, posts, answer, end } = await heldTry(page, 'pressed twice');
+  await button.click();
+  await button.click();
+  answer('send');
+  await expect.poll(waiting).toEqual([text]);
+  await expect(tried).toHaveCount(0);
+  await page.clock.runFor(60_000);
+  expect(posts(), 'no POST after the one that got through').toBe(6);
+  expect(waiting()).toEqual([text]);
+  end();
+});
+
+test('Send now pressed before the browser goes offline waits for the connection', async ({ page }) => {
+  const { text, tried, button, waiting, posts, answer, end } = await heldTry(page, 'pressed, then offline');
+  await button.click();
+  await page.context().setOffline(true);
+  answer('fail');
+  await expect(tried).toContainText('Waiting for the connection');
+  await page.clock.runFor(60_000);
+  expect(posts(), 'no try while offline').toBe(6);
+  await page.context().setOffline(false);
+  await page.evaluate(async () => (await import('/app/js/client.mjs')).connect());
+  await expect.poll(waiting).toEqual([text]);
+  await expect(tried).toHaveCount(0);
+  expect(posts(), 'one try on the fresh connection').toBe(7);
+  end();
 });
 
 test('offline, a failed send still waits for the connection, with no Send now', async ({ page }) => {
