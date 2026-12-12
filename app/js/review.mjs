@@ -80,8 +80,9 @@ export function renderReview(b, item, ctx, kit) {
       ),
     );
   if (hasDiff && mode === 'lines') {
-    const diff = since !== null ? 'Changes since you looked' : `Diff v${revisionOf(item, b) - 1} → v${revisionOf(item, b)}`;
-    const plain = since !== null ? 'Current' : `v${revisionOf(item, b)}`;
+    // One count, written “revision N” in the header, the receipt and the bar (#2214).
+    const diff = since !== null ? 'Changes since you looked' : `Diff revision ${revisionOf(item, b) - 1} → ${revisionOf(item, b)}`;
+    const plain = since !== null ? 'Current' : `Revision ${revisionOf(item, b)}`;
     views.push(
       seg(
         'Changes',
@@ -96,7 +97,7 @@ export function renderReview(b, item, ctx, kit) {
         },
       ),
     );
-  } else views.push(h('span.small.dim', `v${revisionOf(item, b)}`));
+  } else views.push(h('span.small.dim', `Revision ${revisionOf(item, b)}`));
   const full = b.format === 'app' ? null : fullScreen(item.id, rerender);
   const [hd, titleId] = head(b, [...views, full?.btn], `Review · ${{ markdown: 'Markdown', code: 'Code', app: 'App' }[b.format]}`);
   hd.querySelector('.title').classList.add('mono');

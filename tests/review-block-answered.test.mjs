@@ -72,12 +72,12 @@ test('#716 a reviewer comments on a review the person already answered: the thre
   const said = formatMessage(review());
   assert.match(
     said,
-    /The person already answered this block: changing only status to “resolved” in update_block’s threads\? keeps their answer; adding a reply, changing its content or sending it back unchanged asks them again\./,
+    /The person already answered this block: replying in update_block’s threads\? or setting status to “resolved” there keeps their answer; changing its content or sending it back unchanged asks them again\./,
   );
   assert.doesNotMatch(said, /still waits on the person/);
 });
 
-test('#716 after a reviewer comments on an answered review, a status-only resolve keeps the answer while a reply or content change asks again, and a dismissed review refuses comments', async () => {
+test('#716 after a reviewer comments on an answered review, a resolve or a reply keeps the answer (#2214) while a content change asks again, and a dismissed review refuses comments', async () => {
   const { rt, t, mine, theirs, item, heard } = setup();
   rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   const answer = item().answer;
@@ -96,7 +96,13 @@ test('#716 after a reviewer comments on an answered review, a status-only resolv
     block: { ...draft, threads: [{ ...resolved[0], comments: [...resolved[0].comments, { author: '@researcher', text: 'Done.' }] }] },
   });
   assert.equal(replied.ok, true, replied.message);
-  assert.match(replied.message, /asks again/);
+  assert.match(replied.message, /stays answered/);
+  assert.equal(item().answered, true);
+  assert.equal(item().revision ?? 1, 1);
+
+  const revised = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, threads: item().block.threads } });
+  assert.equal(revised.ok, true, revised.message);
+  assert.match(revised.message, /asks again/);
   assert.equal(item().answered, false);
   assert.equal(item().revision, 2);
 

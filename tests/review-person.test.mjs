@@ -153,10 +153,12 @@ test('#1143: a revision whose threads hold more than 2 MB of comment text is ref
   const { update, item } = await shown();
   const at = update({ ...draft, revision: 2, threads: weighing(REVIEW_THREADS_BYTES) });
   assert.equal(at.ok, true, at.message);
+  const held = JSON.stringify(item().block.threads);
   const over = update({ ...draft, revision: 3, threads: weighing(REVIEW_THREADS_BYTES + 2) });
   assert.equal(over.ok, false);
   assert.match(over.message, /2 MB.*show a new review block/);
-  assert.equal(item().revision, 2, 'the refused revision wrote nothing');
+  // A threads-only update is written in place (#2214), so the refused one leaves the threads as they were.
+  assert.equal(JSON.stringify(item().block.threads), held, 'the refused update wrote nothing');
 });
 
 test('#1143: a submit that would take the threads past 2 MB is refused, telling the person, and leaves the review waiting', async () => {

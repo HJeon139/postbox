@@ -168,9 +168,11 @@ function withComments(before, comments, handle) {
  * @param {any} apps @param {any} se @param {string} key
  */
 function find(apps, se, key) {
+  // As written, held writes included: review_block writes the block’s threads, so an author’s in-place reply held
+  // behind a commit stays (#2214).
   const all = apps.threads
     .conversationThreads(se.threadId)
-    .flatMap((where) => apps.store.items(where).map((it) => ({ it, where })))
+    .flatMap((where) => apps.store.pending.items(where).map((it) => ({ it, where })))
     .filter(({ it }) => it.kind === 'block' && it.valid && it.block.type === 'review' && (it.id === key || it.block.id === key));
   if (!all.length) return no(`There’s no review block “${cutText(key, 80)}” in this conversation. read_conversation shows each block with its id.`);
   if (all.length > 1)

@@ -37,7 +37,7 @@ test('#593 resolving a thread on a waiting review shows the resolve in place, wi
   const s = await shown();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft({ threads: [thread('resolved')] }) }));
   assert.equal(r.ok, true, r.message);
-  assert.equal(r.message, `Updated the threads’ status of ${review.id}; it still waits on the person as it was, since nothing they’d answer changed.`);
+  assert.equal(r.message, `Updated the threads of ${review.id}; it still waits on the person as it was, since nothing they’d answer changed.`);
   assert.equal(s.now().revision ?? 1, 1);
   assert.equal(s.now().block.threads[0].status, 'resolved');
   assert.equal(moves(s), 0);
@@ -60,10 +60,14 @@ test('#593 a real change still raises the revision, also when it comes with a re
   assert.equal(s.now().block.content, '# Draft\n\nSeen on 22 October.');
 });
 
-test('#593 new words in a thread are something the person sees, so they raise the revision', async () => {
+// #2214: only the content (or its files) makes a revision. A reply shows at once, as a resolve does.
+test('#2214 new words in a thread show at once, with no new revision', async () => {
   const s = await shown();
-  await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft({ threads: [thread('open', 'Is this the right title?')] }) }));
-  assert.equal(s.now().revision, 2);
+  await turn(s.rt, s.adapter, s.t, (tools) =>
+    tools.update_block({ block: draft({ threads: [{ ...thread('open'), comments: [...thread('open').comments, { author: '@critic', text: 'Yes.' }] }] }) }),
+  );
+  assert.equal(s.now().revision ?? 1, 1);
+  assert.equal(s.now().block.threads[0].comments.at(-1)?.text, 'Yes.');
 });
 
 // Only a block that’s still waiting: an identical update to an answered one asks again on purpose (eb48fd94, #286).

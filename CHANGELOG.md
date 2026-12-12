@@ -2,6 +2,18 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.21.0 (2026-12-12)
+
+### Features
+
+- **diagrams:** draw Mermaid diagrams in Postbox’s look
+
+### Fixes
+
+- **diagrams:** every edge label on the diagram’s background, and spec checks it
+- **diagrams:** each flowchart shape keeps its own corners
+- **diagrams:** groups without a fill, and a spec that checks every rule
+
 ## 5.20.5 (2026-12-11)
 
 ### Fixes
