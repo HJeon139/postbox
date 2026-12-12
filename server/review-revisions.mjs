@@ -15,9 +15,9 @@ import { SAME_ORIGIN_ONLY } from './review-files.mjs';
 import { madeFolder, reviewFolder, syncFolder } from './review-folders.mjs';
 
 /**
- * A revision a review replaced: its text’s hash, or none for an app review or a store kept in memory, and the threads
- * started on it, each at its first place.
- * @typedef {{ revision: number, at: number | null, sha256?: string, threads: { id: string, line?: number, col?: number, endLine?: number, endCol?: number }[] }} PastRevision
+ * A revision a review replaced: when it came, or null when that wasn’t recorded; its text’s hash, or none for an app
+ * review or a store kept in memory; what that text was, and its title when the next one’s differs; and the threads started on it, each at its first place.
+ * @typedef {{ revision: number, at: number | null, sha256?: string, format?: string, language?: string, title?: string, threads: { id: string, line?: number, col?: number, endLine?: number, endCol?: number }[] }} PastRevision
  */
 
 const PLACE = /** @type {const} */ (['line', 'col', 'endLine', 'endCol']);
@@ -30,8 +30,8 @@ const textsOf = (store, threadId, itemId) => reviewFolder(store, threadId, `${it
 /**
  * Writes a text whole or not at all: synced, then renamed to its name, and the folder synced, so the commit that names
  * it never finds half of it, or none. In place, not awaited: an update is decided and written in one step, and a text
- * is at most 200,000 characters, about 5 ms, once a revision. One a crash left unnamed is written over when that revision
- * comes again. @param {string} folder @param {string} name @param {string} text
+ * is at most 200,000 characters, 12 to 20 ms for the longest and 46 at worst, once a revision. One a crash left unnamed is written
+ * over when that revision comes again. @param {string} folder @param {string} name @param {string} text
  */
 function writeText(folder, name, text) {
   madeFolder(folder);
@@ -64,21 +64,47 @@ function keepText(store, threadId, item) {
 }
 
 /**
+ * A review’s `past` as an update leaves it, naming none of the threads the update drops: an author may use a dropped
+ * id again, for a new thread. Nothing when it names none of those. @param {any} item @param {any} block  as it will be
+ * @returns {{ past?: PastRevision[] }}
+ */
+export function pastWithout(item, block) {
+  const ids = new Set((block.threads ?? []).map((/** @type {any} */ t) => t.id));
+  /** @type {PastRevision[]} */
+  const past = item.past ?? [];
+  if (past.every((p) => p.threads.every((t) => ids.has(t.id)))) return {};
+  return { past: past.map((p) => ({ ...p, threads: p.threads.filter((t) => ids.has(t.id)) })) };
+}
+
+/**
  * A review’s `past` once a new revision replaces this one. Each thread is filed once, under the revision it was started
  * on, where it was there: that never changes, while its line in the draft goes on with the text. Throws when the text can’t be
  * written: losing a revision’s text without a word would leave a hole in the record.
  * @param {any} store @param {string} threadId @param {any} item  the review as it is, before the revision
+ * @param {any} block  the revision
  * @returns {PastRevision[]}
  */
-export function pastWith(store, threadId, item) {
+export function pastWith(store, threadId, item, block) {
   /** @type {PastRevision[]} */
   const past = item.past ?? [];
   const filed = new Set(past.flatMap((p) => p.threads.map((t) => t.id)));
+  const { format, language, title } = item.block;
   const threads = (item.block.threads ?? [])
     .filter((/** @type {any} */ t) => !filed.has(t.id))
     .map((/** @type {any} */ t) => ({ id: t.id, ...Object.fromEntries(PLACE.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])) }));
   const sha256 = keepText(store, threadId, item);
-  return [...past, { revision: item.revision ?? 1, at: item.updatedAt ?? item.at ?? null, ...(sha256 ? { sha256 } : {}), threads }];
+  const revision = item.revision ?? 1;
+  const at = item.revisedAt ?? (revision === 1 ? item.at : null) ?? null;
+  const entry = {
+    revision,
+    at,
+    ...(sha256 ? { sha256 } : {}),
+    format,
+    ...(language ? { language } : {}),
+    ...(title === block.title ? {} : { title }),
+    threads,
+  };
+  return pastWithout({ past: [...past, entry] }, block).past ?? [...past, entry];
 }
 
 /**
