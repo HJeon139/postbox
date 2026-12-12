@@ -62,6 +62,8 @@ for (const width of [375, 1440, 2560])
       await synced(page, room.app);
       if (where === 'full screen') await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
       await expect(lineOf(r, 'critic-3').locator('.status-tag')).toHaveText(['Addressed', 'Its text changed']);
+      // Fonts differ by machine: a wider one than this one’s fits too.
+      await page.addStyleTag({ content: '.rv-one * { letter-spacing: 0.5px }' });
       const fit = await r.block.locator('.rv-one').evaluateAll((els) =>
         els.map((el) => {
           const box = el.getBoundingClientRect();
