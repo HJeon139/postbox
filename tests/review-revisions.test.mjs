@@ -86,6 +86,61 @@ test('#2213 a thread is filed once, under the revision it was started on, where 
   await store.close();
 });
 
+test('#2213 an id its author drops and uses again is filed as the new thread it is, and past names no thread that’s gone', async () => {
+  const { store, rt, open } = await room();
+  const r = open('Plan');
+  const mine = (/** @type {number} */ line, /** @type {string} */ text) => [{ id: 't1', line, status: 'open', comments: [{ author: '@researcher', text }] }];
+  const places = () => r.item().past.map((/** @type {any} */ p) => p.threads);
+  r.revise({ threads: mine(1, 'First.') });
+  r.revise({ content: TEXTS[1] });
+  assert.deepEqual(places(), [[{ id: 't1', line: 1 }]]);
+  // Dropped with no revision, and used again with none.
+  r.revise({ threads: [] });
+  assert.deepEqual(places(), [[]]);
+  r.revise({ threads: mine(3, 'Second.') });
+  r.revise({ content: TEXTS[2] });
+  assert.deepEqual(places(), [[], [{ id: 't1', line: 3 }]]);
+  // Dropped by a revision.
+  r.revise({ content: TEXTS[0], threads: [] });
+  assert.deepEqual(places(), [[], [], []]);
+  // Dropped while the review is answered, and stays so.
+  r.revise({ threads: mine(1, 'Third.') });
+  r.revise({ content: TEXTS[1] });
+  assert.equal(places().at(-1).length, 1);
+  arrange.setItem(rt, r.thread.id, r.item().id, { answered: true, answer: { action: 'submit', values: { verdict: 'comment' }, revision: 5, read: true } });
+  r.revise({ threads: [] });
+  assert.equal(r.item().answered, true);
+  assert.deepEqual(places().at(-1), []);
+  await store.close();
+});
+
+test('#2213 a revision is kept with when it came, whatever changed in it since, and what its text was', async () => {
+  const { store, rt, open } = await room();
+  const r = open('Plan');
+  const shownAt = r.item().at;
+  await new Promise((ok) => setTimeout(ok, 5));
+  r.revise({ title: 'The plan' });
+  assert.ok(r.item().updatedAt > shownAt);
+  r.revise({ content: TEXTS[1], format: 'code', language: 'js' });
+  const { revisedAt } = r.item();
+  await new Promise((ok) => setTimeout(ok, 5));
+  r.revise({ title: 'A plan', format: 'code', language: 'js' });
+  r.revise({ content: TEXTS[2] });
+  assert.deepEqual(
+    r.item().past.map((/** @type {any} */ p) => [p.at, p.format, p.language, p.title]),
+    [
+      [shownAt, 'markdown', undefined, 'The plan'],
+      [revisedAt, 'code', 'js', 'A plan'],
+    ],
+  );
+  // One from before this, past its first revision, doesn’t know.
+  arrange.setItem(rt, r.thread.id, r.item().id, { revisedAt: undefined });
+  r.revise({ content: TEXTS[0] });
+  assert.equal(r.item().past.at(-1).at, null);
+  assert.equal('title' in r.item().past.at(-1), false, 'nor a title, when the next one has the same');
+  await store.close();
+});
+
 test('#2213 only a revision its review names is served: not another review’s, a path, or a file that changed', async () => {
   const { store, open, files } = await room();
   const r = open('Plan');
@@ -106,6 +161,7 @@ test('#2213 only a revision its review names is served: not another review’s, 
   assert.equal(served?.headers['content-type'], 'text/plain; charset=utf-8');
   assert.equal(served?.headers['x-content-type-options'], 'nosniff');
   assert.match(served?.headers['content-security-policy'] ?? '', /^sandbox/);
+  assert.equal(served?.headers['cache-control'], 'no-store');
   await writeFile(join(store.dir, 'reviews', (await files())[0]), 'Something else.');
   assert.equal(await r.text(1), null);
   await store.close();
@@ -148,16 +204,23 @@ test('#2213 a file a crash left unnamed is written over when its revision comes 
   const { store, open } = await room();
   const r = open('Plan');
   const folder = join(store.dir, 'reviews', r.thread.id, `${r.item().id}.texts`);
-  await mkdir(folder, { recursive: true, mode: 0o700 });
+  await mkdir(folder, { recursive: true });
   await writeFile(join(folder, '1'), 'Half of someth');
   assert.equal(await r.text(1), null, 'named by nothing');
   r.revise({ content: TEXTS[1] });
   await store.flush();
   assert.equal(await r.text(1), TEXTS[0]);
   assert.deepEqual(await readdir(folder), ['1'], 'with no draft beside it');
-  const { mode } = await stat(join(folder, '1'));
-  assert.equal(mode & 0o777, 0o600);
-  assert.equal((await stat(folder)).mode & 0o777, 0o700);
+  await store.close();
+});
+
+test('#2213 only this account can read the texts, or list them', async () => {
+  const { store, open } = await room();
+  const r = open('Plan');
+  r.revise({ content: TEXTS[1] });
+  const mode = async (/** @type {string[]} */ ...at) => (await stat(join(store.dir, 'reviews', ...at))).mode & 0o777;
+  const texts = [r.thread.id, `${r.item().id}.texts`];
+  assert.deepEqual([await mode(), await mode(texts[0]), await mode(...texts), await mode(...texts, '1')], [0o700, 0o700, 0o700, 0o600]);
   await store.close();
 });
 

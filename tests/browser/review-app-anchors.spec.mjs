@@ -6,6 +6,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { clickInApp } from './app-pointer.mjs';
 import { attachPinRecordOnFailure, recordPin } from './pin-record.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -82,9 +83,7 @@ test('#855 an app that names parts keeps its tags, and a tag’s click opens a c
   const tag = await frame.getByRole('button', { name: 'Comment on chart' }).boundingBox();
   if (!tag) throw new Error('The chart’s tag has no box.');
   await recordPin(page, block);
-  await page.mouse.move(tag.x + tag.width / 2, tag.y + tag.height / 2, { steps: 4 });
-  await expect(block.locator('iframe.app-iframe'), 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
-  await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+  await clickInApp(page, block.locator('iframe.app-iframe'), { x: tag.x + tag.width / 2, y: tag.y + tag.height / 2 });
   await expect(page.getByRole('textbox', { name: 'Comment on chart' }), 'a comment box on the chart').toBeVisible();
 });
 
@@ -101,14 +100,14 @@ postbox.anchors({ panel: document.getElementById('p'), chart: document.getElemen
   if (!part) throw new Error('The chart has no box.');
   const at = { x: part.x + part.width / 2, y: part.y + part.height - 12 };
   await recordPin(page, block);
-  await page.mouse.move(at.x, at.y, { steps: 4 });
-  await expect(block.locator('iframe.app-iframe'), 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
-  await page.mouse.click(at.x, at.y);
+  await clickInApp(page, block.locator('iframe.app-iframe'), at);
   await expect(page.getByRole('textbox', { name: 'Comment on chart' }), 'a comment box on the chart').toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Comment on panel' }), 'not on the panel around it').toHaveCount(0);
   await page.getByRole('textbox', { name: 'Comment on chart' }).press('Escape');
   // The app’s own button inside the part does what it does, and opens no comment.
-  await frame.getByRole('button', { name: 'Count' }).click();
+  const count = await frame.getByRole('button', { name: 'Count' }).boundingBox();
+  if (!count) throw new Error('The chart’s button has no box.');
+  await clickInApp(page, block.locator('iframe.app-iframe'), { x: count.x + count.width / 2, y: count.y + count.height / 2 });
   await expect(frame.locator('#o')).toHaveText('1');
   await expect(page.getByRole('textbox', { name: 'Comment on chart' }), 'no comment box from the app’s button').toHaveCount(0);
 });
@@ -119,9 +118,7 @@ test('a comment typed in a part’s box but not yet added goes with Submit revie
   if (!part) throw new Error('The chart has no box.');
   const at = { x: part.x + part.width / 2, y: part.y + part.height - 10 };
   await recordPin(page, block);
-  await page.mouse.move(at.x, at.y, { steps: 4 });
-  await expect(block.locator('iframe.app-iframe'), 'the app takes the pointer').toHaveCSS('pointer-events', 'auto');
-  await page.mouse.click(at.x, at.y);
+  await clickInApp(page, block.locator('iframe.app-iframe'), at);
   await page.getByRole('textbox', { name: 'Comment on chart' }).fill('typed on the chart');
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect
@@ -145,9 +142,7 @@ test('#855 a part an app names “the whole app” gets no tag, so it and the wh
   const tag = await frame.getByRole('button', { name: 'Comment on chart' }).boundingBox();
   if (!tag) throw new Error('The chart’s tag has no box.');
   await recordPin(page, block);
-  await page.mouse.move(tag.x + tag.width / 2, tag.y + tag.height / 2, { steps: 4 });
-  await expect(block.locator('iframe.app-iframe')).toHaveCSS('pointer-events', 'auto');
-  await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+  await clickInApp(page, block.locator('iframe.app-iframe'), { x: tag.x + tag.width / 2, y: tag.y + tag.height / 2 });
   await page.getByRole('textbox', { name: 'Comment on chart' }).fill('Label the axis.');
   await block.getByRole('button', { name: 'Add draft comment' }).click();
   // And one on the whole app.

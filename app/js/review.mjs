@@ -33,7 +33,7 @@ export function renderReview(now, item, ctx, kit) {
   const mine = reviewDraft(item, now.content, draft);
   // An older revision is read in the draft’s place, with nothing of the person’s draft on it, and none of it changed.
   const past = viewed(item, now);
-  const b = past ? { ...now, content: past.text ?? '', previous: undefined } : now;
+  const b = past ? { ...now, ...past.was, content: past.text ?? '', previous: undefined } : now;
   const d = past ? { ...newReviewDraft(b.content), mode: mine.mode, view: 'plain' } : mine;
   const files = reviewFileKeys(ctx.threadId, item); // its attached images, as Preview resolves them (#780)
   const onPage = d.on;

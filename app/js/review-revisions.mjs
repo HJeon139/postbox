@@ -39,7 +39,10 @@ export function inDraft(item, b, last) {
 export function viewed(item, b) {
   const at = viewing.get(item.id);
   const entry = at && (item.past ?? []).find((/** @type {any} */ e) => e.revision === at.revision);
-  return entry ? { ...at, kept: Boolean(entry.sha256), threads: finishedOn(b, entry) } : null;
+  if (!entry) return null;
+  // What its text was then; one from before that was kept is drawn as today’s.
+  const was = entry.format ? { format: entry.format, language: entry.language } : {};
+  return { ...at, was, kept: Boolean(entry.sha256), threads: finishedOn(b, entry) };
 }
 
 /** “4 resolved, 1 outdated”, or nothing. @param {any[]} threads */
@@ -122,7 +125,8 @@ export function revisionMenu(item, b, ctx) {
   const current = revisionOf(item, b);
   const on = viewing.get(item.id)?.revision ?? current;
   const past = item.past ?? [];
-  const at = on === current ? (item.updatedAt ?? item.at) : past.find((/** @type {any} */ e) => e.revision === on)?.at;
+  const came = item.revisedAt ?? item.updatedAt ?? item.at;
+  const at = on === current ? came : past.find((/** @type {any} */ e) => e.revision === on)?.at;
   const row = (/** @type {number} */ revision, /** @type {string} */ label, /** @type {string[]} */ about) => ({
     label,
     desc: about.filter(Boolean).join(' · ') || null,
@@ -132,7 +136,7 @@ export function revisionMenu(item, b, ctx) {
   });
   const rows = () => [
     { heading: 'Revisions' },
-    row(current, `Revision ${current}`, [ago(item.updatedAt ?? item.at), 'current', ...verdictsOn(item, current)]),
+    row(current, `Revision ${current}`, [ago(came), 'current', ...verdictsOn(item, current)]),
     ...past.toReversed().map((/** @type {any} */ e) => {
       const n = counts(finishedOn(b, e));
       return row(e.revision, `Revision ${e.revision}${n ? ` · ${n}` : ''}`, [e.at ? ago(e.at) : '', ...verdictsOn(item, e.revision)]);
