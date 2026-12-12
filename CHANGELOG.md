@@ -2,6 +2,48 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.23.0 (2026-12-12)
+
+### Features
+
+- **review:** a menu opens any revision, and the block ends at its controls
+- **review:** a thread’s line in the conversation says a review there is open
+- **pane:** the right pane starts at a third of the window
+- **review:** outdated threads are listed under the review bar until the comment log
+
+### Fixes
+
+- **review:** an older revision answers its view buttons, and a late one takes over nothing
+- **blocks:** a choice, form or confirm says it changed in its header, not under its buttons
+- **review:** a thread opens at the top of a review whose diagram draws late
+- **pane:** resizing the window keeps what the person reads or types in place
+- **review:** Changes jumps to its first change as every jump does
+- **review:** an older revision tags a comment as its menu counts it
+- **review:** an app review draws only the comments still on it, and revision 1 says when it was
+- **review:** a topic thread opens at its newest review’s top, closed or not
+- **review:** a correction being typed stays open when a revision takes its comment's text
+- **review:** a repeated quote is searched for only near its line, in milliseconds
+- **review:** an author's reworded thread stays on its text, as Postbox alone places threads
+- **review:** a quote stays in its own row when a word of the row goes to another
+- **review:** an author's own thread stays on its text when an old copy of it is sent
+- **review:** the focus ring on an outdated entry stays clear of the list's heading
+- **review:** an author's own thread never lands on other text, nor does a change of format move one
+- **review:** a repeated quote stays on its own line where neighbors all change
+- **review:** a revision's notice comes before the outdated list, whose entries stand apart
+- **review:** an agent reads the line its outdated comment was on, when lines above it were cut
+- **review:** only Postbox writes an outdated thread's record, and no update changes one
+- **review:** a long line wraps inside an outdated thread's excerpt
+- **review:** sent comments and drafts follow a revision by one rule, over the diff the page draws
+- **review:** an outdated thread's tag reads Outdated, and its quote is cut at a whole character
+- **review:** a correction on an outdated thread names the revision its place is on
+- **review:** show_block refuses a thread marked outdated without Postbox's record
+- **review:** a line comment follows the diff the page draws, and a moved block holds a unique line
+- **review:** a line comment follows only the line the diff keeps, never its text alone
+- **review:** an agent sending back an outdated thread as it read it has its update applied
+- **review:** the advertised review schema leaves out what only Postbox writes
+- **review:** a reviewer's thread the author sends back as its text goes stays outdated
+- **review:** a sent thread whose text is gone is outdated, not moved onto other text
+
 ## 5.22.1 (2026-12-12)
 
 ### Fixes
