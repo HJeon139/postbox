@@ -71,6 +71,27 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
   ).toBe(false);
 });
 
+test('#2216 the person replies in an outdated thread, from its place in the list, and it’s open again', async ({ page }) => {
+  const text = 'One.\nTwo, to be cut.\nThree.';
+  const r = await room.open(page, 'Reply off the draft', { content: text });
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
+  r.reviseTo('One.\nThree.', text);
+  await synced(page, room.app);
+  const one = r.block.getByRole('group', { name: 'Outdated comments' }).locator('details').first();
+  await one.locator('summary').click();
+  await expect(one.getByRole('button', { name: /^(Resolve|Reopen) / }), 'only a reply reopens it').toHaveCount(0);
+  await one.getByRole('button', { name: 'Reply in critic’s thread on line 2 of revision 1' }).click();
+  await page.keyboard.type('It mattered to me.');
+  await expect(r.block.getByRole('textbox'), 'in one box, in its thread').toHaveCount(1);
+  await expect(one.getByRole('textbox')).toHaveValue('It mattered to me.');
+  await one.getByRole('button', { name: 'Add draft reply' }).click();
+  await expect(one.locator('.status-tag.draft')).toHaveCount(1);
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(one.locator('.status-tag').first()).toHaveText('Open');
+  await expect(one.getByText('It mattered to me.', { exact: true })).toHaveCount(1);
+  expect(r.itemOf().block.threads[0].status).toBe('open');
+});
+
 test('#2216 an outdated thread a reviewer’s reply reopened stays in the outdated list, open, for the person to settle', async ({ page }) => {
   const text = 'One.\nTwo, to be cut.\nThree.';
   const r = await room.open(page, 'Reopened off the draft', { content: text });

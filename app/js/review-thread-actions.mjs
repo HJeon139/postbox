@@ -1,7 +1,7 @@
 // A review thread's controls: Reply, and Resolve or Reopen, as the person presses them, and how each names its thread
 // (#2215). Split out of review-threads.mjs, which draws the threads.
 
-import { PERSON } from '/shared/review-comments.mjs';
+import { hasLeft, PERSON } from '/shared/review-comments.mjs';
 import { h } from './dom.mjs';
 import { startComment } from './review-draft.mjs';
 
@@ -53,12 +53,16 @@ export function threadActions(t, env) {
       label,
     );
   // An addressed thread waits on its starter or the person, who settles it either way (#2216).
+  // Reopen stands beside Resolve’s place, never in it: a second click, however late, lands on nothing (#2215).
+  const settles = [
+    t.status === 'resolved' ? h('span.btn.sm.ghost', { 'aria-hidden': 'true' }, 'Resolve') : set('resolved', 'Resolve'),
+    t.status === 'open' ? null : set('open', 'Reopen'),
+  ];
   const row = h(
     'div.rv-thread-actions',
     h('button.btn.sm.ghost', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
-    // Reopen stands beside Resolve’s place, never in it: a second click, however late, lands on nothing (#2215).
-    t.status === 'resolved' ? h('span.btn.sm.ghost', { 'aria-hidden': 'true' }, 'Resolve') : set('resolved', 'Resolve'),
-    t.status === 'open' ? null : set('open', 'Reopen'),
+    // Finished with its text gone, only a reply opens it again (hasLeft).
+    hasLeft(t) ? null : settles,
   );
   return row;
 }

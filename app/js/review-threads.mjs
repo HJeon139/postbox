@@ -3,12 +3,12 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, hasLeft, OUTDATED, onDraft, PERSON } from '/shared/review-comments.mjs';
+import { authorName, OUTDATED, onDraft } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
-import { composed, parkComment, saveEdit, startComment, stopComment } from './review-draft.mjs';
+import { composed, parkComment, saveEdit, stopComment } from './review-draft.mjs';
 import { threadActions, threadPlace } from './review-thread-actions.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
@@ -38,9 +38,11 @@ function threadOf(t, env) {
   const mine = lastMine(t);
   const open = !env.closed && correctingIn(env.itemId) === t.id;
   const { d } = env;
-  // The person’s replies in it, until sent, and the box one is written in (#2215).
-  const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env));
-  const replying = !env.done && d.composing?.threadId === t.id;
+  // The person’s replies in it, until sent, and the box one is written in (#2215), but for a thread closed in the
+  // outdated list: those are drawn where they’re seen (strayReplies).
+  const seen = !t.outdated || isOpen(env, t);
+  const replies = seen ? d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env)) : [];
+  const replying = seen && !env.done && d.composing?.threadId === t.id;
   return h(
     'div.rv-thread',
     { class: resolved ? 'resolved' : '' },
@@ -62,9 +64,7 @@ function threadOf(t, env) {
     open ? correctionBox(t, env) : null,
     replies,
     replying ? replyBox(t, env) : null,
-    // An outdated thread is on no line: its comments read, and the person’s last one corrects, but nothing else acts on
-    // it until a reviewer’s reply reopens it (#2216).
-    env.done || env.closed || replying || hasLeft(t) ? null : threadActions(t, env),
+    env.done || env.closed || replying ? null : threadActions(t, env),
   );
 }
 
@@ -78,12 +78,19 @@ function statusTag(t) {
 }
 
 /**
- * The person’s draft replies, and an open reply box, in threads a revision took off the draft (#2213): drawn under it,
- * so what Submit would send is always on screen, to edit, delete or send. @param {any} env
+ * Whether an outdated thread is open in the list under the bar (outdatedList): the person opened it, or is correcting
+ * their comment in it. @param {any} env @param {any} t
+ */
+const isOpen = ({ d, itemId }, t) => Boolean(d.openOutdated?.has(t.id)) || correctingIn(itemId) === t.id;
+
+/**
+ * The person’s draft replies, and an open reply box, in threads a revision took off the draft (#2213) that aren’t open in
+ * the outdated list: drawn under the draft, so what Submit would send is always on screen, to edit, delete or send.
+ * @param {any} env
  */
 export function strayReplies(env) {
   const { b, d, done } = env;
-  const shown = new Set(onDraft(b).map((t) => t.id));
+  const shown = new Set((b.threads ?? []).filter((t) => !t.outdated || isOpen(env, t)).map((t) => t.id));
   const ids = new Set(d.comments.filter((/** @type {any} */ c) => c.threadId !== undefined).map((/** @type {any} */ c) => c.threadId));
   if (!done && d.composing?.threadId !== undefined) ids.add(d.composing.threadId);
   return [...ids]
@@ -244,13 +251,19 @@ export function outdatedList(env) {
   const gone = (b.threads ?? []).filter((t) => t.outdated);
   if (!gone.length) return [];
   d.openOutdated ??= new Set();
+  // A reply being written goes with it: in the thread while that’s open, and above the bar once it’s closed.
+  const toggled = (/** @type {any} */ t, /** @type {HTMLDetailsElement} */ box) => {
+    if (box.open === d.openOutdated.has(t.id)) return;
+    if (box.open) d.openOutdated.add(t.id);
+    else d.openOutdated.delete(t.id);
+    if (d.composing?.threadId === t.id || d.comments.some((/** @type {any} */ c) => c.threadId === t.id)) env.rerender();
+  };
   const items = gone.map((t) => {
     const who = authorName(t.comments[0]?.author ?? '').replace(/^@/, '');
     const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${cutText(t.quote, 59)}…` : t.quote}”` : '';
-    const open = d.openOutdated.has(t.id) || correctingIn(env.itemId) === t.id;
     const box = h(
       'details.rv-outdated-item',
-      { open, ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
+      { open: isOpen(env, t), ontoggle: () => toggled(t, /** @type {HTMLDetailsElement} */ (box)) },
       h('summary', `${typeof t.line === 'number' ? `Line ${t.line}` : t.anchor} of revision ${t.outdated.revision}${what} · ${who}`),
       h('pre.rv-excerpt', t.outdated.excerpt),
       threadOf(t, env),
