@@ -77,11 +77,20 @@ test('#2213 under the review bar, each outdated thread opens to the text it was 
   await first.locator('summary').click();
   await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'open, they do').toBeVisible();
   await expect(first.locator('.status-tag').first(), 'tagged Outdated, not Open').toHaveText('Outdated');
+  const gap = await first.evaluate(
+    (el) => (el.nextElementSibling?.getBoundingClientRect().top ?? 0) - (el.querySelector('.rv-thread')?.getBoundingClientRect().bottom ?? 0),
+  );
+  expect(gap, 'the next one stands clear of it').toBeGreaterThanOrEqual(6);
   await expect(first.locator('.rv-excerpt'), 'with the text it was on').toContainText(gone[0].outdated.excerpt.split('\n')[0]);
   // It stays open as more lands.
   r.comment();
   await synced(page, room.app);
   await expect(first.getByText(gone[0].comments[0].text, { exact: true })).toBeVisible();
+  // The revision’s notice comes right under the buttons, however many threads are outdated.
+  r.revise();
+  await expect(r.block.locator('.stale-note')).toContainText('Revision 11 arrived');
+  const top = (/** @type {import('@playwright/test').Locator} */ l) => l.evaluate((el) => el.getBoundingClientRect().top);
+  expect(await top(r.block.locator('.stale-note'))).toBeLessThan(await top(list));
 });
 
 test('#2213 the person’s outdated comment offers Edit on its line of the revision it was on', async ({ page }) => {
