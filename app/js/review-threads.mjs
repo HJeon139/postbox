@@ -113,7 +113,11 @@ function threadActions(t, env) {
         'aria-label': `${label} ${where}`,
         // Resolve becomes Reopen: block-focus.mjs finds it again by this part, not its name (#2215).
         'data-part': `resolve:${t.id}`,
-        onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said),
+        onclick: (/** @type {any} */ e) => {
+          // Resolved off the draft, it has no controls left (hasLeft): its line in the outdated list takes their focus.
+          if (t.outdated && status === 'resolved') e.currentTarget.closest('details')?.querySelector('summary')?.focus();
+          return Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said);
+        },
       },
       label,
     );
