@@ -125,6 +125,9 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 4.6 | Full screen, and a thread’s panel | the same | Today |
 | 4.7 | The conversation’s loaded messages stop short of its newest, and a revision moves the review open full screen | full screen shows the revision | New |
 | 4.8 | An update lands in full screen | the item keeps its position and count for a screen reader | New |
+| 4.9 | The pointer moves onto a button while the person has a comment box open, and an update lands | the button stays under the pointer | Today; a test (#2251) |
+| 4.10 | The window gets taller while they read, and an update lands after | the line now at the middle doesn’t move | Today; a test (#2251) |
+| 4.11 | A click, and then an update | the place held before the click is let go | Today; a test (#2244) |
 
 It also settles five parts of #2244 that can go with every spec still passing: each gets a test that needs it, or is deleted.
 
