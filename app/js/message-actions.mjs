@@ -3,6 +3,7 @@
 import { api, client, hrefOf } from './client.mjs';
 import { $, ago, h, plural } from './dom.mjs';
 import { itemLink } from './item-address.mjs';
+import { threadReviewsEl } from './open-asks.mjs';
 import { focusUntouched } from './pane-focus.mjs';
 import { reactTo } from './reactions.mjs';
 import { navigate, say, toast } from './ui.mjs';
@@ -19,6 +20,7 @@ function threadAction(it, ctx) {
       { href: hrefOf(topic.id), dataset: { glyph: '' } },
       it.replies ? plural(it.replies, 'reply', 'replies') : 'Thread',
       it.lastReplyAt ? h('span.dim', ` · last reply ${ago(it.lastReplyAt)}`) : null,
+      threadReviewsEl(topic.id),
       unread ? h('span.badge', { 'aria-label': `${unread} new` }, String(unread)) : null,
     );
   }

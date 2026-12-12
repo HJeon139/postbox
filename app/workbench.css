@@ -1017,7 +1017,7 @@ html.store-down .sidepanel { padding-bottom: 44px; }
   .msg-actions [data-glyph]:disabled::before { background: GrayText; }
 }
 .turn.me .msg-actions { justify-content: flex-end; }
-.msg-actions .replies { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent); text-decoration: none;
+.msg-actions .replies { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 13px; color: var(--accent); text-decoration: none;
   padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .msg-actions .replies:hover { border-color: var(--accent); }
 .msg-actions .replies .dim { color: var(--dim); }
