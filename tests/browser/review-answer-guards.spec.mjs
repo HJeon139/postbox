@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -43,6 +43,8 @@ test('#2215 after a reload, an answered review keeps its verdict chosen and draf
           { line: 1, text: 'Not sent yet.' },
           { line: 1, text: 'Already sent.' },
         ],
+        // The send that took each, as the page keeps it.
+        sent: [[{ revision: 1, at: itemOf('plan').answer.at }], [], []],
         on: block.content,
       }),
     ],
@@ -98,23 +100,92 @@ test('#2215 a reload while a send is on its way loses nothing: a draft again, an
     await page.keyboard.type('My long careful comment');
     await review.getByRole('button', { name: 'Add draft comment' }).click();
     // The answer’s request stays on its way, while an agent’s update draws the review again.
-    let posted = false;
+    /** @type {any} */
+    let posted;
     await page.route('**/act', (route) => {
-      posted = true;
-      if (lands) app.rt.act(thread.id, id, 'submit', route.request().postDataJSON().values, 1);
+      posted = route.request().postDataJSON().values;
     });
     await review.getByRole('button', { name: 'Submit review', exact: true }).click();
-    await expect.poll(() => posted).toBe(true);
+    await expect.poll(() => posted).toBeTruthy();
     if (!lands) expect(tools.update_block({ block: { ...block, title: 'renamed.md' } }).ok).toBe(true);
     await synced(page, app);
-    // The reload ends the request: let go first, it would land.
-    await page.reload();
+    // The page is left with the request on its way, and the send lands after, or never does: the page hears of neither.
+    await page.goto('about:blank');
     await page.unroute('**/act');
+    if (lands) app.rt.act(thread.id, id, 'submit', posted, 1);
+    await page.goto(`${app.origin}/#/t/${thread.id}`);
     await synced(page, app);
     await review.getByRole('radio', { name: 'Lines' }).click();
     await expect(review.getByText('My long careful comment', { exact: true }), 'once, as a draft or as sent').toHaveCount(1);
     await expect(review.locator('.status-tag.draft')).toHaveCount(lands ? 0 : 1);
   }
+});
+
+test('#2215 a send the server refused is a draft again after a reload, though an answer from elsewhere landed since', async ({ page }) => {
+  const { thread, itemOf, tools } = room('Refused');
+  const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nTwo.' };
+  expect(tools.show_block({ block }).ok).toBe(true);
+  await page.goto('about:blank');
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  const { id } = itemOf('plan');
+  const review = page.locator(`#main [data-key="${id}"]`);
+  await review.getByRole('radio', { name: 'Lines' }).click();
+  await review.getByRole('button', { name: 'Comment on line 2', exact: true }).click();
+  await page.keyboard.type('Never landed.');
+  allowPageError(page, /Failed to load resource/);
+  await page.route('**/act', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Not now.' }) }));
+  await review.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(review.getByText('Not now.')).toBeVisible();
+  await page.goto('about:blank');
+  app.rt.act(thread.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await page.unroute('**/act');
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  await review.getByRole('radio', { name: 'Lines' }).click();
+  await expect(review.locator('.rv-thread', { hasText: 'Never landed.' }).locator('.status-tag.draft')).toHaveCount(1);
+});
+
+test('#2215 a draft in the words of one already sent there is still a draft after a reload', async ({ page }) => {
+  const { thread, itemOf, tools } = room('The same words');
+  const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nTwo.' };
+  expect(tools.show_block({ block }).ok).toBe(true);
+  await page.goto('about:blank');
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  const review = page.locator(`#main [data-key="${itemOf('plan').id}"]`);
+  await review.getByRole('radio', { name: 'Lines' }).click();
+  const on2 = async () => {
+    await review.getByRole('button', { name: 'Comment on line 2', exact: true }).click();
+    await page.keyboard.type('Typo.');
+    await page.keyboard.press('Control+Enter');
+  };
+  const reply = async () => {
+    await review
+      .getByRole('button', { name: /^Reply in your thread on line 2/ })
+      .first()
+      .click();
+    await page.keyboard.type('Please fix this.');
+    await page.keyboard.press('Control+Enter');
+  };
+  const submit = async (/** @type {number} */ said) => {
+    await review.getByRole('button', { name: 'Submit review', exact: true }).click();
+    await expect.poll(() => itemOf('plan').block.threads?.flatMap((/** @type {any} */ t) => t.comments).length).toBe(said);
+    await synced(page, app);
+  };
+  await on2();
+  await submit(1);
+  await reply();
+  await submit(2);
+  // The same words again, in the thread and on the line.
+  await reply();
+  await on2();
+  const drafts = review.locator('.status-tag.draft');
+  await expect(drafts).toHaveCount(2);
+  await page.reload();
+  await synced(page, app);
+  await review.getByRole('radio', { name: 'Lines' }).click();
+  await expect(drafts, 'neither was sent').toHaveCount(2);
 });
 
 test('#2215 a new revision starts at Comment after an approval, on an open page and after a reload; a verdict chosen since stays', async ({ page }) => {
