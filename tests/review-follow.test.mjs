@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { diffLines } from '../shared/line-diff.mjs';
-import { keptLines } from '../shared/review-follow.mjs';
+import { followLines, keptLines } from '../shared/review-follow.mjs';
 
 const filler = (n, tag = 'f') => Array.from({ length: n }, (_v, i) => `${tag}${i + 1}`);
 
@@ -73,4 +73,28 @@ test('#2213 a moved block grows back from its unique line, and never onto a line
   const now2 = ['u0', 'x', '', '  return null;', 'u0', '', '}'];
   const lines = [...keptLines(was2, now2).values()];
   assert.equal(new Set(lines).size, lines.length, 'no two old lines on one new line');
+});
+
+test('#2213 a block follows only around a line found once before too: one there twice before and once now doesn’t mark it', () => {
+  const was = [...filler(30), 'twice', '}', 'Between.', 'twice', '}'];
+  const kept = keptLines(was, ['twice', '}', ...filler(30)]);
+  assert.deepEqual([kept.has(31), kept.has(32)], [false, false]);
+});
+
+test('#2213 a text of one line repeated, past the diff’s budget, keeps every line around two added', () => {
+  const was = Array.from({ length: 6_200 }, () => '}');
+  const now = [...was.slice(0, 3_000), 'New.', ...was.slice(3_000, 3_100), 'Newer.', ...was.slice(3_100)];
+  assert.equal(keptLines(was, now).size, 6_200);
+});
+
+test('#2213 a repeated quote on a changed line is looked for from where that line went, not its old number', () => {
+  const was = ['x budget', ...filler(30), 'a budget b'];
+  const now = [...filler(25, 'new'), 'x budget', ...filler(30), 'a budget c'];
+  const [c] = followLines([{ line: 32, col: 3, endLine: 32, endCol: 8, quote: 'budget' }], was.join('\n'), now.join('\n'));
+  assert.equal(c.line, 57);
+});
+
+test('#2213 a quote over lines a revision parts doesn’t stay on the first of them', () => {
+  const [c] = followLines([{ line: 1, col: 1, endLine: 2, endCol: 4, quote: 'One.\nTwo.' }], 'One.\nTwo.', 'One.\nBetween.\nTwo.');
+  assert.deepEqual([c.moved, c.gone, c.quote], [true, 'One.\nTwo.', undefined]);
 });

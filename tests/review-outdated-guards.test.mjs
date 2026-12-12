@@ -90,3 +90,15 @@ test('#2213 the advertised schema leaves the outdated status out: an agent sends
   assert.equal(status.enum.includes('outdated'), false);
   assert.ok(status.enum.includes('open'));
 });
+
+test('#2213 an outdated quote’s excerpt holds every line it was on, and two on each side', () => {
+  const { rt, mine, theirs, item } = room();
+  const lines = ['Zero.', 'One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Seven.'];
+  const block = { ...draft, content: lines.join('\n') };
+  assert.equal(rt.toolsFor(mine.id).show_block({ block }).ok, true);
+  const quote = { line: 3, col: 1, endLine: 5, endCol: 5, quote: 'Two.\nThree.\nFour.', text: 'Why these?' };
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [quote] }).ok, true);
+  const r = rt.toolsFor(mine.id).update_block({ block: { ...block, content: 'Zero.\nSeven.' } });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(item().block.threads[0].outdated.excerpt, lines.slice(0, 7).join('\n'));
+});
