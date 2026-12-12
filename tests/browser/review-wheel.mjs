@@ -1,23 +1,29 @@
-// What the wheel specs share: the author’s reply, where the draft’s lines are on the screen, and a wheel turn checked
-// as it lands (review-wheel.spec.mjs).
+// What the wheel specs share: a review open and scrolled into its draft, the author’s reply, where the draft’s lines
+// are on the screen, and a wheel turn checked as it lands (review-wheel.spec.mjs, review-wheel-race.spec.mjs).
 
 import { expect } from '@playwright/test';
-import { settled } from './postbox.mjs';
+import { settled, synced } from './postbox.mjs';
+import { viewRadio } from './review.mjs';
+import { draftAt } from './review-rounds.mjs';
 /** @typedef {Awaited<ReturnType<typeof import('./review-rounds.mjs').roundsRoom>>} Room */
 
 /**
  * The author replies to every thread, or to those on lines before one, the text as it is: an update of the threads
- * alone, no revision. Returns how many threads it replied to.
+ * alone, no revision. With more, a paragraph goes after the draft’s last too, which makes it a revision. Returns how
+ * many threads it replied to.
  * @param {Awaited<ReturnType<Room['open']>>} r @param {number} [before]  the line
+ * @param {string} [more]
  */
-export function reply(r, before = Infinity) {
+export function reply(r, before = Infinity, more = '') {
   const b = r.itemOf().block;
   let n = 0;
   const threads = (b.threads ?? []).map((/** @type {any} */ t) =>
     t.line < before && ++n ? { ...t, comments: [...t.comments, { author: '@author', text: 'Noted, thanks.' }] } : t,
   );
   const { id, type, version, title, fallback, format, content } = b;
-  const said = r.tools('author').update_block({ block: { id, type, version, title, fallback, format, content, threads } });
+  const said = r
+    .tools('author')
+    .update_block({ block: { id, type, version, title, fallback, format, content: more ? `${content}\n\n${more}` : content, threads } });
   expect(said.ok, said.message).toBe(true);
   return n;
 }
@@ -62,22 +68,24 @@ export const topOf = (block, key) =>
 
 /**
  * A wheel turn of by px over the review. Its scroll box moves its way by the second frame, nothing holding it back;
- * and once the page holds still, the line read before it has moved exactly by px on the screen, nothing added or taken
- * back. The box may move less than by: a diagram drawn anew sizes itself as the turn brings it near (124 px taller in
- * this draft), and the view holds the place through that before the frame is painted. So the line is read only once
- * the page holds still.
+ * and once the page holds still, what’s in sight has moved by px on the screen, nothing added or taken back. The box
+ * may move less than by: a diagram drawn anew sizes itself as the turn brings it near (124 px taller in this draft),
+ * and the review holds the place through that before the frame is painted. So the lines are read only once the page
+ * holds still. A line that the turn took past the diagram moves by its growth as well, and rightly, so it’s the lines
+ * in sight that count (expectMovedBy).
  * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block @param {number} by
  */
 export async function wheel(page, block, by) {
-  const was = await placeOf(block);
+  const from = (await placeOf(block)).scrollTop;
+  const was = await linesOf(block);
   await page.mouse.wheel(0, by);
   await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
-  const atOnce = (await placeOf(block)).scrollTop - was.scrollTop;
-  // A quarter of it at least, which a turn held back doesn’t reach: a diagram that sizes as the turn brings it near
-  // takes back its 124 px of growth in the same frame, 76 px left of a 200 px turn.
+  const atOnce = (await placeOf(block)).scrollTop - from;
+  // A quarter of it at least, which a turn held back doesn’t reach: the diagram’s growth, taken back in the same
+  // frame, leaves 76 px of a 200 px turn.
   expect.soft(atOnce * Math.sign(by), `a ${by} px wheel turn scrolls by the second frame`).toBeGreaterThan(Math.abs(by) / 4);
   await settled(page);
-  expect.soft(Math.abs((await topOf(block, was.key)) - was.top + by), `what the person read moved by the turn’s ${-by} px, no more or less`).toBeLessThan(2);
+  expectMovedBy(await movesSince(block, was), -by, -by, `the ${by} px turn`);
 }
 
 /**
@@ -109,7 +117,14 @@ export const linesOf = (block) =>
     while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
     const top = box ? box.getBoundingClientRect().top : 0;
     const height = box ? box.clientHeight : innerHeight;
-    return { top, height, at: Object.fromEntries(parts.map((el) => [el.dataset.sl ?? `line ${el.dataset.line}`, el.getBoundingClientRect().top])) };
+    // The first one that shows can start above the top of the view, and is the one the review keeps when it’s nearest.
+    const first = parts.find((el) => el.getBoundingClientRect().bottom > top);
+    return {
+      top,
+      height,
+      first: first && (first.dataset.sl ?? `line ${first.dataset.line}`),
+      at: Object.fromEntries(parts.map((el) => [el.dataset.sl ?? `line ${el.dataset.line}`, el.getBoundingClientRect().top])),
+    };
   }, LINES);
 
 /**
@@ -119,5 +134,86 @@ export const linesOf = (block) =>
 export async function pointAt(page, block) {
   const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await block.boundingBox());
   const { height } = /** @type {{ height: number }} */ (page.viewportSize());
-  await page.mouse.move(box.x + box.width / 2, (Math.max(box.y, 0) + Math.min(box.y + box.height, height)) / 2);
+  const at = { x: box.x + box.width / 2, y: (Math.max(box.y, 0) + Math.min(box.y + box.height, height)) / 2 };
+  await page.mouse.move(at.x, at.y);
+  return at;
+}
+
+/** The places a review is read in. */
+export const PLACES = ['in the conversation', 'in a topic thread', 'full screen'];
+
+/**
+ * Opens the review at revision 3 (Lines opens on the diff from revision 2, and the draft has its diagram and image)
+ * where and in view, has the reviewers comment while the person reads, which the review holds them through, and
+ * scrolls 3,000 px down into the draft with the pointer over it, so there’s room to scroll back up. Drawn, the
+ * diagram is drawn once first, so drawn anew it starts at its size; followed, another review comes after it, so an
+ * update moves it to the end of the conversation.
+ * @param {import('@playwright/test').Page} page @param {Room} room @param {string} title @param {string} where
+ * @param {string} view @param {{ drawn?: boolean, followed?: boolean }} [o]
+ */
+export async function openScrolled(page, room, title, where, view, { drawn = false, followed = false } = {}) {
+  const r = await room.open(page, title, { revisions: 3, topic: where === 'in a topic thread' });
+  if (followed) {
+    const block = { id: `after-${r.blockId}`, type: 'review', version: 1, title: 'after.md', fallback: 'Another', format: 'markdown', content: draftAt(1) };
+    const said = r.tools('author').show_block({ block });
+    expect(said.ok, said.message).toBe(true);
+    await synced(page, room.app);
+    await settled(page);
+  }
+  if (where === 'full screen') await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await viewRadio(r.block, view).click();
+  if (drawn) {
+    const diagram = r.block.getByTitle('Diagram');
+    await diagram.scrollIntoViewIfNeeded();
+    await expect(diagram).toHaveAttribute('data-sized', '1');
+  }
+  r.comment();
+  await synced(page, room.app);
+  await expect(r.block.getByText(/^@critic on line \d+ in revision 3/)).not.toHaveCount(0);
+  await settled(page);
+  await pointAt(page, r.block);
+  await page.mouse.wheel(0, 3000);
+  await settled(page);
+  return r;
+}
+
+/**
+ * How far each line in sight now has moved since was (linesOf), to a tenth of a pixel.
+ * @param {import('@playwright/test').Locator} block @param {Awaited<ReturnType<typeof linesOf>>} was
+ */
+export async function movesSince(block, was) {
+  const now = await linesOf(block);
+  return Object.entries(now.at)
+    .filter(([key, top]) => key in was.at && (key === now.first || top >= now.top) && top < now.top + now.height)
+    .map(([key, top]) => Math.round((top - was.at[key]) * 10) / 10);
+}
+
+/**
+ * Checks that a line in sight moved by the person’s scroll, from least to most px, within 2 px. The place the review
+ * keeps is the line nearest the top of the view as the reply is drawn, which a spec can’t know: so of the lines in
+ * sight, one moved by the scroll. A redraw can change the space between two lines (a thread’s box drawn anew), which
+ * moves the lines past the kept one by as much, and rightly; without the hold, every line moved by the threads grown
+ * above too, hundreds of pixels more. @param {number[]} moves @param {number} least @param {number} most @param {string} what
+ */
+export function expectMovedBy(moves, least, most, what) {
+  const kept = moves.some((m) => m > least - 2 && m < most + 2);
+  expect.soft(kept, `a line in sight moved by ${what}: ${least === most ? least : `${least} to ${most}`} px; moves ${moves.join(', ')}`).toBe(true);
+}
+
+/**
+ * A figure of the draft above the view takes a size 200 px taller, as a diagram’s frame does once it has drawn, and no
+ * line in sight moves.
+ * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block
+ */
+export async function sizesWithoutMoving(page, block) {
+  const was = await linesOf(block);
+  const grown = await block.evaluate((b, top) => {
+    const figure = [...b.querySelectorAll('iframe, img')].find((f) => f.getBoundingClientRect().bottom < top);
+    if (!(figure instanceof HTMLElement)) return false;
+    figure.style.height = `${figure.getBoundingClientRect().height + 200}px`;
+    return true;
+  }, was.top);
+  expect(grown, 'a figure above the view').toBe(true);
+  await settled(page);
+  expectMovedBy(await movesSince(block, was), 0, 0, 'nothing');
 }
