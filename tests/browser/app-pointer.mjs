@@ -32,6 +32,16 @@ async function pointAt(page, title) {
     await expect(f).toHaveClass(/\blive\b/, { timeout: 1000 });
   }, `${title} live under the pointer`).toPass({ timeout: 10_000 });
 }
+/**
+ * A real click at a point in an app’s frame, once it takes the pointer there and has been drawn so: one sent with the
+ * move, sooner than any hand’s, goes to the page (#38). @param {any} page @param {any} frame  its iframe @param {{ x: number, y: number }} at
+ */
+export async function clickInApp(page, frame, at) {
+  await page.mouse.move(at.x, at.y, { steps: 4 });
+  await expect(frame, 'the app takes the pointer').toHaveClass(/\blive\b/);
+  await settled(page);
+  await page.mouse.click(at.x, at.y);
+}
 /** A real click on an app’s big button. */
 export async function clickApp(page, title) {
   await pointAt(page, title);

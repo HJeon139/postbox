@@ -149,6 +149,17 @@ test('#2213 a text whose file is damaged says so, with its comments still there'
   await expect(r.block.locator('.rv-thread')).toHaveCount(item.past[0].threads.length);
 });
 
+test('#2213 an older revision is drawn as what it was, though the review is something else now', async ({ page }) => {
+  const r = await room.open(page, 'Was code', { content: '# One' });
+  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x' };
+  expect(r.tools('author').update_block({ block: { ...base, format: 'code', language: 'js', content: 'const two = 2;' } }).ok).toBe(true);
+  await synced(page, room.app);
+  await expect(viewRadio(r.block, 'Preview'), 'code has no Preview').toHaveCount(0);
+  await openRevision(page, r, 1);
+  await viewRadio(r.block, 'Preview').click();
+  await expect(r.block.locator('.rv-preview').getByRole('heading', { name: 'One' })).toBeVisible();
+});
+
 test('#2213 a revision that doesn’t load leaves the person where they are, and says what to do', async ({ page }) => {
   const r = await room.open(page, 'Not loaded', { revisions: 3 });
   allowPageError(page, /Failed to load resource/);
