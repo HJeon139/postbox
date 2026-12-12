@@ -15,9 +15,9 @@ const WAITING = { connection: 'Waiting for the connection', soon: 'Not sent yet.
  * at most two rows, then one line counting the rest, so the composer stays bounded. Past the quick tries with the
  * connection open, a last line says what the page saw and that it goes on trying, with Send now. One still on its way
  * (`sending`, outbox.mjs) says so in the same row.
- * @param {Element} container @param {any[]} messages
  * Each paint draws the rows anew, so the keyboard’s focus on Send now goes to the new one, or to the composer’s `input`
  * once the line goes.
+ * @param {Element} container @param {any[]} messages
  * @param {{ wait?: 'connection' | 'soon' | 'slow', sendNow?: () => void, input?: HTMLElement }} [how]
  */
 export function paintOfflineQueue(container, messages, { wait = 'connection', sendNow = () => {}, input } = {}) {
