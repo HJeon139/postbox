@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
-import { draftAt, lineOf, roundsRoom } from './review-rounds.mjs';
+import { draftAt, INSERTED, lineOf, roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -88,6 +88,25 @@ test('#2213 what the person is writing waits in the draft while they read an old
   await expect(menuOf(r), 'still on revision 1').toContainText('Revision 1');
   await r.block.getByRole('button', { name: 'Back to revision 5', exact: true }).click();
   await expect(r.block.locator('textarea')).toHaveValue('Half a thought');
+});
+
+test('#2213 a draft comment on a line an older revision doesn’t have isn’t shown there, and is where it was on the way back', async ({ page }) => {
+  // Paragraph 100 came at revision 7.
+  const r = await room.open(page, 'A draft stays', { revisions: 7 });
+  await viewRadio(r.block, 'Lines').click();
+  const line = lineOf(7, INSERTED[0]);
+  await r.block.locator(`.g-mark[data-line="${line}"]`).click();
+  await page.keyboard.type('Why a hundred?');
+  await page.keyboard.press('Control+Enter');
+  const draft = r.block.locator('.rv-thread', { hasText: 'Why a hundred?' });
+  await expect(draft).toBeVisible();
+  await openRevision(page, r, 2);
+  await expect(menuOf(r)).toContainText('Revision 2');
+  await expect(draft).toHaveCount(0);
+  await r.block.getByRole('button', { name: 'Back to revision 7', exact: true }).click();
+  await expect(draft).toBeVisible();
+  await expect(draft, 'not tagged as moved').not.toContainText('changed');
+  expect(await draft.evaluate((d) => d.previousElementSibling?.textContent)).toContain(`Paragraph ${INSERTED[0]} `);
 });
 
 test('#2213 a revision whose text wasn’t kept shows its comments with where they were, and says so', async ({ page }) => {
