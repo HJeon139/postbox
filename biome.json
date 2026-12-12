@@ -14,6 +14,7 @@
       "app/kit/kit.js",
       "app/kit/narration.js",
       "app/kit/diagram.js",
+      "app/kit/mermaid-style.js",
       "app/kit/drawn.js",
       "app/kit/frames.js",
       "app/kit/graph*.js",
