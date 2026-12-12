@@ -30,7 +30,7 @@ Feedback on long documents needs to be anchored to lines, batched, and followed 
 - Once you submit, each of your comments is a thread on the block, shown as yours (“You”) on its line, once, right away (#1143). The agent hears each one’s thread, and resolves it when it revises. A revision keeps your threads, each following its text to its new line, open or resolved, across a reload. Your comments aren’t counted as a reviewer’s in the review bar.
 - When the agent reports what came of an approved draft (“Filed as #105”), the result shows under your answer, and the review stays answered: nothing asks you to approve it again (#106).
 - While it waits on you, it can be dismissed, and its agent can withdraw it, as a [choice](choice.md) can.
-- A revision shows as a diff against the previous version; resolved threads collapse. An agent’s reply, resolve or reopen in a thread, or a new title, shows in place at once: no new revision, no “Revision N arrived”, and the block doesn’t move to the newest point (#2214).
+- A revision shows as a diff against the previous version. A thread whose text the revision took leaves the draft, for the list under the review bar, “Outdated: their text is gone”: each entry names its line and revision, and opens to the text it was on and its comments, tagged Outdated, where you can still edit your last one. No comment is ever on other text: a line comment follows only a line the diff keeps, or one moved with its block, and a quote follows its words (#2213). An agent’s reply, resolve or reopen in a thread, or a new title, shows in place at once: no new revision, no “Revision N arrived”, and the block doesn’t move to the newest point (#2214).
 - If the agent changes the draft while you’re answering, the block says so as the change arrives, your comments are kept, and Show changes opens what changed since you first saw it in Lines; your next Submit answers the version on screen: see [A block that changed while you were answering](changed-while-answering.md).
 
 ## Steps to reproduce
@@ -38,6 +38,7 @@ Feedback on long documents needs to be anchored to lines, batched, and followed 
 1. Run the demo (`node tools/demo.mjs --port 4180`) and open <http://127.0.0.1:4180/> while it plays; keep the tab open.
 2. In “Search schema spec”, read it in Preview, then select a few words and press Comment (or Tab to it and press Enter), and add a comment.
 3. Choose Lines, and comment on two more lines (one by clicking the line, one with Tab and Enter). Request changes, then read the revised diff.
-4. Open the block full screen and close it with Escape. Reload the page: the block opens in the view you last chose.
+4. In the revised diff, check that each of your comments is on the text you wrote it about, or in the Outdated list under the bar; open one there and read the text it was on.
+5. Open the block full screen and close it with Escape. Reload the page: the block opens in the view you last chose.
 
 **Pass if:** Preview draws the draft whole, your selection comment quotes the text you selected and sits on its line in Lines, each comment shows once, as “You”, right after you submit, and the revision arrives with a diff and your threads on their lines, marked resolved or open.

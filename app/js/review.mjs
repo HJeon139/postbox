@@ -270,8 +270,8 @@ export function renderReview(b, item, ctx, kit) {
   }
 
   box.append(reviewFoot(item, b, d, { done, ctx, kit, rerender }));
+  if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   // Under the bar, the threads a revision took the text of, readable until the comment log (#2217) replaces them.
   box.append(...outdatedList({ b, d, done, closed, rerender, closeComposer, correct, itemId: item.id }));
-  if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   return node;
 }
