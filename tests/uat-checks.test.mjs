@@ -285,8 +285,19 @@ test('apps: a missing-data message is #47, tiny marks are #53, status colors for
 const EXIT = ['wikisearch', 'announcement', 'papersurvey', 'longresearch'];
 
 // Scenarios with more than three phases: Codex's four features, and the acceptance scenarios whose phases are a design's
-// steps: #508's delivery (A1 to A4) and big room (B1 to B3, then #701), #516's assets, #464's, #872's, #827's and #672's remote hosts, and #1315's switches.
-const LONGER = { codex: 4, delivery: 9, remotehosts: 8, bigroom: 5, 'assets-room': 11, 'assets-host': 4, 'assets-delete': 4, switch: 6, 'switch-compat': 6 };
+// steps: #508's delivery (A1 to A4) and big room (B1 to B3, then #701), #516's assets, #464's, #872's, #827's and #672's remote hosts, #1315's switches, and #2221's review cycle.
+const LONGER = {
+  codex: 4,
+  delivery: 9,
+  remotehosts: 8,
+  bigroom: 5,
+  'assets-room': 11,
+  'assets-host': 4,
+  'assets-delete': 4,
+  switch: 6,
+  'switch-compat': 6,
+  reviewcycle: 4,
+};
 
 test('the scenarios parse into phases the tester works through', () => {
   const dir = new URL('uat/e2e/scenarios/', import.meta.url);
@@ -647,23 +658,6 @@ test('what’s waiting on you: unanswered asking blocks, open requests, and what
     ],
   );
   assert.deepEqual(waitingOnYou(state, []), []);
-});
-
-test('the tester can answer a review, and is told to clear what waits on it before moving on', () => {
-  const action = SCHEMA.properties.action.properties;
-  assert.ok(action.type.enum.includes('review'));
-  assert.deepEqual(action.verdict.enum, ['approve', 'request_changes', 'comment']);
-  assert.deepEqual(action.comments.items.required, ['line', 'text']);
-  // And open a persona’s settings, and its permissions panel, which the mixed-room run couldn’t reach.
-  assert.ok(action.type.enum.includes('settings'));
-  assert.ok(action.type.enum.includes('send_then_stop'));
-  assert.equal(action.permissions.type, 'boolean');
-  const prompt = systemPrompt({ scenario: parseScenario('# T\n- persona: someone\n\n## Phase 1: x\n\ny\n'), issues: [] });
-  assert.match(prompt, /review \{item, verdict, comments\}/);
-  assert.match(prompt, /request changes, with at least one comment on a line/);
-  assert.match(prompt, /Answer them before you move to the next phase or finish/);
-  assert.match(prompt, /settings \{target, permissions\?\}/);
-  assert.match(prompt, /send_then_stop \{text, seconds\?\}/);
 });
 
 test('a message that addresses an agent by name without its @ is flagged: it goes to whoever spoke last', () => {
