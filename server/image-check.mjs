@@ -1,7 +1,8 @@
 // What an image attached to a review is, read from its bytes and never its name (#780). Only the four types the app
-// shows inline (INLINE_TYPES in shared/files.mjs) pass; SVG and HTML, which can carry script, never do. Only the header
-// is read, with no decoding and no dependency: the signature, then the width and height. A header this can’t read is
-// refused, not passed, and so is a size past REVIEW_IMAGES, so a small file can’t decode to a huge bitmap.
+// shows inline (INLINE_TYPES in shared/files.mjs) pass; SVG and HTML, which can carry script, never do. Only headers
+// are read, with no decoding and no dependency: the signature, then the width and height, and the first frame’s in a GIF. A
+// header this can’t read is refused, not passed, and so is a size past REVIEW_IMAGES, so a small file can’t decode to a
+// huge bitmap.
 
 import { REVIEW_IMAGES } from '../shared/limits.mjs';
 
@@ -53,10 +54,38 @@ function readPng(buf) {
   return sized('image/png', buf.readUInt32BE(16), buf.readUInt32BE(20));
 }
 
-/** The logical screen descriptor, right after the signature. @param {Buffer} buf */
+/**
+ * The logical screen descriptor, right after the signature, grown to the first frame as Chromium grows it. Later
+ * frames are drawn inside that size, so they aren’t read.
+ * @param {Buffer} buf
+ */
 function readGif(buf) {
   if (buf.length < 10) throw unreadable('image/gif', 'it ends before its screen descriptor');
-  return sized('image/gif', buf.readUInt16LE(6), buf.readUInt16LE(8));
+  const first = firstGifFrame(buf);
+  return sized('image/gif', Math.max(buf.readUInt16LE(6), first.right), Math.max(buf.readUInt16LE(8), first.bottom));
+}
+
+/** The bytes of a GIF’s color table, by its flags: 2 to 256 colors of 3 bytes, or none. @param {number} flags */
+const colorTable = (flags) => (flags & 0x80 ? 3 * (2 << (flags & 7)) : 0);
+
+/**
+ * Where a GIF’s first frame ends on its screen: its left plus its width, and its top plus its height, or 0 and 0 when
+ * it has none. Only extensions come before it; browsers stop at any other byte, so this does too.
+ * @param {Buffer} buf
+ */
+function firstGifFrame(buf) {
+  let at = 13 + colorTable(buf[10]);
+  // An extension: 21, its label, then its data.
+  while (buf[at] === 0x21) at = afterSubBlocks(buf, at + 2);
+  // A frame: 2C, then its left, top, width and height.
+  if (buf[at] !== 0x2c || at + 9 > buf.length) return { right: 0, bottom: 0 };
+  return { right: buf.readUInt16LE(at + 1) + buf.readUInt16LE(at + 5), bottom: buf.readUInt16LE(at + 3) + buf.readUInt16LE(at + 7) };
+}
+
+/** Past a GIF’s sub-blocks, each its length then that many bytes, up to one of length 0. @param {Buffer} buf  @param {number} at */
+function afterSubBlocks(buf, at) {
+  while (at < buf.length && buf[at] !== 0) at += buf[at] + 1;
+  return at + 1;
 }
 
 // Markers C0–CF are start-of-frame, except DHT (C4), JPG (C8) and DAC (CC), which share the range.
@@ -65,14 +94,22 @@ const isStartOfFrame = (m) => m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8
 const standsAlone = (m) => m === 0x01 || (m >= 0xd0 && m <= 0xd7);
 
 /**
- * Walk the segments after SOI to the first start-of-frame, which must come before the scan (SOS) or the end (EOI).
- * Each segment is FF, its marker, then a big-endian length that counts itself; FF fill bytes may come between.
+ * Walk the segments after SOI to the scan (SOS), which one start-of-frame must come before. A second one, or an image
+ * that starts or ends again first, is refused: an image has one size. Each segment is FF, its
+ * marker, then a big-endian length that counts itself; FF fill bytes may come between. Stray bytes after the
+ * start-of-frame are skipped, as browsers skip them.
  * @param {Buffer} buf
  */
 function readJpeg(buf) {
   let at = 2;
+  /** @type {ImageInfo | null} */
+  let frame = null;
   while (at < buf.length) {
-    if (buf[at] !== 0xff) throw unreadable('image/jpeg', 'a segment doesn’t start with a marker');
+    if (buf[at] !== 0xff) {
+      if (!frame) throw unreadable('image/jpeg', 'a segment doesn’t start with a marker');
+      at++;
+      continue;
+    }
     while (buf[at] === 0xff) at++;
     if (at >= buf.length) break;
     const marker = buf[at];
@@ -80,18 +117,20 @@ function readJpeg(buf) {
       at++;
       continue;
     }
-    if (marker === 0xda || marker === 0xd9) break;
-    if (at + 3 > buf.length) break;
+    if (marker === 0xda && frame) return frame;
+    if (marker === 0xda || marker === 0xd9 || at + 3 > buf.length) break;
+    if (marker === 0xd8) throw unreadable('image/jpeg', 'another image starts before its image data');
     const length = buf.readUInt16BE(at + 1);
     const end = at + 1 + length;
     if (length < 2 || end > buf.length) throw unreadable('image/jpeg', 'a segment runs past the end of the file');
     if (isStartOfFrame(marker)) {
+      if (frame) throw unreadable('image/jpeg', 'it has more than one frame header');
       if (length < 8) throw unreadable('image/jpeg', 'its frame header is too short');
-      return sized('image/jpeg', buf.readUInt16BE(at + 6), buf.readUInt16BE(at + 4));
+      frame = sized('image/jpeg', buf.readUInt16BE(at + 6), buf.readUInt16BE(at + 4));
     }
     at = end;
   }
-  throw unreadable('image/jpeg', 'it has no start-of-frame before its image data');
+  throw unreadable('image/jpeg', frame ? 'it ends before its image data' : 'it has no start-of-frame before its image data');
 }
 
 /**
