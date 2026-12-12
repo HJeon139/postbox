@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
 import { draftAt, lineOf, roundsRoom } from './review-rounds.mjs';
+import { moved } from './review-wheel.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -219,9 +220,9 @@ test('once the person scrolls, the review no longer pulls the view back as the b
   r.comment();
   await synced(page, room.app);
   await page.mouse.move(640, 450);
+  const before = await topOf(reading);
   await page.mouse.wheel(0, 120);
-  await settled(page);
-  const at = await topOf(reading);
+  const at = await moved(page, r.block, reading, before);
   await growAbove(r.block);
   await settled(page);
   // The transcript keeps what’s under the pointer as the block grows; the review’s own hold, ended by the wheel,
@@ -265,9 +266,7 @@ for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<voi
     await synced(page, room.app);
     const before = await topOf(reading);
     await act(page, reading);
-    await settled(page);
-    const at = await topOf(reading);
-    expect(Math.abs(at - before), 'the view moved').toBeGreaterThan(50);
+    const at = await moved(page, r.block, reading, before);
     await growAbove(r.block);
     await settled(page);
     expect(Math.abs((await topOf(reading)) - at), 'the view stays where it was moved').toBeLessThan(2);
