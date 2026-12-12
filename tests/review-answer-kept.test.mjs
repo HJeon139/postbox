@@ -184,6 +184,45 @@ test('#2215 the person’s resolve rides a turn Send now starts, and waits behin
   }
 });
 
+test('#2215 a resolve or reopen taken by a turn that hasn’t started, as Send now’s can wait behind another, is still unread', async () => {
+  const s = await room();
+  s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 4, text: 'And last?' }] });
+  s.status('critic-2', 'resolved');
+  await s.settle();
+  await s.busy();
+  s.status('critic-1', 'resolved');
+  s.status('critic-2', 'open');
+  s.rt.sendMessage(s.t.id, { text: '@researcher urgent' });
+  const entry = s.rt.delivery.waiting(s.mine.id).find((/** @type {any} */ e) => e.source === 'person');
+  // As Send now takes it, with its notices, for a turn held behind the live one.
+  const [, notice] = s.rt.delivery.takeOne(s.mine.id, entry.id, 'turn_held');
+  assert.equal(notice.about.threadId, 'critic-1');
+  const turned = s.threads().map((/** @type {any} */ t) => ({ ...t, status: t.id === 'critic-1' ? 'open' : 'resolved' }));
+  const r = s.update({ threads: turned });
+  assert.deepEqual(
+    s.threads().map((/** @type {any} */ t) => t.status),
+    ['resolved', 'open'],
+    r.message,
+  );
+  assert.match(r.message, /critic-2 \(reopened\).*which you haven’t read yet/);
+  // Past once the person replies, as for one that waits.
+  s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
+  assert.equal(s.rt.delivery.inbox(s.mine.id).find((/** @type {any} */ e) => e.id === notice.id).about.past, true);
+  s.rt.delivery.untake(s.mine.id, 'turn_held');
+  await s.release();
+});
+
+test('#2215 a reopen the live turn carried is read, so the author may settle the thread in that turn', async () => {
+  const s = await room();
+  s.status('critic-1', 'resolved');
+  s.status('critic-1', 'open');
+  await s.busy();
+  const r = s.update({ threads: s.threads().map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
+  assert.notEqual(s.threads()[0].status, 'open', r.message);
+  assert.doesNotMatch(r.message, /haven’t read/);
+  await s.release();
+});
+
 test('#2215 a status the person set, overtaken by their reply, stays overtaken though the thread comes to read it again', async () => {
   const s = await room();
   const own = { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Note.' }] };
