@@ -81,7 +81,7 @@ function threadPlace(t) {
   const by = t.comments[0]?.author;
   const who = by === PERSON ? 'your thread' : `${String(by ?? 'this').replace(/^@/, '')}’s thread`;
   if (typeof t.quote === 'string') return `${who} on “${t.quote.length > 40 ? `${t.quote.slice(0, 39)}…` : t.quote}”`;
-  if (typeof t.line === 'number') return `${who} on line ${t.line}`;
+  if (typeof t.line === 'number') return `${who} on line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`;
   return typeof t.anchor === 'string' ? `${who} on ${t.anchor}` : who;
 }
 

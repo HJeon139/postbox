@@ -109,3 +109,22 @@ test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no 
   await r.block.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect.poll(() => r.itemOf().closed?.by).toBe('person');
 });
+
+test('#2215 a reply being typed as its thread’s text goes says where the thread was, and goes on', async ({ page }) => {
+  const text = 'One.\nTwo, to be cut.\nThree.';
+  const r = await room.open(page, 'Reply as its text goes', { content: text });
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.getByRole('button', { name: /^Reply in critic’s thread/ }).click();
+  await page.keyboard.type('It mattered');
+  r.reviseTo('One.\nThree.', text);
+  await synced(page, room.app);
+  await page.keyboard.type(' to me.');
+  const stray = r.block.locator('.rv-stray');
+  await expect(stray.getByRole('textbox')).toHaveValue('It mattered to me.');
+  // Line 2 is another line now, so the note names the revision it was on; and it stands clear of the box’s edge.
+  const note = stray.getByText('Your reply in critic’s thread on line 2 of revision 1, whose text is gone from the draft');
+  await expect(note).toBeVisible();
+  expect(await note.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
+});
