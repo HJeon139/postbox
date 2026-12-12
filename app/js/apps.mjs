@@ -392,6 +392,8 @@ const observer = new IntersectionObserver(
         if (unloaded.delete(en.target)) en.target._remount?.();
       } else {
         nearBodies.delete(en.target);
+        // A review’s app never unloads: the person’s marks are on it. Far off, it’s only not near the pointer (#930).
+        if (en.target.dataset.review !== undefined) continue;
         // Far off screen for a moment: unload, keeping the same height so nothing jumps.
         clearTimeout(en.target._unload);
         en.target._unload = setTimeout(() => {
@@ -435,8 +437,10 @@ function appBody(appId, review, fullHeight = false) {
   bodies.add(body);
   bodySizes.observe(body);
   if (review || fullHeight) body.style.maxHeight = 'none';
-  // A review never unloads, so it isn’t watched for nearness: while it’s mounted, its app may be under the pointer.
+  // A review never unloads. It’s near from the start, and watched like any body once it mounts, so a review left open
+  // after its verdict (#2215) costs no look under the pointer while it’s far off screen (#930).
   if (review) {
+    body.dataset.review = '';
     // Its old bodies leave the near set in mayBeUnder(), not here: releaseApps() now would run before the transcript
     // is attached, and let go of apps above it that aren’t on the page yet (the integrator’s read of #993).
     nearBodies.add(body);
@@ -534,7 +538,7 @@ export function mountApp(container, appId, opts = {}) {
     body._unmount = (reason = 'offscreen') => {
       body.replaceChildren(pausedApp(placeholder, reason, body.firstElementChild?.offsetHeight || 200));
     };
-    if (!review) observer.observe(body);
+    observer.observe(body);
   }
 
   const notes = [];

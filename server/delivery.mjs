@@ -41,6 +41,19 @@ const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.q
  */
 export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
 
+/**
+ * Whether e is another of the person’s answers on the block lead answers, as an event (#2215): a review takes more than
+ * one send, and the sends its agent hasn’t read are taken by one turn, which reads them in the order sent
+ * (designs/review-experience.md, decision 7). @param {any} lead @param {any} e
+ */
+const sameBlockAnswer = (lead, e) =>
+  lead.source === 'answer' &&
+  e.source === 'answer' &&
+  Boolean(lead.itemId) &&
+  e.itemId === lead.itemId &&
+  e.message?.kind === 'event' &&
+  lead.message?.kind === 'event';
+
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
  * An entry as stored, in the shape server/turn-input.mjs reads: `itemId` or `text`, never both; `from` the sender’s
@@ -104,13 +117,13 @@ export class Delivery {
    * turn has written what its failed reply says (designs/architecture/services.md, “The end of a turn”).
    * `at` is when it arrived, now unless it waited somewhere first, as a stored queue’s row did (#1423).
    * @param {{ sessionId: string, threadId: string, source: string, itemId?: string, text?: string, message?: any,
-   *   from?: string, retryId?: string, at?: number, bounce?: boolean }} e  `bounce`: a reply going back (Entry)
+   *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
    * `carry` is a message kept in memory for the turn that takes the entry, and never stored: what an app sent, which
    * stays out of the public inbox (#1425). A restart loses it, as it lost a message held for a busy agent before.
    * @param {{ wake?: boolean, carry?: any }} [opts]
    * @returns {Entry}
    */
-  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false }, { wake = true, carry = undefined } = {}) {
+  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about }, { wake = true, carry = undefined } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`An entry’s source is one of ${SOURCES.join(', ')}, not “${source}”.`);
     if ((itemId === undefined) === (text === undefined)) throw new Error('An entry has an item or its own text, and not both.');
     const se = this.store.pending.session(sessionId);
@@ -136,6 +149,8 @@ export class Delivery {
       resend: false,
       ...(retryId === undefined ? {} : { retryId }),
       ...(bounce ? { bounce: true } : {}),
+      // What a notice is about, when Postbox reads it back (the person’s unread resolve of a review’s thread, #2215).
+      ...(about === undefined ? {} : { about }),
     };
     this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
@@ -231,8 +246,18 @@ export class Delivery {
     if (alone(lead)) {
       // A turn that already has its message (threadId) takes none: this one waits for a turn of its own.
       if (threadId !== undefined) return [];
-      this.patch(lead, { state: 'taken', takenBy: turnId });
-      return [asTaken(this.store, lead, turnId)];
+      // The person’s sends on one block that wait right after it take one turn together (#2215), each still its own
+      // entry, and nothing else that arrived between them is passed over; Postbox’s notices ride it, as any turn.
+      const same = [];
+      for (const e of waiting.slice(waiting.indexOf(lead) + 1)) {
+        if (sameBlockAnswer(lead, e)) same.push(e);
+        else if (e.source !== 'notice') break;
+      }
+      // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
+      const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');
+      const taken = [lead, ...same, ...notes];
+      for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
+      return taken.map((e) => asTaken(this.store, e, turnId));
     }
     // The lead first, whatever its size, so nothing that arrived before it uses the budget up; then the rest in order,
     // until one doesn’t fit. They’re taken, and given, in the order they arrived. Only the entries sized are given

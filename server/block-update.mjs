@@ -14,6 +14,7 @@ import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
 import { revisedReview, withoutRecords } from './review-person.mjs';
+import { unreadStatuses } from './review-status.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -61,7 +62,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   // The person’s and other agents’ threads stay on a review, and its agent comments only as itself (#133, #1143).
-  const { existing, reviews, note, ...revised } = revisedReview(found, v.block);
+  const { existing, reviews, note, ...revised } = revisedReview(found, v.block, unreadStatuses(apps, sessionId, found));
   v.block = revised.block;
   if (v.block.type === 'review') {
     const kept = keptErrors(apps, v.block);

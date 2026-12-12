@@ -1,0 +1,130 @@
+// #2215: the person takes part in a review like any reviewer. The verdict starts at Comment; every thread has Reply and
+// Resolve or Reopen; and after a verdict the review stays open, so a second round goes without a revision. The author
+// hears each send, and each resolve or reopen, as an event.
+
+import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
+import { failOnPageErrors, synced } from './postbox.mjs';
+import { viewRadio } from './review.mjs';
+import { roundsRoom } from './review-rounds.mjs';
+
+/** @type {Awaited<ReturnType<typeof roundsRoom>>} */
+let room;
+/** What the author heard, as events. @type {any[]} */
+const heard = [];
+test.beforeAll(async () => {
+  room = await roundsRoom('review-reply');
+  arrange.withAdapter(room.app.rt, {
+    name: 'mock',
+    async deliver(/** @type {any} */ s, /** @type {any} */ m) {
+      if (s.handle === 'author' && m.kind === 'event') heard.push(...(m.earlier ?? []), m.event);
+    },
+  });
+});
+test.afterAll(async () => {
+  await room?.app.stop();
+});
+failOnPageErrors(test);
+
+test('#2215 Comment by default; a reply in an agent’s thread, then a second round after the verdict, each heard; resolve and reopen', async ({ page }) => {
+  const r = await room.open(page, 'Reply and send again');
+  r.comment();
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  const verdict = r.block.getByRole('radiogroup', { name: 'Verdict' });
+  await expect(verdict.getByRole('radio', { name: 'Comment', exact: true }), 'the default verdict').toHaveAttribute('aria-checked', 'true');
+
+  // A reply in @critic’s first thread.
+  const critic = r.itemOf().block.threads.find((/** @type {any} */ t) => t.comments[0].author === '@critic');
+  await r.block
+    .getByRole('button', { name: /^Reply in critic’s thread/ })
+    .first()
+    .click();
+  const box = r.block.getByRole('textbox', { name: /^Reply in critic’s thread/ });
+  await expect(box).toBeFocused();
+  await box.fill('Agreed, **say why**.');
+  await r.block.getByRole('button', { name: 'Add draft reply' }).click();
+  await expect(r.block.locator('.rv-thread .rv-thread strong', { hasText: 'say why' }), 'the draft reply renders in its thread').toBeVisible();
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect
+    .poll(
+      () =>
+        r
+          .itemOf()
+          .block.threads.find((/** @type {any} */ t) => t.id === critic.id)
+          .comments.at(-1)?.text,
+    )
+    .toBe('Agreed, **say why**.');
+  await expect.poll(() => heard.filter((e) => e.action === 'submit').length, { message: 'the author heard the send' }).toBe(1);
+  await expect(r.block.locator('.status-tag.draft'), 'what it sent left the draft').toHaveCount(0);
+
+  // The review stays open: a second round, with Request changes, and no revision.
+  await expect(r.block.locator('.answered-note')).toBeVisible();
+  await verdict.getByRole('radio', { name: 'Request changes', exact: true }).click();
+  await r.block
+    .getByRole('button', { name: /^Reply in critic’s thread/ })
+    .first()
+    .click();
+  await r.block.getByRole('textbox', { name: /^Reply in critic’s thread/ }).fill('And one more.');
+  await r.block.getByRole('button', { name: 'Add draft reply' }).click();
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect.poll(() => heard.filter((e) => e.action === 'submit').length, { message: 'and the second' }).toBe(2);
+  expect(heard.filter((e) => e.action === 'submit').at(-1).values.verdict).toBe('request_changes');
+  expect(r.itemOf().revision ?? 1, 'no revision').toBe(1);
+  await expect(verdict.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict stands').toHaveAttribute('aria-checked', 'true');
+});
+
+test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no one; Dismiss closes the review after a verdict', async ({ page }) => {
+  const r = await room.open(page, 'Resolve and dismiss');
+  r.comment();
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.getByRole('radio', { name: 'Approve', exact: true }).click();
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect.poll(() => r.itemOf().answered, { message: 'the verdict landed' }).toBe(true);
+  await expect(r.block.locator('.answered-note')).toBeVisible();
+  // Resolve, then reopen, @perf’s first thread: focus stays on its control, renamed by what it does now.
+  const perf = r.itemOf().block.threads.find((/** @type {any} */ t) => t.comments[0].author === '@perf');
+  const status = () => r.itemOf().block.threads.find((/** @type {any} */ t) => t.id === perf.id).status;
+  await r.block.locator(`[data-part="resolve:${perf.id}"]`).click();
+  await expect.poll(status).toBe('resolved');
+  await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`), 'focus stays on the thread’s control').toBeFocused();
+  await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`)).toHaveText('Reopen');
+  // Once the page has drawn the resolve, focus is still there, and Enter reopens.
+  await synced(page, room.app);
+  await expect(r.block.locator(`[data-part="resolve:${perf.id}"]`)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(status).toBe('open');
+  // Neither wakes the author: each waits as a notice that rides its next turn (the owner’s ruling of 11 December 2026).
+  expect(heard.filter((e) => e.action === 'resolve' || e.action === 'reopen')).toEqual([]);
+  const author = arrange.agentIn(room.app.rt, r.thread.id, 'author');
+  expect(
+    room.app.rt.delivery
+      .waiting(author.id)
+      .filter((/** @type {any} */ e) => e.about?.threadId === perf.id)
+      .map((/** @type {any} */ e) => e.about.status),
+  ).toEqual(['resolved', 'open']);
+
+  // After the verdict, Dismiss still closes the review.
+  await r.block.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect.poll(() => r.itemOf().closed?.by).toBe('person');
+});
+
+test('#2215 a reply being typed as its thread’s text goes says where the thread was, and goes on', async ({ page }) => {
+  const text = 'One.\nTwo, to be cut.\nThree.';
+  const r = await room.open(page, 'Reply as its text goes', { content: text });
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.getByRole('button', { name: /^Reply in critic’s thread/ }).click();
+  await page.keyboard.type('It mattered');
+  r.reviseTo('One.\nThree.', text);
+  await synced(page, room.app);
+  await page.keyboard.type(' to me.');
+  const stray = r.block.locator('.rv-stray');
+  await expect(stray.getByRole('textbox')).toHaveValue('It mattered to me.');
+  // Line 2 is another line now, so the note names the revision it was on; and it stands clear of the box’s edge.
+  const note = stray.getByText('Your reply in critic’s thread on line 2 of revision 1, whose text is gone from the draft');
+  await expect(note).toBeVisible();
+  expect(await note.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
+});

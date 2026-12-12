@@ -230,17 +230,18 @@ test('#1143: only the person’s review event carries their resolve line; anothe
   const values = { verdict: 'comment', comments: [{ line: 1, text: 'x', threadId: 't1' }] };
   const theirs = formatMessage({ kind: 'event', event: { from: 'critic', blockId: 'plan', action: 'review', values } });
   assert.match(theirs, /keep each one in the block’s threads\? with status “resolved”/);
-  assert.doesNotMatch(theirs, /only you can resolve it/);
+  assert.doesNotMatch(theirs, /Up to \d+ can be open at once/);
   const dismissed = formatMessage({ kind: 'event', event: { blockId: 'plan', action: 'dismiss', values: {} } });
   assert.doesNotMatch(dismissed, /resolve/);
 });
 
-test('#1143: a submit past 200 open threads tells the person to ask the agent, not to resolve some', async () => {
+// #2215: the person can resolve a thread now, so they’re told to resolve the handled ones, or ask for a new block.
+test('#1143: a submit past 200 open threads tells the person to resolve the handled ones, or ask the agent for a new block', async () => {
   const open = Array.from({ length: 200 }, (_, i) => ({ id: `o${i}`, status: 'open', line: 1, comments: [{ author: '@critic', text: 'Open.' }] }));
   const { rt, t, item } = await shown({ ...draft, threads: open });
   assert.throws(
     () => rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 1, text: 'Hello.' }] }, 1),
-    (e) => e.status === 422 && /200 open threads/.test(e.message) && /ask @critic to resolve/.test(e.message) && !/resolve some/.test(e.message),
+    (e) => e.status === 422 && /200 open threads: resolve the ones that are handled, or ask @critic to show a new review block/.test(e.message),
   );
   assert.equal(item().answered, false);
 });

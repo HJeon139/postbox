@@ -91,7 +91,7 @@ test('#856 in an answered review of an app taller than the window, a region near
   await page.getByRole('textbox', { name: 'Comment on region 1' }).fill('Tighten this footer.');
   await block.getByRole('button', { name: 'Add draft comment' }).click();
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
-  await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'the review is answered').toHaveCount(0);
+  await expect(block.locator('.answered-note'), 'the review is answered').toBeVisible();
   await expect(block.locator('iframe.app-iframe[data-sized="1"]'), 'answered review mounts its frame').toHaveCount(1);
   const drawnEl = block.locator('.rv-marks .rv-region[data-region="1"]');
   await expect(drawnEl, 'region still drawn in the answered review').toHaveCount(1);

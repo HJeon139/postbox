@@ -89,7 +89,7 @@ export function reviewApp(b, { itemId, d, done, rerender, threadBox }) {
   const pins = h('div.rv-pins');
   if (!done) renumberDraft(b, d);
   const anchors = new Set(
-    [...(b.threads ?? []).map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(d.composing ? [d.composing] : [])].filter(Boolean),
+    [...(b.threads ?? []).map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(typeof d.composing === 'string' ? [d.composing] : [])].filter(Boolean),
   );
   const version = versionOf(b, done);
   const regions = regionsOf(b, d);

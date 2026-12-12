@@ -16,8 +16,10 @@ export const CATCH_UP_CHARS = 16000;
 export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
   const a = it.answer;
   const at = new Date(a.at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const n = Array.isArray(a.values?.comments) ? a.values.comments.length : 0;
-  const full = JSON.stringify(a.values ?? {});
+  // A review takes more than one send (#2215): the refusal gives every one still waiting, in the order sent.
+  const sends = unreadSends(apps, sessionId, it);
+  const n = sends.reduce((k, v) => k + (Array.isArray(v?.comments) ? v.comments.length : 0), 0);
+  const full = JSON.stringify(sends.length > 1 ? sends : (a.values ?? {}));
   const what =
     a.action === 'dismiss'
       ? 'they dismissed it'
@@ -30,7 +32,7 @@ export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
   // turn’s update_block is queued, so its agent never reads this reply in the call (shared/remote-protocol-constants.mjs,
   // TOOL_ROUTES): its answer comes at the turn’s end too. So does a confirm’s, whose own turn is what lets the command it
   // shows run without a card (write-intent.mjs, requestOf).
-  const settles = full.length <= CATCH_UP_CHARS && !apps.running.turnOf(sessionId)?.remote && it.block.type !== 'confirm';
+  const settles = full.length <= CATCH_UP_CHARS && !apps.running.turnOf(sessionId)?.remote && it.block.type !== 'confirm' && !mixedHeld(apps, sessionId, it);
   const waited = stillWaits(apps, sessionId, it);
   if (waited && !settles) return { ok: false, message: `${said} It reaches you when this turn ends: read it, ${then}.` };
   if (waited) settleWaiting(apps, sessionId, it);
@@ -42,16 +44,47 @@ export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
 }
 
 /**
- * The answer itself, not a correction of one of its comments the person sent since (review-correct.mjs): that one
- * still comes, as the refusal gives only the answer (#1810).
+ * An event that is the answer itself, not a correction of one of its comments the person sent since
+ * (review-correct.mjs): that still comes, as the refusal gives only the answer (#1810). @param {any} e
+ */
+const isAnswer = (e) => Boolean(e) && e.action !== 'correct';
+/** Every event a message carries: one turn takes the person’s sends on a block as one message (#2215). @param {any} m */
+const eventsOf = (m) => [...(m?.earlier ?? []), ...(m?.event ? [m.event] : [])];
+/** Whether a message carries an answer: in any of its events, or by its block alone when it names no event. @param {any} m */
+const answer = (m) => eventsOf(m).length === 0 || eventsOf(m).some(isAnswer);
+/**
+ * Whether the refusal can settle a message: every event it carries is an answer, which the refusal gives. One that also
+ * carries a correction comes at the turn’s end whole, so nothing in it is given twice or lost (#1810).
  * @param {any} m
  */
-const answer = (m) => m?.event?.action !== 'correct';
+const answersOnly = (m) => eventsOf(m).every(isAnswer);
+
+/**
+ * The values of each answer the refusal gives: on a review, every send still waiting in the agent’s inbox, in the
+ * order sent (#2215); else the answer on the block. @param {any} it  the answered block item
+ */
+function unreadSends(apps, sessionId, it) {
+  if (it.block.type !== 'review') return [it.answer.values ?? {}];
+  // Those held behind the live turn first, as one message when one turn took several (turn-batch.mjs, blockEvents).
+  const held = (apps.running.turnOf(sessionId)?.pending ?? [])
+    .filter((/** @type {any} */ p) => carriesAnswer(it)(p.message))
+    .flatMap((p) => eventsOf(p.message));
+  const sends = [...held, ...waitingEntries(apps, sessionId, it).map((e) => e.message?.event)].filter(isAnswer).map((e) => e.values);
+  return sends.length ? sends : [it.answer.values ?? {}];
+}
 /** A message that carries the answer to this block. @param {any} it  the answered block item */
 const carriesAnswer = (it) => (/** @type {any} */ m) => m?.blockItemId === it.id && answer(m);
 /** Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”). */
 const waitingEntries = (apps, sessionId, it) =>
   apps.delivery.waiting(sessionId).filter((/** @type {any} */ e) => e.source === 'answer' && e.itemId === it.id && answer(e.message));
+
+/**
+ * Whether a message held behind the live turn carries the answer with something the refusal doesn’t give (a
+ * correction), so the refusal can’t settle it: it comes whole at the turn’s end. @param {string} sessionId @param {any} it
+ */
+function mixedHeld(apps, sessionId, it) {
+  return (apps.running.turnOf(sessionId)?.pending ?? []).some((/** @type {any} */ p) => carriesAnswer(it)(p.message) && !answersOnly(p.message));
+}
 
 /**
  * Whether an unread answer still waits for the agent: its entry in the agent’s inbox, or a message holding its event
@@ -73,7 +106,7 @@ function stillWaits(apps, sessionId, it) {
 function settleWaiting(apps, sessionId, it) {
   const entries = waitingEntries(apps, sessionId, it);
   // The entry a turn took for it, whose turn now never starts: left taken, a restart would give it again. A turn that
-  // takes an answer takes it alone (Delivery.take), so all it took is the answer’s.
+  // takes an answer takes only that block’s answers (Delivery.take, #2215), so all it took is theirs.
   for (const p of apps.turns.takeQueued(sessionId, carriesAnswer(it))) entries.push(...apps.delivery.takenBy(sessionId, p.message.turnId));
   if (entries.length) apps.delivery.deliveredNow(entries);
 }

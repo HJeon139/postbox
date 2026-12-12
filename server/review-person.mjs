@@ -27,7 +27,10 @@ export function personReview(it, values, revision) {
     const anchor = given1.region ? { ...given1, anchor: regionAnchor(given1, threads) } : given1;
     const k = threadId === undefined ? -1 : threads.findIndex((t) => t.id === threadId);
     if (k > -1) {
-      threads[k] = { ...threads[k], comments: [...threads[k].comments, { author: PERSON, text }] };
+      // A reply in a resolved thread reopens it, as on a pull request (designs/review-experience.md, decision 7).
+      // One whose text is gone stays as it is (#2213), as no one could settle it again.
+      const status = threads[k].status === 'resolved' && !threads[k].outdated ? 'open' : threads[k].status;
+      threads[k] = { ...threads[k], status, comments: [...threads[k].comments, { author: PERSON, text }] };
       made.add(threadId);
       return { ...anchor, threadId, text };
     }
@@ -128,7 +131,7 @@ export function personAnswer(apps, given, event, revision) {
     throw httpError(422, `Your review wasn’t sent: it replies in thread “${stray.threadId}”, which this review doesn’t have. Reload the page and reply again.`);
   const made = personReview(it, event.values, revision);
   if (!made) return null;
-  // Past its bounds, said as what the person can do: they can’t resolve a thread or show a block, but its agent can.
+  // Past its bounds, said as what the person can do: resolve threads, or ask its agent to show a new block.
   const full = [];
   threadsError(made.block.threads, full, personNext(it.handle));
   if (full.length) throw httpError(422, `Your review wasn’t sent, so it still waits on you. ${full.join(' ')}`);
@@ -195,17 +198,38 @@ function goneText(sent, kept) {
  * item as the update reads it, reviews what to write beside it when that changed, and note what the agent is told
  * of comments left out. Not a review: the block as it is.
  * @param {any} found  the block item as it was @param {any} block  the update, validated
+ * @param {Map<string, string>} [unread]  the statuses the person set that the agent hasn’t read (#2215)
  */
-export function revisedReview(found, block) {
+export function revisedReview(found, block, unread = new Map()) {
   if (block.type !== 'review') return { existing: found, block, reviews: {}, note: '' };
   // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
   const existing = answerThreads(ownedAuthors(found));
   const own = ownComments(existing, block);
-  const kept = keepReviewThreads(existing, readBack(existing, own.block));
+  const kept = keptStatuses(keepReviewThreads(existing, readBack(existing, own.block)), unread);
   return {
     existing,
-    block: kept,
+    block: kept.block,
     reviews: existing === found ? {} : { reviews: existing.reviews },
-    note: droppedText(own.dropped, existing.handle) + goneText(block, kept),
+    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + kept.note,
+  };
+}
+
+/**
+ * The update’s threads with the status the person set on any whose notice the agent hasn’t read (unreadStatuses,
+ * review-status.mjs), so its update can’t undo it unseen (#2215); and what the agent is told of each kept.
+ * @param {any} block  the update, its threads kept @param {Map<string, string>} unread  threadId → the person’s status
+ */
+function keptStatuses(block, unread) {
+  const kept = [];
+  const threads = (block.threads ?? []).map((t) => {
+    const status = unread.get(t.id);
+    if (!status || t.status === status || t.outdated) return t;
+    kept.push(`${t.id} (${status === 'resolved' ? 'resolved' : 'reopened'})`);
+    return { ...t, status };
+  });
+  if (!kept.length) return { block, note: '' };
+  return {
+    block: { ...block, threads },
+    note: ` The person set ${kept.join(', ')}, which you haven’t read yet, so those keep the person’s status; you’ll hear of it in your next turn.`,
   };
 }

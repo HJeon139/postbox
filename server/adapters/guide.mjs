@@ -165,7 +165,7 @@ Use the forms below whether or not the person asked for a block:
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
 
-The Postbox tools return at once: the answer arrives later as a new message. So ask, end your turn, and continue when it comes. A choice, form, confirm or review turns read-only once answered. Report what you did in your reply, or with update_block on the answered block with outcome set (Markdown, up to ${n('outcome')} characters): it shows under the answer, and the block stays answered. Update an answered block without outcome only to ask again.
+The Postbox tools return at once: the answer arrives later as a new message. So ask, end your turn, and continue when it comes. A choice, form or confirm turns read-only once answered; a review stays open. Report what you did in your reply, or with update_block on the answered block with outcome set (Markdown, up to ${n('outcome')} characters): it shows under the answer, and the block stays answered. Update an answered block without outcome only to ask again.
 
 ## Blocks
 
@@ -272,7 +272,9 @@ function reviewedNote(event) {
  */
 export function formatMessage(message, pathOf = () => null) {
   if (message.kind === 'input') return formatInput(message, pathOf);
-  const body = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
+  const said = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
+  // Postbox’s notices that rode this turn (delivery.mjs), after what started it: the person’s resolve, say (#2215).
+  const body = [said, ...(message.notices ?? [])].join('\n\n');
   // A command is the whole prompt: Claude Code runs it only when the prompt is /name and its arguments (#67).
   if (message.slash || typeof message.attach === 'string') return body;
   const facts = message.facts ? `[Postbox] What’s current in this room:\n\n${message.facts}` : '';
@@ -313,6 +315,36 @@ const lateQuestion = (q) => `It answers your AskUserQuestion “${q.text}”: ${
 
 const BACKGROUND = '[Postbox] Background for this turn: what waited for it and what happened since your last one. The request above is your task.';
 
+/**
+ * One event as its agent reads it: what the person did in a block, or another agent’s review of it. last: whether it’s
+ * the newest of a turn’s, which alone carries what to do next. @param {any} event @param {boolean} [last]
+ */
+function eventBody(event, last = true) {
+  return [
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
+    // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
+    event.question ? lateQuestion(event.question) : '',
+    // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
+    isReview(event)
+      ? event.values.comments
+          .filter((c) => c && typeof c === 'object')
+          .map((c) => `- ${commentAt(c)}: ${c.text}${underLine(c)}`)
+          .join('\n')
+      : '',
+    // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
+    event.from ? reviewedNote(event) : '',
+    // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
+    last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
+      ? `Each comment is on the block now, by its threadId: once you’ve handled one, keep it in update_block’s threads? with status: "resolved". Up to ${REVIEW_THREADS_OPEN} can be open at once.`
+      : '',
+    // From an app (#51): what Postbox counted, and the app’s own summary, which the person didn’t write.
+    event.sent ? `What Postbox counted in it: ${event.sent}` : '',
+    event.appSummary ? `The app’s own summary, not the person’s words: “${event.appSummary}”` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 function formatBody(message, pathOf) {
   switch (message.kind) {
     case 'user': {
@@ -324,29 +356,9 @@ function formatBody(message, pathOf) {
       return [message.text, files.length ? `Attached:\n${files.join('\n')}` : ''].filter(Boolean).join('\n\n') || '(The person sent an empty message.)';
     }
     case 'event':
-      return [
-        `[Postbox] ${message.event.from ? `@${message.event.from} reviewed your` : 'The person acted in'} block “${message.event.blockId}”${message.event.revision ? ` (revision ${message.event.revision})` : ''}: ${message.event.action}\n${JSON.stringify(message.event.values ?? {})}`,
-        // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
-        message.event.question ? lateQuestion(message.event.question) : '',
-        // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
-        isReview(message.event)
-          ? message.event.values.comments
-              .filter((c) => c && typeof c === 'object')
-              .map((c) => `- ${commentAt(c)}: ${c.text}${underLine(c)}`)
-              .join('\n')
-          : '',
-        // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
-        message.event.from ? reviewedNote(message.event) : '',
-        // The person’s review (#1143): their comments are threads now, and they can’t resolve one, so the agent does.
-        !message.event.from && isReview(message.event) && message.event.values.comments.some((c) => c?.threadId)
-          ? `Each comment is on the block now, by its threadId, and only you can resolve it: once you’ve handled one, keep it in update_block’s threads? with status: "resolved". Up to ${REVIEW_THREADS_OPEN} can be open at once.`
-          : '',
-        // From an app (#51): what Postbox counted, and the app’s own summary, which the person didn’t write.
-        message.event.sent ? `What Postbox counted in it: ${message.event.sent}` : '',
-        message.event.appSummary ? `The app’s own summary, not the person’s words: “${message.event.appSummary}”` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
+      // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
+      // The instructions that follow a send come once, after the newest.
+      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event)].join('\n\n');
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).

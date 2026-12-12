@@ -2,7 +2,8 @@
 // its files under pb-draft-files-<threadId> (#849). Each review block’s comments and verdict are kept in localStorage
 // with the revision and the text they were written on, under pb-review-draft-<itemId>. A submit forgets them. Only
 // comments the review could send are kept, at most MAX_COMMENTS, with that text up to LIMITS.longText, and at most
-// KEPT_DRAFTS reviews, the oldest dropped first; a review found answered loses its entry. A full storage fails quietly.
+// KEPT_DRAFTS reviews, the oldest dropped first; a review found closed loses its entry, and one answered since loses
+// what that answer sent (#2215). A full storage fails quietly.
 
 import { LIMITS } from '/shared/limits.mjs';
 import { commentErrors, MAX_COMMENTS, VERDICTS } from '/shared/review-comments.mjs';
@@ -19,6 +20,14 @@ const last = new Map();
 const sendable = ({ moved: _m, gone: _g, ...c }) => c;
 /** Whether a kept comment is one the review could send. @param {any} c */
 const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c), 'c').length === 0;
+
+/** What says where a comment is, beside the thread a reply is in. */
+const PLACE = ['line', 'col', 'endLine', 'endCol', 'anchor'];
+/**
+ * Whether a kept draft is a comment an answer sent: the same words, in the same thread, or on the same place, where the
+ * answer names the new thread it made. @param {any} c  the draft @param {any} s  the answer’s
+ */
+const sameComment = (c, s) => c.text === s.text && (c.threadId === undefined ? PLACE.every((k) => c[k] === s[k]) : c.threadId === s.threadId);
 
 /**
  * Keeps a review draft’s comments and verdict, or forgets the entry once it has no comments. O(its comments), and
@@ -81,13 +90,15 @@ export function restoreReviewDraft(itemId, item, d) {
   } catch {
     kept = null;
   }
-  // Answered here or elsewhere, dismissed or withdrawn: nothing to come back to, so the entry goes too.
-  if (item.answered) {
+  // Dismissed or withdrawn: nothing to come back to, so the entry goes too. An answered review stays open (#2215).
+  if (item.closed) {
     if (kept) forgetReviewDraft(itemId);
     return d;
   }
   if (!kept || !Array.isArray(kept.comments)) return d;
-  const comments = kept.comments.filter(usable).slice(0, MAX_COMMENTS);
+  // A reload before the page drew a send that landed finds what it sent still kept: those are threads now (#2215).
+  const sent = item.answer?.values?.comments ?? [];
+  const comments = kept.comments.filter((/** @type {any} */ c) => usable(c) && !sent.some((/** @type {any} */ s) => sameComment(c, s))).slice(0, MAX_COMMENTS);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
   return { ...d, verdict, comments, on };

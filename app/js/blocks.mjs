@@ -18,7 +18,7 @@ import { h, icon, plural, timeOf, trusted } from './dom.mjs';
 import { formField } from './form-field.mjs';
 import { startProgressClock, tickProgress } from './progress-clock.mjs';
 import { renderReview } from './review.mjs';
-import { markSent, unmarkSent } from './review-draft.mjs';
+import { markSent, sentNow, unmarkSent } from './review-draft.mjs';
 import { forgetReviewDraft } from './review-draft-store.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { fmtCell } from './table-cells.mjs';
@@ -114,7 +114,7 @@ async function submit(item, ctx, action, values, setError) {
     // Revised while this answer was on its way: every revision draws from this one draft, so what the person started
     // on the newer one stays (#518). What this answer sent leaves it where that revision is drawn (reviewDraft).
     if ((seen.get(item.id)?.revision ?? 0) > asked) return;
-    drafts.delete(item.id);
+    sentNow(drafts, item, sent);
     forgetReviewDraft(item.id);
     seen.delete(item.id);
   } catch (e) {

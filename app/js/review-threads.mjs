@@ -3,12 +3,12 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, onDraft } from '/shared/review-comments.mjs';
+import { authorName, onDraft, PERSON } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
-import { composed, parkComment, saveEdit } from './review-draft.mjs';
+import { composed, parkComment, saveEdit, startComment, stopComment } from './review-draft.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -23,7 +23,8 @@ export function threadBox(key, env) {
     .filter((t) => on(b, t, key))
     .map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
-  if (!done && d.composing === key) parts.push(composer(key, env));
+  // A reply’s box is drawn in its thread (threadOf).
+  if (!done && d.composing === key && key?.threadId === undefined) parts.push(composer(key, env));
   return parts;
 }
 
@@ -35,6 +36,10 @@ function threadOf(t, env) {
   const resolved = t.status === 'resolved';
   const mine = lastMine(t);
   const open = !env.closed && correctingIn(env.itemId) === t.id;
+  const { d } = env;
+  // The person’s replies in it, until sent, and the box one is written in (#2215).
+  const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env));
+  const replying = !env.done && d.composing?.threadId === t.id;
   return h(
     'div.rv-thread',
     { class: resolved ? 'resolved' : '' },
@@ -54,6 +59,10 @@ function threadOf(t, env) {
       ),
     ),
     open ? correctionBox(t, env) : null,
+    replies,
+    replying ? replyBox(t, env) : null,
+    // An outdated thread is on no line: its comments read, and the person’s last one corrects, but nothing else acts on it.
+    env.done || env.closed || replying || t.outdated ? null : threadActions(t, env),
   );
 }
 
@@ -62,6 +71,100 @@ function statusTag(t) {
   if (t.outdated) return h('span.status-tag', 'Outdated');
   if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
   return h('span.status-tag.open', 'Open');
+}
+
+/**
+ * A thread as its controls name it, apart from the others: “critic’s thread on line 12”, “your thread on “the quote””,
+ * from the thread itself, so drawing a review’s threads costs one pass over them (#2215). @param {any} t
+ */
+function threadPlace(t) {
+  const by = t.comments[0]?.author;
+  const who = by === PERSON ? 'your thread' : `${String(by ?? 'this').replace(/^@/, '')}’s thread`;
+  if (typeof t.quote === 'string') return `${who} on “${t.quote.length > 40 ? `${t.quote.slice(0, 39)}…` : t.quote}”`;
+  if (typeof t.line === 'number') return `${who} on line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`;
+  return typeof t.anchor === 'string' ? `${who} on ${t.anchor}` : who;
+}
+
+/**
+ * Reply, and Resolve or Reopen, on any thread, whoever started it (#2215): a reply is a draft until the review is sent;
+ * a resolve or reopen is written at once, and its agent hears it. @param {any} t @param {any} env
+ */
+function threadActions(t, env) {
+  const { d, rerender } = env;
+  const where = threadPlace(t);
+  const reply = () => {
+    startComment(d, { threadId: t.id });
+    rerender();
+  };
+  // A refusal (the thread went outdated, the review closed) says so where it was pressed.
+  // One alert, the newest: a second failed press replaces it.
+  const said = (/** @type {any} */ e) => {
+    row.querySelector('.err')?.remove();
+    row.append(h('span.err', { role: 'alert' }, e.message));
+  };
+  const set = (/** @type {string} */ status, /** @type {string} */ label) =>
+    h(
+      'button.btn.sm.ghost',
+      {
+        type: 'button',
+        'aria-label': `${label} ${where}`,
+        // Resolve becomes Reopen: block-focus.mjs finds it again by this part, not its name (#2215).
+        'data-part': `resolve:${t.id}`,
+        onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said),
+      },
+      label,
+    );
+  const row = h(
+    'div.rv-thread-actions',
+    h('button.btn.sm.ghost', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
+    t.status === 'resolved' ? set('open', 'Reopen') : set('resolved', 'Resolve'),
+  );
+  return row;
+}
+
+/**
+ * The person’s draft replies, and an open reply box, in threads a revision took off the draft (#2213): drawn under it,
+ * so what Submit would send is always on screen, to edit, delete or send. @param {any} env
+ */
+export function strayReplies(env) {
+  const { b, d, done } = env;
+  const shown = new Set(onDraft(b).map((t) => t.id));
+  const ids = new Set(d.comments.filter((/** @type {any} */ c) => c.threadId !== undefined).map((/** @type {any} */ c) => c.threadId));
+  if (!done && d.composing?.threadId !== undefined) ids.add(d.composing.threadId);
+  return [...ids]
+    .filter((id) => !shown.has(id))
+    .map((id) => {
+      const t = (b.threads ?? []).find((x) => x.id === id) ?? { id, comments: [] };
+      const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === id).map((/** @type {any} */ c) => draftOf(c, env));
+      const note = h('p.small.dim', `Your reply in ${threadPlace(t)}, whose text is gone from the draft`);
+      return h('div.rv-thread.rv-stray', note, replies, !done && d.composing?.threadId === id ? replyBox(t, env) : null);
+    });
+}
+
+/** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */
+function replyBox(t, { d, rerender }) {
+  const close = () => {
+    stopComment(d);
+    // Back to its Reply, or, for a thread a revision took off the draft (strayReplies), to its draft reply.
+    const n = rerender();
+    /** @type {HTMLElement | null} */ (n.querySelector(`[data-reply="${CSS.escape(t.id)}"]`) ?? n.querySelector('.rv-stray [data-draft]'))?.focus();
+  };
+  return commentBox(d, {
+    label: `Reply in ${threadPlace(t)}`,
+    mark: 'data-new-comment',
+    opened: 'composeFocus',
+    fields: ['composingText', 'composingSelection'],
+    text: typeof d.composingText === 'string' ? d.composingText : '',
+    quote: null,
+    saveLabel: 'Add draft reply',
+    hint: 'Ctrl+Enter adds it',
+    onSave: (value) => {
+      if (!value.trim()) return;
+      d.comments.push({ threadId: t.id, text: value.trim() });
+      close();
+    },
+    onCancel: close,
+  });
 }
 
 /**

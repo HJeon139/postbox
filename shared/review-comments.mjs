@@ -55,7 +55,7 @@ const ENCODER = new TextEncoder();
 const AGENT_NEXT = { open: 'resolve some, or show a new review block with the text so far.', fresh: 'show a new review block with the text so far.' };
 /** @param {string} handle */
 export const personNext = (handle) => ({
-  open: `ask @${handle} to resolve the ones they’ve handled, or to show a new review block, and comment there.`,
+  open: `resolve the ones that are handled, or ask @${handle} to show a new review block, and comment there.`,
   fresh: `ask @${handle} to show a new review block with the text so far, and comment there.`,
 });
 
@@ -63,7 +63,7 @@ export const personNext = (handle) => ({
  * Adds to errs why a review’s threads are past their bounds (#1143): more than REVIEW_THREADS_OPEN open (only open
  * ones count, so resolving one frees its place), more than REVIEW_THREADS_MAX in all, or more than
  * REVIEW_THREADS_BYTES of comment text in UTF-8. One pass over its comments. next says what to do: the agent’s by
- * default, or personNext for the person, who can’t resolve a thread or show a block.
+ * default, or personNext for the person, who can resolve a thread (#2215) but not show a block.
  * @param {unknown} threads  a review’s threads, checked as a list by the catalog @param {string[]} errs
  * @param {{ open: string, fresh: string }} [next]
  */

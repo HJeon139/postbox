@@ -14,14 +14,14 @@ import { keepBlockFocus } from './block-focus.mjs';
 import { h, trusted } from './dom.mjs';
 import { rerenderAround, reviewApp } from './review-app.mjs';
 import { reviewFoot } from './review-bar.mjs';
-import { followOpen, reviewDraft, startComment, stopComment } from './review-draft.mjs';
+import { followOpen, reviewDraft, startComment, stopComment, unsent } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { outdatedList, threadBox as threadsFor } from './review-threads.mjs';
+import { outdatedList, strayReplies, threadBox as threadsFor } from './review-threads.mjs';
 import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
@@ -42,7 +42,7 @@ export function renderReview(b, item, ctx, kit) {
     followOpen(d, d.on, b.content);
     d.on = b.content;
   }
-  if (!item.answered) keepReviewDraft(item.id, item.revision ?? 1, d);
+  if (!item.closed) keepReviewDraft(item.id, item.revision ?? 1, unsent(d));
   // An app review keeps its app’s frame across it (#1726): only what’s around the app changes.
   const rerender = () => rerenderAround(item.id, node, () => renderBlock(item, ctx));
   const compose = (key) => {
@@ -56,7 +56,8 @@ export function renderReview(b, item, ctx, kit) {
     if (typeof key === 'object' && key) return focusQuote(n, key);
     /** @type {HTMLElement | null} */ (n.querySelector(`.g-mark[data-line="${CSS.escape(String(key))}"]`))?.focus();
   };
-  const done = item.answered;
+  // Only a dismissal or a withdrawal ends the person’s part: after a verdict it stays open for more (#2215).
+  const done = Boolean(item.closed);
   // After the agent changed the draft on screen (blocks.mjs, track), the diff is from the text the person first saw,
   // unless that is exactly the agent’s own previous, whose diff the review offers as it always did. The change alone
   // never switches Preview to Lines: which view is open stays the person’s.
@@ -119,7 +120,8 @@ export function renderReview(b, item, ctx, kit) {
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
   const correct = (threadId, text) => ctx.act('@correct', { threadId, text });
   const closed = item.closed?.by === 'agent' || Boolean(item.deletedAgent);
-  const threadBox = (key) => threadsFor(key, { b, d, done, closed, rerender, closeComposer, correct, itemId: item.id });
+  const threadEnv = { b, d, done, closed, rerender, closeComposer, correct, act: ctx.act, itemId: item.id };
+  const threadBox = (key) => threadsFor(key, threadEnv);
 
   if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, rerender, threadBox }));
   else if (mode === 'preview') {
@@ -269,9 +271,9 @@ export function renderReview(b, item, ctx, kit) {
     queueMicrotask(() => enhanceMarkdown(doc));
   }
 
-  box.append(reviewFoot(item, b, d, { done, ctx, kit, rerender }));
+  box.append(...strayReplies(threadEnv), ...reviewFoot(item, b, d, { done, ctx, kit, rerender }));
   if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
   // Under the bar, the threads a revision took the text of, readable until the comment log (#2217) replaces them.
-  box.append(...outdatedList({ b, d, done, closed, rerender, closeComposer, correct, itemId: item.id }));
+  box.append(...outdatedList(threadEnv));
   return node;
 }

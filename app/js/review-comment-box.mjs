@@ -2,6 +2,7 @@
 // text and caret kept over a repaint, its keys, and when it takes focus; and how a comment’s place reads in its box
 // and buttons.
 
+import { PERSON } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { h } from './dom.mjs';
 
@@ -10,13 +11,22 @@ import { h } from './dom.mjs';
  * @param {any} at  a line, a part, or a selection with its quote @param {any} b
  */
 export function placeOf(at, b) {
+  if (typeof at === 'object' && at.threadId !== undefined) return threadName(at.threadId, b);
   if (typeof at === 'object') return `“${at.quote.length > 60 ? `${cutText(at.quote, 59)}…` : at.quote}”`;
   return b.format === 'app' ? at : `line ${at}`;
 }
 /** A draft comment’s place, as placeOf takes it. @param {any} c @param {any} b */
 export function placeKey(c, b) {
+  if (c.threadId !== undefined) return { threadId: c.threadId };
   if (typeof c.quote === 'string') return c;
   return b.format === 'app' ? c.anchor : c.line;
+}
+/**
+ * A thread as a reply’s box and buttons name it (#2215): “critic’s thread”, or “your thread”. @param {string} id @param {any} b
+ */
+function threadName(id, b) {
+  const by = (b.threads ?? []).find((t) => t.id === id)?.comments[0]?.author;
+  return by === PERSON ? 'your thread' : `${String(by ?? 'this').replace(/^@/, '')}’s thread`;
 }
 /** The text a comment on a selection is about, as its meta line shows it. */
 export const quoted = (q) => (typeof q === 'string' ? h('q.rv-quote', q.length > 80 ? `${cutText(q, 79)}…` : q) : null);
