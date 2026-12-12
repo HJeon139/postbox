@@ -9,7 +9,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { recordDenial } from '../server/permission-cards.mjs';
 import * as arrange from './arrange.mjs';
-import { heldStore, setup, sleep, until } from './stop-reply-fixture.mjs';
+import { heldStore, setup, until } from './stop-reply-fixture.mjs';
 
 /** A room on a store whose next commit is held in its fsync; returns once emits are held, with `done` to release. */
 async function heldRoom(step = async () => {}) {
@@ -123,6 +123,7 @@ test('endWork: a turn whose only reply is a block shown while a commit is held g
     await proceed;
     c.tools.show_block({ block: { id: 'pick', type: 'choice', version: 1, fallback: 'Pick one', prompt: 'Which?', options: [{ id: 'a', label: 'A' }] } });
   }, h.store);
+  arrange.stopWorkClock(env.rt);
   env.rt.sendMessage(env.t.id, { text: 'go' });
   await until(() => env.rt.turns.size === 1, 'the turn to start');
   const turnId = env.rt.turns.get(env.se.id).id;
@@ -131,10 +132,11 @@ test('endWork: a turn whose only reply is a block shown while a commit is held g
   const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
   await h.atSync;
   go();
-  await sleep(20);
+  const held = () => h.store.pending.turnItems(env.t.id, turnId).find((i) => i.kind === 'block');
+  await until(() => !!held(), 'the held block');
   env.rt.turns.get(env.se.id)?.abort.abort(); // the turn ends while the commit is still held
   await until(() => !env.rt.turns.size, 'the turn to end');
-  await sleep(50); // endWork runs after the ledger’s end of the turn
+  await until(() => !!held()?.work, 'its work line, still held'); // endWork runs after the ledger’s end of the turn
   h.release();
   await commit;
   await h.store.flush();

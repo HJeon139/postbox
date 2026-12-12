@@ -51,6 +51,15 @@ export async function recordTurn(rt, turn, start, events) {
   await ledger.idle();
 }
 
+/**
+ * Stops the ledger’s clock at now, so turns take no time there: a work line says the turn’s time once it’s 0.1 s, and
+ * a test of the rest of the line can’t count on a turn being quicker than that. @param {Runtime} rt
+ */
+export function stopWorkClock(rt) {
+  const at = Date.now();
+  rt.ledger.now = () => at;
+}
+
 /** Records a turn’s end in its work, as the turn’s end does, and resolves once its reply has its line. @param {Runtime} rt @param {any} turn @param {string} status */
 export const endWork = (rt, turn, status) => rt.work.endWork(turn, status);
 

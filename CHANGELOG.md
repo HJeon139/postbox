@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.21.3 (2026-12-12)
+
+### Fixes
+
+- **composer:** an earlier version's unsent messages keep their order, and go with the storage full
+- **composer:** a page closed in the middle of a send loses no message
+- **composer:** Send now keeps the keyboard's focus when its line redraws
+- **composer:** Send now works while a try is on its way
+
 ## 5.21.2 (2026-12-12)
 
 ### Fixes
