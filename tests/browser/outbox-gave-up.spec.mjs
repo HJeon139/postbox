@@ -5,6 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { QUICK, runTries, SLOW } from './outbox-tries.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -68,17 +69,17 @@ test('a send that keeps failing with the stream open is tried every 30 s on its 
   await expect(page.locator('.composer'), 'the connection is open').not.toContainText('Waiting for the connection');
 
   // Past the quick tries (1, 2, 4 and 8 s): a line says what the page saw, and it goes on trying on its own.
-  await page.clock.runFor(20_000);
+  const tried = row(page, 'never gets through');
+  await runTries(page, tried, () => posts, { from: 1, waits: QUICK });
   const slow = page.locator('.composer .outbox-slow');
   await expect(slow).toContainText('didn’t confirm');
-  await expect.poll(() => posts, { message: 'the first try and four quick ones' }).toBe(5);
-  await page.clock.runFor(30_000);
-  await expect.poll(() => posts, { message: 'and one more 30 s on' }).toBe(6);
+  await runTries(page, tried, () => posts, { from: 5, waits: [SLOW] });
   await expect(page.locator('.composer'), 'still not the connection').not.toContainText('Waiting for the connection');
 
   // Send now doesn’t wait for the next try.
   await slow.getByRole('button', { name: 'Send now' }).click();
   await expect.poll(() => posts, { message: 'Send now tries at once' }).toBe(7);
+  await expect(tried, 'that try has failed too').toContainText('Not sent yet');
   // And the next try is a full 30 s after it, not when the one it replaced was due, 25 s later.
   await page.clock.runFor(28_000);
   expect(posts, 'no try before its 30 s').toBe(7);
@@ -120,9 +121,8 @@ test('a reconnect during the slow tries starts the quick tries again', async ({ 
   allowPageError(page, /ERR_CONNECTION_RESET|NetworkError|Failed to load resource/, { times: 50 });
   await page.locator('#composer-input').fill(`@${worker.handle} across a reconnect`);
   await page.locator('#composer-input').press('Enter');
-  await page.clock.runFor(20_000);
+  await runTries(page, row(page, 'across a reconnect'), () => posts, { from: 1, waits: QUICK });
   await expect(page.locator('.composer .outbox-slow'), 'past the quick tries').toBeVisible();
-  await expect.poll(() => posts).toBe(5);
 
   // The stream drops and comes back: the reconnect sends the outbox, and that fails too.
   await page.evaluate(async () => {

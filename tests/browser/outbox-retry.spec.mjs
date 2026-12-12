@@ -5,6 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { QUICK, runTries, SLOW } from './outbox-tries.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -111,11 +112,13 @@ test('#1126 a send that keeps failing while the stream is open is tried quickly 
   allowPageError(page, /ERR_CONNECTION_RESET|NetworkError|Failed to load resource/, { times: 50 });
   await page.locator('#composer-input').fill(`@${worker.handle} never gets through`);
   await page.locator('#composer-input').press('Enter');
-  await expect(page.locator('.composer .queued').filter({ hasText: 'never gets through' })).toBeVisible();
+  const tried = page.locator('.composer .queued').filter({ hasText: 'never gets through' });
+  await expect(tried).toBeVisible();
   // The first try and four quick ones by 15 s, then one every 30 s: at 45, 75 and 105 s.
-  await page.clock.runFor(120_000);
-  await expect.poll(() => posts).toBe(8);
-  await expect(page.locator('.composer .queued').filter({ hasText: 'never gets through' })).toBeVisible();
+  await runTries(page, tried, () => posts, { from: 1, waits: [...QUICK, SLOW, SLOW, SLOW] });
+  await page.clock.runFor(20_000);
+  expect(posts, 'no try before its 30 s').toBe(8);
+  await expect(tried).toBeVisible();
   await page.unroute('**/api/threads/*/messages');
   releases.get(worker.id)?.();
 });
