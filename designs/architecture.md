@@ -147,14 +147,14 @@ Each is one line: the decision, why, and where its detail is.
 | [adapters.md](architecture/adapters.md) | The four backends, the harness-event contract, the guide and the shared limits |
 | [agent-setup.md](architecture/agent-setup.md) | What a turn is given: setting sources, publishing tools, writes outside Postbox, MCP servers, skills, hooks, tools, model and effort |
 | [permissions.md](architecture/permissions.md) | Modes, permission cards, prompts bound to their calls, refusals, answers and the permissions panel |
-| [review-threads.md](architecture/review-threads.md) | A review’s threads and comments with no cap (proposed, #2217): one append-only file a review, a private index of open threads, and pages read by cursor |
+| [review-threads.md](architecture/review-threads.md) | A review’s threads and comments with no cap (proposed, #2217): one append-only file a review, an index in memory derived from it, and pages of a fixed size |
 | [shared-memory.md](architecture/shared-memory.md) | Catch-up, the turn envelope, deliveries and topic threads |
 | [attached-sessions.md](architecture/attached-sessions.md) | A terminal’s Claude Code session as an agent |
 | [narration.md](architecture/narration.md) | The local voice in its own process |
 | [live-progress.md](architecture/live-progress.md) | Live-only progress: the live frame, commit points, the buffer and what a restart keeps |
 | [sandbox.md](architecture/sandbox.md) | Sandboxed pages that load nothing |
 | [diagram-legibility.md](architecture/diagram-legibility.md) | The checks on a reply, and the pipeline that brings their findings to the agent |
-| [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background and played while they copy, served by range, played with controls, commented on by frame, region and line, and removed when no revision keeps them |
+| [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background into the review’s own folder, served at most 2 MiB a range, played while they copy, and commented on by time, frame, region and line |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |
 | [people.md](architecture/people.md) | Who is asking, a person’s record and profile, and what agents are told of them |
 | [hosted.md](architecture/hosted.md) | One Postbox for a team on a server (proposed): the address it answers, sign-in at the load balancer, who may reach a room, what assumed one computer, and the slices |
