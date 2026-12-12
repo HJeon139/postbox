@@ -44,26 +44,37 @@ export function setThreadStatus(rt, threadId, itemId, values) {
 }
 
 /**
+ * The notices of a review’s statuses its agent hasn’t read: those waiting in its inbox, and those taken by a turn that
+ * hasn’t started, as Send now’s waits behind another. The live turn has read its own.
+ * @param {any} apps @param {string} sessionId @param {string} itemId
+ */
+function unreadNotices(apps, sessionId, itemId) {
+  const live = apps.running.turnOf(sessionId)?.id;
+  return apps.delivery
+    .inbox(sessionId)
+    .filter((/** @type {any} */ e) => e.about?.itemId === itemId && (e.state === 'waiting' || (e.state === 'taken' && e.takenBy !== live)));
+}
+
+/**
  * Someone changed a thread’s status since the person set it, unread: what they set is past, though its notice still
  * tells the agent of it, and stays so if the thread comes to read the same again. @param {any} apps
  * @param {any} it  the review’s item, as just written
  */
 export function settlePast(apps, it) {
   const now = new Map((it.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t.status]));
-  for (const e of apps.delivery.waiting(it.sessionId))
-    if (e.about?.itemId === it.id && !e.about.past && now.get(e.about.threadId) !== e.about.status)
-      apps.delivery.patch(e, { about: { ...e.about, past: true } });
+  for (const e of unreadNotices(apps, it.sessionId, it.id))
+    if (!e.about.past && now.get(e.about.threadId) !== e.about.status) apps.delivery.patch(e, { about: { ...e.about, past: true } });
 }
 
 /**
- * The statuses the person set on a review’s threads that its agent hasn’t read yet: their notices still wait in its
- * inbox. A turn that took them has them. threadId → status, the newest last, or null once it’s past (settlePast).
+ * The statuses the person set on a review’s threads that its agent hasn’t read yet (unreadNotices): threadId → status,
+ * the newest last, or null once it’s past (settlePast).
  * @param {any} apps @param {string} sessionId @param {any} it  the review’s item
  * @returns {Map<string, string | null>}
  */
 export function unreadStatuses(apps, sessionId, it) {
   /** @type {Map<string, string | null>} */
   const out = new Map();
-  for (const e of apps.delivery.waiting(sessionId)) if (e.about?.itemId === it.id) out.set(e.about.threadId, e.about.past ? null : e.about.status);
+  for (const e of unreadNotices(apps, sessionId, it.id)) out.set(e.about.threadId, e.about.past ? null : e.about.status);
   return out;
 }
