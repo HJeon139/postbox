@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { followLines } from '../shared/review-diff.mjs';
+import { followLines } from '../shared/review-follow.mjs';
 
 const v1 = ['# Plan', '', 'We ship on Friday after the review.', 'Then we rest.'].join('\n');
 

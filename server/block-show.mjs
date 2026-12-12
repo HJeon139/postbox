@@ -10,6 +10,7 @@ import { withAppIntent, withIntentNote } from './app-intent.mjs';
 import { appCodeOf, registerApp } from './apps.mjs';
 import { OUTCOME_LATER } from './block-update.mjs';
 import { otherAuthor } from './review-authors.mjs';
+import { noneOutdated, withoutRecords } from './review-person.mjs';
 import { newId } from './store.mjs';
 import { wokeOf } from './turn-marks.mjs';
 
@@ -34,11 +35,12 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   if (other !== null) return { ok: false, message: otherAuthorText(other, se().handle) };
   const saidIntent = block?.type === 'app' ? block.intent : undefined;
   block = withAppIntent(block);
-  const v = validateSent(block, { imageOrigins: apps.config.imageOrigins });
+  const v = validateSent(withoutRecords(block), { imageOrigins: apps.config.imageOrigins });
   // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
   // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
   // catalog took, of a type or version it doesn’t know, still shows its fallback.
   if (!v.ok && !(turn?.remote && NEWER.has(v.reason))) return { ok: false, message: notShown(v.errors, block) };
+  if (v.ok && v.block.type === 'review') v.block = noneOutdated(v.block);
   // App ids are global. Yours already: it’s a new version. Another agent’s: yours gets a fresh id, and
   // theirs (its versions and saved state) is left alone.
   /** @type {string | null} */

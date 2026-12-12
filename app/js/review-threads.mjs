@@ -3,12 +3,12 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName } from '/shared/review-comments.mjs';
-import { h, icon, plural, trusted } from './dom.mjs';
+import { authorName, onDraft } from '/shared/review-comments.mjs';
+import { cutText } from '/shared/text-parts.mjs';
+import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, parkComment, saveEdit } from './review-draft.mjs';
-import { revisionOf } from './review-view.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -19,7 +19,9 @@ const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === ke
  */
 export function threadBox(key, env) {
   const { b, d, done } = env;
-  const parts = (b.threads ?? []).filter((t) => on(b, t, key)).map((t) => threadOf(t, env));
+  const parts = onDraft(b)
+    .filter((t) => on(b, t, key))
+    .map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
   if (!done && d.composing === key) parts.push(composer(key, env));
   return parts;
@@ -43,7 +45,7 @@ function threadOf(t, env) {
           'span.meta',
           // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
           h('b', authorName(c.author).replace(/^@/, '')),
-          i === 0 ? h('span.status-tag', { class: resolved ? 'ok' : 'open' }, resolved ? [icon('check', 'i-sm'), 'Resolved'] : 'Open') : null,
+          i === 0 ? statusTag(t) : null,
           i === 0 ? quoted(t.quote) : null,
           c.edited ? h('span.status-tag', 'Edited') : null,
           i === mine && !open && !env.closed ? correctButton(t, env) : null,
@@ -53,6 +55,13 @@ function threadOf(t, env) {
     ),
     open ? correctionBox(t, env) : null,
   );
+}
+
+/** A thread’s status, as its first comment shows it: outdated once its text went (#2213). @param {any} t */
+function statusTag(t) {
+  if (t.outdated) return h('span.status-tag', 'Outdated');
+  if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
+  return h('span.status-tag.open', 'Open');
 }
 
 /**
@@ -165,25 +174,28 @@ function composer(key, { b, d, closeComposer }) {
   });
 }
 
-const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };
-/** A verdict’s label, by an own key only: a name every object inherits shows as given. */
-const verdictLabel = (v) => (Object.hasOwn(VERDICTS, v) ? VERDICTS[v] : v);
 /**
- * Who else reviewed the draft (#133), for its review bar: “2 comments from @critic (Request changes)”. Their comments
- * are threads on it; their verdict doesn’t answer it. @param {any} item @param {any} b
+ * The threads a revision took the text of (#2213), under the review bar, until the comment log replaces this list
+ * (#2217): the owner’s ruling of 11 December 2026, so none is unreadable meanwhile. Each opens to the text it was on
+ * (its excerpt) and its comments, where the person can correct their last one as in any thread. Which are open is
+ * kept across a repaint. @param {any} env  as threadBox takes it
  */
-export function reviewersOf(item, b) {
-  /** @type {Map<string, { n: number, verdict?: string, revision: number }>} */
-  const by = new Map();
-  for (const r of item.reviews ?? []) {
-    // The person’s own review (#1143) is their answer, not a reviewer’s.
-    if (r.person) continue;
-    const was = by.get(r.handle);
-    by.set(r.handle, { n: (was?.n ?? 0) + r.threads.length, verdict: r.verdict ?? was?.verdict, revision: r.revision });
-  }
-  const said = [...by].map(([handle, r]) => {
-    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}` : '';
-    return `${plural(r.n, 'comment')} from ${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
+export function outdatedList(env) {
+  const { b, d } = env;
+  const gone = (b.threads ?? []).filter((t) => t.outdated);
+  if (!gone.length) return [];
+  d.openOutdated ??= new Set();
+  const items = gone.map((t) => {
+    const who = authorName(t.comments[0]?.author ?? '').replace(/^@/, '');
+    const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${cutText(t.quote, 59)}…` : t.quote}”` : '';
+    const box = h(
+      'details.rv-outdated-item',
+      { open: d.openOutdated.has(t.id), ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
+      h('summary', `${typeof t.line === 'number' ? `Line ${t.line}` : t.anchor} of revision ${t.outdated.revision}${what} · ${who}`),
+      h('pre.rv-excerpt', t.outdated.excerpt),
+      threadOf(t, env),
+    );
+    return box;
   });
-  return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;
+  return [h('div.rv-outdated', { role: 'group', 'aria-label': 'Outdated comments' }, h('p.small.dim', `Outdated: their text is gone (${gone.length})`), items)];
 }

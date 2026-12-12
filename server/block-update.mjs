@@ -13,7 +13,7 @@ import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
-import { revisedReview } from './review-person.mjs';
+import { revisedReview, withoutRecords } from './review-person.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -51,7 +51,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   const kind = updateKind(block);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, { se, threadId });
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, { se, threadId });
-  const v = validateSent(echoedAuthors(block), { imageOrigins: apps.config.imageOrigins });
+  const v = validateSent(withoutRecords(echoedAuthors(block)), { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return { ok: false, message: `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}` };
   const { where, existing: found } = shownBy(apps, sessionId, v.block.id, threadId(), se());
   if (!found) return notShown(apps, sessionId, v.block.id);
@@ -64,8 +64,8 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   const { existing, reviews, note, ...revised } = revisedReview(found, v.block);
   v.block = revised.block;
   if (v.block.type === 'review') {
-    const kept = validateBlock(v.block, { imageOrigins: apps.config.imageOrigins });
-    if (!kept.ok) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.errors.join(' ')}` };
+    const kept = keptErrors(apps, v.block);
+    if (kept.length) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.join(' ')}` };
   }
   // One that asks nothing new (inPlace) is written in place: an answered block stays so (#286, #901, #2214).
   const { files, newFiles } = reviewImages(apps, v.block, existing, given.files);
@@ -128,6 +128,12 @@ function reviewImages(apps, block, existing, given) {
   }
   const files = revisedFiles(existing, given);
   return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
+}
+
+/** Why a review update, with the threads it keeps, can’t be written: the catalog’s reasons. @param {any} apps @param {any} block */
+function keptErrors(apps, block) {
+  const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
+  return v.ok ? [] : v.errors;
 }
 
 /**

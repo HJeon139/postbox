@@ -2,22 +2,26 @@
 // shares with the other renderers come in as kit: draft, seen, renderBlock, head, submit, errLine and
 // outcomeLine.
 
+import { diffLines } from '/shared/line-diff.mjs';
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { diffLines, followLines, splitLines } from '/shared/review-diff.mjs';
+import { onDraft } from '/shared/review-comments.mjs';
+import { splitLines } from '/shared/review-diff.mjs';
 import { reviewFileKeys } from '/shared/review-files.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 import { groupReviewLines, rowUnit } from '/shared/review-lines.mjs';
 import { enhanceMarkdown } from './apps.mjs';
 import { keepBlockFocus } from './block-focus.mjs';
-import { h, icon, plural, timeOf, trusted } from './dom.mjs';
+import { h, trusted } from './dom.mjs';
 import { rerenderAround, reviewApp } from './review-app.mjs';
-import { addComposing, followOpen, reviewDraft, saveEdit, startComment, stopComment } from './review-draft.mjs';
+import { reviewFoot } from './review-bar.mjs';
+import { followOpen, reviewDraft, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { answerReceipt } from './review-receipt.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { reviewersOf, threadBox as threadsFor } from './review-threads.mjs';
+import { outdatedList, threadBox as threadsFor } from './review-threads.mjs';
 import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
@@ -25,7 +29,7 @@ import { fullScreen, revisedNote, revisionOf, seg, setView, showChanges, viewOf 
 // verdict. A revision shows as a diff, with each of your comments marked resolved or open.
 
 export function renderReview(b, item, ctx, kit) {
-  const { draft, seen, renderBlock, head, submit, errLine, outcomeLine } = kit;
+  const { draft, seen, renderBlock, head } = kit;
   const d = reviewDraft(item, b.content, draft);
   const files = reviewFileKeys(ctx.threadId, item); // its attached images, as Preview resolves them (#780)
   const onPage = d.on;
@@ -109,7 +113,8 @@ export function renderReview(b, item, ctx, kit) {
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
   full?.fit(node, box, titleId);
 
-  const threadsAt = (key) => (b.threads ?? []).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
+  // A thread whose text went in a revision is on no line of this one (#2213).
+  const threadsAt = (key) => onDraft(b).filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
   const correct = (threadId, text) => ctx.act('@correct', { threadId, text });
@@ -118,7 +123,7 @@ export function renderReview(b, item, ctx, kit) {
 
   if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, rerender, threadBox }));
   else if (mode === 'preview') {
-    const all = [...(b.threads ?? []), ...d.comments];
+    const all = [...onDraft(b), ...d.comments];
     // The lines with threads or drafts, and a line’s open comment box, which a revision can leave on a line (#123).
     const keys = [...new Set([...all.map((x) => x.line), d.composing].filter((n) => typeof n === 'number'))].sort((x, y) => x - y);
     const ranged = all.filter((x) => typeof x.col === 'number');
@@ -264,75 +269,9 @@ export function renderReview(b, item, ctx, kit) {
     queueMicrotask(() => enhanceMarkdown(doc));
   }
 
-  if (done) {
-    box.append(h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item)));
-  } else {
-    const resolved = (b.threads ?? []).filter((t) => t.status === 'resolved').length;
-    const verdicts = [
-      ['comment', 'Comment'],
-      ['approve', 'Approve'],
-      ['request_changes', 'Request changes'],
-    ];
-    const err = h('span');
-    const setError = (m) => {
-      d.error = m;
-      err.replaceChildren(errLine(m) ?? '');
-    };
-    setError(d.error);
-    box.append(
-      h(
-        'div.block-foot.review-bar',
-        h(
-          'span.small',
-          b.threads?.length ? h('b', `${resolved} of ${b.threads.length} resolved`) : null,
-          b.threads?.length && d.comments.length ? ' · ' : '',
-          d.comments.length ? h('b', plural(d.comments.length, 'draft comment')) : b.threads?.length ? '' : h('span.dim', 'No comments yet'),
-          reviewersOf(item, b),
-        ),
-        h('span.grow'),
-        h(
-          'span.seg',
-          { role: 'radiogroup', 'aria-label': 'Verdict' },
-          verdicts.map(([v, l]) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                role: 'radio',
-                'aria-checked': String(d.verdict === v),
-                onclick: () => {
-                  d.verdict = v;
-                  rerender();
-                },
-              },
-              l,
-            ),
-          ),
-        ),
-        h(
-          'button.btn.send',
-          {
-            type: 'button',
-            onclick: () => {
-              // A comment open for editing goes as last typed, and one typed but not yet added goes too.
-              saveEdit(d);
-              addComposing(d, b.format === 'app');
-              submit(
-                item,
-                ctx,
-                'submit',
-                // moved and gone are only for the person: the agent gets each comment where it is now.
-                { verdict: d.verdict, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c) },
-                setError,
-              );
-            },
-          },
-          'Submit review',
-        ),
-        err,
-      ),
-    );
-  }
+  box.append(reviewFoot(item, b, d, { done, ctx, kit, rerender }));
   if (saw !== null) box.append(revisedNote(revisionOf(item, b), isDiff ? null : () => showChanges(item, b, d, rerender)));
+  // Under the bar, the threads a revision took the text of, readable until the comment log (#2217) replaces them.
+  box.append(...outdatedList({ b, d, done, closed, rerender, closeComposer, correct, itemId: item.id }));
   return node;
 }
