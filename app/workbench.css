@@ -749,7 +749,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
 .status-tag.ok { color: var(--good); } .status-tag.open { color: var(--accent); } .status-tag.draft { color: var(--dim); border-style: dashed; }
 .review-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rv-said { flex: 1 1 200px; min-width: 0; }
+.rv-said { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 @media (max-width: 700px) { .rv-box .block-head .kind, .rv-when { display: none; } }
 /* A review takes the transcript’s width, past the reading column, while its agent’s name and work line keep to it
    (#179). Preview prose uses that width for detailed feedback (#486). */

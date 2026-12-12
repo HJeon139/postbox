@@ -51,6 +51,19 @@ test('#2213 a deleted conversation’s texts go, and the same text in another st
   await store.close();
 });
 
+test('#2213 a deleted conversation’s texts go, though their folder can’t be renamed first', async (t) => {
+  const { store, rt, shown, left } = await rooms();
+  const a = shown('A');
+  const taken = join(store.dir, 'reviews', `${a.thread.id}.erased`);
+  await mkdir(taken);
+  await writeFile(join(taken, 'in the way'), 'x');
+  const said = t.mock.method(console, 'error', () => {});
+  rt.deleteThread(a.thread.id);
+  await left([`${a.thread.id}.erased`]);
+  assert.match(String(said.mock.calls[0]?.arguments[0]), /couldn’t set aside/);
+  await store.close();
+});
+
 test('#2213 a topic thread’s texts go with its conversation', async () => {
   const { store, rt, shown, left } = await rooms();
   const a = shown('A');
@@ -104,7 +117,8 @@ test('#2213 an erase a crash cut off is finished at the next start: the files go
   await fresh.store.close();
 });
 
-test('#2213 an erase the disk refused is undone by Retry, with the conversation’s texts back', async () => {
+test('#2213 an erase the disk refused is undone by Retry, with the conversation’s texts back', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
   const h = await heldStore();
   const { store, rt, shown, left } = await rooms(h.store);
   store.onReload(() => settleErased(store));
@@ -118,9 +132,35 @@ test('#2213 an erase the disk refused is undone by Retry, with the conversation�
   h.release(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }));
   await assert.rejects(commit);
   await left([`${a.thread.id}.erased`]);
+  const said = () => errors.mock.calls.map((c) => String(c.arguments[0])).find((m) => /couldn’t remove a deleted conversation’s review files/.test(m));
+  for (let i = 0; i < 200 && !said(); i++) await new Promise((ok) => setTimeout(ok, 5));
+  assert.match(said() ?? '', /restart\. It finishes at the next Retry or start\.$/);
   await store.reload();
   assert.ok(store.state.threads[a.thread.id], 'the conversation is back');
   await left([a.thread.id]);
   assert.equal(await textIn(store.dir, a.thread.id), 'The same text.');
   await store.close();
+});
+
+test('#2213 in the store Postbox opens, Retry gives a folder its name back, and one that can’t be settled keeps neither the others nor the start from going on', async (t) => {
+  const { store, shown } = await rooms();
+  const [a, b] = [shown('A'), shown('B')];
+  await store.flush();
+  await store.close();
+  const at = (/** @type {string} */ name) => join(store.dir, 'reviews', name);
+  const aside = (/** @type {string} */ id) => rename(at(id), at(`${id}.erased`));
+  const said = t.mock.method(console, 'error', () => {});
+  await Promise.all([aside(a.thread.id), aside(b.thread.id)]);
+  // The first one read can’t have its name back, which is taken.
+  const [stuck, other] = (await readdir(at(''))).map((name) => name.replace('.erased', ''));
+  await mkdir(at(stuck));
+  await writeFile(join(at(stuck), 'in the way'), 'x');
+  const again = await openDataFolder(store.dir);
+  assert.deepEqual((await readdir(at(''))).sort(), [stuck, `${stuck}.erased`, other].sort());
+  assert.match(String(said.mock.calls[0]?.arguments[0]), /couldn’t finish removing deleted reviews’ files: .*ENOTEMPTY/);
+  await aside(other);
+  again.store.fail(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }));
+  await again.store.reload();
+  assert.equal(await textIn(store.dir, other), 'The same text.', 'back at Retry');
+  await again.store.close();
 });

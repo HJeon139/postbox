@@ -15,7 +15,7 @@ import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
 import { revisedReview, withoutRecords } from './review-person.mjs';
 import { rereview } from './review-rereview.mjs';
-import { notKept, pastWith } from './review-revisions.mjs';
+import { notKept, pastWith, pastWithout } from './review-revisions.mjs';
 import { unreadStatuses } from './review-status.mjs';
 
 /**
@@ -90,7 +90,8 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   Object.assign(patch, priorAnswerOf(existing));
   if (v.block.type === 'review')
     try {
-      patch.past = pastWith(apps.store, where, existing);
+      patch.past = pastWith(apps.store, where, existing, v.block);
+      patch.revisedAt = now;
     } catch (e) {
       return notKept(existing, e);
     }
@@ -116,7 +117,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
  */
 function writeInPlace(apps, author, where, existing, patch) {
   const again = rereview(apps, author, existing, patch, where);
-  apps.threads.patchItem(where, existing.id, patch);
+  apps.threads.patchItem(where, existing.id, { ...patch, ...pastWithout(existing, patch.block) });
   again();
 }
 
