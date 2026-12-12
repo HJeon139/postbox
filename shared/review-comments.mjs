@@ -26,15 +26,6 @@ export const VERDICTS = ['comment', 'approve', 'request_changes'];
  * stays resolved, with the same field.
  */
 export const OUTDATED = 'outdated';
-/**
- * Why a review’s threads, as they will be written, mark one outdated that Postbox didn’t (#2213): it’s outdated only
- * with the record of where its text went. Run on the kept block, after an agent’s echo of an outdated thread took its
- * stored record (server/review-person.mjs, revisedReview), so an agent that sends back what it read is never refused.
- * @param {any[]} [threads]
- */
-export const forgedOutdated = (threads = []) =>
-  threads.flatMap((t, i) => (t?.status === OUTDATED && !t.outdated ? [`threads[${i}]: only Postbox marks a thread outdated, when its text goes.`] : []));
-
 /** A review’s threads on its draft: all but those whose text is gone (#2213). @param {{ threads?: any[] }} b */
 export const onDraft = (b) => (b.threads ?? []).filter((t) => !t.outdated);
 

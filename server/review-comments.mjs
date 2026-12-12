@@ -6,6 +6,8 @@
 // it, following its line or quote into the new text, so a reviewer’s comment never vanishes from the draft: the block’s
 // agent resolves it instead. One whose text is gone is outdated, never moved onto other text (#2213).
 
+import { isDeepStrictEqual } from 'node:util';
+
 import { validateBlock } from '../shared/catalog.mjs';
 import { commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
@@ -76,6 +78,9 @@ export function reviewBlock(apps, sessionId, args) {
   };
 }
 
+/** What says where a thread is. */
+const PLACE = ['line', 'col', 'endLine', 'endCol', 'quote', 'anchor', 'region'];
+
 /**
  * A review update keeps the threads review_block added that it leaves out, each following its quote, or its line’s
  * text, into the new text, or outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t
@@ -106,8 +111,9 @@ export function keepReviewThreads(existing, block) {
       if (n) said.set(key(c), n - 1);
       return !n && own(c);
     });
-    // One started by anyone but the block’s agent (a reviewer, or the person, #1143) follows its text.
-    const there = !own(before.comments[0]) ? placed(before) : t;
+    // One started by anyone but the block’s agent (a reviewer, or the person, #1143) follows its text, and so does the
+    // agent’s own that someone replied in, sent back where it was; one the agent puts elsewhere is there.
+    const there = own(before.comments[0]) && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k])) ? t : placed(before);
     const { comments: _, status: __, ...place } = there;
     // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213).
     const gone = there.outdated ? there.status : null;

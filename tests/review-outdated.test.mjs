@@ -11,7 +11,7 @@ import { keepReviewThreads } from '../server/review-comments.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
-import { forgedOutdated, onDraft } from '../shared/review-comments.mjs';
+import { onDraft } from '../shared/review-comments.mjs';
 import { EXCERPT_MAX, excerptOf, findQuote } from '../shared/review-diff.mjs';
 import { followLines, keptLines } from '../shared/review-follow.mjs';
 import * as arrange from './arrange.mjs';
@@ -162,16 +162,6 @@ test('#2213 an agent that sends threads back with the status it read, outdated, 
   assert.deepEqual([gone.status, gone.outdated?.revision], ['outdated', 1], 'the outdated one keeps its record');
   assert.equal(kept.status, 'open', 'and one Postbox didn’t mark keeps its stored status');
   assert.equal(kept.outdated, undefined);
-});
-
-test('#2213 after what an agent sent is read back, an outdated thread with no record is refused', () => {
-  assert.deepEqual(
-    forgedOutdated([
-      { id: 'a', status: 'outdated' },
-      { id: 'b', status: 'outdated', outdated: { revision: 1, excerpt: '' } },
-    ]),
-    ['threads[0]: only Postbox marks a thread outdated, when its text goes.'],
-  );
 });
 
 test('#2213 a reviewer’s thread the author sends back, as its text goes, is outdated, whatever status it sends', () => {
