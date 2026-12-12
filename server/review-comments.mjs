@@ -6,8 +6,6 @@
 // it, following its line or quote into the new text, so a reviewer’s comment never vanishes from the draft: the block’s
 // agent resolves it instead. One whose text is gone is outdated, never moved onto other text (#2213).
 
-import { isDeepStrictEqual } from 'node:util';
-
 import { validateBlock } from '../shared/catalog.mjs';
 import { commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
@@ -78,15 +76,13 @@ export function reviewBlock(apps, sessionId, args) {
   };
 }
 
-/** What says where a thread is. */
-const PLACE = ['line', 'col', 'endLine', 'endCol', 'quote', 'anchor', 'region'];
-
 /**
  * A review update keeps the threads review_block added that it leaves out, each following its text into the new one, or
  * outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t drop one, or change what
  * anyone said in it: a thread a reviewer or the person took part in that it sends back keeps its stored comments, takes
  * its status, and gains the update’s new comments after them, except any in another name; and Postbox alone places it
- * (placeSent), whoever started it. So the caller validates the result: kept threads can take it past the catalog’s limits.
+ * (placer), whoever started it, since a copy read before has a line that is another by now. So the caller validates the
+ * result: kept threads can take it past the catalog’s limits.
  * @param {any} existing  the block item as it was @param {any} block  the update, validated
  */
 export function keepReviewThreads(existing, block) {
@@ -100,8 +96,8 @@ export function keepReviewThreads(existing, block) {
   const sent = (block.threads ?? []).map((t) => {
     const before = stored.get(t.id);
     if (!before) return t;
-    // Its agent’s alone: its words and status are its own, and so is its place, once it moves it.
-    if (!theirs.has(t.id)) return { ...placeSent(t, before, placed, block.content), comments: t.comments };
+    // Its agent’s alone: its words and status are its own.
+    if (!theirs.has(t.id)) return { ...withStatus(placed(before), t.status), comments: t.comments };
     const said = new Map();
     for (const c of before.comments) said.set(key(c), (said.get(key(c)) ?? 0) + 1);
     const added = t.comments.filter((c) => {
@@ -129,18 +125,6 @@ function placer(existing, block) {
   const { at } = typeof block.content === 'string' ? places(from, block.content) : { at: () => null };
   const was = splitLines(from);
   return (t) => follow(t, { at, was, revision });
-}
-
-/**
- * A thread only the block’s agent has spoken in, as the update sends it: it follows its text like any other, wherever
- * it’s sent, since a copy read before has a line that is another by now. With its first comment rewritten, it’s about
- * what its author puts it on, unless it quotes words that aren’t there. @param {any} t @param {any} before  as stored
- * @param {(t: any) => any} placed @param {string | undefined} content  the new text
- */
-function placeSent(t, before, placed, content) {
-  const moved = t.comments[0]?.text !== before.comments[0]?.text && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k]));
-  if (moved && (typeof t.quote !== 'string' || quoteOf(splitLines(content ?? ''), t) === t.quote)) return t;
-  return withStatus(placed(before), t.status);
 }
 
 /** A placed thread with the status sent: one whose text went stays as it was then, whatever is sent (#2213). @param {any} t @param {string} status */

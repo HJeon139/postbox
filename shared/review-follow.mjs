@@ -5,7 +5,7 @@
 // diff, as the page draws it, so a deleted function's closing brace can carry its comment onto the brace the diff kept
 // in its place. Pure, so the server and the tests share it.
 
-import { changedLines, namedLines } from './changed-lines.mjs';
+import { changedLines } from './changed-lines.mjs';
 import { diffLines } from './line-diff.mjs';
 import { quoteOf } from './review-comments.mjs';
 import { quoteFinder, splitLines } from './review-diff.mjs';
@@ -43,16 +43,17 @@ export function places(from, to = '') {
   const once = onceInEach(was, now);
   const kept = keptLines(was, now, rows, once);
   const became = changedLines(rows, now.length);
-  const named = namedLines(was, now);
   const find = quoteFinder(to);
   const near = (/** @type {number} */ line) => kept.get(line) ?? became.get(line) ?? now.length;
   /**
-   * Where a quote on an old line is looked for: a line moved on its own keeps no line comment, but a quote follows its
-   * words, so it’s where the line went, whole or changed. Once for each line, however many quotes it has.
+   * Where a quote on an old line is looked for: that line where it’s found once in each text, since a line moved on its
+   * own keeps no line comment but a quote follows its words; or else the line it became in its run of changes. Nothing
+   * looks further for a line both moved and reworded: a word it has may be another’s now, as a row’s owner is (#2232).
+   * Once for each line, however many quotes it has.
    */
   const goes = onceEach((/** @type {number} */ line) => {
     const text = was[line - 1] ?? '';
-    const on = kept.get(line) ?? (once(text) ? now.indexOf(text) + 1 : (named(line) ?? near(line)));
+    const on = kept.get(line) ?? (once(text) ? now.indexOf(text) + 1 : near(line));
     return { on, column: columnOn(text, now[on - 1] ?? '') };
   });
   /** @param {any} c */

@@ -37,45 +37,6 @@ export function changedLines(rows, last) {
   return became;
 }
 
-/** How alike a line and the one its own words name have to be, for that line to be what it became. */
-const NAMED = 0.5;
-
-/**
- * The line a line became wherever it went, told by its own words: those on exactly one line of each text, as a task’s
- * number or a key is. line(n) is the 1-based new line most of old line n’s own words are on, if the two are alike, or
- * undefined. The words are read once, at the first line asked for. @param {string[]} was @param {string[]} now
- */
-export function namedLines(was, now) {
-  /** @type {{ a: number[][], b: number[][], at: Map<number, number> } | null} */
-  let words = null;
-  const read = () => {
-    const idOf = wordIds();
-    const [a, b] = [was.map(idOf), now.map(idOf)];
-    const [inA, inB] = [oneLineOf(a), oneLineOf(b)];
-    return { a, b, at: new Map([...inB].filter(([w, j]) => j >= 0 && (inA.get(w) ?? -1) >= 0)) };
-  };
-  return (/** @type {number} */ line) => {
-    words ??= read();
-    const own = words.a[line - 1] ?? [];
-    /** @type {Map<number, number>} */
-    const votes = new Map();
-    for (const w of new Set(own)) {
-      const j = words.at.get(w);
-      if (j !== undefined) votes.set(j, (votes.get(j) ?? 0) + 1);
-    }
-    const [most] = [...votes].sort((x, y) => y[1] - x[1]);
-    return most && alike(own, words.b[most[0]]) >= NAMED ? most[0] + 1 : undefined;
-  };
-}
-
-/** The one line each word is on, or -1 for a word on more. @param {number[][]} lines @returns {Map<number, number>} */
-function oneLineOf(lines) {
-  /** @type {Map<number, number>} */
-  const at = new Map();
-  for (const [i, ws] of lines.entries()) for (const w of ws) at.set(w, (at.get(w) ?? i) === i ? i : -1);
-  return at;
-}
-
 /** A line’s words and marks as sorted numbers, the same for the same word, so two lines compare in one pass. */
 function wordIds() {
   /** @type {Map<string, number>} */

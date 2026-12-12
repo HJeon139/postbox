@@ -40,6 +40,16 @@ export function textOf(r, size) {
   return { kind, lines: Array.from({ length: size }, (_v, i) => ({ id: ++ids, t: KINDS[kind](r, i) })) };
 }
 
+/** A line’s words that no comment quotes, so an edit to one leaves each quote in the line the same one. @param {string} t */
+const wordsOf = (t) => [...t.matchAll(/\w+/g)].filter(([w]) => !QUOTES.includes(w));
+/** A line’s k-th such word from its end, or undefined. @param {string} t @param {number} k */
+const wordAt = (t, k) => wordsOf(t).at(-k)?.[0];
+/** A line with its k-th word from the end changed, if it has one and there’s one to take its place. @param {string} t @param {number} k @param {string | undefined} word */
+function withWord(t, k, word) {
+  const at = wordsOf(t).at(-k);
+  return at && word ? t.slice(0, at.index) + word + t.slice(at.index + at[0].length) : t;
+}
+
 /** The edits a revision makes, each keeping the id of every line that is still the same line. */
 export const EDITS = {
   /** One change on every line that has it, as a rename or a new quarter in a table. @param {Line[]} ls */
@@ -61,6 +71,20 @@ export const EDITS = {
     const block = ls.slice(at, at + 2 + r(5));
     const rest = ls.toSpliced(at, block.length);
     return rest.toSpliced(r(rest.length + 1), 0, ...block);
+  },
+  /** One line’s word given to another, which had its own there, as a row’s owner. @param {Line[]} ls @param {Random} r */
+  give: (ls, r) => {
+    const [a, b, k] = [r(ls.length), r(ls.length), 1 + r(4)];
+    return ls.map((l, i) => (i === b ? { ...l, t: withWord(l.t, k, wordAt(ls[a].t, k)) } : l));
+  },
+  /** A word of each of two lines changed for the other’s, as two rows’ owners. @param {Line[]} ls @param {Random} r */
+  swap: (ls, r) => {
+    const [a, b, k] = [r(ls.length), r(ls.length), 1 + r(4)];
+    const to = new Map([
+      [a, wordAt(ls[b].t, k)],
+      [b, wordAt(ls[a].t, k)],
+    ]);
+    return ls.map((l, i) => ({ ...l, t: withWord(l.t, k, to.get(i)) }));
   },
 };
 

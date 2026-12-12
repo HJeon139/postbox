@@ -121,12 +121,18 @@ for (const place of [ON_LINE, ON_WORDS])
     }
   });
 
-test('#2213 an author that rewrites a thread only it has spoken in puts it where it says, but never on words that aren’t there', () => {
-  const { revise } = ownThread(ON_WORDS, { replied: false });
-  const now = 'New.\nOne.\nTwo.\nThree.';
-  assert.equal(revise(now, { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'This one.' }] }).line, 4);
-  const back = revise(`${now}\nFour.`, { id: 'own-1', status: 'open', ...ON_WORDS, comments: [{ author: '@researcher', text: 'No, this.' }] });
-  assert.deepEqual([back.line, back.quote, back.comments.at(-1).text], [4, undefined, 'No, this.'], 'line 2 doesn’t say “Two”, so it stays where it was');
+test('#2213 an author that rewords a thread only it has spoken in doesn’t move it, from a copy read before or an older wording', () => {
+  for (const place of [ON_LINE, ON_WORDS]) {
+    const { revise, read } = ownThread(place, { replied: false });
+    const first = read();
+    const says = (/** @type {string} */ text) => ({ ...first, comments: [{ author: '@researcher', text }] });
+    const at = (/** @type {any} */ t) => [t.line, t.quote, t.comments[0].text];
+    const now = 'New.\nOne.\nTwo.\nThree.';
+    assert.deepEqual(at(revise(now, says('Keep this?'))), [3, first.quote, 'Keep this?'], 'reworded on a copy with its old line');
+    assert.deepEqual(at(revise(`${now}\nFour.`, first)), [3, first.quote, 'Keep?'], 'and its first wording sent again');
+    // Nor where it names another line: to comment there, its author deletes it and starts another.
+    assert.equal(revise(`${now}\nFour.\nFive.`, { id: 'own-1', status: 'open', line: 1, comments: [{ author: '@researcher', text: 'This one.' }] }).line, 3);
+  }
 });
 
 test('#2213 a review that changes format outdates every thread on what it no longer has, and back again moves none onto the new text', () => {

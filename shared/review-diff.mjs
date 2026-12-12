@@ -13,7 +13,7 @@ export const NEAR = 20;
  * the one match, wherever it is, so a moved paragraph keeps its comments; more than one, the nearest to line, and on it
  * to col, if it’s within NEAR lines, so a common quote doesn’t land on a match far from its line. The place found is an
  * anchor (1-based lines and columns, endCol its last character’s), or null. Matches may overlap (“aa” in “aaa” is there
- * twice), which only makes it stricter. The text is read once, and each quote costs a few searches of it.
+ * twice), which only makes it stricter. Past the first two matches, only the lines within NEAR are searched.
  * @param {string} text
  * @returns {(quote: string, line: number, col?: number) => { line: number, col: number, endLine: number, endCol: number } | null}
  */
@@ -22,6 +22,8 @@ export function quoteFinder(text) {
   /** @type {number[]} where each line starts */
   const starts = [0];
   for (let k = t.indexOf('\n'); k > -1; k = t.indexOf('\n', k + 1)) starts.push(k + 1);
+  /** @type {string | undefined} the text reversed, once a quote needs it */
+  let back;
   /** The 1-based line a character is on. @param {number} at */
   const lineAt = (at) => {
     let lo = 0;
@@ -43,8 +45,14 @@ export function quoteFinder(text) {
       const on = Math.min(Math.max(line, 1), starts.length);
       const was = starts[on - 1] + (on === line ? col - 1 : 0);
       const far = (/** @type {number} */ k) => (k < 0 ? Number.POSITIVE_INFINITY : Math.abs(lineAt(k) - line));
-      const after = t.indexOf(q, was);
-      const before = was > 0 ? t.lastIndexOf(q, was - 1) : -1;
+      const [top, end] = [starts[Math.max(on - 1 - NEAR, 0)], (starts[on + NEAR] ?? t.length) + q.length];
+      const ahead = t.slice(was, end).indexOf(q);
+      const after = ahead < 0 ? -1 : was + ahead;
+      // Searched forward in the text reversed: lastIndexOf reads the whole quote again at every character of a run like it.
+      back ??= reversed(t);
+      const to = Math.min(was - 1 + q.length, t.length);
+      const behind = back.slice(t.length - to, t.length - top).indexOf(reversed(q));
+      const before = behind < 0 ? -1 : to - behind - q.length;
       const nearer = far(after) < far(before) || (far(after) === far(before) && after > -1 && after - was < was - before);
       at = nearer ? after : before;
       if (far(at) > NEAR) return null;
@@ -55,6 +63,9 @@ export function quoteFinder(text) {
     return { line: start, col: from, endLine: start + inside.length - 1, endCol: (inside.length === 1 ? from - 1 : 0) + (inside.at(-1) ?? '').length };
   };
 }
+
+/** A text’s characters in the other order. @param {string} text */
+const reversed = (text) => text.split('').reverse().join('');
 
 /** Where one quote is in a text (quoteFinder). @param {string} text @param {string} quote @param {number} line */
 export const findQuote = (text, quote, line) => quoteFinder(text)(quote, line);
