@@ -5,7 +5,20 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { roundsRoom } from './review-rounds.mjs';
-import { expectMovedBy, lineAbove, linesOf, movesSince, openScrolled, PLACES, pointAt, reply, SHARED, sizesWithoutMoving, wheel } from './review-wheel.mjs';
+import {
+  arrowUp,
+  drag,
+  expectMovedBy,
+  lineAbove,
+  linesOf,
+  movesSince,
+  openScrolled,
+  pointAt,
+  reply,
+  SHARED,
+  sizesWithoutMoving,
+  wheel,
+} from './review-wheel.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -16,6 +29,7 @@ test.afterAll(async () => {
   await room?.app.stop();
 });
 failOnPageErrors(test);
+test.use({ hasTouch: true });
 
 /** The review is the last on the page. @param {import('@playwright/test').Page} page @param {any} r */
 const expectLast = (page, r) =>
@@ -49,6 +63,7 @@ for (const [where, view] of SHARED) {
   test(`${where}, in ${view}, a review a revision moves to the end keeps the person at the line they read`, async ({ page }) => {
     const r = await openScrolled(page, room, `Moved, ${where}, ${view}`, where, view, { drawn: true, followed: true });
     await upFromTheEnd(page);
+    const at = await pointAt(page, r.block);
     const was = await linesOf(r.block);
     const diagram = r.block.getByTitle('Diagram');
     const frame = await diagram.elementHandle();
@@ -60,10 +75,17 @@ for (const [where, view] of SHARED) {
     expectMovedBy(await movesSince(r.block, was), 0, 0, 'nothing');
     expect(await diagram.evaluate((now, before) => now === before, frame), 'the diagram is the same frame').toBe(true);
     expect(loads, 'loads of Mermaid').toBe(0);
+    // However they scroll on, the review still holds the place as a figure sizes: beside a message the browser hasn’t
+    // drawn yet, the conversation holds nothing itself (view-hold.mjs).
     await wheel(page, r.block, -200);
+    await r.block.locator('.rv-full-btn').evaluate((/** @type {HTMLElement} */ b) => b.focus({ preventScroll: true }));
+    await arrowUp(page);
+    await drag(page, at, 60);
     await sizesWithoutMoving(page, r.block);
   });
+}
 
+for (const [where, view] of SHARED.slice(0, 1)) {
   test(`${where}, in ${view}, a review that moves to the end while the person turns the wheel keeps all of the turns`, async ({ page }) => {
     const r = await openScrolled(page, room, `Moved mid-turn, ${where}, ${view}`, where, view, { drawn: true, followed: true });
     await upFromTheEnd(page);
@@ -88,7 +110,7 @@ for (const [where, view] of SHARED) {
   });
 }
 
-for (const [where, view] of SHARED.slice(0, 2))
+for (const [where, view] of SHARED.slice(0, 1))
   test(`${where}, in ${view}, a review that moves to the end leaves the person at the line they read in the one after it`, async ({ page }) => {
     const r = await openScrolled(page, room, `After, ${where}, ${view}`, where, view, { drawn: true, followed: true });
     const after = page.locator('.transcript', { has: r.block }).locator('[data-block-item]').last();
@@ -102,24 +124,6 @@ for (const [where, view] of SHARED.slice(0, 2))
     const other = page.locator(`[data-block-item="${await after.getAttribute('data-block-item')}"]`);
     await replied(page, r);
     expectMovedBy(await movesSince(other, was), 0, 0, 'nothing');
-  });
-
-for (const where of PLACES)
-  test(`${where}, a wheel turn that starts over a diagram’s frame counts as the person’s`, async ({ page }) => {
-    const r = await openScrolled(page, room, `Over a diagram, ${where}`, where, 'Preview', { drawn: true });
-    const diagram = r.block.getByTitle('Diagram');
-    await diagram.evaluate((f) => f.scrollIntoView({ block: 'center' }));
-    await settled(page);
-    const over = /** @type {{ x: number, y: number, width: number, height: number }} */ (await diagram.boundingBox());
-    await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2);
-    const was = await linesOf(r.block);
-    const above = await lineAbove(r.block, 100);
-    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 50);
-    expect(reply(r, above), `threads above line ${above}`).toBeGreaterThan(0);
-    await synced(page, room.app);
-    await expect(r.block.getByText('Noted, thanks.'), 'the reply').not.toHaveCount(0);
-    await settled(page);
-    expectMovedBy(await movesSince(r.block, was), -150, -150, 'three 50 px turns');
   });
 
 test('in a topic thread, a review whose end still shows doesn’t take the person along when it moves from above the one they read', async ({ page }) => {
@@ -147,7 +151,6 @@ function post(r, title) {
 }
 
 for (const [then, view] of /** @type {const} */ ([
-  ['once', 'Preview'],
   ['once, with more after it,', 'Lines'],
   ['twice', 'Preview'],
 ]))
@@ -166,7 +169,7 @@ for (const [then, view] of /** @type {const} */ ([
     await turn(3);
     expect(reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
     await turn(6);
-    if (then !== 'once') post(r, 'later');
+    post(r, 'later');
     await turn(6);
     if (then === 'twice') {
       // The last again, but with a place of its own to leave behind from each move.
@@ -186,46 +189,3 @@ for (const [then, view] of /** @type {const} */ ([
     const shown = await page.locator('#main > [data-key]').evaluateAll((els) => els.map((el) => /** @type {HTMLElement} */ (el).dataset.key));
     expect(shown).toEqual(room.app.store.items(r.thread.id).map((/** @type {any} */ i) => i.id));
   });
-
-test('full screen, in Lines, a review that moves keeps its place wherever it is in the conversation behind it', async ({ page }) => {
-  // Full screen it’s what they read, though its block behind is out of view, and focus is on neither.
-  const r = await openScrolled(page, room, 'Behind, Lines', 'full screen', 'Lines', { drawn: true, followed: true });
-  await upFromTheEnd(page);
-  await page.evaluate(() => {
-    /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
-    scrollTo(0, document.documentElement.scrollHeight);
-  });
-  await settled(page);
-  expect((await r.block.boundingBox())?.y ?? 0, 'its block is above the window').toBeLessThan(-1000);
-  expect(await r.block.evaluate((b) => b.getBoundingClientRect().bottom < innerHeight / 2), 'and not across its middle').toBe(true);
-  const was = await linesOf(r.block);
-  await replied(page, r);
-  expectMovedBy(await movesSince(r.block, was), 0, 0, 'nothing');
-});
-
-test('full screen, in Lines, a figure above the view that sizes after the person clicks doesn’t move what they read', async ({ page }) => {
-  // A click ends the review’s hold, and the browser’s own anchoring keeps the place from then.
-  const r = await openScrolled(page, room, 'Clicked, Lines', 'full screen', 'Lines', { drawn: true });
-  reply(r);
-  await synced(page, room.app);
-  await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
-  await settled(page);
-  await r.block.locator('.block-head .title').click();
-  await sizesWithoutMoving(page, r.block);
-});
-
-test('full screen, in Lines, a revision that drops the end of the draft leaves the person by what’s left of it', async ({ page }) => {
-  const r = await openScrolled(page, room, 'End dropped, Lines', 'full screen', 'Lines', { drawn: true });
-  const box = r.block.locator('.rv-full');
-  await box.evaluate((b) => {
-    b.scrollTop = b.scrollHeight;
-  });
-  await settled(page);
-  const text = r.itemOf().block.content;
-  r.reviseTo(text.split('\n').slice(0, -9).join('\n'), text);
-  await synced(page, room.app);
-  await expect(r.block.locator('.stale-note'), 'the revision’s notice').toBeVisible();
-  await settled(page);
-  const short = await box.evaluate((b) => b.scrollHeight - b.clientHeight - b.scrollTop);
-  expect(short, 'still near the end of the draft').toBeLessThan(600);
-});

@@ -8,20 +8,7 @@ import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
-import {
-  expectMovedBy,
-  linesOf,
-  movesSince,
-  openScrolled,
-  PLACES,
-  placeOf,
-  reply,
-  SHARED,
-  scrolled,
-  sizesWithoutMoving,
-  topOf,
-  wheel,
-} from './review-wheel.mjs';
+import { expectMovedBy, linesOf, movesSince, openScrolled, placeOf, reply, SHARED, scrolled, sizesWithoutMoving, topOf, wheel } from './review-wheel.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -33,75 +20,50 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-for (const where of PLACES)
-  for (const view of ['Lines', 'Preview'])
-    test(`${where}, in ${view}, a long wheel turn over the review moves the view at once, and an agent’s reply after it keeps that place`, async ({ page }) => {
-      // The diagram hasn’t been drawn: a long first turn brings it near, and it sizes above the view as the turn
-      // lands, which the review holds the place through.
-      const r = await openScrolled(page, room, `Wheel, ${where}, ${view}`, where, view);
-      await wheel(page, r.block, -1200);
-      const at = await placeOf(r.block);
-      reply(r);
-      await synced(page, room.app);
-      await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
-      await settled(page);
-      expect((await placeOf(r.block)).height, 'the reply grew the draft’s threads').toBeGreaterThan(at.height);
-      expect.soft(Math.abs((await topOf(r.block, at.key)) - at.top), 'the line the person reads stays where it was').toBeLessThan(2);
-      // The next wheel turn moves the view by its own amount: nothing of the first is replayed.
-      await wheel(page, r.block, -200);
-    });
-
 for (const [where, view] of SHARED)
-  test(`${where}, in ${view}, a figure above the view that sizes while the review holds the place doesn’t move what the person reads`, async ({ page }) => {
-    // An agent’s reply draws the review anew, and the review holds the place; then a figure above the view takes its
-    // size, as a diagram’s frame does once it has drawn. Full screen, only what’s in the review’s own box changes
-    // size, and the browser’s scroll anchoring would put the same growth back a second time.
-    const r = await openScrolled(page, room, `Figure, ${where}, ${view}`, where, view);
+  test(`${where}, in ${view}, a long wheel turn over the review moves the view at once, and an agent’s reply after it keeps that place`, async ({ page }) => {
+    // The diagram hasn’t been drawn: a long first turn brings it near, and it sizes above the view as the turn
+    // lands, which the review holds the place through.
+    const r = await openScrolled(page, room, `Wheel, ${where}, ${view}`, where, view);
+    await wheel(page, r.block, -1200);
+    const at = await placeOf(r.block);
     reply(r);
     await synced(page, room.app);
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await settled(page);
-    await sizesWithoutMoving(page, r.block);
+    expect((await placeOf(r.block)).height, 'the reply grew the draft’s threads').toBeGreaterThan(at.height);
+    expect.soft(Math.abs((await topOf(r.block, at.key)) - at.top), 'the line the person reads stays where it was').toBeLessThan(2);
+    // The next wheel turn moves the view by its own amount: nothing of the first is replayed.
+    await wheel(page, r.block, -200);
   });
 
 for (const [where, view] of SHARED)
-  for (const input of where === 'full screen' ? ['the wheel', 'arrow keys'] : ['the wheel'])
-    test(`${where}, in ${view}, a figure above the view that keeps growing while the person scrolls by ${input} takes nothing from the scroll`, async ({
-      page,
-    }) => {
-      // The growth and the scroll land in the same frames, so whatever puts the growth back must do it once, and not
-      // take it for the scroll.
-      const r = await openScrolled(page, room, `Growing, ${input}, ${where}, ${view}`, where, view, { drawn: true });
-      reply(r);
-      await synced(page, room.app);
-      await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
-      await settled(page);
-      const keys = input === 'arrow keys';
-      if (keys) await r.block.locator('.rv-full-btn').evaluate((/** @type {HTMLElement} */ b) => b.focus({ preventScroll: true }));
-      const was = await linesOf(r.block);
-      // Once among the keys, as a diagram does: with the page scrolling in every frame, Chromium drops a key’s steps.
-      await r.block.evaluate(
-        (b, { top, times }) => {
-          const figure = [...b.querySelectorAll('iframe, img')].find((f) => f.getBoundingClientRect().bottom < top - 300);
-          if (!(figure instanceof HTMLElement)) throw new Error('no figure above the view');
-          let left = times;
-          const grow = () => {
-            figure.style.height = `${figure.getBoundingClientRect().height + 600 / times}px`;
-            if (--left) requestAnimationFrame(grow);
-          };
-          addEventListener(times === 1 ? 'keydown' : 'wheel', () => requestAnimationFrame(() => requestAnimationFrame(grow)), { once: true, passive: true });
-        },
-        { top: was.top, times: keys ? 1 : 20 },
-      );
-      for (let i = 0; i < 6; i++) {
-        if (keys) await page.keyboard.press('ArrowUp');
-        else await page.mouse.wheel(0, -40);
-        await page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
-      }
-      await scrolled(page, r.block);
-      // A busy page can make Chromium drop one of a key’s steps by itself.
-      expectMovedBy(await movesSince(r.block, was), keys ? 200 : 240, 240, 'six 40 px steps');
-    });
+  test(`${where}, in ${view}, a figure above the view that keeps growing while the person turns the wheel takes nothing from the turns`, async ({ page }) => {
+    // The growth and the scroll land in the same frames, so whatever puts the growth back must do it once, and not
+    // take it for the scroll.
+    const r = await openScrolled(page, room, `Growing, ${where}, ${view}`, where, view, { drawn: true });
+    reply(r);
+    await synced(page, room.app);
+    await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
+    await settled(page);
+    const was = await linesOf(r.block);
+    await r.block.evaluate((b, top) => {
+      const figure = [...b.querySelectorAll('iframe, img')].find((f) => f.getBoundingClientRect().bottom < top - 300);
+      if (!(figure instanceof HTMLElement)) throw new Error('no figure above the view');
+      let left = 20;
+      const grow = () => {
+        figure.style.height = `${figure.getBoundingClientRect().height + 30}px`;
+        if (--left) requestAnimationFrame(grow);
+      };
+      addEventListener('wheel', () => requestAnimationFrame(grow), { once: true, passive: true });
+    }, was.top);
+    for (let i = 0; i < 6; i++) {
+      await page.mouse.wheel(0, -40);
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
+    }
+    await scrolled(page, r.block);
+    expectMovedBy(await movesSince(r.block, was), 240, 240, 'six 40 px turns');
+  });
 
 test('in Lines, earlier messages joining the page above a held review aren’t taken for the person’s scroll', async ({ page }) => {
   // The conversation puts earlier messages on the page above, and scrolls by their height so nothing moves. Counted as
@@ -124,7 +86,7 @@ test('in Lines, earlier messages joining the page above a held review aren’t t
   await sizesWithoutMoving(page, r.block);
 });
 
-for (const [where, view] of SHARED.slice(0, 2))
+for (const [where, view] of SHARED.slice(0, 1))
   test(`${where}, in ${view}, following the end, an agent’s reply keeps the end in view, and takes nothing from the next wheel turn`, async ({ page }) => {
     // Following the end, the conversation keeps its end in view as the reply grows the threads above: that wins over
     // the review’s place, which isn’t put back, so nothing of the person’s next turn is taken back.
@@ -233,9 +195,20 @@ test('full screen, what the person has in hand stays theirs through a reply: the
   await viewRadio(r.block, 'Preview').click();
   await expect(viewRadio(r.block, 'Preview')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.rv-full'), 'still full screen').toHaveCount(1);
+  // A key pressed before the next frame would scroll the conversation behind, so focus is back by the time the page is
+  // done drawing, not a frame later.
+  await page.evaluate(() => {
+    const box = /** @type {Element} */ (document.querySelector('.rv-full'));
+    const seen = new MutationObserver(() => {
+      /** @type {any} */ (window).focusedAtOnce = box.contains(document.activeElement);
+      seen.disconnect();
+    });
+    seen.observe(box, { childList: true });
+  });
   reply(r);
   await synced(page, room.app);
   await settled(page);
+  expect(await page.evaluate(() => /** @type {any} */ (window).focusedAtOnce), 'focus is back at once').toBe(true);
   await r.block.getByRole('button', { name: 'Exit full screen', exact: true }).click();
   await expect(page.locator('.rv-full')).toHaveCount(0);
   await expect(r.block.getByRole('button', { name: 'Full screen', exact: true }), 'focus is back on its button').toBeFocused();

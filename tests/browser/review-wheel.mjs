@@ -139,6 +139,52 @@ export async function pointAt(page, block) {
   return at;
 }
 
+/**
+ * ArrowUp, and its animated scroll to its end: Chromium drops a key that comes just as the last one’s ends on a busy
+ * page, whatever the page does (up to 5 of 20 with nothing updating, none of 480 pressed after it). A scrollend can be
+ * for a move the page made in the middle of it, as the review puts the place back, so the box is still for a while too.
+ * @param {import('@playwright/test').Page} page
+ */
+export async function arrowUp(page) {
+  const ended = await page.evaluateHandle(() => ({
+    scroll: new Promise((ok) => {
+      const still = () => {
+        let quiet = 0;
+        const heard = () => (quiet = 0);
+        addEventListener('scroll', heard, true);
+        const frame = () => {
+          if (++quiet > 6) {
+            removeEventListener('scroll', heard, true);
+            ok(null);
+          } else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      };
+      addEventListener('scrollend', still, { capture: true, once: true });
+    }),
+  }));
+  await page.keyboard.press('ArrowUp');
+  await ended.evaluate((e) => e.scroll.then(() => {}));
+}
+
+/**
+ * A finger drags down by px, 15 px a frame, and rests before it lifts, so nothing flings. Point by point, since
+ * Chromium’s own synthesized touch gesture scrolls nothing on Linux.
+ * @param {import('@playwright/test').Page} page @param {{ x: number }} at @param {number} px
+ */
+export async function drag(page, { x }, px) {
+  const cdp = await page.context().newCDPSession(page);
+  const nextFrame = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
+  const from = 150;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+  for (let d = 15; d <= px; d += 15) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + d }] });
+    await nextFrame();
+  }
+  for (let i = 0; i < 8; i++) await nextFrame();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 /** The places a review is read in. */
 export const PLACES = ['in the conversation', 'in a topic thread', 'full screen'];
 /** Each place, with the two views shared out among them: what a case checks is the same code in either. */
