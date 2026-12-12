@@ -87,6 +87,8 @@ test('#2215 a reload while a send is on its way loses nothing: a draft again, an
     const { thread, itemOf, tools } = room(`In flight, ${lands ? 'lands' : 'lost'}`);
     const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nTwo.' };
     expect(tools.show_block({ block }).ok).toBe(true);
+    // Loaded whole, not as a change of address in a page that may not have heard of this conversation yet.
+    await page.goto('about:blank');
     await page.goto(`${app.origin}/#/t/${thread.id}`);
     await synced(page, app);
     const { id } = itemOf('plan');
