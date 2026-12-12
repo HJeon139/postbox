@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { sendEntryNow } from '../server/entry-queue.mjs';
 import * as arrange from './arrange.mjs';
+import { checkAsked, timesAsked } from './review-model-asked.mjs';
 import { told } from './review-model-invariants.mjs';
 import { HANDLES, ModelRoom } from './review-model-room.mjs';
 
@@ -24,6 +25,8 @@ class Play extends ModelRoom {
     this.words = new Map();
     /** @type {Map<string, { status: string, heard: boolean }>} the statuses the person set that still are the thread's */
     this.set = new Map();
+    /** @type {Set<string>} addressed threads whose starter has spoken in them since it was asked */
+    this.spokeIn = new Set();
     this.quiet = false;
     this.restarted = false;
   }
@@ -93,6 +96,8 @@ class Play extends ModelRoom {
     this.tell(`@${handle} reviews ${JSON.stringify(args)}${r.ok ? '' : `: refused, ${r.message.slice(0, 70)}`}`);
     if (!r.ok) return;
     if (args.comments) this.says(handle, args.comments[0], before);
+    const replied = args.comments?.[0].threadId;
+    if (before.get(replied) === 'addressed' && mine.some((/** @type {any} */ t) => t.id === replied)) this.spokeIn.add(replied);
     this.newer(before);
   }
 
@@ -115,6 +120,7 @@ class Play extends ModelRoom {
     const unread = [...this.said].filter(([, c]) => c.by === 'you' && !c.heard).map(([words]) => words);
     const revision = this.item().revision;
     const block = this.block({ content: lines.join('\n'), threads, ...(how === 'renames' ? { title: text } : {}) });
+    const asked = timesAsked(this);
     const r = this.tools('author').update_block({ block });
     this.tell(
       `@author ${how}${stale ? ', from a copy it read before' : ''}${how === 'replies' && target ? ` in ${target.id}` : ''}: ${r.message.slice(0, 110)}`,
@@ -122,6 +128,7 @@ class Play extends ModelRoom {
     // A refusal gives it the person's answer, whole.
     this.hears(r.message);
     if (!r.ok) return;
+    checkAsked(this, before, asked);
     if (unread.length && this.item().revision !== revision) this.breaks('nothing unread revised over', unread.join(', '));
     this.forgetsItsOwn(threads);
     if (how === 'replies' && target && this.threads().some((/** @type {any} */ t) => t.id === target.id))

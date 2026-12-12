@@ -106,8 +106,31 @@ function threadsFor(it, handle) {
  * on the revision it last reviewed, every thread of the reviewer’s was settled since, or is open for its author.
  * @param {any} it  the review’s item now, or null @param {string} handle  the reviewer’s
  */
-export const spent = (it, handle) =>
+const spent = (it, handle) =>
   !it || Boolean(it.closed) || ((it.revision ?? 1) <= lastReviewed(it, handle) && threadsFor(it, handle).every((t) => t.status === 'open'));
+
+/** Settles an agent’s waiting re-reviews that are spent, so none starts a turn. @param {any} delivery @param {string} sessionId */
+export function dropSpent(delivery, sessionId) {
+  for (const e of delivery.waiting(sessionId)) {
+    if (e.source !== 'rereview') continue;
+    const handle = delivery.store.pending.session(sessionId)?.handle;
+    if (spent(delivery.store.pending.item(e.threadId, e.itemId ?? ''), handle)) delivery.patch(e, { state: 'delivered' });
+  }
+}
+
+/** The reviewers the author’s next update asks, with this one: a wake that didn’t go, or a word since. @param {any} it @param {string} handle */
+const owed = (it, handle) => [...new Set([...(it.unasked ?? []), handle])];
+
+/**
+ * What a review leaves owed: a reviewer that answers in its own addressed thread, as “not yet” without naming reopen,
+ * leaves it addressed, and is asked again at the author’s next update, though nothing turns addressed then.
+ * @param {any} it  the review as it was @param {any[]} threads  as the review leaves them @param {string} handle
+ * @param {any[]} comments  what it said @returns {{ unasked?: string[] }}
+ */
+export function notYet(it, threads, handle, comments) {
+  const said = new Set(comments.map((c) => c.threadId));
+  return threads.some((t) => said.has(t.id) && t.status === ADDRESSED && startedBy(t, handle)) ? { unasked: owed(it, handle) } : {};
+}
 
 /**
  * A Re-review entry as its turn is given it: read from the block as it is now, so however many wait, the reviewer
@@ -188,7 +211,7 @@ export function reviewStopped(rt, se, e, how) {
   const it = rt.store.pending.item(e.threadId, e.itemId);
   const sender = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
   if (!it || !sender) return;
-  if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: [...new Set([...(it.unasked ?? []), se.handle])] });
+  if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: owed(it, se.handle) });
   else {
     const last = (it.reviews ?? []).findLastIndex((/** @type {any} */ r) => r.handle === e.from);
     rt.threads.patchItem(e.threadId, it.id, {

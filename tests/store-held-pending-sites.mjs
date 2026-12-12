@@ -53,7 +53,7 @@ export const PENDING = {
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
   'block-update.mjs': ['answerDelivered', 'shownBy'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
-  'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'dropSpent', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
+  'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
   'posted-since.mjs': ['postsIn', 'postedSince'], // seed finals from pending items and read the entry’s own item, whose turn’s later parts aren’t newer posts; both affect the take (#1044)
   // the handle of the agent that already has a message the person edits, its recipients, and the agents an edit leaves
   // out, maybe written behind a held commit; the text of the message the person removed, for its sender; and whom the
@@ -131,7 +131,9 @@ export const PENDING = {
   'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
   'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
-  'review-rereview.mjs': ['reviewStopped'], // the review whose stopped wake is recorded on it, maybe written behind a held commit
+  // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
+  // maybe written behind a held commit
+  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'reviewStopped'],
   'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   ...REMOTE_PENDING,

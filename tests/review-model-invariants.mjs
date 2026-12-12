@@ -8,6 +8,7 @@ export const INVARIANTS = {
   'a reply reopens': 'a reply in a resolved or outdated thread, by anyone, opens it',
   'nothing unread revised over': 'the author never revises over an answer of the person’s it hasn’t been given',
   'heard once': 'the author hears each send and each review: once, and at least once across a restart',
+  'addressed is asked': 'an addressed thread’s starter was asked to re-review since the author’s last word on it, or is owed it',
   'no empty turn': 'no turn starts for a re-review with nothing in it for its reviewer',
   'goes quiet': 'once everyone stops, every turn ends and nothing waits',
   'their status heard': 'the author hears each status the person set, by its next turn',

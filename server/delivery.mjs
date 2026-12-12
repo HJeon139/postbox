@@ -17,7 +17,7 @@
 
 import { alone, onReview, sameBlockAnswer } from './entry-groups.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
-import { spent } from './review-rereview.mjs';
+import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
 import { arrival } from './turn-batch.mjs';
 
@@ -205,19 +205,10 @@ export class Delivery {
     if (ids.length) this.heldByFailure.set(sessionId, new Set(ids));
   }
 
-  /**
-   * Re-reviews with nothing left for their reviewer are done without a turn (#1975, review-rereview.mjs, spent): checked
-   * here, before any turn starts from the inbox. @param {string} sessionId
-   */
-  dropSpent(sessionId) {
-    for (const e of this.waiting(sessionId))
-      if (e.source === 'rereview' && spent(this.store.pending.item(e.threadId, e.itemId ?? ''), this.store.pending.session(sessionId)?.handle))
-        this.patch(e, { state: 'delivered' });
-  }
-
   /** Raises entry.waiting for the agent, if it can start a turn now. @param {string} sessionId */
   wake(sessionId) {
-    this.dropSpent(sessionId);
+    // Before any turn starts from the inbox: a re-review with nothing left in it starts none (#1975).
+    dropSpent(this, sessionId);
     if (this.ready(sessionId)) this.bus.emit('entry.waiting', { sessionId });
   }
 
