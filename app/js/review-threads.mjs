@@ -3,7 +3,7 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, hasLeft, onDraft, PERSON } from '/shared/review-comments.mjs';
+import { authorName, hasLeft, OUTDATED, onDraft, PERSON } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
@@ -67,9 +67,9 @@ function threadOf(t, env) {
   );
 }
 
-/** A thread’s status, as its first comment shows it: outdated once its text went (#2213). @param {any} t */
+/** A thread’s status, as its first comment shows it: outdated once its text went (#2213), until it’s settled. @param {any} t */
 function statusTag(t) {
-  if (hasLeft(t)) return h('span.status-tag', 'Outdated');
+  if (t.status === OUTDATED) return h('span.status-tag', 'Outdated');
   if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
   // Its author resolved it, and its starter hasn’t settled it yet (#2216).
   if (t.status === 'addressed') return h('span.status-tag.ok', 'Addressed');
