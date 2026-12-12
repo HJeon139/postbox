@@ -32,8 +32,10 @@ function pointOut(block, p) {
  */
 export function keepSelection(itemId) {
   const find = () => document.querySelector(`[data-block-item="${CSS.escape(itemId)}"]`);
-  const s = getSelection();
-  if (!s || s.isCollapsed || !s.anchorNode || !s.focusNode || !find()?.contains(s.anchorNode)) return () => {};
+  // Looked for first: asking what’s selected lays the page out, which a review drawn for the first time has no need of.
+  const was = find();
+  const s = was && getSelection();
+  if (!s || s.isCollapsed || !s.anchorNode || !s.focusNode || !was.contains(s.anchorNode)) return () => {};
   const [from, to] = [pointIn(s.anchorNode, s.anchorOffset), pointIn(s.focusNode, s.focusOffset)];
   if (!from || !to) return () => {};
   return () => {
