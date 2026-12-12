@@ -1,6 +1,7 @@
 // The review bar’s summary of a review’s threads and reviewers: how many are resolved or outdated, and who else reviewed
 // it, with what verdict. Moved out of app/js/review-threads.mjs, which had reached its length limit.
 
+import { hasLeft } from '/shared/review-comments.mjs';
 import { h, plural } from './dom.mjs';
 import { revisionOf } from './review-view.mjs';
 
@@ -9,8 +10,9 @@ import { revisionOf } from './review-view.mjs';
  * revision so they’re on no line of the draft, “3 resolved, 2 outdated, of 5”. @param {any[]} threads
  */
 export function threadsCount(threads) {
-  const outdated = threads.filter((t) => t.outdated).length;
-  // A resolved thread whose text went counts once, as outdated, so the counts add up to the whole.
+  // Each thread counts once, so the counts add up to the whole: one resolved as its text went is outdated, and one a
+  // reply reopened since is open or addressed, as its tag says (#2216).
+  const outdated = threads.filter(hasLeft).length;
   const resolved = threads.filter((t) => t.status === 'resolved' && !t.outdated).length;
   // Addressed: resolved by the review’s agent, for its starter to settle (#2216).
   const addressed = threads.filter((t) => t.status === 'addressed').length;
@@ -39,7 +41,8 @@ export function reviewersOf(item, b) {
   const said = [...by].map(([handle, r]) => {
     // A verdict on an earlier revision is stale until its reviewer re-reviews (#2216).
     const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}, stale` : '';
-    return `${plural(r.n, 'comment')} from ${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
+    // An approval can have no comments, and then only its verdict is news.
+    return `${r.n ? `${plural(r.n, 'comment')} from ` : ''}${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
   });
   return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;
 }

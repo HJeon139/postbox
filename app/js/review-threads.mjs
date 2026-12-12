@@ -115,7 +115,11 @@ function threadActions(t, env) {
         'data-part': `resolve:${t.id}`,
         // Enter held down presses it over and over, as focus goes from Resolve to Reopen: only the first counts.
         onkeydown: (/** @type {KeyboardEvent} */ e) => e.repeat && e.preventDefault(),
-        onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said),
+        onclick: (/** @type {MouseEvent} */ e) => {
+          // Resolved off the draft, it can’t be pressed back (hasLeft): its line in the outdated list takes the focus.
+          if (t.outdated && status === 'resolved') /** @type {Element} */ (e.currentTarget).closest('details')?.querySelector('summary')?.focus();
+          Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said);
+        },
       },
       label,
     );
