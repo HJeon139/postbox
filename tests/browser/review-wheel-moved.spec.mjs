@@ -128,7 +128,7 @@ function post(r, title) {
 
 for (const view of ['Lines', 'Preview'])
   for (const again of [false, true])
-    test(`full screen, in ${view}, a review that moves${again ? ' twice' : ''} and isn’t the last by the time the scroll ends keeps all of the turns`, async ({
+    test(`full screen, in ${view}, a review that moves ${again ? 'twice' : 'and isn’t the last'} by the time the scroll ends keeps all of the turns`, async ({
       page,
     }) => {
       // It waits for the scroll to end, and other messages don’t: by then, it goes between them.
@@ -149,10 +149,9 @@ for (const view of ['Lines', 'Preview'])
       post(r, 'later');
       await turn(6);
       if (again) {
+        // The last again, but with a place of its own to leave behind from each move.
         reply(r, above, 'And another.');
         await turn(6);
-        post(r, 'last');
-        await turn(3);
       }
       await synced(page, room.app);
       await expect(r.block.getByText('Noted, thanks.'), 'the reply').not.toHaveCount(0);

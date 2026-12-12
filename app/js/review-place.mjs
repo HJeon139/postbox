@@ -109,11 +109,7 @@ export function holdPlace(item, node, from, to) {
     // Moved to the end of the conversation (#92), it takes the person along only if it’s what they were reading.
     if (!node.isConnected || (!read && itemBefore(node) !== after)) return;
     const { place, now, box } = placer(node, followed);
-    // Full screen, the browser’s own anchoring waits: what sized in the middle of a scroll was put back twice.
-    const full = node.contains(box);
-    if (full) box.style.overflowAnchor = 'none';
     const stop = () => {
-      if (full) box.style.removeProperty('overflow-anchor');
       for (const el of sized) {
         sizes.unobserve(el);
         placing.delete(el);
@@ -130,7 +126,7 @@ export function holdPlace(item, node, from, to) {
     place();
     // What changes size as the draft sizes: the block, and full screen, what’s in its own box, fixed over the window,
     // while the block keeps its height in the conversation.
-    const sized = [node, ...(full ? box.children : [])];
+    const sized = [node, ...(node.contains(box) ? box.children : [])];
     for (const el of sized) {
       placing.set(el, () => (node.isConnected ? place() : stop()));
       sizes.observe(el);
