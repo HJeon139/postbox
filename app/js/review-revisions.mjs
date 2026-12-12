@@ -66,9 +66,13 @@ export function viewed(item, b) {
   const entry = at && (item.past ?? []).find((/** @type {any} */ e) => e.revision === at.revision);
   if (!entry) return null;
   // What its text was then; one from before that was kept is drawn as today’s.
-  const was = entry.format ? { format: entry.format, language: entry.language } : {};
+  const title = titleOf(item.past, entry.revision);
+  const was = { ...(entry.format ? { format: entry.format, language: entry.language } : {}), ...(title === undefined ? {} : { title }) };
   return { ...at, was, kept: Boolean(entry.sha256), threads: finishedOn(b, entry) };
 }
+
+/** A revision’s title, kept with it only where the next one’s differs: its own, or the first kept after it; none is today’s. @param {any[]} past @param {number} revision */
+const titleOf = (past, revision) => past.find((e) => e.revision >= revision && e.title !== undefined)?.title;
 
 /** “4 resolved, 1 outdated”, or nothing. @param {any[]} threads */
 function counts(threads) {
@@ -95,12 +99,31 @@ async function textOf(item, revision, threadId) {
   toast({ title: `Revision ${revision} didn’t load`, text: 'Check that Postbox is running, then open it again.', level: 'error' });
 }
 
-/** Opens a revision: the current one at once, an older one once its text is here. @param {any} item @param {number} revision @param {number} current @param {any} ctx */
+/**
+ * Notes that the person asked for something that takes a moment, and returns whether they’ve gone on to something else
+ * since, by a press or a key: what comes late then changes nothing under them. A redraw isn’t the person.
+ */
+export function movedOn() {
+  let went = false;
+  const heard = new AbortController();
+  for (const m of ['pointerdown', 'keydown']) addEventListener(m, () => (went = true), { capture: true, once: true, signal: heard.signal });
+  return () => {
+    heard.abort();
+    return went;
+  };
+}
+
+/** How many times the person has picked a revision: only the newest pick opens one, however it was pressed. */
+let picks = 0;
+
+/** Opens a revision: the current one at once, an older one once its text is here, unless the person went on meanwhile. @param {any} item @param {number} revision @param {number} current @param {any} ctx */
 async function open(item, revision, current, ctx) {
+  const pick = ++picks;
+  const went = movedOn();
   if (revision === current) viewing.delete(item.id);
   else {
     const text = await textOf(item, revision, ctx.threadId);
-    if (text === undefined) return;
+    if (text === undefined || went() || pick !== picks) return;
     viewing.set(item.id, { revision, text });
   }
   /** @type {HTMLElement | null | undefined} */ (redraw(item, ctx)?.querySelector('.rv-revision'))?.focus({ preventScroll: true });
@@ -178,6 +201,9 @@ export function revisionMenu(item, b, ctx) {
     'button.btn.sm.rv-revision',
     {
       type: 'button',
+      id: `rv-revision-${item.id}`,
+      // Its words change with each revision and each minute: block-focus.mjs finds it by this (#2241).
+      'data-part': 'revision',
       'aria-haspopup': 'menu',
       onclick: (/** @type {any} */ e) => openMenu(e.currentTarget, rows(), { label: 'Revisions', className: 'versions' }),
     },
@@ -199,7 +225,7 @@ export function viewedNote(item, b, past, ctx) {
     h(
       'span',
       `Viewing revision ${past.revision}, read-only${n ? `, with ${plural(n, 'finished comment')} on it` : ''}.${kept} `,
-      h('button.btn.sm.ghost', { type: 'button', onclick: back }, `Back to revision ${revisionOf(item, b)}`),
+      h('button.btn.sm.ghost', { type: 'button', 'data-part': 'revision-back', onclick: back }, `Back to revision ${revisionOf(item, b)}`),
     ),
   );
 }
