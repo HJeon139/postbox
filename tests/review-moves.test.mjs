@@ -33,13 +33,26 @@ async function review(text) {
       return lines;
     },
     resolve: (/** @type {string[]} */ ...ids) => change(ids, (t) => finish(t, 'resolved', revision, splitLines(now))),
+    reviseAndResolve: async (/** @type {string} */ to, /** @type {string[]} */ ...ids) => {
+      await reviews.change(...AT, async ({ index }) => {
+        const made = await revisionLines(index, { revision: revision + 1, from: now, to });
+        const ch = ids.map(
+          (id) => /** @type {any} */ ([id, finish(/** @type {any} */ (index.threads.get(id)), 'resolved', revision + 1, splitLines(to), made)]),
+        );
+        return { lines: [...made, { k: 's', r: revision + 1, ch }] };
+      });
+      [revision, now] = [revision + 1, to];
+    },
     reopen: (/** @type {string[]} */ ...ids) => change(ids, async (t, r) => reopen(t, revision, now, await r.keptSince(t.on, revision))),
     /** A thread as it is. @param {string} id @returns {Promise<any>} */
     async thread(id) {
-      /** @type {any} */
-      let found;
+      return (await this.threads()).get(id);
+    },
+    /** Every thread as it is, without its comments. @returns {Promise<Map<string, any>>} */
+    async threads() {
+      const found = new Map();
       await reviews.change(...AT, ({ index }) => {
-        found = structuredClone(index.threads.get(id));
+        for (const { comments: _c, ...t } of index.threads.values()) found.set(t.id, { ...t });
         return null;
       });
       return found;
@@ -47,40 +60,49 @@ async function review(text) {
   };
 }
 
-test('#2217 over random revisions, a line comment opens again where placing it at each would put it, or on its line with its old text', async () => {
-  const tally = { back: 0, gone: 0 };
+test('#2217 over random revisions, a line comment finished and opened again any number of times is where placing it at each would put it, or has its old text', async () => {
+  const tally = { back: 0, gone: 0, twice: 0 };
   for (let seed = 0; seed < 200; seed++) {
     const r = random(seed);
     const { kind, lines } = textOf(r, 4 + r(25));
-    const texts = [lines];
-    for (let n = 1 + r(6); n > 0; n--) texts.push(revised(r, /** @type {any} */ (texts.at(-1)), kind).now);
-    const said = texts.map((ls) => ls.map((l) => l.t).join('\n'));
-    const on = await review(said[0]);
+    let now = lines;
+    let text = now.map((l) => l.t).join('\n');
+    const on = await review(text);
     const ids = lines.map((_l, i) => `t${i + 1}`);
     for (const [i, id] of ids.entries()) await on.start(id, { line: i + 1 });
-    const until = r(said.length); // finished on this one, and open before it
+    // Where placing each at every revision puts it, or null from the first that took its line.
     let want = new Map(ids.map((id, i) => [id, /** @type {{ line: number } | null} */ ({ line: i + 1 })]));
-    for (const [k, text] of said.entries()) {
-      if (k > 0) {
-        await on.revise(text);
-        const { at } = places(said[k - 1], text);
+    const opened = new Map(ids.map((id) => [id, 0]));
+    const last = 2 + r(7);
+    for (let k = 1; k <= last; k++) {
+      if (k > 1) {
+        now = r(4) && now.length > 4 ? revised(r, now, kind).now : now.slice(0, 4 + r(now.length));
+        const to = now.map((l) => l.t).join('\n');
+        await on.revise(to);
+        const { at } = places(text, to);
         want = new Map([...want].map(([id, place]) => [id, place && at(place)]));
+        text = to;
       }
-      if (k === until) await on.resolve(...ids);
+      const is = await on.threads();
+      const open = ids.filter((id) => is.get(id).status === 'open');
+      await on.resolve(...open.filter(() => !r(3)));
+      const back = ids.filter((id) => !open.includes(id) && (k === last || !r(3)));
+      await on.reopen(...back);
+      const after = await on.threads();
+      for (const id of back) {
+        const { status, place, old, on: revision } = after.get(id);
+        const line = want.get(id)?.line;
+        const why = `seed ${seed}, ${id}, revision ${k}`;
+        opened.set(id, /** @type {number} */ (opened.get(id)) + 1);
+        assert.equal(status, 'open', why);
+        if (line) assert.deepEqual([place, old, revision], [{ line }, null, k], why);
+        else assert.ok(Array.isArray(old), `${why}: on line ${place.line} with no sign`);
+        tally[line ? 'back' : 'gone']++;
+      }
     }
-    await on.reopen(...ids);
-    const last = splitLines(said.at(-1)).length;
-    for (const id of ids) {
-      const { status, place, old, on: revision } = await on.thread(id);
-      const line = want.get(id)?.line;
-      const why = `seed ${seed}, ${id}`;
-      assert.equal(status, 'open', why);
-      if (line) assert.deepEqual([place, old, revision], [{ line }, null, said.length], why);
-      else assert.ok(Array.isArray(old) && place.line <= last, why);
-      tally[line ? 'back' : 'gone']++;
-    }
+    tally.twice += [...opened.values()].filter((n) => n > 1).length;
   }
-  assert.ok(tally.back > 1_000 && tally.gone > 1_000, JSON.stringify(tally));
+  assert.ok(tally.back > 1_000 && tally.gone > 1_000 && tally.twice > 500, JSON.stringify(tally));
 });
 
 test('#2217 over random revisions, a quote opens again on its own words, or with its old text', async () => {
@@ -150,7 +172,7 @@ test('#2217 a quote on two lines, there twice, opens again where its line was ke
   assert.deepEqual([t.place.line, t.old], [2, ['New.\na\nb1\na\nb1', 1]]);
 });
 
-test('#2217 a thread whose text went opens on the line it had, or the last, and stays there as the text changes, until its quote is back', async () => {
+test('#2217 a thread whose text went keeps the line it had, past the end too, as the text changes, until its quote is back', async () => {
   const on = await review('Top.\nThe budget is one.\nMore.');
   await on.start('t1', quote);
   await on.start('t2', { line: 3 });
@@ -161,7 +183,7 @@ test('#2217 a thread whose text went opens on the line it had, or the last, and 
     ['t2', { s: 'outdated', on: 1, x: ['Top.\nThe budget is one.\nMore.', 2] }],
   ]);
   await on.reopen('t1', 't2');
-  assert.deepEqual([(await on.thread('t1')).place.line, (await on.thread('t2')).place.line], [1, 1]);
+  assert.deepEqual([(await on.thread('t1')).place.line, (await on.thread('t2')).place.line], [2, 3]);
   assert.equal((await on.revise('A line.\nTop.')).length, 1, 'no thread is placed');
   await on.resolve('t1');
   let t = await on.thread('t1');
@@ -192,6 +214,21 @@ test('#2217 a revision that changes no text keeps every line, and one between a 
   assert.deepEqual([kept.kept, went.ch], [[], [['t3', { s: 'outdated', on: 4, x: ['legend', 0] }]]]);
   await on.reopen('t2');
   assert.deepEqual((await on.thread('t2')).old, ['chart', 0]);
+});
+
+test('#2217 a thread resolved in the same change as a revision has its place and its text on the new one', async () => {
+  const on = await review('Top.\nThe budget is one.\nMore.');
+  await on.start('t1', quote);
+  await on.start('t2', { line: 3 });
+  await on.reviseAndResolve('New.\nTop.\nThe budget is one.', 't1', 't2');
+  const is = await on.threads();
+  assert.deepEqual([is.get('t1').place.line, is.get('t1').on, is.get('t1').old], [3, 2, ['New.\nTop.\nThe budget is one.', 2]]);
+  assert.deepEqual([is.get('t2').status, is.get('t2').on, is.get('t2').old], ['resolved', 1, ['Top.\nThe budget is one.\nMore.', 2]], 'its text went');
+  await on.reopen('t1');
+  assert.deepEqual([(await on.thread('t1')).place.line, (await on.thread('t1')).old], [3, null]);
+  // Two changes before it, the first of its place.
+  const made = /** @type {any[]} */ ([{ p: { line: 2 }, on: 3 }, { s: 'addressed' }].map((change) => ({ k: 's', r: 3, ch: [['t1', change]] })));
+  assert.deepEqual(finish(await on.thread('t1'), 'resolved', 3, ['One.', 'Two.'], made), { s: 'resolved', on: 3, x: ['One.\nTwo.', 1] });
 });
 
 test('#2217 a thread opens with its old text when the journal lost what a revision kept', async () => {

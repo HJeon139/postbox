@@ -6,6 +6,7 @@
 import { quoteOf } from '../shared/review-comments.mjs';
 import { excerptOf, findQuote, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
+import { changed } from './review-index.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Thread} Thread
@@ -79,17 +80,29 @@ function oldText(place, lines) {
   return [excerpt, row];
 }
 
+/** A thread as these lines leave it. @param {Thread} thread @param {import('./review-index.mjs').Line[]} lines @returns {Thread} */
+function after(thread, lines) {
+  let now = thread;
+  for (const line of lines) if (line.k === 's') for (const [id, change] of line.ch) if (id === thread.id) now = { ...now, ...changed(now, change) };
+  return now;
+}
+
 /**
  * What finishing a thread writes: its text then, and the revision it’s on, so it can open again on it. One whose text
  * had gone keeps the old text it has. @param {Thread} thread @param {'resolved' | 'deleted'} status
  * @param {number} revision  the review’s now @param {string[]} lines  its text’s
+ * @param {import('./review-index.mjs').Line[]} [made]  what the same change writes before it, as a revision’s lines, which may move the thread
  * @returns {Change}
  */
-export const finish = (thread, status, revision, lines) => (thread.old === null ? { s: status, on: revision, x: oldText(thread.place, lines) } : { s: status });
+export function finish(thread, status, revision, lines, made = []) {
+  const { place, old } = after(thread, made);
+  return old === null ? { s: status, on: revision, x: oldText(place, lines) } : { s: status };
+}
 
 /**
- * What opening a finished thread again writes: it’s back on its text, where that is now, or else on the line it had, or
- * the last, with its old text, so it’s never on other text without a sign.
+ * What opening a finished thread again writes: it’s back on its text, where that is now, or else on the line it had,
+ * with its old text, so it’s never on other text without a sign. That line may be past the end of the draft, and then
+ * it’s shown on the last: stored there, it would read as its own the next time.
  * @param {Thread} thread @param {number} revision  the review’s now @param {Text} text  its text
  * @param {Run[][] | null} kept  what each revision since thread.on kept, in order, or null when one isn’t known
  * @returns {Change}
@@ -99,7 +112,7 @@ export function reopen(thread, revision, text, kept) {
   const lines = splitLines(text);
   const now = placeNow(place, text ?? '', lines, kept);
   if (now) return { s: 'open', p: { ...place, ...now }, on: revision, x: null };
-  return place.line > lines.length ? { s: 'open', p: { ...place, line: lines.length } } : { s: 'open' };
+  return { s: 'open' };
 }
 
 /**
