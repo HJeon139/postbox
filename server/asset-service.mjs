@@ -68,9 +68,9 @@ export class Assets {
     return blockFiles(this, sessionId, name, args, read);
   }
 
-  /** Checks and stores the files a review names. @param {unknown} wanted @param {(f: any, max: number, what: string) => Promise<Buffer>} read */
-  storeReviewFiles(wanted, read) {
-    return storeReviewFiles(this, wanted, read);
+  /** Stores the files a review names that it can take. @param {unknown} wanted @param {(f: any, max: number, what: string) => Promise<Buffer>} read @param {string} [content] */
+  storeReviewFiles(wanted, read, content) {
+    return storeReviewFiles(this, wanted, read, content);
   }
 
   /** A review’s image as its route answers it, or null. @param {string} threadId @param {string} itemId @param {string} name @param {string} sha256 */

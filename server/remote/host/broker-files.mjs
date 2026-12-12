@@ -5,7 +5,8 @@
 import { constants as fsConstants, promises as fsp } from 'node:fs';
 import { basename, resolve, sep } from 'node:path';
 import { LIMITS, limitText, REVIEW_IMAGES } from '../../../shared/limits.mjs';
-import { carriesBlockFiles } from '../../../shared/remote-protocol.mjs';
+import { carriesBlockFiles, encodedBytes, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { cutText } from '../../../shared/text-parts.mjs';
 import { count } from './broker-state.mjs';
 
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -42,24 +43,25 @@ async function openedInside(fh, root, real) {
  * checked, then the file opened is checked again (openedInside), and what’s read comes from that open file.
  * @param {string} folder @param {unknown} path @param {number} max @param {string} what
  * @param {{ beforeOpen?: (real: string) => unknown }} [hooks]  for tests: beforeOpen runs between the check and the open
- * @returns {Promise<{ ok: true, buf: Buffer } | { ok: false, text: string }>}
+ * @returns {Promise<{ ok: true, buf: Buffer } | { ok: false, text: string, code: string }>}  code: which way it failed, as
+ *   Postbox words it for a review (server/review-skips.mjs)
  */
 async function folderFile(folder, path, max, what, hooks = {}) {
-  if (typeof path !== 'string' || !path.trim()) return { ok: false, text: `${what} needs a path to a file in your folder.` };
+  if (typeof path !== 'string' || !path.trim()) return { ok: false, code: 'no-path', text: `${what} needs a path to a file in your folder.` };
   const root = await fsp.realpath(folder).catch(() => null);
-  if (!root) return { ok: false, text: `Your folder on this host, ${folder}, isn’t there, so Postbox couldn’t read ${what}.` };
+  if (!root) return { ok: false, code: 'no-folder', text: `Your folder on this host, ${folder}, isn’t there, so Postbox couldn’t read ${what}.` };
   const real = await fsp.realpath(resolve(folder, path)).catch(() => null);
-  if (!real) return { ok: false, text: `There’s no file at ${path} (${what}).` };
-  const outside = { ok: /** @type {const} */ (false), text: `${path} is outside your folder, so Postbox didn’t read it (${what}).` };
+  if (!real) return { ok: false, code: 'missing', text: `There’s no file at ${path} (${what}).` };
+  const outside = { ok: /** @type {const} */ (false), code: 'outside', text: `${path} is outside your folder, so Postbox didn’t read it (${what}).` };
   if (!inside(root, real)) return outside;
-  const over = { ok: /** @type {const} */ (false), text: `${path} is over the limit for ${what}.` };
+  const over = { ok: /** @type {const} */ (false), code: 'over', text: `${path} is over the limit for ${what}.` };
   let fh;
   try {
     await hooks.beforeOpen?.(real);
     fh = await fsp.open(real, OPEN_FLAGS);
     if (!(await openedInside(fh, root, real))) return outside;
     const st = await fh.stat();
-    if (!st.isFile()) return { ok: false, text: `${path} isn’t a file (${what}).` };
+    if (!st.isFile()) return { ok: false, code: 'not-file', text: `${path} isn’t a file (${what}).` };
     if (st.size > max) return over;
     // A file still being written can grow after the stat, so the read itself stops one byte past the limit.
     const chunks = [];
@@ -76,7 +78,7 @@ async function folderFile(folder, path, max, what, hooks = {}) {
   } catch (e) {
     // ELOOP: the file became a link after the check.
     if (e.code === 'ELOOP') return outside;
-    return { ok: false, text: `Couldn’t read ${path} (${what}): ${e.message}` };
+    return { ok: false, code: 'unopened', text: `Couldn’t read ${path} (${what}): ${e.message}` };
   } finally {
     await fh?.close();
   }
@@ -125,10 +127,14 @@ export function withoutFiles(block) {
   return rest;
 }
 
+/** What the call’s message takes besides its arguments, with room to spare (encodedBytes of a `tool`). */
+const MESSAGE_BYTES = 4096;
+
 /**
  * A review block’s files (#780), read from the agent’s folder as an app’s are, and sent as { name, path, base64 }:
  * the path as the agent gave it, so Postbox keeps the same ref it keeps for a local agent (server/review-files.mjs).
- * Postbox checks them again by their bytes; what’s refused here is what it would refuse without reading them.
+ * One it can’t send goes as { name, path, skip }, a code for why, and Postbox skips it and says why (#2219). Postbox
+ * checks each again by its name and bytes, so one with a bad name, or past the files a review takes, isn’t read here.
  * @param {string} folder @param {Record<string, any>} args @param {{ beforeOpen?: (real: string) => unknown }} [hooks]  for tests
  * @returns {Promise<Prepared>}
  */
@@ -136,20 +142,30 @@ export async function inlineReviewFiles(folder, args, hooks = {}) {
   const { files: wanted, ...block } = args.block;
   if (block.type !== 'review') return { ok: false, text: 'Only a review block carries files: images its Markdown shows. Send this block without files.' };
   if (!Array.isArray(wanted)) return { ok: false, text: 'files is a list: [{ name?, path }].' };
-  if (wanted.length > LIMITS.appFiles) return { ok: false, text: `A review carries up to ${LIMITS.appFiles} files.` };
-  const mib = REVIEW_IMAGES.reviewImageBytes / 1024 / 1024;
-  /** @type {{ name: string, path: string, base64: string }[]} */
+  /** @type {{ name: string, path?: string, base64?: string, skip?: string }[]} */
   const files = [];
-  for (const f of wanted) {
+  let room = REMOTE_LIMITS.lineBytes - MESSAGE_BYTES - encodedBytes({ ...args, block });
+  for (const [i, f] of wanted.entries()) {
     const path = typeof f === 'string' ? f : f?.path;
-    const name = String((typeof f === 'object' && f?.name) || basename(String(path ?? '')));
-    if (!FILE_NAME.test(name)) return { ok: false, text: `“${name}” can’t name a file: use letters, digits and - _ . (up to 64).` };
-    if (files.some((x) => x.name === name)) return { ok: false, text: `Two files are named “${name}”.` };
-    const r = await folderFile(folder, path, REVIEW_IMAGES.reviewImageBytes, `the image “${name}” (up to ${mib} MiB)`, hooks);
-    if (!r.ok) return r;
-    files.push({ name, path, base64: r.buf.toString('base64') });
+    const name = typeof f?.name === 'string' && f.name ? f.name : basename(typeof path === 'string' ? path : '');
+    // As much of each as Postbox keeps a part of (REVIEW_SKIPPED).
+    const unread = { name: cutText(name, 1000), ...(typeof path === 'string' ? { path: cutText(path, 1000) } : {}) };
+    const file = i < LIMITS.appFiles && FILE_NAME.test(name) ? await sentFile(folder, { name, path }, unread, hooks) : unread;
+    const sent = encodedBytes(file) > room && 'base64' in file ? { ...unread, skip: 'call' } : file;
+    room -= encodedBytes(sent) + 1;
+    files.push(sent);
   }
   return { ok: true, args: { ...args, block: { ...block, files } } };
+}
+
+/**
+ * One of a review’s files as the host sends it: with its bytes, or with a code for why it has none.
+ * @param {string} folder @param {{ name: string, path: any }} file @param {{ name: string, path?: string }} unread
+ * @param {{ beforeOpen?: (real: string) => unknown }} hooks
+ */
+async function sentFile(folder, { name, path }, unread, hooks) {
+  const r = await folderFile(folder, path, REVIEW_IMAGES.reviewImageBytes, `the file “${name}”`, hooks);
+  return r.ok ? { name, path, base64: r.buf.toString('base64') } : { ...unread, skip: r.code };
 }
 
 /**

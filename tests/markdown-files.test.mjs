@@ -94,3 +94,41 @@ test('#825 a hostile alt past the label limit stays text, escaped, with no image
   assert.doesNotMatch(html, /<img|onerror="|<b>/);
   assert.match(html, /&quot; onerror=&quot;alert\(1\)&lt;b&gt;/);
 });
+
+// #2219: a file the review couldn’t take says why at its place, after its alt text.
+const skippedKeys = (...skipped) => reviewFileKeys('th_1', { id: 'it_1', files: [], skipped });
+
+test('#2219 a skipped file’s place shows its alt text, then why, by its name or the path the draft names it by', () => {
+  const keys = skippedKeys({ name: 'clip.zip', ref: 'figs/clip.zip', why: 'It’s a ZIP. Send a picture.' });
+  for (const target of ['clip.zip', 'figs/clip.zip', 'clip.zip "A title"'])
+    assert.equal(
+      renderMarkdown(`![The run](${target})`, { pageOrigin, files: keys }),
+      '<p><span class="md-img-failed">“The run” isn’t shown. It’s a ZIP. Send a picture.</span></p>',
+      target,
+    );
+  assert.match(renderMarkdown('![](clip.zip)', { pageOrigin, files: keys }), /">This file isn’t shown\. It’s a ZIP/);
+});
+
+test('#2219 a name with a space is found as Markdown can write it: as it is, in angle brackets, or with %20', () => {
+  const keys = skippedKeys({ name: 'my clip.gif', ref: 'figs/my clip.gif', why: 'Rename it.' });
+  for (const target of ['my clip.gif', '<my clip.gif>', 'my%20clip.gif', 'figs/my clip.gif', '<figs/my clip.gif>', 'figs/my%20clip.gif'])
+    assert.match(renderMarkdown(`![The run](${target})`, { pageOrigin, files: keys }), /“The run” isn’t shown\. Rename it\./, target);
+});
+
+test('#2219 a name or a reason that holds HTML shows as text', () => {
+  const name = '<img onerror=alert(1)>.png';
+  const html = renderMarkdown(`![<b>x</b>](${name})`, { pageOrigin, files: skippedKeys({ name, ref: null, why: '<script>alert(1)</script>' }) });
+  assert.equal(html, '<p><span class="md-img-failed">“&lt;b&gt;x&lt;/b&gt;” isn’t shown. &lt;script&gt;alert(1)&lt;/script&gt;</span></p>');
+});
+
+test('#2219 a file the review took wins over a skipped one of its name, and one with no name is no key', () => {
+  const file = { name: 'a.png', ref: 'figs/a.png', sha256: 'aa', width: 1, height: 1 };
+  const skipped = [
+    { name: 'a.png', ref: 'other/a.png', why: 'Same name.' },
+    { name: '', ref: null, why: 'No path.' },
+  ];
+  const keys = reviewFileKeys('th_1', { id: 'it_1', files: [file], skipped });
+  assert.match(renderMarkdown('![x](a.png)', { pageOrigin, files: keys }), /<img/);
+  assert.match(renderMarkdown('![x](other/a.png)', { pageOrigin, files: keys }), /isn’t shown\. Same name/);
+  assert.ok(!Object.hasOwn(keys, ''));
+});

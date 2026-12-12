@@ -40,6 +40,10 @@ async function readingAt(r, i) {
     for (let k = 0; k < 3; k++) await settled(r.block.page());
     expect(Math.abs(await topOf(reading))).toBeLessThan(200);
   }).toPass();
+  await expect(r.block.page().locator('.transcript', { has: r.block }), 'short of the end, which the page would follow').toHaveAttribute(
+    'data-view-mode',
+    'reading',
+  );
   return reading;
 }
 const topOf = (el) => el.evaluate((x) => x.getBoundingClientRect().top);
@@ -64,7 +68,7 @@ for (const topic of [false, true]) {
 
   test(`${where}, a revision keeps Preview and the paragraph at the top of the view, and Changes shows what it changed`, async ({ page }) => {
     const r = await room.open(page, `View kept${topic ? ', topic' : ''}`, { topic, revisions: 10 });
-    const reading = await readingAt(r, 40);
+    const reading = await readingAt(r, 25);
     await settled(page);
     const at = await topOf(reading);
     r.round();
@@ -181,7 +185,7 @@ test('a box opened on a selection in Preview stays open, with its text, in Lines
 test('paragraphs inserted above the view leave the paragraph at its top where it was', async ({ page }) => {
   // Revision 7 inserts three paragraphs near the top of the draft.
   const r = await room.open(page, 'Inserted above', { revisions: 6 });
-  const reading = await readingAt(r, 40);
+  const reading = await readingAt(r, 25);
   await settled(page);
   const at = await topOf(reading);
   r.round();
@@ -209,7 +213,7 @@ test('typing in the open box during a burst of comments keeps it held as the blo
 
 test('once the person scrolls, the review no longer pulls the view back as the block grows', async ({ page }) => {
   const r = await room.open(page, 'Hold ends', { revisions: 10 });
-  const reading = await readingAt(r, 40);
+  const reading = await readingAt(r, 25);
   r.comment();
   await synced(page, room.app);
   await page.mouse.move(640, 450);
@@ -228,8 +232,15 @@ test('once the person scrolls, the review no longer pulls the view back as the b
 for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<void>][]} */ ([
   [
     'a click',
-    async (_page, at) => {
-      await at.click({ position: { x: 4, y: 4 } });
+    async (page, at) => {
+      // On a paragraph in sight: Playwright’s own click scrolls first to one under the top bar, far enough to bring the
+      // diagram near, which then draws.
+      const seen = await at.evaluate((x) => {
+        const p = [...(x.parentElement?.querySelectorAll(':scope > p') ?? [])].find((e) => e.getBoundingClientRect().top > 100);
+        const r = p?.getBoundingClientRect();
+        return r ? { x: r.left + 4, y: r.top + 4 } : null;
+      });
+      await page.mouse.click(seen.x, seen.y);
       await at.evaluate((x) => {
         let el = x.parentElement;
         while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
@@ -247,7 +258,7 @@ for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<voi
 ]))
   test(`after ${how}, the review no longer pulls the view back as the block grows`, async ({ page }) => {
     const r = await room.open(page, `Hold ends on ${how}`, { revisions: 10 });
-    const reading = await readingAt(r, 40);
+    const reading = await readingAt(r, 25);
     r.comment();
     await synced(page, room.app);
     const before = await topOf(reading);
@@ -271,7 +282,7 @@ test('full screen, Changes opens at the first change', async ({ page }) => {
 test('full screen, a revision keeps the paragraph at the top of the review’s view', async ({ page }) => {
   const r = await room.open(page, 'Full screen', { revisions: 10 });
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
-  const reading = await readingAt(r, 40);
+  const reading = await readingAt(r, 25);
   await settled(page);
   const at = await topOf(reading);
   r.round();

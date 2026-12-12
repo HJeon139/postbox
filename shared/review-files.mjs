@@ -4,12 +4,21 @@
 // stored SHA-256, never from text in the content.
 
 /**
- * @param {string} threadId @param {{ id: string, files?: { name: string, ref: string|null, sha256: string, width: number, height: number }[] }} item
- * @returns {Record<string, { url: string, width: number, height: number }> | undefined}  undefined when it has none
+ * How Markdown can write a file’s name or path as an image’s address: as it is, or, with a space in it, in angle
+ * brackets or percent-encoded. @param {string} name  well-formed, as cleanSaid leaves it
+ */
+export const spellings = (name) => [name, `<${name}>`, encodeURI(name)];
+
+/**
+ * A file the review couldn’t take (#2219) is under the same names, with why in place of its URL.
+ * @param {string} threadId @param {{ id: string, files?: { name: string, ref: string|null, sha256: string, width: number, height: number }[],
+ *   skipped?: { name: string, ref: string|null, why: string }[] }} item
+ * @returns {Record<string, { url: string, width: number, height: number } | { why: string }> | undefined}  undefined when it has none
  */
 export function reviewFileKeys(threadId, item) {
   const files = item?.files ?? [];
-  if (!files.length) return undefined;
+  const skipped = item?.skipped ?? [];
+  if (!files.length && !skipped.length) return undefined;
   // No prototype, so a file named __proto__ is a key like any other.
   const keys = Object.create(null);
   const at = (f) => ({
@@ -17,6 +26,8 @@ export function reviewFileKeys(threadId, item) {
     width: f.width,
     height: f.height,
   });
+  // A file the review took wins over a skipped one of the same name.
+  for (const { name, ref, why } of skipped) for (const s of [name, ref]) if (s) for (const key of spellings(s)) keys[key] = { why };
   // Refs first, then names: when one file’s ref is another’s name, the name wins.
   for (const f of files) if (f.ref) keys[f.ref] = at(f);
   for (const f of files) keys[f.name] = at(f);
