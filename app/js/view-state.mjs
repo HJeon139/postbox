@@ -17,7 +17,7 @@ import { changed, moved, noteEnd, redrawn } from './view-changes.mjs';
 import { inFrame, waiting } from './view-frame.mjs';
 import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
 import { heard, sizeOf } from './view-heard.mjs';
-import { heldNode, holdNode, takeHold } from './view-hold.mjs';
+import { heldNode, holdNode, outdated, takeHold } from './view-hold.mjs';
 import { register, unregister } from './view-jump.mjs';
 import { jumpable } from './view-jumpable.mjs';
 import { newView } from './view-new.mjs';
@@ -38,6 +38,7 @@ function holdAnchor(v) {
   if (held && holdNode(v, held, s)) {
     const at = top();
     v.anchor = { ...v.anchor, at, shown: at };
+    if (outdated(v)) takeHold(v);
     publish(v);
     return;
   }
