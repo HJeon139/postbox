@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.22.0 (2026-12-12)
+
+### Features
+
+- **review:** keep each revision's text, and file its threads under it
+- **review:** a thread's review files have a folder that goes when it does
+- **review:** a file a review can't take is skipped, and the rest show
+
+### Fixes
+
+- **review:** a kept revision says when it came, and forgets threads its author drops
+- **review:** a deleted conversation's review files are cleaned up each on its own
+
 ## 5.21.5 (2026-12-12)
 
 ### Fixes
