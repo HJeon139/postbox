@@ -278,4 +278,6 @@ test('#2194 a failed batch whose newest turn has only a record still shows one R
   expect(lastBatch.at(-1)).toBe('tu_rec_only');
   await runUntilReads(page, () => attempts, 5);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
+  await page.clock.runFor(5000);
+  expect(attempts).toBe(5);
 });
