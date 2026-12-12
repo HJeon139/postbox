@@ -84,6 +84,13 @@ const threadsFor = (it, handle) =>
   );
 
 /**
+ * Whether a Re-review has nothing left for its reviewer, so it starts no turn (#1975): the review is gone or closed, or
+ * every thread of the reviewer’s was settled since, on the revision it last reviewed.
+ * @param {any} it  the review’s item now, or null @param {string} handle  the reviewer’s
+ */
+export const spent = (it, handle) => !it || Boolean(it.closed) || ((it.revision ?? 1) <= lastReviewed(it, handle) && !threadsFor(it, handle).length);
+
+/**
  * A Re-review entry as its turn is given it: read from the block as it is now, so however many wait, the reviewer
  * reads the newest revision, the revision it last reviewed, and each of its threads to settle, with the text it is on
  * now, or the excerpt of the text that went, and the last comment in it.
@@ -151,6 +158,20 @@ export function settle(threads, handle, { verdict, resolve, reopen }) {
     return { ...t, status: reopened.at(-1) === t.id ? 'open' : 'resolved' };
   });
   return { threads: out, resolved, reopened };
+}
+
+/**
+ * Why a review that says nothing new isn’t sent (#1975), as the person’s isn’t (blocks.mjs, refuseNothingNew): no
+ * comment, nothing settled, and the reviewer’s verdict on this revision unchanged. A first approval is something new
+ * (decision 10), and a first bare “comment” isn’t. null when it says something.
+ * @param {any} it @param {string} handle @param {{ verdict?: string, says: boolean }} review
+ */
+export function nothingNew(it, handle, { verdict, says }) {
+  if (says) return null;
+  const last = (it.reviews ?? []).filter((r) => r.handle === handle && r.verdict).at(-1);
+  const same = last ? last.verdict === verdict && last.revision === (it.revision ?? 1) : verdict === 'comment';
+  if (verdict !== undefined && !same) return null;
+  return `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. @${it.handle} wasn’t woken.`;
 }
 
 /** What review_block’s reply says it settled. @param {string[]} resolved @param {string[]} reopened */

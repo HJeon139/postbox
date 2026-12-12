@@ -15,7 +15,7 @@ import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { repliedIn } from './review-reopen.mjs';
-import { settle, settledText } from './review-rereview.mjs';
+import { nothingNew, settle, settledText } from './review-rereview.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
@@ -47,6 +47,8 @@ export function reviewBlock(apps, sessionId, args) {
   const settled = settle(commented, se.handle, asked);
   if ('message' in settled) return settled;
   const { threads, resolved, reopened } = settled;
+  const stale = nothingNew(it, se.handle, { verdict, says: added.length + resolved.length + reopened.length > 0 });
+  if (stale) return no(stale);
   const block = { ...it.block, threads };
   // Built from checked parts, but checked again as a whole: a block on screen is always one the catalog takes.
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });

@@ -17,6 +17,7 @@
 
 import { alone, sameBlockAnswer } from './entry-groups.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
+import { spent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
 import { arrival } from './turn-batch.mjs';
 
@@ -204,8 +205,19 @@ export class Delivery {
     if (ids.length) this.heldByFailure.set(sessionId, new Set(ids));
   }
 
+  /**
+   * Re-reviews with nothing left for their reviewer are done without a turn (#1975, review-rereview.mjs, spent): checked
+   * here, before any turn starts from the inbox. @param {string} sessionId
+   */
+  dropSpent(sessionId) {
+    for (const e of this.waiting(sessionId))
+      if (e.source === 'rereview' && spent(this.store.pending.item(e.threadId, e.itemId ?? ''), this.store.pending.session(sessionId)?.handle))
+        this.patch(e, { state: 'delivered' });
+  }
+
   /** Raises entry.waiting for the agent, if it can start a turn now. @param {string} sessionId */
   wake(sessionId) {
+    this.dropSpent(sessionId);
     if (this.ready(sessionId)) this.bus.emit('entry.waiting', { sessionId });
   }
 
@@ -229,10 +241,11 @@ export class Delivery {
       if (threadId !== undefined) return [];
       // The person’s sends on one block that wait right after it take one turn together (#2215), each still its own
       // entry, and nothing else that arrived between them is passed over; Postbox’s notices ride it, as any turn.
+      // A reviewer’s re-reviews all read the block as it is now, so one turn takes every one, whatever came between (#1975).
       const same = [];
       for (const e of waiting.slice(waiting.indexOf(lead) + 1)) {
         if (sameBlockAnswer(lead, e)) same.push(e);
-        else if (e.source !== 'notice') break;
+        else if (e.source !== 'notice' && lead.source !== 'rereview') break;
       }
       // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
       const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');
