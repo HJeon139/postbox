@@ -43,7 +43,14 @@ export function rereview(apps, author, existing, patch, where) {
   for (const t of patch.block.threads ?? []) {
     const b = before.get(t.id);
     const starter = b?.comments[0]?.author;
-    if (!b || !WAITING.has(b.status) || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle)) continue;
+    if (
+      !b ||
+      !(WAITING.has(b.status) || (b.status === OUTDATED && t.status === ADDRESSED)) ||
+      typeof starter !== 'string' ||
+      starter[0] !== '@' ||
+      startedBy(b, author.handle)
+    )
+      continue;
     if (over(b, t, was, now)) handles.add(starter.slice(1));
   }
   // Read as written, as what decides a write reads (tests/store-held-guard.test.mjs).
@@ -57,7 +64,9 @@ export function rereview(apps, author, existing, patch, where) {
  */
 function send(apps, { author, handles, members, existing, patch, where }) {
   for (const handle of handles) {
-    const se = members.find((/** @type {any} */ s) => s?.handle === handle && !s.retiredFork);
+    // The agent that reviewed, not another that took its handle since.
+    const by = (existing.reviews ?? []).filter((/** @type {any} */ r) => r.handle === handle).at(-1)?.personaId;
+    const se = members.find((/** @type {any} */ s) => s?.handle === handle && !s.retiredFork && (by === undefined || s.personaId === by));
     if (!se) continue;
     if (countWake(apps, where)) {
       apps.sessions.tell(author.id, `@${handle} wasn’t asked to re-review ${patch.block.id}: ${REVIEW_STOPPED}`);

@@ -55,7 +55,14 @@ export function reviewBlock(apps, sessionId, args) {
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
   const revision = it.revision ?? 1;
-  const review = { handle: se.handle, ...(verdict ? { verdict } : {}), revision, threads: added.map((c) => c.threadId), at: Date.now() };
+  const review = {
+    handle: se.handle,
+    personaId: se.personaId,
+    ...(verdict ? { verdict } : {}),
+    revision,
+    threads: added.map((c) => c.threadId),
+    at: Date.now(),
+  };
   apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review] });
   // answered is read when the turn takes the entry (turns.mjs, messageOf), so a revision in the answer’s own turn before
   // the review is delivered doesn’t leave a stale answered: true on the event (#716).
@@ -67,13 +74,12 @@ export function reviewBlock(apps, sessionId, args) {
     from: se.handle,
   };
   const heard = tellAuthor(apps, sessionId, { it, where, from: se.handle, event });
-  const n = added.length;
-  const did = settledText(resolved, reopened).join(' and ');
-  return {
-    ok: true,
-    message: `Added ${n} comment${n === 1 ? '' : 's'} to @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`,
-  };
+  return { ok: true, message: addedText(it, { n: added.length, revision, did: settledText(resolved, reopened).join(' and '), heard }) };
 }
+
+/** What the reviewer is told its review did. @param {any} it @param {{ n: number, revision: number, did: string, heard: string }} r */
+const addedText = (it, { n, revision, did, heard }) =>
+  `Added ${n} comment${n === 1 ? '' : 's'} to @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`;
 
 /**
  * The review as an entry in the block’s author’s inbox, and what the reviewer is told of it. Every review keeps its
@@ -134,8 +140,9 @@ export function keepReviewThreads(existing, block) {
     // agent’s own that someone replied in, sent back where it was; one the agent puts elsewhere is there.
     const there = own(before.comments[0]) && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k])) ? t : placed(before);
     const { comments: _, status: __, ...place } = there;
-    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213), until a reply reopens it.
-    const gone = hasLeft(there) ? there.status : null;
+    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213), until a reply reopens it:
+    // an outdated one, by the author’s own reply in this update too.
+    const gone = hasLeft(there) && !(before.status === OUTDATED && added.length) ? there.status : null;
     const status = gone ?? settledBy(before, t.status, own);
     return { ...place, id: t.id, status, comments: [...before.comments, ...added] };
   });
@@ -150,7 +157,8 @@ export function keepReviewThreads(existing, block) {
  * sends it resolved. @param {any} before  the thread as stored @param {string} sent @param {(c: any) => boolean} own
  */
 function settledBy(before, sent, own) {
-  if (own(before.comments[0]) || sent !== 'resolved') return sent;
+  if (sent !== 'resolved' && sent !== ADDRESSED) return sent === OUTDATED ? 'open' : sent;
+  if (own(before.comments[0])) return 'resolved';
   return before.status === 'resolved' ? 'resolved' : ADDRESSED;
 }
 

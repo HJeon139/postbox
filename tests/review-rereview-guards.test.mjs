@@ -15,7 +15,7 @@ async function reviewed() {
   const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
   const mark = (/** @type {string} */ status, /** @type {any} */ block = {}) =>
     s.update({ ...block, threads: s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status })) });
-  return { ...s, critic, mark };
+  return { ...s, critic0: s.critic, critic, mark };
 }
 const V2 = V1.replace('We index first.', 'We index last.');
 
@@ -159,4 +159,56 @@ test('#2216 an author’s turn led by the person’s answer doesn’t take an ag
   assert.equal(s.rt.delivery.take(s.author.id, 'turn_lead').length, 1);
   /** @type {any} */ (release)();
   await s.settle();
+});
+
+test('#2216 the author’s reply in an outdated thread reopens it too: left open, or addressed when sent resolved', async () => {
+  for (const [sent, then] of [
+    ['outdated', 'open'],
+    ['open', 'open'],
+    ['resolved', 'addressed'],
+  ]) {
+    const s = await reviewed();
+    s.update({ content: V2, previous: V1 });
+    await s.settle();
+    const asked = s.rereviews('critic').length;
+    const gone = s.thread('critic-1');
+    const r = s.update({
+      threads: s
+        .item()
+        .block.threads.map((/** @type {any} */ th) =>
+          th.id === gone.id ? { ...th, status: sent, comments: [...th.comments, { author: '@author', text: 'It is last now.' }] } : th,
+        ),
+    });
+    assert.equal(s.thread('critic-1').status, then, sent);
+    assert.deepEqual(s.thread('critic-1').outdated, gone.outdated);
+    assert.doesNotMatch(r.message, /is outdated/);
+    await s.settle();
+    assert.equal(s.rereviews('critic').length, asked + (then === 'addressed' ? 1 : 0), 'addressed, it asks its starter');
+  }
+});
+
+test('#2216 a thread its author started is never addressed, which would wait on no one: sent so, it’s resolved', async () => {
+  const s = await reviewed();
+  const own = { id: 'own-1', status: 'addressed', line: 4, comments: [{ author: '@author', text: 'Note.' }] };
+  s.update({ threads: [...s.item().block.threads, own] });
+  assert.equal(s.thread('own-1').status, 'resolved', 'new');
+  s.mark('open');
+  assert.equal(s.critic({ comments: [{ threadId: 'own-1', text: 'Why?' }] }).ok, true);
+  s.mark('addressed');
+  assert.equal(s.thread('own-1').status, 'resolved', 'one a reviewer replied in');
+  assert.equal(s.thread('critic-1').status, 'addressed');
+  assert.equal(s.critic({ resolve: ['critic-1'] }).ok, true);
+  s.mark('addressed');
+  assert.equal(s.thread('critic-1').status, 'resolved', 'and one its starter resolved stays so');
+  await s.settle();
+});
+
+test('#2216 an agent that takes a gone reviewer’s handle isn’t asked to re-review for it', async () => {
+  const s = await reviewed();
+  // Another persona of the same name in the room, as one made after the reviewer was deleted is.
+  s.rt.s.sessions[s.critic0.id].personaId = 'pe_other';
+  s.mark('resolved');
+  await s.settle();
+  assert.equal(s.rereviews('critic').length, 0);
+  assert.equal(s.rereviews('perf').length, 1);
 });
