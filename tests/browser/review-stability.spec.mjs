@@ -260,6 +260,14 @@ for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<voi
     expect(Math.abs((await topOf(reading)) - at), 'the view stays where it was moved').toBeLessThan(2);
   });
 
+test('full screen, Changes opens at the first change', async ({ page }) => {
+  const r = await room.open(page, 'Changes full screen', { revisions: 10 });
+  await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await viewRadio(r.block, 'Lines').click();
+  await viewRadio(r.block, 'Changes').click();
+  await expect(r.block.locator('.rv-line.add > .tx, .rv-line.del > .tx').first()).toBeInViewport();
+});
+
 test('full screen, a revision keeps the paragraph at the top of the review’s view', async ({ page }) => {
   const r = await room.open(page, 'Full screen', { revisions: 10 });
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();

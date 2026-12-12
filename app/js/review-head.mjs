@@ -4,6 +4,7 @@
 import { h, icon } from './dom.mjs';
 import { canCompare, loadBefore, redraw, revisionMenu, viewedNote } from './review-revisions.mjs';
 import { fullScreen, seg, setView } from './review-view.mjs';
+import { jumpTo } from './view-jump.mjs';
 
 const FORMATS = /** @type {Record<string, string>} */ ({ markdown: 'Markdown', code: 'Code', app: 'App' });
 
@@ -38,7 +39,7 @@ function toFirstChange(node) {
   const changed = node?.querySelector('.rv-line.add, .rv-line.del, .rv-u.add, .rv-u.del, .rv-u.mod');
   const at = changed?.querySelector('.g-ln') ?? changed;
   const box = at?.getBoundingClientRect();
-  if (box && (box.top < 0 || box.bottom > innerHeight * 0.8)) at?.scrollIntoView({ block: 'center' });
+  if (box && (box.top < 0 || box.bottom > innerHeight * 0.8)) jumpTo(/** @type {Element} */ (at));
 }
 
 /**
