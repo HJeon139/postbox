@@ -8,7 +8,20 @@ import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
-import { expectMovedBy, linesOf, movesSince, openScrolled, placeOf, reply, SHARED, scrolled, sizesWithoutMoving, topOf, wheel } from './review-wheel.mjs';
+import {
+  browserScroll,
+  expectMovedBy,
+  linesOf,
+  movesSince,
+  openScrolled,
+  placeOf,
+  reply,
+  SHARED,
+  scrolled,
+  sizesWithoutMoving,
+  topOf,
+  wheel,
+} from './review-wheel.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -47,6 +60,7 @@ for (const [where, view] of SHARED)
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await settled(page);
     const was = await linesOf(r.block);
+    const scrolledUp = await browserScroll(r.block);
     await r.block.evaluate((b, top) => {
       const figure = [...b.querySelectorAll('iframe, img')].find((f) => f.getBoundingClientRect().bottom < top - 300);
       if (!(figure instanceof HTMLElement)) throw new Error('no figure above the view');
@@ -62,7 +76,10 @@ for (const [where, view] of SHARED)
       await page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
     }
     await scrolled(page, r.block);
-    expectMovedBy(await movesSince(r.block, was), 240, 240, 'six 40 px turns');
+    // Full screen, the browser’s own anchoring puts the growth back, so its scroll isn’t only the turns’.
+    const by = where === 'full screen' ? 240 : await scrolledUp();
+    expect(by, 'six 40 px turns scroll').toBeGreaterThan(200);
+    expectMovedBy(await movesSince(r.block, was), by, by, 'what the browser scrolled');
   });
 
 test('in Lines, earlier messages joining the page above a held review aren’t taken for the person’s scroll', async ({ page }) => {

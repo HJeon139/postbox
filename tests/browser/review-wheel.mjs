@@ -230,6 +230,35 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
 }
 
 /**
+ * Counts how far the browser scrolls the review’s box from now on, up as positive: all of its scroll but what the page
+ * writes to scrollTop itself. Under load Chromium can scroll a few pixels less than its turns asked for (237 of 240 px),
+ * and the review keeps every pixel of what it did scroll. Not for full screen, where the browser’s own anchoring
+ * scrolls too. Read it with the function returned.
+ * @param {import('@playwright/test').Locator} block
+ */
+export async function browserScroll(block) {
+  const count = await block.evaluateHandle((b, sel) => {
+    let at = b.querySelector(sel)?.parentElement ?? null;
+    while (at && !(/auto|scroll/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight)) at = at.parentElement;
+    const box = at ?? /** @type {Element} */ (document.scrollingElement);
+    const own = /** @type {PropertyDescriptor & { get: () => number }} */ (Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'));
+    const from = box.scrollTop;
+    let written = 0;
+    Object.defineProperty(box, 'scrollTop', {
+      configurable: true,
+      get: () => own.get.call(box),
+      set: (to) => {
+        const was = own.get.call(box);
+        own.set?.call(box, to);
+        written += own.get.call(box) - was;
+      },
+    });
+    return { up: () => from + written - own.get.call(box) };
+  }, LINES);
+  return () => count.evaluate((c) => c.up());
+}
+
+/**
  * How far each line in sight now has moved since was (linesOf), to a tenth of a pixel.
  * @param {import('@playwright/test').Locator} block @param {Awaited<ReturnType<typeof linesOf>>} was
  */
