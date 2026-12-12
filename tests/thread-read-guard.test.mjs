@@ -39,6 +39,9 @@ const THREAD_READS = {
   'remote/turns-origin.mjs': ['readOrigin', 'readWoke', 'continuing'],
   'remote/turns-start.mjs': ['prepare'], // the project folder a host turn runs in, sent to the host
   'review-folders.mjs': ['settleErased'], // at load and Retry, when the published state is the disk’s (#2213)
+  // A review’s own threads in its index, not the store’s: ids of comments’ threads (#2217)
+  'review-index.mjs': ['add', 'add'],
+  'review-pages.mjs': ['threadComments'],
   'room-files.mjs': ['assetFile', 'assetFile'], // an HTTP answer
   'runtime.mjs': ['thread'], // the facade’s thread(): its callers are placed here
   'search-conversation.mjs': ['searchConversation'], // a read tool
