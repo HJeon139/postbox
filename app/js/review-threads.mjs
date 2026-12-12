@@ -178,7 +178,8 @@ function composer(key, { b, d, closeComposer }) {
  * The threads a revision took the text of (#2213), under the review bar, until the comment log replaces this list
  * (#2217): the owner’s ruling of 11 December 2026, so none is unreadable meanwhile. Each opens to the text it was on
  * (its excerpt) and its comments, where the person can correct their last one as in any thread. Which are open is
- * kept across a repaint. @param {any} env  as threadBox takes it
+ * kept across a repaint, and one the person is correcting is open, so its box stays as it was (#2213).
+ * @param {any} env  as threadBox takes it
  */
 export function outdatedList(env) {
   const { b, d } = env;
@@ -188,9 +189,10 @@ export function outdatedList(env) {
   const items = gone.map((t) => {
     const who = authorName(t.comments[0]?.author ?? '').replace(/^@/, '');
     const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${cutText(t.quote, 59)}…` : t.quote}”` : '';
+    const open = d.openOutdated.has(t.id) || correctingIn(env.itemId) === t.id;
     const box = h(
       'details.rv-outdated-item',
-      { open: d.openOutdated.has(t.id), ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
+      { open, ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
       h('summary', `${typeof t.line === 'number' ? `Line ${t.line}` : t.anchor} of revision ${t.outdated.revision}${what} · ${who}`),
       h('pre.rv-excerpt', t.outdated.excerpt),
       threadOf(t, env),

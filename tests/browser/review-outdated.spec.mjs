@@ -119,3 +119,25 @@ test('#2213 the person’s outdated comment offers Edit on its line of the revis
   // A long line with no space in it wraps inside the excerpt.
   expect(await list.locator('.rv-excerpt').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test('#2213 a correction being typed as a revision takes its comment’s text stays open, with its words, caret and focus', async ({ page }) => {
+  const text = 'One.\nTwo, to be cut.\nThree.';
+  const r = await room.open(page, 'Outdated while corrected', { content: text });
+  room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [{ line: 2, text: 'Too vague.' }] }, 1);
+  await expect.poll(() => r.itemOf().answer?.read, { message: 'the author read the comment' }).toBe(true);
+  await synced(page, room.app);
+  await r.block.getByRole('radio', { name: 'Lines' }).click();
+  await r.block.getByRole('button', { name: /^Edit your sent comment on line 2/ }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Say which');
+  // The caret is inside what was typed, where the next words go.
+  for (let i = 0; i < 'which'.length; i++) await page.keyboard.press('ArrowLeft');
+  r.reviseTo('One.\nThree.', text);
+  await synced(page, room.app);
+  const box = r.block.getByRole('group', { name: 'Outdated comments' }).getByRole('textbox', { name: 'Edit your sent comment on line 2 of revision 1' });
+  await expect(box).toBeFocused();
+  await page.keyboard.type('exactly ');
+  await expect(box).toHaveValue('Too vague. Say exactly which');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => r.itemOf().block.threads[0].comments.at(-1).text).toBe('Too vague. Say exactly which');
+});
