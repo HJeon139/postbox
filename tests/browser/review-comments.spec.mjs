@@ -137,7 +137,7 @@ test('#133 another agent’s comments show on their lines with its name; the bar
   await room.idle();
   await synced(page, room.app);
   await viewRadio(block, 'Lines').click();
-  const thread1 = block.locator('.rv-thread').filter({ has: page.locator('.meta b', { hasText: /^reader$/ }) });
+  const thread1 = block.locator('.rv-thread').filter({ has: page.locator('.rv-one b', { hasText: /^reader/ }) });
   await expect(thread1.filter({ hasText: 'Give the number.' }).locator('q.rv-quote'), 'its quote').toHaveText('low price');
   const first = await thread1
     .filter({ hasText: 'A clearer title.' })

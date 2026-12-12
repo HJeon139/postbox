@@ -28,7 +28,7 @@ test('#716 a reviewer’s comments on an answered review show on their lines, an
   await room.idle();
   await synced(page, room.app);
   await viewRadio(block, 'Lines').click();
-  const thread = block.locator('.rv-thread').filter({ has: page.locator('.meta b', { hasText: /^reader$/ }) });
+  const thread = block.locator('.rv-thread').filter({ has: page.locator('.rv-one b', { hasText: /^reader/ }) });
   await expect(thread, 'its comment shows').toContainText('A read of the approved draft.');
   await expect(block.locator('.answered-note'), 'still answered').toBeVisible();
   // It stays open for more comments (#2215), and asks nothing of the person: it isn’t waiting on them.

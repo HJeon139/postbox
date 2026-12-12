@@ -3,7 +3,7 @@
 
 import { expect } from '@playwright/test';
 import { settled, synced } from './postbox.mjs';
-import { viewRadio } from './review.mjs';
+import { openThreads, viewRadio } from './review.mjs';
 import { draftAt } from './review-rounds.mjs';
 /** @typedef {Awaited<ReturnType<typeof import('./review-rounds.mjs').roundsRoom>>} Room */
 
@@ -226,6 +226,7 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
   // conversation would follow: open ones make it tall.
   r.spread();
   await synced(page, room.app);
+  await openThreads(r.block);
   await expect(r.block.getByText(/^@critic on line \d+ in revision 3/)).not.toHaveCount(0);
   await settled(page);
   await pointAt(page, r.block);

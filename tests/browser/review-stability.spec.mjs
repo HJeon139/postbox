@@ -100,7 +100,7 @@ for (const topic of [false, true]) {
       r.comment();
       await synced(page, room.app);
     }
-    await expect(r.block.locator('.rv-thread .meta b', { hasText: /^critic$/ })).not.toHaveCount(0);
+    await expect(r.block.locator('.rv-one b', { hasText: /^critic/ })).not.toHaveCount(0);
     await settled(page);
     expect.soft(Math.abs((await topOf(box)) - at), 'the box stays under the pointer').toBeLessThan(2);
     await expect.soft(box, 'with its focus').toBeFocused();

@@ -8,6 +8,7 @@ import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, parkComment, saveEdit, stopComment } from './review-draft.mjs';
+import { foldedIn, isOpen, setOpen, threadLine, unfold } from './review-one-line.mjs';
 import { threadActions, threadPlace } from './review-thread-actions.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
@@ -30,43 +31,89 @@ export function threadBox(key, env) {
 export const threadAlone = (t, env) => threadOf(t, { ...env, alone: true });
 
 /**
- * A thread the agent keeps on the block: who said what, and whether it’s resolved. The person’s last comment in it has
- * Edit, which corrects it (#858); a correction shows as edited, after what they sent. @param {any} t @param {any} env
+ * A thread the agent keeps on the block: one line, and opened, who said what under it. The person’s last comment in it
+ * has Edit, which corrects it (#858); a correction shows as edited, after what they sent. One the person is writing in
+ * is open. @param {any} t @param {any} env
  */
 function threadOf(t, env) {
-  const resolved = t.status === 'resolved';
-  const mine = lastMine(t);
-  const open = !env.closed && correctingIn(env.itemId) === t.id;
-  const { d } = env;
+  const { d, itemId } = env;
+  const correcting = !env.closed && correctingIn(itemId) === t.id;
   // The person’s replies in it, until sent, and the box one is written in (#2215).
-  const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env));
+  const drafts = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id);
   const replying = !env.done && d.composing?.threadId === t.id;
-  return h(
+  const deleted = !t.comments.length;
+  const held = correcting || replying || drafts.length > 0;
+  const open = held || isOpen(itemId, t.id);
+  const at = { open, held, place: whereOf(t, env), alone: Boolean(env.alone), status: statusTag(t, env) };
+  const node = h(
     'div.rv-thread',
-    { class: resolved ? 'resolved' : '', 'data-thread': t.id },
-    t.comments.length ? null : h('p.small.dim', 'Your reply in a comment its agent deleted'),
-    oldText(t, env),
-    t.comments.map((c, i) =>
-      h(
-        'div.c',
-        h(
-          'span.meta',
-          // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
-          h('b', authorName(c.author).replace(/^@/, '')),
-          i === 0 ? statusTag(t, env) : null,
-          i === 0 && env.alone ? h('span', typeof t.line === 'number' ? `line ${t.line}` : t.anchor) : null,
-          i === 0 ? quoted(t.quote) : null,
-          c.edited ? h('span.status-tag', 'Edited') : null,
-          i === mine && !open && !env.closed ? correctButton(t, env) : null,
-        ),
-        h('div', { html: trusted(renderMarkdown(c.text)) }),
-      ),
-    ),
-    open ? correctionBox(t, env) : null,
-    replies,
-    replying ? replyBox(t, env) : null,
-    env.over || replying ? null : threadActions(t, env),
+    { class: t.status === 'resolved' ? 'resolved' : '', 'data-thread': t.id },
+    deleted ? h('p.small.dim', 'Your reply in a comment its agent deleted') : threadLine(t, { ...at, toggle: () => toggle(node, t, env) }),
+    !open
+      ? null
+      : [
+          oldText(t, env),
+          commentsOf(t, env, { correcting, unfoldIn: () => showAll(node, t, env) }),
+          correcting ? correctionBox(t, env) : null,
+          drafts.map((/** @type {any} */ c) => draftOf(c, env)),
+          replying ? replyBox(t, env) : null,
+          env.over || replying ? null : threadActions(t, env),
+        ],
   );
+  return node;
+}
+
+/** Where a thread is, as its line says it. @param {any} t @param {any} env */
+const whereOf = (t, { b }) =>
+  typeof t.line === 'number' ? `line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}` : (t.anchor ?? placeOf(placeKey(t, b), b));
+
+/** Draws a thread again in its place, and nothing else of the review. @param {HTMLElement} node @param {any} t @param {any} env */
+function redrawn(node, t, env) {
+  const next = threadOf(t, env);
+  const role = node.getAttribute('role');
+  if (role) next.setAttribute('role', role);
+  node.replaceWith(next);
+  return next;
+}
+/** The person pressed its line. @param {HTMLElement} node @param {any} t @param {any} env */
+function toggle(node, t, env) {
+  setOpen(env.itemId, t.id, !isOpen(env.itemId, t.id));
+  /** @type {HTMLElement | null} */ (redrawn(node, t, env).querySelector('.rv-one'))?.focus({ preventScroll: true });
+}
+/** The person asked for the folded replies: focus goes to the first of them. @param {HTMLElement} node @param {any} t @param {any} env */
+function showAll(node, t, env) {
+  unfold(env.itemId, t.id);
+  /** @type {HTMLElement | undefined} */ (redrawn(node, t, env).querySelectorAll('.c')[1])?.focus({ preventScroll: true });
+}
+
+/** A thread’s comments, with those between its first and its newest folded. @param {any} t @param {any} env @param {{ correcting: boolean, unfoldIn: () => void }} at */
+function commentsOf(t, env, { correcting, unfoldIn }) {
+  const mine = lastMine(t);
+  const folded = foldedIn(env.itemId, t);
+  const more = folded
+    ? h(
+        'div.rv-more',
+        h('button.btn.sm', { type: 'button', 'data-part': `more:${t.id}`, onclick: unfoldIn }, `Show ${folded} more ${folded === 1 ? 'reply' : 'replies'}`),
+      )
+    : null;
+  const all = t.comments.map((/** @type {any} */ c, /** @type {number} */ i) =>
+    i > 0 && i <= folded
+      ? null
+      : h(
+          'div.c',
+          { tabindex: '-1', 'data-said': `${t.id}:${i}` },
+          h(
+            'span.meta',
+            // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
+            h('b', authorName(c.author).replace(/^@/, '')),
+            i === 0 ? quoted(t.quote) : null,
+            c.edited ? h('span.status-tag', 'Edited') : null,
+            i === mine && !correcting && !env.closed ? correctButton(t, env) : null,
+          ),
+          h('div', { html: trusted(renderMarkdown(c.text)) }),
+        ),
+  );
+  return [all[0], more, all.slice(1)];
 }
 
 /** The line a thread was on, where the text on screen no longer has it. @param {any} t @param {any} env */
@@ -76,7 +123,7 @@ function oldText(t, env) {
 }
 
 /**
- * A thread’s status, as its first comment shows it, and in the draft, where one is while it’s open or the person writes
+ * A thread’s status, as its line shows it, and in the draft, where one is while it’s open or the person writes
  * in it, that its text changed (#2213). @param {any} t @param {any} env
  */
 function statusTag(t, env) {

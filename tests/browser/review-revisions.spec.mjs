@@ -210,15 +210,15 @@ test('#2213 an app review’s finished comment leaves its part’s heading and i
   const item = () => room.app.store.pending.items(r.where).find((/** @type {any} */ i) => i.block?.id === 'look');
   await synced(page, room.app);
   const block = page.locator(`[data-block-item="${item().id}"]`);
-  await expect(block.getByText('On head')).toBeVisible();
+  await expect(block.getByText('On head', { exact: true })).toBeVisible();
   author.update_app(app('<h1>Two</h1>'));
   const threads = item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
   expect(author.update_block({ block: { ...look, threads } }).ok).toBe(true);
   expect(r.tools('critic').review_block({ blockId: 'look', resolve: [threads[0].id] }).ok).toBe(true);
   await synced(page, room.app);
-  await expect(block.getByText('On head')).toHaveCount(0);
+  await expect(block.getByText('On head', { exact: true })).toHaveCount(0);
   await openRevision(page, { block }, 1);
   await expect(block.locator('.rv-thread')).toContainText('Larger.');
-  await expect(block.locator('.rv-thread')).toContainText('head');
+  await expect(block.locator('.rv-thread .rv-one'), 'with the part it was on').toContainText('head');
   await expect(block.locator('.app-note')).toContainText('Viewing revision 1, read-only, with 1 finished comment on it.');
 });

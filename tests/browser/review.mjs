@@ -165,3 +165,16 @@ export async function commentOn(page, block, word, text) {
   await page.keyboard.press('Control+Enter');
   await expect(block.locator('.rv-thread', { hasText: text })).toBeAttached();
 }
+
+/**
+ * Opens a review’s threads, each one line until then (#2217): every closed one drawn now, or only those id names.
+ * @param {import('@playwright/test').Locator} block @param {string[]} [ids]
+ */
+export async function openThreads(block, ids) {
+  await block.evaluate((b, only) => {
+    for (const line of b.querySelectorAll('.rv-one[aria-expanded="false"]'))
+      if (!only || only.includes(/** @type {HTMLElement} */ (line.closest('[data-thread]')).dataset.thread ?? '')) /** @type {HTMLElement} */ (line).click();
+    // As no press had been: focus isn’t what these are opened for.
+    /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+  }, ids);
+}
