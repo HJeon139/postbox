@@ -7,6 +7,7 @@ import { sweepAssets } from './asset-orphans.mjs';
 import { assetBlobs } from './assets.mjs';
 import { sweepDrafts } from './blob-drafts.mjs';
 import { Blobs } from './blobs.mjs';
+import { settleErased } from './review-folders.mjs';
 import { Store } from './store.mjs';
 
 /**
@@ -28,5 +29,11 @@ export async function openDataFolder(dataDir, { fresh = false } = {}) {
   await sweepDrafts(join(dataDir, 'assets'));
   // Released asset files go now, under the store’s lock and before any asset write can start (server/asset-orphans.mjs).
   await sweepAssets(store, assetBlobs(dataDir));
+  // A deleted conversation’s review files, when its erase was cut off: now, and at each Retry (server/review-folders.mjs).
+  // Housekeeping, so a failure is said and never keeps Postbox, or its writes, from opening.
+  const settle = () =>
+    settleErased(store).catch((e) => console.error(`Postbox couldn’t finish removing deleted reviews’ files: ${e.message}. It tries again at the next start.`));
+  await settle();
+  store.onReload(settle);
   return { store, blobs, mediaDir };
 }
