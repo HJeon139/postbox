@@ -5,6 +5,7 @@ import { client, itemIn } from './client.mjs';
 import { putBack } from './draft-back.mjs';
 import { heard } from './go-when-there.mjs';
 import { beyondItem } from './item-ranges.mjs';
+import { dropUnsent, keepUnsent, takeUnsent } from './outbox-store.mjs';
 import { ask } from './requests.mjs';
 import { inOrder } from './send-chain.mjs';
 import { say, toast } from './ui.mjs';
@@ -12,7 +13,8 @@ import { say, toast } from './ui.mjs';
 /**
  * What has left a composer and isn’t in its conversation yet (#2102): each shows as a row there from the press, so the
  * press is answered on the page in its own frame, however long the server takes. A message, or a `/` or `!` line.
- * @type {{ threadId: string, text: string, attachments?: any[], sending: true }[]}
+ * `again` marks one on its way when Send now was pressed: if it fails, it’s tried again at once.
+ * @type {{ threadId: string, text: string, attachments?: any[], sending: true, again: boolean }[]}
  */
 export const sending = [];
 /** How long a sent message’s row waits for the message itself to reach the page, when the stream is late or held. */
@@ -20,7 +22,7 @@ const SHOWN_MS = 10_000;
 
 /** A row for what’s on its way, shown now. @param {string} threadId @param {string} text @param {any[]} [attachments] */
 function going(threadId, text, attachments = []) {
-  const row = /** @type {const} */ ({ threadId, text, attachments, sending: true });
+  const row = { threadId, text, attachments, sending: /** @type {const} */ (true), again: false };
   sending.push(row);
   client.emit({ type: 'outbox' });
   return row;
@@ -52,21 +54,13 @@ export async function handOff(threadId, text, run) {
   }
 }
 
-// Messages typed while offline. Kept in localStorage so a reload doesn’t lose them, and sent whenever the
-// connection returns, whether or not a composer is open.
-const OUTBOX_KEY = 'pb-outbox';
-export const outbox = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
-})();
-const saveOutbox = () => {
-  try {
-    localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox));
-  } catch {}
-};
+/**
+ * Messages whose last try failed, waiting for the next one. Each is also kept in the browser from its press until the
+ * server answers (outbox-store.mjs), so neither a reload nor a page closed in the middle of a send loses it, and it’s
+ * sent whenever the connection returns, whether or not a composer is open.
+ * @type {import('./outbox-store.mjs').Unsent[]}
+ */
+export const outbox = [];
 // A fresh connection is when a send is likeliest to work, so it starts the tries again from the quick ones.
 client.on((ch) => {
   if (ch.type === 'connection' && client.connection === 'open') sendOutboxNow({ fresh: true });
@@ -80,8 +74,9 @@ const RETRY_MS = [1000, 2000, 4000, 8000];
 const SLOW_RETRY_MS = 30_000;
 let retryTimer = 0;
 let retries = 0;
+const connected = () => client.connection === 'open' && navigator.onLine !== false;
 function retrySoon() {
-  if (retryTimer || client.connection !== 'open' || navigator.onLine === false) return;
+  if (retryTimer || !connected()) return;
   const delay = RETRY_MS[retries] ?? SLOW_RETRY_MS;
   retries++;
   retryTimer = window.setTimeout(() => {
@@ -96,6 +91,7 @@ function retrySoon() {
  * from the call until the page has the message (#2102); one the server refuses goes back to its composer’s draft.
  */
 export async function sendMessage(threadId, text, attachments = [], { sendNow = false, clientId = crypto.randomUUID() } = {}) {
+  keepUnsent({ threadId, text, attachments, clientId });
   const row = going(threadId, text, attachments);
   /** @type {string | null} the posted message’s id, once the server has it */
   let posted = null;
@@ -104,6 +100,7 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
     // after another for a conversation (send-chain.mjs), so two sent quickly post in the order they were sent. One
     // that fails offline leaves the chain for the outbox, and a later one may post ahead of it.
     const r = await inOrder(`send ${threadId}`, () => ask(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId }));
+    dropUnsent(clientId);
     posted = r.item?.id ?? null;
     if (r.queued) say('Queued. It sends when the agent finishes.');
     retries = 0;
@@ -111,12 +108,13 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
   } catch (e) {
     if (e.offline) {
       outbox.push({ threadId, text, attachments, clientId });
-      saveOutbox();
-      retrySoon(); // first, so the repaint knows which try comes next
+      if (row.again && connected()) sendOutboxNow();
+      else retrySoon(); // first, so the repaint knows which try comes next
       return true;
     }
     toast({ title: 'Your message didn’t send', text: e.message, level: 'blocking' });
     putBack(threadId, text, attachments);
+    dropUnsent(clientId); // once its draft is kept
     return false;
   } finally {
     // Answered, the row stays until the stream brings the message: a store holding events for a snapshot answers first.
@@ -128,14 +126,23 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
 
 /** What the outbox waits on: the connection, a quick try, or the slow tries, past the quick ones. */
 export function outboxWait() {
-  if (client.connection !== 'open' || navigator.onLine === false) return 'connection';
+  if (!connected()) return 'connection';
   return retries > RETRY_MS.length ? 'slow' : 'soon';
 }
 /**
- * Sends the outbox now, in place of the pending try: Send now, past the quick tries, or a connection that opened,
- * which also counts the tries from the first (`fresh`).
+ * Send now, past the quick tries. A message on its way isn’t in the outbox, so the press is kept with it: it isn’t sent
+ * twice at once, and if this try fails the next goes at once, not 30 s later.
  */
-export function sendOutboxNow({ fresh = false } = {}) {
+export function pressSendNow() {
+  for (const row of sending) row.again = true;
+  sendOutboxNow();
+}
+
+/**
+ * Sends the outbox now, in place of the pending try: Send now, or a connection that opened, which also counts the tries
+ * from the first (`fresh`).
+ */
+function sendOutboxNow({ fresh = false } = {}) {
   window.clearTimeout(retryTimer);
   retryTimer = 0;
   if (fresh) retries = 0;
@@ -144,7 +151,13 @@ export function sendOutboxNow({ fresh = false } = {}) {
 
 export function flushOutbox() {
   const items = outbox.splice(0);
-  saveOutbox();
   for (const m of items) void sendMessage(m.threadId, m.text, m.attachments, { clientId: m.clientId });
   if (items.length) client.emit({ type: 'outbox' });
 }
+
+// What another page left unanswered, closed in the middle of a send: sent now, or once the connection opens.
+takeUnsent((message) => {
+  outbox.push(message);
+  if (connected()) sendOutboxNow();
+  else if (client.state) client.emit({ type: 'outbox' });
+});
