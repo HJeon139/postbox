@@ -13,6 +13,7 @@ import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, OUTDATED, quoteOf, VER
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { repliedIn } from './review-reopen.mjs';
 import { nothingNew, settle, settledText } from './review-rereview.mjs';
@@ -81,6 +82,7 @@ export function reviewBlock(apps, sessionId, args) {
  */
 function tellAuthor(apps, sessionId, { it, where, from, event }) {
   let heard = `@${it.handle} hears them now, and can revise.`;
+  if (countWake(apps, where)) return `@${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}`;
   try {
     // A review is the one entry an agent makes without an @-mention: its block’s author’s, pointing at the block. Until
     // Turns builds a turn’s input from entries, the entry carries the event its turn is given.

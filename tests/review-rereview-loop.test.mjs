@@ -1,7 +1,9 @@
-// #2216: the review and re-review cycle spends no turn for nothing (#1975): one turn takes
+// #2216: the review and re-review cycle stops at the chain's cap and spends no turn for nothing (#1975): one turn takes
 // every re-review that waits, one with nothing left to settle starts none, and a review that says nothing new is refused.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { HOP_LIMIT } from '../shared/limits.mjs';
+import * as arrange from './arrange.mjs';
 import { setup, sleep, V1 } from './review-rereview-fixture.mjs';
 
 const ask = { blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] };
@@ -9,6 +11,45 @@ const reviewsHeard = (/** @type {any} */ s) => s.heard.filter((/** @type {any} *
 const until = async (/** @type {() => any} */ done) => {
   for (let i = 0; i < 400 && !done(); i++) await sleep(5);
 };
+
+test('#2216 an author that always addresses and a reviewer that always reopens stop at HOP_LIMIT, until the person writes', async () => {
+  /** @type {any} */
+  let s;
+  let turns = 0;
+  s = setup((handle, m) => {
+    if (m.kind !== 'event' || ++turns > 60) return; // the test’s own stop, far past the cap’s
+    const mine = () => s.item().block.threads;
+    if (handle === 'author') s.update({ threads: mine().map((/** @type {any} */ th) => ({ ...th, status: 'resolved' })) });
+    if (handle === 'critic') s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', reopen: ['critic-1'] });
+  });
+  arrange.setThread(s.rt, s.t.id, { hops: HOP_LIMIT - 5 });
+  s.rt.toolsFor(s.critic.id).review_block(ask);
+  await s.settle();
+  const stopped = () => s.rt.store.items(s.t.id).filter((/** @type {any} */ i) => i.variant === 'chain-stopped').length;
+  assert.equal(turns, 5, 'the five wakes left, reviews and re-reviews alike');
+  assert.equal(stopped(), 1, 'the room says so once');
+  // Whoever’s wake didn’t go is told: the author, whose re-review it was, at its next turn.
+  assert.match(
+    JSON.stringify(s.rt.s.sessions[s.author.id].context ?? []),
+    /@critic wasn’t asked to re-review plan: agents in this conversation woke each other/,
+  );
+  // The person’s message starts the count again.
+  turns = 61;
+  s.rt.sendMessage(s.t.id, { text: '@author go on' });
+  assert.equal(s.rt.store.pending.thread(s.t.id).hops, 0);
+  await s.settle();
+});
+
+test('#2216 at the cap a review stays on the block, and its reviewer is told its author wasn’t woken', async () => {
+  const s = setup();
+  arrange.setThread(s.rt, s.t.id, { hops: HOP_LIMIT });
+  const r = s.rt.toolsFor(s.critic.id).review_block(ask);
+  assert.equal(r.ok, true);
+  assert.match(r.message, /@author wasn’t woken for them: agents in this conversation woke each other/);
+  assert.equal(s.thread('critic-1').status, 'open');
+  await s.settle();
+  assert.equal(reviewsHeard(s), 0);
+});
 
 /** critic busy with the person's message until release(), its thread critic-1 on line 3. */
 async function busyCritic() {
@@ -94,4 +135,17 @@ test('#2216 a review that says nothing new is refused, and wakes no one; a first
   s.update({ content: `${V1}\nMore.`, previous: V1 });
   assert.equal(review({ verdict: 'approve' }).ok, true);
   await s.settle();
+});
+
+test('#2216 a re-review still waiting keeps the chain’s count, as a waiting mention does', async () => {
+  const s = setup((handle, m) => {
+    if (handle === 'author' && m.kind === 'event')
+      s.update({ threads: s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' })) });
+  });
+  s.rt.toolsFor(s.critic.id).review_block(ask);
+  // Failed, the reviewer waits for the person, so its re-review waits when the author’s turn, the last, ends.
+  s.rt.sessions.update(s.critic.id, { state: 'failed' });
+  await s.settle();
+  assert.equal(waits(s), 1);
+  assert.equal(s.rt.store.pending.thread(s.t.id).hops, 2, 'the review and the re-review');
 });

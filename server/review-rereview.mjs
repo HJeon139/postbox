@@ -9,6 +9,7 @@
 import { ADDRESSED, commentAt, hasLeft, OUTDATED, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
 /** The statuses of a thread that waits on someone: its author, or its starter. */
 const WAITING = new Set(['open', ADDRESSED]);
@@ -58,6 +59,10 @@ function send(apps, { author, handles, members, existing, patch, where }) {
   for (const handle of handles) {
     const se = members.find((/** @type {any} */ s) => s?.handle === handle && !s.retiredFork);
     if (!se) continue;
+    if (countWake(apps, where)) {
+      apps.sessions.tell(author.id, `@${handle} wasn’t asked to re-review ${patch.block.id}: ${REVIEW_STOPPED}`);
+      continue;
+    }
     const event = { blockId: patch.block.id, revision: patch.revision ?? existing.revision ?? 1, action: 'rereview', from: author.handle };
     apps.delivery.send({
       sessionId: se.id,
