@@ -34,7 +34,7 @@ export function startFromEntries(rt, sessionId) {
     entries.filter((e) => !riding.includes(e)),
   );
   const lead1 = blockEvents(messages) ?? combineMessages(messages);
-  const batch = riding.length ? { ...lead1, notices: given(rt, riding).map((m) => m.text) } : lead1;
+  const batch = withNotices(rt, lead1, riding);
   // Its plain parts stay with it (`messages`, `as`), for what reads the person’s words or who woke the agent.
   const retried = retryMarks(entries);
   const message = plainBatch(entries)
@@ -157,6 +157,12 @@ export function withEntries(rt, sessionId, threadId, message) {
 }
 
 const count = (/** @type {number} */ n) => n.toLocaleString('en-US');
+
+/**
+ * A turn’s message with Postbox’s notices that ride it, given after what started it (formatMessage).
+ * @param {any} rt @param {any} message @param {any[]} riding  the notices’ entries
+ */
+export const withNotices = (rt, message, riding) => (riding.length ? { ...message, notices: given(rt, riding).map((m) => m.text) } : message);
 
 /** Taken entries as today’s deliver takes them. @param {any} rt @param {any[]} entries */
 const given = (rt, entries) => entries.map((e) => messageOf(rt, e));

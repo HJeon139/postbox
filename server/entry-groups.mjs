@@ -22,3 +22,10 @@ export const sameBlockAnswer = (lead, e) =>
   e.itemId === lead.itemId &&
   e.message?.kind === 'event' &&
   lead.message?.kind === 'event';
+
+/**
+ * Whether an entry is what the person said in a review: a send, or a correction of one. A later send doesn’t say it
+ * again, as a later answer to another block does (#2215). @param {any} e
+ */
+export const reviewWords = (e) =>
+  e.source === 'answer' && e.message?.kind === 'event' && (Array.isArray(e.message.event?.values?.comments) || e.message.event?.action === 'correct');

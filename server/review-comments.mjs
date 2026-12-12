@@ -84,9 +84,10 @@ export function reviewBlock(apps, sessionId, args) {
  * (placer), whoever started it, since a copy read before has a line that is another by now. So the caller validates the
  * result: kept threads can take it past the catalog’s limits.
  * @param {any} existing  the block item as it was @param {any} block  the update, validated
+ * @param {Iterable<string>} [also]  other threads the update can’t drop: those the person set a status on, unread (#2215)
  */
-export function keepReviewThreads(existing, block) {
-  const theirs = new Set((existing.reviews ?? []).flatMap((r) => r.threads));
+export function keepReviewThreads(existing, block, also = []) {
+  const theirs = new Set([...(existing.reviews ?? []).flatMap((r) => r.threads), ...also]);
   const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   if (!stored.size) return block;
   const placed = placer(existing, block);

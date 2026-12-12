@@ -86,6 +86,9 @@ function mixedHeld(apps, sessionId, it) {
   return (apps.running.turnOf(sessionId)?.pending ?? []).some((/** @type {any} */ p) => carriesAnswer(it)(p.message) && !answersOnly(p.message));
 }
 
+/** Whether an answer to this block still waits in its agent’s inbox. @param {any} apps @param {any} it  the block item */
+export const answerWaits = (apps, it) => waitingEntries(apps, it.sessionId, it).length > 0;
+
 /**
  * Whether an unread answer still waits for the agent: its entry in the agent’s inbox, or a message holding its event
  * behind the live turn.

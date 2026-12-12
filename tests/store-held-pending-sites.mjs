@@ -49,7 +49,8 @@ export const PENDING = {
   'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp', 'appCodeOf'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown; an app review’s code as written (#2214)
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown
-  'block-update.mjs': ['shownBy'], // update_block of a block the turn just showed
+  // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
+  'block-update.mjs': ['answerDelivered', 'shownBy'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class)
   'posted-since.mjs': ['postsIn', 'postedSince'], // seed finals from pending items and read the entry’s own item, whose turn’s later parts aren’t newer posts; both affect the take (#1044)

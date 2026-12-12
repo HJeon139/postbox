@@ -205,7 +205,8 @@ export function revisedReview(found, block, unread = new Map()) {
   // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
   const existing = answerThreads(ownedAuthors(found));
   const own = ownComments(existing, block);
-  const kept = keptStatuses(keepReviewThreads(existing, readBack(existing, own.block)), unread);
+  const set = standing(existing, unread);
+  const kept = keptStatuses(own.block, keepReviewThreads(existing, readBack(existing, own.block), set.keys()), set);
   return {
     existing,
     block: kept.block,
@@ -215,21 +216,34 @@ export function revisedReview(found, block, unread = new Map()) {
 }
 
 /**
- * The update’s threads with the status the person set on any whose notice the agent hasn’t read (unreadStatuses,
- * review-status.mjs), so its update can’t undo it unseen (#2215); and what the agent is told of each kept.
- * @param {any} block  the update, its threads kept @param {Map<string, string>} unread  threadId → the person’s status
+ * The unread statuses that still stand: a reply since, the person’s or a reviewer’s, or the thread’s starter, may have
+ * changed one, and then that is the thread’s, not the notice’s.
+ * @param {any} existing  the block item @param {Map<string, string>} unread  threadId → the person’s status
  */
-function keptStatuses(block, unread) {
-  const kept = [];
+function standing(existing, unread) {
+  const now = new Map((existing.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t.status]));
+  return new Map([...unread].filter(([id, status]) => now.get(id) === status));
+}
+
+/**
+ * The update’s threads with the status the person set on any whose notice the agent hasn’t read (unreadStatuses,
+ * review-status.mjs), so its update can’t undo it, or drop the thread, unseen (#2215); and what the agent is told.
+ * @param {any} sent  the update as sent @param {any} block  the update, its threads kept
+ * @param {Map<string, string>} unread  threadId → the person’s status, where it stands
+ */
+function keptStatuses(sent, block, unread) {
+  const ids = new Set((sent.threads ?? []).map((/** @type {any} */ t) => t.id));
+  const said = ([id, status]) => `${id} (${status === 'resolved' ? 'resolved' : 'reopened'})`;
+  const kept = [...unread].filter(([id]) => !ids.has(id)).map(said);
   const threads = (block.threads ?? []).map((t) => {
     const status = unread.get(t.id);
     if (!status || t.status === status || t.outdated) return t;
-    kept.push(`${t.id} (${status === 'resolved' ? 'resolved' : 'reopened'})`);
+    kept.push(said([t.id, status]));
     return { ...t, status };
   });
   if (!kept.length) return { block, note: '' };
   return {
     block: { ...block, threads },
-    note: ` The person set ${kept.join(', ')}, which you haven’t read yet, so those keep the person’s status; you’ll hear of it in your next turn.`,
+    note: ` The person set ${kept.join(', ')}, which you haven’t read yet, so those stay, with the person’s status; you’ll hear of it in your next turn.`,
   };
 }

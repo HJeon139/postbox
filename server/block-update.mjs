@@ -8,7 +8,7 @@ import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mj
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { appCodeOf } from './apps.mjs';
-import { unreadAnswer } from './block-unread.mjs';
+import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
@@ -18,13 +18,15 @@ import { unreadStatuses } from './review-status.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
- * in its turn’s queue, and until it’s delivered, update_block can’t reopen the block over it.
+ * in its turn’s queue, and until it’s delivered, update_block can’t reopen the block over it. A review takes several
+ * sends on one revision (#2215), so it’s read once the last of them is: one still waiting is the answer’s newest. Read
+ * as written, since the answer may be held behind a commit when its turn starts.
  * @param {string} threadId @param {any} message  a message starting a turn
  */
 export function answerDelivered(apps, threadId, message) {
   if (message.kind !== 'event' || !message.blockItemId) return;
-  const it = apps.store.item(threadId, message.blockItemId);
-  if (it?.answer?.read === false && it.answer.revision === message.event.revision)
+  const it = apps.store.pending.item(threadId, message.blockItemId);
+  if (it?.answer?.read === false && it.answer.revision === message.event.revision && !answerWaits(apps, it))
     apps.threads.patchItem(threadId, it.id, { answer: { ...it.answer, read: true } });
 }
 
