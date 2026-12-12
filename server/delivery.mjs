@@ -15,12 +15,14 @@
 // Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
+import { alone, sameBlockAnswer } from './entry-groups.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
+import { spent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
-import { arrival, plainMessage } from './turn-batch.mjs';
+import { arrival } from './turn-batch.mjs';
 
 /** Where an entry comes from (designs/rooms-at-scale.md, “What an entry is”). A notice never starts a turn. */
-export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'answer', 'event', 'check', 'scheduled', 'notice']);
+export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'rereview', 'answer', 'event', 'check', 'scheduled', 'notice']);
 
 /**
  * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed
@@ -33,26 +35,6 @@ const PERSON = new Set(['person', 'answer', 'command', 'event']);
  * any, is still ahead (#442). @param {{ quota?: { until: number | null } | null }} se
  */
 const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.quota.until > Date.now());
-
-/**
- * An entry given to a turn of its own until Turns builds input from entries (step 3’s PR 4): one that carries a message
- * other than a plain one, such as an answer’s event or a lint turn, whose kind its turn keeps; and an app’s event.
- * @param {{ source?: string, message?: any }} e
- */
-export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
-
-/**
- * Whether e is another of the person’s answers on the block lead answers, as an event (#2215): a review takes more than
- * one send, and the sends its agent hasn’t read are taken by one turn, which reads them in the order sent
- * (designs/review-experience.md, decision 7). @param {any} lead @param {any} e
- */
-const sameBlockAnswer = (lead, e) =>
-  lead.source === 'answer' &&
-  e.source === 'answer' &&
-  Boolean(lead.itemId) &&
-  e.itemId === lead.itemId &&
-  e.message?.kind === 'event' &&
-  lead.message?.kind === 'event';
 
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
@@ -223,8 +205,19 @@ export class Delivery {
     if (ids.length) this.heldByFailure.set(sessionId, new Set(ids));
   }
 
+  /**
+   * Re-reviews with nothing left for their reviewer are done without a turn (#1975, review-rereview.mjs, spent): checked
+   * here, before any turn starts from the inbox. @param {string} sessionId
+   */
+  dropSpent(sessionId) {
+    for (const e of this.waiting(sessionId))
+      if (e.source === 'rereview' && spent(this.store.pending.item(e.threadId, e.itemId ?? ''), this.store.pending.session(sessionId)?.handle))
+        this.patch(e, { state: 'delivered' });
+  }
+
   /** Raises entry.waiting for the agent, if it can start a turn now. @param {string} sessionId */
   wake(sessionId) {
+    this.dropSpent(sessionId);
     if (this.ready(sessionId)) this.bus.emit('entry.waiting', { sessionId });
   }
 
@@ -248,10 +241,11 @@ export class Delivery {
       if (threadId !== undefined) return [];
       // The person’s sends on one block that wait right after it take one turn together (#2215), each still its own
       // entry, and nothing else that arrived between them is passed over; Postbox’s notices ride it, as any turn.
+      // A reviewer’s re-reviews all read the block as it is now, so one turn takes every one, whatever came between (#1975).
       const same = [];
       for (const e of waiting.slice(waiting.indexOf(lead) + 1)) {
         if (sameBlockAnswer(lead, e)) same.push(e);
-        else if (e.source !== 'notice') break;
+        else if (e.source !== 'notice' && lead.source !== 'rereview') break;
       }
       // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
       const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');

@@ -9,6 +9,7 @@ import { partEnd } from '../shared/text-parts.mjs';
 import { lostEvent } from './app-entries.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
+import { rereviewMessage } from './review-rereview.mjs';
 import { threadRefs } from './send-message.mjs';
 import { newId } from './store.mjs';
 import { blockEvents, combineMessages, plainMessage } from './turn-batch.mjs';
@@ -182,6 +183,8 @@ export function messageOf(rt, e) {
   // A plain message carries its place, to sort in a batch; one with a turn of its own is given as it was sent.
   // An app’s event rides in memory; after a restart, its voice line is what’s left of it (app-entries.mjs).
   if (e.source === 'event') return rt.delivery.carriedFor(e.id) ?? lostEvent(rt, e);
+  if (e.source === 'rereview' && e.message?.event)
+    return rereviewMessage(rt.store.pending.item(e.threadId, e.itemId), rt.store.pending.session(e.sessionId)?.handle, e.message);
   if (e.source === 'review' && e.message?.event) {
     const it = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
     return { ...e.message, event: { ...e.message.event, ...blockNow(it) } };

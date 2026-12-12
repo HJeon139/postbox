@@ -8,7 +8,7 @@
 import { appFontErrors } from './app-fonts.mjs';
 import { option, options } from './catalog-options.mjs';
 import { INTENT_CHARS, LIMITS, REVIEW_THREADS_MAX } from './limits.mjs';
-import { ANCHOR, anchorError, author, OUTDATED, PERSON, threadsError } from './review-comments.mjs';
+import { ADDRESSED, ANCHOR, anchorError, author, OUTDATED, PERSON, threadsError } from './review-comments.mjs';
 import { EXCERPT_MAX } from './review-diff.mjs';
 import { REGION, regionClashes, regionError } from './review-regions.mjs';
 import { bool, described, id, int, jsonOf, list, num, obj, oneOf, scalar, str, typeName } from './schema.mjs';
@@ -233,7 +233,7 @@ export const SCHEMAS = {
             anchor: str({ min: 1, max: 80 }),
             // A region the person marked on an app (#856), as a comment on it carries it.
             region: REGION,
-            status: oneOf('open', 'resolved', OUTDATED),
+            status: oneOf('open', ADDRESSED, 'resolved', OUTDATED),
             // Its text went in a revision (#2213): that revision, and the text it was on there. Postbox writes it.
             outdated: obj({ revision: int({ min: 1, max: 9999 }), excerpt: str({ max: EXCERPT_MAX }), row: int({ min: 0, max: 2 }) }, ['revision', 'excerpt']),
             // edited: the person’s correction of their last comment in the thread, after they submitted (#858,

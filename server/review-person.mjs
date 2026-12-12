@@ -4,11 +4,12 @@
 // the answer writes the person’s, and only review_block another agent’s.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { OUTDATED, PERSON, personNext, threadsError } from '../shared/review-comments.mjs';
+import { ADDRESSED, hasLeft, OUTDATED, PERSON, personNext, startedBy, threadsError } from '../shared/review-comments.mjs';
 import { regionAnchor } from '../shared/review-regions.mjs';
 import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { keepReviewThreads } from './review-comments.mjs';
+import { repliedIn } from './review-reopen.mjs';
 
 /**
  * The block with the person’s comments added, each a thread of its own, or a reply in the thread it names; the
@@ -27,10 +28,7 @@ export function personReview(it, values, revision) {
     const anchor = given1.region ? { ...given1, anchor: regionAnchor(given1, threads) } : given1;
     const k = threadId === undefined ? -1 : threads.findIndex((t) => t.id === threadId);
     if (k > -1) {
-      // A reply in a resolved thread reopens it, as on a pull request (designs/review-experience.md, decision 7).
-      // One whose text is gone stays as it is (#2213), as no one could settle it again.
-      const status = threads[k].status === 'resolved' && !threads[k].outdated ? 'open' : threads[k].status;
-      threads[k] = { ...threads[k], status, comments: [...threads[k].comments, { author: PERSON, text }] };
+      threads[k] = repliedIn(threads[k], { author: PERSON, text }, it.block.content);
       made.add(threadId);
       return { ...anchor, threadId, text };
     }
@@ -164,7 +162,7 @@ export const noneOutdated = (block) => readBack({ block: {} }, block);
 
 /**
  * An update’s threads with what only Postbox says of each (#2213): one whose text went keeps its place, status and
- * record as stored, whatever was sent and whoever started it; any other sent as “outdated” keeps its stored status,
+ * record as stored (its status until a reply reopens it, #2216), whatever was sent and whoever started it; any other sent as “outdated” keeps its stored status,
  * and a new one is open.
  * @param {any} existing  the block item as it was @param {any} block  the update, without records
  */
@@ -173,9 +171,11 @@ function readBack(existing, block) {
   const stored = new Map((existing.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t]));
   const threads = block.threads.map((/** @type {any} */ t) => {
     const was = stored.get(t.id);
-    if (was?.outdated) return { ...was, comments: t.comments };
-    if (t.status !== OUTDATED) return t;
-    return { ...t, status: was && was.status !== OUTDATED ? was.status : 'open' };
+    // Whether the status sent counts is keepReviewThreads’ to say: it does once a reply reopened the thread.
+    if (was?.outdated) return { ...was, status: t.status === OUTDATED ? was.status : t.status, comments: t.comments };
+    if (t.status === OUTDATED) return { ...t, status: was && was.status !== OUTDATED ? was.status : 'open' };
+    // One its author started is settled by its author, so addressed, which waits on a thread’s starter, is resolved.
+    return t.status === ADDRESSED && (!was || startedBy(was, existing.handle)) ? { ...t, status: 'resolved' } : t;
   });
   return { ...block, threads };
 }
@@ -223,7 +223,7 @@ function keptStatuses(block, unread) {
   const kept = [];
   const threads = (block.threads ?? []).map((t) => {
     const status = unread.get(t.id);
-    if (!status || t.status === status || t.outdated) return t;
+    if (!status || t.status === status || hasLeft(t)) return t;
     kept.push(`${t.id} (${status === 'resolved' ? 'resolved' : 'reopened'})`);
     return { ...t, status };
   });

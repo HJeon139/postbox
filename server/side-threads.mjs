@@ -110,6 +110,9 @@ const replyInOf = (rt, se) => {
   return at && at !== se.threadId ? at : null;
 };
 
+/** The sources of entries one agent makes for another, which a chain of wakes is made of. */
+const CHAINED = new Set(['mention', 'review', 'rereview']);
+
 /**
  * When the last agent working in a conversation ends its turn with nothing left to answer, the chain of wakes has ended,
  * as when an agent acks a hand-off without waking anyone, so its count starts again (#492): separate chains don’t add up
@@ -120,8 +123,8 @@ export function endChain(rt, threadId) {
   const conv = rt.threads.conversationToWrite(threadId);
   if (!rt.store.pending.thread(conv)?.hops) return;
   if (rt.sessions.pendingIn(conv).some((se) => rt.turns.has(se.id) || rt.exiting.has(se.id))) return;
-  // A mention still waiting in an inbox there is the chain going on (designs/rooms-at-scale.md, “Delivery”).
-  if (rt.sessions.pendingIn(conv).some((se) => rt.delivery.waiting(se.id).some((e) => e.source === 'mention'))) return;
+  // A mention, a review or a re-review still waiting in an inbox there is the chain going on (designs/rooms-at-scale.md, “Delivery”).
+  if (rt.sessions.pendingIn(conv).some((se) => rt.delivery.waiting(se.id).some((e) => CHAINED.has(e.source)))) return;
   if (rt.store.pending.items(conv).some((x) => x.kind === 'hop' && x.status === 'open')) return;
   rt.threads.patch(conv, { hops: 0 });
 }

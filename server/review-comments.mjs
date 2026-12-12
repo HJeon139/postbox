@@ -9,15 +9,18 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
+import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
+import { repliedIn } from './review-reopen.mjs';
+import { nothingNew, settle, settledText } from './review-rereview.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
- * review_block { blockId, comments, verdict? } for the session’s turn.
+ * review_block { blockId, comments?, verdict?, resolve?, reopen? } for the session’s turn.
  * @param {any} apps @param {string} sessionId @param {any} args
  * @returns {{ ok: boolean, message: string }}
  */
@@ -26,11 +29,9 @@ export function reviewBlock(apps, sessionId, args) {
   // A summary for the conversation wakes no one (#225, #93): a review would wake the block’s agent, and post in the room.
   // Refused here as well as in agentWake, since its comments would be written before any wake.
   if (apps.running.turnOf(sessionId)?.summarizeTo) return no(SUMMARY_WAKES_NO_ONE);
-  const { blockId, comments, verdict } = args && typeof args === 'object' ? args : {};
-  if (typeof blockId !== 'string' || !blockId.trim()) return no('blockId names the review block: its id, or its item id.');
-  if (verdict !== undefined && !VERDICTS.includes(verdict)) return no('verdict is “comment”, “approve” or “request_changes”, or left out.');
-  if (!Array.isArray(comments) || !comments.length || comments.length > MAX_COMMENTS)
-    return no(`comments is a list of 1 to ${MAX_COMMENTS} comments, such as [{ line: 12, text: "…" }].`);
+  const asked = argsOf(args);
+  if ('message' in asked) return asked;
+  const { blockId, comments, verdict } = asked;
   const found = find(apps, se, blockId.trim());
   if ('message' in found) return found;
   const { it, where } = found;
@@ -42,13 +43,26 @@ export function reviewBlock(apps, sessionId, args) {
   if (problems.length) return no(`Nothing was added: ${problems.slice(0, 5).join(' ')}`);
 
   // A review stored before the author rule reads as its agent’s, as update_block reads it (#1208).
-  const { threads, added } = withComments(ownedAuthors(it).block.threads ?? [], comments, se.handle);
+  const { threads: commented, added } = withComments(ownedAuthors(it).block, comments, se.handle);
+  // Its own threads it settles at its re-review (#2216): an approval resolves those addressed, or it names them.
+  const settled = settle(commented, se.handle, asked);
+  if ('message' in settled) return settled;
+  const { threads, resolved, reopened } = settled;
+  const stale = nothingNew(it, se.handle, { verdict, says: added.length + resolved.length + reopened.length > 0 });
+  if (stale) return no(stale);
   const block = { ...it.block, threads };
   // Built from checked parts, but checked again as a whole: a block on screen is always one the catalog takes.
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
   const revision = it.revision ?? 1;
-  const review = { handle: se.handle, ...(verdict ? { verdict } : {}), revision, threads: added.map((c) => c.threadId), at: Date.now() };
+  const review = {
+    handle: se.handle,
+    personaId: se.personaId,
+    ...(verdict ? { verdict } : {}),
+    revision,
+    threads: added.map((c) => c.threadId),
+    at: Date.now(),
+  };
   apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review] });
   // answered is read when the turn takes the entry (turns.mjs, messageOf), so a revision in the answer’s own turn before
   // the review is delivered doesn’t leave a stale answered: true on the event (#716).
@@ -56,14 +70,29 @@ export function reviewBlock(apps, sessionId, args) {
     blockId: it.block.id,
     revision,
     action: 'review',
-    values: { ...(verdict ? { verdict } : {}), comments: added },
+    values: { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) },
     from: se.handle,
   };
-  let heard = `@${it.handle} hears them now, and can revise.`;
+  const heard = tellAuthor(apps, sessionId, { it, where, from: se.handle, event });
+  return { ok: true, message: addedText(it, { n: added.length, revision, did: settledText(resolved, reopened).join(' and '), heard }) };
+}
+
+/** What the reviewer is told its review did. @param {any} it @param {{ n: number, revision: number, did: string, heard: string }} r */
+const addedText = (it, { n, revision, did, heard }) =>
+  `${n ? `Added ${n} comment${n === 1 ? '' : 's'} to` : 'Sent your review of'} @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`;
+
+/**
+ * The review as an entry in the block’s author’s inbox, and what the reviewer is told of it. Every review keeps its
+ * wake, an approval included (the person’s ruling of 13 November 2026, kept on 10 December 2026, #2216).
+ * @param {any} apps @param {string} sessionId  the reviewer’s @param {{ it: any, where: string, from: string, event: any }} r
+ */
+function tellAuthor(apps, sessionId, { it, where, from, event }) {
+  let heard = `@${it.handle} hears ${event.values.comments.length ? 'them' : 'it'} now, and can revise.`;
+  if (countWake(apps, where)) return `@${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}`;
   try {
     // A review is the one entry an agent makes without an @-mention: its block’s author’s, pointing at the block. Until
     // Turns builds a turn’s input from entries, the entry carries the event its turn is given.
-    const entry = { sessionId: it.sessionId, threadId: where, source: 'review', itemId: it.id, from: se.handle };
+    const entry = { sessionId: it.sessionId, threadId: where, source: 'review', itemId: it.id, from };
     apps.delivery.send({ ...entry, message: { kind: 'event', event } });
     // The review hands off to the block’s author, so the turn’s reply doesn’t go back to it as well (reply-back.mjs, #1518).
     const turn = apps.running.turnOf(sessionId);
@@ -71,11 +100,7 @@ export function reviewBlock(apps, sessionId, args) {
   } catch (e) {
     heard = `@${it.handle} didn’t hear them: ${e.message}`;
   }
-  const n = added.length;
-  return {
-    ok: true,
-    message: `Added ${n} comment${n === 1 ? '' : 's'} to @${it.handle}’s ${it.block.id} (revision ${revision}). ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`,
-  };
+  return heard;
 }
 
 /** What says where a thread is. */
@@ -115,14 +140,26 @@ export function keepReviewThreads(existing, block) {
     // agent’s own that someone replied in, sent back where it was; one the agent puts elsewhere is there.
     const there = own(before.comments[0]) && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k])) ? t : placed(before);
     const { comments: _, status: __, ...place } = there;
-    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213).
-    const gone = there.outdated ? there.status : null;
-    const status = gone ?? t.status;
+    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213), until a reply reopens it:
+    // an outdated one, by the author’s own reply in this update too.
+    const gone = hasLeft(there) && !(before.status === OUTDATED && added.length) ? there.status : null;
+    const status = gone ?? settledBy(before, t.status, own);
     return { ...place, id: t.id, status, comments: [...before.comments, ...added] };
   });
   const ids = new Set(sent.map((t) => t.id));
   const left = [...stored.values()].filter((t) => !ids.has(t.id)).map(placed);
   return { ...block, threads: [...sent, ...left] };
+}
+
+/**
+ * The status the block’s agent sends for a thread it has: its own, as sent; one someone else started, resolved by the
+ * agent, is addressed until its starter or the person settles it (#2216), and one they settled stays so while the agent
+ * sends it resolved. @param {any} before  the thread as stored @param {string} sent @param {(c: any) => boolean} own
+ */
+function settledBy(before, sent, own) {
+  if (sent !== 'resolved' && sent !== ADDRESSED) return sent === OUTDATED ? 'open' : sent;
+  if (own(before.comments[0])) return 'resolved';
+  return before.status === 'resolved' ? 'resolved' : ADDRESSED;
 }
 
 /**
@@ -143,19 +180,36 @@ function follow(t, { at, was, revision }) {
 const no = (message) => ({ ok: false, message });
 
 /**
- * A block’s threads with an agent’s comments added: each a thread of its own, named for the agent, or a reply in the
- * thread it names. added is each comment with the thread it’s in, as the block’s agent hears it.
- * @param {any[]} before @param {any[]} comments  checked by commentErrors and placeError @param {string} handle
+ * review_block’s arguments, checked: a block, and at least one of comments (up to MAX_COMMENTS), a verdict, or threads
+ * of its own to resolve or reopen (#2216). @param {any} args
  */
-function withComments(before, comments, handle) {
+function argsOf(args) {
+  const { blockId, comments = [], verdict, resolve = [], reopen = [] } = args && typeof args === 'object' ? args : {};
+  if (typeof blockId !== 'string' || !blockId.trim()) return no('blockId names the review block: its id, or its item id.');
+  if (verdict !== undefined && !VERDICTS.includes(verdict)) return no('verdict is “comment”, “approve” or “request_changes”, or left out.');
+  if (!Array.isArray(comments) || comments.length > MAX_COMMENTS)
+    return no(`comments is a list of up to ${MAX_COMMENTS} comments, such as [{ line: 12, text: "…" }].`);
+  for (const [k, ids] of Object.entries({ resolve, reopen }))
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) return no(`${k} is a list of thread ids, such as ["critic-1"].`);
+  if (!comments.length && verdict === undefined && !resolve.length && !reopen.length)
+    return no('A review gives comments, a verdict, or threads of yours to resolve or reopen.');
+  return { blockId, comments, verdict, resolve, reopen };
+}
+
+/**
+ * A block’s threads with an agent’s comments added: each a thread of its own, named for the agent, or a reply in the
+ * thread it names, which reopens a finished one (review-reopen.mjs). added is each comment with the thread it’s in, as the block’s agent hears it.
+ * @param {any} block @param {any[]} comments  checked by commentErrors and placeError @param {string} handle
+ */
+function withComments(block, comments, handle) {
   const author = `@${handle}`;
-  const threads = [...before];
+  const threads = [...(block.threads ?? [])];
   const added = [];
   const ids = new Set(threads.map((t) => t.id));
   for (const { text, threadId, ...anchor } of comments) {
     if (threadId !== undefined) {
       const k = threads.findIndex((t) => t.id === threadId);
-      threads[k] = { ...threads[k], comments: [...threads[k].comments, { author, text }] };
+      threads[k] = repliedIn(threads[k], { author, text }, block.content);
       added.push({ threadId, text });
       continue;
     }

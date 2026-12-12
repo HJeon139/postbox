@@ -3,7 +3,7 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, onDraft, PERSON } from '/shared/review-comments.mjs';
+import { authorName, hasLeft, OUTDATED, onDraft, PERSON } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
@@ -61,15 +61,18 @@ function threadOf(t, env) {
     open ? correctionBox(t, env) : null,
     replies,
     replying ? replyBox(t, env) : null,
-    // An outdated thread is on no line: its comments read, and the person’s last one corrects, but nothing else acts on it.
-    env.done || env.closed || replying || t.outdated ? null : threadActions(t, env),
+    // An outdated thread is on no line: its comments read, and the person’s last one corrects, but nothing else acts on
+    // it until a reviewer’s reply reopens it (#2216).
+    env.done || env.closed || replying || hasLeft(t) ? null : threadActions(t, env),
   );
 }
 
-/** A thread’s status, as its first comment shows it: outdated once its text went (#2213). @param {any} t */
+/** A thread’s status, as its first comment shows it: outdated once its text went (#2213), until it’s settled. @param {any} t */
 function statusTag(t) {
-  if (t.outdated) return h('span.status-tag', 'Outdated');
+  if (t.status === OUTDATED) return h('span.status-tag', 'Outdated');
   if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
+  // Its author resolved it, and its starter hasn’t settled it yet (#2216).
+  if (t.status === 'addressed') return h('span.status-tag.ok', 'Addressed');
   return h('span.status-tag.open', 'Open');
 }
 
@@ -110,14 +113,20 @@ function threadActions(t, env) {
         'aria-label': `${label} ${where}`,
         // Resolve becomes Reopen: block-focus.mjs finds it again by this part, not its name (#2215).
         'data-part': `resolve:${t.id}`,
-        onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said),
+        onclick: (/** @type {any} */ e) => {
+          // Resolved off the draft, it has no controls left (hasLeft): its line in the outdated list takes their focus.
+          if (t.outdated && status === 'resolved') e.currentTarget.closest('details')?.querySelector('summary')?.focus();
+          return Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said);
+        },
       },
       label,
     );
+  // An addressed thread waits on its starter or the person, who settles it either way (#2216).
   const row = h(
     'div.rv-thread-actions',
     h('button.btn.sm.ghost', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
-    t.status === 'resolved' ? set('open', 'Reopen') : set('resolved', 'Resolve'),
+    t.status === 'resolved' ? null : set('resolved', 'Resolve'),
+    t.status === 'open' ? null : set('open', 'Reopen'),
   );
   return row;
 }
