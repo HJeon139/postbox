@@ -38,6 +38,7 @@ const THREAD_READS = {
   // A host turn’s record and its continuation, checked against the threads at a resume: what reaches the host
   'remote/turns-origin.mjs': ['readOrigin', 'readWoke', 'continuing'],
   'remote/turns-start.mjs': ['prepare'], // the project folder a host turn runs in, sent to the host
+  'review-folders.mjs': ['settleErased'], // at load and Retry, when the published state is the disk’s (#2213)
   'room-files.mjs': ['assetFile', 'assetFile'], // an HTTP answer
   'runtime.mjs': ['thread'], // the facade’s thread(): its callers are placed here
   'search-conversation.mjs': ['searchConversation'], // a read tool

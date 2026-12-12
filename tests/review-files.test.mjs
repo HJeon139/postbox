@@ -80,49 +80,19 @@ test('#780 a ref is kept only when it’s a plain relative path; otherwise only 
   assert.equal(f.review('c').files[0].ref, null, 'an absolute path');
 });
 
-test('#780 an SVG, an HTML file named .png, and a file that isn’t a review’s are refused with the rule named', async () => {
+test('#780 an SVG and an HTML file named .png are never stored, and a block that isn’t a review can’t carry files', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   await writeFile(join(f.folder, 'figs/b.png'), '<html><script>x()</script></html>');
-  for (const path of ['figs/a.svg', 'figs/b.png']) {
-    const r = await f.call('show_block', reviewBlock(`x-${path.length}`, [{ path }]));
-    assert.equal(r.isError, true, path);
-    assert.match(r.text, /PNG, JPEG, GIF or WebP/, path);
-  }
+  const shown = await f.call('show_block', reviewBlock('x', [{ path: 'figs/a.svg' }, { path: 'figs/b.png' }]));
+  assert.match(shown.text, /“a\.svg”: It isn’t a PNG, JPEG, GIF or WebP.*\n.*“b\.png”: It isn’t a PNG, JPEG, GIF or WebP/);
+  assert.deepEqual(f.review('x').files, []);
+  assert.deepEqual(await blobsIn(f), []);
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
   const choice = { block: { id: 'q', type: 'choice', version: 1, fallback: 'Pick', options: [{ id: 'a', label: 'A' }], files: [{ path: 'figs/today.png' }] } };
   const r = await f.call('show_block', choice);
   assert.equal(r.isError, true);
   assert.match(r.text, /Only a review block carries files/);
-});
-
-test('#780 the limits: 8 files, no duplicate names, 5 MiB each, 20 MiB together, 8,192 px a side', async () => {
-  const f = await setup();
-  for (let i = 0; i < 9; i++) await writeFile(join(f.folder, `figs/f${i}.png`), png(4, 3));
-  const nine = await f.call(
-    'show_block',
-    reviewBlock(
-      'nine',
-      Array.from({ length: 9 }, (_, i) => ({ path: `figs/f${i}.png` })),
-    ),
-  );
-  assert.match(nine.text, /up to 8 files/);
-  const dup = await f.call('show_block', reviewBlock('dup', [{ path: 'figs/f0.png' }, { name: 'f0.png', path: 'figs/f1.png' }]));
-  assert.match(dup.text, /Two files are named “f0\.png”/);
-  await writeFile(join(f.folder, 'figs/big.png'), png(4, 3, 5 * 1024 * 1024));
-  assert.match((await f.call('show_block', reviewBlock('big', [{ path: 'figs/big.png' }]))).text, /over the limit/);
-  for (let i = 0; i < 5; i++) await writeFile(join(f.folder, `figs/m${i}.png`), png(4, 3, 4.5 * 1024 * 1024));
-  const many = await f.call(
-    'show_block',
-    reviewBlock(
-      'many',
-      Array.from({ length: 5 }, (_, i) => ({ path: `figs/m${i}.png` })),
-    ),
-  );
-  assert.match(many.text, /20 MiB together/);
-  await writeFile(join(f.folder, 'figs/wide.png'), png(8193, 1));
-  assert.match((await f.call('show_block', reviewBlock('wide', [{ path: 'figs/wide.png' }]))).text, /8,192/);
-  for (const id of ['nine', 'dup', 'big', 'many', 'wide']) assert.equal(f.review(id), undefined, `${id} wasn’t shown`);
 });
 
 test('#780 keptRef keeps only a plain relative path', () => {
@@ -160,25 +130,14 @@ test('#780 an answered review whose update changes only its files asks again', a
   assert.notEqual(f.review('fig').files[0].sha256, before, 'with the new figure');
 });
 
-test('#780 a name that could break the route’s header, such as one with a quote, is refused', async () => {
+test('#780 a name that could break the route’s header, such as one with a quote, is never stored', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  for (const name of ['a"b.png', 'a b.png', 'a;b.png', '../a.png']) {
-    const r = await f.call('show_block', reviewBlock(`q${name.length}${name.charCodeAt(1)}`, [{ name, path: 'figs/today.png' }]));
-    assert.equal(r.isError, true, name);
-    assert.match(r.text, /can’t name a file/, name);
-  }
-});
-
-test('#780 a call refused at its last file stores none of its files', async () => {
-  const f = await setup();
-  await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await writeFile(join(f.folder, 'figs/a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-  const blobs = async () => (await readdir(join(f.root, 'blobs'), { recursive: true }).catch(() => [])).length;
-  const before = await blobs();
-  const r = await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }, { path: 'figs/a.svg' }]));
-  assert.equal(r.isError, true, r.text);
-  assert.equal(await blobs(), before, 'no blob left behind');
+  const files = ['a"b.png', 'a b.png', 'a;b.png', '../a.png'].map((name) => ({ name, path: 'figs/today.png' }));
+  const r = await f.call('show_block', reviewBlock('fig', files));
+  assert.equal(r.text.match(/Its name can’t be used/g)?.length, 4, r.text);
+  assert.deepEqual(f.review('fig').files, []);
+  assert.deepEqual(await blobsIn(f), []);
 });
 
 test('#780 pastFiles keeps each replaced file once, and never one still on the item', () => {

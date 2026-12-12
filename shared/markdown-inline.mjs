@@ -165,13 +165,17 @@ function bracket(s, i, ctx, closes) {
  * image block’s is (#180). The page’s Content-Security-Policy decides which origins load. A review block’s own
  * attached file (#780) resolves when the target equals one of its keys byte for byte, its name or its kept ref,
  * with no decoding or tidying: its URL is the item’s route, built by the page from the stored record, never from
- * the text. Any other address is said in its place, with the alt text.
+ * the text. One the review was shown without (#2219) says why in its place, after the alt text: its name may hold a
+ * space, so the whole address is looked up too. Any other address is said in its place, with the alt text.
  * @param {string} alt @param {string} target  the address, and any title after it
- * @param {{ pageOrigin?: string, files?: Record<string, { url: string, width: number, height: number }> }} ctx
+ * @param {{ pageOrigin?: string, files?: Record<string, { url: string, width: number, height: number } | { why: string }> }} ctx
  */
 function img(alt, target, ctx) {
   const src = target.split(/\s+/)[0];
-  const file = ctx.files && Object.hasOwn(ctx.files, src) ? ctx.files[src] : null;
+  const files = ctx.files ?? {};
+  const key = [target, src].find((k) => Object.hasOwn(files, k));
+  const file = key === undefined ? null : files[key];
+  if (file && 'why' in file) return `<span class="md-img-failed">${alt ? `“${escapeHtml(alt)}”` : 'This file'} isn’t shown. ${escapeHtml(file.why)}</span>`;
   if (file)
     return `<img class="md-img" src="${escapeHtml(file.url)}" alt="${escapeHtml(alt)}" width="${Number(file.width) | 0}" height="${Number(file.height) | 0}" loading="lazy" referrerpolicy="no-referrer">`;
   const local = LOCAL_HTTP.test(src);

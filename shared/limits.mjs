@@ -192,6 +192,12 @@ export const REVIEW_IMAGES = Object.freeze({
 });
 
 /**
+ * The files a review was shown without (#2219): how many its item keeps, and how many characters of each one’s name,
+ * of the path the draft names it by, and of why.
+ */
+export const REVIEW_SKIPPED = Object.freeze({ files: 20, name: 100, ref: 200, why: 200 });
+
+/**
  * A review block’s threads (#1143): at most REVIEW_THREADS_OPEN open at once, so resolving one frees its place, and
  * REVIEW_THREADS_MAX open and resolved, holding at most REVIEW_THREADS_BYTES of comment text in UTF-8, so one review
  * can’t carry megabytes into every snapshot. Past either of the last two, a new review block takes the text so far.

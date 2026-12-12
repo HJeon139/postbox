@@ -10,8 +10,14 @@ import { readCappedFrom } from './read-capped.mjs';
 
 /** A data file of an app’s version, stored by its hash (#54). @typedef {{ name: string, sha256: string, size: number }} AppFile */
 export const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
-/** A file an agent named that Postbox can’t use; its message goes back to the agent. */
-export class AgentFileError extends Error {}
+/** A file an agent named that Postbox can’t use; its message goes back to the agent, and code says which way it failed (review-skips.mjs). */
+export class AgentFileError extends Error {
+  /** @param {string} message @param {import('./review-skips.mjs').SkipCode} [code] */
+  constructor(message, code) {
+    super(message);
+    this.code = code;
+  }
+}
 
 // ── Files an agent names (#54) ─────────────────────────────────────────────────────
 
@@ -59,28 +65,29 @@ async function stillThere(opened, real, roots) {
  *   each runs at its step (after the path’s check, after the open, before the read), so a test can swap a file there
  */
 export async function agentFile(assets, sessionId, path, max, what, hooks = {}) {
-  if (typeof path !== 'string' || !path.trim()) throw new AgentFileError(`${what} needs a path to a file in your folder.`);
+  if (typeof path !== 'string' || !path.trim()) throw new AgentFileError(`${what} needs a path to a file in your folder.`, 'no-path');
   const folders = await assets.agentFolders(sessionId);
-  if (!folders.length) throw new AgentFileError(`You have no folder to read ${what} from. Send it inline instead.`);
+  if (!folders.length) throw new AgentFileError(`You have no folder to read ${what} from. Send it inline instead.`, 'no-folder');
   const named = resolve(folders[0], path);
   const real = await realpath(named).catch(() => null);
-  if (!real) throw new AgentFileError(`There’s no file at ${path} (${what}).`);
+  if (!real) throw new AgentFileError(`There’s no file at ${path} (${what}).`, 'missing');
   const roots = await Promise.all(folders.map((f) => realpath(f).catch(() => null)));
   if (!insideAny(roots, real)) {
     // A path in the folders that resolves outside them goes through a link there.
     const how = insideAny([...folders.map((f) => resolve(f)), ...roots], named) ? 'leads' : 'is';
-    throw new AgentFileError(`${path} ${how} outside your folders, so Postbox didn’t read it (${what}).`);
+    throw new AgentFileError(`${path} ${how} outside your folders, so Postbox didn’t read it (${what}).`, 'outside');
   }
   await hooks.afterCheck?.();
-  const changed = () => new AgentFileError(`${path} changed while Postbox read it, so Postbox didn’t read it (${what}). Try again once it’s settled.`);
+  const changed = () =>
+    new AgentFileError(`${path} changed while Postbox read it, so Postbox didn’t read it (${what}). Try again once it’s settled.`, 'changed');
   const fh = await open(real, OPEN_FLAGS).catch((e) => {
     throw e.code === 'ELOOP' || e.code === 'EMLINK' ? changed() : e;
   });
   try {
     await hooks.afterOpen?.();
     const st = await fh.stat({ bigint: true });
-    if (!st.isFile()) throw new AgentFileError(`${path} isn’t a file (${what}).`);
-    const over = () => new AgentFileError(`${path} is over the limit for ${what}.`);
+    if (!st.isFile()) throw new AgentFileError(`${path} isn’t a file (${what}).`, 'not-file');
+    const over = () => new AgentFileError(`${path} is over the limit for ${what}.`, 'over');
     if (st.size > BigInt(max)) throw over();
     if (!(await stillThere(st, real, roots))) throw changed();
     await hooks.beforeRead?.();
