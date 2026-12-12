@@ -8,6 +8,7 @@ import { after } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Blobs } from '../server/blobs.mjs';
 import { handleMcp } from '../server/mcp.mjs';
+import { onTool } from '../server/remote/turns-tools.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
@@ -83,3 +84,32 @@ export async function setup() {
 export const reviewBlock = (id, files, content = '![Today](figs/today.png)') => ({
   block: { id, type: 'review', version: 1, format: 'markdown', content, fallback: 'A review.', ...(files ? { files } : {}) },
 });
+
+/** Applies one call from a host, as server/remote/turns.mjs does, from inside the agent’s turn; gives the reply. */
+export async function fromHost(f, name, args) {
+  return f.during(async () => {
+    const replies = [];
+    const rts = {
+      rt: f.rt,
+      byTurn: new Map([['t_host', { sessionId: f.se.id, rt: f.rt.turns.get(f.se.id) }]]),
+      needed: new Map([
+        [
+          'host_1',
+          {
+            link: {
+              send: (m) => {
+                replies.push(m);
+                return true;
+              },
+            },
+          },
+        ],
+      ]),
+      applying: new Set(),
+      restoring: new Map(),
+      now: () => 1000,
+    };
+    await onTool(/** @type {any} */ (rts), 'host_1', { turn: 't_host', id: `c_${Math.random()}`, name, args });
+    return replies[0];
+  });
+}

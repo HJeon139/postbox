@@ -98,7 +98,7 @@ test('a file swapped for a link after it was checked isn’t read: the file open
         symlinkSync(join(secret, 'app.html'), real);
       }),
     );
-    assert.deepEqual(file, { ok: false, text: 'app.html is outside your folder, so Postbox didn’t read it (codePath).' });
+    assert.deepEqual(file, { ok: false, code: 'outside', text: 'app.html is outside your folder, so Postbox didn’t read it (codePath).' });
     // A folder on its path becomes a link to one outside.
     const dir = await inlineAppFiles(
       h.work,
@@ -108,7 +108,11 @@ test('a file swapped for a link after it was checked isn’t read: the file open
         symlinkSync(secret, join(h.work, 'sub'));
       }),
     );
-    assert.deepEqual(dir, { ok: false, text: 'sub/app.html is outside your folder, so Postbox didn’t read it (the file “app.html” (up to 20 MB)).' });
+    assert.deepEqual(dir, {
+      ok: false,
+      code: 'outside',
+      text: 'sub/app.html is outside your folder, so Postbox didn’t read it (the file “app.html” (up to 20 MB)).',
+    });
     // Without a swap, the same calls read the files.
     rmSync(join(h.work, 'app.html'));
     writeFileSync(join(h.work, 'app.html'), '<p>hi</p>');
@@ -183,44 +187,48 @@ test('#854 a valid review update_block with files is sent to Postbox from a host
   }
 });
 
-test('#780 a review block’s file outside the turn’s folder, or a link out of it, isn’t read or sent', async () => {
+test('#780 a review block’s file outside the turn’s folder, or a link out of it, isn’t read: what crosses is a code for why', async () => {
   const h = makeHome();
   try {
     h.turn('t1');
     writeFileSync(join(h.home, 'secret.png'), 'no');
     symlinkSync(join(h.home, 'secret.png'), join(h.work, 'link.png'));
     writeFileSync(join(h.work, 'big.png'), Buffer.alloc(5 * 1024 * 1024 + 1));
-    writeFileSync(join(h.work, 'a.png'), 'png bytes');
     const k = makeBroker(h);
     const s = connectShim(k.b, 't1');
     await s.next('welcome');
-    const refused = async (id, args, name = 'show_block') => {
-      const r = await s.call(id, name, args);
-      assert.equal(r.ok, false, JSON.stringify(args));
-      return r.text;
-    };
-    assert.equal(
-      await refused('c1', review('x', [{ path: '../secret.png' }])),
-      '../secret.png is outside your folder, so Postbox didn’t read it (the image “secret.png” (up to 5 MiB)).',
-    );
-    assert.equal(
-      await refused('c2', review('x', [{ path: 'link.png' }]), 'update_block'),
-      'link.png is outside your folder, so Postbox didn’t read it (the image “link.png” (up to 5 MiB)).',
-    );
-    assert.equal(await refused('c3', review('x', [{ path: 'big.png' }])), 'big.png is over the limit for the image “big.png” (up to 5 MiB).');
-    assert.equal(
-      await refused('c4', review('x', [{ name: 'f.png', base64: 'eA==' }])),
-      'the image “f.png” (up to 5 MiB) needs a path to a file in your folder.',
-    );
-    assert.equal(await refused('c5', review('x', [{ path: 'a.png' }, { name: 'a.png', path: 'a.png' }])), 'Two files are named “a.png”.');
-    assert.equal(await refused('c6', review('x', 'a.png')), 'files is a list: [{ name?, path }].');
-    const nine = Array.from({ length: 9 }, (_, i) => ({ name: `f${i}.png`, path: 'a.png' }));
-    assert.equal(await refused('c7', review('x', nine)), 'A review carries up to 8 files.');
-    const choice = {
-      block: { id: 'q', type: 'choice', version: 1, fallback: 'Pick', prompt: 'Pick', options: [{ id: 'a', label: 'A' }], files: [{ path: 'a.png' }] },
-    };
-    assert.equal(await refused('c8', choice), 'Only a review block carries files: images its Markdown shows. Send this block without files.');
-    assert.equal(k.sent.length, 0, 'nothing refused crossed');
+    const bad = [{ path: '../secret.png' }, { path: 'link.png' }, { path: 'big.png' }, { name: 'f.png', base64: 'eA==' }, { path: 'gone.png' }, { path: '.' }];
+    const got = s.call('c1', 'show_block', review('x', [...bad, { name: 'dir', path: '.' }]));
+    await until(() => k.sent.some((m) => m.id === 'c1'), 'c1 sent to Postbox', 10_000);
+    await k.post('reply', { turn: 't1', id: 'c1', ok: true, text: 'Shown, and why each was skipped.' });
+    assert.equal((await got).text, 'Shown, and why each was skipped.', 'the agent waited for Postbox’s answer');
+    assert.deepEqual(k.sent[0].args.block.files, [
+      { name: 'secret.png', path: '../secret.png', skip: 'outside' },
+      { name: 'link.png', path: 'link.png', skip: 'outside' },
+      { name: 'big.png', path: 'big.png', skip: 'over' },
+      { name: 'f.png', skip: 'no-path' },
+      { name: 'gone.png', path: 'gone.png', skip: 'missing' },
+      { name: '.', path: '.' },
+      { name: 'dir', path: '.', skip: 'not-file' },
+    ]);
+  } finally {
+    await h.done();
+  }
+});
+
+test('#780 a block that can’t carry files, or files that isn’t a list, is refused on the host, and nothing crosses', async () => {
+  const h = makeHome();
+  try {
+    h.turn('t1');
+    const k = makeBroker(h);
+    const s = connectShim(k.b, 't1');
+    await s.next('welcome');
+    const list = await s.call('c1', 'show_block', review('x', 'a.png'));
+    assert.deepEqual([list.ok, list.text], [false, 'files is a list: [{ name?, path }].']);
+    const block = { id: 'q', type: 'choice', version: 1, fallback: 'Pick', prompt: 'Pick', options: [{ id: 'a', label: 'A' }], files: [{ path: 'a.png' }] };
+    const choice = await s.call('c2', 'show_block', { block });
+    assert.deepEqual([choice.ok, choice.text], [false, 'Only a review block carries files: images its Markdown shows. Send this block without files.']);
+    assert.equal(k.sent.length, 0);
   } finally {
     await h.done();
   }

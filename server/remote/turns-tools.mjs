@@ -11,6 +11,7 @@ import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
 import { noteAnswer } from '../empty-reply.mjs';
 import { keptIfShown } from '../review-files.mjs';
+import { isSkipCode } from '../review-skips.mjs';
 import { recordedTools } from '../scheduled-wakes.mjs';
 import { withUrgent } from '../subagent-end.mjs';
 import { closedTo, READ_TOOLS } from '../tool-gate.mjs';
@@ -138,17 +139,17 @@ async function appFiles(rts, args) {
 
 /**
  * A review block’s file as the host’s broker sent it, { name, path, base64 } (#780): its bytes, for storeReviewFiles
- * to check as it checks a local agent’s. The string is bounded before it’s decoded: no longer than max bytes take
- * in base64, a multiple of 4 and only the alphabet, so a host can’t make Postbox decode more than one image.
- * @param {any} f @param {number} max @param {string} what  “the image “a.png” (up to 5 MiB)”
+ * to check as it checks a local agent’s. One the host couldn’t read comes as { name, path, skip }, a code for why
+ * (#2219). The string is bounded before it’s decoded: no longer than max bytes take in base64, a multiple of 4 and
+ * only the alphabet, so a host can’t make Postbox decode more than one image.
+ * @param {any} f @param {number} max @param {string} what  “the file “a.png””
  */
 async function hostFile(f, max, what) {
-  const What = what.charAt(0).toUpperCase() + what.slice(1);
-  const over = new AgentFileError(`${What} is over its limit as it came from the host, so Postbox didn’t read it.`);
+  if (isSkipCode(f?.skip)) throw new AgentFileError(`The host couldn’t read ${what}.`, f.skip);
+  const over = new AgentFileError(`${what} is over its limit as it came from the host.`, 'over');
   const s = f?.base64;
   if (typeof s === 'string' && s.length > 4 * Math.ceil(max / 3)) throw over;
-  if (typeof s !== 'string' || s.length % 4 || !BASE64.test(s))
-    throw new AgentFileError(`${What} didn’t arrive whole from the host, so Postbox didn’t read it.`);
+  if (typeof s !== 'string' || s.length % 4 || !BASE64.test(s)) throw new AgentFileError(`${what} didn’t arrive whole from the host.`, 'cut');
   const buf = Buffer.from(s, 'base64');
   if (buf.length > max) throw over;
   return buf;

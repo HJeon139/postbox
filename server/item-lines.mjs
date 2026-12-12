@@ -9,6 +9,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { appCheckText } from './app-check-status.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
+import { skippedLine } from './review-skips.mjs';
 
 const COMMAND_CONTEXT = 4000;
 const count = (n) => n.toLocaleString('en-US');
@@ -37,6 +38,8 @@ function blockContent(it) {
     case 'review':
       if (b.format === 'app') out.push(`It reviews the app ${b.appId}.`);
       else out.push(b.format === 'code' ? `${b.filename ? `${b.filename}:\n` : ''}${fenced(b.content ?? '', b.language)}` : String(b.content ?? ''));
+      // The files it couldn’t take (#2219), which its draft may still name.
+      if (it.skipped?.length) out.push(`Files it was sent and shows without:\n${lines(it.skipped.map(skippedLine))}`);
       // With its id, so the block's agent can resolve a thread its revision fixed (update_block's threads, #791).
       for (const th of b.threads ?? [])
         out.push(
