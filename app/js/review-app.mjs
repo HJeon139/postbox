@@ -79,20 +79,19 @@ function graft(old, next, keep, slot) {
 /**
  * The app and its comments, by anchor.
  * @param {any} b  the review block
- * @param {{ itemId: string, d: any, done: boolean, rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement }} env
+ * @param {{ itemId: string, d: any, done: boolean, shown: any[], rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement }} env
+ *   shown: the threads drawn here, without those that finished on an older revision
  */
-export function reviewApp(b, { itemId, d, done, rerender, threadBox }) {
+export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {
   const key = `${b.appId}:${done ? 'answered' : 'review'}`;
   // Rebuilt around the app on the page (rerenderAround): this one is only a place for it, and mounts nothing.
   const kept = keeping?.itemId === itemId && keeping.key === key;
   const appEl = h('div.rv-app', { 'data-app': key, ...(kept ? { 'data-kept': '' } : {}) });
   const pins = h('div.rv-pins');
   if (!done) renumberDraft(b, d);
-  const anchors = new Set(
-    [...(b.threads ?? []).map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(d.composing ? [d.composing] : [])].filter(Boolean),
-  );
+  const anchors = new Set([...shown.map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(d.composing ? [d.composing] : [])].filter(Boolean));
   const version = versionOf(b, done);
-  const regions = regionsOf(b, d);
+  const regions = regionsOf(shown, d);
   for (const a of anchors) {
     // Whether the region is drawn at the frame’s width is said once the frame is laid out (paintMarks).
     const note = regions.has(a) ? h('span', { 'data-region-note': a }, regionNote(regions.get(a), version, null)) : null;
@@ -108,7 +107,7 @@ export function reviewApp(b, { itemId, d, done, rerender, threadBox }) {
     startComment(d, WHOLE_APP);
     rerender();
   };
-  const marks = { b, d, done, version, rerender };
+  const marks = { b, d, done, shown, version, rerender };
   if (!done) {
     const mark = markControls(itemId, marks);
     pins.append(h('div.rv-app-actions', h('button.btn.sm', { type: 'button', onclick: onWhole }, 'Comment on the whole app'), mark.button), hint);

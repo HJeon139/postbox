@@ -39,7 +39,7 @@ export function inDraft(item, b, last) {
 export function viewed(item, b) {
   const at = viewing.get(item.id);
   const entry = at && (item.past ?? []).find((/** @type {any} */ e) => e.revision === at.revision);
-  return entry ? { ...at, threads: finishedOn(b, entry) } : null;
+  return entry ? { ...at, kept: Boolean(entry.sha256), threads: finishedOn(b, entry) } : null;
 }
 
 /** “4 resolved, 1 outdated”, or nothing. @param {any[]} threads */
@@ -122,7 +122,7 @@ export function revisionMenu(item, b, ctx) {
   const current = revisionOf(item, b);
   const on = viewing.get(item.id)?.revision ?? current;
   const past = item.past ?? [];
-  const at = on === current ? item.updatedAt : past.find((/** @type {any} */ e) => e.revision === on)?.at;
+  const at = on === current ? (item.updatedAt ?? item.at) : past.find((/** @type {any} */ e) => e.revision === on)?.at;
   const row = (/** @type {number} */ revision, /** @type {string} */ label, /** @type {string[]} */ about) => ({
     label,
     desc: about.filter(Boolean).join(' · ') || null,
@@ -132,7 +132,7 @@ export function revisionMenu(item, b, ctx) {
   });
   const rows = () => [
     { heading: 'Revisions' },
-    row(current, `Revision ${current}`, [item.updatedAt ? ago(item.updatedAt) : '', 'current', ...verdictsOn(item, current)]),
+    row(current, `Revision ${current}`, [ago(item.updatedAt ?? item.at), 'current', ...verdictsOn(item, current)]),
     ...past.toReversed().map((/** @type {any} */ e) => {
       const n = counts(finishedOn(b, e));
       return row(e.revision, `Revision ${e.revision}${n ? ` · ${n}` : ''}`, [e.at ? ago(e.at) : '', ...verdictsOn(item, e.revision)]);
@@ -153,7 +153,8 @@ export function revisionMenu(item, b, ctx) {
 /** The line over an older revision, as an older app version’s: which it is, and the way back. @param {any} item @param {any} b @param {any} past @param {any} ctx */
 export function viewedNote(item, b, past, ctx) {
   const n = past.threads.length;
-  const kept = past.text === null && b.format !== 'app' ? ' Its text wasn’t kept.' : '';
+  const why = past.kept ? ' Its text can’t be shown: the file is missing or damaged.' : ' Its text wasn’t kept.';
+  const kept = past.text === null && b.format !== 'app' ? why : '';
   const back = () => void open(item, revisionOf(item, b), revisionOf(item, b), ctx);
   return h(
     'div.app-note',

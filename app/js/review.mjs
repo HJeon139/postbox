@@ -88,7 +88,7 @@ export function renderReview(now, item, ctx, kit) {
     );
     return node;
   }
-  if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, rerender, threadBox }));
+  if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox }));
   else if (mode === 'preview') {
     const all = [...threads, ...d.comments];
     // The lines with threads or drafts, and a line’s open comment box, which a revision can leave on a line (#123).

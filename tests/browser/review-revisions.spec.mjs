@@ -2,6 +2,8 @@
 // they were about, as an agent app’s version menu opens an older version. The block ends at its controls: no list, and no
 // notice, goes below them (the owner, 12 December 2026).
 
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
@@ -101,6 +103,16 @@ test('#2213 a revision whose text wasn’t kept shows its comments with where th
   await expect(r.block.locator('.rv-thread').first()).toContainText(`line ${past[0].threads[0].line}`);
 });
 
+test('#2213 a text whose file is damaged says so, with its comments still there', async ({ page }) => {
+  const r = await room.open(page, 'Damaged', { revisions: 3 });
+  const item = r.itemOf();
+  await writeFile(join(room.app.store.dir, 'reviews', r.where, `${item.id}.texts`, '1'), 'Something else.');
+  allowPageError(page, /Failed to load resource/);
+  await openRevision(page, r, 1);
+  await expect(r.block.locator('.app-note')).toContainText('Its text can’t be shown: the file is missing or damaged.');
+  await expect(r.block.locator('.rv-thread')).toHaveCount(item.past[0].threads.length);
+});
+
 test('#2213 a revision that doesn’t load leaves the person where they are, and says what to do', async ({ page }) => {
   const r = await room.open(page, 'Not loaded', { revisions: 3 });
   allowPageError(page, /Failed to load resource/);
@@ -137,4 +149,27 @@ test('#2213 Changes compares with the revision before it, though the agent sent 
   await expect(r.block.locator('.rv-line.add')).toContainText('Three.');
   await expect(r.block.locator('.app-note')).toHaveText('Changes since revision 1');
   expect(draftAt(1)).not.toBe(text);
+});
+
+test('#2213 an app review’s finished comment leaves its part’s heading and its region with it, and is read on its revision', async ({ page }) => {
+  const r = await room.open(page, 'An app review', { content: 'x' });
+  const author = r.tools('author');
+  const app = (/** @type {string} */ code) => ({ id: 'board', title: 'Board', code });
+  expect(author.show_app(app('<h1>One</h1>')).ok).toBe(true);
+  const look = { id: 'look', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board' };
+  expect(author.show_block({ block: look }).ok).toBe(true);
+  expect(r.tools('critic').review_block({ blockId: 'look', comments: [{ anchor: 'head', text: 'Larger.' }] }).ok).toBe(true);
+  const item = () => room.app.store.pending.items(r.where).find((/** @type {any} */ i) => i.block?.id === 'look');
+  await synced(page, room.app);
+  const block = page.locator(`[data-block-item="${item().id}"]`);
+  await expect(block.getByText('On head')).toBeVisible();
+  author.update_app(app('<h1>Two</h1>'));
+  const threads = item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
+  expect(author.update_block({ block: { ...look, threads } }).ok).toBe(true);
+  await synced(page, room.app);
+  await expect(block.getByText('On head')).toHaveCount(0);
+  await openRevision(page, { block }, 1);
+  await expect(block.locator('.rv-thread')).toContainText('Larger.');
+  await expect(block.locator('.rv-thread')).toContainText('head');
+  await expect(block.locator('.app-note')).toContainText('Viewing revision 1, read-only, with 1 finished comment on it.');
 });
