@@ -2,6 +2,7 @@
 // which details are open, and where the keyboard and the caret were (#739).
 
 import { buildSteps } from './activity-paint.mjs';
+import { giveBackFocus } from './focus-back.mjs';
 import { keepDrawn } from './view-skip.mjs';
 
 /** A stable key for the raw block, activity list, or one expandable thought. @param {HTMLElement} details */
@@ -54,7 +55,7 @@ export function holdFocus() {
   return () => {
     const next = id ? /** @type {HTMLInputElement | null} */ (document.getElementById(id)) : null;
     if (!next) return;
-    next.focus({ preventScroll: true });
+    giveBackFocus(next);
     if (caret && typeof next.selectionStart === 'number') next.setSelectionRange(caret[0], caret[1], caret[2] ?? undefined);
   };
 }
