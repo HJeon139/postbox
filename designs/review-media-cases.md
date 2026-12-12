@@ -16,7 +16,8 @@ flowchart LR
   P4 --> P5["5. From a remote host"]
   P5 --> P6["6. Play while it copies"]
   P2 --> P7["7. A point or a box"]
-  J["The review’s comment journal"] --> P7
+  J["The review’s comment journal (review-cases.md, 7)"] --> P4
+  J --> P7
   P7 --> P8["8. Comments on a frame"]
   P4 --> P9["9. A long text by its lines"]
   P7 --> P9
@@ -78,7 +79,8 @@ On this computer, up to 100 MiB a file, with no limit on them together. A remote
 | 2.18 | The draft names one video twice | two players, each with its own time | New |
 | 2.19 | A page still shows the revision before | that revision’s video plays | Today |
 | 2.20 | A ninth file is replaced, or the replaced ones pass 1 GiB | the oldest goes from the disk, the newest replaced one always stays, and a page that asks for a removed one says so at its place | Ruling; Design |
-| 2.21 | The conversation is erased | its files are gone from the disk | Design |
+| 2.21 | The conversation is erased, also with a crash midway | its files are gone from the disk once Postbox is up again | Design |
+| 2.25 | Postbox starts fresh, with its data set aside | no review’s files are left where a new room could find them | Design |
 | 2.22 | A review from before this opens | its pictures show | Today |
 | 2.23 | A file is gone or cut short on the disk | its place says it can’t be shown and to ask its author to show it again; the rest of the review shows | Design |
 | 2.24 | By keyboard and screen reader | the player is named by its alt text, and Tab reaches it | New |

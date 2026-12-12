@@ -53,12 +53,13 @@ A file that’s missing, outside the agent’s folders, badly named, of no type 
 
 ## Where files live
 
-The review owns its files. Each is kept at `reviews/<thread id>/<item id>.files/<copy id>` in the data folder, beside the review’s comment journal, and goes with the review. The copy id is 128 random bits. Nothing counts references, and the state keeps no list of media.
+The review owns its files. Each is kept at `reviews/<thread id>/<item id>.files/<copy id>` in the data folder, beside the review’s comment journal, and goes with the review. The copy id is 128 random bits. Files are `0600` in folders made `0700`, source records too, as the journal is. Nothing counts references, and the state keeps no list of media.
 
 - **The item’s record** is `{ name, ref, copy, size, type, state, sha256?, width?, height?, why? }`, with `state` one of `copying`, `ready` or `failed`. It changes by `item.patch`: an older Postbox can’t replay a new event type (`server/store-format.mjs`).
 - **The source record,** the real path with its device, inode, size and modified time in nanoseconds, is a small file beside the copy. It never enters the state, so it never reaches a page.
 - **An unfinished copy** also has a marker in `reviews/copying/`, naming its thread and item. A restart reads that folder alone and starts each again.
 - **Old revisions’ files:** the newest 8 replaced files stay (`reviewPastFiles`), up to 1 GiB, the newest always. The rest are removed after the commit that drops them or, after a crash, at the review’s next write.
+- **Erasing a conversation and a fresh start** clear the folder by the rules of [review-threads.md](review-threads.md) (“When something fails”, “Existing rooms”). Whichever lands first, pull request 2 here or the comments’ move, builds them.
 - **Files from before this** stay in the blob store (`server/blobs.mjs`).
 
 ## The copy

@@ -96,6 +96,16 @@ A load or a Retry drops every index. The first change, or the first read past th
 
 Measured with the prototype on the developer’s Mac on 12 December 2026, at 4 comments a thread of 300 characters. Finding a page took 0.4 ms at most, among 10,000 open threads, so no list by line or starter is kept.
 
+## The texts of older revisions
+
+A revision replaces a review’s text. The replaced one is kept, so the person can open that revision and read the comments made on it (the owner’s choice, 12 December 2026). It’s built in stage 3, before the journal, and the journal changes nothing of it.
+
+- **Where:** the blob store (`server/blobs.mjs`), named by its hash and written once, before the event that names it. The item keeps `{ revision, at, sha256 }` for each, and no text goes into the state or a snapshot. A text is nowhere else: the journal holds comments, and the old text an outdated thread keeps is an excerpt for showing it without opening the revision.
+- **How it’s read:** by the item’s own route, by revision number, to whoever may read the item, hosted too. A hash never comes from a request, and every miss is the same 404.
+- **When it goes:** with the conversation, unless another item names the same hash.
+- **What bounds it:** one text is at most 200,000 characters (`LIMITS.longText`), and one that comes back is stored once. There’s no cap on revisions, so 30 long ones take up to about 6 MB on the disk, and nothing in memory.
+- **They decide nothing.** Where a reopened comment goes is read from the journal’s `kept` runs, which cost one read however long the texts are.
+
 ## Changes to a thread
 
 - **A revision** places each open and addressed thread by stage 3’s rule (`places`, `shared/review-follow.mjs`), in batches of 500 that yield. One whose text went is outdated. Finished threads aren’t read.
@@ -184,7 +194,7 @@ The numbers are those of [`review-cases.md`](../review-cases.md), whose sheets 1
 
 - **10 December 2026:** comments have no cap, and a page costs the same at any size.
 - **11 December 2026:** an author may delete its own thread; a revision may be linear in open threads; a reply opens a finished thread; a line comment follows only where the diff keeps its line.
-- **12 December 2026:** one read of a review’s file on first use after a restart is fine; an author may delete its thread with the person’s words in it unread; the person’s Approve settles their own addressed comments.
+- **12 December 2026:** an older revision shows its own text and the finished comments started on it; one read of a review’s file on first use after a restart is fine; an author may delete its thread with the person’s words in it unread; the person’s Approve settles their own addressed comments.
 
 ## Revisit when
 
