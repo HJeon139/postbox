@@ -128,6 +128,8 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 4.9 | The pointer moves onto a button while the person has a comment box open, and an update lands | the button stays under the pointer | Today; a test (#2251) |
 | 4.10 | The window gets taller while they read, and an update lands after | the line now at the middle doesn’t move | Today; a test (#2251) |
 | 4.11 | A click, and then an update | the place held before the click is let go | Today; a test (#2244) |
+| 4.12 | A thread opens at its review’s top, and a comment redraws the review before its diagram has | it’s still at its top | New (#2251: 1 of 10 loads lands past it) |
+| 4.13 | The person scrolls, clicks or types as it opens | it’s never moved back to the top | Today; a test (#2251) |
 
 It also settles five parts of #2244 that can go with every spec still passing: each gets a test that needs it, or is deleted.
 
