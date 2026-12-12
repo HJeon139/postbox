@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.21.2 (2026-12-12)
+
+### Fixes
+
+- **tools:** shoot-uat imports uploadFile from its own module
+- **tools:** shoot-uat waits for what it shoots to finish drawing
+
 ## 5.21.1 (2026-12-12)
 
 ### Fixes
