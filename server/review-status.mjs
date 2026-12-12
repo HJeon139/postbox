@@ -3,7 +3,7 @@
 // a notice that wakes no one, and until it has, its updates keep the person’s status (unreadStatuses;
 // designs/review-experience.md, “The person takes part like any reviewer”, decision 7).
 
-import { OUTDATED, personNext, threadsError } from '../shared/review-comments.mjs';
+import { hasLeft, personNext, threadsError } from '../shared/review-comments.mjs';
 import { httpError, refuseRetired } from './helpers.mjs';
 
 /** The act a resolve or reopen is, as the page sends it: like a correction’s, it can’t be a block’s own action id. */
@@ -25,7 +25,7 @@ export function setThreadStatus(rt, threadId, itemId, values) {
   const threads = it.block.threads ?? [];
   const thread = threads.find((t) => t.id === values?.threadId);
   if (!thread) throw httpError(404, 'That isn’t a thread on this review. Reload the page to see its threads as they are.');
-  if (thread.status === OUTDATED || thread.outdated) throw httpError(409, 'That thread’s text is gone from the draft, so it stays as it is.');
+  if (hasLeft(thread)) throw httpError(409, 'That thread’s text is gone from the draft, so it stays as it is.');
   if (thread.status === status) return { ok: true, unchanged: true };
   refuseRetired(rt.s.sessions[it.sessionId]);
   const next = threads.map((t) => (t === thread ? { ...t, status } : t));

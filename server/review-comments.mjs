@@ -9,11 +9,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { ADDRESSED, commentErrors, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
+import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { ownedAuthors } from './review-authors.mjs';
+import { repliedIn } from './review-reopen.mjs';
 import { settle, settledText } from './review-rereview.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
@@ -41,7 +42,7 @@ export function reviewBlock(apps, sessionId, args) {
   if (problems.length) return no(`Nothing was added: ${problems.slice(0, 5).join(' ')}`);
 
   // A review stored before the author rule reads as its agent’s, as update_block reads it (#1208).
-  const { threads: commented, added } = withComments(ownedAuthors(it).block.threads ?? [], comments, se.handle);
+  const { threads: commented, added } = withComments(ownedAuthors(it).block, comments, se.handle);
   // Its own threads it settles at its re-review (#2216): an approval resolves those addressed, or it names them.
   const settled = settle(commented, se.handle, asked);
   if ('message' in settled) return settled;
@@ -129,8 +130,8 @@ export function keepReviewThreads(existing, block) {
     // agent’s own that someone replied in, sent back where it was; one the agent puts elsewhere is there.
     const there = own(before.comments[0]) && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k])) ? t : placed(before);
     const { comments: _, status: __, ...place } = there;
-    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213).
-    const gone = there.outdated ? there.status : null;
+    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213), until a reply reopens it.
+    const gone = hasLeft(there) ? there.status : null;
     const status = gone ?? settledBy(before, t.status, own);
     return { ...place, id: t.id, status, comments: [...before.comments, ...added] };
   });
@@ -185,18 +186,18 @@ function argsOf(args) {
 
 /**
  * A block’s threads with an agent’s comments added: each a thread of its own, named for the agent, or a reply in the
- * thread it names. added is each comment with the thread it’s in, as the block’s agent hears it.
- * @param {any[]} before @param {any[]} comments  checked by commentErrors and placeError @param {string} handle
+ * thread it names, which reopens a finished one (review-reopen.mjs). added is each comment with the thread it’s in, as the block’s agent hears it.
+ * @param {any} block @param {any[]} comments  checked by commentErrors and placeError @param {string} handle
  */
-function withComments(before, comments, handle) {
+function withComments(block, comments, handle) {
   const author = `@${handle}`;
-  const threads = [...before];
+  const threads = [...(block.threads ?? [])];
   const added = [];
   const ids = new Set(threads.map((t) => t.id));
   for (const { text, threadId, ...anchor } of comments) {
     if (threadId !== undefined) {
       const k = threads.findIndex((t) => t.id === threadId);
-      threads[k] = { ...threads[k], comments: [...threads[k].comments, { author, text }] };
+      threads[k] = repliedIn(threads[k], { author, text }, block.content);
       added.push({ threadId, text });
       continue;
     }
