@@ -14,6 +14,23 @@ test.beforeAll(async () => {
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 
+/**
+ * Runs a read’s four automatic retries, and checks that no more follow. The page arms each once the reply to the last
+ * has landed, which the fake clock doesn’t wait for, so a step runs again until its retry goes: a slow reply loses none.
+ * @param {import('@playwright/test').Page} page @param {() => number} attempts  the reads so far, the first included
+ */
+async function runRetries(page, attempts) {
+  for (const [k, step] of [500, 1000, 2000, 4000].entries())
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(step);
+        return attempts();
+      })
+      .toBe(k + 2);
+  await page.clock.runFor(10_000);
+  expect(attempts(), 'and no more than five').toBe(5);
+}
+
 test('#2194 closing the Work pane cancels pending overview retries', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
   await page.clock.install();
@@ -59,8 +76,7 @@ test('#2194 exhausted turn retries stop at the bound and show one Retry notice i
   await expect.poll(() => attempts).toBe(1);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
   // Exhaust all 4 automatic retries (500 + 1000 + 2000 + 4000 ms), then verify no further retries fire.
-  for (const step of [500, 1000, 2000, 4000, 5000]) await page.clock.runFor(step);
-  expect(attempts).toBe(5);
+  await runRetries(page, () => attempts);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
   // Clicking Retry hides the notice immediately while the manual retry is in flight (`running ||`), then draws rows.
   let releaseManual;
@@ -259,7 +275,6 @@ test('#2194 a failed batch whose newest turn has only a record still shows one R
   await page.goto(`${app.origin}/#/t/${convId}`);
   await expect.poll(() => attempts).toBe(1);
   expect(lastBatch.at(-1)).toBe('tu_rec_only');
-  for (const step of [500, 1000, 2000, 4000]) await page.clock.runFor(step);
-  expect(attempts).toBe(5);
+  await runRetries(page, () => attempts);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
 });
