@@ -27,7 +27,9 @@ export function personReview(it, values, revision) {
     const anchor = given1.region ? { ...given1, anchor: regionAnchor(given1, threads) } : given1;
     const k = threadId === undefined ? -1 : threads.findIndex((t) => t.id === threadId);
     if (k > -1) {
-      threads[k] = { ...threads[k], comments: [...threads[k].comments, { author: PERSON, text }] };
+      // A reply in a resolved thread reopens it, as on a pull request (designs/review-experience.md, decision 7).
+      const status = threads[k].status === 'resolved' ? 'open' : threads[k].status;
+      threads[k] = { ...threads[k], status, comments: [...threads[k].comments, { author: PERSON, text }] };
       made.add(threadId);
       return { ...anchor, threadId, text };
     }
