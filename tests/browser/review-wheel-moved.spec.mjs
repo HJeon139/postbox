@@ -3,8 +3,9 @@
 // designs/review-experience.md, “Revisions don’t move the person”).
 
 import { expect, test } from '@playwright/test';
+import { seedBigRoom } from '../../tools/uat/big-room.mjs';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
-import { roundsRoom } from './review-rounds.mjs';
+import { draftAt, roundsRoom } from './review-rounds.mjs';
 import {
   arrowUp,
   drag,
@@ -143,9 +144,9 @@ test('in a topic thread, a review whose end still shows doesn’t take the perso
   expect(Math.abs(((await other.boundingBox())?.y ?? Number.NaN) - was), 'the review they read is still there').toBeLessThan(250);
 });
 
-/** Another message from the author, after everything else. @param {any} r @param {string} title */
-function post(r, title) {
-  const block = { id: `${title}-${r.blockId}`, type: 'review', version: 1, title: `${title}.md`, fallback: title, format: 'markdown', content: title };
+/** Another message from the author, after everything else. @param {any} r @param {string} title @param {string} [content] */
+function post(r, title, content = title) {
+  const block = { id: `${title}-${r.blockId}`, type: 'review', version: 1, title: `${title}.md`, fallback: title, format: 'markdown', content };
   const said = r.tools('author').show_block({ block });
   expect(said.ok, said.message).toBe(true);
 }
@@ -189,3 +190,35 @@ for (const [then, view] of /** @type {const} */ ([
     const shown = await page.locator('#main > [data-key]').evaluateAll((els) => els.map((el) => /** @type {HTMLElement} */ (el).dataset.key));
     expect(shown).toEqual(room.app.store.items(r.thread.id).map((/** @type {any} */ i) => i.id));
   });
+
+test('a review that moved while it was full screen closes where it was, with focus on its button, in a long conversation', async ({ page }) => {
+  // The review starts past the middle of the view, so the message above it is what the conversation would hold, and the
+  // one after it, thousands of pixels tall, now goes between the two.
+  const r = await room.open(page, 'Closed, long', { revisions: 1 });
+  seedBigRoom(room.app.store, r.thread.id, { count: 100 });
+  r.round();
+  post(r, 'after', draftAt(1));
+  await page.goto('about:blank');
+  await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
+  await synced(page, room.app);
+  await settled(page);
+  const item = r.block.locator('xpath=ancestor-or-self::*[@data-key][1]');
+  const top = async () => (await item.boundingBox())?.y ?? Number.NaN;
+  await expect(async () => {
+    await item.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - 500));
+    await settled(page);
+    expect(Math.abs((await top()) - 500), 'past the middle of the view').toBeLessThan(2);
+  }).toPass();
+  await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await page.mouse.wheel(0, 1500);
+  await settled(page);
+  r.revise();
+  await synced(page, room.app);
+  await settled(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.rv-full')).toHaveCount(0);
+  await settled(page);
+  await expectLast(page, r);
+  expect(Math.abs((await top()) - 500), 'the review is where it was').toBeLessThan(3);
+  await expect(r.block.getByRole('button', { name: 'Full screen', exact: true })).toBeFocused();
+});

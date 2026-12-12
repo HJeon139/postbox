@@ -56,6 +56,7 @@ import { failedOnHost, hostChanged, hostEnd, hostTurnsList, markRemote, ranHere 
 import { threadMenu } from './thread-menu.mjs';
 import { announceStreaming, openMenu, say, toast } from './ui.mjs';
 import { viewAskBlock } from './view-ask-card.mjs';
+import { jumpBack } from './view-jump.mjs';
 import { drawUntilPainted } from './view-skip.mjs';
 import { mountView } from './view-state.mjs';
 import { welcome } from './welcome.mjs';
@@ -226,10 +227,18 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   if (!inPanel) nameOnFocus(el);
 
   // A review full screen that an update moves to the end stays where it is until it closes: moved, its box would lose the
-  // person’s scroll (review-full.mjs). Then the page is built again, in order, around what they were in.
+  // person’s scroll (review-full.mjs). Then the page is built again, in order, around the review, which stays where it
+  // was on the screen, with focus on its button: what was above it can be thousands of pixels from its new place (#2243).
   let moved = false;
-  el.addEventListener(FULL_CLOSED, () => {
-    if (moved) heard({ type: 'load' });
+  el.addEventListener(FULL_CLOSED, (e) => {
+    if (!moved) return;
+    const id = /** @type {HTMLElement} */ (e.target).dataset.blockItem ?? '';
+    const top = nodes.get(id)?.getBoundingClientRect().top ?? 0;
+    heard({ type: 'load', data: { anchor: id } });
+    const review = nodes.get(id);
+    if (!review) return;
+    jumpBack(review, top);
+    /** @type {HTMLElement | null} */ (review.querySelector('.rv-full-btn'))?.focus({ preventScroll: true });
   });
   const heard = (/** @type {any} */ ch) => {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
