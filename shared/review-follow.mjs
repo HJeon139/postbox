@@ -1,12 +1,14 @@
-// Where a revision puts a review's comments, sent or draft, by one rule on the server and the page (#2213, designs/review-experience.md, decision 9 as the owner ruled it
-// on 11 December 2026): a sent line comment follows its line only when the diff keeps that line, unchanged in place or
+// Where a revision puts a review's comments, sent or draft, by one rule on the server and the page (#2213,
+// designs/review-experience.md, decision 9 as the owner ruled it on 11 December 2026): a sent line comment follows its line only when the diff keeps that line, unchanged in place or
 // moved inside a block with a line found once in each text, and never by a match of its text alone. Where the line diff
 // itself pairs two alike lines, as when one function's body changes and the next is deleted, the comment follows that
 // diff, as the page draws it, so a deleted function's closing brace can carry its comment onto the brace the diff kept
 // in its place. Pure, so the server and the tests share it.
 
+import { changedLines, namedLines } from './changed-lines.mjs';
 import { diffLines } from './line-diff.mjs';
-import { findQuote, splitLines } from './review-diff.mjs';
+import { quoteOf } from './review-comments.mjs';
+import { quoteFinder, splitLines } from './review-diff.mjs';
 
 /** The fewest lines a moved block has for its lines to follow it. */
 const BLOCK = 2;
@@ -16,47 +18,77 @@ const BLOCK = 2;
  * (diffLines), and those of a moved block, a run of BLOCK or more old lines the diff dropped that appears whole among
  * the new lines it added, holding a line found once in each text.
  * @param {string[]} was @param {string[]} now @param {import('./line-diff.mjs').Row[]} [rows]  their diff
+ * @param {(line: string) => boolean} [once]  whether a line is found once in each text
  * @returns {Map<number, number>}
  */
-export function keptLines(was, now, rows = diffLines(was, now)) {
+export function keptLines(was, now, rows = diffLines(was, now), once = onceInEach(was, now)) {
   const pairs = rows
     .filter((r) => r.kind === 'same')
     .map((r) => /** @type {[number, number]} */ ([/** @type {number} */ (r.o) - 1, /** @type {number} */ (r.n) - 1]));
-  return new Map([...pairs, ...movedPairs(was, now, pairs, onceInEach(was, now))].map(([i, j]) => [i + 1, j + 1]));
+  return new Map([...pairs, ...movedPairs(was, now, pairs, once)].map(([i, j]) => [i + 1, j + 1]));
 }
 
 /**
  * Where a revision puts comments (#2213). at(c): the comment’s place on its own text in the new one, or null when that
- * text is gone. On lines the revision keeps, it goes with them; a quote elsewhere by findQuote’s rule (found once,
- * anywhere; more than once, the nearest within NEAR lines); a line comment nowhere else, never by its text alone (the
- * owner’s ruling of 11 December 2026). near(line): the kept line, or else the line that replaced it, the next one
- * after it, or the last.
+ * text is gone. On lines the revision keeps, it goes with them; a quote elsewhere by quoteFinder’s rule (found once,
+ * anywhere; more than once, the nearest within NEAR lines), from where it would be on the line its own became; a line
+ * comment nowhere else, never by its text alone (the owner’s ruling of 11 December 2026). near(line): the kept line, or
+ * else the line it became, the next one after it, or the last.
  * @param {string} from @param {string} to
  */
-export function places(from, to) {
+export function places(from, to = '') {
   const was = splitLines(from);
   const now = splitLines(to);
   const rows = diffLines(was, now);
-  const kept = keptLines(was, now, rows);
-  /** @type {number[]} each old line’s nearest new one, by its 1-based number */
-  const next = [];
-  let after = now.length;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    after = rows[i].n ?? after;
-    if (rows[i].o !== undefined) next[/** @type {number} */ (rows[i].o)] = after;
-  }
-  const near = (/** @type {number} */ line) => kept.get(line) ?? next[line] ?? line;
+  const once = onceInEach(was, now);
+  const kept = keptLines(was, now, rows, once);
+  const became = changedLines(rows, now.length);
+  const named = namedLines(was, now);
+  const find = quoteFinder(to);
+  const near = (/** @type {number} */ line) => kept.get(line) ?? became.get(line) ?? now.length;
+  /**
+   * Where a quote on an old line is looked for: a line moved on its own keeps no line comment, but a quote follows its
+   * words, so it’s where the line went, whole or changed. Once for each line, however many quotes it has.
+   */
+  const goes = onceEach((/** @type {number} */ line) => {
+    const text = was[line - 1] ?? '';
+    const on = kept.get(line) ?? (once(text) ? now.indexOf(text) + 1 : (named(line) ?? near(line)));
+    return { on, column: columnOn(text, now[on - 1] ?? '') };
+  });
   /** @param {any} c */
   const at = (c) => {
     const line = kept.get(c.line);
-    const quoted = typeof c.quote === 'string';
-    const lines = quoted ? (c.endLine ?? c.line) - c.line + 1 : 1;
-    // Its lines kept, and still together: the same text, so a quote keeps its columns too.
-    if (line !== undefined && Array.from({ length: lines }, (_v, k) => kept.get(c.line + k)).every((n, k) => n === line + k))
-      return quoted ? { line, col: c.col, endLine: line + lines - 1, endCol: c.endCol } : { line };
-    return quoted ? findQuote(to, c.quote, near(c.line)) : null;
+    if (typeof c.quote !== 'string') return line === undefined ? null : { line };
+    const lines = (c.endLine ?? c.line) - c.line + 1;
+    // Its lines kept, still together, and the quote truly on them: the same text, so it keeps its columns too.
+    const whole = line !== undefined && Array.from({ length: lines }, (_v, k) => kept.get(c.line + k)).every((n, k) => n === line + k);
+    if (whole && quoteOf(was, c) === c.quote.replace(/\r\n?/g, '\n')) return { line, col: c.col, endLine: line + lines - 1, endCol: c.endCol };
+    const { on, column } = goes(c.line);
+    return find(c.quote, on, column(c.col ?? 1));
   };
   return { at, near };
+}
+
+/** A function’s answer for each number, worked out once. @template T @param {(n: number) => T} f @returns {(n: number) => T} */
+function onceEach(f) {
+  /** @type {Map<number, T>} */
+  const said = new Map();
+  return (n) => {
+    if (!said.has(n)) said.set(n, f(n));
+    return /** @type {T} */ (said.get(n));
+  };
+}
+
+/**
+ * The column a place on one line has on the line it became: the same before what changed, as far from the end after it.
+ * @param {string} old @param {string} next @returns {(col: number) => number}
+ */
+function columnOn(old, next) {
+  let head = 0;
+  while (head < old.length && head < next.length && old[head] === next[head]) head++;
+  let tail = 0;
+  while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+  return (col) => (col - 1 >= old.length - tail && col - 1 >= head ? col + next.length - old.length : col);
 }
 
 /**

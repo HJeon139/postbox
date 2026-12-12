@@ -9,61 +9,55 @@ export const splitLines = (src) => String(src ?? '').split(/\r\n?|\n/);
 export const NEAR = 20;
 
 /**
- * The rule a comment follows its text by (#2213), over its matches in order of line: the one match, wherever it is,
- * so a moved paragraph keeps its comments; more than one, the nearest to line if it’s within NEAR lines of it, so a
- * common quote doesn’t land on a match far from its line. (A match found once is followed however far, the rule
- * decided in designs/review-experience.md, “Threads”.) offer(at, value) takes each match and says whether a later one
- * could still count; chosen() is the value picked, or null.
- * @template T @param {number} line
+ * Finds quotes in a text, by the rule a comment follows its text by (#2213, designs/review-experience.md, “Threads”):
+ * the one match, wherever it is, so a moved paragraph keeps its comments; more than one, the nearest to line, and on it
+ * to col, if it’s within NEAR lines, so a common quote doesn’t land on a match far from its line. The place found is an
+ * anchor (1-based lines and columns, endCol its last character’s), or null. Matches may overlap (“aa” in “aaa” is there
+ * twice), which only makes it stricter. The text is read once, and each quote costs a few searches of it.
+ * @param {string} text
+ * @returns {(quote: string, line: number, col?: number) => { line: number, col: number, endLine: number, endCol: number } | null}
  */
-function nearestOf(line) {
-  /** @type {T | null} */
-  let first = null;
-  /** @type {{ at: number, value: T } | null} */
-  let best = null;
-  let found = 0;
-  return {
-    /** @param {number} at  the match’s line @param {T} value */
-    offer(at, value) {
-      // Once it’s there twice, a match past NEAR lines below can’t be the one.
-      if (++found > 1 && at > line + NEAR) return false;
-      first ??= value;
-      if (Math.abs(at - line) <= NEAR && (!best || Math.abs(at - line) < Math.abs(best.at - line))) best = { at, value };
-      return true;
-    },
-    chosen: () => (found === 1 ? first : (best?.value ?? null)),
+export function quoteFinder(text) {
+  const t = text.replace(/\r\n?/g, '\n');
+  /** @type {number[]} where each line starts */
+  const starts = [0];
+  for (let k = t.indexOf('\n'); k > -1; k = t.indexOf('\n', k + 1)) starts.push(k + 1);
+  /** The 1-based line a character is on. @param {number} at */
+  const lineAt = (at) => {
+    let lo = 0;
+    let hi = starts.length;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid] <= at) lo = mid;
+      else hi = mid;
+    }
+    return lo + 1;
+  };
+  return (quote, line, col = 1) => {
+    const q = quote.replace(/\r\n?/g, '\n');
+    const first = q ? t.indexOf(q) : -1;
+    if (first < 0) return null;
+    let at = first;
+    if (t.indexOf(q, first + 1) > -1) {
+      // There more than once: the nearest is the last one before where it was, or the first one from there on.
+      const on = Math.min(Math.max(line, 1), starts.length);
+      const was = starts[on - 1] + (on === line ? col - 1 : 0);
+      const far = (/** @type {number} */ k) => (k < 0 ? Number.POSITIVE_INFINITY : Math.abs(lineAt(k) - line));
+      const after = t.indexOf(q, was);
+      const before = was > 0 ? t.lastIndexOf(q, was - 1) : -1;
+      const nearer = far(after) < far(before) || (far(after) === far(before) && after > -1 && after - was < was - before);
+      at = nearer ? after : before;
+      if (far(at) > NEAR) return null;
+    }
+    const start = lineAt(at);
+    const inside = q.split('\n');
+    const from = at - starts[start - 1] + 1;
+    return { line: start, col: from, endLine: start + inside.length - 1, endCol: (inside.length === 1 ? from - 1 : 0) + (inside.at(-1) ?? '').length };
   };
 }
 
-/**
- * Where quote is in text, as an anchor (1-based lines and columns, endCol its last character’s), or null, by
- * nearestOf’s rule. Matches may overlap (“aa” in “aaa” is there twice), which only makes it stricter. One pass over the
- * text, so a server can run it on a long draft.
- * @param {string} text @param {string} quote @param {number} line
- * @returns {{ line: number, col: number, endLine: number, endCol: number } | null}
- */
-export function findQuote(text, quote, line) {
-  const t = text.replace(/\r\n?/g, '\n');
-  const q = quote.replace(/\r\n?/g, '\n');
-  if (!q) return null;
-  const inside = q.split('\n');
-  /** @type {ReturnType<typeof nearestOf<{ line: number, col: number, endLine: number, endCol: number }>>} */
-  const pick = nearestOf(line);
-  let n = 1;
-  let start = 0;
-  let at = 0;
-  for (let k = t.indexOf(q); k > -1; k = t.indexOf(q, k + 1)) {
-    for (; at < k; at++)
-      if (t[at] === '\n') {
-        n++;
-        start = at + 1;
-      }
-    const col = k - start + 1;
-    const here = { line: n, col, endLine: n + inside.length - 1, endCol: (inside.length === 1 ? col - 1 : 0) + (inside.at(-1) ?? '').length };
-    if (!pick.offer(n, here)) break;
-  }
-  return pick.chosen();
-}
+/** Where one quote is in a text (quoteFinder). @param {string} text @param {string} quote @param {number} line */
+export const findQuote = (text, quote, line) => quoteFinder(text)(quote, line);
 
 /** The most an outdated thread keeps of the text it was on (#2213, designs/review-experience.md, decision 9). */
 export const EXCERPT_MAX = 1000;
