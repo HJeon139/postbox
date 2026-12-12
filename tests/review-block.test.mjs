@@ -134,7 +134,6 @@ test('#133: another agent’s comments become threads on the draft, with its han
   const { rt, store, adapter, mine, theirs, item } = await shown();
   const calls = adapter.calls.length;
   const r = rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }, ranged] });
-  assert.equal(r.ok, true, r.message);
   assert.equal(
     r.message,
     'Added 2 comments to @researcher’s plan (revision 1). @researcher hears them now, and can revise. The block still waits on the person.',
@@ -152,7 +151,8 @@ test('#133: another agent’s comments become threads on the draft, with its han
       comments: [{ author: '@critic', text: 'Say which text.' }],
     },
   ]);
-  assert.deepEqual({ ...item().reviews[0], at: 0 }, { handle: 'critic', verdict: 'request_changes', revision: 1, threads: ['critic-1', 'critic-2'], at: 0 });
+  const first = /^{"handle":"critic","personaId":"[^"]+","verdict":"request_changes","revision":1,"threads":\["critic-1","critic-2"\],"at":\d+}$/;
+  assert.match(JSON.stringify(item().reviews[0]), first);
   // The person still decides: nothing answered it, and @researcher still needs them.
   assert.equal(item().answered, false);
   assert.equal(item().revision ?? 1, 1, 'comments aren’t a new revision, so an answer the person is writing still lands');

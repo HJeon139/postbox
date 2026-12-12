@@ -53,7 +53,14 @@ export function reviewBlock(apps, sessionId, args) {
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
   const revision = it.revision ?? 1;
-  const review = { handle: se.handle, ...(verdict ? { verdict } : {}), revision, threads: added.map((c) => c.threadId), at: Date.now() };
+  const review = {
+    handle: se.handle,
+    personaId: se.personaId,
+    ...(verdict ? { verdict } : {}),
+    revision,
+    threads: added.map((c) => c.threadId),
+    at: Date.now(),
+  };
   apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review] });
   // answered is read when the turn takes the entry (turns.mjs, messageOf), so a revision in the answer’s own turn before
   // the review is delivered doesn’t leave a stale answered: true on the event (#716).
@@ -65,13 +72,12 @@ export function reviewBlock(apps, sessionId, args) {
     from: se.handle,
   };
   const heard = tellAuthor(apps, sessionId, { it, where, from: se.handle, event });
-  const n = added.length;
-  const did = settledText(resolved, reopened).join(' and ');
-  return {
-    ok: true,
-    message: `Added ${n} comment${n === 1 ? '' : 's'} to @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`,
-  };
+  return { ok: true, message: addedText(it, { n: added.length, revision, did: settledText(resolved, reopened).join(' and '), heard }) };
 }
+
+/** What the reviewer is told its review did. @param {any} it @param {{ n: number, revision: number, did: string, heard: string }} r */
+const addedText = (it, { n, revision, did, heard }) =>
+  `Added ${n} comment${n === 1 ? '' : 's'} to @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`;
 
 /**
  * The review as an entry in the block’s author’s inbox, and what the reviewer is told of it. Every review keeps its
@@ -125,7 +131,9 @@ export function keepReviewThreads(existing, block, also = []) {
       if (n) said.set(key(c), n - 1);
       return !n && own(c);
     });
-    return { ...withStatus(placed(before), settledBy(before, t.status, own)), comments: [...before.comments, ...added] };
+    // Its author’s own reply in this update reopens an outdated one too.
+    const reopens = before.status === OUTDATED && added.length > 0;
+    return { ...withStatus(placed(before), settledBy(before, t.status, own), reopens), comments: [...before.comments, ...added] };
   });
   const ids = new Set(sent.map((t) => t.id));
   const left = [...stored.values()].filter((t) => theirs.has(t.id) && !ids.has(t.id)).map(placed);
@@ -138,7 +146,8 @@ export function keepReviewThreads(existing, block, also = []) {
  * sends it resolved. @param {any} before  the thread as stored @param {string} sent @param {(c: any) => boolean} own
  */
 function settledBy(before, sent, own) {
-  if (own(before.comments[0]) || sent !== 'resolved') return sent;
+  if (sent !== 'resolved' && sent !== ADDRESSED) return sent === OUTDATED ? 'open' : sent;
+  if (own(before.comments[0])) return 'resolved';
   return before.status === 'resolved' ? 'resolved' : ADDRESSED;
 }
 
@@ -159,9 +168,9 @@ function placer(existing, block) {
 
 /**
  * A placed thread with the status sent: one whose text went stays as it was then, whatever is sent (#2213), until a reply
- * reopens it (review-reopen.mjs). @param {any} t @param {string} status
+ * reopens it (review-reopen.mjs). @param {any} t @param {string} status @param {boolean} [reopens]
  */
-const withStatus = (t, status) => (hasLeft(t) ? t : { ...t, status });
+const withStatus = (t, status, reopens = false) => (hasLeft(t) && !reopens ? t : { ...t, status });
 
 /**
  * A thread moved from one text to the next (#2213), to the place a draft there goes to (places, review-follow.mjs). One

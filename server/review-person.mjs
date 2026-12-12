@@ -4,7 +4,7 @@
 // the answer writes the person’s, and only review_block another agent’s.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { hasLeft, OUTDATED, PERSON, personNext, threadsError } from '../shared/review-comments.mjs';
+import { ADDRESSED, hasLeft, OUTDATED, PERSON, personNext, startedBy, threadsError } from '../shared/review-comments.mjs';
 import { regionAnchor } from '../shared/review-regions.mjs';
 import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
@@ -171,10 +171,11 @@ function readBack(existing, block) {
   const stored = new Map((existing.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t]));
   const threads = block.threads.map((/** @type {any} */ t) => {
     const was = stored.get(t.id);
-    // One a reply reopened takes its agent’s status, as any open thread does (review-reopen.mjs).
-    if (was?.outdated) return { ...was, status: hasLeft(was) || t.status === OUTDATED ? was.status : t.status, comments: t.comments };
-    if (t.status !== OUTDATED) return t;
-    return { ...t, status: was && was.status !== OUTDATED ? was.status : 'open' };
+    // Whether the status sent counts is keepReviewThreads’ to say: it does once a reply reopened the thread.
+    if (was?.outdated) return { ...was, status: t.status === OUTDATED ? was.status : t.status, comments: t.comments };
+    if (t.status === OUTDATED) return { ...t, status: was && was.status !== OUTDATED ? was.status : 'open' };
+    // One its author started is settled by its author, so addressed, which waits on a thread’s starter, is resolved.
+    return t.status === ADDRESSED && (!was || startedBy(was, existing.handle)) ? { ...t, status: 'resolved' } : t;
   });
   return { ...block, threads };
 }
