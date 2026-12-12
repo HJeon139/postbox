@@ -144,6 +144,7 @@ const KINDS = {
     'admission: never resumed beside a live process',
   ],
   'review-comments.mjs': [['reviewBlock:running.turnOf', 'reviewBlock:running.turnOf'], 'identity'],
+  'review-status.mjs': [['unreadNotices:running.turnOf'], 'identity: between turns, what a turn took and hasn’t read is still unread'],
   'run-clock.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'refuseStart:running.busy', 'stopHeldTurn:rt.turns.get', 'unconfirmedStops:rt.turns.has'],
     'process control and admission; its stops reach an idle process too (working)',
