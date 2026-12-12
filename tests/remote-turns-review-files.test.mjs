@@ -5,41 +5,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { onTool } from '../server/remote/turns-tools.mjs';
 import { REVIEW_IMAGES } from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
-import { png, reviewBlock, setup } from './review-files-fixture.mjs';
+import { fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 const b64 = (s) => Buffer.from(s).toString('base64');
-
-/** Applies one call from a host, as server/remote/turns.mjs does, from inside the agent’s turn; gives the reply. */
-async function fromHost(f, name, args) {
-  return f.during(async () => {
-    const replies = [];
-    const rts = {
-      rt: f.rt,
-      byTurn: new Map([['t_host', { sessionId: f.se.id, rt: f.rt.turns.get(f.se.id) }]]),
-      needed: new Map([
-        [
-          'host_1',
-          {
-            link: {
-              send: (m) => {
-                replies.push(m);
-                return true;
-              },
-            },
-          },
-        ],
-      ]),
-      applying: new Set(),
-      restoring: new Map(),
-      now: () => 1000,
-    };
-    await onTool(/** @type {any} */ (rts), 'host_1', { turn: 't_host', id: `c_${Math.random()}`, name, args });
-    return replies[0];
-  });
-}
 
 test('#780 a host’s base64 review file is stored as a local one is: type, dimensions and the ref from its path', async () => {
   const f = await setup();
@@ -60,7 +30,7 @@ test('#780 a host’s base64 review file is stored as a local one is: type, dime
   );
 });
 
-test('#780 a host’s SVG, or HTML named .png, is refused naming the four types, and nothing is shown', async () => {
+test('#780 a host’s SVG, or HTML named .png, is never stored: it’s skipped, naming the four types', async () => {
   const f = await setup();
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
   for (const [name, body] of [
@@ -68,13 +38,13 @@ test('#780 a host’s SVG, or HTML named .png, is refused naming the four types,
     ['b.png', '<html><script>x()</script></html>'],
   ]) {
     const r = await fromHost(f, 'show_block', reviewBlock(`x-${name}`, [{ name, path: `figs/${name}`, base64: b64(body) }]));
-    assert.equal(r.ok, false, name);
-    assert.match(r.text, /PNG, JPEG, GIF or WebP/, name);
-    assert.equal(f.review(`x-${name}`), undefined, name);
+    assert.equal(r.ok, true, name);
+    assert.match(r.text, /Skipped .*PNG, JPEG, GIF or WebP/, name);
+    assert.deepEqual(f.review(`x-${name}`).files, [], name);
   }
 });
 
-test('#780 a host’s base64 one block over an image’s limit is refused before Postbox decodes it', async () => {
+test('#780 a host’s base64 one block over an image’s limit is skipped before Postbox decodes it', async () => {
   const f = await setup();
   const at = 4 * Math.ceil(REVIEW_IMAGES.reviewImageBytes / 3);
   const over = 'A'.repeat(at + 4);
@@ -90,16 +60,16 @@ test('#780 a host’s base64 one block over an image’s limit is refused before
   } finally {
     Buffer.from = from;
   }
-  assert.equal(r.ok, false);
-  assert.equal(r.text, 'The image “big.png” (up to 5 MiB) is over its limit as it came from the host, so Postbox didn’t read it.');
+  assert.match(r.text, /Skipped “big\.png”: It’s over 5 MiB/);
   assert.deepEqual(decoded, [], 'never decoded');
-  assert.equal(f.review('big'), undefined);
-  // At the length, it still decodes to more than the limit (3 bytes a block): refused once decoded.
+  assert.deepEqual(f.review('big').files, []);
+  // At the length, it still decodes to more than the limit (3 bytes a block): skipped once decoded.
   const just = await fromHost(f, 'show_block', reviewBlock('just', [{ name: 'just.png', path: 'just.png', base64: 'A'.repeat(at) }]));
-  assert.equal(just.text, 'The image “just.png” (up to 5 MiB) is over its limit as it came from the host, so Postbox didn’t read it.');
+  assert.match(just.text, /Skipped “just\.png”: It’s over 5 MiB/);
+  assert.deepEqual(f.review('just').files, []);
 });
 
-test('#780 a host’s base64 with a character outside the alphabet, an = anywhere but its last one or two, or a length not a multiple of 4, is refused', async () => {
+test('#780 a host’s base64 with a character outside the alphabet, an = anywhere but its last one or two, or a length not a multiple of 4, is skipped', async () => {
   const f = await setup();
   const good = png(4, 3).toString('base64');
   for (const [i, base64] of [
@@ -113,18 +83,16 @@ test('#780 a host’s base64 with a character outside the alphabet, an = anywher
     7,
   ].entries()) {
     const r = await fromHost(f, 'show_block', reviewBlock(`bad${i}`, [{ name: 'a.png', path: 'a.png', base64 }]));
-    assert.equal(r.ok, false, String(base64).slice(0, 20));
-    assert.equal(r.text, 'The image “a.png” (up to 5 MiB) didn’t arrive whole from the host, so Postbox didn’t read it.');
-    assert.equal(f.review(`bad${i}`), undefined);
+    assert.match(r.text, /Skipped “a\.png”: It didn’t arrive whole from the host/, String(base64).slice(0, 20));
+    assert.deepEqual(f.review(`bad${i}`).files, []);
   }
 });
 
-test('#780 a local turn can’t hand Postbox base64: a file with no path is refused, and nothing is stored', async () => {
+test('#780 a local turn can’t hand Postbox base64: a file with no path is skipped, and nothing is stored', async () => {
   const f = await setup();
   const r = await f.call('show_block', reviewBlock('fig', [{ name: 'today.png', base64: png(4, 3).toString('base64') }]));
-  assert.equal(r.isError, true);
-  assert.equal(r.text, 'the image “today.png” (up to 5 MiB) needs a path to a file in your folder.');
-  assert.equal(f.review('fig'), undefined);
+  assert.match(r.text, /Skipped “today\.png”: It has no path/);
+  assert.deepEqual(f.review('fig').files, []);
 });
 
 test('#780 a host’s refused review call is answered to the agent that waits for it, not told again at its next turn', async () => {
@@ -133,9 +101,9 @@ test('#780 a host’s refused review call is answered to the agent that waits fo
   arrange.onTell(f.rt, (_sessionId, text) => {
     told.push(text);
   });
-  const r = await fromHost(f, 'show_block', reviewBlock('svg', [{ name: 'a.png', path: 'a.png', base64: Buffer.from('<svg/>').toString('base64') }]));
+  const r = await fromHost(f, 'show_block', reviewBlock('svg', 'a.png'));
   assert.equal(r.ok, false);
-  assert.match(r.text, /PNG, JPEG, GIF or WebP/);
+  assert.match(r.text, /files is a list/);
   assert.deepEqual(
     told.filter((t) => /didn’t go through/.test(t)),
     [],
