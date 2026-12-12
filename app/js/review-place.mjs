@@ -61,11 +61,10 @@ function placeIn(old) {
 /** The key of the item before the one a block is in. @param {Element} block */
 const itemBefore = (block) => /** @type {HTMLElement | null | undefined} */ (block.closest('.transcript > [data-key]')?.previousElementSibling)?.dataset.key;
 /**
- * Whether the person reads block: it’s full screen, they’re typing in it, or it’s across the middle of the window, as
+ * Whether the person reads block: they’re typing in it, or it’s across the middle of the window, as
  * the transcript has it. A control they used there before they went on doesn’t say so. @param {Element} block
  */
 function isRead(block) {
-  if (block.querySelector('.rv-full')) return true;
   const r = block.getBoundingClientRect();
   const middle = innerHeight / 2;
   const active = document.activeElement;
