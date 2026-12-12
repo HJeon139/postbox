@@ -109,13 +109,13 @@ A live sprint or CI board from the team’s own files is the second case.
 
 ## A review’s media
 
-**Proposed** (11 December 2026, for #2219 and #2220; not built). The whole decision is [review-media.md](review-media.md). What it changes here:
-- **A review’s file route serves byte ranges** of files of any size, streamed from the blob store, to the same readers as today: the page on this computer, and hosted, a member of the item’s room. A range is checked against the file’s size, not its hash; a whole read is still checked against its hash.
+**Proposed** (12 December 2026, for #2219 and #2220; not built). The whole decision is [review-media.md](review-media.md). What it changes here:
+- **A review’s file route answers byte ranges,** at most 2 MiB each, to the same readers as today: the page on this computer, and hosted, a member of the item’s room, checked for each request. It finds a file by its name and copy id on the item, never by a path, and every miss is the same 404. Only the types the check knows are served, with `nosniff`.
 - **An SVG is agent content that could run script on Postbox’s origin if opened as a page.** It is drawn only through `<img>`, where a browser runs none of its script and loads nothing it names, and its route answers with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox; default-src 'none'`, so opening its URL downloads it.
-- **Files copy from an agent’s host in chunks of a transfer the host’s broker recorded** for that call, by a transfer id, never by a path Postbox names. Postbox takes a chunk only at the offset it asked for, in strict base64, and never past the recorded size. A file is reopened for its copy only if it is still the one checked (device, inode and size), and its type and limits are checked again on the bytes copied.
-- **What counts a review’s files and what copies them stays private** (`reviewMedia`, `reviewMediaReleases`, `mediaCopies`; when built, AGENTS.md’s list of private keys and `tests/published-kept-out.test.mjs`, which seeds a value for each, gain them), as `published` and `appNotes` are, and a copy’s result, `item.file`, reaches only pages with its conversation open.
-- **A file still copying is served from its draft,** by the `copy` id on the item’s record, never a path, to the same readers, and only after its first 64 KiB is checked again; those bytes are hashed when the file is whole.
-- **Every transfer is held to its progress,** 64 KB every 30 seconds, copies and answers alike, and never to a total time.
+- **A file is copied only while it is the one that was checked:** its device, inode, size and modified time are compared as the copy opens it and after the last byte, it must be inside the agent’s folders, and its type is checked again on the bytes copied.
+- **Files copy from an agent’s host in chunks of a transfer the host’s broker recorded** for that call, by a transfer id, never by a path Postbox names. Postbox takes a chunk only at the offset it asked for, in strict base64, and never past the recorded size.
+- **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
+- **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
 ## What reaches the browser
 
@@ -125,7 +125,7 @@ A live sprint or CI board from the team’s own files is the second case.
 
 **The second private key** (#1488). `appNotes`, with its events `app.note`, `app.notes.dropped` and `app.notes.read`, holds what each app sent its agent without the person’s click: a note, which starts no turn. It is private for the same reasons, and held the same ways: the note route answers `{ ok, noted: true }`, `read_app` is its one reader, and `tests/app-notes.test.mjs` holds that `server/app-notes.mjs` is the one server module that reads it. `tests/published-kept-out.test.mjs` sends a second secret as a note through the page’s route and finds it in none of the answers it checks.
 
-**A private key for review threads, proposed** (#2217). `reviewThreads`, with its event `review.thread`, indexes each review’s open threads by reference into the review’s own file. It is private for its size, not for what it holds: it grows with a review’s open threads, and the browser tab needs only the summary on the item and the records it reads a page at a time. One module reads it, `server/review-store.mjs`, as only `server/app-notes.mjs` reads `appNotes`, and a test holds that. The page comes from `GET /api/threads/:id/items/:itemId/review`, through a projection in `server/public-state.mjs` that answers nothing while `items` isn’t public, takes the page from that module, and carries only cards, log entries and comments, the fields the summary and the comment log show; `tests/published-kept-out.test.mjs` gains the route’s case ([review-threads.md](review-threads.md), “What reaches the browser”).
+**A route for a review’s comments, proposed** (#2217, [review-threads.md](review-threads.md), “Pages”). A review’s threads go to a file of its own, and nothing of them is in the state but what the item shows. `GET /api/threads/:id/items/:itemId/review` gives a page of the rest to the same readers as the item, through a projection in `server/public-state.mjs` that answers nothing while `items` isn’t public; `tests/published-kept-out.test.mjs` gains its case. A cursor holds a thread’s id and numbers, never a path or a file offset.
 
 ```mermaid
 flowchart TD
