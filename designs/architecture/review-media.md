@@ -256,7 +256,7 @@ flowchart LR
 |---|---|---|
 | Files a revision names | 8 (`LIMITS.appFiles`) | The review’s page and the item’s record stay small: each file is a place on the page and a record in every snapshot |
 | A name | letters, digits and `- _ .`, up to 64 (`FILE_NAME`) | The name goes in a URL path and a `Content-Disposition` header unescaped |
-| An image’s or a GIF frame’s pixels | 8,192 px a side, 32 megapixels (`reviewImageSide`, `reviewImagePixels`) | The person’s tab: a small file can decode to a bitmap of gigabytes. A GIF’s screen size bounds each frame, since frames are drawn on it |
+| An image’s or a GIF frame’s pixels | 8,192 px a side, 32 megapixels (`reviewImageSide`, `reviewImagePixels`) | The person’s tab: a small file can decode to a bitmap of gigabytes. A GIF’s size is its screen grown to its first frame, as a browser draws it, and later frames are drawn inside that |
 | Free disk | 1 GB kept free | The person’s disk, and the event log’s next write, as for uploads (#870) |
 | The disk line | 10 GB or 10% of the disk free, whichever is smaller | The person learning that the disk is filling while they can still choose what to delete (“Disk: what piles up, and what clears it”) |
 | Past files’ bytes | 1 GiB a review, the newest past file always kept | The disk: a large recording revised many times keeps its older versions only up to this |

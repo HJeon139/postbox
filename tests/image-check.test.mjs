@@ -26,9 +26,21 @@ const segment = (marker, body) => [0xff, marker, ...u16be(body.length + 2), ...b
 const APP0 = segment(0xe0, [...ascii('JFIF'), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
 const DHT = segment(0xc4, [0x00, ...new Array(16).fill(0)]);
 const sof = (marker, w, h) => segment(marker, [8, ...u16be(h), ...u16be(w), 1, 1, 0x11, 0]);
-const jpeg = (...segments) => Buffer.from([0xff, 0xd8, ...segments.flat(), 0xff, 0xd9]);
+const SOS = segment(0xda, [1, 1, 0, 0, 63, 0]);
+/** A JPEG of these segments, then its scan. */
+const jpeg = (...segments) => Buffer.from([0xff, 0xd8, ...segments.flat(), ...SOS, 0, 0xff, 0xd9]);
 
-const gif = (version, w, h) => Buffer.from([...ascii(version), ...u16le(w), ...u16le(h), 0, 0, 0, 0x3b]);
+/** A GIF of these blocks on a screen of w × h, with no color table. */
+const gif = (version, w, h, ...blocks) => Buffer.from([...ascii(version), ...u16le(w), ...u16le(h), 0, 0, 0, ...blocks.flat(), 0x3b]);
+/** A GIF’s frame, at x, y: its image descriptor, its color table if it has one, and its data in sub-blocks. */
+const frame = (x, y, w, h, { colors = false } = {}) => {
+  const at = [...u16le(x), ...u16le(y), ...u16le(w), ...u16le(h)];
+  return [0x2c, ...at, colors ? 0x81 : 0, ...(colors ? new Array(12).fill(0x2c) : []), 2, 2, 0x4c, 0x01, 1, 0x2c, 0];
+};
+/** What an animated GIF has before a frame: its delay. */
+const DELAY = [0x21, 0xf9, 4, 4, 10, 0, 0, 0];
+/** What one that repeats has before its first. */
+const LOOP = [0x21, 0xff, 11, ...ascii('NETSCAPE2.0'), 3, 1, 0, 0, 0];
 
 /** A RIFF file of the given form and chunks, its size field right unless one is given. */
 const riff = (form, chunk, size) => {
@@ -56,6 +68,59 @@ test('a JPEG is accepted with the size from its start-of-frame, past the segment
 test('a GIF87a and a GIF89a are accepted with the size from the logical screen descriptor', () => {
   assert.deepEqual(imageInfo(gif('GIF89a', 320, 200)), { type: 'image/gif', width: 320, height: 200 });
   assert.deepEqual(imageInfo(gif('GIF87a', 1, 2)), { type: 'image/gif', width: 1, height: 2 });
+});
+
+const sizeOf = (bytes) => {
+  const { width, height } = imageInfo(bytes);
+  return `${width} × ${height}`;
+};
+
+test('an animated GIF is accepted with its screen’s size, when its frames fit it', () => {
+  const animated = gif('GIF89a', 320, 200, LOOP, DELAY, frame(0, 0, 320, 200), DELAY, frame(40, 30, 100, 50, { colors: true }), DELAY, frame(319, 199, 1, 1));
+  assert.equal(sizeOf(animated), '320 × 200');
+});
+
+test('a GIF’s size takes in its whole first frame, where a browser draws it', () => {
+  assert.equal(sizeOf(gif('GIF89a', 10, 10, frame(0, 0, 40, 30))), '40 × 30');
+  assert.equal(sizeOf(gif('GIF89a', 10, 50, LOOP, DELAY, frame(30, 20, 10, 10, { colors: true }))), '40 × 50');
+  // A screen of 0 × 0 is as large as its first frame, and a frame of 0 × 0 still has its place.
+  assert.equal(sizeOf(gif('GIF89a', 0, 0, frame(0, 0, 40, 30))), '40 × 30');
+  assert.equal(sizeOf(gif('GIF89a', 10, 10, frame(30, 20, 0, 0))), '30 × 20');
+  assert.throws(() => imageInfo(gif('GIF89a', 0, 0)), UNREADABLE);
+});
+
+test('a GIF is held to the size limits at that size, and later frames don’t change it', () => {
+  assert.throws(() => imageInfo(gif('GIF89a', 10, 10, frame(0, 0, 8193, 1))), /8,193 × 10 px.*8,192 px/);
+  assert.throws(() => imageInfo(gif('GIF89a', 10, 10, frame(8192, 0, 1, 1))), /8,193 × 10 px.*8,192 px/);
+  assert.throws(() => imageInfo(gif('GIF89a', 10, 10, frame(0, 0, 6000, 6000))), /6,000 × 6,000 px.*33,554,432 px/);
+  assert.equal(sizeOf(gif('GIF89a', 10, 10, frame(0, 0, 10, 10), DELAY, frame(0, 0, 9000, 9000))), '10 × 10');
+});
+
+test('a GIF’s first frame is looked for up to the first byte that starts no block, as a browser looks', () => {
+  const large = frame(0, 0, 9000, 9000);
+  assert.equal(sizeOf(gif('GIF89a', 10, 10, [0x3b], large)), '10 × 10');
+  assert.equal(sizeOf(gif('GIF89a', 10, 10, [0x00], large)), '10 × 10');
+  // A frame whose file ends right after its size has that size; one cut before it has none.
+  const cut = gif('GIF89a', 10, 10, frame(0, 0, 40, 30));
+  assert.equal(sizeOf(cut.subarray(0, 13 + 9)), '40 × 30');
+  assert.equal(sizeOf(cut.subarray(0, 13 + 8)), '10 × 10');
+});
+
+test('a GIF cut short anywhere is read or refused, never an error of another kind', () => {
+  const whole = gif('GIF89a', 320, 200, LOOP, DELAY, frame(0, 0, 320, 200, { colors: true }), DELAY, frame(0, 0, 9, 9));
+  for (let end = 10; end <= whole.length; end++) assert.equal(sizeOf(whole.subarray(0, end)), '320 × 200', `cut at ${end}`);
+  for (let end = 6; end < 10; end++) assert.throws(() => imageInfo(whole.subarray(0, end)), UNREADABLE);
+  // Bytes of any value in place of any one: a size, or a refusal with its code.
+  for (let at = 6; at < whole.length; at++)
+    for (const value of [0x00, 0x01, 0x21, 0x2c, 0x3b, 0xff]) {
+      const bytes = Buffer.from(whole);
+      bytes[at] = value;
+      try {
+        assert.equal(imageInfo(bytes).type, 'image/gif');
+      } catch (e) {
+        assert.match(String(e.code), /^(unreadable|too-large)$/, `${value} at ${at}`);
+      }
+    }
 });
 
 test('a lossy WebP (VP8) is accepted with the size from its frame header', () => {
@@ -109,6 +174,24 @@ test('a JPEG with no start-of-frame is refused, not passed', () => {
   assert.throws(() => imageInfo(jpeg(APP0, DHT)), UNREADABLE);
   // Nor one whose frame header is cut off inside the buffer.
   assert.throws(() => imageInfo(Buffer.from([0xff, 0xd8, ...APP0, ...sof(0xc0, 8, 8).slice(0, 7)])), UNREADABLE);
+});
+
+test('a JPEG is refused when its size could be read two ways', () => {
+  assert.throws(() => imageInfo(jpeg(APP0, sof(0xc0, 8, 8), sof(0xc0, 40, 40))), UNREADABLE);
+  assert.throws(() => imageInfo(jpeg(sof(0xc2, 40, 40), DHT, sof(0xc2, 8, 8))), UNREADABLE);
+  // Nor with an image that starts or ends again before its data.
+  const inside = sof(0xc0, 40, 40);
+  assert.throws(() => imageInfo(jpeg(sof(0xc0, 8, 8), segment(0xd8, inside))), UNREADABLE);
+  assert.throws(() => imageInfo(jpeg(sof(0xc0, 8, 8), [0xff, 0xd9, 0, 2], inside)), UNREADABLE);
+});
+
+test('a JPEG is accepted with segments after its start-of-frame, and whatever follows its scan', () => {
+  assert.equal(sizeOf(jpeg(APP0, sof(0xc0, 800, 600), DHT, segment(0xfe, ascii('a comment')))), '800 × 600');
+  // Stray bytes between two segments are skipped, as browsers skip them, and a start-of-frame past them still counts.
+  assert.equal(sizeOf(jpeg(sof(0xc0, 800, 600), [0, 1, 2], DHT)), '800 × 600');
+  assert.throws(() => imageInfo(jpeg(sof(0xc0, 8, 8), [0, 1, 2], sof(0xc0, 40, 40))), UNREADABLE);
+  // A phone’s photo can hold a second, whole image after the first.
+  assert.equal(sizeOf(Buffer.concat([jpeg(sof(0xc0, 800, 600)), jpeg(sof(0xc0, 40, 40))])), '800 × 600');
 });
 
 test('an empty buffer is refused', () => {
