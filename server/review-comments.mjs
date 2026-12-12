@@ -13,7 +13,7 @@ import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
-import { repliedIn } from './review-reopen.mjs';
+import { finished, reopened, repliedIn } from './review-reopen.mjs';
 import { nothingNew, settle, settledText } from './review-rereview.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
@@ -53,14 +53,9 @@ export function reviewBlock(apps, sessionId, args) {
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
   const revision = it.revision ?? 1;
-  const review = {
-    handle: se.handle,
-    personaId: se.personaId,
-    ...(verdict ? { verdict } : {}),
-    revision,
-    threads: added.map((c) => c.threadId),
-    at: Date.now(),
-  };
+  // Counted before it’s written: past the cap its author isn’t woken, so it can be sent again (nothingNew).
+  const unheard = countWake(apps, where) !== null;
+  const review = reviewOf(se, { verdict, revision, added, unheard });
   apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review] });
   // answered is read when the turn takes the entry (turns.mjs, messageOf), so a revision in the answer’s own turn before
   // the review is delivered doesn’t leave a stale answered: true on the event (#716).
@@ -71,9 +66,23 @@ export function reviewBlock(apps, sessionId, args) {
     values: { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) },
     from: se.handle,
   };
-  const heard = tellAuthor(apps, sessionId, { it, where, from: se.handle, event });
+  const heard = unheard ? `@${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}` : tellAuthor(apps, sessionId, { it, where, from: se.handle, event });
   return { ok: true, message: addedText(it, { n: added.length, revision, did: settledText(resolved, reopened).join(' and '), heard }) };
 }
+
+/**
+ * A review as the block records it: who, its verdict and the revision it’s on, and the threads it spoke in. @param {any} se
+ * @param {{ verdict?: string, revision: number, added: any[], unheard: boolean }} r  unheard: its author wasn’t woken for it
+ */
+const reviewOf = (se, { verdict, revision, added, unheard }) => ({
+  handle: se.handle,
+  personaId: se.personaId,
+  ...(verdict ? { verdict } : {}),
+  revision,
+  threads: added.map((c) => c.threadId),
+  at: Date.now(),
+  ...(unheard ? { unheard } : {}),
+});
 
 /** What the reviewer is told its review did. @param {any} it @param {{ n: number, revision: number, did: string, heard: string }} r */
 const addedText = (it, { n, revision, did, heard }) =>
@@ -86,7 +95,6 @@ const addedText = (it, { n, revision, did, heard }) =>
  */
 function tellAuthor(apps, sessionId, { it, where, from, event }) {
   let heard = `@${it.handle} hears ${event.values.comments.length ? 'them' : 'it'} now, and can revise.`;
-  if (countWake(apps, where)) return `@${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}`;
   try {
     // A review is the one entry an agent makes without an @-mention: its block’s author’s, pointing at the block. Until
     // Turns builds a turn’s input from entries, the entry carries the event its turn is given.
@@ -123,7 +131,10 @@ export function keepReviewThreads(existing, block, also = []) {
     const before = stored.get(t.id);
     if (!before) return t;
     // Its agent’s alone: its words and status are its own.
-    if (!theirs.has(t.id)) return { ...withStatus(placed(before), t.status), comments: t.comments };
+    if (!theirs.has(t.id)) {
+      const replied = t.comments.length > before.comments.length;
+      return { ...settledBy(placed(before), before, { status: t.status, replied, own: true, content: block.content }), comments: t.comments };
+    }
     const said = new Map();
     for (const c of before.comments) said.set(key(c), (said.get(key(c)) ?? 0) + 1);
     const added = t.comments.filter((c) => {
@@ -131,9 +142,10 @@ export function keepReviewThreads(existing, block, also = []) {
       if (n) said.set(key(c), n - 1);
       return !n && own(c);
     });
-    // Its author’s own reply in this update reopens an outdated one too.
-    const reopens = before.status === OUTDATED && added.length > 0;
-    return { ...withStatus(placed(before), settledBy(before, t.status, own), reopens), comments: [...before.comments, ...added] };
+    return {
+      ...settledBy(placed(before), before, { status: t.status, replied: added.length > 0, own: own(before.comments[0]), content: block.content }),
+      comments: [...before.comments, ...added],
+    };
   });
   const ids = new Set(sent.map((t) => t.id));
   const left = [...stored.values()].filter((t) => theirs.has(t.id) && !ids.has(t.id)).map(placed);
@@ -141,14 +153,22 @@ export function keepReviewThreads(existing, block, also = []) {
 }
 
 /**
- * The status the block’s agent sends for a thread it has: its own, as sent; one someone else started, resolved by the
- * agent, is addressed until its starter or the person settles it (#2216), and one they settled stays so while the agent
- * sends it resolved. @param {any} before  the thread as stored @param {string} sent @param {(c: any) => boolean} own
+ * A stored thread as its review’s agent’s update leaves it (designs/architecture/review-threads.md, “Reopening a finished
+ * thread”). Its own is as it sends it. One someone else started it only addresses, for its starter or the person to
+ * settle (#2216); once addressed or settled, only a reply from it opens it again, never a status, which a copy read
+ * before sends back. One whose text went stays as it was then, until a reply reopens it.
+ * @param {any} t  the thread, placed in the update’s text @param {any} before  as stored
+ * @param {{ status: string, replied: boolean, own: boolean, content: string | undefined }} sent  what the update says of it;
+ *   own: whether the agent started it
  */
-function settledBy(before, sent, own) {
-  if (sent !== 'resolved' && sent !== ADDRESSED) return sent === OUTDATED ? 'open' : sent;
-  if (own(before.comments[0])) return 'resolved';
-  return before.status === 'resolved' ? 'resolved' : ADDRESSED;
+function settledBy(t, before, { status, replied, own, content }) {
+  const reopens = replied && finished(before);
+  if (hasLeft(t) && !reopens) return t;
+  const done = status === 'resolved' || status === ADDRESSED;
+  const back = reopens ? reopened(t, content) : t;
+  if (own) return { ...back, status: done ? 'resolved' : 'open' };
+  if (done && (reopens || before.status !== 'resolved')) return { ...back, status: ADDRESSED };
+  return { ...back, status: replied ? 'open' : before.status };
 }
 
 /**
@@ -165,12 +185,6 @@ function placer(existing, block) {
   const was = splitLines(from);
   return (t) => follow(t, { at, was, revision });
 }
-
-/**
- * A placed thread with the status sent: one whose text went stays as it was then, whatever is sent (#2213), until a reply
- * reopens it (review-reopen.mjs). @param {any} t @param {string} status @param {boolean} [reopens]
- */
-const withStatus = (t, status, reopens = false) => (hasLeft(t) && !reopens ? t : { ...t, status });
 
 /**
  * A thread moved from one text to the next (#2213), to the place a draft there goes to (places, review-follow.mjs). One

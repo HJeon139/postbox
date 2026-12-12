@@ -31,10 +31,10 @@ const over = (before, after, was, now) =>
  * the write, which patches the item in place. The person’s threads make none: they read them when they look.
  * @param {any} apps @param {any} author  the session that revises @param {any} existing  the review as it is
  * @param {any} patch  the revision to write @param {string} where  the thread the review is in
- * @returns {() => void}
+ * @returns {() => string[]}  sends them, and returns who was asked
  */
 export function rereview(apps, author, existing, patch, where) {
-  if (patch.block?.type !== 'review') return () => {};
+  if (patch.block?.type !== 'review') return () => [];
   const before = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   const was = splitLines(existing.block.content);
   const now = splitLines(patch.block.content);
@@ -43,15 +43,10 @@ export function rereview(apps, author, existing, patch, where) {
   for (const t of patch.block.threads ?? []) {
     const b = before.get(t.id);
     const starter = b?.comments[0]?.author;
-    if (
-      !b ||
-      !(WAITING.has(b.status) || (b.status === OUTDATED && t.status === ADDRESSED)) ||
-      typeof starter !== 'string' ||
-      starter[0] !== '@' ||
-      startedBy(b, author.handle)
-    )
-      continue;
-    if (over(b, t, was, now)) handles.add(starter.slice(1));
+    if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle)) continue;
+    // A finished one the author addresses again, with a reply, asks too; and so does one the chain’s cap kept from asking.
+    const asks = (WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now);
+    if (asks || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1)))) handles.add(starter.slice(1));
   }
   // Read as written, as what decides a write reads (tests/store-held-guard.test.mjs).
   const members = apps.sessions.pendingIn(author.threadId);
@@ -59,10 +54,14 @@ export function rereview(apps, author, existing, patch, where) {
 }
 
 /**
- * Sends each reviewer its Re-review, pointing at the block. @param {any} apps
+ * Sends each reviewer its Re-review, pointing at the block, and returns who was asked. One the chain’s cap stopped is
+ * kept on the item (unasked), so the author’s next update asks it. @param {any} apps
  * @param {{ author: any, handles: Set<string>, members: any[], existing: any, patch: any, where: string }} r
+ * @returns {string[]}
  */
 function send(apps, { author, handles, members, existing, patch, where }) {
+  const asked = [];
+  const unasked = new Set(existing.unasked);
   for (const handle of handles) {
     // The agent that reviewed, not another that took its handle since.
     const by = (existing.reviews ?? []).filter((/** @type {any} */ r) => r.handle === handle).at(-1)?.personaId;
@@ -70,6 +69,7 @@ function send(apps, { author, handles, members, existing, patch, where }) {
     if (!se) continue;
     if (countWake(apps, where)) {
       apps.sessions.tell(author.id, `@${handle} wasn’t asked to re-review ${patch.block.id}: ${REVIEW_STOPPED}`);
+      unasked.add(handle);
       continue;
     }
     const event = { blockId: patch.block.id, revision: patch.revision ?? existing.revision ?? 1, action: 'rereview', from: author.handle };
@@ -82,7 +82,11 @@ function send(apps, { author, handles, members, existing, patch, where }) {
       // No blockItemId: a re-review isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
       message: { kind: 'event', event },
     });
+    asked.push(handle);
+    unasked.delete(handle);
   }
+  if (unasked.size || existing.unasked?.length) apps.threads.patchItem(where, existing.id, { unasked: [...unasked] });
+  return asked;
 }
 
 /** The revision a reviewer last reviewed. @param {any} it  the review’s item @param {string} handle */
@@ -92,17 +96,18 @@ const lastReviewed = (it, handle) => (it.reviews ?? []).filter((r) => r.handle =
  * The threads a reviewer’s re-review is about: those it started that still wait, and those whose text a revision since
  * its last review took, which only a reply reopens. @param {any} it @param {string} handle
  */
-const threadsFor = (it, handle) =>
-  (it.block.threads ?? []).filter(
-    (t) => startedBy(t, handle) && (WAITING.has(t.status) || (t.status === OUTDATED && t.outdated.revision >= lastReviewed(it, handle))),
-  );
+function threadsFor(it, handle) {
+  const reviewed = lastReviewed(it, handle);
+  return (it.block.threads ?? []).filter((t) => startedBy(t, handle) && (WAITING.has(t.status) || (t.status === OUTDATED && t.outdated.revision >= reviewed)));
+}
 
 /**
- * Whether a Re-review has nothing left for its reviewer, so it starts no turn (#1975): the review is gone or closed, or
- * every thread of the reviewer’s was settled since, on the revision it last reviewed.
+ * Whether a Re-review has nothing left for its reviewer, so it starts no turn (#1975): the review is gone or closed, or,
+ * on the revision it last reviewed, every thread of the reviewer’s was settled since, or is open for its author.
  * @param {any} it  the review’s item now, or null @param {string} handle  the reviewer’s
  */
-export const spent = (it, handle) => !it || Boolean(it.closed) || ((it.revision ?? 1) <= lastReviewed(it, handle) && !threadsFor(it, handle).length);
+export const spent = (it, handle) =>
+  !it || Boolean(it.closed) || ((it.revision ?? 1) <= lastReviewed(it, handle) && threadsFor(it, handle).every((t) => t.status === 'open'));
 
 /**
  * A Re-review entry as its turn is given it: read from the block as it is now, so however many wait, the reviewer
@@ -177,12 +182,15 @@ export function settle(threads, handle, { verdict, resolve, reopen }) {
 /**
  * Why a review that says nothing new isn’t sent (#1975), as the person’s isn’t (blocks.mjs, refuseNothingNew): no
  * comment, nothing settled, and the reviewer’s verdict on this revision unchanged. A first approval is something new
- * (decision 10), and a first bare “comment” isn’t. null when it says something.
+ * (decision 10), and a first bare “comment” isn’t; nor is one its author wasn’t woken for, at the chain’s cap, sent yet.
+ * null when it says something.
  * @param {any} it @param {string} handle @param {{ verdict?: string, says: boolean }} review
  */
 export function nothingNew(it, handle, { verdict, says }) {
   if (says) return null;
-  const last = (it.reviews ?? []).filter((r) => r.handle === handle && r.verdict).at(-1);
+  const mine = (it.reviews ?? []).filter((r) => r.handle === handle);
+  if (mine.at(-1)?.unheard) return null;
+  const last = mine.filter((r) => r.verdict).at(-1);
   const same = last ? last.verdict === verdict && last.revision === (it.revision ?? 1) : verdict === 'comment';
   if (verdict !== undefined && !same) return null;
   return `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. @${it.handle} wasn’t woken.`;

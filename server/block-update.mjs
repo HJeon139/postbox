@@ -199,7 +199,11 @@ function keptWaiting(apps, { where, se }, existing, block, now) {
   // Named by what’s written: the revision’s previous stays, whatever was sent.
   const written = keptPrevious(block, existing.block);
   const differ = changedKeys(written, existing.block);
-  if (!differ.length) return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.` };
+  if (!differ.length) {
+    // Sent again as it is, it still asks a reviewer the chain’s cap kept from asking (#2216).
+    const asked = rereview(apps, se(), existing, { block: written }, where)().map((h) => ` @${h} is asked to re-review now.`);
+    return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.${asked.join('')}` };
+  }
   writeInPlace(apps, se(), where, existing, { block: written, updatedAt: now });
   return { ok: true, message: `Updated the ${differ.join(', ')} of ${block.id}; it still waits on the person as it was, since nothing they’d answer changed.` };
 }

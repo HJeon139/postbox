@@ -74,8 +74,8 @@ test('#2216 one turn takes every re-review that waits, with the person’s messa
   const s = await busyCritic();
   s.address();
   s.rt.sendMessage(s.t.id, { text: '@critic and this' });
-  s.update({ content: `${V1}\nMore.`, previous: V1, threads: s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'open' })) });
-  s.address();
+  // Its line reworded, the thread asks again.
+  s.update({ content: V1.replace('We index first.', 'We index last.'), previous: V1 });
   assert.equal(waits(s), 2);
   s.release();
   await s.settle();
@@ -148,4 +148,57 @@ test('#2216 a re-review still waiting keeps the chain’s count, as a waiting me
   await s.settle();
   assert.equal(waits(s), 1);
   assert.equal(s.rt.store.pending.thread(s.t.id).hops, 2, 'the review and the re-review');
+});
+
+test('#2216 a reviewer that reopened the thread itself isn’t woken to re-review it', async () => {
+  const s = await busyCritic();
+  s.address();
+  const mine = { blockId: 'plan', reopen: ['critic-1'], comments: [{ threadId: 'critic-1', text: 'Not done.' }] };
+  assert.equal(s.rt.toolsFor(s.critic.id).review_block(mine).ok, true);
+  s.release();
+  await s.settle();
+  await sleep(20);
+  assert.equal(s.rereviews('critic').length, 0);
+  assert.equal(waits(s), 0);
+});
+
+test('#2216 what the cap stopped can be asked again after the person’s message: the same verdict, and the same resolve', async () => {
+  const s = setup();
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  critic(ask);
+  await s.settle();
+  const before = reviewsHeard(s);
+  arrange.setThread(s.rt, s.t.id, { hops: HOP_LIMIT });
+  assert.match(critic({ verdict: 'approve' }).message, /wasn’t woken for them/);
+  s.rt.sendMessage(s.t.id, { text: '@critic go on' });
+  await s.settle();
+  assert.equal(critic({ verdict: 'approve' }).ok, true, 'its author hasn’t heard it');
+  await s.settle();
+  assert.equal(reviewsHeard(s), before + 1);
+  assert.equal(critic({ verdict: 'approve' }).ok, false, 'and now it has');
+
+  arrange.setThread(s.rt, s.t.id, { hops: HOP_LIMIT });
+  const resolved = () => s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' }));
+  s.update({ threads: resolved() });
+  await s.settle();
+  assert.equal(s.rereviews('critic').length, 0);
+  s.rt.sendMessage(s.t.id, { text: '@author go on' });
+  await s.settle();
+  const again = s.update({ threads: resolved() });
+  assert.match(again.message, /@critic is asked to re-review now/);
+  await s.settle();
+  assert.equal(s.rereviews('critic').length, 1);
+  s.update({ threads: resolved() });
+  await s.settle();
+  assert.equal(s.rereviews('critic').length, 1, 'once');
+});
+
+test('#2216 a review that waits keeps the chain’s count, as a waiting mention does', async () => {
+  const s = setup();
+  s.rt.sessions.update(s.author.id, { state: 'failed' });
+  s.rt.toolsFor(s.critic.id).review_block(ask);
+  s.rt.sendMessage(s.t.id, { text: '@perf hello' });
+  arrange.setThread(s.rt, s.t.id, { hops: 1 });
+  await s.settle();
+  assert.equal(s.rt.store.pending.thread(s.t.id).hops, 1);
 });
