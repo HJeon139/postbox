@@ -41,6 +41,7 @@ test('#2215 after a reload, an answered review keeps its verdict chosen and draf
         comments: [
           { line: 2, text: 'Already sent.' },
           { line: 1, text: 'Not sent yet.' },
+          { line: 1, text: 'Already sent.' },
         ],
         on: block.content,
       }),
@@ -51,7 +52,7 @@ test('#2215 after a reload, an answered review keeps its verdict chosen and draf
   const review = page.locator(`#main [data-key="${id}"]`);
   await expect(review.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict that stands').toHaveAttribute('aria-checked', 'true');
   await review.getByRole('radio', { name: 'Lines' }).click();
-  await expect(review.locator('.status-tag.draft'), 'only the comment not sent is a draft').toHaveCount(1);
+  await expect(review.locator('.status-tag.draft'), 'the two not sent are drafts, one in the words of the sent one on another line').toHaveCount(2);
   await expect(review.getByText('Not sent yet.', { exact: true })).toBeVisible();
 });
 
