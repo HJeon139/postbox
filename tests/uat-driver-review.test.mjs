@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { review } from '../tools/uat/driver-review.mjs';
 import { parseScenario } from '../tools/uat/scenario.mjs';
 import { SCHEMA, systemPrompt } from '../tools/uat/tester.mjs';
 
@@ -10,7 +11,7 @@ test('the tester can answer a review, and is told to clear what waits on it befo
   const action = SCHEMA.properties.action.properties;
   assert.ok(action.type.enum.includes('review'));
   assert.deepEqual(action.verdict.enum, ['approve', 'request_changes', 'comment']);
-  assert.deepEqual(action.comments.items.required, ['line', 'text']);
+  assert.deepEqual(action.comments.items.required, ['text'], 'each with a line or a thread');
   // And open a persona’s settings, and its permissions panel, which the mixed-room run couldn’t reach.
   assert.ok(action.type.enum.includes('settings'));
   assert.ok(action.type.enum.includes('send_then_stop'));
@@ -21,4 +22,56 @@ test('the tester can answer a review, and is told to clear what waits on it befo
   assert.match(prompt, /Answer them before you move to the next phase or finish/);
   assert.match(prompt, /settings \{target, permissions\?\}/);
   assert.match(prompt, /send_then_stop \{text, seconds\?\}/);
+});
+
+/** The review step’s helpers, noting what it pressed and typed, with the name each control was found by. */
+function hands({ older = false } = {}) {
+  const did = [];
+  return {
+    did,
+    d: {
+      // An older revision has its way back, and no verdict.
+      ev: async (expr) => (expr.includes('revision-back') ? older : !(older && expr.includes('Verdict'))),
+      byText: (_scope, sel, text) => `${sel} ${text}`,
+      clickAt: async (_at, what) => did.push(`press ${what}`),
+      typeInto: async (at, text) => did.push(`type “${text}” in ${at.includes('textarea[data-new-comment]') ? 'the open box' : at}`),
+    },
+  };
+}
+
+test('a reply goes in the thread it names, with no line and no change of view', async () => {
+  const { d, did } = hands();
+  await review(d, 'it_a', { comments: [{ thread: 'critic’s thread on line 12', text: 'I disagree.' }] });
+  assert.deepEqual(did, [
+    'press Reply in “critic’s thread on line 12”',
+    'type “I disagree.” in the open box',
+    'press “Add draft reply”',
+    'press the verdict “Comment”',
+    'press “Submit review”',
+  ]);
+});
+
+test('a thread named by its button’s whole name is the same thread, and a line comment beside it still opens Lines', async () => {
+  const { d, did } = hands();
+  const comments = [
+    { thread: 'Resolve critic’s thread on line 12', text: 'Not yet.' },
+    { line: 'line 3', text: 'Why three?' },
+  ];
+  await review(d, 'it_a', { verdict: 'request_changes', comments });
+  assert.deepEqual(did.slice(0, 4), [
+    'press “Lines”',
+    'press Reply in “critic’s thread on line 12”',
+    'type “Not yet.” in the open box',
+    'press “Add draft reply”',
+  ]);
+  assert.ok(did.includes('press line 3’s comment button'));
+});
+
+test('on an older revision a reply still goes, and a line comment says to go back first', async () => {
+  const replying = hands({ older: true });
+  await review(replying.d, 'it_a', { comments: [{ thread: 'critic’s thread on line 5 of revision 1', text: 'Not settled.' }] });
+  assert.equal(replying.did.at(-1), 'press “Submit review”');
+  const { d, did } = hands({ older: true });
+  await assert.rejects(review(d, 'it_a', { comments: [{ line: '3', text: 'Why?' }] }), /older revision.*go back/);
+  assert.deepEqual(did, []);
 });

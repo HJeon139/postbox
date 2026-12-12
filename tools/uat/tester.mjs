@@ -9,6 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REFUSE_OTHER_SESSIONS } from '../../shared/claude-inbound.mjs';
 import { sessionTotal } from './cost.mjs';
+import { REVIEW_COMMENTS } from './driver-review.mjs';
 import { STOP_AFTER_MAX_S, TESTER_WAIT_S, WAIT_MAX_S } from './turns.mjs';
 import { judgePrompt, VISUAL_SCHEMA } from './visual-judge.mjs';
 
@@ -127,6 +128,7 @@ export const SCHEMA = {
         fills: { type: 'array', items: { type: 'object', properties: { field: { type: 'string' }, value: { type: 'string' } }, required: ['field', 'value'] } },
         choose: { type: 'array', items: { type: 'string' } },
         button: { type: 'string' },
+        pick: { type: 'string', description: 'act: the row to press in the menu that button opens, such as “Revision 2”.' },
         target: {
           type: 'string',
           description:
@@ -166,11 +168,7 @@ export const SCHEMA = {
         },
         seconds: { type: 'integer' },
         verdict: { enum: ['approve', 'request_changes', 'comment'], description: 'review: your verdict.' },
-        comments: {
-          type: 'array',
-          description: 'review: comments on lines, by the line number shown beside each line.',
-          items: { type: 'object', properties: { line: { type: 'string' }, text: { type: 'string' } }, required: ['line', 'text'] },
-        },
+        comments: REVIEW_COMMENTS,
         answer: { enum: ['stop', 'keep'], description: 'jobs: stop the background jobs too, or keep them running.' },
         interrupt: {
           type: 'object',
@@ -226,8 +224,8 @@ Then choose one action:
 - send_then_stop {text, seconds?}: send a message, wait that many seconds (default 2, at most ${STOP_AFTER_MAX_S}), then press Stop on the active reply. Use this for a deliberate cancellation check. If Postbox asks whether to stop background jobs too, you get its question: answer it with jobs.
 - thread {item, text}: reply in a topic thread on that message, which opens it in the right pane.
 - thread_reply {text}: reply in the thread that’s open in the right pane. Messages inside the pane have no “Reply in thread” of their own.
-- act {item, fills?, choose?, button?}: use a block or card: fill fields by label, pick options by label, press a button by its text. A request to add an agent to the room (“Add critic to this conversation?”) is a card: allow it or not with its button.
-- review {item, verdict, comments}: answer a review block. Approve only what you’d sign off as it is. Otherwise request changes, with at least one comment on a line saying what to change; comment, with comments, when you only have questions.
+- act {item, fills?, choose?, button?, pick?}: use a block or card: fill fields by label, pick options by label, press a button by its text; with pick, a button that opens a menu (a review’s “Revision 4”), then that row of it. A request to add an agent to the room (“Add critic to this conversation?”) is a card: allow it or not with its button.
+- review {item, verdict, comments}: answer a review block. Approve only what you’d sign off as it is. Otherwise request changes, with at least one comment on a line saying what to change; comment, with comments, when you only have questions. To answer in a thread that’s there, give the comment its thread’s name as its buttons show it now, instead of a line. An older revision is read-only, but replying in one of its threads works: you’re back on the newest with the reply in it; to resolve or reopen one, use act with that button’s full name.
 - settings {target, permissions?}: open Settings › Personas and edit that agent (target is its handle), to see what it runs on, its model, permissions and setup; with permissions, also open its permissions panel. You get what they say and their screenshots; they close after.
 - agent_panel {target, backend?, model?, effort?, mode?, shell?}: click that agent’s row in the sidebar’s Agents section, which opens its persona sheet in Settings, set what you give (the backend first, which resets the model and effort when the new backend doesn’t run the model), press Save, and close Settings. You get what the sheet said, what it held when saved, whether it saved, and the agent’s row after. It applies from the agent’s next turn.
 - profile {fills}: open Settings on your profile (the button with your initials in the top bar), write each fill into the field with that label (Name, Also written as, Preferences, Time zone, Pronouns; an empty value clears it), press Save profile, and close Settings. You get what each field held and what the tab says agents are told.

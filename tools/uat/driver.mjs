@@ -123,8 +123,8 @@ export function driver(page, hooks = {}) {
       await press('Enter');
     },
 
-    /** Fills fields, picks options and presses a button inside one item (a block or a card). */
-    async act(key, { fills = [], choose = [], button = null } = {}) {
+    /** Fills fields, picks options and presses a button inside one item (a block or a card), then a row of the menu it opens. */
+    async act(key, { fills = [], choose = [], button = null, pick = null } = {}) {
       for (const { field, value } of fills) {
         const control = `(() => {
           const item = ${ITEM(key)};
@@ -141,6 +141,7 @@ export function driver(page, hooks = {}) {
       // A chip also goes by the “label — description” that items() lists it as (#1782), which its own text doesn’t hold.
       const chip = button && byOption(ITEM(key), 'button.chip', button);
       if (button) await clickAt(`(${byText(ITEM(key), 'button, a[href], [role=button], summary', button)} ?? ${chip})`, `the button “${button}”`);
+      if (button && pick) await clickAt(byText('document', '.menu .mi, [role=menuitem]', pick), `“${pick}” in the menu`);
     },
 
     review(key, opts) {
@@ -277,6 +278,8 @@ export function driver(page, hooks = {}) {
             const label = b.querySelector('.chip-text > span')?.textContent.trim();
             const desc = b.querySelector('.chip-desc')?.textContent.trim();
             if (label) return desc ? label + ' — ' + desc.slice(0, 120) : label;
+            // A review thread’s Reply, Resolve and Reopen share their text, so each goes by its full name (#2215).
+            if (b.closest('.rv-thread-actions')) return b.getAttribute('aria-label');
             return (b.textContent.trim() || b.getAttribute('aria-label') || '').slice(0, 60);
           }).filter(Boolean),
           fields: [...n.querySelectorAll('label')].map((l) => l.textContent.trim().slice(0, 60)).filter(Boolean),
