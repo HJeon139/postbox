@@ -45,7 +45,7 @@ function answerTo(card, sessionId) {
  * - the person’s message, an agent’s mention, or an app’s event (the line it posted in your voice): the item’s text;
  * - a slash command: the command, which the entry carries;
  * - an answer: told from the card it answers;
- * - a review: who reviewed which block.
+ * - a review: who reviewed which block; a re-review: whose block it is, which its agent revised or addressed (#2216).
  * @param {{ source: string, sessionId: string, from?: string, text?: string, message?: any }} e
  * @param {any} item  the item the entry points at, when the page has it
  * @returns {string | null}
@@ -56,6 +56,7 @@ export function queuedText(e, item) {
   if (!item) return null;
   if (e.source === 'answer') return answerTo(item, e.sessionId);
   if (e.source === 'review') return `@${e.from}’s review of ${blockName(item.block)}`;
+  if (e.source === 'rereview') return `${blockName(item.block)} from @${e.from}, to re-review`;
   return item.text ?? null;
 }
 
@@ -63,6 +64,7 @@ export function queuedText(e, item) {
 export function placeholderText(e) {
   if (e.source === 'answer') return 'Your answer.';
   if (e.source === 'review') return `A review from @${e.from}.`;
+  if (e.source === 'rereview') return `A review from @${e.from} to look at again.`;
   if (e.source === 'event') return 'An event from your app.';
   return e.from === 'you' ? 'Your message.' : `A message from @${e.from}.`;
 }

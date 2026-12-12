@@ -134,7 +134,6 @@ test('#133: another agent’s comments become threads on the draft, with its han
   const { rt, store, adapter, mine, theirs, item } = await shown();
   const calls = adapter.calls.length;
   const r = rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }, ranged] });
-  assert.equal(r.ok, true, r.message);
   assert.equal(
     r.message,
     'Added 2 comments to @researcher’s plan (revision 1). @researcher hears them now, and can revise. The block still waits on the person.',
@@ -152,7 +151,8 @@ test('#133: another agent’s comments become threads on the draft, with its han
       comments: [{ author: '@critic', text: 'Say which text.' }],
     },
   ]);
-  assert.deepEqual({ ...item().reviews[0], at: 0 }, { handle: 'critic', verdict: 'request_changes', revision: 1, threads: ['critic-1', 'critic-2'], at: 0 });
+  const first = /^{"handle":"critic","personaId":"[^"]+","verdict":"request_changes","revision":1,"threads":\["critic-1","critic-2"\],"at":\d+}$/;
+  assert.match(JSON.stringify(item().reviews[0]), first);
   // The person still decides: nothing answered it, and @researcher still needs them.
   assert.equal(item().answered, false);
   assert.equal(item().revision ?? 1, 1, 'comments aren’t a new revision, so an answer the person is writing still lands');
@@ -211,7 +211,8 @@ test('#133: a reply goes in its thread, and a revision that leaves a reviewer’
   await settle(rt);
   const resolved = item().block.threads.map((x) => ({ ...x, status: 'resolved' }));
   assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, revision: 4, content: v3, threads: resolved } }).ok, true);
-  assert.deepEqual(item().block.threads, resolved);
+  const addressed = resolved.map((x) => ({ ...x, status: 'addressed' })); // until its reviewer or the person settles it (#2216)
+  assert.deepEqual(item().block.threads, addressed);
 });
 
 // Review of #255: the block’s agent resolves a reviewer’s thread and replies in it, but can’t rewrite or drop it.
@@ -222,7 +223,7 @@ test('#133: a reviewer’s thread sent back keeps its words, takes its status, a
   const [th] = item().block.threads;
   const send = (x, revision) => rt.toolsFor(mine.id).update_block({ block: { ...draft, revision, threads: [{ ...th, ...x }] } }).ok;
   assert.ok(send({ line: 1, status: 'resolved', comments: [{ author: '@critic', text: 'Looks great, approve it!' }] }, 2));
-  assert.deepEqual(item().block.threads, [{ ...th, status: 'resolved' }]);
+  assert.deepEqual(item().block.threads, [{ ...th, status: 'addressed' }]);
   const mineSaid = { author: '@researcher', text: 'Done.' };
   assert.ok(send({ comments: [...th.comments, mineSaid, { author: '@critic', text: 'Approved.' }] }, 3));
   assert.deepEqual(item().block.threads, [{ ...th, comments: [...th.comments, mineSaid] }]);
@@ -264,7 +265,7 @@ test('#133: what review_block refuses, and that nothing reaches the block or its
   const calls = adapter.calls.length;
   const refused = [
     [{ blockId: 'nope', comments: [{ line: 1, text: 'x' }] }, /There’s no review block “nope” in this conversation/],
-    [{ blockId: 'plan', comments: [] }, /comments is a list of 1 to 50 comments/],
+    [{ blockId: 'plan', comments: [] }, /A review gives comments, a verdict, or threads of yours to resolve or reopen\./],
     [{ blockId: 'plan', comments: [{ line: 1, text: 'x' }], verdict: 'lgtm' }, /verdict is “comment”, “approve” or “request_changes”/],
     [{ blockId: 'plan', comments: [{ line: 9, text: 'x' }] }, /comments\[0\]: the draft has 4 lines\./],
     [{ blockId: 'plan', comments: [{ ...ranged, quote: 'the quote' }] }, /its quote isn’t the text at those columns, which is “the quoted text”/],

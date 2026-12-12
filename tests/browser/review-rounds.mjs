@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { png } from '../png.mjs';
-import { startPostbox, synced } from './postbox.mjs';
+import { settled as holdsStill, startPostbox, synced } from './postbox.mjs';
 
 export const REVIEWERS = ['critic', 'perf', 'style'];
 /** How many paragraphs the draft has, each one line, with a heading before every sixth. */
@@ -100,18 +100,31 @@ export async function roundsRoom(name) {
   const personas = ['author', ...REVIEWERS].map((handle) => arrange.persona(rt, handle) ?? rt.createPersona({ handle }));
   /**
    * @param {import('@playwright/test').Page} page @param {string} title
-   * @param {{ topic?: boolean, revisions?: number, content?: string }} [opts]  topic: show it in a topic thread;
-   *   revisions: drive it to that many before the page opens; content: a draft of the spec’s own, not driven in rounds
+   * @param {{ topic?: boolean, revisions?: number, settled?: boolean, content?: string }} [opts]  topic: show it in a
+   *   topic thread; revisions: drive it to that many before the page opens; settled: then the reviewers settle; content: a draft of the spec’s own, not driven in rounds
    */
-  async function open(page, title, { topic = false, revisions = 1, content = draftAt(1) } = {}) {
+  async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1) } = {}) {
     const thread = rt.createThread({ projectId, title, personaIds: personas.map((p) => p.id) });
     const r = await shownReview(app, thread, topic, content);
     r.to(revisions);
+    if (settled) r.settle();
     await page.goto(`${app.origin}/#/t/${thread.id}${topic ? `/side/${r.where}` : ''}`);
     await synced(page, app);
     const block = page.locator(`[data-block-item="${r.itemOf().id}"]`);
     await expect(block).toBeVisible();
-    return { thread, block, ...r };
+    /** One revision on, drawn as agents’ turns are: the reviewers’ comments, the author’s revision, then their re-reviews. */
+    const round = async () => {
+      r.comment();
+      await synced(page, app);
+      await holdsStill(page);
+      r.revise();
+      await synced(page, app);
+      await holdsStill(page);
+      // Settled, the comments leave the draft.
+      r.settle();
+      await synced(page, app);
+    };
+    return { thread, block, ...r, round };
   }
   return { app, open };
 }
@@ -137,12 +150,19 @@ async function shownReview(app, thread, topic, content) {
   const shown = tools('author').show_block(args, { files });
   expect(shown.ok, shown.message).toBe(true);
   const itemOf = () => store.items(where).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === blockId);
+  /** The author replies in every thread, in place. @param {string} text */
+  const reply = (text) => {
+    const { content, threads } = itemOf().block;
+    const said = threads.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text }] }));
+    const replied = tools('author').update_block({ block: { ...base, content, threads: said } });
+    expect(replied.ok, replied.message).toBe(true);
+  };
   /** The author revises it to a text of the spec’s own, outside the rounds. @param {string} text @param {string} previous */
   const reviseTo = (text, previous) => {
     const revised = tools('author').update_block({ block: { ...base, content: text, previous } });
     expect(revised.ok, revised.message).toBe(true);
   };
-  return { where, blockId, itemOf, tools, reviseTo, ...rounds(base, itemOf, tools) };
+  return { where, blockId, itemOf, tools, reply, reviseTo, ...rounds(base, itemOf, tools) };
 }
 
 /**
@@ -186,6 +206,15 @@ function rounds(base, itemOf, tools) {
     expect(updated.ok, updated.message).toBe(true);
     revision++;
   }
+  /** Each reviewer resolves its threads the author addressed, as its re-review does (#2216). */
+  const settle = () => {
+    for (const handle of REVIEWERS) {
+      const mine = itemOf().block.threads.filter((/** @type {any} */ t) => t.status === 'addressed' && t.comments[0].author === `@${handle}`);
+      if (!mine.length) continue;
+      const said = tools(handle).review_block({ blockId: base.id, resolve: mine.map((/** @type {any} */ t) => t.id) });
+      expect(said.ok, said.message).toBe(true);
+    }
+  };
   const round = () => {
     comment();
     revise();
@@ -194,5 +223,5 @@ function rounds(base, itemOf, tools) {
   const to = (n) => {
     while (revision < n) round();
   };
-  return { comment, spread, revise, round, to, revision: () => revision, sent: () => sent };
+  return { comment, spread, revise, settle, round, to, revision: () => revision, sent: () => sent };
 }

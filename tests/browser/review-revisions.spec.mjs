@@ -30,7 +30,7 @@ async function openRevision(page, r, n) {
 }
 
 test('#2213 an older revision opens on its own text, with the finished comments made on it where they were, and nothing to answer', async ({ page }) => {
-  const r = await room.open(page, 'Older revisions', { revisions: 5 });
+  const r = await room.open(page, 'Older revisions', { revisions: 5, settled: true });
   const threads = r.itemOf().block.threads;
   await openRevision(page, r, 2);
   await expect(menuOf(r), 'with focus still on the menu').toBeFocused();
@@ -63,7 +63,7 @@ test('#2213 an older revision opens on its own text, with the finished comments 
 });
 
 test('#2213 the menu lists every revision, newest first, with what finished on it and what was said of it', async ({ page }) => {
-  const r = await room.open(page, 'The menu', { revisions: 5 });
+  const r = await room.open(page, 'The menu', { revisions: 5, settled: true });
   await menuOf(r).click();
   const menu = page.getByRole('menu', { name: 'Revisions' });
   const rows = menu.getByRole('menuitem');
@@ -82,10 +82,8 @@ test('#2213 the menu’s counts are the tags on that revision: one resolved befo
   const comments = [1, 2].map((line) => ({ line, text: `On ${line}.` }));
   expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
   const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown' };
-  const threads = () => r.itemOf().block.threads;
-  const send = (/** @type {any} */ block) => expect(r.tools('author').update_block({ block: { ...base, ...block } }).ok).toBe(true);
-  send({ content: text, threads: threads().map((/** @type {any} */ t) => (t.id === 'critic-1' ? { ...t, status: 'resolved' } : t)) });
-  send({ content: 'Three.', threads: threads() });
+  expect(r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] }).ok).toBe(true);
+  expect(r.tools('author').update_block({ block: { ...base, content: 'Three.', threads: r.itemOf().block.threads } }).ok).toBe(true);
   await synced(page, room.app);
   await menuOf(r).click();
   await expect(page.getByRole('menuitem', { name: /^Revision 1/ })).toContainText('1 resolved, 1 outdated');
@@ -100,7 +98,7 @@ test('#2213 what the person is writing waits in the draft while they read an old
   await page.keyboard.type('Half a thought');
   await openRevision(page, r, 1);
   await expect(r.block.locator('textarea')).toHaveCount(0);
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(menuOf(r), 'still on revision 1').toContainText('Revision 1');
   await r.block.getByRole('button', { name: 'Back to revision 5', exact: true }).click();
@@ -127,7 +125,7 @@ test('#2213 a draft comment on a line an older revision doesn’t have isn’t s
 });
 
 test('#2213 a revision whose text wasn’t kept shows its comments with where they were, and says so', async ({ page }) => {
-  const r = await room.open(page, 'Not kept', { revisions: 3 });
+  const r = await room.open(page, 'Not kept', { revisions: 3, settled: true });
   const item = r.itemOf();
   // As a review from before texts were kept.
   const past = item.past.map(({ sha256: _s, ...p }) => p);
@@ -140,7 +138,7 @@ test('#2213 a revision whose text wasn’t kept shows its comments with where th
 });
 
 test('#2213 a text whose file is damaged says so, with its comments still there', async ({ page }) => {
-  const r = await room.open(page, 'Damaged', { revisions: 3 });
+  const r = await room.open(page, 'Damaged', { revisions: 3, settled: true });
   const item = r.itemOf();
   await writeFile(join(room.app.store.dir, 'reviews', r.where, `${item.id}.texts`, '1'), 'Something else.');
   allowPageError(page, /Failed to load resource/);
@@ -174,11 +172,14 @@ test('#2213 the block ends at its controls, whatever happens to it, and Dismiss 
   const last = () =>
     r.block.evaluate((b) => {
       const foot = /** @type {HTMLElement} */ ([...b.querySelectorAll('.block-foot')].at(-1));
-      const under = [...b.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1);
+      // Only what’s drawn: the rest has no place of its own.
+      const under = [...b.querySelectorAll('*')].filter(
+        (x) => x.getClientRects().length && x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1,
+      );
       return { under: under.length, dismiss: [...foot.querySelectorAll('button')].at(-1)?.textContent };
     });
   expect(await last()).toEqual({ under: 0, dismiss: 'Dismiss' });
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(menuOf(r)).toContainText('Revision 4');
   expect(await last(), 'after a revision').toEqual({ under: 0, dismiss: 'Dismiss' });
@@ -213,6 +214,7 @@ test('#2213 an app review’s finished comment leaves its part’s heading and i
   author.update_app(app('<h1>Two</h1>'));
   const threads = item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
   expect(author.update_block({ block: { ...look, threads } }).ok).toBe(true);
+  expect(r.tools('critic').review_block({ blockId: 'look', resolve: [threads[0].id] }).ok).toBe(true);
   await synced(page, room.app);
   await expect(block.getByText('On head')).toHaveCount(0);
   await openRevision(page, { block }, 1);

@@ -47,7 +47,7 @@ export function rig({ tools = [], blobs = { f1: Buffer.from('data') } } = {}) {
   const sent = [];
   const send = (sessionId, message, opts) => sent.push({ sessionId, message, opts });
   const entries = /** @type {any[]} */ ([]);
-  const delivery = { send: (/** @type {any} */ e) => entries.push(e), waiting: () => [], takenBy: () => [], deliveredNow: () => {} };
+  const delivery = { send: (/** @type {any} */ e) => entries.push(e), waiting: () => [], ungiven: () => [], takenBy: () => [], deliveredNow: () => {} };
   const turns = { takeQueued: (/** @type {string} */ id, /** @type {any} */ carries) => takeQueued({ running }, id, carries) };
   const apps = new Apps({
     store,

@@ -40,10 +40,10 @@ test('Send now takes one waiting entry for the turn it names, and leaves the oth
   const { delivery, send } = rig();
   send('it_1');
   const second = send('it_2');
-  assert.equal(delivery.takeOne('se_b', second.id, 'tu_now')?.takenBy, 'tu_now');
+  assert.equal(delivery.takeOne('se_b', second.id, 'tu_now')[0]?.takenBy, 'tu_now');
   assert.deepEqual(
     delivery.waiting('se_b').map((e) => e.itemId),
     ['it_1'],
   );
-  assert.equal(delivery.takeOne('se_b', second.id, 'tu_again'), null);
+  assert.deepEqual(delivery.takeOne('se_b', second.id, 'tu_again'), []);
 });

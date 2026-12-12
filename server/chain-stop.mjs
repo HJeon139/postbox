@@ -24,6 +24,21 @@ const STOPPED = Number.MAX_SAFE_INTEGER;
 export const atCap = (parent) => (parent.hops ?? 0) >= HOP_LIMIT;
 
 /**
+ * Counts a wake no message carries, a review’s or a re-review’s (#2216), in its conversation’s chain as agentWake counts
+ * a mention’s, so agents that keep reviewing and revising stop too. null when it goes, or what stops it.
+ * @param {any} rt @param {string} threadId  where it goes
+ */
+export function countWake(rt, threadId) {
+  const parent = rt.store.pending.thread(rt.threads.conversationToWrite(threadId));
+  if (atCap(parent)) return stopChain(rt, parent);
+  rt.threads.patch(parent.id, { hops: (parent.hops ?? 0) + 1 });
+  return null;
+}
+
+/** What an agent is told of a review or a re-review the guard stopped: nothing of it was lost, only the wake. */
+export const REVIEW_STOPPED = `agents in this conversation woke each other ${cap} times in a row without the person, so Postbox stopped the chain. It’s all on the block, and the person’s next message starts the chain again.`;
+
+/**
  * Refuses a wake at the cap. The first refusal in a chain posts the room’s one line, and marks the chain stopped, so
  * the refusals after it post nothing; every reset of the count sets it back to 0.
  * @param {any} rt @param {any} parent  the conversation, read pending

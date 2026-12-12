@@ -3,11 +3,12 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName } from '/shared/review-comments.mjs';
+import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
-import { composed, parkComment, saveEdit } from './review-draft.mjs';
+import { composed, parkComment, saveEdit, stopComment } from './review-draft.mjs';
+import { threadActions, threadPlace } from './review-thread-actions.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -20,7 +21,8 @@ export function threadBox(key, env) {
   const { b, d, done } = env;
   const parts = env.threads.filter((t) => on(b, t, key)).map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
-  if (!done && d.composing === key) parts.push(composer(key, env));
+  // A reply’s box is drawn in its thread (threadOf).
+  if (!done && d.composing === key && key?.threadId === undefined) parts.push(composer(key, env));
   return parts;
 }
 
@@ -35,9 +37,14 @@ function threadOf(t, env) {
   const resolved = t.status === 'resolved';
   const mine = lastMine(t);
   const open = !env.closed && correctingIn(env.itemId) === t.id;
+  const { d } = env;
+  // The person’s replies in it, until sent, and the box one is written in (#2215).
+  const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env));
+  const replying = !env.done && d.composing?.threadId === t.id;
   return h(
     'div.rv-thread',
-    { class: resolved ? 'resolved' : '' },
+    { class: resolved ? 'resolved' : '', 'data-thread': t.id },
+    t.comments.length ? null : h('p.small.dim', 'Your reply in a comment its agent deleted'),
     oldText(t, env),
     t.comments.map((c, i) =>
       h(
@@ -56,6 +63,9 @@ function threadOf(t, env) {
       ),
     ),
     open ? correctionBox(t, env) : null,
+    replies,
+    replying ? replyBox(t, env) : null,
+    env.over || replying ? null : threadActions(t, env),
   );
 }
 
@@ -66,14 +76,41 @@ function oldText(t, env) {
 }
 
 /**
- * A thread’s status, as its first comment shows it: outdated once its text went (#2213), and in the draft, where it
- * stays while the person writes in it, that its text changed. @param {any} t @param {any} env
+ * A thread’s status, as its first comment shows it, and in the draft, where one is while it’s open or the person writes
+ * in it, that its text changed (#2213). @param {any} t @param {any} env
  */
 function statusTag(t, env) {
-  if (t.outdated && !env.past) return h('span.status-tag', 'Its text changed');
-  if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
-  if (t.outdated) return h('span.status-tag', 'Outdated');
-  return h('span.status-tag.open', 'Open');
+  const changed = t.outdated && !env.past ? h('span.status-tag', 'Its text changed') : null;
+  if (t.status === OUTDATED) return changed ?? h('span.status-tag', 'Outdated');
+  if (t.status === 'resolved') return [h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved'), changed];
+  // Its author resolved it, and its starter hasn’t settled it yet (#2216).
+  if (t.status === ADDRESSED) return [h('span.status-tag.ok', 'Addressed'), changed];
+  return [h('span.status-tag.open', 'Open'), changed];
+}
+
+/** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */
+function replyBox(t, { d, rerender }) {
+  const close = () => {
+    stopComment(d);
+    // Back to its Reply; a finished thread with nothing written in it has left the draft.
+    /** @type {HTMLElement | null} */ (rerender().querySelector(`[data-reply="${CSS.escape(t.id)}"]`))?.focus();
+  };
+  return commentBox(d, {
+    label: `Reply in ${threadPlace(t)}`,
+    mark: 'data-new-comment',
+    opened: 'composeFocus',
+    fields: ['composingText', 'composingSelection'],
+    text: typeof d.composingText === 'string' ? d.composingText : '',
+    quote: null,
+    saveLabel: 'Add draft reply',
+    hint: 'Ctrl+Enter adds it',
+    onSave: (value) => {
+      if (!value.trim()) return;
+      d.comments.push({ threadId: t.id, text: value.trim() });
+      close();
+    },
+    onCancel: close,
+  });
 }
 
 /**

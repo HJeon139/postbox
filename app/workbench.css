@@ -742,10 +742,16 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 /* An older revision’s threads, where its text wasn’t kept. */
 .rv-bare { padding: 6px 0; }
 .rv-thread .reply { padding: 8px 10px; display: flex; gap: 6px; }
+/* Reply and Resolve on every thread (#2215), and the person’s replies in it until sent. */
+.rv-thread-actions { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+/* Reopen at the row’s other end, never in Resolve’s place. */
+.rv-thread-actions > .rv-reopen { margin-left: auto; }
+.rv-thread > p { margin: 0; padding: 8px 10px 0; }
+.rv-thread .rv-thread { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
 .status-tag.ok { color: var(--good); } .status-tag.open { color: var(--accent); } .status-tag.draft { color: var(--dim); border-style: dashed; }
 .review-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rv-said { flex: 1 1 200px; min-width: 0; }
+.rv-said { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 @media (max-width: 700px) { .rv-box .block-head .kind, .rv-when { display: none; } }
 /* A review takes the transcript’s width, past the reading column, while its agent’s name and work line keep to it
    (#179). Preview prose uses that width for detailed feedback (#486). */

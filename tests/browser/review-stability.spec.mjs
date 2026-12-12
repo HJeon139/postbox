@@ -58,7 +58,7 @@ for (const topic of [false, true]) {
   test(`${where}, a revision keeps the open comment box with its text, caret and focus, and keys go on into it`, async ({ page }) => {
     const r = await room.open(page, `Box kept${topic ? ', topic' : ''}`, { topic, revisions: 10 });
     const box = await typing(page, r, 'shard49');
-    r.round();
+    await r.round();
     await synced(page, room.app);
     await expect.poll(() => r.itemOf().revision).toBe(11);
     await expect(box, 'the box stays open').toBeVisible();
@@ -74,7 +74,7 @@ for (const topic of [false, true]) {
     const reading = await readingAt(r, 25);
     await settled(page);
     const at = await topOf(reading);
-    r.round();
+    await r.round();
     await synced(page, room.app);
     await expect(r.block.locator('.rv-revision')).toContainText('Revision 11');
     await settled(page);
@@ -116,12 +116,12 @@ test('a revision or reviewers’ comments leave focus on the review’s own cont
     'Submit review': r.block.getByRole('button', { name: 'Submit review', exact: true }),
   };
   for (const [name, control] of Object.entries(controls))
-    for (const [what, act] of /** @type {[string, () => void][]} */ ([
+    for (const [what, act] of /** @type {[string, () => void | Promise<void>][]} */ ([
       ['a revision', r.round],
       ['reviewers’ comments', r.comment],
     ])) {
       await control.focus();
-      act();
+      await act();
       await synced(page, room.app);
       await expect.soft(control, `${name} keeps focus over ${what}`).toBeFocused();
     }
@@ -132,7 +132,7 @@ test('focus on a line’s comment button follows that line when a revision inser
   const r = await room.open(page, 'Focus follows its line', { revisions: 6 });
   await expect(viewRadio(r.block, 'Changes')).toHaveAttribute('aria-checked', 'true');
   await r.block.locator(`.g-mark[data-line="${lineOf(6, 40)}"]`).focus();
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 7');
   await expect(r.block.locator(`.g-mark[data-line="${lineOf(7, 40)}"]`), 'paragraph 40’s button, on its new line').toBeFocused();
@@ -191,7 +191,7 @@ test('paragraphs inserted above the view leave the paragraph at its top where it
   const reading = await readingAt(r, 25);
   await settled(page);
   const at = await topOf(reading);
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 7');
   await settled(page);
@@ -286,7 +286,7 @@ test('full screen, a revision keeps the paragraph at the top of the review’s v
   const reading = await readingAt(r, 25);
   await settled(page);
   const at = await topOf(reading);
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 11');
   await settled(page);

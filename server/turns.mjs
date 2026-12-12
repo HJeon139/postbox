@@ -9,9 +9,10 @@ import { partEnd } from '../shared/text-parts.mjs';
 import { lostEvent } from './app-entries.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
+import { rereviewMessage } from './review-rereview.mjs';
 import { threadRefs } from './send-message.mjs';
 import { newId } from './store.mjs';
-import { combineMessages, plainMessage } from './turn-batch.mjs';
+import { blockEvents, combineMessages, plainMessage } from './turn-batch.mjs';
 import { turnInput } from './turn-input.mjs';
 
 /**
@@ -26,7 +27,15 @@ export function startFromEntries(rt, sessionId) {
   if (!entries.length) return;
   // A plain batch is given turn-input.mjs’s text, built as the turn starts (inputOf); an entry with a message of its own
   // keeps it until Turns owns what reads it (#1427).
-  const batch = combineMessages(given(rt, entries));
+  // Postbox’s notices that ride a turn of its own (delivery.mjs), whatever starts it, go with its message, after it:
+  // told by their entry’s source, since a command’s own message can be a notice (a summary’s request).
+  const riding = plainBatch(entries) ? [] : entries.filter((e) => e.source === 'notice');
+  const messages = given(
+    rt,
+    entries.filter((e) => !riding.includes(e)),
+  );
+  const lead1 = blockEvents(messages) ?? combineMessages(messages);
+  const batch = withNotices(rt, lead1, riding);
   // Its plain parts stay with it (`messages`, `as`), for what reads the person’s words or who woke the agent.
   const retried = retryMarks(entries);
   const message = plainBatch(entries)
@@ -150,6 +159,12 @@ export function withEntries(rt, sessionId, threadId, message) {
 
 const count = (/** @type {number} */ n) => n.toLocaleString('en-US');
 
+/**
+ * A turn’s message with Postbox’s notices that ride it, given after what started it (formatMessage).
+ * @param {any} rt @param {any} message @param {any[]} riding  the notices’ entries
+ */
+export const withNotices = (rt, message, riding) => (riding.length ? { ...message, notices: given(rt, riding).map((m) => m.text) } : message);
+
 /** Taken entries as today’s deliver takes them. @param {any} rt @param {any[]} entries */
 const given = (rt, entries) => entries.map((e) => messageOf(rt, e));
 
@@ -174,6 +189,8 @@ export function messageOf(rt, e) {
   // A plain message carries its place, to sort in a batch; one with a turn of its own is given as it was sent.
   // An app’s event rides in memory; after a restart, its voice line is what’s left of it (app-entries.mjs).
   if (e.source === 'event') return rt.delivery.carriedFor(e.id) ?? lostEvent(rt, e);
+  if (e.source === 'rereview' && e.message?.event)
+    return rereviewMessage(rt.store.pending.item(e.threadId, e.itemId), rt.store.pending.session(e.sessionId)?.handle, e.message);
   if (e.source === 'review' && e.message?.event) {
     const it = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
     return { ...e.message, event: { ...e.message.event, ...blockNow(it) } };

@@ -3,7 +3,7 @@
 // A line comment follows its line only where the diff keeps it, in place or moved with a block (the owner’s ruling of
 // 11 December 2026). An outdated thread keeps its quote and place on the
 // revision it was on, and an excerpt: its lines and two on each side, up to 1,000 characters
-// (designs/review-experience.md, “Threads: states, collapse and the comment log”, and decision 9).
+// (designs/review-experience.md, “Threads: states, collapse and older revisions”, and decision 9).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';

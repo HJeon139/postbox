@@ -26,6 +26,18 @@ export const VERDICTS = ['comment', 'approve', 'request_changes'];
  * stays resolved, with the same field.
  */
 export const OUTDATED = 'outdated';
+/**
+ * A thread’s status once the review’s agent resolved it and someone else started it (#2216): done for the agent’s
+ * progress, and settled, resolved or reopened, by its starter at its re-review, or by the person.
+ */
+export const ADDRESSED = 'addressed';
+/**
+ * Whether a thread has finished with its text gone: outdated, or resolved then. Only a reply reopens it
+ * (server/review-reopen.mjs), and one a reply reopened off the draft is settled as any open thread. @param {any} t
+ */
+export const hasLeft = (t) => Boolean(t.outdated) && t.status !== 'open' && t.status !== ADDRESSED;
+/** Whether an agent started a thread: its first comment is the agent’s. @param {any} t @param {string} handle */
+export const startedBy = (t, handle) => t.comments[0]?.author === `@${handle}`;
 
 // How the person’s comments are stored in a review’s threads (#1143): only their answer writes it.
 export { PERSON };
@@ -53,7 +65,7 @@ const ENCODER = new TextEncoder();
 const AGENT_NEXT = { open: 'resolve some, or show a new review block with the text so far.', fresh: 'show a new review block with the text so far.' };
 /** @param {string} handle */
 export const personNext = (handle) => ({
-  open: `ask @${handle} to resolve the ones they’ve handled, or to show a new review block, and comment there.`,
+  open: `resolve the ones that are handled, or ask @${handle} to show a new review block, and comment there.`,
   fresh: `ask @${handle} to show a new review block with the text so far, and comment there.`,
 });
 
@@ -61,7 +73,7 @@ export const personNext = (handle) => ({
  * Adds to errs why a review’s threads are past their bounds (#1143): more than REVIEW_THREADS_OPEN open (only open
  * ones count, so resolving one frees its place), more than REVIEW_THREADS_MAX in all, or more than
  * REVIEW_THREADS_BYTES of comment text in UTF-8. One pass over its comments. next says what to do: the agent’s by
- * default, or personNext for the person, who can’t resolve a thread or show a block.
+ * default, or personNext for the person, who can resolve a thread (#2215) but not show a block.
  * @param {unknown} threads  a review’s threads, checked as a list by the catalog @param {string[]} errs
  * @param {{ open: string, fresh: string }} [next]
  */

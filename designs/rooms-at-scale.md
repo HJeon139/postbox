@@ -128,12 +128,12 @@ flowchart LR
 | The item | The id of the message, block or card it comes from, when there is one. The entry keeps no copy of an item’s text |
 | Its own text | Only for an entry with no item: a check’s findings, a scheduled wake’s note, an event, a summary’s request, a notice. Within the ceiling for one entry |
 | The thread | The conversation, or the topic or side thread the item is in |
-| The source | One of the ten below |
+| The source | One of the eleven below |
 | From and when | Who wrote the item, and when it became final |
 | The state | Waiting, taken by a turn, delivered, failed or stopped, and whether it is a resend. “Taken” is stored when the turn starts, so a restart knows what the turn held. An entry is failed when it can no longer reach a turn: the turn that took it was lost after the harness accepted it and its one resend was lost too. Deleting an agent’s session deletes its entries. The person’s Stop marks the agent’s waiting entries stopped: no turn starts from them, the sender sees it, and the agent’s next turn lists their ids in one line |
 | Posted since | When a turn takes an entry it names the sender’s posts finalized in the same thread since the entry entered the inbox, in finalization order. The entry and each post persist their positions so the server can rebuild the sender’s index after a restart. A new post adds one index record and needs no update to the waiting entries (#1044) |
 
-The sources cover everything that starts a turn today (the callers of `deliver` in `server/`, read on `main` at 3b8af366). Eight start a turn today, and Copy failed, planned, is a ninth; a notice never does.
+The sources cover everything that starts a turn today (the callers of `deliver` in `server/`, read on `main` at 3b8af366). Nine start a turn today, Re-review among them, which came with #2216 after that reading, and Copy failed, planned, is a tenth; a notice never does.
 
 | Source | What makes it | Today | Item or text |
 |---|---|---|---|
@@ -141,12 +141,13 @@ The sources cover everything that starts a turn today (the callers of `deliver` 
 | Person | The person’s message that names no one, for the agent that spoke last there | `targetsOf` in `server/send-message.mjs` | The message |
 | Command | A `/` command, or the person’s request for a thread’s summary | `server/agent-commands.mjs`, `server/share-back.mjs` | The command’s item, or the request’s text |
 | Review | A review of the agent’s block | `review_block` | The block |
+| Re-review | The author’s update that addresses one of the agent’s threads on its block, revised or not, or its revision that changes or removes their text (#2216). One turn takes all of a reviewer’s that wait on one block, read from the block as it is then | `update_block` (`server/review-rereview.mjs`) | The block |
 | Answer | The person’s answer on a block, a card or an ask | `server/blocks.mjs`, `server/tool-ask.mjs`, `server/permission-cards.mjs`, `server/view-app/consent.mjs` | The block or card |
 | Event | What an app sent for the person’s click | `server/apps.mjs` (`appEvent`) | The event’s text |
 | Check | What a check found in the agent’s work | `server/lint-delivery.mjs` | Text |
 | Scheduled | A scheduled wake coming due | `server/scheduled-wakes.mjs` | Its note, as text |
 | Copy failed | Planned ([architecture/review-media.md](architecture/review-media.md)): a review file Postbox couldn’t copy after its call returned, told to the block’s author | A copy failing (the item’s `item.patch`) | The block |
-| Notice | Something Postbox tells an agent that it needn’t act on now | None rides today: a notice starts a turn of its own (`refusedMentions` in `server/mention-wakes.mjs`) | Text |
+| Notice | Something Postbox tells an agent that it needn’t act on now, such as the person’s resolve or reopen of a thread on its review, which rides its next turn, whatever starts it (#2215, the owner’s ruling of 11 December 2026) | `server/review-status.mjs`; elsewhere a notice still starts a turn of its own (`refusedMentions` in `server/mention-wakes.mjs`) | Text |
 
 - **A review is the one entry an agent causes without an @-mention** (the person’s ruling of 13 November 2026 that a review keeps its wake). It goes through the same inbox, not a path of its own.
 - **Three of today’s notices start a turn, and aren’t notices here.** The person’s answer to a tool ask, a permission card or a consent card is an answer. The request for a thread’s summary is a command.

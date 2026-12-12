@@ -37,7 +37,9 @@ async function answered() {
   rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Say what we index.' }] }, 1);
   const events = async () => {
     for (let i = 0; i < 100 && !heard.some((m) => m.event?.action === 'correct'); i++) await sleep(5);
-    return heard.filter((m) => m.kind === 'event' && m.event?.action === 'correct').map((m) => m.event);
+    // Corrections that wait are taken by one turn, the earlier ones with the newest (#2215).
+    const all = heard.filter((m) => m.kind === 'event').flatMap((m) => [...(m.earlier ?? []), m.event]);
+    return all.filter((e) => e?.action === 'correct');
   };
   return { rt, t, se, item, events, threadId: item().block.threads[0].id };
 }

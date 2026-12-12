@@ -36,3 +36,17 @@ export function combineMessages(messages) {
     messages: all,
   };
 }
+
+/**
+ * The person’s answers on one block, taken by one turn (#2215, delivery.mjs), as one event message: the newest, with the
+ * ones before it in `earlier`, in the order sent. null for anything else, which combineMessages batches.
+ * @param {any[]} messages
+ */
+export function blockEvents(messages) {
+  if (messages.length < 2 || !messages.every((m) => m.kind === 'event')) return null;
+  const last = /** @type {any} */ (messages.at(-1));
+  // Each re-review is read from the block as it is now (review-rereview.mjs), so the newest says all of them (#2216).
+  if (messages.every((m) => m.event?.action === 'rereview' && m.event.blockId === last.event.blockId)) return last;
+  if (!messages.every((m) => m.blockItemId && m.blockItemId === last.blockItemId)) return null;
+  return { ...last, earlier: messages.slice(0, -1).map((m) => m.event) };
+}

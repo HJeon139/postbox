@@ -178,7 +178,7 @@ test('Send now gives the one entry it takes with the sender’s posts since', ()
   post('it_1');
   const e = mention('it_1');
   post('it_2');
-  assert.deepEqual(delivery.takeOne('se_b', e.id, 'turn_b')?.postedSince, ['it_2']);
+  assert.deepEqual(delivery.takeOne('se_b', e.id, 'turn_b')[0]?.postedSince, ['it_2']);
 });
 
 test('one agent’s wakes of a busy agent patch no waiting entry, so what they emit grows with their number, not its square (#1044)', () => {
