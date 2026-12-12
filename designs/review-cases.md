@@ -118,6 +118,10 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.31 | They come back from an older revision to a box they were typing in | the caret is where it was, in focus | New (#2232) |
 | 3.32 | A correction’s comment lost its text | its box names the line it had, not the one it’s drawn on | New (#2232) |
 | 3.33 | A send is refused with a long reason, at 1440 px | the controls stay on one row | New (#2232) |
+| 3.34 | The person presses Send now twice, then Stop | a resolve that rode with the stopped message is still heard | New (#2234) |
+| 3.35 | A reviewer approves, and a revision landed since it last read the review | the approval stands on the revision it read, and it’s told of the newer one | New (#2234) |
+| 3.36 | A reviewer reopens its thread, and the author’s update comes from a copy read before | the thread stays open, and the answer says so | New (#2234) |
+| 3.37 | A revision lands after a reviewer settled everything | it isn’t asked again for nothing | New (#2234) |
 
 ## 4. Your place inside a comment
 
