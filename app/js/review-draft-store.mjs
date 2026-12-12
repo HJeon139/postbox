@@ -21,6 +21,14 @@ const sendable = ({ moved: _m, gone: _g, ...c }) => c;
 /** Whether a kept comment is one the review could send. @param {any} c */
 const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c), 'c').length === 0;
 
+/** What says where a comment is, beside the thread a reply is in. */
+const PLACE = ['line', 'col', 'endLine', 'endCol', 'anchor'];
+/**
+ * Whether a kept draft is a comment an answer sent: the same words, in the same thread, or on the same place, where the
+ * answer names the new thread it made. @param {any} c  the draft @param {any} s  the answer’s
+ */
+const sameComment = (c, s) => c.text === s.text && (c.threadId === undefined ? PLACE.every((k) => c[k] === s[k]) : c.threadId === s.threadId);
+
 /**
  * Keeps a review draft’s comments and verdict, or forgets the entry once it has no comments. O(its comments), and
  * nothing is written when the value is the one kept last.
@@ -89,8 +97,8 @@ export function restoreReviewDraft(itemId, item, d) {
   }
   if (!kept || !Array.isArray(kept.comments)) return d;
   // A reload before the page drew a send that landed finds what it sent still kept: those are threads now (#2215).
-  const sent = new Set((item.answer?.values?.comments ?? []).map((/** @type {any} */ c) => c.text));
-  const comments = kept.comments.filter((/** @type {any} */ c) => usable(c) && !sent.has(c.text)).slice(0, MAX_COMMENTS);
+  const sent = item.answer?.values?.comments ?? [];
+  const comments = kept.comments.filter((/** @type {any} */ c) => usable(c) && !sent.some((/** @type {any} */ s) => sameComment(c, s))).slice(0, MAX_COMMENTS);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
   return { ...d, verdict, comments, on };
