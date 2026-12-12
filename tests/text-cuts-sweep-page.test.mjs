@@ -16,7 +16,7 @@ test('#1686 two bars of one backend tell their hosts apart by a start of each na
 });
 
 test('#1686 a comment on a long selection names its place by the quote, cut whole', async () => {
-  const { placeOf } = await pageModule('review-comment-box.mjs', ['dom.mjs']);
+  const { placeOf } = await pageModule('review-comment-box.mjs', ['dom.mjs', 'focus-back.mjs']);
   whole(placeOf({ quote: across(59) }, { format: 'markdown' }), 'the place');
 });
 

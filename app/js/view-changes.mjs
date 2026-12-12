@@ -51,3 +51,11 @@ export function redrawn(v, follow) {
   floor(v);
   inFrame(v, follow);
 }
+/**
+ * An item moved to the end (item.move): if it was the anchor, its stub holds the place, and what the pointer holds in
+ * the item after it still follows the same one. @param {View} v @param {string} id @param {string} stubId
+ */
+export function moved(v, id, stubId) {
+  if (v.hold?.after === id) v.hold.after = stubId;
+  if (v.anchor?.key === id) v.anchor = { key: stubId, at: Math.max(0, v.anchor.at) };
+}
