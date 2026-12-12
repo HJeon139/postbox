@@ -27,9 +27,9 @@ const nextFrame = (page) => page.evaluate(() => new Promise((ok) => requestAnima
 
 /**
  * Small steps, one a frame, with the reply sent after the second, until it shows and three steps past it: so the block
- * is drawn anew among them however late the server’s events are. Returns how many steps.
+ * is drawn anew among them however late the server’s events are. Full screen, it’s drawn only once the steps are over: the box they
+ * scroll would go with it. Returns how many steps.
  * @param {import('@playwright/test').Page} page @param {any} r @param {number} above @param {() => Promise<void>} step
- * Full screen, it’s drawn only once the steps are over: the box they scroll would go with it.
  * @param {number} most  steps
  */
 async function stepping(page, r, above, step, most) {

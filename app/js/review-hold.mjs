@@ -3,7 +3,7 @@
 import { holdView } from './view-jump.mjs';
 
 /** The nearest box around el that scrolls, or the page’s. @param {Element} el */
-export function scrollerOf(el) {
+function scrollerOf(el) {
   for (let p = el.parentElement; p; p = p.parentElement) {
     const y = getComputedStyle(p).overflowY;
     if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) return p;
@@ -11,11 +11,14 @@ export function scrollerOf(el) {
   return document.scrollingElement ?? document.documentElement;
 }
 
+/** The box a review’s block scrolls in: full screen, its own, even with too little in it to scroll. @param {Element} block */
+export const boxOf = (block) => block.querySelector('.rv-full') ?? scrollerOf(block);
+
 /** The top of what a scroller shows, on the screen. @param {Element} s */
 const viewTop = (s) => (s === document.scrollingElement || s === document.documentElement ? 0 : s.getBoundingClientRect().top);
 
 /** A review’s parts that start on a source line: Preview’s runs of text, marked by the renderer, and Lines’ line marks. @param {Element} node */
-export const linesIn = (node) => /** @type {HTMLElement[]} */ ([...node.querySelectorAll('.rv-preview .md [data-sl], .rv-doc .g-mark[data-line]')]);
+const linesIn = (node) => /** @type {HTMLElement[]} */ ([...node.querySelectorAll('.rv-preview .md [data-sl], .rv-doc .g-mark[data-line]')]);
 /** The source line a part starts. @param {HTMLElement} el */
 export const lineOf = (el) => Number(el.dataset.sl ?? el.dataset.line);
 
@@ -65,7 +68,9 @@ function lineCursor(node, followed) {
     if (followed.line === undefined) return null;
     if (part?.isConnected) return part;
     const lines = linesIn(node);
-    i = lines.findIndex((el) => lineOf(el) >= /** @type {number} */ (followed.line));
+    const at = lines.findIndex((el) => lineOf(el) >= /** @type {number} */ (followed.line));
+    // With the end of the draft gone, the last part there is.
+    i = at < 0 ? lines.length - 1 : at;
     part = lines[i];
     return part ?? null;
   };
@@ -90,8 +95,7 @@ function lineCursor(node, followed) {
  */
 export function placer(node, followed) {
   const { placed, renote } = lineCursor(node, followed);
-  // What holds the new block, found from it: full screen, the review’s own box.
-  const box = scrollerOf(placed() ?? node);
+  const box = boxOf(node);
   const full = node.contains(box);
   const transcript = /** @type {HTMLElement | null} */ (full ? null : node.closest('.transcript'));
   /**

@@ -43,6 +43,7 @@ import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
 import { versionOf } from './review-marks.mjs';
+import { notePlace } from './review-place.mjs';
 import { waitsForScroll } from './review-still.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
@@ -69,6 +70,8 @@ import { fillWorkRow } from './working-rows.mjs';
 export { focusComposer } from './hop-card.mjs';
 
 const S = () => client.state;
+/** In place of the move an item waits for, once it moved again: only building the page again puts each stub in its place. */
+const MOVED_AGAIN = {};
 /** Where a shell line runs when the conversation has no folder: the agent’s own workspace, unless it’s a mock. */
 const workspaceLine = (se, here) =>
   se ? ['Runs in ', h('b', se.handle), '’s own workspace', here ?? ',', ' as you, with Enter. '] : 'This conversation has no folder to run commands in. ';
@@ -160,7 +163,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
   const appendNew = (/** @type {any[]} */ list, /** @type {number} */ i, /** @type {HTMLElement | null} */ drawn = null) => {
     if (drawn) nodes.set(list[i].id, drawn);
-    const n = el.appendChild(drawn ?? mountAt(list, i));
+    // Drawn, it’s at the end already: put there again, its frames would load again.
+    const n = drawn ?? el.appendChild(mountAt(list, i));
     win?.observe(n);
   };
   /** @type {ReturnType<typeof createWindow>} */
@@ -222,12 +226,14 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
 
   /** Moves to the end that wait for the person’s scroll of a review full screen, by item (review-still.mjs). @type {Map<string, any>} */
   const moving = new Map();
-  /** An item that waited is drawn from what it is now, or moved; with more after it since, the page is built again. */
+  /** An item that waited is drawn from what it is now, or moved. With more after it since, the page is built again. */
   const caughtUp = (/** @type {string} */ id) => {
     const move = moving.get(id);
     moving.delete(id);
-    if (!move) rerender(id);
-    else heard(itemsOf(threadId).at(-1)?.id === id ? move : { type: 'load' });
+    if (!move) return rerender(id);
+    if (move !== MOVED_AGAIN && itemsOf(threadId).at(-1)?.id === id) return heard(move);
+    notePlace(nodes.get(id));
+    heard({ type: 'load' });
   };
   const heard = (/** @type {any} */ ch) => {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
@@ -235,6 +241,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     if (ch.type === 'load' && (!loaded(threadId) || (!windowOn() && partial))) void refresh(threadId);
     if (ch.type === 'range' && ch.data.threadId === threadId && joinedRange(ch.data.how)) return;
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
+      moving.clear();
       const back = holdFocus();
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.
       all(ch.data?.anchor ?? view.keep()?.anchor?.key ?? null, focusedItem(el));
@@ -258,14 +265,14 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     } else if (ch.type === 'item.move' && d.threadId === threadId) {
       // An update brought an app or a block to the newest point (#49, #92). Its stub takes its old place, the same
       // height a line takes, and what you were reading stays put: if that was the item, the stub holds its place.
-      if (waitsForScroll(nodes.get(d.id), () => caughtUp(d.id))) return void moving.set(d.id, ch);
+      if (waitsForScroll(nodes.get(d.id), () => caughtUp(d.id))) return void moving.set(d.id, moving.has(d.id) ? MOVED_AGAIN : ch);
       const list = itemsOf(threadId);
       const at = placeIn(threadId, d.stub.id);
       const back = holdFocus();
       // Drawn while the old one is on the page, so a review the person is in keeps their place in it (review-place.mjs),
       // and on the page at its real size before the old one goes: a page shorter in between clamps the view, which then
       // reads as the person’s scroll (#2243).
-      const drawn = nodes.has(d.id) && !d.past ? render(list[list.length - 1], list[list.length - 2]) : null;
+      const drawn = nodes.has(d.id) && !d.past && (!win || win.to === win.total) ? render(list[list.length - 1], list[list.length - 2]) : null;
       if (drawn) {
         drawUntilPainted(drawn);
         el.append(drawn);

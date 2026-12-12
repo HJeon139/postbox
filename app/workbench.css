@@ -752,11 +752,8 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-preview .md > *, .rv-preview .rv-fig { cursor: text; }
 ::highlight(rv-quote) { background-color: var(--mark); }
 .rv-quote { color: var(--dim); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 48ch; }
-/* Full screen: the review’s own box, fixed over the window; the block keeps its height in the conversation. It keeps
-   its own place (review-place.mjs), as the transcript does: with the browser’s anchoring on too, what sized in the
-   middle of a scroll was put back twice (#2243). */
-.rv-box.rv-full { position: fixed; inset: 0; z-index: 34; overflow: auto; overflow-anchor: none; background: var(--panel);
-  overscroll-behavior: contain; }
+/* Full screen: the review’s own box, fixed over the window; the block keeps its height in the conversation. */
+.rv-box.rv-full { position: fixed; inset: 0; z-index: 34; overflow: auto; background: var(--panel); overscroll-behavior: contain; }
 /* Only as it opens: drawn again for an agent’s update, it would flash what’s behind it each time (#2243). */
 .rv-box.rv-full.opening { animation: pb-full-in .14s ease-out; }
 @media (prefers-reduced-motion: reduce) { .rv-box.rv-full.opening { animation: none; } }

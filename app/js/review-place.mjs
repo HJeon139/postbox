@@ -5,7 +5,7 @@
 // same block.
 
 import { followLines } from '/shared/review-diff.mjs';
-import { lineOf, linesIn, nearest, placer, scrollerOf } from './review-hold.mjs';
+import { boxOf, lineOf, nearest, placer } from './review-hold.mjs';
 import { canScroll } from './scroll-input.mjs';
 
 /** @typedef {import('./review-hold.mjs').Place} Place */
@@ -56,17 +56,34 @@ function placeIn(old) {
   const active = document.activeElement;
   const box = active instanceof HTMLTextAreaElement && old.contains(active) ? BOXES.find((m) => active.hasAttribute(m)) : undefined;
   if (active && box) return { box, at: active.getBoundingClientRect().top };
-  const near = nearest(old, scrollerOf(linesIn(old)[0] ?? old));
+  const near = nearest(old, boxOf(old));
   return near && { line: lineOf(near.part), at: near.part.getBoundingClientRect().top };
 }
 
 /** The key of the item before the one a block is in. @param {Element} block */
 const itemBefore = (block) => /** @type {HTMLElement | null | undefined} */ (block.closest('.transcript > [data-key]')?.previousElementSibling)?.dataset.key;
-/** Whether the person reads block: it’s across the middle of the window, as the transcript has it, or has their focus. @param {Element} block */
+/** Whether the person reads block: it’s full screen, has their focus, or is across the middle of the window, as the transcript has it. @param {Element} block */
 function isRead(block) {
+  if (block.querySelector('.rv-full')) return true;
   const r = block.getBoundingClientRect();
   const middle = innerHeight / 2;
   return (r.top <= middle && r.bottom >= middle) || block.contains(document.activeElement);
+}
+
+/**
+ * Where the person is in old, whether they read it, and what it comes after.
+ * @param {HTMLElement} old @param {string} id  its item’s
+ */
+const noteOf = (old, id) => ({ held: holding.get(id)?.now() ?? placeIn(old), after: itemBefore(old), read: isRead(old) });
+/** Places noted before the page is built again, by item: the old block is gone by the time the new one is drawn. @type {Map<string, ReturnType<typeof noteOf>>} */
+const leaving = new Map();
+/** Notes the place in the review in node, an item on the page, as the page is about to be built again at once. @param {HTMLElement | undefined} node */
+export function notePlace(node) {
+  const old = /** @type {HTMLElement | null | undefined} */ (node?.matches('[data-block-item]') ? node : node?.querySelector('[data-block-item]'));
+  const id = old?.dataset.blockItem;
+  if (!old || !id || !drawnFrom.has(old)) return;
+  leaving.set(id, noteOf(old, id));
+  queueMicrotask(() => leaving.delete(id));
 }
 
 /**
@@ -79,19 +96,24 @@ function isRead(block) {
  * now @returns {() => void}
  */
 export function holdPlace(item, node, from, to) {
-  const old = document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`);
+  const old = /** @type {HTMLElement | null} */ (document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`));
   drawnFrom.set(node, item.block);
-  if (!old || !drawnFrom.has(old) || drawnFrom.get(old) === item.block) return () => {};
-  const held = holding.get(item.id)?.now() ?? placeIn(old);
-  const [wasAfter, read] = [itemBefore(old), isRead(old)];
+  const redrawn = old && drawnFrom.has(old) && drawnFrom.get(old) !== item.block;
+  const note = leaving.get(item.id) ?? (redrawn ? noteOf(old, item.id) : null);
+  if (!note) return () => {};
+  const { held, after, read } = note;
   if (!held) return () => holding.get(item.id)?.stop();
   const followed = held.box || from === to ? { ...held } : { ...held, line: followLines([{ line: held.line }], from, to)[0].line };
   const start = () => {
     holding.get(item.id)?.stop();
     // Moved to the end of the conversation (#92), it takes the person along only if it’s what they were reading.
-    if (!node.isConnected || (!read && itemBefore(node) !== wasAfter)) return;
+    if (!node.isConnected || (!read && itemBefore(node) !== after)) return;
     const { place, now, box } = placer(node, followed);
+    // Full screen, the browser’s own anchoring waits: what sized in the middle of a scroll was put back twice.
+    const full = node.contains(box);
+    if (full) box.style.overflowAnchor = 'none';
     const stop = () => {
+      if (full) box.style.removeProperty('overflow-anchor');
       for (const el of sized) {
         sizes.unobserve(el);
         placing.delete(el);
@@ -108,7 +130,7 @@ export function holdPlace(item, node, from, to) {
     place();
     // What changes size as the draft sizes: the block, and full screen, what’s in its own box, fixed over the window,
     // while the block keeps its height in the conversation.
-    const sized = [node, ...(node.contains(box) ? box.children : [])];
+    const sized = [node, ...(full ? box.children : [])];
     for (const el of sized) {
       placing.set(el, () => (node.isConnected ? place() : stop()));
       sizes.observe(el);
