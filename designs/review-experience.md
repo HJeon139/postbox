@@ -162,7 +162,7 @@ The person decided these on 10 December 2026. Each is recorded on its issue.
 
 1. **Who settles an addressed thread** (#2216): the thread’s starter, an agent at its re-review or the person, and the person can settle any.
 2. **How many comments a review holds** (#2217): no cap. Threads and comments page, at constant time a page, however many there are.
-3. **The default verdict** (#2215): Comment, and Request changes only when chosen.
+3. **The default verdict** (#2215): Comment, and Request changes only when chosen. A verdict stands on the revision it was sent on: the next one starts at Comment, so no comment approves text the person hasn’t.
 4. **Media** (#2219, #2220): GIF, video and SVG, streamed so very large videos and objects load and play, with playback controls, and comments on a frame and on a line.
 5. **Reading width in full screen** (#2218): the full width, with the column beside it.
 6. **The column, and the panel’s width** (#2218, #2211): the comment column, folding inline below about 900 px, and a topic thread’s panel that starts at a third of the window, from 440 to 900 px.

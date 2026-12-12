@@ -237,7 +237,7 @@ flowchart LR
   - `turn.attached`: a host turn awaiting attach attached, or the wait for it was given up, so `entry.waiting` is raised likewise;
   - `persona.updated`: it drains an agent moved off a host, as `drainMovedOff` does now.
 - **Stop and delete:**
-  - The person’s Stop marks the agent’s waiting entries stopped, as `dropWakes` drops them today. A stopped entry starts no turn, its sender sees it was stopped, and the agent’s next turn lists the stopped entries’ ids in one line, so nothing is lost from the record.
+  - The person’s Stop marks the agent’s waiting entries stopped, as `dropWakes` drops them today. What the person said waits on: their messages, their sends on a review, and Postbox’s notices, which can be their resolve of a thread (#2215). A stopped entry starts no turn, its sender sees it was stopped, and the agent’s next turn lists the stopped entries’ ids in one line, so nothing is lost from the record.
   - Send now is facade orchestration: `Turns.stop`, then `send`. Today’s `stopForSendNow` goes.
   - Deleting a session deletes its entries, as delete is plain. The messages they came from stay in the conversation.
 - **On start (`start()`):**
