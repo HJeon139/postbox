@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.21.5 (2026-12-12)
+
+### Fixes
+
+- **review:** closing a full-screen review that moved leaves it where it was
+- **review:** a full-screen review takes an update in its box, with none of the scroll lost
+- **review:** a full-screen review that waits, moves or loses its end keeps the person's place
+- **conversation:** an unchanged diagram stays drawn when its item is drawn again
+- **review:** a full-screen review fades in only as it opens
+- **review:** the place holds through any scroll, and goes with a review that moves
+- **conversation:** an update that redraws or moves an item keeps the person's scroll
+- **conversation:** focus a redraw gives back doesn't scroll the view
+- **review:** a wheel turn no longer cancels putting the place back after an agent's update
+
 ## 5.21.4 (2026-12-12)
 
 ### Fixes
