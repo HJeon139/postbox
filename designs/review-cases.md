@@ -112,6 +112,12 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.25 | Anything happens | nothing is drawn below the controls, and no news is shown: the revision’s number is in the header | Ruling |
 | 3.26 | The 30-revision room, its reviewers settling | the review is under 5,000 px at 1440 in Preview (29,147 before) | New |
 | 3.27 | 1,000 finished threads | none of them is drawn, or drawn again by an update; opening a revision draws only its own | New |
+| 3.28 | The person opens the revision menu | each revision they answered says so, with their verdict | New (#2232) |
+| 3.29 | They open an older revision of an app review, or one from before the review changed format | it says what isn’t shown, and why | New (#2232) |
+| 3.30 | They choose Changes, and nothing changed, or the earlier text can’t be read | it says which | New (#2232) |
+| 3.31 | They come back from an older revision to a box they were typing in | the caret is where it was, in focus | New (#2232) |
+| 3.32 | A correction’s comment lost its text | its box names the line it had, not the one it’s drawn on | New (#2232) |
+| 3.33 | A send is refused with a long reason, at 1440 px | the controls stay on one row | New (#2232) |
 
 ## 4. Your place inside a comment
 
