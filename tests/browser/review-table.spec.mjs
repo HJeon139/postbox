@@ -103,8 +103,6 @@ test('#1098 a table with only a header shows its delimiter’s row after it, num
   await room.idle();
   await synced(page, room.app);
   await viewRadio(block, 'Lines').click();
-  // It changed while the page showed it, so Lines offers the change; the numbering is read in the current text.
-  await block.locator('[aria-label="Changes"]').getByRole('radio', { name: 'Current', exact: true }).click();
   const table = block.locator('.md-table');
   await expect(table).toBeVisible();
   const rows = await table.locator('tr').evaluateAll((trs) =>
@@ -134,8 +132,7 @@ for (const width of [375, 1280]) {
       await expect.poll(() => itemOf().revision, { message: 'revision 2' }).toBe(2);
       await room.idle();
       await synced(page, room.app);
-      await viewRadio(block, 'Lines').click();
-      await block.locator('[aria-label="Changes"]').getByRole('radio', { name: 'Diff revision 1 → 2', exact: true }).click();
+      await viewRadio(block, 'Changes').click();
       const table = block.locator('.md-table');
       const rows = await table.locator('tr').evaluateAll((trs) =>
         trs.map((tr) => ({

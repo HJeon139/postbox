@@ -74,7 +74,7 @@ test('#518 revision 2’s draft and the verdict on screen are what’s sent, wit
   const { release } = await answeredThenRevised(page, r);
   await expect.poll(() => r.now().answer?.read, { message: 'the agent read the approval' }).toBe(true);
   revise(r);
-  await expect(r.block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   await comment(page, r.block, 7, 'Rank by date.');
   const settled = page.waitForResponse(`**/api/threads/${r.t.id}/items/${r.item.id}/act`);
   release();
@@ -92,7 +92,7 @@ test('#518 revision 2’s draft is kept over a reload after the older answer set
   const { release } = await answeredThenRevised(page, r);
   await expect.poll(() => r.now().answer?.read).toBe(true);
   revise(r);
-  await expect(r.block.locator('.rv-receipt')).toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   await comment(page, r.block, 7, 'Rank by date.');
   const settled = page.waitForResponse(`**/api/threads/${r.t.id}/items/${r.item.id}/act`);
   release();
@@ -117,7 +117,7 @@ test('#518 when the page never drew the answered block, what it sent leaves the 
   await expect.poll(() => r.now().answer?.read).toBe(true);
   revise(r);
   await back(page, app, r.t.id);
-  await expect(r.block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   // Sent, the comment is the person’s thread on the block; drawn, it isn’t also a draft, before or after the settle.
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' })).toHaveCount(0);
@@ -144,7 +144,7 @@ test('#518 a dismissal elsewhere of revision 2 takes what revision 1’s answer 
   await expect.poll(() => r.now().answer?.read, { message: 'the agent read the dismissal' }).toBe(true);
   revise(r);
   await back(page, app, r.t.id);
-  await expect(r.block.locator('.rv-receipt'), 'revision 3 is drawn').toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 3');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'what revision 1 sent isn’t a draft').toHaveCount(0);
   const settled = page.waitForResponse(`**/api/threads/${r.t.id}/items/${r.item.id}/act`);
@@ -171,7 +171,7 @@ test('#518 an answer that failed leaves its comments as drafts after its revisio
   app.rt.act(r.t.id, r.item.id, 'dismiss', {}, 1);
   await expect.poll(() => r.now().answer?.read).toBe(true);
   revise(r);
-  await expect(r.block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'the comment that never went is a draft').toHaveCount(1);
 });
@@ -205,7 +205,7 @@ test('#518 a Dismiss that lands after a Submit closes the review, and what the S
   await closed;
   revise(r);
   await back(page, app, r.t.id);
-  await expect(r.block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'what the first answer sent isn’t a draft').toHaveCount(0);
   const settled = page.waitForResponse((res) => res.url().endsWith(`/items/${r.item.id}/act`) && res.ok());
@@ -270,7 +270,7 @@ test('#518 after an answer landed, a later revision’s own answer on its way ke
   await submit(r.block).click();
   await expect.poll(() => r.now().answer?.read).toBe(true);
   revise(r);
-  await expect(r.block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   // Revision 2’s answer is refused, after a redraw while it was on its way.
   const back = gate();
   await page.route(`**/api/threads/${r.t.id}/items/${r.item.id}/act`, async (route) => {

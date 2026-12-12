@@ -37,7 +37,7 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
 
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
-  await expect(r.block.locator('.rv-reviewers'), 'each verdict is on revision 1, stale').toContainText('(Request changes), on revision 1, stale');
+  await expect(r.block.locator('.rv-said'), 'the verdict names the revision it’s on').toContainText('critic asked for changes to revision 1');
   const addressed = r.block.locator('.rv-thread .status-tag', { hasText: /^Addressed$/ });
   await expect(addressed.first()).toBeVisible();
   const before = await addressed.count();
@@ -46,8 +46,6 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
     .first()
     .click();
   await expect(addressed, 'the person settled one').toHaveCount(before - 1);
-  // The bar counts the addressed ones, and Reopen on one opens it again.
-  await expect(r.block.locator('.review-bar')).toContainText(`${before - 1} addressed`);
   // An addressed thread has both: focus on its Reopen stays there as its agent replies, not on the Resolve before it.
   const reopen = r.block
     .locator('.rv-thread', { has: page.locator('.status-tag', { hasText: /^Addressed$/ }) })
@@ -71,50 +69,53 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
   ).toBe(false);
 });
 
-test('#2216 the person replies in an outdated thread, from its place in the list, and it’s open again', async ({ page }) => {
-  const text = 'One.\nTwo, to be cut.\nThree.';
-  const r = await room.open(page, 'Reply off the draft', { content: text });
+const TEXT = 'One.\nTwo, to be cut.\nThree.';
+
+test('#2216 the person replies in an outdated thread, from the revision it’s on, and it’s open again in the draft', async ({ page }) => {
+  const r = await room.open(page, 'Reply off the draft', { content: TEXT });
   expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
-  r.reviseTo('One.\nThree.', text);
+  r.reviseTo('One.\nThree.', TEXT);
   await synced(page, room.app);
-  const one = r.block.getByRole('group', { name: 'Outdated comments' }).locator('details').first();
-  await one.locator('summary').click();
-  await expect(one.getByRole('button', { name: /^(Resolve|Reopen) / }), 'only a reply reopens it').toHaveCount(0);
-  await one.getByRole('button', { name: 'Reply in critic’s thread on line 2 of revision 1' }).click();
+  await viewRadio(r.block, 'Lines').click();
+  const thread = r.block.locator('[data-thread="critic-1"]');
+  await expect(thread, 'its text gone, it left the draft').toHaveCount(0);
+  await r.block.locator('.rv-revision').click();
+  await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
+  await expect(thread.locator('.status-tag')).toHaveText('Outdated');
+  await expect(thread.getByRole('button', { name: /^(Resolve|Reopen) / }), 'only a reply reopens it').toHaveCount(0);
+  await thread.getByRole('button', { name: 'Reply in critic’s thread on line 2 of revision 1' }).click();
   await page.keyboard.type('It mattered to me.');
-  await expect(r.block.getByRole('textbox'), 'in one box, in its thread').toHaveCount(1);
-  await expect(one.getByRole('textbox')).toHaveValue('It mattered to me.');
-  await one.getByRole('button', { name: 'Add draft reply' }).click();
-  await expect(one.locator('.status-tag.draft')).toHaveCount(1);
+  await thread.getByRole('button', { name: 'Add draft reply' }).click();
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
-  await expect(one.locator('.status-tag').first()).toHaveText('Open');
-  await expect(one.getByText('It mattered to me.', { exact: true })).toHaveCount(1);
+  await expect(thread.locator('.status-tag')).toHaveText(['Open', 'Its text changed']);
+  await expect(thread.locator('.rv-old')).toHaveText('Two, to be cut.');
+  await expect(thread.getByText('It mattered to me.', { exact: true })).toHaveCount(1);
   expect(r.itemOf().block.threads[0].status).toBe('open');
 });
 
-test('#2216 an outdated thread a reviewer’s reply reopened stays in the outdated list, open, for the person to settle', async ({ page }) => {
-  const text = 'One.\nTwo, to be cut.\nThree.';
-  const r = await room.open(page, 'Reopened off the draft', { content: text });
+test('#2216 an outdated thread a reviewer’s reply reopened is in the draft, its text changed, for the person to settle', async ({ page }) => {
+  const r = await room.open(page, 'Reopened off the draft', { content: TEXT });
   const critic = (/** @type {any} */ c) => r.tools('critic').review_block({ blockId: r.blockId, comments: [c] });
   expect(critic({ line: 2, text: 'Why cut it?' }).ok).toBe(true);
-  r.reviseTo('One.\nThree.', text);
-  const { id } = r.itemOf().block.threads[0];
-  expect(critic({ threadId: id, text: 'It mattered.' }).ok).toBe(true);
+  r.reviseTo('One.\nThree.', TEXT);
+  expect(critic({ threadId: 'critic-1', text: 'It mattered.' }).ok).toBe(true);
   await synced(page, room.app);
-  const one = r.block.getByRole('group', { name: 'Outdated comments' }).locator('details').first();
-  await one.locator('summary').click();
-  await expect(one.locator('.rv-excerpt'), 'with the text it was on').toContainText('Two, to be cut.');
-  await expect(one.locator('.status-tag').first()).toHaveText('Open');
-  const bar = r.block.locator('.review-bar');
-  await expect(bar, 'the bar counts it by its tag, once').toContainText('0 of 1 resolved');
-  await one.getByRole('button', { name: /^Resolve / }).focus();
+  await viewRadio(r.block, 'Lines').click();
+  const thread = r.block.locator('[data-thread="critic-1"]');
+  const said = r.block.locator('.rv-said');
+  await expect(thread.locator('.rv-old'), 'with the text it was on').toHaveText('Two, to be cut.');
+  await expect(thread.locator('.status-tag')).toHaveText(['Open', 'Its text changed']);
+  await expect(said).toContainText('1 open');
+  await thread.getByRole('button', { name: /^Resolve / }).focus();
   await page.keyboard.press('Enter');
-  await expect(one.locator('.status-tag').first()).toHaveText('Resolved');
-  await expect(bar).toContainText('1 of 1 resolved');
-  await expect(one.locator('summary'), 'its controls gone, focus is on its line in the list').toBeFocused();
-  // An approval with no comments names its reviewer, and counts none.
+  await expect(thread.locator('.status-tag').first(), 'it stays where it was pressed').toHaveText('Resolved');
+  await expect(said).not.toContainText('open');
+  await expect(thread.getByRole('button', { name: /^Reply / }), 'its other controls gone, focus is on Reply').toBeFocused();
+  // An approval with no comments names its reviewer.
   expect(r.tools('perf').review_block({ blockId: r.blockId, verdict: 'approve' }).ok).toBe(true);
-  await expect(r.block.locator('.rv-reviewers')).toContainText(' · perf (Approve)');
-  await expect(r.block.locator('.rv-reviewers')).not.toContainText('0 comments');
+  await expect(said).toContainText('perf approved revision 2');
+  r.reviseTo('One.\nThree.\nFour.', 'One.\nThree.');
+  await synced(page, room.app);
+  await expect(thread, 'gone from the draft at the next revision').toHaveCount(0);
   expect(r.itemOf().block.threads[0].status).toBe('resolved');
 });

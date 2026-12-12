@@ -57,7 +57,7 @@ const signClashes = (block) =>
 test('in Lines, the diff’s + and − leave a 3-digit line number whole', async ({ page }) => {
   // Revision 6 rewords paragraph 42, on line 109: the page opens on its diff in Lines.
   const r = await room.open(page, 'Wide numbers', { revisions: 6 });
-  await expect(viewRadio(r.block, 'Lines')).toHaveAttribute('aria-checked', 'true');
+  await expect(viewRadio(r.block, 'Changes')).toHaveAttribute('aria-checked', 'true');
   await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{3}$/ })).not.toHaveCount(0);
   await settled(page);
   const { checked, clashes } = await signClashes(r.block);
@@ -73,7 +73,7 @@ test('in Lines, the diff’s signs leave a 4-digit line number whole, on lines, 
   const r = await room.open(page, 'Four-digit numbers', { content: was });
   r.reviseTo(now, was);
   await synced(page, room.app);
-  await r.block.getByRole('button', { name: 'Show changes', exact: true }).click();
+  await viewRadio(r.block, 'Changes').click();
   await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{4}$/ })).not.toHaveCount(0);
   await settled(page);
   const { checked, clashes } = await signClashes(r.block);

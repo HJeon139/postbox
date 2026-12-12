@@ -1,47 +1,28 @@
-// The review bar’s summary of a review’s threads and reviewers: how many are resolved or outdated, and who else reviewed
-// it, with what verdict. Moved out of app/js/review-threads.mjs, which had reached its length limit.
+// The review bar’s line of text: how many threads are open, the person’s drafts, and who said what of the draft as a
+// whole. Moved out of app/js/review-threads.mjs, which had reached its length limit.
 
-import { OUTDATED } from '/shared/review-comments.mjs';
-import { h, plural } from './dom.mjs';
-import { revisionOf } from './review-view.mjs';
+import { plural } from './dom.mjs';
+import { answerReceipt, verdictDid } from './review-receipt.mjs';
 
 /**
- * The review bar’s count of a review’s threads: “3 of 5 resolved”, or with some outdated (#2213), whose text went in a
- * revision so they’re on no line of the draft, “3 resolved, 2 outdated, of 5”. @param {any[]} threads
+ * Each reviewer’s newest verdict but a plain comment’s, with the revision it’s on (#133): “critic asked for changes to
+ * revision 8”. The revision menu has the older ones. @param {any} item
  */
-export function threadsCount(threads) {
-  // Each thread counts once, by its tag (review-threads.mjs, statusTag), so the counts add up to the whole.
-  const outdated = threads.filter((t) => t.status === OUTDATED).length;
-  const resolved = threads.filter((t) => t.status === 'resolved').length;
-  // Addressed: resolved by the review’s agent, for its starter to settle (#2216).
-  const addressed = threads.filter((t) => t.status === 'addressed').length;
-  const also = addressed ? `${addressed} addressed, ` : '';
-  return outdated
-    ? `${resolved} resolved, ${also}${outdated} outdated, of ${threads.length}`
-    : `${resolved} of ${threads.length} resolved${addressed ? `, ${addressed} addressed` : ''}`;
+function verdictsOf(item) {
+  const by = new Map();
+  // The person’s own review (#1143) is their answer, not a reviewer’s.
+  for (const r of item.reviews ?? []) if (!r.person && r.verdict) by.set(r.handle, r);
+  return [...by.values()].filter((r) => r.verdict !== 'comment').map((r) => `${r.handle} ${verdictDid(r.verdict)} revision ${r.revision}`);
 }
 
-const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };
-/** A verdict’s label, by an own key only: a name every object inherits shows as given. */
-const verdictLabel = (v) => (Object.hasOwn(VERDICTS, v) ? VERDICTS[v] : v);
-/**
- * Who else reviewed the draft (#133), for its review bar: “2 comments from @critic (Request changes)”. Their comments
- * are threads on it; their verdict doesn’t answer it. @param {any} item @param {any} b
- */
-export function reviewersOf(item, b) {
-  /** @type {Map<string, { n: number, verdict?: string, revision: number }>} */
-  const by = new Map();
-  for (const r of item.reviews ?? []) {
-    // The person’s own review (#1143) is their answer, not a reviewer’s.
-    if (r.person) continue;
-    const was = by.get(r.handle);
-    by.set(r.handle, { n: (was?.n ?? 0) + r.threads.length, verdict: r.verdict ?? was?.verdict, revision: r.revision });
-  }
-  const said = [...by].map(([handle, r]) => {
-    // A verdict on an earlier revision is stale until its reviewer re-reviews (#2216).
-    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}, stale` : '';
-    // An approval can have no comments, and then only its verdict is news.
-    return `${r.n ? `${plural(r.n, 'comment')} from ` : ''}${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
-  });
-  return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;
+/** @param {any} item @param {any} d  the review’s local answer @param {any[]} threads  those the draft shows */
+export function barText(item, d, threads) {
+  const open = threads.filter((t) => t.status === 'open').length;
+  const said = [
+    open ? `${open} open` : '',
+    d.comments.length ? plural(d.comments.length, 'draft comment') : '',
+    ...verdictsOf(item),
+    answerReceipt(item) ?? '',
+  ];
+  return said.filter(Boolean).join(' · ') || (threads.length ? '' : 'No comments yet');
 }

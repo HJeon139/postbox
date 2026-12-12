@@ -1,30 +1,32 @@
 // The foot of a review block (moved out of app/js/review.mjs, at its size ceiling): the person’s answer once they
-// answered, and, until they dismiss the review, the review bar, with the threads’ count, the reviewers, the verdict and
-// Submit. After a verdict the bar stays, for more comments and a new verdict (#2215).
+// answered, and, until they dismiss the review, the review bar: what’s open and what was said of the draft, the verdict
+// and Submit. After a verdict the bar stays, for more comments and a new verdict (#2215). Nothing goes below it: a block
+// ends at its controls (designs/intent.md, “Dynamic UI”).
 
-import { h, icon, plural, timeOf } from './dom.mjs';
-import { reviewersOf, threadsCount } from './review-bar-summary.mjs';
+import { h, icon, timeOf } from './dom.mjs';
+import { barText } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
 
 /**
  * @param {any} item @param {any} b @param {any} d  the review’s local answer
- * @param {{ done: boolean, ctx: any, kit: any, rerender: () => HTMLElement }} env
- * @returns {HTMLElement[]}
+ * @param {{ done: boolean, ctx: any, kit: any, threads: any[], rerender: () => HTMLElement }} env  threads: those the draft shows
+ * @returns {HTMLElement}
  */
-export function reviewFoot(item, b, d, { done, ctx, kit, rerender }) {
+export function reviewFoot(item, b, d, { done, ctx, kit, threads, rerender }) {
   const { submit, errLine, outcomeLine } = kit;
-  const answered = item.answer
-    ? h('div.block-foot', h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`), outcomeLine(item))
-    : null;
-  if (done) return answered ? [answered] : [];
-  return [answered, reviewBar(item, b, d, { ctx, submit, errLine, rerender })].filter((x) => x !== null);
+  const answered = item.answer ? h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`) : null;
+  // Closed, it’s the answer alone, if there was one; else a block that was dismissed says so in its place (block-close.mjs).
+  const bar = done ? h('div.block-foot', answered) : reviewBar(item, b, d, { ctx, submit, errLine, rerender, threads, answered });
+  const outcome = item.answer ? outcomeLine(item) : null;
+  if (outcome) bar.prepend(outcome);
+  return bar;
 }
 
 /**
  * The bar the person sends their review from. @param {any} item @param {any} b @param {any} d
- * @param {{ ctx: any, submit: any, errLine: any, rerender: () => HTMLElement }} env
+ * @param {{ ctx: any, submit: any, errLine: any, threads: any[], answered: HTMLElement | null, rerender: () => HTMLElement }} env
  */
-function reviewBar(item, b, d, { ctx, submit, errLine, rerender }) {
+function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, rerender }) {
   const err = h('span');
   const setError = (m) => {
     d.error = m;
@@ -33,14 +35,7 @@ function reviewBar(item, b, d, { ctx, submit, errLine, rerender }) {
   setError(d.error);
   return h(
     'div.block-foot.review-bar',
-    h(
-      'span.small',
-      b.threads?.length ? h('b', threadsCount(b.threads)) : null,
-      b.threads?.length && d.comments.length ? ' · ' : '',
-      d.comments.length ? h('b', plural(d.comments.length, 'draft comment')) : b.threads?.length ? '' : h('span.dim', 'No comments yet'),
-      reviewersOf(item, b),
-    ),
-    h('span.grow'),
+    h('span.small.dim.rv-said', barText(item, d, threads), answered),
     verdictChoice(d, rerender),
     h(
       'button.btn.send',

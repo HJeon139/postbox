@@ -1,0 +1,201 @@
+// A review’s revisions (#2213, designs/review-experience.md, “Older revisions”): the menu in its header, as an agent app’s
+// version menu is (apps.mjs), and the older one the person is reading, read-only, with the finished comments made on it
+// on the words they were about. The server files each thread under the revision it was started on (item.past).
+
+import { hasLeft, OUTDATED } from '/shared/review-comments.mjs';
+import { ago, h, icon, plural } from './dom.mjs';
+import { correctingIn } from './review-correct.mjs';
+import { verdictDid } from './review-receipt.mjs';
+import { revisionOf } from './review-view.mjs';
+import { openMenu, toast } from './ui.mjs';
+import { jumpTo } from './view-jump.mjs';
+
+/** The older revision each review shows, with its text, or null for one whose text wasn’t kept. @type {Map<string, { revision: number, text: string | null }>} */
+const viewing = new Map();
+
+/** Whether a thread is done: settled, or its text gone with no reply since. @param {any} t */
+const finished = (t) => t.status === 'resolved' || hasLeft(t);
+
+/** The finished threads started on a revision, each where it was there. @param {any} b @param {any} entry  of item.past */
+const finishedOn = (b, entry) => {
+  const byId = new Map((b.threads ?? []).map((/** @type {any} */ t) => [t.id, t]));
+  return entry.threads.flatMap((/** @type {any} */ at) => (byId.has(at.id) && finished(byId.get(at.id)) ? [{ ...byId.get(at.id), ...at }] : []));
+};
+
+/** Threads the person resolved on the revision on screen: each stays where it was pressed until the next one. @type {Map<string, { revision: number, ids: Set<string> }>} */
+const settled = new Map();
+/** Keeps a thread in the draft until the next revision, though it’s done. @param {any} item @param {string} threadId */
+export function stays(item, threadId) {
+  const revision = item.revision ?? 1;
+  if (settled.get(item.id)?.revision !== revision) settled.set(item.id, { revision, ids: new Set() });
+  settled.get(item.id)?.ids.add(threadId);
+}
+
+/** The threads the person is writing in: a draft reply, a reply’s open box, or a correction. @param {any} item @param {any} d */
+function writingIn(item, d) {
+  const ids = [...d.comments.map((/** @type {any} */ c) => c.threadId), d.composing?.threadId, correctingIn(item.id)];
+  return new Set(ids.filter((id) => typeof id === 'string'));
+}
+
+/**
+ * The threads the draft shows: all but those that finished on an older revision, which are read there. One the person is
+ * writing in stays, whatever becomes of it, so what Submit would send is always on screen; one whose text is gone is on
+ * the line it had, or the last. @param {any} item @param {any} b @param {any} d  the person’s draft @param {number} last  how many lines the draft has
+ */
+export function inDraft(item, b, d, last) {
+  const filed = new Set((item.past ?? []).flatMap((/** @type {any} */ e) => finishedOn(b, e).map((/** @type {any} */ t) => t.id)));
+  const writing = writingIn(item, d);
+  const pressed = settled.get(item.id);
+  const kept = (/** @type {string} */ id) => writing.has(id) || (pressed?.revision === (item.revision ?? 1) && pressed?.ids.has(id));
+  const threads = b.threads ?? [];
+  const shown = threads.filter((/** @type {any} */ t) => !filed.has(t.id) || kept(t.id));
+  // A thread its agent deleted, with the person’s unsent reply in it.
+  const gone = [...writing].filter((id) => !threads.some((/** @type {any} */ t) => t.id === id));
+  return [
+    ...shown.map((/** @type {any} */ t) => (t.outdated && typeof t.line === 'number' ? { ...t, line: Math.min(t.line, last) } : t)),
+    ...gone.map((id) => ({ id, status: OUTDATED, line: last, anchor: 'the whole app', comments: [] })),
+  ];
+}
+
+/**
+ * The older revision the person opened, as the review draws it: its number, its text, and its finished threads; or null
+ * on the current one. @param {any} item @param {any} b
+ */
+export function viewed(item, b) {
+  const at = viewing.get(item.id);
+  const entry = at && (item.past ?? []).find((/** @type {any} */ e) => e.revision === at.revision);
+  return entry ? { ...at, kept: Boolean(entry.sha256), threads: finishedOn(b, entry) } : null;
+}
+
+/** “4 resolved, 1 outdated”, or nothing. @param {any[]} threads */
+function counts(threads) {
+  const resolved = threads.filter((t) => t.status === 'resolved').length;
+  const outdated = threads.length - resolved;
+  return [resolved ? `${resolved} resolved` : '', outdated ? `${outdated} outdated` : ''].filter(Boolean).join(', ');
+}
+
+/** What was said of a revision as a whole: each reviewer’s verdict on it, but a plain comment’s. @param {any} item @param {number} revision */
+function verdictsOn(item, revision) {
+  const said = (item.reviews ?? []).filter((/** @type {any} */ r) => r.revision === revision && r.verdict && r.verdict !== 'comment');
+  return said.map((/** @type {any} */ r) => `${r.person ? 'you' : r.handle} ${verdictDid(r.verdict)} it`);
+}
+
+/**
+ * A kept revision’s text, or null when it wasn’t kept. Undefined when it didn’t load, which the person is told.
+ * @param {any} item @param {number} revision @param {string} threadId @returns {Promise<string | null | undefined>}
+ */
+async function textOf(item, revision, threadId) {
+  if (!(item.past ?? []).find((/** @type {any} */ e) => e.revision === revision)?.sha256) return null;
+  const r = await fetch(`/api/threads/${threadId}/items/${item.id}/revisions/${revision}`).catch(() => null);
+  if (r?.ok) return r.text();
+  if (r?.status === 404) return null;
+  toast({ title: `Revision ${revision} didn’t load`, text: 'Check that Postbox is running, then open it again.', level: 'error' });
+}
+
+/** Opens a revision: the current one at once, an older one once its text is here. @param {any} item @param {number} revision @param {number} current @param {any} ctx */
+async function open(item, revision, current, ctx) {
+  if (revision === current) viewing.delete(item.id);
+  else {
+    const text = await textOf(item, revision, ctx.threadId);
+    if (text === undefined) return;
+    viewing.set(item.id, { revision, text });
+  }
+  /** @type {HTMLElement | null | undefined} */ (redraw(item, ctx)?.querySelector('.rv-revision'))?.focus({ preventScroll: true });
+}
+
+/**
+ * Draws the review that’s on the page now, and gives it: a text takes a moment to come, and the block that asked for it
+ * may have been drawn again since. @param {any} item @param {{ rerender: () => void }} ctx @returns {HTMLElement | null}
+ */
+export function redraw(item, ctx) {
+  ctx.rerender();
+  return document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`);
+}
+
+/** Goes back to the draft, at a thread in it. @param {any} item @param {any} ctx @param {string} threadId */
+export function backToThread(item, ctx, threadId) {
+  viewing.delete(item.id);
+  const thread = redraw(item, ctx)?.querySelector(`[data-thread="${CSS.escape(threadId)}"]`);
+  if (thread) jumpTo(thread);
+}
+
+/** The text Changes compares with, when the review doesn’t carry it: the revision before, as kept. @type {Map<string, { revision: number, text: string }>} */
+const before = new Map();
+
+/**
+ * What the draft is compared with: the text the person first saw on this page, or the one before this revision, which
+ * the review carries or the server kept; with its revision’s number. Null with none in hand. @param {any} item @param {any} b
+ * @param {{ block: any, revision: number } | null} stale  what the page first drew, if the agent revised it since
+ */
+export function comparedWith(item, b, stale) {
+  const revision = revisionOf(item, b) - 1;
+  if (stale) return { revision: stale.revision, text: String(stale.block.content ?? '') };
+  if (b.previous) return { revision, text: String(b.previous) };
+  const kept = before.get(item.id);
+  return kept?.revision === revision ? kept : null;
+}
+
+/** Whether there’s a text to compare with that isn’t in hand yet. @param {any} item @param {any} b */
+export const canCompare = (item, b) => Boolean((item.past ?? []).find((/** @type {any} */ e) => e.revision === revisionOf(item, b) - 1)?.sha256);
+
+/** Brings the revision before from the server, for Changes. @param {any} item @param {any} b @param {string} threadId @returns {Promise<boolean>} */
+export async function loadBefore(item, b, threadId) {
+  const revision = revisionOf(item, b) - 1;
+  const text = await textOf(item, revision, threadId);
+  if (typeof text === 'string') before.set(item.id, { revision, text });
+  return typeof text === 'string';
+}
+
+/**
+ * The header’s menu: the revision on screen and when, and every other one, newest first, with what finished on it.
+ * @param {any} item @param {any} b @param {any} ctx
+ */
+export function revisionMenu(item, b, ctx) {
+  const current = revisionOf(item, b);
+  const on = viewing.get(item.id)?.revision ?? current;
+  const past = item.past ?? [];
+  const at = on === current ? (item.updatedAt ?? item.at) : past.find((/** @type {any} */ e) => e.revision === on)?.at;
+  const row = (/** @type {number} */ revision, /** @type {string} */ label, /** @type {string[]} */ about) => ({
+    label,
+    desc: about.filter(Boolean).join(' · ') || null,
+    icon: revision === on ? 'check' : null,
+    current: revision === on,
+    run: () => void open(item, revision, current, ctx),
+  });
+  const rows = () => [
+    { heading: 'Revisions' },
+    row(current, `Revision ${current}`, [ago(item.updatedAt ?? item.at), 'current', ...verdictsOn(item, current)]),
+    ...past.toReversed().map((/** @type {any} */ e) => {
+      const n = counts(finishedOn(b, e));
+      return row(e.revision, `Revision ${e.revision}${n ? ` · ${n}` : ''}`, [e.at ? ago(e.at) : '', ...verdictsOn(item, e.revision)]);
+    }),
+  ];
+  return h(
+    'button.btn.sm.rv-revision',
+    {
+      type: 'button',
+      'aria-haspopup': 'menu',
+      onclick: (/** @type {any} */ e) => openMenu(e.currentTarget, rows(), { label: 'Revisions', className: 'versions' }),
+    },
+    h('span', `Revision ${on}`, at ? h('span.rv-when', ` · ${on === current ? 'updated ' : ''}${ago(at)}`) : null),
+    icon('down', 'i-sm'),
+  );
+}
+
+/** The line over an older revision, as an older app version’s: which it is, and the way back. @param {any} item @param {any} b @param {any} past @param {any} ctx */
+export function viewedNote(item, b, past, ctx) {
+  const n = past.threads.length;
+  const why = past.kept ? ' Its text can’t be shown: the file is missing or damaged.' : ' Its text wasn’t kept.';
+  const kept = past.text === null && b.format !== 'app' ? why : '';
+  const back = () => void open(item, revisionOf(item, b), revisionOf(item, b), ctx);
+  return h(
+    'div.app-note',
+    { role: 'status' },
+    icon('clock'),
+    h(
+      'span',
+      `Viewing revision ${past.revision}, read-only${n ? `, with ${plural(n, 'finished comment')} on it` : ''}.${kept} `,
+      h('button.btn.sm.ghost', { type: 'button', onclick: back }, `Back to revision ${revisionOf(item, b)}`),
+    ),
+  );
+}

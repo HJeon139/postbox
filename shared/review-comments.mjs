@@ -38,8 +38,6 @@ export const ADDRESSED = 'addressed';
 export const hasLeft = (t) => Boolean(t.outdated) && t.status !== 'open' && t.status !== ADDRESSED;
 /** Whether an agent started a thread: its first comment is the agent’s. @param {any} t @param {string} handle */
 export const startedBy = (t, handle) => t.comments[0]?.author === `@${handle}`;
-/** A review’s threads on its draft: all but those whose text is gone (#2213). @param {{ threads?: any[] }} b */
-export const onDraft = (b) => (b.threads ?? []).filter((t) => !t.outdated);
 
 // How the person’s comments are stored in a review’s threads (#1143): only their answer writes it.
 export { PERSON };

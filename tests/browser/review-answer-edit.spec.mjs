@@ -55,7 +55,7 @@ test('#518 an edit open on revision 2 stays open through a redraw when the older
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect.poll(() => store.item(t.id, item.id).answer?.read).toBe(true);
   expect(tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.` } }).ok).toBe(true);
-  await expect(block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(block.locator('.rv-revision')).toContainText('Revision 2');
   const settled = page.waitForResponse(`**/api/threads/${t.id}/items/${item.id}/act`);
   release();
   await settled;

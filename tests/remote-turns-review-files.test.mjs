@@ -152,3 +152,17 @@ test('#825 a host app’s data file is kept as a local one is: its name, SHA-256
   assert.deepEqual(Object.keys(kept).sort(), ['name', 'sha256', 'size']);
   assert.equal(kept.size, 8);
 });
+
+test('#2213 a host author’s revision files the one it replaced, with the threads started on it', async () => {
+  const f = await setup();
+  const block = { id: 'plan', type: 'review', version: 1, format: 'markdown', content: 'One.\nTwo.', fallback: 'The plan' };
+  const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: `@${f.se.handle}`, text: 'Keep?' }] }];
+  assert.equal((await fromHost(f, 'show_block', { block: { ...block, threads } })).ok, true);
+  const r = await fromHost(f, 'update_block', { block: { ...block, content: 'New.\nOne.\nTwo.', threads } });
+  assert.equal(r.ok, true, r.text);
+  const { past } = f.store.items(f.t.id).find((i) => i.block?.id === 'plan');
+  assert.deepEqual(
+    past.map((p) => [p.revision, p.threads]),
+    [[1, [{ id: 'own-1', line: 2 }]]],
+  );
+});

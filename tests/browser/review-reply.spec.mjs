@@ -4,7 +4,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, synced } from './postbox.mjs';
+import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
@@ -110,7 +110,7 @@ test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no 
   await expect.poll(() => r.itemOf().closed?.by).toBe('person');
 });
 
-test('#2215 a reply being typed as its thread’s text goes says where the thread was, and goes on', async ({ page }) => {
+test('#2215 a reply being typed as its thread’s text goes stays in the draft, where it was, with the old text, and goes on', async ({ page }) => {
   const text = 'One.\nTwo, to be cut.\nThree.';
   const r = await room.open(page, 'Reply as its text goes', { content: text });
   expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
@@ -121,12 +121,60 @@ test('#2215 a reply being typed as its thread’s text goes says where the threa
   r.reviseTo('One.\nThree.', text);
   await synced(page, room.app);
   await page.keyboard.type(' to me.');
-  const stray = r.block.locator('.rv-stray');
-  await expect(stray.getByRole('textbox')).toHaveValue('It mattered to me.');
-  // Line 2 is another line now, so the note names the revision it was on; and it stands clear of the box’s edge.
-  const note = stray.getByText('Your reply in critic’s thread on line 2 of revision 1, whose text is gone from the draft');
-  await expect(note).toBeVisible();
-  expect(await note.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
+  const thread = r.block.locator('.rv-doc [data-thread="critic-1"]');
+  const box = thread.getByRole('textbox', { name: 'Reply in critic’s thread on line 2 of revision 1' });
+  await expect(box).toHaveValue('It mattered to me.');
+  await expect(box).toBeFocused();
+  await expect(thread).toContainText('Its text changed');
+  await expect(thread.locator('.rv-old')).toHaveText('Two, to be cut.');
+  // As a draft reply too, until it’s sent; then the thread is read on its revision.
+  await page.keyboard.press('Control+Enter');
+  await expect(thread.locator('.status-tag.draft')).toBeVisible();
+  await thread.getByRole('button', { name: /^Delete/ }).click();
+  await expect(thread).toHaveCount(0);
+});
+
+test('#2215 a comment the person resolves stays where it is until the next revision, then is read on its own', async ({ page }) => {
+  const r = await room.open(page, 'Stays put', { revisions: 3 });
+  // Started on revision 1, and open again on 3.
+  const threads = r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === 'critic-1' ? { ...t, status: 'open' } : t));
+  const { id, title, fallback, format, version, type, content } = r.itemOf().block;
+  expect(r.tools('author').update_block({ block: { id, title, fallback, format, version, type, content, threads } }).ok).toBe(true);
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  const thread = r.block.locator('[data-thread="critic-1"]');
+  await thread.getByRole('button', { name: /^Resolve/ }).click();
+  await expect(thread.locator('.status-tag').first()).toHaveText('Resolved');
+  await expect(r.block.locator('.rv-said')).not.toContainText('open');
+  await settled(page);
+  await expect(thread, 'still there').toBeVisible();
+  r.revise();
+  await synced(page, room.app);
+  await expect(thread).toHaveCount(0);
+});
+
+test('#2215 Reply or Reopen on an older revision goes back to the draft, with that comment in it', async ({ page }) => {
+  const r = await room.open(page, 'From an older revision', { revisions: 3, settled: true });
+  const openFirst = async () => {
+    await r.block.locator('.rv-revision').click();
+    await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
+    await expect(r.block.locator('.app-note')).toContainText('Viewing revision 1');
+  };
+  const thread = r.block.locator('[data-thread="critic-1"]');
+  await viewRadio(r.block, 'Lines').click();
+  await openFirst();
+  await thread.getByRole('button', { name: /^Reply/ }).click();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 3');
+  await expect(thread.getByRole('textbox')).toBeFocused();
+  await expect(thread).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(thread, 'finished, with nothing written in it').toHaveCount(0);
+  await openFirst();
+  await thread.getByRole('button', { name: /^Reopen/ }).click();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 3');
+  await expect(thread.locator('.status-tag').first()).toHaveText('Open');
+  await expect(thread).toBeInViewport();
+  expect(r.itemOf().block.threads[0].status).toBe('open');
 });
 
 test('#2215 a double click on Resolve, a second one however late, or Enter held down resolves once, and undoes nothing', async ({ page }) => {

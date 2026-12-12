@@ -100,13 +100,14 @@ export async function roundsRoom(name) {
   const personas = ['author', ...REVIEWERS].map((handle) => arrange.persona(rt, handle) ?? rt.createPersona({ handle }));
   /**
    * @param {import('@playwright/test').Page} page @param {string} title
-   * @param {{ topic?: boolean, revisions?: number, content?: string }} [opts]  topic: show it in a topic thread;
-   *   revisions: drive it to that many before the page opens; content: a draft of the spec’s own, not driven in rounds
+   * @param {{ topic?: boolean, revisions?: number, settled?: boolean, content?: string }} [opts]  topic: show it in a
+   *   topic thread; revisions: drive it to that many before the page opens; settled: then the reviewers settle; content: a draft of the spec’s own, not driven in rounds
    */
-  async function open(page, title, { topic = false, revisions = 1, content = draftAt(1) } = {}) {
+  async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1) } = {}) {
     const thread = rt.createThread({ projectId, title, personaIds: personas.map((p) => p.id) });
     const r = await shownReview(app, thread, topic, content);
     r.to(revisions);
+    if (settled) r.settle();
     await page.goto(`${app.origin}/#/t/${thread.id}${topic ? `/side/${r.where}` : ''}`);
     await synced(page, app);
     const block = page.locator(`[data-block-item="${r.itemOf().id}"]`);
@@ -182,6 +183,15 @@ function rounds(base, itemOf, tools) {
     expect(updated.ok, updated.message).toBe(true);
     revision++;
   }
+  /** Each reviewer resolves its threads the author addressed, as its re-review does (#2216). */
+  const settle = () => {
+    for (const handle of REVIEWERS) {
+      const mine = itemOf().block.threads.filter((/** @type {any} */ t) => t.status === 'addressed' && t.comments[0].author === `@${handle}`);
+      if (!mine.length) continue;
+      const said = tools(handle).review_block({ blockId: base.id, resolve: mine.map((/** @type {any} */ t) => t.id) });
+      expect(said.ok, said.message).toBe(true);
+    }
+  };
   const round = () => {
     comment();
     revise();
@@ -190,5 +200,5 @@ function rounds(base, itemOf, tools) {
   const to = (n) => {
     while (revision < n) round();
   };
-  return { comment, revise, round, to, revision: () => revision, sent: () => sent };
+  return { comment, revise, settle, round, to, revision: () => revision, sent: () => sent };
 }

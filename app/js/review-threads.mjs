@@ -3,8 +3,7 @@
 // in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { authorName, OUTDATED, onDraft } from '/shared/review-comments.mjs';
-import { cutText } from '/shared/text-parts.mjs';
+import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
@@ -20,14 +19,15 @@ const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === ke
  */
 export function threadBox(key, env) {
   const { b, d, done } = env;
-  const parts = onDraft(b)
-    .filter((t) => on(b, t, key))
-    .map((t) => threadOf(t, env));
+  const parts = env.threads.filter((t) => on(b, t, key)).map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
   // A reply’s box is drawn in its thread (threadOf).
   if (!done && d.composing === key && key?.threadId === undefined) parts.push(composer(key, env));
   return parts;
 }
+
+/** A thread of a revision whose text isn’t here to show it on, with where it was and what it was on. @param {any} t @param {any} env */
+export const threadAlone = (t, env) => threadOf(t, { ...env, alone: true });
 
 /**
  * A thread the agent keeps on the block: who said what, and whether it’s resolved. The person’s last comment in it has
@@ -38,14 +38,14 @@ function threadOf(t, env) {
   const mine = lastMine(t);
   const open = !env.closed && correctingIn(env.itemId) === t.id;
   const { d } = env;
-  // The person’s replies in it, until sent, and the box one is written in (#2215), but for a thread closed in the
-  // outdated list: those are drawn where they’re seen (strayReplies).
-  const seen = !t.outdated || isOpen(env, t);
-  const replies = seen ? d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env)) : [];
-  const replying = seen && !env.done && d.composing?.threadId === t.id;
+  // The person’s replies in it, until sent, and the box one is written in (#2215).
+  const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === t.id).map((/** @type {any} */ c) => draftOf(c, env));
+  const replying = !env.done && d.composing?.threadId === t.id;
   return h(
     'div.rv-thread',
-    { class: resolved ? 'resolved' : '' },
+    { class: resolved ? 'resolved' : '', 'data-thread': t.id },
+    t.comments.length ? null : h('p.small.dim', 'Your reply in a comment its agent deleted'),
+    oldText(t, env),
     t.comments.map((c, i) =>
       h(
         'div.c',
@@ -53,7 +53,8 @@ function threadOf(t, env) {
           'span.meta',
           // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
           h('b', authorName(c.author).replace(/^@/, '')),
-          i === 0 ? statusTag(t) : null,
+          i === 0 ? statusTag(t, env) : null,
+          i === 0 && env.alone ? h('span', typeof t.line === 'number' ? `line ${t.line}` : t.anchor) : null,
           i === 0 ? quoted(t.quote) : null,
           c.edited ? h('span.status-tag', 'Edited') : null,
           i === mine && !open && !env.closed ? correctButton(t, env) : null,
@@ -64,52 +65,35 @@ function threadOf(t, env) {
     open ? correctionBox(t, env) : null,
     replies,
     replying ? replyBox(t, env) : null,
-    env.done || env.closed || replying ? null : threadActions(t, env),
+    env.over || replying ? null : threadActions(t, env),
   );
 }
 
-/** A thread’s status, as its first comment shows it: outdated once its text went (#2213), until it’s settled. @param {any} t */
-function statusTag(t) {
-  if (t.status === OUTDATED) return h('span.status-tag', 'Outdated');
-  if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
-  // Its author resolved it, and its starter hasn’t settled it yet (#2216).
-  if (t.status === 'addressed') return h('span.status-tag.ok', 'Addressed');
-  return h('span.status-tag.open', 'Open');
+/** The line a thread was on, where the text on screen no longer has it. @param {any} t @param {any} env */
+function oldText(t, env) {
+  if (!t.outdated || (env.past && !env.alone)) return null;
+  return h('blockquote.rv-old', t.outdated.excerpt.split('\n')[t.outdated.row ?? 0]);
 }
 
 /**
- * Whether an outdated thread is open in the list under the bar (outdatedList): the person opened it, or is correcting
- * their comment in it. @param {any} env @param {any} t
+ * A thread’s status, as its first comment shows it, and in the draft, where one is while it’s open or the person writes
+ * in it, that its text changed (#2213). @param {any} t @param {any} env
  */
-const isOpen = ({ d, itemId }, t) => Boolean(d.openOutdated?.has(t.id)) || correctingIn(itemId) === t.id;
-
-/**
- * The person’s draft replies, and an open reply box, in threads a revision took off the draft (#2213) that aren’t open in
- * the outdated list: drawn under the draft, so what Submit would send is always on screen, to edit, delete or send.
- * @param {any} env
- */
-export function strayReplies(env) {
-  const { b, d, done } = env;
-  const shown = new Set((b.threads ?? []).filter((t) => !t.outdated || isOpen(env, t)).map((t) => t.id));
-  const ids = new Set(d.comments.filter((/** @type {any} */ c) => c.threadId !== undefined).map((/** @type {any} */ c) => c.threadId));
-  if (!done && d.composing?.threadId !== undefined) ids.add(d.composing.threadId);
-  return [...ids]
-    .filter((id) => !shown.has(id))
-    .map((id) => {
-      const t = (b.threads ?? []).find((x) => x.id === id) ?? { id, comments: [] };
-      const replies = d.comments.filter((/** @type {any} */ c) => c.threadId === id).map((/** @type {any} */ c) => draftOf(c, env));
-      const note = h('p.small.dim', `Your reply in ${threadPlace(t)}, whose text is gone from the draft`);
-      return h('div.rv-thread.rv-stray', note, replies, !done && d.composing?.threadId === id ? replyBox(t, env) : null);
-    });
+function statusTag(t, env) {
+  const changed = t.outdated && !env.past ? h('span.status-tag', 'Its text changed') : null;
+  if (t.status === OUTDATED) return changed ?? h('span.status-tag', 'Outdated');
+  if (t.status === 'resolved') return [h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved'), changed];
+  // Its author resolved it, and its starter hasn’t settled it yet (#2216).
+  if (t.status === ADDRESSED) return [h('span.status-tag.ok', 'Addressed'), changed];
+  return [h('span.status-tag.open', 'Open'), changed];
 }
 
 /** The box a reply is written in, in its thread, focused as it opens. @param {any} t @param {any} env */
 function replyBox(t, { d, rerender }) {
   const close = () => {
     stopComment(d);
-    // Back to its Reply, or, for a thread a revision took off the draft (strayReplies), to its draft reply.
-    const n = rerender();
-    /** @type {HTMLElement | null} */ (n.querySelector(`[data-reply="${CSS.escape(t.id)}"]`) ?? n.querySelector('.rv-stray [data-draft]'))?.focus();
+    // Back to its Reply; a finished thread with nothing written in it has left the draft.
+    /** @type {HTMLElement | null} */ (rerender().querySelector(`[data-reply="${CSS.escape(t.id)}"]`))?.focus();
   };
   return commentBox(d, {
     label: `Reply in ${threadPlace(t)}`,
@@ -237,38 +221,4 @@ function composer(key, { b, d, closeComposer }) {
     onSave: add,
     onCancel: () => closeComposer(key),
   });
-}
-
-/**
- * The threads a revision took the text of (#2213), under the review bar, until the comment log replaces this list
- * (#2217): the owner’s ruling of 11 December 2026, so none is unreadable meanwhile. Each opens to the text it was on
- * (its excerpt) and its comments, where the person can correct their last one as in any thread. Which are open is
- * kept across a repaint, and one the person is correcting is open, so its box stays as it was (#2213).
- * @param {any} env  as threadBox takes it
- */
-export function outdatedList(env) {
-  const { b, d } = env;
-  const gone = (b.threads ?? []).filter((t) => t.outdated);
-  if (!gone.length) return [];
-  d.openOutdated ??= new Set();
-  // A reply being written goes with it: in the thread while that’s open, and above the bar once it’s closed.
-  const toggled = (/** @type {any} */ t, /** @type {HTMLDetailsElement} */ box) => {
-    if (box.open === d.openOutdated.has(t.id)) return;
-    if (box.open) d.openOutdated.add(t.id);
-    else d.openOutdated.delete(t.id);
-    if (d.composing?.threadId === t.id || d.comments.some((/** @type {any} */ c) => c.threadId === t.id)) env.rerender();
-  };
-  const items = gone.map((t) => {
-    const who = authorName(t.comments[0]?.author ?? '').replace(/^@/, '');
-    const what = typeof t.quote === 'string' ? ` “${t.quote.length > 60 ? `${cutText(t.quote, 59)}…` : t.quote}”` : '';
-    const box = h(
-      'details.rv-outdated-item',
-      { open: isOpen(env, t), ontoggle: () => toggled(t, /** @type {HTMLDetailsElement} */ (box)) },
-      h('summary', `${typeof t.line === 'number' ? `Line ${t.line}` : t.anchor} of revision ${t.outdated.revision}${what} · ${who}`),
-      h('pre.rv-excerpt', t.outdated.excerpt),
-      threadOf(t, env),
-    );
-    return box;
-  });
-  return [h('div.rv-outdated', { role: 'group', 'aria-label': 'Outdated comments' }, h('p.small.dim', `Outdated: their text is gone (${gone.length})`), items)];
 }

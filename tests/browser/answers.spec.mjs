@@ -73,19 +73,22 @@ async function conversation(page, title, ask, id) {
   return { thread, itemOf, block, events, tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
 }
 const button = (block, label) => block.getByRole('button', { name: label, exact: true });
-/** The notice is below the block’s buttons, so it moves none of them, and it isn’t focused. */
+/** The notice is in the block’s controls, after its buttons, so it moves none of them, and nothing is below them. */
 async function noticeOutOfTheWay(block) {
   const notice = block.locator('.stale-note');
   await expect(notice, 'a status, not an alert').toHaveAttribute('role', 'status');
   await expect(notice, 'never focused').not.toBeFocused();
-  const below = await notice.evaluate((n) => {
-    const foot = [...(n.parentElement?.querySelectorAll('.block-foot') ?? [])].at(-1);
-    return !!foot && foot.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1;
+  const where = await notice.evaluate((n) => {
+    const foot = /** @type {HTMLElement} */ (n.closest('.block-foot'));
+    const before = [...foot.querySelectorAll('button')].every((b) => b.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { before, last: foot === foot.closest('.block')?.lastElementChild };
   });
-  expect(below, 'below the buttons').toBe(true);
+  expect(where, 'after the buttons, in the block’s last row').toEqual({ before: true, last: true });
 }
 
-test('#123 a review that changed while you commented: the notice and diff show as it changes, your comment kept, and one Submit sends it', async ({ page }) => {
+test('#123 a review that changed while you commented: its revision shows as it changes, your comment and view kept, and one Submit sends it', async ({
+  page,
+}) => {
   const { itemOf, block, events, tools } = await conversation(page, 'Review changes', 'review', 'issue');
   const refused = [];
   page.on('response', (r) => r.request().method() === 'POST' && r.status() === 409 && refused.push(r.url()));
@@ -100,22 +103,24 @@ test('#123 a review that changed while you commented: the notice and diff show a
     tools.update_block({ block: review(V2) });
     await expect(block.locator('.g-mark[data-line="6"]'), 'revision 2 on screen').toBeAttached();
   });
-  await test.step('with no click: the notice, the diff, your comment on its line, now line 4, and the notice never focused', async () => {
-    await expect(block.locator('.stale-note')).toHaveText(/^Revision 2 arrived\. Your comments are kept\./);
-    const since = block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Changes since you looked', exact: true });
-    await expect(since, 'the diff from the text you saw').toHaveAttribute('aria-checked', 'true');
+  const view = (/** @type {string} */ name) => block.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name, exact: true });
+  await test.step('with no click: the new revision’s number, still in Lines, and no notice; Changes has the diff, with your comment on its line, now line 4', async () => {
+    await expect(block.locator('.rv-revision')).toContainText('Revision 2');
+    await expect(block.locator('.stale-note')).toHaveCount(0);
+    await expect(view('Lines'), 'your view stays').toHaveAttribute('aria-checked', 'true');
+    await view('Changes').click();
+    await expect(block.locator('.app-note'), 'from the text you saw').toHaveText('Changes since revision 1');
     await expect(block.locator('.rv-line.add', { hasText: 'Seen on 22 October.' }), 'the added line is marked').toHaveCount(1);
     const draft = block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
     await expect(draft, 'your draft comment is kept').toContainText('Say which build.');
     expect.soft(await draft.evaluate((d) => d.previousElementSibling?.textContent ?? ''), 'it follows its line').toContain('Steps to reproduce:');
-    await noticeOutOfTheWay(block);
     expect(itemOf().answered, 'nothing was answered').toBeFalsy();
     if (process.env.SHOTS) await block.screenshot({ path: join(process.env.SHOTS, 'review-changed.png') });
   });
-  await test.step('revision 3 arrives: the block shows it, still with the notice, and the diff still runs from revision 1', async () => {
+  await test.step('revision 3 arrives: the block shows it, and the diff still runs from revision 1', async () => {
     tools.update_block({ block: review(V3) });
     await expect(block.locator('.g-mark[data-line="7"]'), 'revision 3 on screen').toBeAttached();
-    await expect(block.locator('.stale-note')).toBeVisible();
+    await expect(block.locator('.app-note')).toHaveText('Changes since revision 1');
     await expect(block.locator('.rv-line.add', { hasText: 'Seen on 22 October.' }), 'revision 2’s line is still marked').toHaveCount(1);
   });
   await test.step('one Submit goes through, for revision 3, with the comment on line 4', async () => {

@@ -136,7 +136,7 @@ export function attachMarks(itemId, appEl) {
 export function paintMarks(itemId, env) {
   const l = layerOf(itemId);
   l.env = { ...env, itemId };
-  const { b, d, done, version } = env;
+  const { d, shown, done, version } = env;
   const marking = !done && d.marking ? d.marking : null;
   const el = l.el;
   el.classList.toggle('marking', !!marking);
@@ -146,7 +146,7 @@ export function paintMarks(itemId, env) {
     el.setAttribute('aria-label', 'Mark a part of the app');
     el.setAttribute('aria-describedby', helpId(itemId));
   } else for (const a of ['tabindex', 'role', 'aria-label', 'aria-describedby']) el.removeAttribute(a);
-  const regions = regionsOf(b, d);
+  const regions = regionsOf(shown, d);
   const width = widthOf(l);
   l.width = width;
   if (width === null) {

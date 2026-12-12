@@ -429,7 +429,7 @@ function renderItem(it, prev, ctx) {
         if (action !== '@status') focusComposer();
         return r;
       };
-      return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { act, threadId: ctx.threadId }), it.work ? workChip(it, ctx) : null);
+      return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { ...ctx, act }), it.work ? workChip(it, ctx) : null);
     }
     case 'voice':
       // An app’s summary is its own wording, so it shows beside your line as a quote from the app, never in your

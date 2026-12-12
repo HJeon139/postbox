@@ -11,7 +11,6 @@ import { keepReviewThreads } from '../server/review-comments.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
-import { onDraft } from '../shared/review-comments.mjs';
 import { EXCERPT_MAX, excerptOf, findQuote } from '../shared/review-diff.mjs';
 import { followLines, keptLines } from '../shared/review-follow.mjs';
 import * as arrange from './arrange.mjs';
@@ -72,7 +71,6 @@ test('#2213 a thread whose quote is gone is outdated, with its quote, its revisi
     'its place on the revision it was on',
   );
   assert.deepEqual(t.outdated, { revision: 3, excerpt: ['One.', 'Two.', 'The width is fixed.', 'Four.', 'Five.'].join('\n'), row: 2 });
-  assert.deepEqual(onDraft(out), [], 'and it is off the draft');
   const v = validateBlock({ ...item(was, []).block, ...out, version: 1, title: 't', fallback: 'f' });
   assert.equal(v.ok, true, `the catalog takes it: ${v.errors?.join(' ')}`);
 });
@@ -91,7 +89,7 @@ test('#2213 a line comment on a changed line is outdated; one on a line moved al
   assert.equal(by.d.status, 'resolved', 'a resolved thread stays resolved');
   assert.equal(by.d.outdated?.revision, 3, 'and leaves the draft as outdated too');
   assert.deepEqual(
-    onDraft(out).map((t) => t.id),
+    out.threads.filter((t) => !t.outdated).map((t) => t.id),
     ['a'],
   );
 });
