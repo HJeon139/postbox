@@ -33,7 +33,7 @@ export function keptLines(was, now, rows = diffLines(was, now), once = onceInEac
  * text is gone. On lines the revision keeps, it goes with them; a quote elsewhere by quoteFinder’s rule (found once,
  * anywhere; more than once, the nearest within NEAR lines), from where it would be on the line its own became; a line
  * comment nowhere else, never by its text alone (the owner’s ruling of 11 December 2026). near(line): the kept line, or
- * else the line it became, the next one after it, or the last.
+ * else the line it became, the next one after it, or the last. kept: those lines (keptLines).
  * @param {string} from @param {string} to
  */
 export function places(from, to = '') {
@@ -67,7 +67,7 @@ export function places(from, to = '') {
     const { on, column } = goes(c.line);
     return find(c.quote, on, column(c.col ?? 1));
   };
-  return { at, near };
+  return { at, near, kept };
 }
 
 /** A function’s answer for each number, worked out once. @template T @param {(n: number) => T} f @returns {(n: number) => T} */

@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md): where a review block’s threads and comments live, how they’re written and read, and what stays bounded.
 
-**Status:** proposed, 12 December 2026, for #2217. Nothing here is built. “Today” is stage 3 of the review overhaul (#2232 to #2234), whose rules for who may change a thread stay ([`review-experience.md`](../review-experience.md)).
+**Status:** proposed, 12 December 2026, for #2217. Built so far: the journal, with no caller yet (pull request 5 in “The order it’s built in”). “Today” is stage 3 of the review overhaul (#2232 to #2234), whose rules for who may change a thread stay ([`review-experience.md`](../review-experience.md)).
 
 ## Why
 
@@ -18,8 +18,8 @@ A review’s comments have no cap, and a page costs the same however many there 
 flowchart LR
   C["A change: a tool call, or the person’s act"] --> Q["The review’s queue"]
   Q -->|"1. append, fsync"| J["The journal, on disk"]
-  Q -->|"2. apply"| X["The index, in memory"]
-  Q -->|"3. item.patch"| I["The item: counts, first page, size"]
+  Q -->|"3. apply"| X["The index, in memory"]
+  Q -->|"2. item.patch"| I["The item: counts, first page, size"]
   Q -->|"4. delivery.send"| D["The other agent’s inbox"]
   J -->|"read once after a load"| X
   I --> T["The browser and agents"]
@@ -28,7 +28,7 @@ flowchart LR
 
 ### The journal
 
-`reviews/<thread id>/<item id>.jsonl` in the data folder, `0600` in folders made `0700`. One JSON value a line, each with `z`, a CRC-32 of the line’s own offset and the rest of it: a line that’s damaged, or a copy of one in another place, doesn’t match and counts as lost. The kinds:
+`reviews/<thread id>/<item id>.jsonl` in the data folder, `0600` in folders made `0700`. One JSON value a line, each ending in `z`, 8 hex digits of a CRC-32 of the rest of the line, started from its own offset, so no other place gives the same one (`server/crc32.mjs`: Node’s came in 22.2, and Postbox runs on 22.0): a line that’s damaged, or a copy of one in another place, doesn’t match and counts as lost. The kinds:
 
 | Line | Fields |
 |---|---|
@@ -40,7 +40,7 @@ A status is `open`, `addressed`, `resolved`, `outdated` or `deleted`. For an out
 
 ### The index
 
-For each thread: its starter, the revision it was started on, status, place, old text, a key, and each comment’s offset, length, author and text hash; and the ids of the person’s comments. The **key** is a number that goes up by one each time a thread opens, finishes or is deleted, so the open and the finished lists are each in key order. It’s outside the state, as `shared/item-index.mjs` keeps its own.
+For each thread: its starter, the revision it was started on, status, place, old text, a key, and each comment’s offset, length, author and text hash; and the ids of the person’s comments. The **key** is a number that goes up by one each time a thread opens, finishes or is deleted, so the open and the finished lists are each in key order. It’s outside the state, as `shared/item-index.mjs` keeps its own. Each comment’s author and text hash come with the move, their first reader.
 
 ### What the item keeps
 
@@ -66,8 +66,9 @@ sequenceDiagram
   Q->>Q: check the store, load the index if needed, decide
   Q->>J: write the lines at size, fsync
   Note over Q,D: one tick from here
-  Q->>Q: check again, apply the lines to the index
+  Q->>Q: check again
   Q->>S: emit one item.patch
+  Q->>Q: apply the lines to the index
   Q->>D: send the author’s entry
   Q-->>A: Added 1 comment
 ```
@@ -75,8 +76,8 @@ sequenceDiagram
 1. **One queue.** Every write of a review’s `review`, `reviewers`, `files`, `answer`, `closed` or `block` takes its turn in it: the tools, withdrawals and outcomes; the person’s answer, correction, status and dismissal; a stopped or capped turn (`unheard`, `unasked`); and a file’s copy ending. Each is decided on the result of the one before.
 2. **Check** that the store is writable and not closing, and note its epoch, new at each load and Retry (`server/store-recover.mjs`).
 3. **Decide** from the index and `store.pending.item`. A `review_block` with a part that can’t be made is refused whole. An `update_block` leaves that thread’s entry out and says so, so a revision is never lost for one bad entry ([`intent.md`](../intent.md), “Function first”).
-4. **Write** the lines at `size` and `fsync`; for a new file, its folders too.
-5. **In one tick,** repeat the check, and that the item is there. Then apply, emit and send. If the check fails, nothing is emitted, and the sender is told.
+4. **Write** the lines at `size` and `fsync`; for a new file, every folder down to it too, at each try until one lands, since an earlier try may have made them and not synced them.
+5. **In one tick,** repeat the check, and that the item is there. Then emit, apply and send. If the check fails, nothing is emitted, and the sender is told.
 
 **It emits; it doesn’t commit.** `store.pending` sees held emits, never a commit in flight (`server/store-held.mjs`). On the real store, a turn that started while the person’s second send was a commit overwrote that send. So a comment is as durable as a chat message: a power cut can take the last few, and never half of one.
 
@@ -94,7 +95,7 @@ A load or a Retry drops every index. The first change, or the first read past th
 | 13,500 threads | 19.7 MB | 104 ms | 4.2 ms | 8.7 MB |
 | 100,000 threads | 146 MB | 523 ms | 2.9 ms | 63 MB |
 
-Measured with the prototype on the developer’s Mac on 12 December 2026, at 4 comments a thread of 300 characters. Finding a page took 0.4 ms at most, among 10,000 open threads, so no list by line or starter is kept.
+Measured with the prototype on the developer’s Mac on 12 December 2026, at 4 comments a thread of 300 characters. Finding a page took 0.4 ms at most, among 10,000 open threads, so no list by line or starter is kept. The module as built checks every line, so its first use takes longer: 2 to 5 ms, about 0.1 s and about 0.9 s, with no hold over 10 ms and an index of 0.3, 13 and 96 MB.
 
 ## The texts of older revisions
 
@@ -149,7 +150,7 @@ A page is the next ones below its cursor, so a thread that changes meanwhile is 
 | A crash or power cut during a write | Bytes past `size` name nothing, and the next write goes over them |
 | The event log’s write | The store closes. Changes in the queue are refused, and the person’s words stay a draft. Retry reads what landed and the journal again, so each change is whole or absent |
 | The journal’s write (a full disk) | That change is refused, saying why. The store stays open |
-| A journal cut short, missing or damaged | Lines that can’t be read are skipped and counted against `lines`, and the review says how many were lost. If the byte before `size` isn’t a newline, the next write starts with one, so the damage can’t take a new line with it |
+| A journal cut short, missing or damaged | Lines that can’t be read are skipped and counted against `lines`, and the review says how many were lost. If the byte before `size` isn’t a newline, the next write starts with one, so the damage can’t take a new line with it. One cut short or damaged while Postbox runs refuses that one change or page, and the next reads the journal again. A link, a folder or a pipe in its place is never read or written |
 | Events older than the journal (a backup) | The review reads as it was then, and goes on from there |
 | A crash while erasing a conversation | An erase first closes the thread’s queues: waiting changes are refused, and the one writing ends. Then the folder is renamed `<thread id>.erased`, the thread removed, and the folder removed. A load or a Retry finishes it if the thread is gone, and renames it back if not. Any other folder nothing names is kept, as an asset is (`server/asset-orphans.mjs`). A cleanup that fails there is logged, and tried at the next load: it never keeps Postbox from starting. |
 

@@ -85,6 +85,7 @@ const PLACED = {
   'scheduled-wakes.mjs': 1, // armWake: cleared and re-armed at Retry; the start is held
   'shell-runs.mjs': 2, // a `!` command’s output flush (memory-only, I1); the shutdown’s Stop grace wait for commands: no store
   'shell.mjs': 1, // SIGKILL after a Stop’s grace: Stop is allowed while closed
+  'review-moves.mjs': 1, // a yield between batches of threads a revision places (#2217): no store; the change is refused after it while closed
   'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
   'turn-quota.mjs': 1, // a wake at a quota’s reset (#442): the turn it may start is held while the store is closed

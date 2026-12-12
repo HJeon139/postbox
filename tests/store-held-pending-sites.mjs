@@ -135,6 +135,7 @@ export const PENDING = {
   // maybe written behind a held commit
   'review-rereview.mjs': ['dropSpent', 'dropSpent', 'reviewStopped'],
   'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
+  'review-store.mjs': ['page', 'page', 'page'], // a review’s change and its index, from the item as written: in #change, #mustTake and #index, filed under page (#2217)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   ...REMOTE_PENDING,
   // moveUnplaced: whether the reply as written holds a moved step decides what is written of it, its move or the whole step (#2091).
