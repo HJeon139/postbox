@@ -15,12 +15,14 @@
 // Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
+import { alone, onReview, sameBlockAnswer } from './entry-groups.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
+import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
-import { arrival, plainMessage } from './turn-batch.mjs';
+import { arrival } from './turn-batch.mjs';
 
 /** Where an entry comes from (designs/rooms-at-scale.md, “What an entry is”). A notice never starts a turn. */
-export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'answer', 'event', 'check', 'scheduled', 'notice']);
+export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'rereview', 'answer', 'event', 'check', 'scheduled', 'notice']);
 
 /**
  * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed
@@ -33,13 +35,6 @@ const PERSON = new Set(['person', 'answer', 'command', 'event']);
  * any, is still ahead (#442). @param {{ quota?: { until: number | null } | null }} se
  */
 const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.quota.until > Date.now());
-
-/**
- * An entry given to a turn of its own until Turns builds input from entries (step 3’s PR 4): one that carries a message
- * other than a plain one, such as an answer’s event or a lint turn, whose kind its turn keeps; and an app’s event.
- * @param {{ source?: string, message?: any }} e
- */
-export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
 
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
@@ -104,13 +99,13 @@ export class Delivery {
    * turn has written what its failed reply says (designs/architecture/services.md, “The end of a turn”).
    * `at` is when it arrived, now unless it waited somewhere first, as a stored queue’s row did (#1423).
    * @param {{ sessionId: string, threadId: string, source: string, itemId?: string, text?: string, message?: any,
-   *   from?: string, retryId?: string, at?: number, bounce?: boolean }} e  `bounce`: a reply going back (Entry)
+   *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
    * `carry` is a message kept in memory for the turn that takes the entry, and never stored: what an app sent, which
    * stays out of the public inbox (#1425). A restart loses it, as it lost a message held for a busy agent before.
    * @param {{ wake?: boolean, carry?: any }} [opts]
    * @returns {Entry}
    */
-  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false }, { wake = true, carry = undefined } = {}) {
+  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about }, { wake = true, carry = undefined } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`An entry’s source is one of ${SOURCES.join(', ')}, not “${source}”.`);
     if ((itemId === undefined) === (text === undefined)) throw new Error('An entry has an item or its own text, and not both.');
     const se = this.store.pending.session(sessionId);
@@ -136,6 +131,8 @@ export class Delivery {
       resend: false,
       ...(retryId === undefined ? {} : { retryId }),
       ...(bounce ? { bounce: true } : {}),
+      // What a notice is about, when Postbox reads it back (the person’s unread resolve of a review’s thread, #2215).
+      ...(about === undefined ? {} : { about }),
     };
     this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
@@ -210,6 +207,8 @@ export class Delivery {
 
   /** Raises entry.waiting for the agent, if it can start a turn now. @param {string} sessionId */
   wake(sessionId) {
+    // Before any turn starts from the inbox: a re-review with nothing left in it starts none (#1975).
+    dropSpent(this, sessionId);
     if (this.ready(sessionId)) this.bus.emit('entry.waiting', { sessionId });
   }
 
@@ -231,8 +230,19 @@ export class Delivery {
     if (alone(lead)) {
       // A turn that already has its message (threadId) takes none: this one waits for a turn of its own.
       if (threadId !== undefined) return [];
-      this.patch(lead, { state: 'taken', takenBy: turnId });
-      return [asTaken(this.store, lead, turnId)];
+      // The person’s sends on one block that wait right after it take one turn together (#2215), each still its own
+      // entry, and nothing else that arrived between them is passed over; Postbox’s notices ride it, as any turn.
+      // A reviewer’s re-reviews all read the block as it is now, so one turn takes every one, whatever came between (#1975).
+      const same = [];
+      for (const e of waiting.slice(waiting.indexOf(lead) + 1)) {
+        if (sameBlockAnswer(lead, e)) same.push(e);
+        else if (e.source !== 'notice' && lead.source !== 'rereview') break;
+      }
+      // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
+      const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');
+      const taken = [lead, ...same, ...notes];
+      for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
+      return taken.map((e) => asTaken(this.store, e, turnId));
     }
     // The lead first, whatever its size, so nothing that arrived before it uses the budget up; then the rest in order,
     // until one doesn’t fit. They’re taken, and given, in the order they arrived. Only the entries sized are given
@@ -320,25 +330,38 @@ export class Delivery {
   }
 
   /**
-   * The person’s Send now on one waiting entry: a turn takes it alone, ahead of the rest. Returns it, or null when it
-   * isn’t waiting there any more. @param {string} sessionId @param {string} entryId @param {string} turnId
-   * @returns {Taken|null}
+   * What the agent hasn’t been given yet: its waiting entries, and those taken by a turn that hasn’t started, as Send
+   * now’s waits behind another. The turn reading has its own: the live one, or the one about to be.
+   * @param {string} sessionId @param {string} [turnId] @returns {Entry[]}
+   */
+  ungiven(sessionId, turnId = this.running.turnOf(sessionId)?.id) {
+    return this.inbox(sessionId).filter((e) => e.state === 'waiting' || (e.state === 'taken' && e.takenBy !== turnId));
+  }
+
+  /**
+   * The person’s Send now on one waiting entry: a turn takes it ahead of the rest, with the notices waiting, which ride
+   * whatever turn starts but a slash command’s (#2215). It first, then them; none when it isn’t waiting there any more.
+   * @param {string} sessionId @param {string} entryId @param {string} turnId @returns {Taken[]}
    */
   takeOne(sessionId, entryId, turnId) {
-    const e = this.waiting(sessionId).find((x) => x.id === entryId);
-    if (!e) return null;
-    this.patch(e, { state: 'taken', takenBy: turnId });
-    return asTaken(this.store, e, turnId);
+    const waiting = this.waiting(sessionId);
+    const e = waiting.find((x) => x.id === entryId);
+    if (!e) return [];
+    const taken = [e, ...(e.message?.slash ? [] : waiting.filter((x) => x.source === 'notice'))];
+    for (const x of taken) this.patch(x, { state: 'taken', takenBy: turnId });
+    return taken.map((x) => asTaken(this.store, x, turnId));
   }
 
   /**
    * The person stopped the agent: its waiting entries are stopped, so none starts a turn, and the sender can see it.
-   * The person’s messages keep waiting, as their queued messages did across a Stop (#1040), unless the agent was
-   * removed (`all`).
+   * The person’s messages keep waiting, as their queued messages did across a Stop (#1040), and so does what they did on
+   * a review (onReview) and Postbox’s notices, which start no turn (#2215), unless the agent was removed (`all`).
    * @param {string} sessionId @param {{ all?: boolean }} [opts] @returns {Entry[]} the entries stopped
    */
   stopped(sessionId, { all = false } = {}) {
-    const stopped = this.waiting(sessionId).filter((e) => all || e.source !== 'person');
+    const stopped = this.waiting(sessionId).filter(
+      (e) => all || !(e.source === 'person' || e.source === 'notice' || onReview(e, this.store.pending.item(e.threadId, e.itemId ?? ''))),
+    );
     for (const e of stopped) this.patch(e, { state: 'stopped' });
     // A removed agent’s failed turn can’t be retried: what its entries kept for a Retry goes (turnFailed).
     if (all) for (const e of this.inbox(sessionId)) this.carried.delete(e.id);

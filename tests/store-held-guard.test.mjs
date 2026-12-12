@@ -22,12 +22,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalized, placed, sources } from './server-sources-fixture.mjs';
 import { PENDING } from './store-held-pending-sites.mjs';
-import { REVIEW_PENDING } from './store-held-review-sites.mjs';
 
 /** store.items() and item(): published reads. */
 const PUBLISHED = {
   'app-notes.mjs': ['clickEvent'], // the app’s lines in your voice this last minute, for the page’s click event (#1488)
-  'block-update.mjs': ['answerDelivered'], // the answer to a block the person saw, as its event starts a turn
   'blocks.mjs': ['act'], // the person’s answer to a block they see
   'card-needs.mjs': ['dismissFailed'], // the person’s Dismiss on a failed reply they see (#883)
   'copied-line.mjs': ['copiedLine'], // a line an agent copied (#1370): the item it was given, as read_conversation reads it
@@ -114,7 +112,7 @@ test('every published read of items, work, apps and schedules in server/ is plac
 });
 
 test('every pending read in server/ is placed, by file and function, the ledger’s entries(), entry() and workQuery() included', () => {
-  placed(/\bstore\.pending\b/, { ...PENDING, ...REVIEW_PENDING }, 'the pending reads');
+  placed(/\bstore\.pending\b/, PENDING, 'the pending reads');
   placed(/\bledger\.(entries|entry|workQuery)\(|\bthis\.(entries|entry|workQuery)\(/, LEDGER, 'the ledger’s pending reads');
 });
 

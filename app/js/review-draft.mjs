@@ -1,10 +1,10 @@
 // The local answer in one review block, and which comment box is open. Kept outside the renderer at its size ceiling.
 
 import { followLines } from '/shared/review-follow.mjs';
-import { restoreReviewDraft } from './review-draft-store.mjs';
+import { restoreReviewDraft, SENT } from './review-draft-store.mjs';
 
 /** The first local answer for a review block. @param {string} content */
-export const newReviewDraft = (content) => ({
+export const newReviewDraft = (content, verdict = 'comment') => ({
   comments: [],
   composing: null,
   composingText: '',
@@ -24,7 +24,10 @@ export const newReviewDraft = (content) => ({
   editFocus: false,
   // Which box last had focus, kept while it’s rebuilt, so a repaint gives focus back only to the box that had it.
   focusedBox: null,
-  verdict: 'request_changes',
+  // Comment unless the person chooses otherwise (#2215); after a verdict, that verdict, which stands until they change
+  // it, on the revision it was sent on (sentOn, null for one chosen since and not sent).
+  verdict,
+  sentOn: null,
   // Lines as they are, or with what the revision changed: 'plain' or 'diff', once it’s first drawn (viewOf).
   view: null,
   error: null,
@@ -117,9 +120,13 @@ export function stopComment(draft) {
  * @param {any} item @param {string} content @param {(id: string, make: () => any) => any} draft  the blocks’ draft store
  */
 export function reviewDraft(item, content, draft) {
-  const d = draft(item.id, () => restoreReviewDraft(item.id, item, newReviewDraft(content)));
-  if (item.answer?.action === 'submit') d.comments = [];
-  else dropSent(d, item.priorAnswer);
+  const standing = item.answered ? item.answer : null;
+  const start = () => ({ ...newReviewDraft(content, standing?.values?.verdict), sentOn: standing?.values?.verdict ? (standing.revision ?? 1) : null });
+  const d = draft(item.id, () => restoreReviewDraft(item.id, item, start()));
+  // A newer revision asks again: the verdict sent on the one before isn’t the person’s on this text (decision 3).
+  if (!item.answered && d.sentOn !== null && (item.priorAnswer?.revision ?? 0) >= d.sentOn) Object.assign(d, { verdict: 'comment', sentOn: null });
+  // The review stays open after a send (#2215): only what a send took leaves the draft, and what’s written since stays.
+  dropSent(d, item.answer?.action === 'submit' ? item.answer : item.priorAnswer);
   return d;
 }
 
@@ -138,6 +145,8 @@ export function saveEdit(draft) {
 
 /** A comment box’s place, a line or a selection, followed into the revised text as its comments are (#123). */
 function follow(key, from, to) {
+  // A reply’s box is in its thread, wherever the thread is (#2215).
+  if (typeof key === 'object' && key.threadId !== undefined) return key;
   const [c] = followLines([typeof key === 'number' ? { line: key } : key], from, to);
   return typeof c.col === 'number' ? c : (c.line ?? null);
 }
@@ -160,10 +169,9 @@ export function followOpen(draft, from, to) {
  * The comments an answer sends (#518), marked as it goes with the revision it answered and when it went, under that
  * answer’s own key: two answers can be on their way at once (a double click), and one refused mustn’t unmark what the
  * other sent. When it went tells this click’s own answer apart from another page’s answer that landed before the
- * click. A spread copies the marks, as followLines copies a comment, and JSON leaves them out, so they reach neither
- * the answer nor what a reload keeps.
+ * click. A spread copies the marks, as followLines copies a comment, and JSON leaves them out, so they don’t reach the
+ * answer; what a reload keeps has them apart (review-draft-store.mjs).
  */
-const SENT = Symbol('sent');
 let answers = 0;
 
 /**
@@ -174,11 +182,30 @@ export function markSent(d, revision) {
   const key = String(++answers);
   const mark = { revision, at: Date.now() };
   for (const c of Array.isArray(d?.comments) ? d.comments : []) c[SENT] = { ...c[SENT], [key]: mark };
+  if (d && 'sentOn' in d) d.sentOn = revision;
   return key;
+}
+
+/**
+ * An answer that went: what it sent leaves the draft at once, by its own mark, with no clock compared, so a page whose
+ * clock runs ahead of the server’s never keeps a sent comment as a draft (#2215). @param {any} d @param {string} key
+ */
+function dropMarked(d, key) {
+  if (Array.isArray(d?.comments)) d.comments = d.comments.filter((/** @type {any} */ c) => !c[SENT]?.[key]);
+}
+
+/**
+ * An answer that landed: a block’s draft goes, but a review stays open (#2215), so only what this answer sent leaves
+ * its draft. @param {Map<string, any>} drafts @param {any} item @param {string} key  the answer’s, from markSent
+ */
+export function sentNow(drafts, item, key) {
+  if (item.block?.type === 'review') dropMarked(drafts.get(item.id), key);
+  else drafts.delete(item.id);
 }
 
 /** An answer that didn’t go: what it sent is unsent again, unless another answer sent it too. @param {any} d @param {string} key */
 export function unmarkSent(d, key) {
+  if (d && 'sentOn' in d) d.sentOn = null;
   for (const c of Array.isArray(d?.comments) ? d.comments : []) {
     const { [key]: _, ...rest } = c[SENT] ?? {};
     c[SENT] = rest;

@@ -179,7 +179,8 @@ test('#2213 a resolved thread whose text is gone, sent back resolved, needs no w
     rt
       .toolsFor(mine.id)
       .update_block({ block: { ...draft, content, threads: item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' })) } });
-  assert.equal(send(draft.content).ok, true);
+  // Its starter resolves it (#2216): resolved by the author, it would be addressed.
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', resolve: ['critic-1'] }).ok, true);
   const r = send('One.\nTwo.');
   assert.deepEqual([item().block.threads[0].status, Boolean(item().block.threads[0].outdated)], ['resolved', true]);
   assert.doesNotMatch(r.message, /outdated/);

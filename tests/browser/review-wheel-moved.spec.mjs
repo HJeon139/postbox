@@ -196,7 +196,7 @@ test('a review that moved while it was full screen closes where it was, with foc
   // one after it, thousands of pixels tall, now goes between the two.
   const r = await room.open(page, 'Closed, long', { revisions: 1 });
   seedBigRoom(room.app.store, r.thread.id, { count: 100 });
-  r.round();
+  await r.round();
   post(r, 'after', draftAt(1));
   await page.goto('about:blank');
   await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);

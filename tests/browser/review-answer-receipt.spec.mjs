@@ -65,7 +65,8 @@ for (const width of [375, 1280])
     await expect(block.locator('.rv-revision')).toContainText('Revision 2');
     await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'revision 2 takes its own answer').toBeEnabled();
     await approve();
-    await expect(receipt, 'answering revision 2 clears the receipt').toHaveCount(0);
+    await expect(receipt, 'answering revision 2 says that instead').not.toContainText('You approved revision 1');
+    await expect(block.locator('.review-bar .answered-note')).toBeVisible();
   });
 
 test('#518 a receipt whose saved verdict is a name every object inherits says “answered”, not what it inherits', async ({ page }) => {

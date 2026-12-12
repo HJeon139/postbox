@@ -64,7 +64,9 @@ test('#1144 submitting forgets the kept drafts', async ({ page }) => {
   await expect.poll(() => kept(page), { message: 'nothing kept once submitted' }).toEqual([]);
   await page.reload();
   await synced(page, room.app);
-  await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'it stays answered').toHaveCount(0);
+  // It stays open for more (#2215), with nothing kept, so the comment sent shows once, as a thread.
+  await expect(block.locator('.answered-note'), 'it stays answered').toBeVisible();
+  await expect(block.locator('.rv-thread', { hasText: 'Say how low.' })).toHaveCount(1);
   expect(await kept(page)).toEqual([]);
 });
 
@@ -121,7 +123,8 @@ test('#1144 a draft written on revision 2 follows its line into revision 3, whos
   await expect.poll(() => placed(r.block, 'Name it.'), { message: 'marked as its text changed' }).toEqual({ marked: [26], tags: ['Its text changed'] });
 });
 
-test('#1144 a review answered while the page was away has its kept draft forgotten on the next load', async ({ page }) => {
+// #2215: a review stays open after a verdict, so a draft the person kept but didn’t send is still theirs to send.
+test('#1144 a review answered while the page was away keeps its kept draft, which wasn’t sent', async ({ page }) => {
   const r = await room.withReview(page, 'Elsewhere');
   await drawn(r.block, 'Preview');
   await commentOn(page, r.block, 'low', 'Say how low.');
@@ -133,7 +136,8 @@ test('#1144 a review answered while the page was away has its kept draft forgott
   await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
   await synced(page, room.app);
   await expect(r.block).toBeVisible();
-  await expect.poll(() => kept(page), { message: 'forgotten once the review shows answered' }).toEqual([]);
+  await expect(r.block.locator('.rv-thread', { hasText: 'Say how low.' }).locator('.status-tag.draft'), 'the draft is back').toHaveCount(1);
+  expect(await kept(page)).toHaveLength(1);
 });
 
 test('#1144 at most 20 review drafts are kept, the oldest dropped first, never the one being written', async ({ page }) => {

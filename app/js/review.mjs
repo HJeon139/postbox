@@ -46,7 +46,8 @@ export function renderReview(now, item, ctx, kit) {
     followOpen(d, d.on, b.content);
     d.on = b.content;
   }
-  if (!item.answered && !past) keepReviewDraft(item.id, item.revision ?? 1, d);
+  // Kept whole until a send lands (#2215): a reload while it’s on its way finds it, and leaves out what landed.
+  if (!item.closed && !past) keepReviewDraft(item.id, item.revision ?? 1, d);
   // An app review keeps its app’s frame across it (#1726): only what’s around the app changes.
   const rerender = () => rerenderAround(item.id, node, () => renderBlock(item, ctx));
   const compose = (key) => {
@@ -60,7 +61,8 @@ export function renderReview(now, item, ctx, kit) {
     if (typeof key === 'object' && key) return focusQuote(n, key);
     /** @type {HTMLElement | null} */ (n.querySelector(`.g-mark[data-line="${CSS.escape(String(key))}"]`))?.focus();
   };
-  const done = item.answered || past !== null;
+  // Only a dismissal or a withdrawal ends the person’s part: after a verdict it stays open for more (#2215).
+  const done = Boolean(item.closed) || past !== null;
   // After the agent changed the draft on screen (blocks.mjs, track), the diff is from the text the person first saw. The
   // change alone switches no view: which is open stays the person’s.
   const compared = past || b.format === 'app' ? null : comparedWith(item, b, done ? null : (seen.get(item.id)?.stale ?? null));
@@ -70,20 +72,37 @@ export function renderReview(now, item, ctx, kit) {
   queueMicrotask(holdPlace(item, node, onPage, d.on));
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
-  const threads = past ? past.threads : inDraft(item, b, splitLines(b.content ?? '').length);
+  const threads = past ? past.threads : inDraft(item, b, d, splitLines(b.content ?? '').length);
   const threadsAt = (key) => threads.filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
   const correct = (threadId, text) => ctx.act('@correct', { threadId, text });
   const closed = item.closed?.by === 'agent' || Boolean(item.deletedAgent);
-  const threadBox = (key) =>
-    threadsFor(key, { b, d, done, closed: closed || past !== null, past: past !== null, threads, rerender, closeComposer, correct, itemId: item.id });
+  // over: the review takes nothing more. closed: nor does it here, as on an older revision, whose threads are read.
+  const over = Boolean(item.closed) || closed;
+  const threadEnv = {
+    b,
+    d,
+    mine,
+    done,
+    over,
+    closed: closed || past !== null,
+    past: past !== null,
+    threads,
+    rerender,
+    closeComposer,
+    correct,
+    item,
+    ctx,
+    itemId: item.id,
+  };
+  const threadBox = (key) => threadsFor(key, threadEnv);
 
   if (past && (past.text === null || b.format === 'app')) {
     box.append(
       h(
         'div.rv-bare',
-        threads.map((t) => threadAlone(t, { b, d, done, closed: true, past: true, threads, rerender, itemId: item.id })),
+        threads.map((t) => threadAlone(t, threadEnv)),
       ),
     );
     return node;

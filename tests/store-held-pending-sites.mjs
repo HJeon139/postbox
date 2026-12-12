@@ -1,6 +1,8 @@
 // Where server code reads store.pending, by file and function, with the reason each read decides a write: the pending
 // sites tests/store-held-guard.test.mjs places. Moved out of that file, which had reached its length limit.
 
+import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
+
 /** store.pending reads. */
 export const PENDING = {
   'net-fetch-line.mjs': ['lastReply'], // the agent’s last reply, which the fetch line patches: a write, so a held reply counts (#1482)
@@ -15,7 +17,8 @@ export const PENDING = {
   // and stoppedNeed's block, maybe shown behind one.
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
-  'blocks.mjs': ['refusal', 'refuseStale', 'act', 'act'],
+  'blocks.mjs': ['refusal', 'refuseStale', 'refuseNothingNew', 'act', 'act'],
+  'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
@@ -47,9 +50,10 @@ export const PENDING = {
   'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp', 'appCodeOf'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown; an app review’s code as written (#2214)
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown
-  'block-update.mjs': ['shownBy'], // update_block of a block the turn just showed
+  // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
+  'block-update.mjs': ['answerDelivered', 'shownBy'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
-  'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class)
+  'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
   'posted-since.mjs': ['postsIn', 'postedSince'], // seed finals from pending items and read the entry’s own item, whose turn’s later parts aren’t newer posts; both affect the take (#1044)
   // the handle of the agent that already has a message the person edits, its recipients, and the agents an edit leaves
   // out, maybe written behind a held commit; the text of the message the person removed, for its sender; and whom the
@@ -58,8 +62,8 @@ export const PENDING = {
   // the item an entry gives the turn whole, maybe settled in the same held write; the person’s message, posted at send
   // and the thread a summary request summarizes, maybe opened behind a held commit, for where its reply posts (#1425)
   // and an input’s entries’ items, their files and its thread, maybe written in the same held write (#1427); and
-  // whether a review’s block is still answered when its entry starts the turn (#716)
-  'turns.mjs': ['inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'personMessage'],
+  // whether a review’s block is still answered when its entry starts the turn (#716), and a re-review’s (#2216)
+  'turns.mjs': ['inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'messageOf', 'personMessage'],
   'turn-service.mjs': ['retryEntries'], // whether the session a Retry wakes is still failed, maybe written behind a held commit (#1429)
   'queue-convert.mjs': ['convertOne', 'convertOne', 'notDelivered'], // the agents a stored queue's row waited for or came from, and the item an earlier conversion posted for it, read as the start's writes leave them (#1423)
   // A wake's schedule, maybe just scheduled, changed or removed behind a held commit: arming its timer, firing it,
@@ -125,18 +129,15 @@ export const PENDING = {
   'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
   'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
+  'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
+  'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
+  // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
+  // maybe written behind a held commit
+  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'reviewStopped'],
+  'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
+  'review-store.mjs': ['page', 'page', 'page'], // a review’s change and its index, from the item as written: in #change, #mustTake and #index, filed under page (#2217)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
-  // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
-  // behind a held commit, so the write doesn’t bring one back (#119).
-  'remote/host-admin.mjs': ['removeHost', 'setProjectHostFolder'],
-  'remote/turns-end.mjs': ['stoppedHung'], // the hung host turn’s own replies
-  'remote/turns-prompt-cards.mjs': ['permissionCards'], // a host turn’s own cards, and a question’s blocks (#1059): the sweep its callers settle, and the calls an attach after a restart holds (#353)
-  'remote/turns-resume.mjs': ['reattach'], // the replayed turn’s replies, replaced in a sweep
-  // A remote turn’s session as written, for each read that decides a write of its remoteTurn (its replies, stops, state,
-  // resume count), and every session as written, for the sweeps that resume or check one: each maybe written behind a
-  // held commit (#623).
-  'remote/turns-shared.mjs': ['remoteOf', 'remotes'],
-  'remote/turns.mjs': ['noteAttach', 'noteAttach'], // the session and the persona: whether it awaits attach, which decides a delivery’s wait, with the persona as written (#1135)
+  ...REMOTE_PENDING,
   // moveUnplaced: whether the reply as written holds a moved step decides what is written of it, its move or the whole step (#2091).
   'reply-segment.mjs': ['wordsSegment', 'placeStep', 'moveUnplaced'], // whether the turn’s open part is still its thread’s last decides where its next words and steps go
   // The conversation createThread just wrote, with the agents it joined: its route’s answer is its own write, which a

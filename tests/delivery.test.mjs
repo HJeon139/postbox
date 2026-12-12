@@ -216,14 +216,19 @@ test('Retry reopens what the failed turn took, as a resend', () => {
   );
 });
 
-test('Stop marks the agent’s waiting entries stopped, and none starts a turn', () => {
+test('Stop marks the agent’s waiting entries stopped, but for Postbox’s notices, and none starts a turn', () => {
   const { delivery, woke } = rig();
   delivery.send({ sessionId: 'se_b', threadId: 'th_c', source: 'notice', text: 'n' });
   delivery.send(mention('it_2'));
   woke.length = 0;
   const stopped = delivery.stopped('se_b');
-  assert.equal(stopped.length, 2);
-  assert.deepEqual(delivery.waiting('se_b'), []);
+  assert.equal(stopped.length, 1);
+  // A notice starts no turn, and one can be what the person did in a review (#2215): it rides the next turn.
+  assert.deepEqual(
+    delivery.waiting('se_b').map((e) => e.source),
+    ['notice'],
+  );
+  assert.equal(delivery.stopped('se_b', { all: true }).length, 1, 'removed, the agent has no next turn');
   assert.deepEqual(
     delivery.entriesFrom('it_2').map((e) => e.state),
     ['stopped'],

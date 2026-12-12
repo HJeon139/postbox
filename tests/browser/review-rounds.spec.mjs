@@ -39,8 +39,8 @@ for (const topic of [false, true])
       // all resolved with a reply.
       expect.soft(threads.length, 'a thread for every comment sent').toBe(r.sent());
       expect.soft(r.sent(), 'at least a line comment from each reviewer a round').toBeGreaterThanOrEqual((revisions - 1) * REVIEWERS.length);
-      // Each resolved by the author, or outdated once its text went (#2213).
-      expect.soft(threads.every((t) => ['outdated', 'resolved'].includes(t.status) && t.comments.at(-1).author === '@author')).toBe(true);
+      // Each resolved by the author, so addressed until its reviewer settles it (#2216), or outdated once its text went (#2213).
+      expect.soft(threads.every((t) => ['addressed', 'outdated', 'resolved'].includes(t.status) && t.comments.at(-1).author === '@author')).toBe(true);
       expect.soft(threads.some((t) => typeof t.quote === 'string')).toBe(true);
       await synced(page, room.app);
       await expect.soft(r.block.locator('img.md-img')).toHaveCount(1);
@@ -56,6 +56,7 @@ for (const topic of [false, true])
       expect.soft(fit.natural, 'wider than the review').toBeGreaterThan(1280);
       expect.soft(fit.over, 'and drawn within it').toBeLessThanOrEqual(0);
       await expect.soft(r.block.locator('figure.diagram')).not.toHaveCount(0);
-      // Finished, resolved or with its text gone, each is read on its own revision (review-revisions.spec.mjs).
-      await expect.soft(r.block.locator('.rv-preview .rv-thread')).toHaveCount(0);
+      // Addressed, each is in the draft until it’s settled; finished, it’s read on its own revision (review-revisions.spec.mjs).
+      const waiting = threads.filter((/** @type {any} */ t) => t.status === 'addressed').length;
+      await expect.soft(r.block.locator('.rv-preview .rv-thread')).toHaveCount(waiting);
     });
