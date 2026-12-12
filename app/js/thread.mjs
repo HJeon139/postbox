@@ -1319,7 +1319,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     paintOfflineQueue(
       queue,
       [...sending, ...outbox].filter((x) => x.threadId === threadId),
-      { wait: outboxWait(), sendNow: pressSendNow },
+      { wait: outboxWait(), sendNow: pressSendNow, input: ta },
     );
     // An ask about a turn that has since ended goes with it.
     for (const id of [...asked.keys()]) if (!busy(S().sessions[id])) asked.delete(id);

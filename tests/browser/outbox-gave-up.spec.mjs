@@ -165,6 +165,24 @@ test('Send now pressed before the browser goes offline waits for the connection'
   end();
 });
 
+test('Send now keeps the keyboard’s focus as its line redraws, and gives it to the composer when the line goes', async ({ page }) => {
+  let failing = true;
+  const { text, tried, button, waiting, posts, answer, end } = await heldTry(page, 'pressed by keyboard', { failing: () => failing });
+  // By Tab from the line’s neighbor in real use; focus() after a key counts as the keyboard’s too.
+  await button.focus();
+  await page.keyboard.press('Enter');
+  answer('fail');
+  await expect.poll(posts).toBe(7);
+  await expect(tried, 'that try has failed too, and the line was drawn again').toContainText('Not sent yet');
+  await expect(button).toBeFocused();
+  failing = false;
+  await page.keyboard.press('Enter');
+  await expect.poll(waiting).toEqual([text]);
+  await expect(button).toHaveCount(0);
+  await expect(page.locator('#composer-input')).toBeFocused();
+  end();
+});
+
 test('offline, a failed send still waits for the connection, with no Send now', async ({ page }) => {
   await page.clock.install();
   const { worker } = await busyAgent(page);

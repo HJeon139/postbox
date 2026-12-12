@@ -16,9 +16,12 @@ const WAITING = { connection: 'Waiting for the connection', soon: 'Not sent yet.
  * connection open, a last line says what the page saw and that it goes on trying, with Send now. One still on its way
  * (`sending`, outbox.mjs) says so in the same row.
  * @param {Element} container @param {any[]} messages
- * @param {{ wait?: 'connection' | 'soon' | 'slow', sendNow?: () => void }} [how]
+ * Each paint draws the rows anew, so the keyboard’s focus on Send now goes to the new one, or to the composer’s `input`
+ * once the line goes.
+ * @param {{ wait?: 'connection' | 'soon' | 'slow', sendNow?: () => void, input?: HTMLElement }} [how]
  */
-export function paintOfflineQueue(container, messages, { wait = 'connection', sendNow = () => {} } = {}) {
+export function paintOfflineQueue(container, messages, { wait = 'connection', sendNow = () => {}, input } = {}) {
+  const focused = !!container.querySelector('.outbox-slow button:focus-visible');
   const more = messages.length - OFFLINE_ROWS;
   const label = WAITING[wait];
   const slow = wait === 'slow' && messages.length > 0;
@@ -36,6 +39,7 @@ export function paintOfflineQueue(container, messages, { wait = 'connection', se
     ...(more > 0 ? [h('div.queued.small.dim', { dataset: { key: 'offline-more' } }, moreText)] : []),
     ...(slow ? [slowLine(sendNow)] : []),
   );
+  if (focused) (container.querySelector('.outbox-slow button') ?? input)?.focus({ preventScroll: true });
 }
 
 /** The line past the quick tries. The page saw only that no answer came, so it says that, not why. */
