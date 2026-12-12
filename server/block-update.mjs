@@ -29,7 +29,7 @@ import { unreadStatuses } from './review-status.mjs';
 export function answerDelivered(apps, threadId, message) {
   if (message.kind !== 'event' || !message.blockItemId) return;
   const it = apps.store.pending.item(threadId, message.blockItemId);
-  if (it?.answer?.read === false && it.answer.revision === message.event.revision && !answerWaits(apps, it))
+  if (it?.answer?.read === false && it.answer.revision === message.event.revision && !answerWaits(apps, it, message.turnId))
     apps.threads.patchItem(threadId, it.id, { answer: { ...it.answer, read: true } });
 }
 

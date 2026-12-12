@@ -19,7 +19,7 @@ import { formField } from './form-field.mjs';
 import { startProgressClock, tickProgress } from './progress-clock.mjs';
 import { renderReview } from './review.mjs';
 import { markSent, sentNow, unmarkSent } from './review-draft.mjs';
-import { forgetReviewDraft } from './review-draft-store.mjs';
+import { forgetReviewDraft, keepReviewDraft } from './review-draft-store.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { fmtCell } from './table-cells.mjs';
 import { scrollFrame } from './table-scroll.mjs';
@@ -105,7 +105,11 @@ async function submit(item, ctx, action, values, setError) {
   setError(null);
   const s = seen.get(item.id);
   const asked = s?.revision ?? item.revision ?? 1;
-  const sent = markSent(drafts.get(item.id), asked);
+  const d = drafts.get(item.id);
+  const sent = markSent(d, asked);
+  // Kept as sent, so a reload while it’s on its way knows what it took (#2215).
+  const keep = () => item.block.type === 'review' && d && keepReviewDraft(item.id, asked, d);
+  keep();
   try {
     await ctx.act(action, values, asked);
     // Revised while this answer was on its way: every revision draws from this one draft, so what the person started
@@ -116,7 +120,9 @@ async function submit(item, ctx, action, values, setError) {
     seen.delete(item.id);
   } catch (e) {
     if (e.code === 'answered') return; // answered already, by a double click or another tab: it redraws from that (#2003)
-    unmarkSent(drafts.get(item.id), sent);
+    unmarkSent(d, sent);
+    // With no status the server never answered, as when the page is left: the send may have landed, so it’s kept as sent.
+    if (e.status) keep();
     // A refusal for a revision the page hasn’t drawn yet says so; the new version, with its notice, replaces it as it arrives.
     setError(e.message, e.fieldErrors);
   }

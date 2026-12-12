@@ -1,7 +1,7 @@
 // The local answer in one review block, and which comment box is open. Kept outside the renderer at its size ceiling.
 
 import { followLines } from '/shared/review-follow.mjs';
-import { restoreReviewDraft } from './review-draft-store.mjs';
+import { restoreReviewDraft, SENT } from './review-draft-store.mjs';
 
 /** The first local answer for a review block. @param {string} content */
 export const newReviewDraft = (content, verdict = 'comment') => ({
@@ -169,10 +169,9 @@ export function followOpen(draft, from, to) {
  * The comments an answer sends (#518), marked as it goes with the revision it answered and when it went, under that
  * answer’s own key: two answers can be on their way at once (a double click), and one refused mustn’t unmark what the
  * other sent. When it went tells this click’s own answer apart from another page’s answer that landed before the
- * click. A spread copies the marks, as followLines copies a comment, and JSON leaves them out, so they reach neither
- * the answer nor what a reload keeps.
+ * click. A spread copies the marks, as followLines copies a comment, and JSON leaves them out, so they don’t reach the
+ * answer; what a reload keeps has them apart (review-draft-store.mjs).
  */
-const SENT = Symbol('sent');
 let answers = 0;
 
 /**

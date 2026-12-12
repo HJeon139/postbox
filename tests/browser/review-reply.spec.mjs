@@ -201,8 +201,13 @@ test('#2215 a double click on Resolve, a second one however late, or Enter held 
   await page.mouse.click(...was);
   await expect(reopen(2)).toBeVisible();
   await page.mouse.click(...was);
+  // Held down for two seconds, as a keyboard repeats it: long enough for each answer to come back before the next press.
   await resolve(3).focus();
-  for (let i = 0; i < 12; i++) await page.keyboard.down('Enter');
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.down('Enter');
+    // Two frames, about 33 ms.
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  }
   await page.keyboard.up('Enter');
   await synced(page, room.app);
   expect(statuses()).toEqual(['resolved', 'resolved', 'resolved']);
@@ -235,4 +240,45 @@ test('#2215 what was said of the draft and what the person sent are apart in the
     return /** @type {Element} */ (said.querySelector('.answered-note')).getBoundingClientRect().left - text.getBoundingClientRect().right;
   });
   expect(gap).toBeGreaterThanOrEqual(8);
+});
+
+test('#2215 a reply being written stays, with its words and focus, when its agent deletes the thread, and can still go as a draft', async ({ page }) => {
+  const r = await room.open(page, 'Deleted thread', { content: 'One.\nTwo.' });
+  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.' };
+  const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: '@author', text: 'A note to myself.' }] }];
+  expect(r.tools('author').update_block({ block: { ...base, threads } }).ok).toBe(true);
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  const thread = r.block.locator('[data-thread="own-1"]');
+  await thread.getByRole('button', { name: /^Reply/ }).click();
+  await page.keyboard.type('Half a ');
+  expect(r.tools('author').update_block({ block: { ...base, threads: [] } }).ok).toBe(true);
+  await synced(page, room.app);
+  await expect(thread).toContainText('Your reply in a comment its agent deleted');
+  await page.keyboard.type('thought');
+  await expect(thread.getByRole('textbox')).toHaveValue('Half a thought');
+});
+
+test('#2215 Submit pressed again while a send is on its way sends nothing more', async ({ page }) => {
+  const r = await room.open(page, 'One send at a time', { content: 'One.\nTwo.' });
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.getByRole('button', { name: 'Comment on line 2', exact: true }).click();
+  await page.keyboard.type('Why two?');
+  const posts = [];
+  let go = () => {};
+  const held = new Promise((ok) => (go = () => ok(undefined)));
+  await page.route('**/act', async (route) => {
+    posts.push(route.request().postDataJSON());
+    await held;
+    await route.continue();
+  });
+  const submit = r.block.getByRole('button', { name: 'Submit review', exact: true });
+  await submit.click();
+  await expect.poll(() => posts.length).toBe(1);
+  await submit.click();
+  await submit.click();
+  go();
+  await expect(r.block.locator('.answered-note')).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(r.itemOf().block.threads).toHaveLength(1);
 });

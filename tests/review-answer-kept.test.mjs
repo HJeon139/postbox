@@ -1,45 +1,11 @@
-// #2215: nothing the person did in a review is lost or undone unseen: an answer is read once every send of it is, what
-// they said survives a Stop, their resolve reaches the author by whatever turn starts next, and a status they set
+// #2215: nothing the person did in a review is lost or undone unseen: an answer is read once every send of it is,
+// their resolve reaches the author by whatever turn starts next, and a status they set
 // stands until something newer changes it, the author's update never being that while it hasn't read it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatMessage } from '../server/adapters/guide.mjs';
 import { sendEntryNow } from '../server/entry-queue.mjs';
-import { draft, setup } from './review-answer-fixture.mjs';
+import { draft, room, setup, sleep } from './review-answer-fixture.mjs';
 import * as held from './stop-reply-fixture.mjs';
-
-const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
-/** A room with critic’s thread on line 3, where @researcher can be kept busy. */
-async function room() {
-  /** @type {(() => void)[]} */
-  const gates = [];
-  let hold = false;
-  const s = setup(async () => {
-    if (!hold) return;
-    hold = false;
-    await new Promise((r) => gates.push(() => r(undefined)));
-  });
-  s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
-  await s.settle();
-  return {
-    ...s,
-    threads: () => s.item().block.threads,
-    busy: async () => {
-      hold = true;
-      s.rt.sendMessage(s.t.id, { text: '@researcher go' });
-      for (let i = 0; i < 200 && !gates.length; i++) await sleep(5);
-    },
-    release: async () => {
-      for (const go of gates.splice(0)) go();
-      await s.settle();
-    },
-    status: (/** @type {string} */ threadId, /** @type {string} */ status) => s.rt.act(s.t.id, s.item().id, '@status', { threadId, status }),
-    send: (/** @type {any[]} */ comments, verdict = 'comment') => s.rt.act(s.t.id, s.item().id, 'submit', { verdict, comments }, s.item().revision ?? 1),
-    update: (/** @type {any} */ block) =>
-      s.rt.toolsFor(s.mine.id).update_block({ block: { ...draft, content: s.item().block.content, threads: s.item().block.threads, ...block } }),
-    said: () => s.heard.filter((h) => h.handle === 'researcher').map((h) => formatMessage(h.message).split('\n\n[Postbox] Background')[0]),
-  };
-}
 
 test('#2215 a turn that takes one send leaves the answer unread while a later send waits', async () => {
   /** @type {any} */
@@ -150,20 +116,40 @@ test('#2215 nor is one whose text a revision took meanwhile', async () => {
   await s.release();
 });
 
-test('#2215 a Stop loses nothing the person did in a review: each send, a correction and a resolve reach the author', async () => {
+test('#2215 an answer taken by a turn that hasn’t started leaves the answer unread in the turn before it', async () => {
   const s = await room();
   await s.busy();
-  s.send([{ line: 3, text: 'First send.' }], 'request_changes');
-  s.status('critic-1', 'resolved');
-  s.send([{ line: 4, text: 'Second send.' }]);
-  s.rt.act(s.t.id, s.item().id, '@correct', { threadId: 'you-1-2', text: 'Second send, put right.' });
-  s.rt.stop(s.mine.id, { by: 'you' });
+  s.send([{ line: 3, text: 'First.' }]);
+  s.send([{ line: 4, text: 'Second.' }]);
+  const [first, second] = s.rt.delivery.waiting(s.mine.id).filter((/** @type {any} */ e) => e.source === 'answer');
+  // Send now on each: the second’s turn waits behind the first’s, which is live.
+  s.rt.delivery.takeOne(s.mine.id, first.id, 'turn_first');
+  s.rt.delivery.takeOne(s.mine.id, second.id, 'turn_held');
+  s.rt.apps.answerDelivered(s.t.id, { ...first.message, turnId: 'turn_first' });
+  assert.equal(s.item().answer.read, false);
+  s.rt.apps.answerDelivered(s.t.id, { ...second.message, turnId: 'turn_held' });
+  assert.equal(s.item().answer.read, false, 'nor in one that has the second and not the first');
+  s.rt.delivery.untake(s.mine.id, 'turn_held');
   await s.release();
-  s.rt.sendMessage(s.t.id, { text: '@researcher carry on' });
-  await s.settle();
-  const said = s.said().join('\n');
-  for (const what of [/First send\./, /Second send\./, /Second send, put right\./, /The person resolved critic-1 on your review/]) assert.match(said, what);
-  assert.equal(s.rt.delivery.waiting(s.mine.id).length, 0);
+});
+
+test('#2215 a status the person set that a failed turn heard, overtaken by their reply, isn’t put back when Retry reads it again', async () => {
+  const s = await room();
+  s.status('critic-1', 'resolved');
+  await s.busy();
+  // Heard by the live turn, so a reply doesn’t mark it past; then that turn fails, and Retry puts what it took back.
+  const live = s.rt.running.turnOf(s.mine.id).id;
+  s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
+  assert.equal(s.threads()[0].status, 'open');
+  s.rt.delivery.untake(s.mine.id, live);
+  const notice = s.rt.delivery.waiting(s.mine.id).find((/** @type {any} */ e) => e.source === 'notice');
+  assert.deepEqual([notice.about.status, notice.about.past], ['resolved', undefined]);
+  // The refusal over the unread reply comes first.
+  s.update({});
+  const r = s.update({});
+  assert.equal(r.ok, true, r.message);
+  assert.equal(s.threads()[0].status, 'open', r.message);
+  await s.release();
 });
 
 test('#2215 the person’s resolve rides a turn Send now starts, and waits behind a slash command’s', async () => {

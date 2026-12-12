@@ -43,17 +43,8 @@ export function setThreadStatus(rt, threadId, itemId, values) {
   return { ok: true };
 }
 
-/**
- * The notices of a review’s statuses its agent hasn’t read: those waiting in its inbox, and those taken by a turn that
- * hasn’t started, as Send now’s waits behind another. The live turn has read its own.
- * @param {any} apps @param {string} sessionId @param {string} itemId
- */
-function unreadNotices(apps, sessionId, itemId) {
-  const live = apps.running.turnOf(sessionId)?.id;
-  return apps.delivery
-    .inbox(sessionId)
-    .filter((/** @type {any} */ e) => e.about?.itemId === itemId && (e.state === 'waiting' || (e.state === 'taken' && e.takenBy !== live)));
-}
+/** The notices of a review’s statuses its agent hasn’t read. @param {any} apps @param {string} sessionId @param {string} itemId */
+const unreadNotices = (apps, sessionId, itemId) => apps.delivery.ungiven(sessionId).filter((/** @type {any} */ e) => e.about?.itemId === itemId);
 
 /**
  * Someone changed a thread’s status since the person set it, unread: what they set is past, though its notice still

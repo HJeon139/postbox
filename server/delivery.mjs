@@ -15,7 +15,7 @@
 // Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
-import { alone, reviewWords, sameBlockAnswer } from './entry-groups.mjs';
+import { alone, onReview, sameBlockAnswer } from './entry-groups.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
 import { spent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
@@ -339,6 +339,15 @@ export class Delivery {
   }
 
   /**
+   * What the agent hasn’t been given yet: its waiting entries, and those taken by a turn that hasn’t started, as Send
+   * now’s waits behind another. The turn reading has its own: the live one, or the one about to be.
+   * @param {string} sessionId @param {string} [turnId] @returns {Entry[]}
+   */
+  ungiven(sessionId, turnId = this.running.turnOf(sessionId)?.id) {
+    return this.inbox(sessionId).filter((e) => e.state === 'waiting' || (e.state === 'taken' && e.takenBy !== turnId));
+  }
+
+  /**
    * The person’s Send now on one waiting entry: a turn takes it ahead of the rest, with the notices waiting, which ride
    * whatever turn starts but a slash command’s (#2215). It first, then them; none when it isn’t waiting there any more.
    * @param {string} sessionId @param {string} entryId @param {string} turnId @returns {Taken[]}
@@ -354,12 +363,14 @@ export class Delivery {
 
   /**
    * The person stopped the agent: its waiting entries are stopped, so none starts a turn, and the sender can see it.
-   * The person’s messages keep waiting, as their queued messages did across a Stop (#1040), and so do their words in a
-   * review (reviewWords) and Postbox’s notices, which start no turn (#2215), unless the agent was removed (`all`).
+   * The person’s messages keep waiting, as their queued messages did across a Stop (#1040), and so does what they did on
+   * a review (onReview) and Postbox’s notices, which start no turn (#2215), unless the agent was removed (`all`).
    * @param {string} sessionId @param {{ all?: boolean }} [opts] @returns {Entry[]} the entries stopped
    */
   stopped(sessionId, { all = false } = {}) {
-    const stopped = this.waiting(sessionId).filter((e) => all || !(e.source === 'person' || e.source === 'notice' || reviewWords(e)));
+    const stopped = this.waiting(sessionId).filter(
+      (e) => all || !(e.source === 'person' || e.source === 'notice' || onReview(e, this.store.pending.item(e.threadId, e.itemId ?? ''))),
+    );
     for (const e of stopped) this.patch(e, { state: 'stopped' });
     // A removed agent’s failed turn can’t be retried: what its entries kept for a Retry goes (turnFailed).
     if (all) for (const e of this.inbox(sessionId)) this.carried.delete(e.id);
