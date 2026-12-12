@@ -174,8 +174,9 @@ test('#2213 the block ends at its controls, whatever happens to it, and Dismiss 
   const last = () =>
     r.block.evaluate((b) => {
       const foot = /** @type {HTMLElement} */ ([...b.querySelectorAll('.block-foot')].at(-1));
+      // Only what’s drawn: the rest has no place of its own.
       const under = [...b.querySelectorAll('*')].filter(
-        (x) => x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1,
+        (x) => x.getClientRects().length && x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1,
       );
       return { under: under.length, dismiss: [...foot.querySelectorAll('button')].at(-1)?.textContent };
     });
