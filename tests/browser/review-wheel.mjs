@@ -218,6 +218,8 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
     const diagram = r.block.getByTitle('Diagram');
     await diagram.scrollIntoViewIfNeeded();
     await expect(diagram).toHaveAttribute('data-sized', '1');
+    // This scroll by script is over before anyone comments: the panel can put back one it hasn’t heard of yet.
+    await settled(page);
   }
   r.comment();
   // Finished threads aren’t in the draft (#2213), and the scroll has to stop short of the page’s end, which the
