@@ -31,6 +31,21 @@ test('a topic thread opens at the top of the review waiting on the person, not p
   expect(Math.abs(await topGap(r.block)), 'the review’s top at the top of the panel').toBeLessThan(2);
 });
 
+test('a topic thread opens at the top of a review shorter than the panel until its diagram is drawn', async ({ page }) => {
+  const diagram = ['```mermaid', 'graph TD', ...Array.from({ length: 14 }, (_v, i) => `  N${i}-->N${i + 1}`), '```'].join('\n');
+  const r = await room.open(page, 'Late diagram, topic', { topic: true, content: `# A short plan\n\nOne paragraph.\n\n${diagram}` });
+  await expect(r.block.locator('figure.diagram iframe[data-sized]')).toBeAttached();
+  const body = page.locator('.sp-body');
+  await expect.poll(async () => (await r.block.evaluate((b) => b.clientHeight)) > (await body.evaluate((b) => b.clientHeight))).toBe(true);
+  await settled(page);
+  expect(Math.abs(await topGap(r.block)), 'the review’s top at the top of the panel').toBeLessThan(2);
+  // The person’s own scroll holds from then on.
+  await r.block.getByText('One paragraph.').hover();
+  await page.mouse.wheel(0, 200);
+  await settled(page);
+  expect(await topGap(r.block), 'where they scrolled to').toBeLessThan(-150);
+});
+
 test('a topic thread whose newest item is a closed review opens at its top too', async ({ page }) => {
   const r = await room.open(page, 'Closed, topic', { topic: true });
   const closed = r.tools('author').update_block({ block: { id: r.blockId, withdraw: 'Handled in the conversation.' } });
