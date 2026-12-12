@@ -28,7 +28,7 @@ flowchart LR
 
 ### The journal
 
-`reviews/<thread id>/<item id>.jsonl` in the data folder, `0600` in folders made `0700`. One JSON value a line:
+`reviews/<thread id>/<item id>.jsonl` in the data folder, `0600` in folders made `0700`. One JSON value a line, each with `z`, a CRC-32 of the line’s own offset and the rest of it: a line that’s damaged, or a copy of one in another place, doesn’t match and counts as lost. The kinds:
 
 | Line | Fields |
 |---|---|
@@ -49,7 +49,7 @@ For each thread: its starter, the revision it was started on, status, place, old
 | `review` | `size`, the journal’s bytes that count; `lines`; counts of comments and of threads in each status; and the **first page**: the 20 newest open threads, each with its place, first comment, newest two and count |
 | `reviewers` | for each reviewer: `handle`, `personaId`, `reviewed` (the revision it last reviewed), its last `verdict` and that one’s revision, `unheard`, `unasked`, its comment count, and `waits`: how many threads it started are addressed, or went outdated since `reviewed` |
 
-`reviewers` replaces `reviews` and `unasked`. Stage 3 needs its fields to resend past the chain’s cap, find the agent that reviewed, and skip a Re-review with nothing left (`spent`, `server/review-rereview.mjs`, which will read `waits`).
+`reviewers` replaces `reviews` and `unasked`. The verdicts given on an older revision, which the revision menu shows, go into that revision’s entry in `past` as it’s replaced, the person’s included; the move fills them in from `reviews`, or that history would be gone for good. Stage 3 needs its fields to resend past the chain’s cap, find the agent that reviewed, and skip a Re-review with nothing left (`spent`, `server/review-rereview.mjs`, which will read `waits`).
 
 Today a send’s comments are also kept whole in the item’s answer, the conversation’s voice line (`answerItem`, `server/blocks.mjs`) and the inbox entry. Each will keep `bytes: [from, to]`, the part of the journal the send fills, the count, and the first 2,000 characters, all a history line shows (`READING.item`). Whoever needs the whole answer reads that part, 50 comments at a time (“Pages”). Bytes, not line numbers: after a damaged file, lines count differently and would name another comment’s words. One from before the move keeps its words.
 
@@ -106,7 +106,7 @@ Built in stage 3, before the journal, which changes nothing of it: each replaced
 ## Changes to a thread
 
 - **A revision** places each open and addressed thread by stage 3’s rule (`places`, `shared/review-follow.mjs`), in batches of 500 that yield. One whose text went is outdated. Finished threads aren’t read.
-- **A reply opens a finished thread,** and so does the person’s Reopen, or a reviewer’s on one it started, on a resolved one. A line comment is back on its line if every revision after `on` kept that line, by their `kept` runs. A quote goes where the draft has it exactly once, else on its line if that was kept and still has it. Otherwise it opens on the line it had, or the last one, tagged “Its text changed” with its old text quoted, so it’s never on other text without a sign. Over 12,000 random rooms this put line comments where placing them at each revision would, 180,470 of 180,470. It tagged 13% of quotes as changed that placing at each revision would have kept on their words, nearly all short ones that repeat; none landed on other text without the tag.
+- **A reply opens a finished thread,** and so does the person’s Reopen, or a reviewer’s on one it started, on a resolved one. A line comment is back on its line if every revision after `on` kept that line, by their `kept` runs. A quote goes where the draft has it exactly once, else on its line if that was kept and still has it. Otherwise it opens on the line it had, shown on the last one if the draft is shorter now (the line stored is never cut to fit, or the next reopening would count from the wrong one), tagged “Its text changed” with its old text quoted, so it’s never on other text without a sign. Over 12,000 random rooms this put line comments where placing them at each revision would, 180,470 of 180,470. It tagged 13% of quotes as changed that placing at each revision would have kept on their words, nearly all short ones that repeat; none landed on other text without the tag.
 - **An Approve settles** the addressed threads its sender started, the person’s as a reviewer’s.
 - **Closed is the review’s state, not its threads’.** Closing writes nothing to the journal. `update_block` opens the review again, as today, with its threads as they were.
 - **Echoes.** An entry whose first comment is the thread’s first is that thread sent back. Its texts are counted against the thread’s, by hash, and only what’s left over is new. So a thread sent back whole, or as a page showed it, adds nothing. Any other entry is all new words. An echo’s `open` never opens a finished thread.

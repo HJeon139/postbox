@@ -203,6 +203,12 @@ Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with to
 | 7.15 | The page reloads after a send landed, before it drew it | no sent comment is a draft again, and an unsent one still is | New |
 | 7.16 | The author is refused over an unread answer | it’s given every comment of that answer, 50 at a time | Today |
 | 7.17 | An author on a remote host revises with the laptop away | as today | Today |
+| 7.18 | A review with verdicts on older revisions moves | the revision menu shows them as before, the person’s too | New (#2257) |
+| 7.19 | A change revises, and finishes a thread | the excerpt is from the place the revision gave it | New (#2257) |
+| 7.20 | A finished thread is read on its revision | it’s on its place there, not its last one | Ruling |
+| 7.21 | A comment is stored, and telling its sender fails | the sender isn’t told it was refused | New (#2257) |
+| 7.22 | A review’s file can’t be read, or is cut while Postbox runs | that review says so in plain words, and every other one works | New (#2257) |
+| 7.23 | A revision that comes forward in the conversation | its counts, content and place in the conversation change in one event | Design |
 
 **Accepted:** a short quote that appears more than once can reopen with its old text, where today it would find its words again.
 
