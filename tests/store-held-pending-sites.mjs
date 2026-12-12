@@ -18,6 +18,7 @@ export const PENDING = {
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
   'blocks.mjs': ['refusal', 'refuseStale', 'refuseNothingNew', 'act', 'act'],
+  'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   'card-needs.mjs': [
     'threadsOf',
     'keptBlock',
