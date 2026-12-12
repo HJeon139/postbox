@@ -744,6 +744,8 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-thread .reply { padding: 8px 10px; display: flex; gap: 6px; }
 /* Reply and Resolve on every thread (#2215), and the person’s replies in it until sent. */
 .rv-thread-actions { display: flex; gap: 6px; padding: 4px 6px; border-top: 1px solid var(--line); }
+/* Resolve’s place, kept empty beside Reopen (review-threads.mjs). */
+.rv-thread-actions > [aria-hidden='true'] { visibility: hidden; }
 .rv-stray > p { margin: 0; padding: 8px 10px; }
 .rv-thread .rv-thread { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
