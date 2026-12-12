@@ -66,6 +66,8 @@ async function conversation(page, title, ask, id) {
   await synced(page, app);
   rt.sendMessage(thread.id, { text: ask });
   const itemOf = () => rt.store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === id);
+  // With no id, the test shows its own.
+  if (id === null) return { block: page.locator('#main [data-block-item]').last(), tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
   await expect.poll(() => !!itemOf(), { message: 'the block' }).toBe(true);
   const block = page.locator(`[data-block-item="${itemOf().id}"]`);
   await expect(block).toBeVisible();
@@ -73,18 +75,6 @@ async function conversation(page, title, ask, id) {
   return { thread, itemOf, block, events, tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
 }
 const button = (block, label) => block.getByRole('button', { name: label, exact: true });
-/** The notice is in the block’s controls, after its buttons, so it moves none of them, and nothing is below them. */
-async function noticeOutOfTheWay(block) {
-  const notice = block.locator('.stale-note');
-  await expect(notice, 'a status, not an alert').toHaveAttribute('role', 'status');
-  await expect(notice, 'never focused').not.toBeFocused();
-  const where = await notice.evaluate((n) => {
-    const foot = /** @type {HTMLElement} */ (n.closest('.block-foot'));
-    const before = [...foot.querySelectorAll('button')].every((b) => b.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return { before, last: foot === foot.closest('.block')?.lastElementChild };
-  });
-  expect(where, 'after the buttons, in the block’s last row').toEqual({ before: true, last: true });
-}
 
 test('#123 a review that changed while you commented: its revision shows as it changes, your comment and view kept, and one Submit sends it', async ({
   page,
@@ -140,9 +130,8 @@ test('#123 a choice that changed while you picked: the notice shows as it change
   await claims.click();
   tools.update_block({ block: choice('Load which first? The claims are ready now.') });
   await expect(block, 'revision 2 of the choice').toContainText('ready now');
-  await expect(block.locator('.stale-note')).toHaveText(/^The agent changed this since you first saw it\./);
+  await expect(block.locator('.stale-note')).toHaveText('Changed since you first saw it');
   await expect(claims, 'your pick is kept').toHaveAttribute('aria-checked', 'true');
-  await noticeOutOfTheWay(block);
   expect(itemOf().answered, 'still open').toBeFalsy();
   await button(block, 'Send choice').click();
   await expect
@@ -151,3 +140,52 @@ test('#123 a choice that changed while you picked: the notice shows as it change
   await synced(page, app);
   expect(events().length, 'one answer reached the agent').toBe(1);
 });
+
+/** Where a block’s bottom buttons are, from its top. */
+const buttonsIn = (block) =>
+  block.evaluate((b) =>
+    [...b.querySelectorAll('.block-foot button')].map((x) => ({ name: x.textContent, top: x.getBoundingClientRect().top - b.getBoundingClientRect().top })),
+  );
+const KINDS = {
+  choice: { title: 'Pick one', prompt: 'Which now?', options: [{ id: 'a', label: 'A' }] },
+  form: { title: 'A form', fields: [{ id: 'name', kind: 'text', label: 'Name' }] },
+  confirm: { title: 'Delete it', statement: 'Delete both.', confirmLabel: 'Delete it' },
+};
+for (const width of [375, 1440, 2560])
+  for (const [type, parts] of Object.entries(KINDS))
+    test(`#123 a ${type} says it changed in its header: no button moves, and nothing is below them (${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const { block, tools } = await conversation(page, `Changed ${type} ${width}`, 'nothing', null);
+      const shown = { id: 'asked', type, version: 1, fallback: 'x', ...parts };
+      expect(tools.show_block({ block: shown }).ok).toBe(true);
+      await synced(page, app);
+      const was = await buttonsIn(block);
+      expect(was.length).toBeGreaterThan(1);
+      // Changed, and as tall as it was: what moves is the notice’s doing.
+      const [key, to] =
+        type === 'form' ? ['fields', [{ id: 'name', kind: 'text', label: 'Title' }]] : [type === 'choice' ? 'prompt' : 'statement', 'Which one.'];
+      expect(tools.update_block({ block: { ...shown, [key]: to } }).ok).toBe(true);
+      await synced(page, app);
+      const notice = block.locator('.stale-note');
+      await expect(notice).toBeVisible();
+      await expect(notice, 'a status, not an alert').toHaveAttribute('role', 'status');
+      await expect(notice, 'in the header').toHaveText(/^Changed/);
+      expect(await notice.evaluate((n) => Boolean(n.closest('.block-head')))).toBe(true);
+      expect(await buttonsIn(block), 'no button moved').toEqual(was);
+      expect(await textUnder(block), 'nothing is below the buttons').toEqual([]);
+    });
+
+/** The text drawn below a block’s bottom buttons. */
+const textUnder = (block) =>
+  block.evaluate((b) => {
+    const last = Math.max(...[...b.querySelectorAll('.block-foot button')].map((x) => x.getBoundingClientRect().bottom));
+    const texts = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    const below = [];
+    for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+      const at = document.createRange();
+      at.selectNodeContents(t);
+      const box = at.getBoundingClientRect();
+      if (box.height && box.top >= last) below.push(t.textContent);
+    }
+    return below;
+  });

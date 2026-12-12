@@ -43,19 +43,14 @@ function track(item) {
   const d = drafts.get(item.id);
   if (d) d.error = null;
 }
-// What a block says when the agent changed it after the page showed it: in its controls, after the buttons, so it never
-// moves one under a pointer, and nothing goes below them. It never takes focus: it reports, and asks nothing.
-const STALE_TEXT = {
-  choice: 'The agent changed this since you first saw it. Your choice is kept where the new version still has it.',
-  form: 'The agent changed this since you first saw it. Your answers are kept: check them against the new version.',
-  confirm: 'The agent changed this since you first saw it. What it asks you to confirm is the text above.',
-};
-const staleNote = (item) => {
-  if (!seen.get(item.id)?.stale || item.answered || item.closed) return null;
-  // A review shows its revision in its header (the owner, 12 December 2026).
-  const text = STALE_TEXT[item.block.type];
-  return text && h('span.small.dim.stale-note', { id: `${item.id}-stale`, role: 'status' }, text);
-};
+// A choice, form or confirm the agent changed after the page showed it says so in its header, beside its kind: there it
+// moves no button, and nothing is below them (the owner, 12 December 2026). It never takes focus: it reports, and asks
+// nothing. A review shows its new revision’s number there instead.
+const SAYS_CHANGED = new Set(['choice', 'form', 'confirm']);
+const staleNote = (item) =>
+  SAYS_CHANGED.has(item.block.type) && seen.get(item.id)?.stale && !item.answered && !item.closed
+    ? h('span.small.dim.stale-note', { id: `${item.id}-stale`, role: 'status' }, 'Changed', h('span', ' since you first saw it'))
+    : null;
 const md = (src, cls = '') => h(`div.md${cls}`, { html: trusted(renderMarkdown(src)) });
 const KIND = {
   choice: 'Choice',
@@ -84,7 +79,7 @@ export function renderBlock(item, ctx) {
   const node = r(b, asDrawn(item), ctx);
   closing(node, item, (setError) => submit(item, ctx, 'dismiss', {}, setError));
   const note = staleNote(item);
-  if (note) [...node.querySelectorAll('.block-foot')].at(-1)?.append(note);
+  if (note) node.querySelector('.block-head > .kind')?.before(note);
   node.classList.add('block');
   node.setAttribute('role', 'group');
   node.dataset.blockItem = item.id;

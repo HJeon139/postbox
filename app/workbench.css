@@ -569,6 +569,8 @@ details.activity > .work-record-link { display: inline-block; margin: 4px 0 0 22
 /* The title keeps its longest word whole, so a narrow head wraps the kind under it before it squeezes the title under
    the kind (#681, a review’s “schema.md” at 375 px). */
 .block-head .title { font-size: 14px; min-width: min-content; }
+.stale-note { white-space: nowrap; }
+@media (max-width: 700px) { .stale-note > span { display: none; } }
 .block-head .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
 /* A tool’s name is an identifier: it keeps its case on permission and refusal cards (#150). */
 .block-head .kind .tool-name { text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }

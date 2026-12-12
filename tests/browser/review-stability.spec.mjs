@@ -38,7 +38,9 @@ async function readingAt(r, i) {
   await expect(async () => {
     await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
     for (let k = 0; k < 3; k++) await settled(r.block.page());
-    expect(Math.abs(await topOf(reading))).toBeLessThan(200);
+    // At the top of what scrolls, or the review holds a line above it, and what a revision puts between moves it.
+    const top = await reading.evaluate((x) => x.getBoundingClientRect().top - (x.closest('.sp-body')?.getBoundingClientRect().top ?? 0));
+    expect(Math.abs(top)).toBeLessThan(20);
   }).toPass();
   await expect(r.block.page().locator('.transcript', { has: r.block }), 'short of the end, which the page would follow').toHaveAttribute(
     'data-view-mode',
