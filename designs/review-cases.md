@@ -23,10 +23,10 @@ Each lands, passes and reverts alone, with two exceptions said in their pull req
 | State | Shown in | Anyone replies | You: Resolve | You: Reopen | Author sends `resolved` | Starter (a reviewer) resolves | Starter reopens | Your or the starter’s Approve | A revision removes its text |
 |---|---|---|---|---|---|---|---|---|---|
 | **Open** | draft | stays open | resolved | no button | addressed; its own: resolved | resolved | no change | no change | outdated |
-| **Addressed** | draft | stays addressed | resolved | open | no change | resolved | open | resolved, for what that person or agent started | outdated |
-| **Resolved** | its revision; the draft while that’s the one on screen | open, at its text | no button | open, at its text | no change | no change | open | no change | stays resolved |
-| **Resolved, its text gone** | its revision | open, with its old text | no button | open, with its old text | no change | no change | open, with its old text | no change | no change |
-| **Outdated** | its revision | open, with its old text | no button | no button | stays, and the author is told | refused: reply to reopen | refused: reply to reopen | no change | no change |
+| **Addressed** | draft | stays addressed; the author’s, sent `open`: open. After its starter’s reply, the author’s next update asks the starter again | resolved | open | no change | resolved | open | resolved, for what that person or agent started | outdated |
+| **Resolved** | its revision; the draft while that’s the one on screen | open, at its text; the author’s, sent `resolved`: addressed, or resolved on its own | no button | open, at its text | no change | no change | open | no change | stays resolved |
+| **Resolved, its text gone** | its revision | open, with its old text; the author’s, sent `resolved`: addressed, or resolved on its own | no button | open, with its old text | no change | no change | open, with its old text | no change | no change |
+| **Outdated** | its revision | open, with its old text; the author’s, sent `resolved`: addressed, or resolved on its own | no button | no button | stays, and the author is told | refused: reply to reopen | refused: reply to reopen | no change | no change |
 | **Open or addressed again, its text gone** | draft, on the line it had, with its old text | stays as it is | resolved | addressed only: open | as open | resolved | as addressed | as addressed | no change |
 | **Deleted** (from 8) | its revision, one line | refused, a correction too | no button | no button | refused | refused | refused | no change | no change |
 
