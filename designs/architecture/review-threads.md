@@ -33,7 +33,7 @@ flowchart LR
 | Line | Fields |
 |---|---|
 | **A comment** | `k: "c"`, `t` thread id, `a` author (`you` or `@handle`), `x` words, `e` if it’s the person’s correction, `i` the person’s comment’s own id, made by the page with its draft. A thread’s first also has `p`, its place (line, columns and quote, or an app’s anchor and region, or a file’s `media`, [`review-media.md`](review-media.md)), and `on`, the revision whose text that place is on |
-| **A change of threads** | `k: "s"`, `r` revision, `ch`: up to 500 of `[thread id, { s: status, p: place, on: revision, x: old text }]`, with only what changed. Each that finishes a thread on the draft, resolved or outdated, carries `x`, its excerpt then |
+| **A change of threads** | `k: "s"`, `r` revision, `ch`: up to 500 of `[thread id, { s: status, p: place, on: revision, x: old text }]`, with only what changed. Each that finishes a thread on the draft, resolved or outdated, carries `x`, its excerpt then and which of its lines is the thread’s own, as `excerptOf()` gives them (`shared/review-diff.mjs`) |
 | **A revision** | `k: "r"`, `r` its number, `kept`: what `keptLines()` gives (`shared/review-follow.mjs`), moved blocks included, as runs of `[old line, new line, count]`. Every revision writes one: unchanged text is one whole run, and a change of format is `[]` |
 
 A status is `open`, `addressed`, `resolved`, `outdated` or `deleted`. For an outdated thread, `on` is the revision before its text went, as `outdated.revision` is today. A finished thread is shown on the revision it was started on, which its first line says.
@@ -51,7 +51,7 @@ For each thread: its starter, the revision it was started on, status, place, old
 
 `reviewers` replaces `reviews` and `unasked`. Stage 3 needs its fields to resend past the chain’s cap, find the agent that reviewed, and skip a Re-review with nothing left (`spent`, `server/review-rereview.mjs`, which will read `waits`).
 
-Today a send’s comments are also kept whole in the item’s answer, the conversation’s voice line (`answerItem`, `server/blocks.mjs`) and the inbox entry. Each will keep `lines: [first, count]`, the send’s line numbers in the journal, the count, and the first 2,000 characters, all a history line shows (`READING.item`). Whoever needs the whole answer reads those lines, 50 at a time (“Pages”). One from before the move keeps its words.
+Today a send’s comments are also kept whole in the item’s answer, the conversation’s voice line (`answerItem`, `server/blocks.mjs`) and the inbox entry. Each will keep `bytes: [from, to]`, the part of the journal the send fills, the count, and the first 2,000 characters, all a history line shows (`READING.item`). Whoever needs the whole answer reads that part, 50 comments at a time (“Pages”). Bytes, not line numbers: after a damaged file, lines count differently and would name another comment’s words. One from before the move keeps its words.
 
 ## A write
 
@@ -114,7 +114,7 @@ Built in stage 3, before the journal, which changes nothing of it: each replaced
 
 ### Deleting a thread
 
-`update_block` takes `{ id, delete: true }` on a thread its author started, in any state, and writes one `s` line. Its place there says “Deleted by @author at revision 7, with 3 comments from @critic and 1 from you”. Its id stays taken, a reply or a correction is refused, and no page gives its words. What the person wrote there unread still reaches the author at its next turn. A delete hides: the words stay in the journal until the conversation is erased, and that line and the author’s answer say so.
+`update_block` takes `{ id, delete: true }` on a thread its author started, in any state, and writes one `s` line. Its place there says “Deleted by @author at revision 7, with 3 comments from @critic and 1 from you”. Its id stays taken, a reply or a correction is refused, and no page gives its words. What the person wrote there unread still reaches the author at its next turn: a send’s page has those words, marked as deleted, and gives them to the review’s author alone. A delete hides: the words stay in the journal until the conversation is erased, and that line and the author’s answer say so.
 
 ## Pages
 
