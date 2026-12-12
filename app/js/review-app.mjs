@@ -98,7 +98,9 @@ export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {
   const appEl = h('div.rv-app', { 'data-app': key, ...(kept ? { 'data-kept': '' } : {}) });
   const pins = h('div.rv-pins');
   if (!done) renumberDraft(b, d);
-  const anchors = new Set([...shown.map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(d.composing ? [d.composing] : [])].filter(Boolean));
+  const anchors = new Set(
+    [...shown.map((t) => t.anchor), ...d.comments.map((c) => c.anchor), ...(typeof d.composing === 'string' ? [d.composing] : [])].filter(Boolean),
+  );
   const version = versionOf(b, done);
   const regions = regionsOf(shown, d);
   for (const a of anchors) {

@@ -26,7 +26,6 @@ import { PENDING } from './store-held-pending-sites.mjs';
 /** store.items() and item(): published reads. */
 const PUBLISHED = {
   'app-notes.mjs': ['clickEvent'], // the app’s lines in your voice this last minute, for the page’s click event (#1488)
-  'block-update.mjs': ['answerDelivered'], // the answer to a block the person saw, as its event starts a turn
   'blocks.mjs': ['act'], // the person’s answer to a block they see
   'card-needs.mjs': ['dismissFailed'], // the person’s Dismiss on a failed reply they see (#883)
   'copied-line.mjs': ['copiedLine'], // a line an agent copied (#1370): the item it was given, as read_conversation reads it

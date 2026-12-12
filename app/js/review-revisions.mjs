@@ -8,6 +8,7 @@ import { correctingIn } from './review-correct.mjs';
 import { verdictDid } from './review-receipt.mjs';
 import { revisionOf } from './review-view.mjs';
 import { openMenu, toast } from './ui.mjs';
+import { jumpTo } from './view-jump.mjs';
 
 /** The older revision each review shows, with its text, or null for one whose text wasn’t kept. @type {Map<string, { revision: number, text: string | null }>} */
 const viewing = new Map();
@@ -21,15 +22,39 @@ const finishedOn = (b, entry) => {
   return entry.threads.flatMap((/** @type {any} */ at) => (byId.has(at.id) && finished(byId.get(at.id)) ? [{ ...byId.get(at.id), ...at }] : []));
 };
 
+/** Threads the person resolved on the revision on screen: each stays where it was pressed until the next one. @type {Map<string, { revision: number, ids: Set<string> }>} */
+const settled = new Map();
+/** Keeps a thread in the draft until the next revision, though it’s done. @param {any} item @param {string} threadId */
+export function stays(item, threadId) {
+  const revision = item.revision ?? 1;
+  if (settled.get(item.id)?.revision !== revision) settled.set(item.id, { revision, ids: new Set() });
+  settled.get(item.id)?.ids.add(threadId);
+}
+
+/** The threads the person is writing in: a draft reply, a reply’s open box, or a correction. @param {any} item @param {any} d */
+function writingIn(item, d) {
+  const ids = [...d.comments.map((/** @type {any} */ c) => c.threadId), d.composing?.threadId, correctingIn(item.id)];
+  return new Set(ids.filter((id) => typeof id === 'string'));
+}
+
 /**
  * The threads the draft shows: all but those that finished on an older revision, which are read there. One the person is
- * writing in stays, whatever becomes of it, and one whose text is gone is on the line it had, or the last.
- * @param {any} item @param {any} b @param {number} last  how many lines the draft has
+ * writing in stays, whatever becomes of it, so what Submit would send is always on screen; one whose text is gone is on
+ * the line it had, or the last. @param {any} item @param {any} b @param {any} d  the person’s draft @param {number} last  how many lines the draft has
  */
-export function inDraft(item, b, last) {
+export function inDraft(item, b, d, last) {
   const filed = new Set((item.past ?? []).flatMap((/** @type {any} */ e) => finishedOn(b, e).map((/** @type {any} */ t) => t.id)));
-  const shown = (b.threads ?? []).filter((/** @type {any} */ t) => !filed.has(t.id) || correctingIn(item.id) === t.id);
-  return shown.map((/** @type {any} */ t) => (t.outdated && typeof t.line === 'number' ? { ...t, line: Math.min(t.line, last) } : t));
+  const writing = writingIn(item, d);
+  const pressed = settled.get(item.id);
+  const kept = (/** @type {string} */ id) => writing.has(id) || (pressed?.revision === (item.revision ?? 1) && pressed?.ids.has(id));
+  const threads = b.threads ?? [];
+  const shown = threads.filter((/** @type {any} */ t) => !filed.has(t.id) || kept(t.id));
+  // A thread its agent deleted, with the person’s unsent reply in it.
+  const gone = [...writing].filter((id) => !threads.some((/** @type {any} */ t) => t.id === id));
+  return [
+    ...shown.map((/** @type {any} */ t) => (t.outdated && typeof t.line === 'number' ? { ...t, line: Math.min(t.line, last) } : t)),
+    ...gone.map((id) => ({ id, status: OUTDATED, line: last, anchor: 'the whole app', comments: [] })),
+  ];
 }
 
 /**
@@ -111,6 +136,13 @@ async function open(item, revision, current, ctx) {
 export function redraw(item, ctx) {
   ctx.rerender();
   return document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`);
+}
+
+/** Goes back to the draft, at a thread in it. @param {any} item @param {any} ctx @param {string} threadId */
+export function backToThread(item, ctx, threadId) {
+  viewing.delete(item.id);
+  const thread = redraw(item, ctx)?.querySelector(`[data-thread="${CSS.escape(threadId)}"]`);
+  if (thread) jumpTo(thread);
 }
 
 /** The text Changes compares with, when the review doesn’t carry it: the revision before, as kept. @type {Map<string, { revision: number, text: string }>} */

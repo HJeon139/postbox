@@ -24,7 +24,8 @@ export function closing(node, item, dismiss) {
     else answered?.replaceWith(note);
     return;
   }
-  if (!ASKING.has(item.block.type) || item.answered) return;
+  // A review stays open after a verdict until the person dismisses it (#2215), so it keeps Dismiss.
+  if (!ASKING.has(item.block.type) || (item.answered && item.block.type !== 'review')) return;
   const err = h('span');
   const setError = (m) => err.replaceChildren(m ? h('span.err', { role: 'alert' }, icon('warn'), m) : '');
   // After the block’s own answer, in its foot, so going to the block and Tab reach its answer first.

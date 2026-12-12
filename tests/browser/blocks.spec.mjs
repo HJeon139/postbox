@@ -151,7 +151,8 @@ test('#106 the agent records an outcome on an approved review: it shows under th
   await expect(block('draft').locator('.outcome')).toHaveText('Filed as #105.');
   const s = await shown(block('draft'));
   expect(s.voice).toMatch(/^Submitted review: approve/i);
-  expect(s.dismiss).toBe(false);
+  // A review stays open after a verdict, and only Dismiss closes it (#2215).
+  expect(s.dismiss).toBe(true);
 });
 
 // ── Images (#180, #218) ─────────────────────────────────────────────────────────────────

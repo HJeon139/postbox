@@ -8,7 +8,7 @@ import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mj
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { appCodeOf } from './apps.mjs';
-import { unreadAnswer } from './block-unread.mjs';
+import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
@@ -16,16 +16,19 @@ import { revisedFiles } from './review-files.mjs';
 import { revisedReview, withoutRecords } from './review-person.mjs';
 import { notKept, pastWith, pastWithout } from './review-revisions.mjs';
 import { skipsNamed, skipsOf } from './review-skips.mjs';
+import { unreadStatuses } from './review-status.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
- * in its turn’s queue, and until it’s delivered, update_block can’t reopen the block over it.
+ * in its turn’s queue, and until it’s delivered, update_block can’t reopen the block over it. A review takes several
+ * sends on one revision (#2215), so it’s read once the last of them is: one still waiting is the answer’s newest. Read
+ * as written, since the answer may be held behind a commit when its turn starts.
  * @param {string} threadId @param {any} message  a message starting a turn
  */
 export function answerDelivered(apps, threadId, message) {
   if (message.kind !== 'event' || !message.blockItemId) return;
-  const it = apps.store.item(threadId, message.blockItemId);
-  if (it?.answer?.read === false && it.answer.revision === message.event.revision)
+  const it = apps.store.pending.item(threadId, message.blockItemId);
+  if (it?.answer?.read === false && it.answer.revision === message.event.revision && !answerWaits(apps, it, message.turnId))
     apps.threads.patchItem(threadId, it.id, { answer: { ...it.answer, read: true } });
 }
 
@@ -63,7 +66,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   // The person’s and other agents’ threads stay on a review, and its agent comments only as itself (#133, #1143).
-  const { existing, reviews, note, ...revised } = revisedReview(found, v.block);
+  const { existing, reviews, note, ...revised } = revisedReview(found, v.block, unreadStatuses(apps, sessionId, found));
   v.block = revised.block;
   if (v.block.type === 'review') {
     const kept = keptErrors(apps, v.block);

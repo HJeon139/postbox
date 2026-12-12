@@ -2,7 +2,8 @@
 // its files under pb-draft-files-<threadId> (#849). Each review block’s comments and verdict are kept in localStorage
 // with the revision and the text they were written on, under pb-review-draft-<itemId>. A submit forgets them. Only
 // comments the review could send are kept, at most MAX_COMMENTS, with that text up to LIMITS.longText, and at most
-// KEPT_DRAFTS reviews, the oldest dropped first; a review found answered loses its entry. A full storage fails quietly.
+// KEPT_DRAFTS reviews, the oldest dropped first; a review found closed loses its entry, and one answered since loses
+// what that answer sent (#2215). A full storage fails quietly.
 
 import { LIMITS } from '/shared/limits.mjs';
 import { commentErrors, MAX_COMMENTS, VERDICTS } from '/shared/review-comments.mjs';
@@ -20,8 +21,11 @@ const sendable = ({ moved: _m, gone: _g, ...c }) => c;
 /** Whether a kept comment is one the review could send. @param {any} c */
 const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c), 'c').length === 0;
 
+/** On a draft comment, the answers that took it and haven’t come back (markSent, review-draft.mjs). */
+export const SENT = Symbol('sent');
+
 /**
- * Keeps a review draft’s comments and verdict, or forgets the entry once it has no comments. O(its comments), and
+ * Keeps a review draft’s comments, with the answers that took each, and its verdict, or forgets the entry once it has no comments. O(its comments), and
  * nothing is written when the value is the one kept last.
  * @param {string} itemId @param {number} revision  the revision the comments are on @param {any} d  the draft
  */
@@ -29,7 +33,8 @@ export function keepReviewDraft(itemId, revision, d) {
   const comments = d.comments.filter(usable).slice(0, MAX_COMMENTS);
   // The text they were written on goes with them, so a reload follows them into a revision as an open page does.
   const on = typeof d.on === 'string' && d.on.length <= LIMITS.longText ? d.on : null;
-  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, on }) : '';
+  const sent = comments.map((/** @type {any} */ c) => Object.values(c[SENT] ?? {}));
+  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, sentOn: d.sentOn, comments, sent, on }) : '';
   if (last.get(itemId) === value) return;
   last.set(itemId, value);
   try {
@@ -68,6 +73,12 @@ export function forgetReviewDraft(itemId) {
   } catch {}
 }
 
+/** A kept comment with the marks it had. @param {any} c @param {any} marks  as kept */
+function marked(c, marks) {
+  const good = Array.isArray(marks) ? marks.filter((m) => Number.isFinite(m?.at) && Number.isFinite(m?.revision)) : [];
+  return good.length && c && typeof c === 'object' ? { ...c, [SENT]: Object.fromEntries(good.map((m, i) => [`kept-${i}`, m])) } : c;
+}
+
 /**
  * A new draft with what was kept for the review put back, on the text they were written on: renderReview then
  * follows them from it into the text now, as it does a draft open during a revision (#123), so a reload reads the same
@@ -81,14 +92,21 @@ export function restoreReviewDraft(itemId, item, d) {
   } catch {
     kept = null;
   }
-  // Answered here or elsewhere, dismissed or withdrawn: nothing to come back to, so the entry goes too.
-  if (item.answered) {
+  // Dismissed or withdrawn: nothing to come back to, so the entry goes too. An answered review stays open (#2215).
+  if (item.closed) {
     if (kept) forgetReviewDraft(itemId);
     return d;
   }
   if (!kept || !Array.isArray(kept.comments)) return d;
-  const comments = kept.comments.filter(usable).slice(0, MAX_COMMENTS);
+  // A send that landed after this page was left took its comments (#2215): each keeps its marks, so it leaves the draft as
+  // on a page left open (dropSent, review-draft.mjs), and one written since, in the same words or not, stays.
+  const comments = kept.comments
+    .map((/** @type {any} */ c, /** @type {number} */ i) => marked(c, kept.sent?.[i]))
+    .filter(usable)
+    .slice(0, MAX_COMMENTS);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
-  return { ...d, verdict, comments, on };
+  let { sentOn } = d;
+  if (verdict !== d.verdict) sentOn = Number.isInteger(kept.sentOn) ? kept.sentOn : null;
+  return { ...d, verdict, sentOn, comments, on };
 }
