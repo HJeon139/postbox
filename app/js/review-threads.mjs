@@ -191,7 +191,7 @@ export function outdatedList(env) {
     const box = h(
       'details.rv-outdated-item',
       { open: d.openOutdated.has(t.id), ontoggle: () => (box.open ? d.openOutdated.add(t.id) : d.openOutdated.delete(t.id)) },
-      h('summary', `Line ${t.line ?? '–'} of revision ${t.outdated.revision}${what} · ${who}`),
+      h('summary', `${typeof t.line === 'number' ? `Line ${t.line}` : t.anchor} of revision ${t.outdated.revision}${what} · ${who}`),
       h('pre.rv-excerpt', t.outdated.excerpt),
       threadOf(t, env),
     );

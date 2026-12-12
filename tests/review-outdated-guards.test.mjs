@@ -88,20 +88,94 @@ test('#2213 no update its author can send changes an outdated thread’s place, 
   }
 });
 
-test('#2213 a thread its author started, with a reviewer’s reply, sent back as it was read follows its text, or goes outdated', () => {
+/** A review with the author’s own thread, on line 2 or quoting it, and what revises it. @param {any} place @param {{ replied: boolean }} how */
+function ownThread(place, { replied }) {
   const { rt, mine, theirs, item } = room();
-  const own = { id: 'own-1', status: 'open', line: 2, comments: [{ author: '@researcher', text: 'Keep?' }] };
-  assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, threads: [own] } }).ok, true);
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ threadId: 'own-1', text: 'Yes.' }] }).ok, true);
-  const revise = (/** @type {string} */ content, /** @type {any} */ place = {}) => {
-    const [t] = item().block.threads;
-    const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content, threads: [{ ...t, ...place }] } });
+  const own = { id: 'own-1', status: 'open', ...place, comments: [{ author: '@researcher', text: 'Keep?' }] };
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, content: 'One.\nTwo.\nThree.', threads: [own] } }).ok, true);
+  if (replied) assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ threadId: 'own-1', text: 'Yes.' }] }).ok, true);
+  const revise = (/** @type {string} */ content, /** @type {any} */ sent) => {
+    const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content, threads: [sent ?? item().block.threads[0]] } });
     assert.equal(r.ok, true, r.message);
     return item().block.threads[0];
   };
-  assert.equal(revise(`New.\n${draft.content}`).line, 3, 'sent back on line 2, it follows');
-  assert.equal(revise(`Newer.\nNew.\n${draft.content}`, { line: 1 }).line, 1, 'moved by its author, it stays where it’s put');
-  assert.equal(revise('New.\nTwo.').status, 'outdated');
+  return { revise, read: () => structuredClone(item().block.threads[0]) };
+}
+const ON_LINE = { line: 2 };
+const ON_WORDS = { line: 2, col: 1, endLine: 2, endCol: 3, quote: 'Two' };
+
+for (const place of [ON_LINE, ON_WORDS])
+  test(`#2213 an author’s own thread ${place.quote ? 'quoting words' : 'on a line'} follows its text: sent back as read, or, once someone replied, wherever it’s sent`, () => {
+    for (const replied of [false, true]) {
+      const { revise } = ownThread(place, { replied });
+      assert.equal(revise('New.\nOne.\nTwo.\nThree.').line, 3, 'sent back as read, it follows');
+      const gone = revise('New.\nOne.\nThree.');
+      assert.deepEqual([gone.status, gone.line, gone.outdated.revision], ['outdated', 3, 2], `replied: ${replied}`);
+    }
+    // A copy read two revisions ago: its line is another by now.
+    const { revise, read } = ownThread(place, { replied: true });
+    const stale = read();
+    revise('New.\nOne.\nTwo.\nThree.');
+    assert.equal(revise('Newer.\nNew.\nOne.\nTwo.\nThree.', stale).line, 4, 'Postbox alone places a thread someone replied in');
+  });
+
+test('#2213 an author moves a thread only it has spoken in, but never to words that aren’t there', () => {
+  const { revise } = ownThread(ON_WORDS, { replied: false });
+  const now = 'New.\nOne.\nTwo.\nThree.';
+  assert.equal(revise(now, { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'This one.' }] }).line, 4);
+  const back = revise(`${now}\nFour.`, { id: 'own-1', status: 'open', ...ON_WORDS, comments: [{ author: '@researcher', text: 'No, this.' }] });
+  assert.deepEqual([back.line, back.quote, back.comments.at(-1).text], [4, undefined, 'No, this.'], 'line 2 doesn’t say “Two”, so it stays where it was');
+});
+
+test('#2213 a review that changes format outdates every thread on what it no longer has, and back again moves none onto the new text', () => {
+  const { rt, mine, theirs, item } = room();
+  const tools = rt.toolsFor(mine.id);
+  assert.equal(tools.show_app({ id: 'one', title: 'One', code: '<p>1</p>', permissions: [] }).ok, true);
+  assert.equal(tools.show_block({ block: draft }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 2, text: 'Why?' }] }).ok, true);
+  const { content: _c, format: _f, ...rest } = draft;
+  assert.equal(tools.update_block({ block: { ...rest, format: 'app', appId: 'one' } }).ok, true);
+  const [gone] = item().block.threads;
+  assert.deepEqual([gone.status, gone.outdated.excerpt], ['outdated', draft.content]);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ anchor: 'title', text: 'Bigger.' }] }).ok, true);
+  const r = tools.update_block({ block: { ...draft, content: 'Other.\nText.\nHere.' } });
+  assert.equal(r.ok, true, r.message);
+  const [first, part] = item().block.threads;
+  assert.deepEqual(first, gone);
+  assert.deepEqual(
+    [part.status, part.anchor, part.outdated],
+    ['outdated', 'title', { revision: 2, excerpt: 'title', row: 0 }],
+    'a comment on the app’s part is kept too',
+  );
+});
+
+test('#2213 a quote that isn’t at its stored place is looked for, even on a line the revision keeps', () => {
+  const { rt, t, mine, theirs, item } = room();
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
+  assert.equal(
+    rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 1, col: 1, endLine: 1, endCol: 4, quote: 'One.', text: 'Hm.' }] }).ok,
+    true,
+  );
+  // As a version before this one could leave it: on the next line, quoting words that line doesn’t have.
+  const threads = item().block.threads.map((/** @type {any} */ th) => ({ ...th, line: 3, endLine: 3 }));
+  arrange.setItem(rt, t.id, item().id, { block: { ...item().block, threads } });
+  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.` } }).ok, true);
+  assert.equal(item().block.threads[0].line, 1);
+});
+
+test('#2213 a resolved thread whose text is gone, sent back resolved, needs no word to its author', () => {
+  const { rt, mine, theirs, item } = room();
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 2, text: 'Why?' }] }).ok, true);
+  const send = (/** @type {string} */ content) =>
+    rt
+      .toolsFor(mine.id)
+      .update_block({ block: { ...draft, content, threads: item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' })) } });
+  assert.equal(send(draft.content).ok, true);
+  const r = send('One.\nTwo.');
+  assert.deepEqual([item().block.threads[0].status, Boolean(item().block.threads[0].outdated)], ['resolved', true]);
+  assert.doesNotMatch(r.message, /outdated/);
+  assert.doesNotMatch(send('One.\nTwo.\nMore.').message, /outdated/);
 });
 
 test('#2213 an excerpt around a line of odd length never leaves half a character at either edge', () => {
@@ -163,4 +237,12 @@ test('#2213 an agent reads the line its outdated comment was on, though a long l
   assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why?' }] }).ok, true);
   assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...block, content: 'Below.' } }).ok, true);
   assert.match(rt.toolsFor(theirs.id).read_message({ id: 'plan' }).message, /whose text is gone \(it was “The line\.”\)/);
+});
+
+test('#2213 an author’s own thread no one replied in goes when an update leaves it out', () => {
+  const { rt, mine, item } = room();
+  const own = { id: 'own-1', status: 'open', line: 2, comments: [{ author: '@researcher', text: 'Keep?' }] };
+  assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, threads: [own] } }).ok, true);
+  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.` } }).ok, true);
+  assert.deepEqual(item().block.threads ?? [], []);
 });

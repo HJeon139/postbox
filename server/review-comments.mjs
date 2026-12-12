@@ -82,28 +82,26 @@ export function reviewBlock(apps, sessionId, args) {
 const PLACE = ['line', 'col', 'endLine', 'endCol', 'quote', 'anchor', 'region'];
 
 /**
- * A review update keeps the threads review_block added that it leaves out, each following its quote, or its line’s
- * text, into the new text, or outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t
- * drop one, or change what anyone said in it: a thread a reviewer took part in that it sends back keeps its stored
- * comments, takes its status, and gains the update’s new comments after them, except any in another name. One a
- * reviewer or the person started keeps its place too, and an outdated one its status; the person’s threads are in
- * reviews as well (#1143). So the caller validates the result: kept threads can take it past the catalog’s limits.
+ * A review update keeps the threads review_block added that it leaves out, each following its text into the new one, or
+ * outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t drop one, or change what
+ * anyone said in it: a thread a reviewer or the person took part in that it sends back keeps its stored comments, takes
+ * its status, and gains the update’s new comments after them, except any in another name; and Postbox alone places it
+ * (placeSent), whoever started it. So the caller validates the result: kept threads can take it past the catalog’s limits.
  * @param {any} existing  the block item as it was @param {any} block  the update, validated
  */
 export function keepReviewThreads(existing, block) {
   const theirs = new Set((existing.reviews ?? []).flatMap((r) => r.threads));
-  const stored = new Map((existing.block.threads ?? []).filter((t) => theirs.has(t.id)).map((t) => [t.id, t]));
+  const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   if (!stored.size) return block;
-  const moves = typeof existing.block.content === 'string' && typeof block.content === 'string' && existing.block.content !== block.content;
-  const { at } = moves ? places(existing.block.content, block.content) : { at: () => null };
-  const was = moves ? splitLines(existing.block.content) : [];
-  const placed = (t) => (moves ? follow(t, { at, was, revision: existing.revision ?? 1 }) : t);
+  const placed = placer(existing, block);
   // Only in its agent’s name: ownComments told it of any other (#1143).
   const own = (c) => c.author === `@${existing.handle}`;
   const key = (c) => JSON.stringify([c.author, c.text]);
   const sent = (block.threads ?? []).map((t) => {
     const before = stored.get(t.id);
     if (!before) return t;
+    // Its agent’s alone: its words and status are its own, and so is its place, once it moves it.
+    if (!theirs.has(t.id)) return { ...placeSent(t, before, placed, block.content), comments: t.comments };
     const said = new Map();
     for (const c of before.comments) said.set(key(c), (said.get(key(c)) ?? 0) + 1);
     const added = t.comments.filter((c) => {
@@ -111,19 +109,41 @@ export function keepReviewThreads(existing, block) {
       if (n) said.set(key(c), n - 1);
       return !n && own(c);
     });
-    // One started by anyone but the block’s agent (a reviewer, or the person, #1143) follows its text, and so does the
-    // agent’s own that someone replied in, sent back where it was; one the agent puts elsewhere is there.
-    const there = own(before.comments[0]) && PLACE.some((k) => !isDeepStrictEqual(t[k], before[k])) ? t : placed(before);
-    const { comments: _, status: __, ...place } = there;
-    // One whose text went stays as it was then, outdated or resolved, whatever is sent (#2213).
-    const gone = there.outdated ? there.status : null;
-    const status = gone ?? t.status;
-    return { ...place, id: t.id, status, comments: [...before.comments, ...added] };
+    return { ...withStatus(placed(before), t.status), comments: [...before.comments, ...added] };
   });
   const ids = new Set(sent.map((t) => t.id));
-  const left = [...stored.values()].filter((t) => !ids.has(t.id)).map(placed);
+  const left = [...stored.values()].filter((t) => theirs.has(t.id) && !ids.has(t.id)).map(placed);
   return { ...block, threads: [...sent, ...left] };
 }
+
+/**
+ * Where the update puts each stored thread: on its text in the new one (follow), or outdated. Unchanged text moves none.
+ * A review that changes format has nothing of what its threads were on: an app’s parts, or a text’s lines.
+ * @param {any} existing @param {any} block @returns {(t: any) => any}
+ */
+function placer(existing, block) {
+  const from = existing.block.content;
+  const revision = existing.revision ?? 1;
+  if (from === block.content) return (t) => t;
+  if (typeof from !== 'string') return (t) => (typeof t.line === 'number' ? t : goneAt(t, { revision, excerpt: t.anchor ?? '', row: 0 }));
+  const { at } = typeof block.content === 'string' ? places(from, block.content) : { at: () => null };
+  const was = splitLines(from);
+  return (t) => follow(t, { at, was, revision });
+}
+
+/**
+ * A thread only the block’s agent has spoken in, as the update sends it: back where it was read, it follows its text like
+ * any other; put elsewhere, it’s there, unless it quotes words that aren’t. @param {any} t @param {any} before  as stored
+ * @param {(t: any) => any} placed @param {string | undefined} content  the new text
+ */
+function placeSent(t, before, placed, content) {
+  const moved = PLACE.some((k) => !isDeepStrictEqual(t[k], before[k]));
+  if (moved && (typeof t.quote !== 'string' || quoteOf(splitLines(content ?? ''), t) === t.quote)) return t;
+  return withStatus(placed(before), t.status);
+}
+
+/** A placed thread with the status sent: one whose text went stays as it was then, whatever is sent (#2213). @param {any} t @param {string} status */
+const withStatus = (t, status) => (t.outdated ? t : { ...t, status });
 
 /**
  * A thread moved from one text to the next (#2213), to the place a draft there goes to (places, review-follow.mjs). One
@@ -136,9 +156,11 @@ function follow(t, { at, was, revision }) {
   if (typeof t.line !== 'number' || t.outdated) return t;
   const place = at(t);
   if (place) return { ...t, ...place };
-  const outdated = { revision, ...excerptOf(was, t.line, t.endLine ?? t.line) };
-  return { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated };
+  return goneAt(t, { revision, ...excerptOf(was, t.line, t.endLine ?? t.line) });
 }
+
+/** A thread whose text is gone, with the record of it: outdated, unless it was settled. Once so, it stays. @param {any} t @param {any} outdated */
+const goneAt = (t, outdated) => (t.outdated ? t : { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated });
 
 const no = (message) => ({ ok: false, message });
 
