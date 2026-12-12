@@ -100,7 +100,7 @@ test('#2213 what the person is writing waits in the draft while they read an old
   await page.keyboard.type('Half a thought');
   await openRevision(page, r, 1);
   await expect(r.block.locator('textarea')).toHaveCount(0);
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(menuOf(r), 'still on revision 1').toContainText('Revision 1');
   await r.block.getByRole('button', { name: 'Back to revision 5', exact: true }).click();
@@ -174,11 +174,13 @@ test('#2213 the block ends at its controls, whatever happens to it, and Dismiss 
   const last = () =>
     r.block.evaluate((b) => {
       const foot = /** @type {HTMLElement} */ ([...b.querySelectorAll('.block-foot')].at(-1));
-      const under = [...b.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1);
+      const under = [...b.querySelectorAll('*')].filter(
+        (x) => x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1,
+      );
       return { under: under.length, dismiss: [...foot.querySelectorAll('button')].at(-1)?.textContent };
     });
   expect(await last()).toEqual({ under: 0, dismiss: 'Dismiss' });
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(menuOf(r)).toContainText('Revision 4');
   expect(await last(), 'after a revision').toEqual({ under: 0, dismiss: 'Dismiss' });
