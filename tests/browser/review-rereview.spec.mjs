@@ -46,8 +46,35 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
     .first()
     .click();
   await expect(addressed, 'the person settled one').toHaveCount(before - 1);
+  // The bar counts the addressed ones, and Reopen on one opens it again.
+  await expect(r.block.locator('.review-bar')).toContainText(`${before - 1} addressed`);
+  await r.block
+    .locator('.rv-thread', { has: page.locator('.status-tag', { hasText: /^Addressed$/ }) })
+    .first()
+    .getByRole('button', { name: /^Reopen / })
+    .click();
+  await expect(addressed, 'and reopened one').toHaveCount(before - 2);
+  expect(r.itemOf().block.threads.filter((/** @type {any} */ t) => t.status === 'open').length).toBe(1);
   expect(
     rereviews.some((x) => x.handle === 'author'),
     'and the author was never asked to re-review',
   ).toBe(false);
+});
+
+test('#2216 an outdated thread a reviewer’s reply reopened stays in the outdated list, open, for the person to settle', async ({ page }) => {
+  const text = 'One.\nTwo, to be cut.\nThree.';
+  const r = await room.open(page, 'Reopened off the draft', { content: text });
+  const critic = (/** @type {any} */ c) => r.tools('critic').review_block({ blockId: r.blockId, comments: [c] });
+  expect(critic({ line: 2, text: 'Why cut it?' }).ok).toBe(true);
+  r.reviseTo('One.\nThree.', text);
+  const { id } = r.itemOf().block.threads[0];
+  expect(critic({ threadId: id, text: 'It mattered.' }).ok).toBe(true);
+  await synced(page, room.app);
+  const one = r.block.getByRole('group', { name: 'Outdated comments' }).locator('details').first();
+  await one.locator('summary').click();
+  await expect(one.locator('.rv-excerpt'), 'with the text it was on').toContainText('Two, to be cut.');
+  await expect(one.locator('.status-tag').first()).toHaveText('Open');
+  await one.getByRole('button', { name: /^Resolve / }).click();
+  await expect(one.locator('.status-tag').first()).toHaveText('Outdated');
+  expect(r.itemOf().block.threads[0].status).toBe('resolved');
 });

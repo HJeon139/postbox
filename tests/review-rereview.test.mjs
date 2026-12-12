@@ -5,55 +5,8 @@
 // (designs/review-experience.md, “Re-review”, decisions 1, 8 and 10).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { formatMessage } from '../server/adapters/guide.mjs';
-import { Runtime } from '../server/runtime.mjs';
-import { Store } from '../server/store.mjs';
-import * as arrange from './arrange.mjs';
-
-const base = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown' };
-const V1 = ['# Plan', '', 'We index first.', 'Then we cache.', 'Last line.'].join('\n');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** @param {(handle: string, m: any) => any} [onDeliver] */
-function setup(onDeliver = () => {}) {
-  const store = new Store(null);
-  /** @type {{ handle: string, message: any }[]} */
-  const heard = [];
-  const rt = new Runtime({
-    store,
-    adapters: new AdapterRegistry().register({
-      name: 'mock',
-      async folderFor() {},
-      fork() {},
-      async deliver(s, m, ctx) {
-        heard.push({ handle: s.handle, message: m });
-        await onDeliver(s.handle, m);
-        // A turn a mention started owes a reply (#485).
-        if (m.kind !== 'event') await ctx.text('On it.');
-      },
-    }),
-    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
-  });
-  store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
-  const handles = ['author', 'critic', 'perf'];
-  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: handles.map((handle) => rt.createPersona({ handle }).id) });
-  const [author, critic, perf] = handles.map((h) => arrange.agentIn(rt, t.id, h));
-  assert.equal(rt.toolsFor(author.id).show_block({ block: { ...base, content: V1 } }).ok, true);
-  const item = () => store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'plan');
-  const thread = (id) => item().block.threads.find((th) => th.id === id);
-  const update = (block) => {
-    const r = rt.toolsFor(author.id).update_block({ block: { ...base, content: item().block.content, threads: item().block.threads, ...block } });
-    assert.equal(r.ok, true, r.message);
-    return r;
-  };
-  const rereviews = (handle) => heard.filter((h) => h.handle === handle && h.message.event?.action === 'rereview');
-  const settle = async () => {
-    for (let i = 0; i < 200 && arrange.liveTurns(rt); i++) await sleep(5);
-    await sleep(5);
-  };
-  return { rt, t, author, critic, perf, item, thread, update, heard, rereviews, settle };
-}
+import { base, setup, sleep, V1 } from './review-rereview-fixture.mjs';
 
 test('#2216 the author’s resolve of a reviewer’s thread makes it addressed; its own thread resolves', async () => {
   const s = setup();
@@ -85,8 +38,14 @@ test('#2216 a revision over a reviewer’s threads makes one re-review for it; o
   assert.equal(s.heard.filter((h) => h.message.event?.action === 'rereview' && h.handle === 'author').length, 0);
   const said = formatMessage(s.rereviews('critic')[0].message);
   assert.match(said, /@author revised your review of “plan” to revision 2/);
-  assert.match(said, /thread critic-1/);
-  assert.match(said, /addressed/);
+  // The line itself changed, so the thread is outdated: it’s listed with the text it was on, not left out.
+  assert.equal(s.thread('critic-1').status, 'outdated');
+  assert.match(
+    said,
+    /Your threads that wait:\n- line 3 of revision 1 \(outdated, thread critic-1\): @critic: Why first\?\nIt was on:\n> # Plan\n> \n> We index first\./,
+  );
+  assert.match(said, /a comment with threadId replies in one, and reopens an outdated or resolved one/);
+  assert.doesNotMatch(said, /None of your threads/);
 });
 
 test('#2216 one turn takes a reviewer’s re-reviews however many revisions wait, and reads the newest', async () => {
@@ -146,9 +105,10 @@ test('#2216 a reviewer’s approve settles its addressed threads, and still wake
   assert.equal(s.heard.filter((h) => h.handle === 'author' && h.message.event?.action === 'review').length, before + 1, 'the approval wakes the author');
   // Only its own threads.
   s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [{ line: 5, text: 'Fine.' }] });
-  const theirs = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', resolve: ['perf-1'] });
+  const theirs = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', resolve: ['perf-3'] });
   assert.equal(theirs.ok, false);
-  assert.match(theirs.message, /perf-1 isn’t a thread you started/);
+  assert.match(theirs.message, /perf-3 isn’t a thread you started/);
+  assert.equal(s.thread('perf-3').status, 'open');
 });
 
 test('#2216 the person settles any addressed thread', async () => {
