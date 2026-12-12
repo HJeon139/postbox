@@ -132,6 +132,7 @@ test('a command’s result the ledger is still recording at close is dropped onc
     emit({ kind: 'tool_call', id: 'c1', name: 'Bash', input: { command: 'echo hi' }, final: true });
     emit({ kind: 'tool_result', id: 'c1', text: 'hi' });
   });
+  arrange.stopWorkClock(a.rt);
   arrange.withDelays(a.rt, { ledgerGraceMs: 30 });
   // The command’s output is kept only after close(): its result is in flight as the ledger closes.
   const put = a.rt.ledger.blobs.put.bind(a.rt.ledger.blobs);
