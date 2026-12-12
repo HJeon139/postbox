@@ -85,7 +85,7 @@ test('#2213 under the review bar, each outdated thread opens to the text it was 
 });
 
 test('#2213 the person’s outdated comment offers Edit on its line of the revision it was on', async ({ page }) => {
-  const text = 'One.\nTwo, to be cut.\nThree.';
+  const text = `One.\nTwo, to be cut.${'x'.repeat(900)}\nThree.`;
   const r = await room.open(page, 'Outdated edit', { content: text });
   room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [{ line: 2, text: 'Too vague.' }] }, 1);
   await expect.poll(() => r.itemOf().answer?.read, { message: 'the author read the comment' }).toBe(true);
@@ -94,4 +94,6 @@ test('#2213 the person’s outdated comment offers Edit on its line of the revis
   const list = r.block.getByRole('group', { name: 'Outdated comments' });
   await list.locator('summary').first().click();
   await expect(list.getByRole('button', { name: 'Edit your sent comment on line 2 of revision 1' })).toBeVisible();
+  // A long line with no space in it wraps inside the excerpt.
+  expect(await list.locator('.rv-excerpt').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
