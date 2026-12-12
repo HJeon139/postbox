@@ -107,3 +107,26 @@ test('#825 an item whose blob is gone from the store is the same 404, not a 500 
   assert.equal(r.text, miss.text, 'the same words as any other miss');
   assert.doesNotMatch(r.text, /blobs|ENOENT/);
 });
+
+test('#2213 an older revision of a review is served as text, and every other number, item or thread is the same 404', async () => {
+  const { rt } = app;
+  const { t, other } = await reviewWithImage();
+  const se = arrange.sessionsIn(rt, t.id)[0];
+  const block = { id: 'older', type: 'review', version: 1, format: 'markdown', content: '# <b>One</b>', fallback: 'x' };
+  assert.equal(rt.toolsFor(se.id).show_block({ block }).ok, true);
+  assert.equal(rt.toolsFor(se.id).update_block({ block: { ...block, content: 'Two' } }).ok, true);
+  await rt.store.flush();
+  const it = rt.store.items(t.id).find((i) => i.block?.id === 'older');
+  const at = (thread, item, n) => `/api/threads/${thread}/items/${item}/revisions/${n}`;
+  const r = await get(at(t.id, it.id, 1));
+  assert.deepEqual([r.status, r.bytes.toString()], [200, '# <b>One</b>']);
+  assert.equal(r.headers['content-type'], 'text/plain; charset=utf-8');
+  assert.equal(r.headers['cross-origin-resource-policy'], 'same-origin');
+  const said = new Set();
+  for (const path of [at(t.id, it.id, 2), at(t.id, other.id, 1), at('th_missing', it.id, 1), at(t.id, 'it_missing', 1), at(t.id, '..%2F..%2Fstore', 1)]) {
+    const miss = await get(path);
+    assert.equal(miss.status, 404, path);
+    said.add(miss.text);
+  }
+  assert.equal(said.size, 1, 'every miss says the same thing');
+});

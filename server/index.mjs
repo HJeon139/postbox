@@ -41,6 +41,7 @@ import { readJson as json } from './request-body.mjs';
 import { requestGate } from './request-gate.mjs';
 import { settleInterrupted, stopStreaming } from './restart-sweep.mjs';
 import { SAME_ORIGIN_ONLY } from './review-files.mjs';
+import { servedRevision } from './review-revisions.mjs';
 import { roomFileRoute } from './room-files.mjs';
 import { installRunClock, runClockOn } from './run-clock-install.mjs';
 import { httpError, Runtime } from './runtime.mjs';
@@ -312,6 +313,12 @@ export async function start({
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/files\/([^/]+)$/)) && req.method === 'GET') {
       const served = await rt.assets.servedReviewFile(decodePath(m[1]), decodePath(m[2]), decodePath(m[3]), url.searchParams.get('sha') ?? '');
       if (!served) throw httpError(404, 'That file doesn’t exist.');
+      return raw(res, 200, served.bytes, served.headers);
+    }
+    // An older revision of a review, as text (#2213): only one its item names; every miss is the same 404.
+    if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/revisions\/(\d+)$/)) && req.method === 'GET') {
+      const served = await servedRevision(store, decodePath(m[1]), decodePath(m[2]), m[3]);
+      if (!served) throw httpError(404, 'That revision’s text wasn’t kept.');
       return raw(res, 200, served.bytes, served.headers);
     }
     if (path === '/api/stream' && req.method === 'GET') {

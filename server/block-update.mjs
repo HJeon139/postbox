@@ -14,6 +14,7 @@ import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
 import { revisedReview } from './review-person.mjs';
+import { notKept, pastWith, pastWithout } from './review-revisions.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -83,6 +84,13 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   /** @type {Record<string, any>} */
   const patch = { block: v.block, answered: false, answer: null, closed: null, revision: (existing.revision ?? 1) + 1, updatedAt: now, ...files, ...reviews };
   Object.assign(patch, priorAnswerOf(existing));
+  if (v.block.type === 'review')
+    try {
+      patch.past = pastWith(apps.store, where, existing, v.block);
+      patch.revisedAt = now;
+    } catch (e) {
+      return notKept(existing, e);
+    }
   if (v.block.type === 'progress') Object.assign(patch, stampSteps(existing, v.block, now));
   // Asking again belongs to this turn, so its end shows the person this agent needs them (#69).
   if (ASKING.has(v.block.type) && turn) patch.turnId = turn.id;
@@ -177,7 +185,7 @@ function keptWaiting(apps, where, existing, block, now) {
   const written = keptPrevious(block, existing.block);
   const differ = changedKeys(written, existing.block);
   if (!differ.length) return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.` };
-  apps.threads.patchItem(where, existing.id, { block: written, updatedAt: now });
+  apps.threads.patchItem(where, existing.id, { block: written, updatedAt: now, ...pastWithout(existing, written) });
   return { ok: true, message: `Updated the ${differ.join(', ')} of ${block.id}; it still waits on the person as it was, since nothing they’d answer changed.` };
 }
 /**
@@ -193,7 +201,7 @@ function keptAnswered(apps, where, existing, sent, { now, reviews }) {
   // Read before the write, which patches the item in place.
   const wrote = changedKeys(block, existing.block);
   if (!wrote.length || existing.closed || !inPlace(sent, existing.block)) return null;
-  apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews });
+  apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews, ...pastWithout(existing, block) });
   return {
     ok: true,
     message: `Updated the ${wrote.join(', ')} of ${sent.id}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.`,
