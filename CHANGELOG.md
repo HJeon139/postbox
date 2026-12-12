@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.25.0 (2026-12-12)
+
+### Features
+
+- **review:** a review's comments can be kept in one append-only file, unused yet
+
+### Fixes
+
+- **review:** a line's check starts from its offset
+- **review:** a page checks its cursor, and finds a thread past the draft's end on its last line
+- **review:** a thread reopened twice is never on another line with no sign
+- **review:** a journal says what was written where, and no accepted change is lost after a failure
+
 ## 5.24.0 (2026-12-12)
 
 ### Features
