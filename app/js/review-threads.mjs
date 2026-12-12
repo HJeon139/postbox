@@ -4,12 +4,14 @@
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
+import { enhanceMarkdown } from './apps.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, parkComment, saveEdit, stopComment } from './review-draft.mjs';
 import { foldedIn, isOpen, setOpen, threadLine, unfold } from './review-one-line.mjs';
 import { threadActions, threadPlace } from './review-thread-actions.mjs';
+import { jumpBack } from './view-jump.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -43,7 +45,9 @@ function threadOf(t, env) {
   const replying = !env.done && d.composing?.threadId === t.id;
   const deleted = !t.comments.length;
   const held = correcting || replying || drafts.length > 0;
-  const open = held || isOpen(itemId, t.id);
+  // Held open once, it stays open when what held it is gone.
+  if (held) setOpen(itemId, t.id);
+  const open = isOpen(itemId, t.id);
   const at = { open, held, place: whereOf(t, env), alone: Boolean(env.alone), status: statusTag(t, env) };
   const node = h(
     'div.rv-thread',
@@ -67,12 +71,23 @@ function threadOf(t, env) {
 const whereOf = (t, { b }) =>
   typeof t.line === 'number' ? `line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}` : (t.anchor ?? placeOf(placeKey(t, b), b));
 
-/** Draws a thread again in its place, and nothing else of the review. @param {HTMLElement} node @param {any} t @param {any} env */
+/**
+ * Draws a thread again in its place, and nothing else of the review, as the person pressed something in it: the review’s
+ * message stays where it is on the screen, though a conversation read at its end would follow what grew.
+ * @param {HTMLElement} node @param {any} t @param {any} env
+ */
 function redrawn(node, t, env) {
   const next = threadOf(t, env);
   const role = node.getAttribute('role');
   if (role) next.setAttribute('role', role);
+  const item = node.closest('.transcript > [data-key]');
+  const top = item?.getBoundingClientRect().top;
   node.replaceWith(next);
+  // Its math, diagrams and links, as when the review is drawn: from the draft’s box, since a link asks the nearest
+  // data-thread which conversation it’s in, and the comment thread has one of its own.
+  const doc = next.closest('.rv-doc');
+  if (doc) enhanceMarkdown(doc);
+  if (top !== undefined) jumpBack(next, top);
   return next;
 }
 /** The person pressed its line. @param {HTMLElement} node @param {any} t @param {any} env */
