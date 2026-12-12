@@ -28,7 +28,8 @@ export function personReview(it, values, revision) {
     const k = threadId === undefined ? -1 : threads.findIndex((t) => t.id === threadId);
     if (k > -1) {
       // A reply in a resolved thread reopens it, as on a pull request (designs/review-experience.md, decision 7).
-      const status = threads[k].status === 'resolved' ? 'open' : threads[k].status;
+      // One whose text is gone stays as it is (#2213), as no one could settle it again.
+      const status = threads[k].status === 'resolved' && !threads[k].outdated ? 'open' : threads[k].status;
       threads[k] = { ...threads[k], status, comments: [...threads[k].comments, { author: PERSON, text }] };
       made.add(threadId);
       return { ...anchor, threadId, text };
