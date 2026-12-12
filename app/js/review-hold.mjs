@@ -68,9 +68,7 @@ function lineCursor(node, followed) {
     if (followed.line === undefined) return null;
     if (part?.isConnected) return part;
     const lines = linesIn(node);
-    const at = lines.findIndex((el) => lineOf(el) >= /** @type {number} */ (followed.line));
-    // With the end of the draft gone, the last part there is.
-    i = at < 0 ? lines.length - 1 : at;
+    i = lines.findIndex((el) => lineOf(el) >= /** @type {number} */ (followed.line));
     part = lines[i];
     return part ?? null;
   };

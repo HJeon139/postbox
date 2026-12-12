@@ -29,10 +29,8 @@ const holding = new Map();
  * (#2243).
  */
 const MOVES = ['keydown', 'click'];
-const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
-/** A key that changes nothing on the page: one that scrolls, one typed into a field, or a modifier. @param {Event} e */
-const harmless = (e) =>
-  e instanceof KeyboardEvent && (canScroll(e) || MODIFIERS.has(e.key) || (e.target instanceof Element && !!e.target.closest('textarea, input')));
+/** A key that changes nothing on the page: one that scrolls, or one typed into a field. @param {Event} e */
+const harmless = (e) => e.type === 'keydown' && (canScroll(e) || (e.target instanceof Element && !!e.target.closest('textarea, input')));
 /** What puts each held review’s place back, by its block. */
 const placing = /** @type {WeakMap<Element, () => void>} */ (new WeakMap());
 /**
@@ -62,50 +60,47 @@ function placeIn(old) {
 
 /** The key of the item before the one a block is in. @param {Element} block */
 const itemBefore = (block) => /** @type {HTMLElement | null | undefined} */ (block.closest('.transcript > [data-key]')?.previousElementSibling)?.dataset.key;
-/** Whether the person reads block: it’s full screen, has their focus, or is across the middle of the window, as the transcript has it. @param {Element} block */
+/**
+ * Whether the person reads block: it’s full screen, they’re typing in it, or it’s across the middle of the window, as
+ * the transcript has it. A control they used there before they went on doesn’t say so. @param {Element} block
+ */
 function isRead(block) {
   if (block.querySelector('.rv-full')) return true;
   const r = block.getBoundingClientRect();
   const middle = innerHeight / 2;
-  return (r.top <= middle && r.bottom >= middle) || block.contains(document.activeElement);
+  const active = document.activeElement;
+  return (r.top <= middle && r.bottom >= middle) || (active instanceof HTMLTextAreaElement && block.contains(active));
 }
 
-/**
- * Where the person is in old, whether they read it, and what it comes after.
- * @param {HTMLElement} old @param {string} id  its item’s
- */
-const noteOf = (old, id) => ({ held: holding.get(id)?.now() ?? placeIn(old), after: itemBefore(old), read: isRead(old) });
-/** Places noted before the page is built again, by item: the old block is gone by the time the new one is drawn. @type {Map<string, ReturnType<typeof noteOf>>} */
-const leaving = new Map();
-/** Notes the place in the review in node, an item on the page, as the page is about to be built again at once. @param {HTMLElement | undefined} node */
-export function notePlace(node) {
-  const old = /** @type {HTMLElement | null | undefined} */ (node?.matches('[data-block-item]') ? node : node?.querySelector('[data-block-item]'));
-  const id = old?.dataset.blockItem;
-  if (!old || !id || !drawnFrom.has(old)) return;
-  leaving.set(id, noteOf(old, id));
-  queueMicrotask(() => leaving.delete(id));
+/** The block on the page that took what another, drawn for it, shows (review-full.mjs), by the other. @type {WeakMap<HTMLElement, HTMLElement>} */
+const stands = new WeakMap();
+/** @param {HTMLElement} block  on the page @param {HTMLElement} drawn */
+export function standsIn(block, drawn) {
+  stands.set(drawn, block);
+  drawnFrom.set(block, drawnFrom.get(drawn));
 }
 
 /**
  * Notes where the person is in the review now on the page for item, before it’s drawn again for a new block, and
- * returns what puts it back once node, the new block, has taken its place. A diagram or an image in the new block
+ * returns what puts it back once drawn, the new block, has taken its place. A diagram or an image in the new block
  * sizes itself after that, and the page doesn’t anchor its scrolling (workbench.css), so the place is put back on
  * each change of the block’s size, their scroll added to it, until they click or press a key (MOVES). A repaint of
  * the same block holds nothing.
- * @param {any} item @param {HTMLElement} node @param {string} from  the text on the page @param {string} to  the text
+ * @param {any} item @param {HTMLElement} drawn  the new block @param {string} from  the text on the page @param {string} to  the text
  * now @returns {() => void}
  */
-export function holdPlace(item, node, from, to) {
+export function holdPlace(item, drawn, from, to) {
   const old = /** @type {HTMLElement | null} */ (document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`));
-  drawnFrom.set(node, item.block);
+  drawnFrom.set(drawn, item.block);
   const redrawn = old && drawnFrom.has(old) && drawnFrom.get(old) !== item.block;
-  const note = leaving.get(item.id) ?? (redrawn ? noteOf(old, item.id) : null);
-  if (!note) return () => {};
-  const { held, after, read } = note;
+  if (!redrawn) return () => {};
+  const held = holding.get(item.id)?.now() ?? placeIn(old);
+  const [after, read] = [itemBefore(old), isRead(old)];
   if (!held) return () => holding.get(item.id)?.stop();
   const followed = held.box || from === to ? { ...held } : { ...held, line: followLines([{ line: held.line }], from, to)[0].line };
   const start = () => {
     holding.get(item.id)?.stop();
+    const node = stands.get(drawn) ?? drawn;
     // Moved to the end of the conversation (#92), it takes the person along only if it’s what they were reading.
     if (!node.isConnected || (!read && itemBefore(node) !== after)) return;
     const { place, now, box } = placer(node, followed);

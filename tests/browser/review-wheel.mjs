@@ -217,3 +217,28 @@ export async function sizesWithoutMoving(page, block) {
   await settled(page);
   expectMovedBy(await movesSince(block, was), 0, 0, 'nothing');
 }
+
+/**
+ * Waits for the page to hold still and the person’s scroll to be over: a key’s is animated, with frames at its start and
+ * its end that move nothing, so the box has to stay where it is for a dozen.
+ * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block
+ */
+export async function scrolled(page, block) {
+  await settled(page);
+  await block.evaluate(
+    (b) =>
+      new Promise((ok) => {
+        const top = () => (b.querySelector('.rv-full') ?? b.closest('.sp-body') ?? document.scrollingElement)?.scrollTop;
+        let at = top();
+        let still = 0;
+        const frame = () => {
+          still = top() === at ? still + 1 : 0;
+          at = top();
+          if (still > 12) ok(null);
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+  await settled(page);
+}

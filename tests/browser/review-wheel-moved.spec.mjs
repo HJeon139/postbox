@@ -17,6 +17,13 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
+/** The review is the last on the page. @param {import('@playwright/test').Page} page @param {any} r */
+const expectLast = (page, r) =>
+  expect(page.locator('.transcript', { has: r.block }).locator('[data-block-item]').last(), 'the review is the last').toHaveAttribute(
+    'data-block-item',
+    r.itemOf().id,
+  );
+
 /** What a revision adds after the draft’s last paragraph, so every line the person reads keeps its number. */
 const MORE = 'One more thing to decide.';
 /** The author replies and revises, and the review moves past the one after it. @param {import('@playwright/test').Page} page @param {any} r */
@@ -24,10 +31,8 @@ async function replied(page, r) {
   reply(r, Number.POSITIVE_INFINITY, MORE);
   await synced(page, room.app);
   await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
-  await expect(page.locator('.transcript', { has: r.block }).locator('[data-block-item]').last(), 'the review is the last').toHaveAttribute(
-    'data-block-item',
-    r.itemOf().id,
-  );
+  // Full screen, it moves once it closes.
+  if (!(await r.block.locator('.rv-full').count())) await expectLast(page, r);
   await settled(page);
 }
 
@@ -119,6 +124,24 @@ for (const where of PLACES)
     expectMovedBy(await movesSince(r.block, was), -150, -150, 'three 50 px turns');
   });
 
+for (const where of ['in the conversation', 'in a topic thread'])
+  test(`${where}, a review whose end still shows doesn’t take the person along when it moves from above the one they read`, async ({ page }) => {
+    const r = await openScrolled(page, room, `Its end shows, ${where}`, where, 'Lines', { drawn: true, followed: true });
+    const after = page.locator('.transcript', { has: r.block }).locator('[data-block-item]').last();
+    const id = await after.getAttribute('data-block-item');
+    await r.block.evaluate((b) => {
+      const box = b.closest('.sp-body') ?? document.scrollingElement;
+      if (box) box.scrollTop += b.getBoundingClientRect().bottom - box.getBoundingClientRect().top * Number(box !== document.scrollingElement) - 200;
+    });
+    await settled(page);
+    await pointAt(page, after);
+    const other = page.locator(`[data-block-item="${id}"]`);
+    const was = (await other.boundingBox())?.y ?? Number.NaN;
+    await replied(page, r);
+    // With little left above it, the page can end up at its top, and it can’t stay exactly where it was.
+    expect(Math.abs(((await other.boundingBox())?.y ?? Number.NaN) - was), 'the review they read is still there').toBeLessThan(250);
+  });
+
 /** Another message from the author, after everything else. @param {any} r @param {string} title */
 function post(r, title) {
   const block = { id: `${title}-${r.blockId}`, type: 'review', version: 1, title: `${title}.md`, fallback: title, format: 'markdown', content: title };
@@ -127,12 +150,9 @@ function post(r, title) {
 }
 
 for (const view of ['Lines', 'Preview'])
-  for (const again of [false, true])
-    test(`full screen, in ${view}, a review that moves ${again ? 'twice' : 'and isn’t the last'} by the time the scroll ends keeps all of the turns`, async ({
-      page,
-    }) => {
-      // It waits for the scroll to end, and other messages don’t: by then, it goes between them.
-      const r = await openScrolled(page, room, `Moved, then more${again ? ' and again' : ''}, ${view}`, 'full screen', view, { drawn: true, followed: true });
+  for (const then of ['once', 'once, with more after it,', 'twice'])
+    test(`full screen, in ${view}, a review that moves ${then} while it’s scrolled keeps all of the turns`, async ({ page }) => {
+      const r = await openScrolled(page, room, `Moved ${then} ${view}`, 'full screen', view, { drawn: true, followed: true });
       await upFromTheEnd(page);
       const was = await linesOf(r.block);
       const above = await lineAbove(r.block, 1000);
@@ -146,9 +166,9 @@ for (const view of ['Lines', 'Preview'])
       await turn(3);
       expect(reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
       await turn(6);
-      post(r, 'later');
+      if (then !== 'once') post(r, 'later');
       await turn(6);
-      if (again) {
+      if (then === 'twice') {
         // The last again, but with a place of its own to leave behind from each move.
         reply(r, above, 'And another.');
         await turn(6);
@@ -157,7 +177,12 @@ for (const view of ['Lines', 'Preview'])
       await expect(r.block.getByText('Noted, thanks.'), 'the reply').not.toHaveCount(0);
       await settled(page);
       expectMovedBy(await movesSince(r.block, was), 20 * turns, 20 * turns, `${turns} turns`);
-      // Each item is on the page once, in the conversation’s order.
+      // Closed, the conversation behind it catches up: each item on the page once, in order, and the review where they left it.
+      const behind = (await r.block.boundingBox())?.y ?? Number.NaN;
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.rv-full')).toHaveCount(0);
+      await settled(page);
+      expect(Math.abs(((await r.block.boundingBox())?.y ?? Number.NaN) - behind), 'the review is where it was behind the box').toBeLessThan(2);
       const shown = await page.locator('#main > [data-key]').evaluateAll((els) => els.map((el) => /** @type {HTMLElement} */ (el).dataset.key));
       expect(shown).toEqual(room.app.store.items(r.thread.id).map((/** @type {any} */ i) => i.id));
     });

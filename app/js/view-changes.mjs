@@ -59,16 +59,3 @@ export function moved(v, id, stubId) {
   if (v.hold?.after === id) v.hold.after = stubId;
   if (v.anchor?.key === id) v.anchor = { key: stubId, at: Math.max(0, v.anchor.at) };
 }
-/**
- * A change to what’s at the top of an item, its speaker’s line: reading further down it, what you read stays (#2243).
- * @template T @param {View} v @param {string} id @param {() => T} change @returns {T}
- */
-export function changedTop(v, id, change) {
-  const n = v.nodes.get(id);
-  if (v.anchor?.key !== id || v.anchor.at >= 0 || !n?.lastElementChild) return change();
-  const down = () => (n.lastElementChild?.getBoundingClientRect().top ?? 0) - n.getBoundingClientRect().top;
-  const was = down();
-  const r = change();
-  v.anchor = { ...v.anchor, at: v.anchor.at - (down() - was), shown: undefined };
-  return r;
-}

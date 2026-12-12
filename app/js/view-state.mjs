@@ -13,7 +13,7 @@ import { browserMoved, clamped, measure } from './view-box.mjs';
  *   jump: ((n: number) => void) | null, bound: any, size: string, sizes: ResizeObserver, changes: MutationObserver,
  *   changed?: boolean, noted?: number, hold?: Hold | null, unpoint?: () => void }} View
  */
-import { changed, changedTop, moved, noteEnd, redrawn } from './view-changes.mjs';
+import { changed, moved, noteEnd, redrawn } from './view-changes.mjs';
 import { inFrame, waiting } from './view-frame.mjs';
 import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
 import { heard, sizeOf } from './view-heard.mjs';
@@ -298,7 +298,6 @@ export function mountView({ el, inPanel, nodes, was }) {
     redrawn: () => redrawn(v, followed),
     release: () => release(v),
     setJump: (/** @type {(n: number) => void} */ fn) => (v.jump = fn),
-    changedTop: (/** @type {string} */ id, /** @type {() => boolean} */ change) => changedTop(v, id, change),
     moved: (/** @type {string} */ id, /** @type {string} */ stubId) => moved(v, id, stubId),
     /** Where you were reading, to keep through a rebuild; null while following. */
     keep() {

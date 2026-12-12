@@ -42,9 +42,9 @@ import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
+import { hasFull, redrawnFull } from './review-full.mjs';
 import { versionOf } from './review-marks.mjs';
-import { notePlace } from './review-place.mjs';
-import { waitsForScroll } from './review-still.mjs';
+import { FULL_CLOSED } from './review-view.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
@@ -70,8 +70,6 @@ import { fillWorkRow } from './working-rows.mjs';
 export { focusComposer } from './hop-card.mjs';
 
 const S = () => client.state;
-/** In place of the move an item waits for, once it moved again: only building the page again puts each stub in its place. */
-const MOVED_AGAIN = {};
 /** Where a shell line runs when the conversation has no folder: the agent’s own workspace, unless it’s a mock. */
 const workspaceLine = (se, here) =>
   se ? ['Runs in ', h('b', se.handle), '’s own workspace', here ?? ',', ' as you, with Enter. '] : 'This conversation has no folder to run commands in. ';
@@ -139,10 +137,13 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // An item outside the window isn’t on the page; it draws from the state when it’s mounted.
     if (i < 0 || (win && !nodes.has(id))) return;
     const old = nodes.get(id);
-    if (waitsForScroll(old, () => caughtUp(id))) return;
     // Keep focus, and the caret, inside a block that’s being edited.
     const back = holdFocus();
     const n = render(list[i], list[i - 1]);
+    if (redrawnFull(old, n)) {
+      noteDrawn(/** @type {HTMLElement} */ (old), list[i], list[i - 1]);
+      return back();
+    }
     replaceTranscriptItem(old, n, view);
     nodes.set(id, n);
     if (old && win) replacedNode(win, old, n);
@@ -153,7 +154,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
   /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
   const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
-    view.changedTop(list[i].id, () => moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId)) || rerender(list[i].id);
+    moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId) || rerender(list[i].id);
   // The nodes a rebuild keeps where they are, while it runs (resync-keep.mjs, #987).
   let held = new Map();
   const mountAt = (/** @type {any[]} */ list, /** @type {number} */ i) => {
@@ -224,24 +225,19 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   if (!inPanel) countItems(el);
   if (!inPanel) nameOnFocus(el);
 
-  /** Moves to the end that wait for the person’s scroll of a review full screen, by item (review-still.mjs). @type {Map<string, any>} */
-  const moving = new Map();
-  /** An item that waited is drawn from what it is now, or moved. With more after it since, the page is built again. */
-  const caughtUp = (/** @type {string} */ id) => {
-    const move = moving.get(id);
-    moving.delete(id);
-    if (!move) return rerender(id);
-    if (move !== MOVED_AGAIN && itemsOf(threadId).at(-1)?.id === id) return heard(move);
-    notePlace(nodes.get(id));
-    heard({ type: 'load' });
-  };
+  // A review full screen that an update moves to the end stays where it is until it closes: moved, its box would lose the
+  // person’s scroll (review-full.mjs). Then the page is built again, in order, around what they were in.
+  let moved = false;
+  el.addEventListener(FULL_CLOSED, () => {
+    if (moved) heard({ type: 'load' });
+  });
   const heard = (/** @type {any} */ ch) => {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
     const partial = more(threadId, 'before') || more(threadId, 'after');
     if (ch.type === 'load' && (!loaded(threadId) || (!windowOn() && partial))) void refresh(threadId);
     if (ch.type === 'range' && ch.data.threadId === threadId && joinedRange(ch.data.how)) return;
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
-      moving.clear();
+      moved = false;
       const back = holdFocus();
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.
       all(ch.data?.anchor ?? view.keep()?.anchor?.key ?? null, focusedItem(el));
@@ -265,7 +261,10 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     } else if (ch.type === 'item.move' && d.threadId === threadId) {
       // An update brought an app or a block to the newest point (#49, #92). Its stub takes its old place, the same
       // height a line takes, and what you were reading stays put: if that was the item, the stub holds its place.
-      if (waitsForScroll(nodes.get(d.id), () => caughtUp(d.id))) return void moving.set(d.id, moving.has(d.id) ? MOVED_AGAIN : ch);
+      if (hasFull(nodes.get(d.id))) {
+        moved = true;
+        return rerender(d.id);
+      }
       const list = itemsOf(threadId);
       const at = placeIn(threadId, d.stub.id);
       const back = holdFocus();

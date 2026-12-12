@@ -6,8 +6,9 @@
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
+import { viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
-import { expectMovedBy, linesOf, movesSince, openScrolled, PLACES, placeOf, reply, sizesWithoutMoving, topOf, wheel } from './review-wheel.mjs';
+import { expectMovedBy, linesOf, movesSince, openScrolled, PLACES, placeOf, reply, scrolled, sizesWithoutMoving, topOf, wheel } from './review-wheel.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
 let room;
@@ -56,32 +57,42 @@ for (const where of PLACES)
 
 for (const where of PLACES)
   for (const view of ['Lines', 'Preview'])
-    test(`${where}, in ${view}, a figure above the view that keeps growing while the person turns the wheel takes nothing from the turns`, async ({ page }) => {
-      // The growth and the turn land in the same frames, so whatever puts the growth back must do it once, and not take
-      // it for the turn.
-      const r = await openScrolled(page, room, `Growing, ${where}, ${view}`, where, view, { drawn: true });
-      reply(r);
-      await synced(page, room.app);
-      await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
-      await settled(page);
-      const was = await linesOf(r.block);
-      await r.block.evaluate((b, top) => {
-        const figure = [...b.querySelectorAll('iframe, img')].find((f) => f.getBoundingClientRect().bottom < top - 300);
-        if (!(figure instanceof HTMLElement)) throw new Error('no figure above the view');
-        let left = 20;
-        const grow = () => {
-          figure.style.height = `${figure.getBoundingClientRect().height + 30}px`;
-          if (--left) requestAnimationFrame(grow);
-        };
-        requestAnimationFrame(grow);
-      }, was.top);
-      for (let i = 0; i < 12; i++) {
-        await page.mouse.wheel(0, -20);
-        await page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
-      }
-      await settled(page);
-      expectMovedBy(await movesSince(r.block, was), 240, 240, 'twelve 20 px turns');
-    });
+    for (const input of ['the wheel', 'arrow keys'])
+      test(`${where}, in ${view}, a figure above the view that keeps growing while the person scrolls by ${input} takes nothing from the scroll`, async ({
+        page,
+      }) => {
+        // The growth and the scroll land in the same frames, so whatever puts the growth back must do it once, and not
+        // take it for the scroll.
+        const r = await openScrolled(page, room, `Growing, ${input}, ${where}, ${view}`, where, view, { drawn: true });
+        reply(r);
+        await synced(page, room.app);
+        await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
+        await settled(page);
+        const keys = input === 'arrow keys';
+        if (keys) await r.block.locator('.rv-full-btn').evaluate((/** @type {HTMLElement} */ b) => b.focus({ preventScroll: true }));
+        const was = await linesOf(r.block);
+        // Once among the keys, as a diagram does: with the page scrolling in every frame, Chromium drops a key’s steps.
+        await r.block.evaluate(
+          (b, { top, times }) => {
+            const figure = [...b.querySelectorAll('iframe, img')].find((f) => f.getBoundingClientRect().bottom < top - 300);
+            if (!(figure instanceof HTMLElement)) throw new Error('no figure above the view');
+            let left = times;
+            const grow = () => {
+              figure.style.height = `${figure.getBoundingClientRect().height + 600 / times}px`;
+              if (--left) requestAnimationFrame(grow);
+            };
+            addEventListener(times === 1 ? 'keydown' : 'wheel', () => requestAnimationFrame(() => requestAnimationFrame(grow)), { once: true, passive: true });
+          },
+          { top: was.top, times: keys ? 1 : 20 },
+        );
+        for (let i = 0; i < 6; i++) {
+          if (keys) await page.keyboard.press('ArrowUp');
+          else await page.mouse.wheel(0, -40);
+          await page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
+        }
+        await scrolled(page, r.block);
+        expectMovedBy(await movesSince(r.block, was), 240, 240, 'six 40 px steps');
+      });
 
 for (const view of ['Lines', 'Preview'])
   test(`in ${view}, earlier messages joining the page above a held review aren’t taken for the person’s scroll`, async ({ page }) => {
@@ -169,3 +180,59 @@ for (const where of PLACES)
       await shown.click();
       await expect(r.block.locator('.diagram pre')).toBeVisible();
     });
+
+test('full screen, in Preview, the words comments quote stay highlighted through a reply', async ({ page }) => {
+  const r = await openScrolled(page, room, 'Highlights', 'full screen', 'Preview');
+  const marked = () =>
+    r.block.evaluate((b) =>
+      [...(CSS.highlights.get('rv-quote') ?? [])]
+        .filter((q) => b.contains(q.startContainer))
+        .map(String)
+        .sort(),
+    );
+  const before = await marked();
+  expect(before.length, 'comments on quotes').toBeGreaterThan(3);
+  expect(
+    before.every((q) => /^[a-z]+\d+$/.test(q)),
+    `the quoted words: ${before.join(', ')}`,
+  ).toBe(true);
+  reply(r);
+  await synced(page, room.app);
+  await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
+  await expect.poll(marked).toEqual(before);
+});
+
+test('full screen, what the person has in hand stays theirs through a reply: the comment they’re writing, and every control', async ({ page }) => {
+  const r = await openScrolled(page, room, 'In hand', 'full screen', 'Lines');
+  // A line in sight, and half a comment on it, with the caret in the middle.
+  const line = await r.block.evaluate((b) => {
+    const el = [...b.querySelectorAll('.rv-doc .g-mark[data-line]')].find((e) => e.getBoundingClientRect().top > 300);
+    return /** @type {HTMLElement | undefined} */ (el)?.dataset.line;
+  });
+  await r.block.locator(`.g-mark[data-line="${line}"]`).click();
+  const box = r.block.locator('textarea[data-new-comment]');
+  await box.pressSequentially('Half a thought');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+  await settled(page);
+  const at = (await box.boundingBox())?.y ?? Number.NaN;
+  reply(r);
+  await synced(page, room.app);
+  await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
+  await settled(page);
+  await expect(box, 'it has its focus').toBeFocused();
+  await page.keyboard.type('!');
+  await expect(box, 'and its text and caret').toHaveValue('Half a tho!ught');
+  expect(Math.abs(((await box.boundingBox())?.y ?? Number.NaN) - at), 'where it was on the screen').toBeLessThan(2);
+  await page.keyboard.press('Control+Enter');
+  await expect(r.block.getByText('Half a tho!ught'), 'it’s a draft comment').toBeVisible();
+  await viewRadio(r.block, 'Preview').click();
+  await expect(viewRadio(r.block, 'Preview')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.rv-full'), 'still full screen').toHaveCount(1);
+  reply(r);
+  await synced(page, room.app);
+  await settled(page);
+  await r.block.getByRole('button', { name: 'Exit full screen', exact: true }).click();
+  await expect(page.locator('.rv-full')).toHaveCount(0);
+  await expect(r.block.getByRole('button', { name: 'Full screen', exact: true }), 'focus is back on its button').toBeFocused();
+  await expect(r.block.getByText('Half a tho!ught'), 'with the draft comment').toBeVisible();
+});
