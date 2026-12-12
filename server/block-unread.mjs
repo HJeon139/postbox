@@ -74,9 +74,10 @@ function unreadSends(apps, sessionId, it) {
 }
 /** A message that carries the answer to this block. @param {any} it  the answered block item */
 const carriesAnswer = (it) => (/** @type {any} */ m) => m?.blockItemId === it.id && answer(m);
+/** Whether an entry is the answer to this block. @param {any} it  the answered block item */
+const answersTo = (it) => (/** @type {any} */ e) => e.source === 'answer' && e.itemId === it.id && answer(e.message);
 /** Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”). */
-const waitingEntries = (apps, sessionId, it) =>
-  apps.delivery.waiting(sessionId).filter((/** @type {any} */ e) => e.source === 'answer' && e.itemId === it.id && answer(e.message));
+const waitingEntries = (apps, sessionId, it) => apps.delivery.waiting(sessionId).filter(answersTo(it));
 
 /**
  * Whether a message held behind the live turn carries the answer with something the refusal doesn’t give (a
@@ -86,8 +87,8 @@ function mixedHeld(apps, sessionId, it) {
   return (apps.running.turnOf(sessionId)?.pending ?? []).some((/** @type {any} */ p) => carriesAnswer(it)(p.message) && !answersOnly(p.message));
 }
 
-/** Whether an answer to this block still waits in its agent’s inbox. @param {any} apps @param {any} it  the block item */
-export const answerWaits = (apps, it) => waitingEntries(apps, it.sessionId, it).length > 0;
+/** Whether an answer to this block hasn’t been given to its agent yet, its turn turnId’s aside. @param {any} apps @param {any} it  the block item @param {string} [turnId] */
+export const answerWaits = (apps, it, turnId) => apps.delivery.ungiven(it.sessionId, turnId).some(answersTo(it));
 
 /**
  * Whether an unread answer still waits for the agent: its entry in the agent’s inbox, or a message holding its event

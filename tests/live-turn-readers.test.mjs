@@ -86,7 +86,10 @@ const KINDS = {
   'block-unread.mjs': [['mixedHeld:running.turnOf', 'stillWaits:running.turnOf', 'unreadAnswer:running.turnOf', 'unreadSends:running.turnOf'], 'identity'],
   'card-needs.mjs': [['<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'], 'identity and the ring'],
   'claude-mirror.mjs': [['pollMirror:rt.turns.has', 'pollMirror:running.executionOf'], 'identity: the live process’s own lines are skipped too'],
-  'delivery.mjs': [['ready:running.busy'], 'admission: a live process keeps the session busy (2a)'],
+  'delivery.mjs': [
+    ['<top>:running.turnOf', 'ready:running.busy'],
+    'admission: a live process keeps the session busy (2a); identity: between turns, what another turn took isn’t given yet',
+  ],
   'job-records.mjs': [['<top>:rt.turns.has', 'setJobStep:rt.turns.get'], 'identity and the ring'],
   'kept-jobs.mjs': [['stopJob:rt.turns.get', 'stopJob:running.executionOf'], 'process control: a job’s own Stop reaches the process'],
   'lint-delivery.mjs': [['lint:running.all'], 'every live turn, by id'],
@@ -144,7 +147,6 @@ const KINDS = {
     'admission: never resumed beside a live process',
   ],
   'review-comments.mjs': [['reviewBlock:running.turnOf', 'reviewBlock:running.turnOf'], 'identity'],
-  'review-status.mjs': [['unreadNotices:running.turnOf'], 'identity: between turns, what a turn took and hasn’t read is still unread'],
   'run-clock.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'refuseStart:running.busy', 'stopHeldTurn:rt.turns.get', 'unconfirmedStops:rt.turns.has'],
     'process control and admission; its stops reach an idle process too (working)',

@@ -326,6 +326,15 @@ export class Delivery {
   }
 
   /**
+   * What the agent hasn’t been given yet: its waiting entries, and those taken by a turn that hasn’t started, as Send
+   * now’s waits behind another. The turn reading has its own: the live one, or the one about to be.
+   * @param {string} sessionId @param {string} [turnId] @returns {Entry[]}
+   */
+  ungiven(sessionId, turnId = this.running.turnOf(sessionId)?.id) {
+    return this.inbox(sessionId).filter((e) => e.state === 'waiting' || (e.state === 'taken' && e.takenBy !== turnId));
+  }
+
+  /**
    * The person’s Send now on one waiting entry: a turn takes it ahead of the rest, with the notices waiting, which ride
    * whatever turn starts but a slash command’s (#2215). It first, then them; none when it isn’t waiting there any more.
    * @param {string} sessionId @param {string} entryId @param {string} turnId @returns {Taken[]}
