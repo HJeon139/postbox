@@ -34,6 +34,8 @@ export function eraseThreads(rt, ids, why, stopped = []) {
   for (const id of ids) if (!rt.store.pending.thread(id)?.parentId) rt.store.emit('asset.erase', { room: id, at: Date.now() });
   for (const id of [...ids].reverse()) rt.store.emit('remove', { kind: 'thread', id });
   removeReviews().catch((e) =>
-    console.error(`Postbox couldn’t remove a deleted conversation’s review files yet: ${e.message}. It finishes at the next Retry or start.`),
+    console.error(
+      `Postbox couldn’t remove a deleted conversation’s review files yet: ${e.message.replace(/\.$/, '')}. It finishes at the next Retry or start.`,
+    ),
   );
 }

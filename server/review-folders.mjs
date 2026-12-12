@@ -54,19 +54,34 @@ export function setAside(store, threadIds) {
     if (!folder) return [];
     try {
       renameSync(folder, folder + ERASED);
-      return [folder + ERASED];
     } catch (e) {
-      // It has none, as most threads don’t. Any other failure leaves the texts where they are, and is said.
-      if (/** @type {any} */ (e).code !== 'ENOENT')
-        console.error(`Postbox couldn’t set aside a deleted conversation’s reviews: ${/** @type {Error} */ (e).message}`);
-      return [];
+      // It has none, as most threads don’t.
+      if (/** @type {any} */ (e).code === 'ENOENT') return [];
+      console.error(`Postbox couldn’t set aside a deleted conversation’s reviews: ${/** @type {Error} */ (e).message}`);
+      return [folder]; // removed under its own name, once the erase is on disk
     }
+    return [folder + ERASED];
   });
+  // The new names are on disk before the erase is.
+  if (aside.length)
+    try {
+      syncFolder(join(store.dir, REVIEWS));
+    } catch (e) {
+      console.error(`Postbox couldn’t sync its reviews folder: ${/** @type {Error} */ (e).message}`);
+    }
   return async () => {
     if (!aside.length) return;
     await store.flush();
-    for (const folder of aside) await rm(folder, { recursive: true, force: true });
+    await each(aside, (folder) => rm(folder, { recursive: true, force: true }));
   };
+}
+
+/** Does each, though one before it failed, then throws what failed, if any did. @param {string[]} names @param {(name: string) => Promise<void>} act */
+async function each(names, act) {
+  /** @type {string[]} */
+  const failed = [];
+  for (const name of names) await act(name).catch((e) => failed.push(e.message));
+  if (failed.length) throw new Error(failed.join('; '));
 }
 
 /**
@@ -76,9 +91,11 @@ export function setAside(store, threadIds) {
 export async function settleErased(store) {
   const root = join(store.dir, REVIEWS);
   const names = await readdir(root).catch((e) => (e.code === 'ENOENT' ? [] : Promise.reject(e)));
-  for (const name of names.filter((n) => n.endsWith(ERASED))) {
+  const aside = names.filter((n) => n.endsWith(ERASED));
+  await each(aside, async (name) => {
     const id = name.slice(0, -ERASED.length);
     if (store.state.threads[id]) await rename(join(root, name), join(root, id));
     else await rm(join(root, name), { recursive: true, force: true });
-  }
+  });
+  if (aside.length) syncFolder(root);
 }
