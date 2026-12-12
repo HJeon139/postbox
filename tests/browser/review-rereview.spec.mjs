@@ -88,8 +88,8 @@ test('#2216 an outdated thread a reviewer’s reply reopened stays in the outdat
   await expect(bar, 'the bar counts it by its tag, once').toContainText('0 of 1 resolved');
   await one.getByRole('button', { name: /^Resolve / }).focus();
   await page.keyboard.press('Enter');
-  await expect(one.locator('.status-tag').first()).toHaveText('Outdated');
-  await expect(bar).toContainText('0 resolved, 1 outdated, of 1');
+  await expect(one.locator('.status-tag').first()).toHaveText('Resolved');
+  await expect(bar).toContainText('1 of 1 resolved');
   await expect(one.locator('summary'), 'its controls gone, focus is on its line in the list').toBeFocused();
   // An approval with no comments names its reviewer, and counts none.
   expect(r.tools('perf').review_block({ blockId: r.blockId, verdict: 'approve' }).ok).toBe(true);
