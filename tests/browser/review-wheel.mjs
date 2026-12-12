@@ -329,3 +329,15 @@ export async function scrolled(page, block) {
   );
   await settled(page);
 }
+
+/**
+ * Waits for the person’s scroll to start, which a key’s can do some frames after it, and to end. Returns where el is then.
+ * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block
+ * @param {import('@playwright/test').Locator} el @param {number} before  its top before the scroll
+ */
+export async function moved(page, block, el, before) {
+  const top = () => el.evaluate((x) => x.getBoundingClientRect().top);
+  await expect.poll(async () => Math.abs((await top()) - before), { message: 'the view moved' }).toBeGreaterThan(50);
+  await scrolled(page, block);
+  return top();
+}
