@@ -4,7 +4,7 @@
 // revised text by its line. A repaint the person made (a click, a view they chose) isn’t held: it’s drawn from the
 // same block.
 
-import { followLines } from '/shared/review-diff.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 
 /**
  * The block each review on the page was drawn from, so a repaint for a new one is told from the person’s own: an update

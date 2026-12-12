@@ -12,8 +12,8 @@ import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
 import { forgedOutdated, onDraft } from '../shared/review-comments.mjs';
-import { EXCERPT_MAX, excerptOf, findQuote, followLines } from '../shared/review-diff.mjs';
-import { keptLines } from '../shared/review-follow.mjs';
+import { EXCERPT_MAX, excerptOf, findQuote } from '../shared/review-diff.mjs';
+import { followLines, keptLines } from '../shared/review-follow.mjs';
 import * as arrange from './arrange.mjs';
 
 /** n numbered filler lines, each its own text. @param {number} n @param {string} [tag] */

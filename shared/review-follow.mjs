@@ -5,7 +5,8 @@
 // diff, as the page draws it, so a deleted function's closing brace can carry its comment onto the brace the diff kept
 // in its place. Pure, so the server and the tests share it.
 
-import { diffLines } from './review-diff.mjs';
+import { diffLines } from './line-diff.mjs';
+import { findQuote, splitLines } from './review-diff.mjs';
 
 /** The most cells the line diff fills for the changed middle of a text; past it, only lines found once on each side pair. */
 const CELLS = 4_000_000;
@@ -128,4 +129,29 @@ function onceInEach(was, now) {
   const inWas = count(was);
   const inNow = count(now);
   return (line) => inWas.get(line) === 1 && inNow.get(line) === 1;
+}
+
+/**
+ * Moves comments from lines of one text to the same lines of the next (#123). A comment on a line that changed goes to
+ * the line that replaced it; one on a line that went, to the next line after it, or the last. Either is marked moved.
+ * A comment on a selection (#179) follows its quote instead, to where it is nearest that line. When the quote is gone,
+ * it’s a comment on that line, marked moved, and gone keeps the quote it had.
+ * @template {{ line?: number, col?: number, endLine?: number, endCol?: number, quote?: string, moved?: boolean, gone?: string }} C
+ * @param {C[]} comments @param {string} from @param {string} to
+ * @returns {C[]}
+ */
+export function followLines(comments, from, to) {
+  if (!comments.some((c) => typeof c.line === 'number')) return comments;
+  const rows = diffLines(splitLines(from), splitLines(to));
+  const last = splitLines(to).length;
+  return comments.map((c) => {
+    const i = rows.findIndex((r) => r.o === c.line);
+    if (i < 0) return c;
+    const same = rows[i].kind === 'same';
+    const line = same ? /** @type {number} */ (rows[i].n) : (rows.slice(i).find((r) => r.n !== undefined)?.n ?? last);
+    if (typeof c.quote !== 'string' || typeof c.col !== 'number') return same ? { ...c, line } : { ...c, line, moved: true };
+    const found = findQuote(to, c.quote, line);
+    const { col: _c, endLine: _l, endCol: _e, quote, moved: _m, gone: _g, ...rest } = c;
+    return /** @type {C} */ (found ? { ...rest, ...found, quote } : { ...rest, line, moved: true, gone: quote });
+  });
 }

@@ -4,7 +4,7 @@
 // so the next key went nowhere (#2208, #2241). A field with an id keeps its caret through the transcript’s redraw
 // (rerender-state.mjs, holdFocus), and a review’s comment boxes keep their own (review-comment-box.mjs).
 
-import { followLines } from '/shared/review-diff.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 
 /** A control by its tag, role, name and text. @param {Element} el */
 const nameOf = (el) => JSON.stringify([el.tagName, el.getAttribute('role'), el.getAttribute('aria-label'), el.textContent?.trim()]);
