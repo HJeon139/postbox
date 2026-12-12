@@ -1,25 +1,16 @@
-// The receipt on a review the agent revised after the person answered it (#518): what they answered, for which
-// revision, and when, and that the agent has revised it since. Without it, an approval of an earlier draft
-// vanished when the draft changed, and the person couldn’t tell whether it counted.
+// What the person’s earlier answer was, once the agent revised the review after it (#518): an approval of an earlier draft
+// vanished when the draft changed, and the person couldn’t tell whether it counted. The review bar says it.
 
-import { h, timeOf } from './dom.mjs';
+import { timeOf } from './dom.mjs';
 
 const VERDICT_WORDS = { approve: 'approved', request_changes: 'asked for changes to', comment: 'commented on' };
-/** What the person did, by the verdict saved with the answer: an own key only, never one an object inherits. */
-const verdictWord = (v) => (Object.hasOwn(VERDICT_WORDS, v) ? VERDICT_WORDS[v] : 'answered');
+/** What a verdict did, as a word: an own key only, never one an object inherits. @param {any} v */
+export const verdictDid = (v) => (Object.hasOwn(VERDICT_WORDS, v) ? VERDICT_WORDS[/** @type {keyof typeof VERDICT_WORDS} */ (v)] : 'answered');
 
-/**
- * The receipt, or null when the block has no earlier answer or is answered again.
- * @param {any} item  the review’s item
- */
+/** “You approved revision 1 at 1:20 AM”, or null with no earlier answer, or once answered again. @param {any} item  the review’s item */
 export function answerReceipt(item) {
   const prior = item.priorAnswer;
   if (!prior || item.answered) return null;
-  const did = prior.action === 'dismiss' ? 'dismissed' : verdictWord(prior.verdict);
-  return h(
-    // Quiet, not an alarm: it reports what happened, and the review below is how to act on it.
-    'div.callout.quiet.rv-receipt',
-    { role: 'status' },
-    h('span', `You ${did} revision ${prior.revision} at ${timeOf(prior.at)}. The agent has revised it since.`),
-  );
+  const did = prior.action === 'dismiss' ? 'dismissed' : verdictDid(prior.verdict);
+  return `You ${did} revision ${prior.revision} at ${timeOf(prior.at)}`;
 }

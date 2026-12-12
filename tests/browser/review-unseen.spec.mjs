@@ -59,22 +59,24 @@ async function answerAfter(page, title, update) {
   expect(r.ok, r.message).toBe(true);
   await synced(page, app);
   // What the block shows of the change as it arrives, before any click (#123).
-  const noticed = await block.locator('.stale-note').count();
-  const since = await block.getByRole('radio', { name: 'Changes since you looked', exact: true }).count();
+  const changes = block.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Changes', exact: true });
+  const revision = await block.locator('.rv-revision').textContent();
+  const changed = await changes.isEnabled();
+  if (changed) await changes.click();
   const added = await block.locator('.rv-line.add').count();
   await block.getByRole('radiogroup', { name: 'Verdict' }).getByRole('radio', { name: 'Approve', exact: true }).click();
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect.poll(() => !!itemOf().answered, { message: 'answered' }).toBe(true);
-  return { item: itemOf(), since, added, noticed, block };
+  return { item: itemOf(), revision, changed, added, block };
 }
 
-test('#593 an identical update: Submit goes through at revision 1, with no “Changes since you looked”', async ({ page }) => {
+test('#593 an identical update: Submit goes through at revision 1, still revision 1 with no changes to show', async ({ page }) => {
   const o = await answerAfter(page, 'Identical', review(V1));
   expect.soft(o.item.revision ?? 1).toBe(1);
   expect.soft(o.item.answered).toBe(true);
   expect.soft(o.item.answer?.values.verdict).toBe('approve');
-  expect.soft(o.since).toBe(0);
-  expect.soft(o.noticed).toBe(0);
+  expect.soft(o.revision).toContain('Revision 1');
+  expect.soft(o.changed, 'no changes to show').toBe(false);
 });
 
 test('#593 resolving a thread: the resolve shows, and Submit goes through with no marker', async ({ page }) => {
@@ -82,16 +84,14 @@ test('#593 resolving a thread: the resolve shows, and Submit goes through with n
   expect.soft(o.item.block.threads[0].status).toBe('resolved');
   expect.soft(o.item.revision ?? 1).toBe(1);
   expect.soft(o.item.answered).toBe(true);
-  expect.soft(o.since).toBe(0);
-  expect.soft(o.noticed).toBe(0);
+  expect.soft(o.revision).toContain('Revision 1');
+  expect.soft(o.changed, 'no changes to show').toBe(false);
 });
 
-test('#593 control: a real change shows its notice and “Changes since you looked” as it arrives, with no comment, and one Submit answers it', async ({
-  page,
-}) => {
+test('#593 control: a real change shows its number and its changes as it arrives, with no comment, and one Submit answers it', async ({ page }) => {
   const o = await answerAfter(page, 'Real change', review(V2));
-  expect.soft(o.noticed, 'the notice before any click').toBe(1);
-  expect.soft(o.since, 'the diff before any click').toBe(1);
+  expect.soft(o.revision, 'its number, before any click').toContain('Revision 2');
+  expect.soft(o.changed, 'and changes to show').toBe(true);
   expect.soft(o.added, 'the added line is marked').toBeGreaterThan(0);
   expect.soft(o.item.answered).toBe(true);
   expect.soft(o.item.answer?.revision, 'the answer is for revision 2').toBe(2);

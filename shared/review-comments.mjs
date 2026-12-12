@@ -26,8 +26,6 @@ export const VERDICTS = ['comment', 'approve', 'request_changes'];
  * stays resolved, with the same field.
  */
 export const OUTDATED = 'outdated';
-/** A review’s threads on its draft: all but those whose text is gone (#2213). @param {{ threads?: any[] }} b */
-export const onDraft = (b) => (b.threads ?? []).filter((t) => !t.outdated);
 
 // How the person’s comments are stored in a review’s threads (#1143): only their answer writes it.
 export { PERSON };

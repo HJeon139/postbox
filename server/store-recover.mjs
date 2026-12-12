@@ -138,11 +138,12 @@ export async function load(store, { fresh = false } = {}) {
       );
     // A fresh start empties the folder only once it holds the lock, so a running Postbox’s files are never deleted
     // under it (the integrator’s review of 1a).
-    // The asset folder goes too: its files belong to the state this empties, and left there, the asset pass at load
+    // The asset folder and the reviews’ texts go too: their files belong to the state this empties, and left there, the asset pass at load
     // (server/asset-orphans.mjs) found them unnamed, warned, and kept them for good.
     if (fresh)
       for (const n of await store.io.readdir(store.dir))
-        if (/^(store\.json|snapshot\.json|events-\d+\.jsonl)/.test(n) || n === 'assets') await store.io.rm(store.at(n), { force: true, recursive: true });
+        if (/^(store\.json|snapshot\.json|events-\d+\.jsonl)/.test(n) || n === 'assets' || n === 'reviews')
+          await store.io.rm(store.at(n), { force: true, recursive: true });
     // A snapshot’s temporary file left by a process that stopped while writing it (#1314): up to about 190 MB at
     // 1,000,000 items, and nothing else removes it. The format record’s, likewise (#683). With the lock held, no other
     // store is writing one here.

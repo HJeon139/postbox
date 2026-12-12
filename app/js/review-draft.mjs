@@ -28,7 +28,8 @@ export const newReviewDraft = (content, verdict = 'comment') => ({
   // it, on the revision it was sent on (sentOn, null for one chosen since and not sent).
   verdict,
   sentOn: null,
-  view: 'diff',
+  // Lines as they are, or with what the revision changed: 'plain' or 'diff', once it’s first drawn (viewOf).
+  view: null,
   error: null,
   on: content,
 });

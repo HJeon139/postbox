@@ -16,11 +16,11 @@ export function renumberDraft(b, d) {
   if (d.composingRegion && typeof d.composing === 'string') d.composing = regionAnchor({ anchor: d.composing, region: d.composingRegion }, held);
 }
 
-/** The region of each anchor that has one: the threads’, the drafts’ and the open comment box’s. @param {any} b @param {any} d */
-export function regionsOf(b, d) {
+/** The region of each anchor that has one: the drawn threads’, the drafts’ and the open comment box’s. @param {any[]} shown @param {any} d */
+export function regionsOf(shown, d) {
   /** @type {Map<string, any>} */
   const out = new Map();
-  for (const x of [...(b.threads ?? []), ...d.comments]) if (x.region && typeof x.anchor === 'string') out.set(x.anchor, x.region);
+  for (const x of [...shown, ...d.comments]) if (x.region && typeof x.anchor === 'string') out.set(x.anchor, x.region);
   if (d.composingRegion && typeof d.composing === 'string') out.set(d.composing, d.composingRegion);
   return out;
 }

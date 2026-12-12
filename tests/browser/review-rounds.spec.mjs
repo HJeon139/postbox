@@ -56,6 +56,6 @@ for (const topic of [false, true])
       expect.soft(fit.natural, 'wider than the review').toBeGreaterThan(1280);
       expect.soft(fit.over, 'and drawn within it').toBeLessThanOrEqual(0);
       await expect.soft(r.block.locator('figure.diagram')).not.toHaveCount(0);
-      // A thread whose text went in a revision is off the draft (#2213, review-outdated.spec.mjs).
-      await expect.soft(r.block.locator('.rv-preview .rv-thread')).toHaveCount(threads.filter((/** @type {any} */ t) => !t.outdated).length);
+      // Finished, resolved or with its text gone, each is read on its own revision (review-revisions.spec.mjs).
+      await expect.soft(r.block.locator('.rv-preview .rv-thread')).toHaveCount(0);
     });

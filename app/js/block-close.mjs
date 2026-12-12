@@ -29,6 +29,6 @@ export function closing(node, item, dismiss) {
   const err = h('span');
   const setError = (m) => err.replaceChildren(m ? h('span.err', { role: 'alert' }, icon('warn'), m) : '');
   // After the block’s own answer, in its foot, so going to the block and Tab reach its answer first.
-  const foot = [...node.children].findLast((c) => c.classList.contains('block-foot')) ?? node.querySelector('.block-head');
+  const foot = [...node.querySelectorAll('.block-foot')].at(-1);
   foot?.append(h('button.btn.sm.dismiss', { type: 'button', onclick: () => dismiss(setError) }, 'Dismiss'), err);
 }

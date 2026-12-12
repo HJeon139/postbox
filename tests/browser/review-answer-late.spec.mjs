@@ -58,7 +58,7 @@ test('#518 an answer that landed elsewhere before the click, drawn late, leaves 
   const refused = page.waitForResponse((res) => res.url().endsWith(`/items/${item.id}/act`) && res.status() === 409);
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await resume();
-  await expect(block.locator('.rv-receipt'), 'revision 2 is drawn').toBeVisible();
+  await expect(block.locator('.rv-revision')).toContainText('Revision 2');
   const drafted = block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'the comment the server refused is a draft').toHaveCount(1);
   reply.open();
