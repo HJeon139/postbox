@@ -85,6 +85,22 @@ function threadPlace(t) {
   return typeof t.anchor === 'string' ? `${who} on ${t.anchor}` : who;
 }
 
+/** How long after a press on Resolve or Reopen another click there is the same press: a double click, or two quick ones. */
+const SAME_PRESS = 500;
+
+/**
+ * A press on a thread’s Resolve or Reopen, or null for one that isn’t new (#2215). One becomes the other under the pointer, so the
+ * second click of a double click, or any press while the first is on its way, would undo it. @param {any} d
+ * @param {string} id  the thread’s @param {MouseEvent} e
+ */
+function newPress(d, id, e) {
+  const last = d.pressed?.id === id ? d.pressed : null;
+  // A press from the keyboard has no detail: the next one, not a repeat, is meant.
+  if (last && (last.onItsWay || (e.detail > 0 && Date.now() - last.at < SAME_PRESS))) return null;
+  d.pressed = { id, at: Date.now(), onItsWay: true };
+  return d.pressed;
+}
+
 /**
  * Reply, and Resolve or Reopen, on any thread, whoever started it (#2215): a reply is a draft until the review is sent;
  * a resolve or reopen is written at once, and its agent hears it. @param {any} t @param {any} env
@@ -110,7 +126,17 @@ function threadActions(t, env) {
         'aria-label': `${label} ${where}`,
         // Resolve becomes Reopen: block-focus.mjs finds it again by this part, not its name (#2215).
         'data-part': `resolve:${t.id}`,
-        onclick: () => Promise.resolve(env.act('@status', { threadId: t.id, status })).catch(said),
+        // Enter held down presses it over and over, as Resolve becomes Reopen under it: only the first counts.
+        onkeydown: (/** @type {KeyboardEvent} */ e) => e.repeat && e.preventDefault(),
+        onclick: (/** @type {MouseEvent} */ e) => {
+          const press = newPress(d, t.id, e);
+          if (!press) return;
+          Promise.resolve(env.act('@status', { threadId: t.id, status }))
+            .catch(said)
+            .finally(() => {
+              press.onItsWay = false;
+            });
+        },
       },
       label,
     );

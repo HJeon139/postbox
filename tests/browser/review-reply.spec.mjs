@@ -128,3 +128,36 @@ test('#2215 a reply being typed as its thread’s text goes says where the threa
   await expect(note).toBeVisible();
   expect(await note.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
 });
+
+test('#2215 a double click on Resolve, two quick ones, or Enter held down resolves once, and undoes nothing', async ({ page }) => {
+  const r = await room.open(page, 'Resolve once', { content: 'One.\nTwo.\nThree.' });
+  const lines = [1, 2, 3].map((line) => ({ line, text: `On ${line}.` }));
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: lines }).ok).toBe(true);
+  await synced(page, room.app);
+  await viewRadio(r.block, 'Lines').click();
+  const notices = () => room.app.rt.delivery.inbox(r.itemOf().sessionId).filter((/** @type {any} */ e) => e.source === 'notice').length;
+  const resolve = (/** @type {number} */ line) => r.block.getByRole('button', { name: `Resolve critic’s thread on line ${line}` });
+  const box = async (/** @type {number} */ line) => {
+    await synced(page, room.app);
+    await resolve(line).scrollIntoViewIfNeeded();
+    const at = await resolve(line).boundingBox();
+    if (!at) throw new Error('Resolve has no box.');
+    return [at.x + at.width / 2, at.y + at.height / 2];
+  };
+  const [x, y] = await box(1);
+  await page.mouse.dblclick(x, y);
+  const [x2, y2] = await box(2);
+  await page.mouse.click(x2, y2);
+  await expect(r.block.getByRole('button', { name: 'Reopen critic’s thread on line 2' })).toBeVisible();
+  await page.mouse.click(x2, y2);
+  await resolve(3).focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await synced(page, room.app);
+  expect(r.itemOf().block.threads.map((/** @type {any} */ t) => t.status)).toEqual(['resolved', 'resolved', 'resolved']);
+  expect(notices(), 'the author hears each once').toBe(3);
+  // Pressed again on purpose, Reopen reopens.
+  await r.block.getByRole('button', { name: 'Reopen critic’s thread on line 3' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => r.itemOf().block.threads[2].status).toBe('open');
+});
