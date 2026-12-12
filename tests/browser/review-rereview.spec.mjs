@@ -48,6 +48,16 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
   await expect(addressed, 'the person settled one').toHaveCount(before - 1);
   // The bar counts the addressed ones, and Reopen on one opens it again.
   await expect(r.block.locator('.review-bar')).toContainText(`${before - 1} addressed`);
+  // An addressed thread has both: focus on its Reopen stays there as its agent replies, not on the Resolve before it.
+  const reopen = r.block
+    .locator('.rv-thread', { has: page.locator('.status-tag', { hasText: /^Addressed$/ }) })
+    .first()
+    .getByRole('button', { name: /^Reopen / });
+  await reopen.focus();
+  r.reply('Anything else?');
+  await synced(page, room.app);
+  await expect(r.block.getByText('Anything else?').first()).toBeVisible();
+  await expect(reopen).toBeFocused();
   await r.block
     .locator('.rv-thread', { has: page.locator('.status-tag', { hasText: /^Addressed$/ }) })
     .first()

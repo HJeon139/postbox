@@ -137,12 +137,19 @@ async function shownReview(app, thread, topic, content) {
   const shown = tools('author').show_block(args, { files });
   expect(shown.ok, shown.message).toBe(true);
   const itemOf = () => store.items(where).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === blockId);
+  /** The author replies in every thread, in place. @param {string} text */
+  const reply = (text) => {
+    const { content, threads } = itemOf().block;
+    const said = threads.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text }] }));
+    const replied = tools('author').update_block({ block: { ...base, content, threads: said } });
+    expect(replied.ok, replied.message).toBe(true);
+  };
   /** The author revises it to a text of the spec’s own, outside the rounds. @param {string} text @param {string} previous */
   const reviseTo = (text, previous) => {
     const revised = tools('author').update_block({ block: { ...base, content: text, previous } });
     expect(revised.ok, revised.message).toBe(true);
   };
-  return { where, blockId, itemOf, tools, reviseTo, ...rounds(base, itemOf, tools) };
+  return { where, blockId, itemOf, tools, reply, reviseTo, ...rounds(base, itemOf, tools) };
 }
 
 /**
