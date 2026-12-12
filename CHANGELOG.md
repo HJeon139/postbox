@@ -2,6 +2,52 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.24.0 (2026-12-12)
+
+### Features
+
+- **review:** a reviewer re-reviews when its threads are addressed
+- **review:** the person replies, resolves and keeps commenting after a verdict
+
+### Fixes
+
+- **view:** a message that gets much shorter at the end of a conversation stays in sight
+- **review:** a reviewer that answers “not yet” in its thread is asked again
+- **review:** review_block's resolve and reopen say they hold strings
+- **review:** a reload keeps a draft in words already sent
+- **review:** an answer in a turn that hasn't started is unread
+- **review:** a Dismiss waits through a Stop, as the send before it does
+- **review:** a resolve the author hasn't heard stands while its turn waits to start
+- **review:** the answer stands apart from what was said of the draft
+- **review:** going back to a comment in the draft jumps as every jump does
+- **review:** an agent stopped before it heard a review tells whoever sent it
+- **review:** an author's reply reopens a resolved thread, and nothing but a reply does
+- **review:** the person replies in an outdated thread, which opens it again
+- **review:** a thread resolved off the draft is tagged Resolved, and counts so
+- **review:** an approving reviewer is told its review went, not "Added 0 comments"
+- **review:** the bar counts each thread once, an approval alone has no "0 comments", and focus stays
+- **review:** the author's reply reopens an outdated thread, and addressed always waits on someone
+- **review:** focus on an addressed thread's Reopen stays there as the review is drawn again
+- **review:** reviews and re-reviews count in the chain, so the cycle stops at its cap
+- **review:** no turn for a re-review or a review with nothing in it
+- **review:** a re-review lists the threads that went outdated, and a reply reopens one
+- **demo:** a showcase replay ends with critic's threads addressed
+- **review:** addressing a reviewer's thread asks it to re-review, revised or not
+- **review:** a re-review turn never marks the person's answer read, and wakes only for news
+- **review:** Reopen stands beside Resolve's place, so a second click there undoes nothing
+- **review:** an unread status of the person's is past once anything changes the thread after it
+- **review:** a reload keeps what a send hasn't delivered, and a new revision starts at Comment
+- **review:** a double click or Enter held down on Resolve resolves once
+- **review:** nothing the person does in a review is lost or undone unseen
+- **review:** the note over a reply whose thread's text is gone names its revision, clear of the edge
+- **review:** a kept draft goes only when it is the comment that was sent
+- **review:** a reply reopens only a resolved thread that is still on the draft
+- **review:** the person's reply in a resolved thread reopens it
+- **review:** the person's resolve rides the author's next turn, whatever starts it
+- **review:** Dismiss after a verdict, a resolve that wakes no one, and sends judged whole
+- **review:** an app review left open after its verdict costs no pointer looks off screen
+- **review:** sends after a verdict: no double send, no hidden replies, no silent refusals
+
 ## 5.23.0 (2026-12-12)
 
 ### Features
