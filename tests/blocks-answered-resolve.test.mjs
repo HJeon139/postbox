@@ -1,7 +1,8 @@
 // #901: an agent resolving one of its review threads after the person answered the review changes nothing they’d
 // answer, only the thread’s status, which shows at once. So the review stays answered, with its answer and outcome,
 // and nothing moves, as a fallback-only change does (#286) and as a waiting review does (#593). The person chose this
-// on 9 November 2026. A real change, or new words in a thread, still asks again.
+// on 9 November 2026. A real change still asks again; new words in a thread don’t, as only the content makes a revision
+// (#2214).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { review, settle, setup, turn } from './blocks-fixture.mjs';
@@ -42,7 +43,7 @@ test('#901 a resolve on an answered review keeps the outcome reported under the 
   assert.equal(s.now().answered, true);
 });
 
-test('#901 a real change with the resolve, or new words in a thread, still asks again', async () => {
+test('#901 a real change with the resolve still asks again, and new words in a thread don’t (#2214)', async () => {
   const changed = await answered();
   await turn(changed.rt, changed.adapter, changed.t, (tools) =>
     tools.update_block({ block: draft({ content: '# Draft\n\nSeen on 22 October.', threads: [thread('resolved')] }) }),
@@ -50,7 +51,9 @@ test('#901 a real change with the resolve, or new words in a thread, still asks 
   assert.equal(changed.now().answered, false);
   assert.equal(changed.now().revision, 2);
   const worded = await answered();
-  await turn(worded.rt, worded.adapter, worded.t, (tools) => tools.update_block({ block: draft({ threads: [thread('open', 'Is this the right title?')] }) }));
-  assert.equal(worded.now().answered, false);
-  assert.equal(worded.now().revision, 2);
+  const reply = { ...thread('open'), comments: [...thread('open').comments, { author: '@critic', text: 'Yes.' }] };
+  await turn(worded.rt, worded.adapter, worded.t, (tools) => tools.update_block({ block: draft({ threads: [reply] }) }));
+  assert.equal(worded.now().answered, true);
+  assert.equal(worded.now().revision ?? 1, 1);
+  assert.equal(worded.now().block.threads[0].comments.at(-1)?.text, 'Yes.');
 });

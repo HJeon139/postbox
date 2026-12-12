@@ -40,7 +40,6 @@ const PUBLISHED = {
   'reactions.mjs': ['reactTool'], // reactTool finds an item the agent sees; toggleReaction reads store.pending (#2067)
   'read-message.mjs': ['readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
-  'review-comments.mjs': ['find'], // review_block on a block shown in the room
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
   'share-back.mjs': ['shareToConversation'], // the topic’s question before the item; the item itself reads store.pending (#2067)

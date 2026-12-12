@@ -3,6 +3,7 @@
 // What an app sends without a click is a note (server/app-notes.mjs).
 // Apps (server/app-service.mjs) calls each with itself.
 
+import { createHash } from 'node:crypto';
 import { followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -264,4 +265,17 @@ export function updateApp(apps, sessionId, turn, threadId, endSegment, { id, cod
     moved = apps.threads.bringForward(app.threadId, app.itemId, { what: 'app', title: next.title, v: versions.length }, turn ? { turnId: turn.id } : {});
   }
   return withIntentNote(appReceipt(next, `App ${id} is now v${versions.length}${moved ? ', shown at the newest point in the conversation' : ''}.`), intent);
+}
+
+/**
+ * What an app review reviews of its app (#2214): its current version’s code, as a short hash. A new code is the
+ * review’s next revision; a data-only update_app (#1751) keeps the code, so it isn’t. Read as written, as the
+ * revision it decides is written. A permissions-only update keeps the code too, so it isn’t one either. version: the one
+ * the person’s page showed, for their answer; the current one by default. null for an app that’s gone.
+ * @param {any} apps @param {string} appId @param {number} [version]
+ */
+export function appCodeOf(apps, appId, version = undefined) {
+  const app = apps.store.pending.app(appId);
+  const code = app?.versions?.[(version ?? app?.current) - 1]?.code;
+  return typeof code === 'string' ? createHash('sha256').update(code).digest('hex').slice(0, 16) : null;
 }

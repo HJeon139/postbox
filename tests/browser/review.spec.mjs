@@ -157,7 +157,7 @@ test.describe('dark', () => {
 test('#248 a draft revised without a revision of its own shows as v2 then v3, and Show changes opens its diff in Lines', async ({ page }) => {
   const { rt } = room.app;
   const { thread, block, itemOf } = await room.withReview(page, 'Revised');
-  await expect(block.locator('.block-head .small.dim').filter({ hasText: /^v\d+$/ })).toHaveText('v1');
+  await expect(block.locator('.block-head .small.dim').filter({ hasText: /^Revision \d+$/ })).toHaveText('Revision 1');
   const changes = block.locator('[aria-label="Changes"]');
   for (const n of [2, 3]) {
     rt.sendMessage(thread.id, { text: `@drafter revise ${n}` });
@@ -172,7 +172,7 @@ test('#248 a draft revised without a revision of its own shows as v2 then v3, an
       await block.getByRole('button', { name: 'Show changes', exact: true }).click();
     }
     await expect(viewRadio(block, 'Lines'), `revision ${n} in Lines`).toHaveAttribute('aria-checked', 'true');
-    await expect(changes.getByRole('radio'), `v${n}, with its diff`).toHaveText([`Diff v${n - 1} → v${n}`, `v${n}`]);
+    await expect(changes.getByRole('radio'), `v${n}, with its diff`).toHaveText([`Diff revision ${n - 1} → ${n}`, `Revision ${n}`]);
   }
 });
 
@@ -189,7 +189,7 @@ test('#248 an outcome recorded on an approved review isn’t a revision: it stil
   expect(itemOf().revision ?? 1, 'recording the outcome did not raise the revision').toBe(1);
   arrange.setItem(rt, thread.id, itemOf().id, { revision: 2 }); // Older Postbox versions counted the outcome as a revision.
   await synced(page, room.app);
-  await expect(block.locator('.block-head .small.dim').filter({ hasText: /^v\d+$/ })).toHaveText('v1');
+  await expect(block.locator('.block-head .small.dim').filter({ hasText: /^Revision \d+$/ })).toHaveText('Revision 1');
 });
 
 // A review draws its diagram again each time it redraws, here as the comment box closes. On CI’s runner Mermaid’s

@@ -67,7 +67,7 @@ for (const topic of [false, true]) {
     expect.soft(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
     await r.block.getByRole('button', { name: 'Show changes', exact: true }).click();
     await expect.soft(viewRadio(r.block, 'Lines'), 'Show changes opens Lines').toHaveAttribute('aria-checked', 'true');
-    const diff = r.block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Diff v10 → v11', exact: true });
+    const diff = r.block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Diff revision 10 → 11', exact: true });
     await expect.soft(diff, 'with the diff, and focus').toBeFocused();
     await expect.soft(diff).toHaveAttribute('aria-checked', 'true');
     await expect.soft(r.block.getByRole('button', { name: 'Show changes', exact: true }), 'not offered while the diff is open').toHaveCount(0);
@@ -140,10 +140,10 @@ test('focus on a line’s comment button that a revision deletes goes to no othe
 test('focus on the choice of changes stays on it when a revision renames it', async ({ page }) => {
   const r = await room.open(page, 'Focus on the diff', { revisions: 9 });
   const changes = r.block.getByRole('radiogroup', { name: 'Changes' });
-  await changes.getByRole('radio', { name: 'Diff v8 → v9', exact: true }).focus();
+  await changes.getByRole('radio', { name: 'Diff revision 8 → 9', exact: true }).focus();
   r.round();
   await synced(page, room.app);
-  await expect(changes.getByRole('radio', { name: 'Diff v9 → v10', exact: true }), 'the same choice, under its new name').toBeFocused();
+  await expect(changes.getByRole('radio', { name: 'Diff revision 9 → 10', exact: true }), 'the same choice, under its new name').toBeFocused();
 });
 
 test('a revision that deletes the text an open comment box quotes keeps the box, and says its text changed', async ({ page }) => {

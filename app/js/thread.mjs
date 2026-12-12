@@ -41,6 +41,7 @@ import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
+import { versionOf } from './review-marks.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
@@ -421,7 +422,9 @@ function renderItem(it, prev, ctx) {
       }
       // revision: the one the person answered (#123); a card’s or table’s action doesn’t say.
       const act = async (action, values, revision) => {
-        const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values, revision });
+        // An app review’s answer says which version of its app the page shows: the one it’s measured against (#2214).
+        const sent = it.block?.format === 'app' && action === 'submit' ? { ...values, shownVersion: versionOf(it.block, false) } : values;
+        const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
         focusComposer();
         return r;
       };

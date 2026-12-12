@@ -2,6 +2,24 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.21.2 (2026-12-12)
+
+### Fixes
+
+- **tools:** shoot-uat imports uploadFile from its own module
+- **tools:** shoot-uat waits for what it shoots to finish drawing
+
+## 5.21.1 (2026-12-12)
+
+### Fixes
+
+- **review:** an app review from before its code was recorded asks again on its first update
+- **review:** an app review's answer is measured against the version its page showed
+- **review:** an answer or a review_block keeps the author's held in-place write
+- **review:** an app review's new app version is its next revision; replies name what was written
+- **review:** only a review's content, files or app make its revision, said one way
+- **review:** an author's reply, resolve or reopen is not a revision
+
 ## 5.21.0 (2026-12-12)
 
 ### Features
