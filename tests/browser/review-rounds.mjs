@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { png } from '../png.mjs';
-import { settled, startPostbox, synced } from './postbox.mjs';
+import { settled as holdsStill, startPostbox, synced } from './postbox.mjs';
 
 export const REVIEWERS = ['critic', 'perf', 'style'];
 /** How many paragraphs the draft has, each one line, with a heading before every sixth. */
@@ -112,12 +112,16 @@ export async function roundsRoom(name) {
     await synced(page, app);
     const block = page.locator(`[data-block-item="${r.itemOf().id}"]`);
     await expect(block).toBeVisible();
-    /** One revision on, drawn as agents’ turns are: the reviewers’ comments first, then the author’s revision. */
+    /** One revision on, drawn as agents’ turns are: the reviewers’ comments, the author’s revision, then their re-reviews. */
     const round = async () => {
       r.comment();
       await synced(page, app);
-      await settled(page);
+      await holdsStill(page);
       r.revise();
+      await synced(page, app);
+      await holdsStill(page);
+      // Settled, the comments leave the draft.
+      r.settle();
       await synced(page, app);
     };
     return { thread, block, ...r, round };
