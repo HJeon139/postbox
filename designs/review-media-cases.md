@@ -85,6 +85,11 @@ On this computer, up to 100 MiB a file, with no limit on them together. A remote
 | 2.22 | A review from before this opens | its pictures show | Today |
 | 2.23 | A file is gone or cut short on the disk | its place says it can’t be shown and to ask its author to show it again; the rest of the review shows | Design |
 | 2.24 | By keyboard and screen reader | the player is named by its alt text, and Tab reaches it | New |
+| 2.26 | A file’s name holds a character that reads as a space, as a macOS screenshot’s does | its place says which characters a name can have, as the agent’s answer does | New (#2252) |
+| 2.27 | A host is sent nine good files | the ninth isn’t read or sent | Today; a test (#2252) |
+| 2.28 | A host’s files fill the call, and many more have very long paths | the call still goes, with the rest skipped | New (#2252) |
+| 2.29 | A review changes from Markdown to code | it lists no skipped files | New (#2252) |
+| 2.30 | There’s no room to keep a good file | that file is skipped, with a reason in Postbox’s own words | New (#2252) |
 
 ## 3. SVG and AVIF
 
