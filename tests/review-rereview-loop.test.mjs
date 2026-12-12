@@ -202,3 +202,29 @@ test('#2216 a review that waits keeps the chain’s count, as a waiting mention 
   await s.settle();
   assert.equal(s.rt.store.pending.thread(s.t.id).hops, 1);
 });
+
+test('#2216 a Stop before an agent heard a review, or a re-review, tells who sent it, and it can be sent again', async () => {
+  const s = await busyCritic();
+  s.address();
+  s.rt.stop(s.critic.id, { by: 'you' });
+  s.release();
+  await s.settle();
+  assert.match(JSON.stringify(s.rt.s.sessions[s.author.id].context ?? []), /@critic was stopped before it was asked to re-review plan/);
+  s.address();
+  await s.settle();
+  assert.equal(s.rereviews('critic').length, 1);
+
+  const r = setup(async (handle, m) => {
+    if (handle === 'author' && m.kind !== 'event') await sleep(30);
+  });
+  r.rt.sendMessage(r.t.id, { text: '@author go' });
+  await until(() => r.heard.length);
+  assert.equal(r.rt.toolsFor(r.critic.id).review_block({ blockId: 'plan', verdict: 'approve' }).ok, true);
+  r.rt.stop(r.author.id, { by: 'you' });
+  await r.settle();
+  assert.match(JSON.stringify(r.rt.s.sessions[r.critic.id].context ?? []), /@author was stopped before it heard your review of plan/);
+  assert.equal(r.rt.toolsFor(r.critic.id).review_block({ blockId: 'plan', verdict: 'approve' }).ok, true, 'not refused as nothing new');
+  await until(() => reviewsHeard(r));
+  assert.equal(reviewsHeard(r), 1);
+  await r.settle();
+});

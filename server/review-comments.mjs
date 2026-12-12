@@ -15,6 +15,7 @@ import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { finished, reopened, repliedIn } from './review-reopen.mjs';
 import { nothingNew, settle, settledText } from './review-rereview.mjs';
+import { settlePast } from './review-status.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
@@ -57,6 +58,7 @@ export function reviewBlock(apps, sessionId, args) {
   const unheard = countWake(apps, where) !== null;
   const review = reviewOf(se, { verdict, revision, added, unheard });
   apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review] });
+  settlePast(apps, { ...it, block: v.block });
   // answered is read when the turn takes the entry (turns.mjs, messageOf), so a revision in the answer’s own turn before
   // the review is delivered doesn’t leave a stale answered: true on the event (#716).
   const event = {

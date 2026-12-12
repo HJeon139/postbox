@@ -8,6 +8,7 @@ import { endFixes } from './apps.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { clip } from './helpers.mjs';
+import { reviewStopped } from './review-rereview.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { askToAdd, closeOwnCard, dropHeld } from './wake-cards.mjs';
 
@@ -147,6 +148,7 @@ export function dropWakes(rt, se, how = 'stopped') {
     if (e.source === 'scheduled') dropScheduledWake(rt, e.message);
     // A summary request isn’t coming, as one held on a stopped turn wasn’t (#93): its panel’s button stops waiting.
     if (e.message?.summary) rt.clearSummaryPending(e.threadId);
+    if (e.message?.event?.from) reviewStopped(rt, se, e, how);
     const sender = e.source === 'mention' && e.from ? rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((x) => x.handle === e.from) : null;
     if (!sender || sender.retiredFork || sender.id === se.id) continue;
     const said = clip(rt.store.pending.item(e.threadId, e.itemId)?.text ?? '', 120);

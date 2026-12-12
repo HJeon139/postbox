@@ -180,6 +180,26 @@ export function settle(threads, handle, { verdict, resolve, reopen }) {
 }
 
 /**
+ * The agent was stopped before it heard a review, or a re-review: whoever sent it is told, as a mention’s sender is, and
+ * it can be sent again (nothingNew, unasked). What it said is on the block. @param {any} rt @param {any} se  who was
+ * stopped @param {any} e  the entry @param {string} how  what happened to it
+ */
+export function reviewStopped(rt, se, e, how) {
+  const it = rt.store.pending.item(e.threadId, e.itemId);
+  const sender = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
+  if (!it || !sender) return;
+  if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: [...new Set([...(it.unasked ?? []), se.handle])] });
+  else {
+    const last = (it.reviews ?? []).findLastIndex((/** @type {any} */ r) => r.handle === e.from);
+    rt.threads.patchItem(e.threadId, it.id, {
+      reviews: it.reviews.map((/** @type {any} */ r, /** @type {number} */ k) => (k === last ? { ...r, unheard: true } : r)),
+    });
+  }
+  const what = e.source === 'rereview' ? `was asked to re-review ${it.block.id}` : `heard your review of ${it.block.id}`;
+  rt.sessions.tell(sender.id, `@${se.handle} was ${how} before it ${what}. It’s all on the block; send it again if @${se.handle} should act on it.`);
+}
+
+/**
  * Why a review that says nothing new isn’t sent (#1975), as the person’s isn’t (blocks.mjs, refuseNothingNew): no
  * comment, nothing settled, and the reviewer’s verdict on this revision unchanged. A first approval is something new
  * (decision 10), and a first bare “comment” isn’t; nor is one its author wasn’t woken for, at the chain’s cap, sent yet.
