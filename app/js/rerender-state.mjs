@@ -3,6 +3,7 @@
 
 import { buildSteps } from './activity-paint.mjs';
 import { giveBackFocus } from './focus-back.mjs';
+import { keepDiagrams } from './md-enhance.mjs';
 import { keepDrawn } from './view-skip.mjs';
 
 /** A stable key for the raw block, activity list, or one expandable thought. @param {HTMLElement} details */
@@ -32,7 +33,11 @@ function detailsState(root) {
 export function replaceTranscriptItem(old, next, view) {
   const state = detailsState(old);
   keepDrawn(old, next);
-  old?.replaceWith(next);
+  if (old) {
+    old.before(next);
+    keepDiagrams(old, next);
+    old.remove();
+  }
   if (old) view?.redrawn();
   // An activity list opened again is built first, so the thoughts it held expanded are there to expand (#1028).
   if (state.get('activity') === true) for (const list of next.querySelectorAll('details.activity')) buildSteps(/** @type {HTMLElement} */ (list));
