@@ -74,7 +74,20 @@ test('#2213 under the review bar, each outdated thread opens to the text it was 
   await expect(list.locator('details'), 'one for each outdated thread').toHaveCount(gone.length);
   const first = list.locator('details').first();
   await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'closed, its comments don’t show').toBeHidden();
-  await first.locator('summary').click();
+  // From the keyboard, its focus ring is whole, clear of the heading over it.
+  await first.locator('summary').focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(first.locator('summary')).toBeFocused();
+  const ring = await first.locator('summary').evaluate((el) => {
+    const { outlineOffset, outlineWidth } = getComputedStyle(el);
+    const out = Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+    const list = /** @type {HTMLElement} */ (el.closest('.rv-outdated'));
+    const heading = /** @type {Element} */ (list.firstElementChild);
+    return { top: el.getBoundingClientRect().top - out, over: heading.getBoundingClientRect().bottom };
+  });
+  expect(ring.top).toBeGreaterThanOrEqual(ring.over);
+  await page.keyboard.press('Enter');
   await expect(first.getByText(gone[0].comments[0].text, { exact: true }), 'open, they do').toBeVisible();
   await expect(first.locator('.status-tag').first(), 'tagged Outdated, not Open').toHaveText('Outdated');
   const gap = await first.evaluate(

@@ -737,7 +737,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-thread.resolved { background: var(--sunk); }
 /* Outdated threads under the review bar (#2213), until the comment log (#2217). */
 .rv-outdated { padding: 6px 12px 10px; }
-.rv-outdated-item summary { cursor: pointer; font-size: 13px; }
+.rv-outdated-item summary { cursor: pointer; font-size: 13px; outline-offset: -2px; }
 .rv-outdated-item[open] + .rv-outdated-item { margin-top: 10px; }
 .rv-excerpt { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--dim); }
 .rv-outdated-item .rv-thread { margin: 6px 0 0; }
