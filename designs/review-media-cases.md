@@ -52,6 +52,7 @@ The same types and sizes as today.
 | 1.19 | An agent on a remote host sends a bad file | the same as here; it still waits for the answer | Today; Design |
 | 1.20 | Another agent reads the review | it reads which files were skipped, and why | New |
 | 1.21 | By screen reader | its place reads as its alt text, then why it isn’t shown | New |
+| 1.22 | A GIF has a color table of its own, and a first frame larger than its screen | its size is that frame’s (a test only: the code has it) | Today |
 
 ## 2. Video, and bigger GIFs
 
