@@ -45,10 +45,9 @@ export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
 
 /**
  * An event that is the answer itself, not a correction of one of its comments the person sent since
- * (review-correct.mjs): that still comes, as the refusal gives only the answer (#1810). A resolve or reopen comes as a
- * notice now (review-status.mjs), and is no answer either. @param {any} e
+ * (review-correct.mjs): that still comes, as the refusal gives only the answer (#1810). @param {any} e
  */
-const isAnswer = (e) => Boolean(e) && !['correct', 'resolve', 'reopen'].includes(e.action);
+const isAnswer = (e) => Boolean(e) && e.action !== 'correct';
 /** Every event a message carries: one turn takes the person’s sends on a block as one message (#2215). @param {any} m */
 const eventsOf = (m) => [...(m?.earlier ?? []), ...(m?.event ? [m.event] : [])];
 /** Whether a message carries an answer: in any of its events, or by its block alone when it names no event. @param {any} m */
