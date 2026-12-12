@@ -123,7 +123,7 @@ test('#2213 an agent’s update while an older text is on its way doesn’t stop
 test('#2213 the revision button keeps focus as its own words change, and Enter opens the menu', async ({ page }) => {
   const r = await room.open(page, 'Focus on the menu', { revisions: 3 });
   await menuOf(r).focus();
-  r.round();
+  await r.round();
   await synced(page, room.app);
   await expect(menuOf(r)).toContainText('Revision 4');
   await expect(menuOf(r), 'the same button, under its new name (#2241)').toBeFocused();
