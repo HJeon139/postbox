@@ -22,6 +22,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalized, placed, sources } from './server-sources-fixture.mjs';
 import { PENDING } from './store-held-pending-sites.mjs';
+import { REVIEW_PENDING } from './store-held-review-sites.mjs';
 
 /** store.items() and item(): published reads. */
 const PUBLISHED = {
@@ -113,7 +114,7 @@ test('every published read of items, work, apps and schedules in server/ is plac
 });
 
 test('every pending read in server/ is placed, by file and function, the ledger’s entries(), entry() and workQuery() included', () => {
-  placed(/\bstore\.pending\b/, PENDING, 'the pending reads');
+  placed(/\bstore\.pending\b/, { ...PENDING, ...REVIEW_PENDING }, 'the pending reads');
   placed(/\bledger\.(entries|entry|workQuery)\(|\bthis\.(entries|entry|workQuery)\(/, LEDGER, 'the ledger’s pending reads');
 });
 
