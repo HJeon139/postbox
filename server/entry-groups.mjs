@@ -24,8 +24,8 @@ export const sameBlockAnswer = (lead, e) =>
   lead.message?.kind === 'event';
 
 /**
- * Whether an entry is what the person said in a review: a send, or a correction of one. A later send doesn’t say it
- * again, as a later answer to another block does (#2215). @param {any} e
+ * Whether an entry is what the person did on a review: a send, a correction of one, or its Dismiss, which a send’s turn
+ * would otherwise mark read with it. A later send doesn’t say it again, as a later answer to another block does (#2215).
+ * @param {any} e @param {any} it  the item it points at
  */
-export const reviewWords = (e) =>
-  e.source === 'answer' && e.message?.kind === 'event' && (Array.isArray(e.message.event?.values?.comments) || e.message.event?.action === 'correct');
+export const onReview = (e, it) => e.source === 'answer' && it?.block?.type === 'review';
