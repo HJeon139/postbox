@@ -42,6 +42,7 @@ import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
 import { versionOf } from './review-marks.mjs';
+import { waitsForScroll } from './review-still.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
@@ -53,6 +54,7 @@ import { failedOnHost, hostChanged, hostEnd, hostTurnsList, markRemote, ranHere 
 import { threadMenu } from './thread-menu.mjs';
 import { announceStreaming, openMenu, say, toast } from './ui.mjs';
 import { viewAskBlock } from './view-ask-card.mjs';
+import { drawUntilPainted } from './view-skip.mjs';
 import { mountView } from './view-state.mjs';
 import { welcome } from './welcome.mjs';
 import { wentBackNote } from './went-back.mjs';
@@ -133,6 +135,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // An item outside the window isn’t on the page; it draws from the state when it’s mounted.
     if (i < 0 || (win && !nodes.has(id))) return;
     const old = nodes.get(id);
+    if (waitsForScroll(old, () => caughtUp(id))) return;
     // Keep focus, and the caret, inside a block that’s being edited.
     const back = holdFocus();
     const n = render(list[i], list[i - 1]);
@@ -146,7 +149,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
   /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
   const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
-    moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId) || rerender(list[i].id);
+    view.changedTop(list[i].id, () => moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId)) || rerender(list[i].id);
   // The nodes a rebuild keeps where they are, while it runs (resync-keep.mjs, #987).
   let held = new Map();
   const mountAt = (/** @type {any[]} */ list, /** @type {number} */ i) => {
@@ -154,8 +157,9 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     nodes.set(list[i].id, n);
     return n;
   };
-  const appendNew = (/** @type {any[]} */ list, /** @type {number} */ i) => {
-    const n = el.appendChild(mountAt(list, i));
+  const appendNew = (/** @type {any[]} */ list, /** @type {number} */ i, /** @type {HTMLElement | null} */ drawn = null) => {
+    if (drawn) nodes.set(list[i].id, drawn);
+    const n = el.appendChild(drawn ?? mountAt(list, i));
     win?.observe(n);
   };
   /** @type {ReturnType<typeof createWindow>} */
@@ -215,7 +219,16 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   if (!inPanel) countItems(el);
   if (!inPanel) nameOnFocus(el);
 
-  const off = client.on((ch) => {
+  /** Moves to the end that wait for the person’s scroll of a review full screen, by item (review-still.mjs). @type {Map<string, any>} */
+  const moving = new Map();
+  /** An item that waited is drawn from what it is now, or moved; with more after it since, the page is built again. */
+  const caughtUp = (/** @type {string} */ id) => {
+    const move = moving.get(id);
+    moving.delete(id);
+    if (!move) rerender(id);
+    else heard(itemsOf(threadId).at(-1)?.id === id ? move : { type: 'load' });
+  };
+  const heard = (/** @type {any} */ ch) => {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
     const partial = more(threadId, 'before') || more(threadId, 'after');
     if (ch.type === 'load' && (!loaded(threadId) || (!windowOn() && partial))) void refresh(threadId);
@@ -244,9 +257,18 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     } else if (ch.type === 'item.move' && d.threadId === threadId) {
       // An update brought an app or a block to the newest point (#49, #92). Its stub takes its old place, the same
       // height a line takes, and what you were reading stays put: if that was the item, the stub holds its place.
+      if (waitsForScroll(nodes.get(d.id), () => caughtUp(d.id))) return void moving.set(d.id, ch);
       const list = itemsOf(threadId);
       const at = placeIn(threadId, d.stub.id);
       const back = holdFocus();
+      // Drawn while the old one is on the page, so a review the person is in keeps their place in it (review-place.mjs),
+      // and on the page at its real size before the old one goes: a page shorter in between clamps the view, which then
+      // reads as the person’s scroll (#2243).
+      const drawn = nodes.has(d.id) && !d.past ? render(list[list.length - 1], list[list.length - 2]) : null;
+      if (drawn) {
+        drawUntilPainted(drawn);
+        el.append(drawn);
+      }
       if (!win || nodes.has(d.id)) {
         const stub = render(d.stub, list[at - 1]);
         nodes.get(d.id)?.replaceWith(stub);
@@ -255,11 +277,12 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       nodes.delete(d.id);
       view.moved(d.id, d.stub.id);
       // The message after it now follows the stub, so whether it names its speaker can change.
-      if (list[at + 1] && list[at + 1].id !== d.id) rerender(list[at + 1].id);
+      if (list[at + 1] && list[at + 1].id !== d.id) speakerLine(list, at + 1);
       view.release();
       // Moved past what's loaded, while you read higher up (item-ranges.mjs): its stub alone; it counts on the pill.
       if (d.past) win?.restub(d.stub, d.id);
-      else if (!win || win.moved(d.stub, list[list.length - 1])) appendNew(list, list.length - 1);
+      else if (!win || win.moved(d.stub, list[list.length - 1])) appendNew(list, list.length - 1, drawn);
+      else drawn?.remove();
       back();
       paintWorking();
       view.grew();
@@ -297,7 +320,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       }
     }
     hostChanged(ch, threadId, nodes, rerender, hostTurns);
-  });
+  };
+  const off = client.on(heard);
 
   const updateText = (id, force = false) => {
     // undefined when it's gone, as find() gave; one past what's loaded is kept apart (item-ranges.mjs, keepBeyond)
