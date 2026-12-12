@@ -163,6 +163,22 @@ for (const view of ['Lines', 'Preview'])
     });
 
 for (const view of ['Lines', 'Preview']) {
+  test(`full screen, in ${view}, a review that moves keeps its place wherever it is in the conversation behind it`, async ({ page }) => {
+    // Full screen it’s what they read, though its block behind is out of view, and focus is on neither.
+    const r = await openScrolled(page, room, `Behind, ${view}`, 'full screen', view, { drawn: true, followed: true });
+    await upFromTheEnd(page);
+    await page.evaluate(() => {
+      /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+      scrollTo(0, document.documentElement.scrollHeight);
+    });
+    await settled(page);
+    expect((await r.block.boundingBox())?.y ?? 0, 'its block is above the window').toBeLessThan(-1000);
+    expect(await r.block.evaluate((b) => b.getBoundingClientRect().bottom < innerHeight / 2), 'and not across its middle').toBe(true);
+    const was = await linesOf(r.block);
+    await replied(page, r);
+    expectMovedBy(await movesSince(r.block, was), 0, 0, 'nothing');
+  });
+
   test(`full screen, in ${view}, a figure above the view that sizes after the person clicks doesn’t move what they read`, async ({ page }) => {
     // A click ends the review’s hold, and the browser’s own anchoring keeps the place from then.
     const r = await openScrolled(page, room, `Clicked, ${view}`, 'full screen', view, { drawn: true });
