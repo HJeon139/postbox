@@ -43,7 +43,7 @@ flowchart LR
 | Text | UTF-8 with no NUL byte, once nothing above claims it | numbered lines |
 
 - **It reads 64 KiB,** and knows the file’s true length. It reads a picture on, up to 5 MiB, until its size is found: today’s check, given only 64 KiB, refused a WebP and a JPEG it takes whole (*measured*).
-- **Pictures keep today’s size limits** (`reviewImageSide`, `reviewImagePixels`). An AVIF is held to them by the image and track sizes in its header.
+- **Pictures keep today’s size limits** (`reviewImageSide`, `reviewImagePixels`). A GIF’s size is its screen grown to its first frame, and a JPEG has one frame header before its scan. An AVIF is held to them by the image and track sizes in its header.
 - **Text:** a PDF, or an SVG the check refuses, is skipped even when it’s plain UTF-8. The rest is checked as it’s copied, so a character cut at 64 KiB is no error.
 - **The browser decides what it can play:** WebKit refused H.264 in Matroska, which Chromium played (*measured*). A file it can’t play says so at its place, with a download link.
 
