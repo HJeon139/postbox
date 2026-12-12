@@ -8,13 +8,15 @@ export const ITEM = (key) => `document.querySelector('[data-key=${js(key)}]')`;
 // the items it passed draw at their real sizes (#712). The expression awaits: use it inside an async function.
 export const JUMP = (el, block) => `(await import('/app/js/view-jump.mjs')).jumpTo(${el}, ${js(block)})`;
 // Matches a control by its visible text or its label, since icon buttons (Expand table) have only a label. A name that
-// ends in a number is that number whole: “Revision 1” is never “Revision 12”, nor “line 1” line 13. Its text is read
-// as it’s joined and with a space between its parts, since a row’s “Revision 1” and “2 min ago” join as “Revision 12 min ago”.
+// ends in a number is that number whole: “Revision 1” is never “Revision 12”, nor “line 1” line 13. Such a name is looked
+// for with a space between the text’s parts too, since a row’s “Revision 1” and “2 min ago” join as “Revision 12 min ago”.
 export const byText = (scope, sel, text) => {
   const name = String(text).toLowerCase();
-  const pattern = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (/\d$/.test(name) ? '(?!\\d)' : '');
+  const numbered = /\d$/.test(name);
+  const pattern = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (numbered ? '(?!\\d)' : '');
   const parts = `(function text(n) { return n.nodeType === 3 ? n.data : [...n.childNodes].map(text).join(' '); })(e)`;
-  return `[...(${scope}?.querySelectorAll(${js(sel)}) ?? [])].find((e) => e.offsetParent !== null && [e.textContent, ${parts}].some((said) => new RegExp(${js(pattern)}).test((said + ' ' + (e.getAttribute('aria-label') ?? '')).replace(/\\s+/g, ' ').trim().toLowerCase())))`;
+  const said = `[e.textContent${numbered ? `, ${parts}` : ''}]`;
+  return `[...(${scope}?.querySelectorAll(${js(sel)}) ?? [])].find((e) => e.offsetParent !== null && ${said}.some((t) => new RegExp(${js(pattern)}).test((t + ' ' + (e.getAttribute('aria-label') ?? '')).replace(/\\s+/g, ' ').trim().toLowerCase())))`;
 };
 // A message’s thread link (#720): its topic’s, by class, since it reads “Thread” only until the first reply and then
 // “1 reply · last reply …”; else “Reply in thread”, before it has a topic. Either opens the thread in the panel.
