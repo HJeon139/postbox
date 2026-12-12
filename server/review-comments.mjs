@@ -136,7 +136,7 @@ function follow(t, { at, was, revision }) {
   if (typeof t.line !== 'number' || t.outdated) return t;
   const place = at(t);
   if (place) return { ...t, ...place };
-  const outdated = { revision, excerpt: excerptOf(was, t.line, t.endLine ?? t.line) };
+  const outdated = { revision, ...excerptOf(was, t.line, t.endLine ?? t.line) };
   return { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated };
 }
 

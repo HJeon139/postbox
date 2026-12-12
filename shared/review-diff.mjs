@@ -73,23 +73,24 @@ const AROUND = 2;
 /**
  * What an outdated thread keeps of the text it was on (#2213): its lines from line to endLine, and AROUND lines on each
  * side, within EXCERPT_MAX characters. Its own lines come first; what’s left is shared by the lines around them, the
- * nearest characters kept.
+ * nearest characters kept. row is which of its lines, from 0, is the thread’s first, since the lines above may be cut.
  * @param {string[]} lines  the text it was on @param {number} line @param {number} endLine
  */
 export function excerptOf(lines, line, endLine) {
   // A thread placed past the text’s end (stored on a line the text no longer has) keeps the text’s end.
-  if (line > lines.length) return lines.length ? excerptOf(lines, lines.length, lines.length) : '';
+  if (line > lines.length) return lines.length ? excerptOf(lines, lines.length, lines.length) : { excerpt: '', row: 0 };
   const own = cutText(lines.slice(line - 1, endLine).join('\n'), EXCERPT_MAX);
   const above = lines.slice(Math.max(0, line - 1 - AROUND), line - 1).join('\n');
   const below = lines.slice(endLine, endLine + AROUND).join('\n');
   const hasAbove = line > 1;
   const hasBelow = endLine < lines.length;
   const room = EXCERPT_MAX - own.length - Number(hasAbove) - Number(hasBelow);
-  if (room <= 0) return own;
+  if (room <= 0) return { excerpt: own, row: 0 };
   const tail = Math.min(below.length, Math.max(Math.floor(room / 2), room - above.length));
   const head = Math.min(above.length, room - tail);
   // Each side cut at a whole character (partEnd’s rule), never inside a surrogate pair.
   const from = above.length - head;
   const start = /[\uDC00-\uDFFF]/.test(above[from] ?? '') ? from + 1 : from;
-  return `${hasAbove ? `${above.slice(start)}\n` : ''}${own}${hasBelow ? `\n${below.slice(0, partEnd(below, tail))}` : ''}`;
+  const before = hasAbove ? `${above.slice(start)}\n` : '';
+  return { excerpt: `${before}${own}${hasBelow ? `\n${below.slice(0, partEnd(below, tail))}` : ''}`, row: before.split('\n').length - 1 };
 }

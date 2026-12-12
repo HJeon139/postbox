@@ -235,7 +235,7 @@ export const SCHEMAS = {
             region: REGION,
             status: oneOf('open', 'resolved', OUTDATED),
             // Its text went in a revision (#2213): that revision, and the text it was on there. Postbox writes it.
-            outdated: obj({ revision: int({ min: 1, max: 9999 }), excerpt: str({ max: EXCERPT_MAX }) }, ['revision', 'excerpt']),
+            outdated: obj({ revision: int({ min: 1, max: 9999 }), excerpt: str({ max: EXCERPT_MAX }), row: int({ min: 0, max: 2 }) }, ['revision', 'excerpt']),
             // edited: the person’s correction of their last comment in the thread, after they submitted (#858,
             // review-correct.mjs); it goes at the thread’s end, after any reply to the comment it corrects.
             comments: list(obj({ author, text: str({ min: 1, max: 4000 }), edited: bool() }, ['author', 'text']), { min: 1, max: 50 }),
