@@ -12,9 +12,9 @@ import { atEnd, box, skipped, viewTop } from './view-geometry.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
 /**
- * The element held, and the view it was taken in: where it and its item were, the item before that one, the scroll
- * box’s size, and whether the view was following.
- * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, size: string, stuck: boolean }} Hold
+ * The element held, and the view it was taken in: how far below the view’s top it and its item were, the item before
+ * that one, the view’s height, and whether it was following. From the view’s top, as full screen moves the panel’s up (#2211).
+ * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, height: number, stuck: boolean }} Hold
  */
 
 // What a click lands on: a control or a link. Not an agent app: inside its frame the page can’t see the pointer leave
@@ -56,12 +56,12 @@ function settling(v, item) {
 /** @type {WeakMap<View, { size: string, x: number }>} where across the window each transcript’s middle is */
 const across = new WeakMap();
 /**
- * The middle of the view, across the transcript: read again only once the box changed size, as a scroll event asks
- * for it and the transcript doesn’t move across (#572).
+ * The middle of the view, across the transcript: read again only once the window or the box changed size, as a
+ * scroll event asks for it and the transcript doesn’t move across otherwise (#572).
  * @param {View} v @param {Element} s
  */
 function middleOf(v, s) {
-  const size = sizeOf(s);
+  const size = `${innerWidth} ${sizeOf(s)}`;
   let mid = across.get(v);
   if (mid?.size !== size) {
     const r = v.el.getBoundingClientRect();
@@ -81,6 +81,43 @@ function itemBox(v, item) {
     return { top, bottom: top + item.offsetHeight };
   }
   return item.getBoundingClientRect();
+}
+/** Whether a click on an element is on its way: pressed, or the pointer moved onto a control. @param {Element} n */
+const onItsWay = (n) => pressed() || (aimed() && !!n.closest(CONTROL));
+/** The field in the transcript the person types in, while any of it is in sight. @param {View} v */
+function typedIn(v) {
+  const n = document.activeElement;
+  if (!n?.matches('textarea, input') || !v.el.contains(n)) return null;
+  const r = n.getBoundingClientRect();
+  const sight = inSight(v);
+  return r.bottom > sight.top && r.top < sight.bottom ? n : null;
+}
+/** How far down from a gap what’s read is looked for, a step at a time: past a paragraph’s or a thread’s margin. */
+const STEPS = [0, 12, 24, 36];
+/**
+ * What holds while reading: what a click on its way lands on, else the field the person types in, else what’s at the
+ * pointer, or at the middle of the view with the pointer off the transcript. In a gap, as between two paragraphs or
+ * beside them, the element there is all of what’s around it, whose top can be thousands of pixels up, and everything
+ * between wraps anew with the width (#2211). So there it’s what comes just below the gap, in the same item; between two
+ * items or beside them, in the anchor’s.
+ * @param {View} v @param {Element} s @param {Element | null} pointed  what’s at the pointer
+ */
+function readAt(v, s, pointed) {
+  const over = pointed && v.el.contains(pointed) ? pointed : null;
+  if (over && onItsWay(over)) return over;
+  const field = typedIn(v);
+  if (field) return field;
+  const mid = middleOf(v, s);
+  const y = over ? /** @type {{ y: number }} */ (pointer()).y : mid.y;
+  const around = (/** @type {Element} */ n) => n.childElementCount > 0 && y - n.getBoundingClientRect().top > STEPS[STEPS.length - 1];
+  const at = over ?? document.elementFromPoint(mid.x, y);
+  if (!at || !around(at)) return at;
+  const item = itemOf(v, at) ?? v.nodes.get(v.anchor?.key ?? '');
+  for (const step of STEPS) {
+    const n = document.elementFromPoint(mid.x, y + step);
+    if (n && item?.contains(n) && !around(n)) return n;
+  }
+  return at;
 }
 /** The pointer, when it’s in sight of the transcript; whether it’s over it, the element there says (takeHold). @param {View} v */
 function pointerOver(v) {
@@ -109,41 +146,46 @@ export function takeHold(v) {
   if (!v.stuck && !reading) return;
   const p = pointerOver(v);
   let node = p && document.elementFromPoint(p.x, p.y);
-  // Reading, with the pointer off the transcript, the middle of the view.
-  if (reading && !(node && v.el.contains(node))) {
-    const mid = middleOf(v, s);
-    node = document.elementFromPoint(mid.x, mid.y);
-  }
+  if (reading) node = readAt(v, s, node);
   const item = itemOf(v, node);
   if (!node || !item) return;
   // Following, only a click on its way holds: a press, or a control the pointer moved onto. It holds even beside a
   // reply at its estimate: without a hold the view follows the end out from under the pointer, and what that reply
   // moves as it draws is what the hold puts back (#1632). Reading, not beside one (#1257).
-  const clicking = pressed() || (aimed() && !!node.closest(CONTROL));
+  const clicking = onItsWay(node);
   if (v.stuck ? !clicking : settling(v, item)) return;
   // Not one that isn’t laid out in its item, as an app full screen, fixed over the page: a scroll doesn’t move it.
   const r = node.getBoundingClientRect();
   const ir = itemBox(v, item);
   if (r.top < ir.top - 1 || r.bottom > ir.bottom + 1) return;
-  v.hold = { node, key: /** @type {string} */ (item.dataset.key), after: keyBefore(item), at: r.top, itemAt: ir.top, size: sizeOf(s), stuck: v.stuck };
+  const top = viewTop(v, s);
+  const [key, after] = [/** @type {string} */ (item.dataset.key), keyBefore(item)];
+  v.hold = { node, key, after, at: r.top - top, itemAt: ir.top - top, height: s.clientHeight, stuck: v.stuck };
 }
 
 /**
  * What holds, and where: the element held, or its item’s top once the element is gone, as when a block is drawn
  * anew in its place. Null once the item is gone from there too (an app or a block updated moves to the end, #49),
- * while the view holds a jump’s target, and once the view changed since the hold was taken: following or not, or a
- * scroll box of another size, which moves the view itself (view-state.mjs, heard); the view’s anchor holds then.
+ * while the view holds a jump’s target, and once the view follows or stops following; the view’s anchor holds then. A
+ * scroll box of another size keeps it: its text wraps anew, so the anchor’s top would move what you read (#2211).
  * @param {View} v @returns {{ n: Element, at: number, item: Element } | null}
  */
 export function heldNode(v) {
   const h = v.hold;
   const s = box(v);
-  if (!h || !s || v.pinned || h.stuck !== v.stuck || h.size !== sizeOf(s)) return null;
+  if (!h || !s || v.pinned || h.stuck !== v.stuck) return null;
   const item = v.nodes.get(h.key);
   if (!item?.isConnected || keyBefore(item) !== h.after) return null;
-  if (h.node.isConnected && item.contains(h.node)) return { n: h.node, at: h.at, item };
-  return { n: item, at: h.itemAt, item };
+  const top = viewTop(v, s);
+  if (h.node.isConnected && item.contains(h.node)) return { n: h.node, at: top + h.at, item };
+  return { n: item, at: top + h.itemAt, item };
 }
+
+/**
+ * Whether the hold, put back, is to be taken again where it is now: its element was drawn anew, and only its item’s top
+ * held; or the view’s height changed, and with it what’s at the middle (#2211). @param {View} v
+ */
+export const outdated = (v) => !v.hold?.node.isConnected || v.hold.height !== box(v)?.clientHeight;
 
 /**
  * Scrolls so what holds (heldNode) is back where it was, and says whether it is, noting where its item is now once it
@@ -160,6 +202,6 @@ export function holdNode(v, { n, at, item }, s) {
     v.hold = null;
     return false;
   }
-  v.hold.itemAt = item.getBoundingClientRect().top;
+  v.hold.itemAt = item.getBoundingClientRect().top - viewTop(v, s);
   return true;
 }

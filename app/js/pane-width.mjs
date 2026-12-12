@@ -10,9 +10,11 @@ import { railHidden, setRailAuto } from './rail-collapse.mjs';
 
 /** The conversation column’s narrowest, with its padding (designs/architecture/front-end.md, “Room for the conversation”). */
 export const COL_MIN = 640;
-/** The pane’s narrowest, and its width until it’s resized. */
+/** The pane’s narrowest. */
 export const PANE_MIN = 320;
-export const PANE_W = 440;
+/** Until it’s resized, the pane takes a third of the window, within these (#2211). */
+const START_MIN = 440;
+const START_MAX = 900;
 const WIDTH_KEY = 'pb-pane-w';
 const RAIL_W = 248;
 /** Below this width the pane covers the conversation instead (workbench.css). */
@@ -44,19 +46,30 @@ export function fit(win, want, { rail = !railHidden(), keep = false, narrow = in
 /** Whether the pane fits beside the conversation in this window. */
 export const besideFits = () => innerWidth >= NARROW && !fit(roomW(), PANE_MIN).full;
 
-function savedWidth() {
+/** The pane’s width in this window while the person hasn’t chosen one (designs/intent.md, “Layout”). */
+const startWidth = () => Math.min(START_MAX, Math.max(START_MIN, Math.round(roomW() / 3)));
+
+/** The width the person chose, or null. @returns {number | null} */
+function chosenWidth() {
   try {
     const n = Number(localStorage.getItem(WIDTH_KEY));
-    return n >= PANE_MIN ? Math.round(n) : PANE_W;
+    return n >= PANE_MIN ? Math.round(n) : null;
   } catch {
-    return PANE_W;
+    return null;
   }
+}
+/** @param {number | null} width  null forgets it */
+function keepChosen(width) {
+  try {
+    if (width === null) localStorage.removeItem(WIDTH_KEY);
+    else localStorage.setItem(WIDTH_KEY, String(width));
+  } catch {}
 }
 
 /**
  * The handle on the pane’s left edge (#86), a window splitter: ← and → move it, Home and End take it to either end,
- * a drag moves it, and a double-click puts the pane back at its first width.
- * @param {{ now: () => { width: number, max: number }, to: (n: number, save: boolean) => void }} pane
+ * a drag moves it, and a double-click puts the pane back at its starting width, as if it had never been resized.
+ * @param {{ now: () => { width: number, max: number }, to: (n: number | null, save: boolean) => void }} pane
  */
 function mountHandle({ now, to }) {
   const handle = h('div.rp-handle', {
@@ -73,17 +86,22 @@ function mountHandle({ now, to }) {
       e.preventDefault();
       to(n, true);
     },
-    ondblclick: () => to(PANE_W, true),
+    ondblclick: () => to(null, true),
     onpointerdown: (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       handle.setPointerCapture(e.pointerId);
-      const move = (ev) => to(roomW() - ev.clientX, false);
+      // A press that moves nothing chooses no width.
+      let moved = false;
+      const move = (ev) => {
+        moved = true;
+        to(roomW() - ev.clientX, false);
+      };
       const up = () => {
         handle.removeEventListener('pointermove', move);
         handle.removeEventListener('pointerup', up);
         handle.removeEventListener('pointercancel', up);
-        to(now().width, true);
+        if (moved) to(now().width, true);
       };
       handle.addEventListener('pointermove', move);
       handle.addEventListener('pointerup', up);
@@ -119,18 +137,16 @@ function asideToasts(width) {
  * @param {() => void} onCramped
  */
 export function mountWidth(el, onCramped) {
-  let want = savedWidth();
+  let chosen = chosenWidth();
+  const want = () => chosen ?? startWidth();
   let cramped = false;
   let keep = false;
-  let last = fit(roomW(), want);
+  let last = fit(roomW(), want());
   const handle = mountHandle({
     now: () => last,
     to: (n, save) => {
-      want = Math.round(Math.min(Math.max(n, PANE_MIN), last.max));
-      if (save)
-        try {
-          localStorage.setItem(WIDTH_KEY, String(want));
-        } catch {}
+      chosen = n === null ? null : Math.round(Math.min(Math.max(n, PANE_MIN), last.max));
+      if (save) keepChosen(chosen);
       if (update()) onCramped();
     },
   });
@@ -138,7 +154,7 @@ export function mountWidth(el, onCramped) {
   /** Sets the width and the rail; whether the pane started or stopped having to open full screen. */
   function update() {
     if (el.hidden) keep = false;
-    const f = fit(roomW(), want, { keep });
+    const f = fit(roomW(), want(), { keep });
     last = f;
     setWidth(el, f.width);
     handle.setAttribute('aria-valuenow', String(f.width));
@@ -164,7 +180,7 @@ export function mountWidth(el, onCramped) {
     handle,
     update,
     /** Whether the pane’s view has to open full screen in this window. */
-    cramped: () => fit(roomW(), want, { keep }).full,
+    cramped: () => fit(roomW(), want(), { keep }).full,
     destroy() {
       // Before the next view builds its top bar, which reads whether the rail shows.
       setRailAuto(false);
