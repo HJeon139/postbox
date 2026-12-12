@@ -15,13 +15,21 @@
 /** How many of each are on a page. */
 export const PAGE = Object.freeze({ open: 20, finished: 50, comments: 50 });
 
+/** A page’s cursor, or first for the first page. @param {number | undefined} value @param {number} first */
+function cursor(value, first) {
+  if (value === undefined) return first;
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error('There’s no such page: its cursor isn’t one Postbox gave.');
+  return value;
+}
+
 /**
  * The open and addressed threads, newest first: all, those on a range of lines, or one starter’s.
- * @param {ReviewIndex} index @param {{ before?: number, lines?: [from: number, to: number], by?: string }} [which]  before: a cursor
+ * @param {ReviewIndex} index @param {{ before?: number, lines?: [from: number, to: number], last?: number, by?: string }} [which]  before: a cursor;
+ *   last: the draft’s last line, where a thread whose text went and whose line is past it is shown
  * @returns {Found}
  */
-export function openThreads(index, { before, lines, by } = {}) {
-  const on = (/** @type {Thread} */ { place }) => !lines || (place.line <= lines[1] && (place.endLine ?? place.line) >= lines[0]);
+export function openThreads(index, { before, lines, last = Number.POSITIVE_INFINITY, by } = {}) {
+  const on = (/** @type {Thread} */ { place }) => !lines || (Math.min(place.line, last) <= lines[1] && (place.endLine ?? place.line) >= lines[0]);
   return threadsBelow(index.open, PAGE.open, before, (t) => (by === undefined || t.by === by) && on(t));
 }
 
@@ -29,11 +37,12 @@ export function openThreads(index, { before, lines, by } = {}) {
 export const finishedThreads = (index, revision, { before } = {}) => threadsBelow(index.finished.get(revision) ?? new Map(), PAGE.finished, before, () => true);
 
 /** @param {Map<string, Thread>} list  in key order @param {number} size @param {number | undefined} before @param {(t: Thread) => boolean} fits @returns {Found} */
-function threadsBelow(list, size, before = Number.POSITIVE_INFINITY, fits) {
+function threadsBelow(list, size, before, fits) {
+  const below = cursor(before, Number.POSITIVE_INFINITY);
   /** @type {Thread[]} */
   const found = [];
   for (const thread of list.values()) {
-    if (thread.key >= before) break;
+    if (thread.key >= below) break;
     if (fits(thread)) found.push(thread);
   }
   const page = found.slice(-size).reverse();
@@ -50,10 +59,11 @@ function shown({ id, by, started, status, place, on, old, comments }) {
 const spanOf = (/** @type {Span} */ { at, length }) => ({ at, length });
 
 /** A thread’s comments, newest first; none of a deleted one, or one there isn’t. @param {ReviewIndex} index @param {string} threadId @param {{ before?: number }} [which]  before: a comment’s number, from 0 @returns {Found} */
-export function threadComments(index, threadId, { before = Number.POSITIVE_INFINITY } = {}) {
+export function threadComments(index, threadId, { before } = {}) {
+  const below = cursor(before, Number.POSITIVE_INFINITY);
   const thread = index.threads.get(threadId);
   if (!thread || thread.status === 'deleted') return { entries: [], next: null };
-  const end = Math.min(before, thread.comments.length);
+  const end = Math.min(below, thread.comments.length);
   const start = Math.max(0, end - PAGE.comments);
   return { entries: thread.comments.slice(start, end).reverse().map(spanOf), next: start || null };
 }
@@ -66,12 +76,13 @@ export function threadComments(index, threadId, { before = Number.POSITIVE_INFIN
  * @param {ReviewIndex} index @param {[from: number, to: number]} bytes @param {{ after?: number }} [which]  after: how many came before
  * @returns {Found}
  */
-export function sentComments(index, [from, to], { after = 0 } = {}) {
+export function sentComments(index, [from, to], { after } = {}) {
+  const skip = cursor(after, 0);
   const first = firstFrom(index.comments, from);
   const end = firstFrom(index.comments, to);
   const endOf = (/** @type {Span | undefined} */ comment) => (comment ? comment.at + comment.length + 1 : 0);
   if (to > index.size || endOf(index.comments[first - 1]) > from || endOf(index.comments[end - 1]) > to) return { entries: [], next: null };
-  const start = Math.min(first + after, end);
+  const start = Math.min(first + skip, end);
   const stop = Math.min(start + PAGE.comments, end);
   const entries = index.comments.slice(start, stop).map(({ thread, ...span }) => ({
     ...span,

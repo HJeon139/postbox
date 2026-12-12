@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as io from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
+import { journalRows } from '../server/review-journal.mjs';
 import { finishedThreads, openThreads, sentComments, threadComments } from '../server/review-pages.mjs';
 import { ReviewStore } from '../server/review-store.mjs';
 import { AT, add, journalDisk, journalIn, replies, room, starts, walk } from './review-store-fixture.mjs';
@@ -66,6 +67,9 @@ test('#2217 a page of open threads can be one starter’s, or those on a range o
   assert.deepEqual(await open({ by: 'you' }), ['t4', 't2']);
   assert.deepEqual(await open({ lines: [4, 6] }), ['t3', 't2']);
   assert.deepEqual(await open({ lines: [1, 3] }), ['t2', 't1']);
+  // Off its text, t3 is past the end of a draft of 2 lines, so it's shown on the last.
+  assert.deepEqual(await open({ lines: [2, 2], last: 2 }), ['t3', 't2']);
+  assert.deepEqual(await open({ lines: [1, 1], last: 2 }), ['t1']);
   await store.close();
 });
 
@@ -134,6 +138,27 @@ test('#2217 a thread’s comments come newest first, and a send’s in the order
   await store.close();
 });
 
+test('#2217 a page’s cursor is a whole number from 0 up, or the page is refused', async () => {
+  const { store, reviews } = await room();
+  const sent = /** @type {any} */ (await add(reviews, starts('t1', 'One.'), replies('t1', 'Two.')));
+  const finds = /** @type {((ix: any, cursor: any) => any)[]} */ ([
+    (ix, before) => openThreads(ix, { before }),
+    (ix, before) => finishedThreads(ix, 1, { before }),
+    (ix, before) => threadComments(ix, 't1', { before }),
+    (ix, after) => sentComments(ix, sent, { after }),
+  ]);
+  for (const find of finds) {
+    for (const cursor of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 60, '1', null, {}])
+      await assert.rejects(
+        reviews.page(...AT, (ix) => find(ix, cursor)),
+        /no such page/,
+        String(cursor),
+      );
+    await reviews.page(...AT, (ix) => find(ix, 0));
+  }
+  await store.close();
+});
+
 test('#2217 a thread that finishes, opens or starts while its list is paged is never drawn out of order, and the rest once each', async () => {
   const { store, reviews } = await room();
   await add(reviews, ...Array.from({ length: 50 }, (_v, i) => starts(`t${i}`, `${i}`)));
@@ -158,7 +183,7 @@ async function readsAt(n) {
     replies(id(i), 'Yet more.'),
   ]);
   const finished = Array.from({ length: n / 2 }, (_v, i) => change(id(2 * i), { s: 'resolved', on: 1, x: ['Above.\nThe line.', 1] }));
-  const before = [...threads.flat(), ...finished].map((l) => `${JSON.stringify(l)}\n`).join('');
+  const before = Buffer.concat(journalRows([...threads.flat(), ...finished], 0));
   const send = Array.from({ length: 120 }, () => replies(id(n - 1), 'The words.'));
   await io.mkdir(dirname(journalIn(base.dir)), { recursive: true });
   await io.writeFile(journalIn(base.dir), before);
