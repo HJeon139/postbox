@@ -1,6 +1,6 @@
 # Review media: the case sheets for #2219 and #2220
 
-**Status:** draft, 12 December 2026. Nothing here is built. Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-media.md`](architecture/review-media.md).
+**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design and the plan. Nothing here is built. Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-media.md`](architecture/review-media.md).
 
 How to read a row: **From** says what decided it. *Design*: one of the two docs. *Ruling*: the owner. *Today*: how it works now, kept. *New*: filled in here.
 
