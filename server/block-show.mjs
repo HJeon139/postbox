@@ -10,6 +10,7 @@ import { withAppIntent, withIntentNote } from './app-intent.mjs';
 import { appCodeOf, registerApp } from './apps.mjs';
 import { OUTCOME_LATER } from './block-update.mjs';
 import { otherAuthor } from './review-authors.mjs';
+import { skipsOf } from './review-skips.mjs';
 import { newId } from './store.mjs';
 import { wokeOf } from './turn-marks.mjs';
 
@@ -19,8 +20,8 @@ import { wokeOf } from './turn-marks.mjs';
  * @param {import('./app-service.mjs').Apps} apps @param {string} sessionId
  * @param {{ turn: any, se: () => any, threadId: () => string, endSegment: () => void, tools: any }} ctx  the turn's
  *   tools as toolsFor made them, for update_app
- * @param {{ block: any }} args @param {{ files?: AppFile[], held?: boolean }} [given]  data files Postbox read for show_app
- *   (#54), or a review’s images (#780); held is set once an item takes the images (keptIfShown)
+ * @param {{ block: any }} args @param {{ files?: AppFile[], skipped?: import('./review-skips.mjs').SkippedFile[], held?: boolean }} [given]
+ *   data files Postbox read for show_app (#54), or a review’s images (#780) and the files it skipped (#2219); held is set once an item takes the images (keptIfShown)
  */
 export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, tools }, { block }, given = {}) {
   // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
@@ -55,8 +56,8 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   const again = v.ok && v.block.type !== 'app' ? shownAgain(apps, sessionId, threadId(), v.block.id) : null;
   if (again) return again;
   endSegment();
-  // A review’s images (#780), read and checked before the call reached here, stay with the item.
-  const files = v.ok && v.block.type === 'review' && given.files ? { files: given.files } : {};
+  // A review’s images (#780), read and checked before the call reached here, stay with the item, with what was skipped (#2219).
+  const files = v.ok && v.block.type === 'review' && given.files ? { files: given.files, ...skipsOf(null, given.skipped) } : {};
   // An app review keeps the code of the app it was shown on: a new one is its next revision (#2214, block-update.mjs).
   if (v.ok && v.block.type === 'review' && v.block.format === 'app') Object.assign(files, { appCode: appCodeOf(apps, v.block.appId) });
   const it = apps.threads.addItem(threadId(), { ...blockItem(sessionId, se, turn, block, v), ...files });

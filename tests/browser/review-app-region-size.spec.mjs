@@ -4,6 +4,7 @@
 // grows below it, so the region stays over what was marked.
 
 import { expect, test } from '@playwright/test';
+import { clickInApp } from './app-pointer.mjs';
 import { settled } from './postbox.mjs';
 import { drag, regionRoom } from './review-app-region-fixture.mjs';
 
@@ -65,12 +66,10 @@ test('#856 a region stays over what was marked when the app grows below it', asy
   await block.getByRole('button', { name: 'Add draft comment' }).click();
   const frame = block.locator('iframe.app-iframe');
   const before = await frame.evaluate((f) => f.getBoundingClientRect().height);
-  // A frame takes the pointer once the pointer is over it (app-pointer.mjs), as a person’s hand gets there first.
   await block.locator('.rv-marks').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settled(page);
   const grow = await boxIn(block, '#grow');
-  await page.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2);
-  await page.mouse.click(grow.x + grow.width / 2, grow.y + grow.height / 2);
+  await clickInApp(page, frame, { x: grow.x + grow.width / 2, y: grow.y + grow.height / 2 });
   await expect.poll(() => frame.evaluate((f) => f.getBoundingClientRect().height), { message: 'the app grew' }).toBeGreaterThan(before + 300);
   await block.locator('.rv-marks').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settled(page);

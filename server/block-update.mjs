@@ -14,6 +14,8 @@ import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
 import { revisedFiles } from './review-files.mjs';
 import { revisedReview } from './review-person.mjs';
+import { notKept, pastWith, pastWithout } from './review-revisions.mjs';
+import { skipsNamed, skipsOf } from './review-skips.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -44,7 +46,7 @@ function priorAnswerOf(existing) {
  * endSegment(), so they come as parameters.
  */
 /**
- * @param {{ files?: import('./review-files.mjs').ReviewFile[], held?: boolean }} [given]  a review’s images, read for this
+ * @param {import('./review-files.mjs').GivenFiles} [given]  a review’s images, read for this
  *   update (#780); held is set once the item holds them, so keptIfShown keeps their blobs (#828)
  */
 export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, endSegment }, given = {}) {
@@ -68,14 +70,14 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
     if (!kept.ok) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.errors.join(' ')}` };
   }
   // One that asks nothing new (inPlace) is written in place: an answered block stays so (#286, #901, #2214).
-  const { files, newFiles } = reviewImages(apps, v.block, existing, given.files);
-  const stays = existing.answered && !newFiles ? keptAnswered(apps, where, existing, v.block, { now, reviews }) : null;
+  const { files, newFiles, skips } = reviewImages(apps, v.block, existing, given);
+  const stays = existing.answered && !newFiles ? keptAnswered(apps, where, existing, v.block, { now, reviews, skips }) : null;
   if (stays) {
     // The images are the ones it already holds (no newFiles), so their blobs stay.
     if (given.files) given.held = true;
     return { ...stays, message: stays.message + note };
   }
-  const kept = ASKING.has(v.block.type) && !existing.answered && !newFiles ? keptWaiting(apps, where, existing, v.block, now) : null;
+  const kept = ASKING.has(v.block.type) && !existing.answered && !newFiles ? keptWaiting(apps, where, existing, v.block, { now, skips }) : null;
   if (kept) {
     if (given.files) given.held = true;
     return { ...kept, message: kept.message + note };
@@ -83,6 +85,13 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   /** @type {Record<string, any>} */
   const patch = { block: v.block, answered: false, answer: null, closed: null, revision: (existing.revision ?? 1) + 1, updatedAt: now, ...files, ...reviews };
   Object.assign(patch, priorAnswerOf(existing));
+  if (v.block.type === 'review')
+    try {
+      patch.past = pastWith(apps.store, where, existing, v.block);
+      patch.revisedAt = now;
+    } catch (e) {
+      return notKept(existing, e);
+    }
   if (v.block.type === 'progress') Object.assign(patch, stampSteps(existing, v.block, now));
   // Asking again belongs to this turn, so its end shows the person this agent needs them (#69).
   if (ASKING.has(v.block.type) && turn) patch.turnId = turn.id;
@@ -116,18 +125,20 @@ function asked(apps, se, existing, patch, where, method, ...how) {
  * What a review reads besides its text on an update: its images (#780), the update’s list or the last revision’s,
  * with what it replaces kept for the diff; or, for an app review, the code of the app it reviews, which the item
  * keeps (appCode, apps.mjs) since a new one is the next revision (#2214). newFiles: whether the person sees something new.
+ * skips: what the update changes in the files the review was shown without (#2219), which alone is no revision.
  * Not a review: nothing to keep.
- * @param {any} apps @param {any} block @param {any} existing @param {import('./review-files.mjs').ReviewFile[] | undefined} given
+ * @param {any} apps @param {any} block @param {any} existing @param {import('./review-files.mjs').GivenFiles} given
  */
 function reviewImages(apps, block, existing, given) {
-  if (block.type !== 'review') return { files: null, newFiles: false };
+  if (block.type !== 'review') return { files: null, newFiles: false, skips: {} };
   if (block.format === 'app') {
     const appCode = appCodeOf(apps, block.appId);
     // One shown before #2214 has no code recorded, so its first update asks again, as every update did then.
-    return { files: { appCode }, newFiles: appCode !== existing.appCode };
+    return { files: { appCode }, newFiles: appCode !== existing.appCode, skips: {} };
   }
-  const files = revisedFiles(existing, given);
-  return { files, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
+  const files = revisedFiles(existing, given.files);
+  const skips = skipsOf(existing, given.skipped);
+  return { files: { ...files, ...skips }, skips, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
 }
 
 /**
@@ -169,15 +180,15 @@ function inPlace(block, was) {
  * refuse their answer as stale and mark “Changes since you looked” over an empty diff. A withdrawn or dismissed block
  * counts as answered, so an update to it asks again, as before.
  * Returns the tool’s reply, or null when the update asks again.
- * @param {any} apps @param {string} where @param {any} existing @param {any} block @param {number} now
+ * @param {any} apps @param {string} where @param {any} existing @param {any} block @param {{ now: number, skips: Record<string, any> }} at
  */
-function keptWaiting(apps, where, existing, block, now) {
+function keptWaiting(apps, where, existing, block, { now, skips }) {
   if (!inPlace(block, existing.block)) return null;
   // Named by what’s written: the revision’s previous stays, whatever was sent.
   const written = keptPrevious(block, existing.block);
-  const differ = changedKeys(written, existing.block);
+  const differ = [...changedKeys(written, existing.block), ...skipsNamed(skips)];
   if (!differ.length) return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.` };
-  apps.threads.patchItem(where, existing.id, { block: written, updatedAt: now });
+  apps.threads.patchItem(where, existing.id, { block: written, updatedAt: now, ...pastWithout(existing, written), ...skips });
   return { ok: true, message: `Updated the ${differ.join(', ')} of ${block.id}; it still waits on the person as it was, since nothing they’d answer changed.` };
 }
 /**
@@ -185,15 +196,15 @@ function keptWaiting(apps, where, existing, block, now) {
  * outcome (#286, #901, #2214); its reply names what was written, not what was sent. Returns the tool’s reply, or null
  * when the update asks again: one identical to the block, or that changes what the person would answer.
  * @param {any} apps @param {string} where @param {any} existing @param {any} sent  the update, checked
- * @param {{ now: number, reviews: Record<string, any> }} at
+ * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any> }} at
  */
-function keptAnswered(apps, where, existing, sent, { now, reviews }) {
+function keptAnswered(apps, where, existing, sent, { now, reviews, skips }) {
   // Decided on what would be written, so one sent back unchanged asks again, though it left previous out (#286).
   const block = { ...keptPrevious(sent, existing.block), outcome: existing.block.outcome };
   // Read before the write, which patches the item in place.
-  const wrote = changedKeys(block, existing.block);
+  const wrote = [...changedKeys(block, existing.block), ...skipsNamed(skips)];
   if (!wrote.length || existing.closed || !inPlace(sent, existing.block)) return null;
-  apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews });
+  apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews, ...pastWithout(existing, block), ...skips });
   return {
     ok: true,
     message: `Updated the ${wrote.join(', ')} of ${sent.id}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.`,
