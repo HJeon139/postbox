@@ -4,7 +4,7 @@
 // revised text by its line. A repaint the person made (a click, a view they chose) isn’t held: it’s drawn from the
 // same block.
 
-import { followLines } from '/shared/review-diff.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 import { boxOf, lineOf, nearest, placer } from './review-hold.mjs';
 import { canScroll } from './scroll-input.mjs';
 

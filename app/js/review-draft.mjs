@@ -1,6 +1,6 @@
 // The local answer in one review block, and which comment box is open. Kept outside the renderer at its size ceiling.
 
-import { followLines } from '/shared/review-diff.mjs';
+import { followLines } from '/shared/review-follow.mjs';
 import { restoreReviewDraft } from './review-draft-store.mjs';
 
 /** The first local answer for a review block. @param {string} content */
@@ -25,7 +25,8 @@ export const newReviewDraft = (content) => ({
   // Which box last had focus, kept while it’s rebuilt, so a repaint gives focus back only to the box that had it.
   focusedBox: null,
   verdict: 'request_changes',
-  view: 'diff',
+  // Lines as they are, or with what the revision changed: 'plain' or 'diff', once it’s first drawn (viewOf).
+  view: null,
   error: null,
   on: content,
 });

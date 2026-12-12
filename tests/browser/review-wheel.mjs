@@ -218,14 +218,20 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
     const diagram = r.block.getByTitle('Diagram');
     await diagram.scrollIntoViewIfNeeded();
     await expect(diagram).toHaveAttribute('data-sized', '1');
+    // This scroll by script is over before anyone comments: the panel can put back one it hasn’t heard of yet.
+    await settled(page);
   }
   r.comment();
+  // Finished threads aren’t in the draft (#2213), and the scroll has to stop short of the page’s end, which the
+  // conversation would follow: open ones make it tall.
+  r.spread();
   await synced(page, room.app);
   await expect(r.block.getByText(/^@critic on line \d+ in revision 3/)).not.toHaveCount(0);
   await settled(page);
   await pointAt(page, r.block);
   await page.mouse.wheel(0, 3000);
   await settled(page);
+  if (where !== 'full screen') await expect(page.locator('.transcript', { has: r.block }), 'short of the end').toHaveAttribute('data-view-mode', 'reading');
   return r;
 }
 
@@ -322,4 +328,16 @@ export async function scrolled(page, block) {
       }),
   );
   await settled(page);
+}
+
+/**
+ * Waits for the person’s scroll to start, which a key’s can do some frames after it, and to end. Returns where el is then.
+ * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block
+ * @param {import('@playwright/test').Locator} el @param {number} before  its top before the scroll
+ */
+export async function moved(page, block, el, before) {
+  const top = () => el.evaluate((x) => x.getBoundingClientRect().top);
+  await expect.poll(async () => Math.abs((await top()) - before), { message: 'the view moved' }).toBeGreaterThan(50);
+  await scrolled(page, block);
+  return top();
 }

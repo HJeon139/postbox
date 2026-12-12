@@ -32,19 +32,17 @@ test('#2214 replies and resolves at revision 10 leave it revision 10, and the ne
   expect(open()).toHaveLength(0);
   expect(r.itemOf().revision).toBe(10);
   await synced(page, room.app);
-  const changes = r.block.getByRole('radiogroup', { name: 'Changes' });
-  await expect(changes.getByRole('radio', { name: 'Diff revision 9 → 10', exact: true }), 'the diff is still the content’s').toBeVisible();
+  await expect(r.block.locator('.app-note'), 'the diff is still the content’s').toHaveText('Changes since revision 9');
   await expect(r.block.getByText('Looking.').first(), 'and the replies show').toBeAttached();
-  // Every reviewer reviewed this revision, so the bar names none as on an earlier one.
-  await expect(r.block.locator('.rv-reviewers')).not.toContainText(', on revision');
+  await expect(r.block.locator('.rv-said')).toContainText('critic asked for changes to revision 10');
 
   r.revise();
   expect(r.itemOf().revision).toBe(11);
   await synced(page, room.app);
-  await expect(r.block.getByText('Revision 11 arrived.', { exact: false })).toBeVisible();
+  await expect(r.block.locator('.rv-revision')).toContainText('Revision 11');
 });
 
-test('#2214 a reply, a resolve, a reopen or a new title, each drawn as it lands, shows no “Revision N arrived” and moves nothing; a content revision does', async ({
+test('#2214 a reply, a resolve, a reopen or a new title, each drawn as it lands, keeps the revision’s number and moves nothing; a content revision counts', async ({
   page,
 }) => {
   const r = await room.open(page, 'No notice for replies', { revisions: 3 });
@@ -52,7 +50,7 @@ test('#2214 a reply, a resolve, a reopen or a new title, each drawn as it lands,
   r.comment();
   await synced(page, room.app);
   const author = r.tools('author');
-  const notice = r.block.getByText(/^Revision \d+ arrived\./);
+  const revision = r.block.locator('.rv-revision');
   const view = r.block.locator('[aria-label="View"] [aria-checked="true"]');
   /** Where the review is: its place among the conversation’s items, which a revision that asks again would move to the end. */
   const place = () =>
@@ -72,7 +70,7 @@ test('#2214 a reply, a resolve, a reopen or a new title, each drawn as it lands,
     const done = author.update_block({ block: { ...base, ...next() } });
     expect(done.ok, done.message).toBe(true);
     await synced(page, room.app);
-    await expect(notice, `${what}: no notice`).toHaveCount(0);
+    await expect(revision, `${what}: still revision 3`).toContainText('Revision 3');
     expect({ place: await place(), view: await view.textContent() }, `${what}: nothing moved`).toEqual(was);
   }
   await expect(r.block.getByText('storage-plan.md'), 'the new title shows').toBeVisible();
@@ -80,5 +78,5 @@ test('#2214 a reply, a resolve, a reopen or a new title, each drawn as it lands,
 
   r.revise();
   await synced(page, room.app);
-  await expect(notice, 'a content revision says so').toHaveText(/^Revision 4 arrived\./);
+  await expect(revision).toContainText('Revision 4');
 });

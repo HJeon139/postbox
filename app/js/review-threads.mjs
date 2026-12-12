@@ -4,11 +4,10 @@
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { authorName } from '/shared/review-comments.mjs';
-import { h, icon, plural, trusted } from './dom.mjs';
+import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, parkComment, saveEdit } from './review-draft.mjs';
-import { revisionOf } from './review-view.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
@@ -19,11 +18,14 @@ const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === ke
  */
 export function threadBox(key, env) {
   const { b, d, done } = env;
-  const parts = (b.threads ?? []).filter((t) => on(b, t, key)).map((t) => threadOf(t, env));
+  const parts = env.threads.filter((t) => on(b, t, key)).map((t) => threadOf(t, env));
   for (const c of d.comments.filter((x) => on(b, x, key))) parts.push(draftOf(c, env));
   if (!done && d.composing === key) parts.push(composer(key, env));
   return parts;
 }
+
+/** A thread of a revision whose text isn’t here to show it on, with where it was and what it was on. @param {any} t @param {any} env */
+export const threadAlone = (t, env) => threadOf(t, { ...env, alone: true });
 
 /**
  * A thread the agent keeps on the block: who said what, and whether it’s resolved. The person’s last comment in it has
@@ -36,6 +38,7 @@ function threadOf(t, env) {
   return h(
     'div.rv-thread',
     { class: resolved ? 'resolved' : '' },
+    oldText(t, env),
     t.comments.map((c, i) =>
       h(
         'div.c',
@@ -43,7 +46,8 @@ function threadOf(t, env) {
           'span.meta',
           // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
           h('b', authorName(c.author).replace(/^@/, '')),
-          i === 0 ? h('span.status-tag', { class: resolved ? 'ok' : 'open' }, resolved ? [icon('check', 'i-sm'), 'Resolved'] : 'Open') : null,
+          i === 0 ? statusTag(t, env) : null,
+          i === 0 && env.alone ? h('span', typeof t.line === 'number' ? `line ${t.line}` : t.anchor) : null,
           i === 0 ? quoted(t.quote) : null,
           c.edited ? h('span.status-tag', 'Edited') : null,
           i === mine && !open && !env.closed ? correctButton(t, env) : null,
@@ -53,6 +57,23 @@ function threadOf(t, env) {
     ),
     open ? correctionBox(t, env) : null,
   );
+}
+
+/** The line a thread was on, where the text on screen no longer has it. @param {any} t @param {any} env */
+function oldText(t, env) {
+  if (!t.outdated || (env.past && !env.alone)) return null;
+  return h('blockquote.rv-old', t.outdated.excerpt.split('\n')[t.outdated.row ?? 0]);
+}
+
+/**
+ * A thread’s status, as its first comment shows it: outdated once its text went (#2213), and in the draft, where it
+ * stays while the person writes in it, that its text changed. @param {any} t @param {any} env
+ */
+function statusTag(t, env) {
+  if (t.outdated && !env.past) return h('span.status-tag', 'Its text changed');
+  if (t.status === 'resolved') return h('span.status-tag.ok', icon('check', 'i-sm'), 'Resolved');
+  if (t.outdated) return h('span.status-tag', 'Outdated');
+  return h('span.status-tag.open', 'Open');
 }
 
 /**
@@ -163,27 +184,4 @@ function composer(key, { b, d, closeComposer }) {
     onSave: add,
     onCancel: () => closeComposer(key),
   });
-}
-
-const VERDICTS = { comment: 'Comment', approve: 'Approve', request_changes: 'Request changes' };
-/** A verdict’s label, by an own key only: a name every object inherits shows as given. */
-const verdictLabel = (v) => (Object.hasOwn(VERDICTS, v) ? VERDICTS[v] : v);
-/**
- * Who else reviewed the draft (#133), for its review bar: “2 comments from @critic (Request changes)”. Their comments
- * are threads on it; their verdict doesn’t answer it. @param {any} item @param {any} b
- */
-export function reviewersOf(item, b) {
-  /** @type {Map<string, { n: number, verdict?: string, revision: number }>} */
-  const by = new Map();
-  for (const r of item.reviews ?? []) {
-    // The person’s own review (#1143) is their answer, not a reviewer’s.
-    if (r.person) continue;
-    const was = by.get(r.handle);
-    by.set(r.handle, { n: (was?.n ?? 0) + r.threads.length, verdict: r.verdict ?? was?.verdict, revision: r.revision });
-  }
-  const said = [...by].map(([handle, r]) => {
-    const on = r.revision !== revisionOf(item, b) ? `, on revision ${r.revision}` : '';
-    return `${plural(r.n, 'comment')} from ${handle}${r.verdict ? ` (${verdictLabel(r.verdict)})` : ''}${on}`;
-  });
-  return said.length ? h('span.rv-reviewers', ' · ', said.join(' · ')) : null;
 }

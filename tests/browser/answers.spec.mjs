@@ -66,6 +66,8 @@ async function conversation(page, title, ask, id) {
   await synced(page, app);
   rt.sendMessage(thread.id, { text: ask });
   const itemOf = () => rt.store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === id);
+  // With no id, the test shows its own.
+  if (id === null) return { block: page.locator('#main [data-block-item]').last(), tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
   await expect.poll(() => !!itemOf(), { message: 'the block' }).toBe(true);
   const block = page.locator(`[data-block-item="${itemOf().id}"]`);
   await expect(block).toBeVisible();
@@ -73,19 +75,10 @@ async function conversation(page, title, ask, id) {
   return { thread, itemOf, block, events, tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
 }
 const button = (block, label) => block.getByRole('button', { name: label, exact: true });
-/** The notice is below the block’s buttons, so it moves none of them, and it isn’t focused. */
-async function noticeOutOfTheWay(block) {
-  const notice = block.locator('.stale-note');
-  await expect(notice, 'a status, not an alert').toHaveAttribute('role', 'status');
-  await expect(notice, 'never focused').not.toBeFocused();
-  const below = await notice.evaluate((n) => {
-    const foot = [...(n.parentElement?.querySelectorAll('.block-foot') ?? [])].at(-1);
-    return !!foot && foot.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1;
-  });
-  expect(below, 'below the buttons').toBe(true);
-}
 
-test('#123 a review that changed while you commented: the notice and diff show as it changes, your comment kept, and one Submit sends it', async ({ page }) => {
+test('#123 a review that changed while you commented: its revision shows as it changes, your comment and view kept, and one Submit sends it', async ({
+  page,
+}) => {
   const { itemOf, block, events, tools } = await conversation(page, 'Review changes', 'review', 'issue');
   const refused = [];
   page.on('response', (r) => r.request().method() === 'POST' && r.status() === 409 && refused.push(r.url()));
@@ -100,22 +93,24 @@ test('#123 a review that changed while you commented: the notice and diff show a
     tools.update_block({ block: review(V2) });
     await expect(block.locator('.g-mark[data-line="6"]'), 'revision 2 on screen').toBeAttached();
   });
-  await test.step('with no click: the notice, the diff, your comment on its line, now line 4, and the notice never focused', async () => {
-    await expect(block.locator('.stale-note')).toHaveText(/^Revision 2 arrived\. Your comments are kept\./);
-    const since = block.getByRole('radiogroup', { name: 'Changes' }).getByRole('radio', { name: 'Changes since you looked', exact: true });
-    await expect(since, 'the diff from the text you saw').toHaveAttribute('aria-checked', 'true');
+  const view = (/** @type {string} */ name) => block.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name, exact: true });
+  await test.step('with no click: the new revision’s number, still in Lines, and no notice; Changes has the diff, with your comment on its line, now line 4', async () => {
+    await expect(block.locator('.rv-revision')).toContainText('Revision 2');
+    await expect(block.locator('.stale-note')).toHaveCount(0);
+    await expect(view('Lines'), 'your view stays').toHaveAttribute('aria-checked', 'true');
+    await view('Changes').click();
+    await expect(block.locator('.app-note'), 'from the text you saw').toHaveText('Changes since revision 1');
     await expect(block.locator('.rv-line.add', { hasText: 'Seen on 22 October.' }), 'the added line is marked').toHaveCount(1);
     const draft = block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
     await expect(draft, 'your draft comment is kept').toContainText('Say which build.');
     expect.soft(await draft.evaluate((d) => d.previousElementSibling?.textContent ?? ''), 'it follows its line').toContain('Steps to reproduce:');
-    await noticeOutOfTheWay(block);
     expect(itemOf().answered, 'nothing was answered').toBeFalsy();
     if (process.env.SHOTS) await block.screenshot({ path: join(process.env.SHOTS, 'review-changed.png') });
   });
-  await test.step('revision 3 arrives: the block shows it, still with the notice, and the diff still runs from revision 1', async () => {
+  await test.step('revision 3 arrives: the block shows it, and the diff still runs from revision 1', async () => {
     tools.update_block({ block: review(V3) });
     await expect(block.locator('.g-mark[data-line="7"]'), 'revision 3 on screen').toBeAttached();
-    await expect(block.locator('.stale-note')).toBeVisible();
+    await expect(block.locator('.app-note')).toHaveText('Changes since revision 1');
     await expect(block.locator('.rv-line.add', { hasText: 'Seen on 22 October.' }), 'revision 2’s line is still marked').toHaveCount(1);
   });
   await test.step('one Submit goes through, for revision 3, with the comment on line 4', async () => {
@@ -135,9 +130,8 @@ test('#123 a choice that changed while you picked: the notice shows as it change
   await claims.click();
   tools.update_block({ block: choice('Load which first? The claims are ready now.') });
   await expect(block, 'revision 2 of the choice').toContainText('ready now');
-  await expect(block.locator('.stale-note')).toHaveText(/^The agent changed this since you first saw it\./);
+  await expect(block.locator('.stale-note')).toHaveText('Changed since you first saw it');
   await expect(claims, 'your pick is kept').toHaveAttribute('aria-checked', 'true');
-  await noticeOutOfTheWay(block);
   expect(itemOf().answered, 'still open').toBeFalsy();
   await button(block, 'Send choice').click();
   await expect
@@ -146,3 +140,52 @@ test('#123 a choice that changed while you picked: the notice shows as it change
   await synced(page, app);
   expect(events().length, 'one answer reached the agent').toBe(1);
 });
+
+/** Where a block’s bottom buttons are, from its top. */
+const buttonsIn = (block) =>
+  block.evaluate((b) =>
+    [...b.querySelectorAll('.block-foot button')].map((x) => ({ name: x.textContent, top: x.getBoundingClientRect().top - b.getBoundingClientRect().top })),
+  );
+const KINDS = {
+  choice: { title: 'Pick one', prompt: 'Which now?', options: [{ id: 'a', label: 'A' }] },
+  form: { title: 'A form', fields: [{ id: 'name', kind: 'text', label: 'Name' }] },
+  confirm: { title: 'Delete it', statement: 'Delete both.', confirmLabel: 'Delete it' },
+};
+for (const width of [375, 1440, 2560])
+  for (const [type, parts] of Object.entries(KINDS))
+    test(`#123 a ${type} says it changed in its header: no button moves, and nothing is below them (${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const { block, tools } = await conversation(page, `Changed ${type} ${width}`, 'nothing', null);
+      const shown = { id: 'asked', type, version: 1, fallback: 'x', ...parts };
+      expect(tools.show_block({ block: shown }).ok).toBe(true);
+      await synced(page, app);
+      const was = await buttonsIn(block);
+      expect(was.length).toBeGreaterThan(1);
+      // Changed, and as tall as it was: what moves is the notice’s doing.
+      const [key, to] =
+        type === 'form' ? ['fields', [{ id: 'name', kind: 'text', label: 'Title' }]] : [type === 'choice' ? 'prompt' : 'statement', 'Which one.'];
+      expect(tools.update_block({ block: { ...shown, [key]: to } }).ok).toBe(true);
+      await synced(page, app);
+      const notice = block.locator('.stale-note');
+      await expect(notice).toBeVisible();
+      await expect(notice, 'a status, not an alert').toHaveAttribute('role', 'status');
+      await expect(notice, 'in the header').toHaveText(/^Changed/);
+      expect(await notice.evaluate((n) => Boolean(n.closest('.block-head')))).toBe(true);
+      expect(await buttonsIn(block), 'no button moved').toEqual(was);
+      expect(await textUnder(block), 'nothing is below the buttons').toEqual([]);
+    });
+
+/** The text drawn below a block’s bottom buttons. */
+const textUnder = (block) =>
+  block.evaluate((b) => {
+    const last = Math.max(...[...b.querySelectorAll('.block-foot button')].map((x) => x.getBoundingClientRect().bottom));
+    const texts = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    const below = [];
+    for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+      const at = document.createRange();
+      at.selectNodeContents(t);
+      const box = at.getBoundingClientRect();
+      if (box.height && box.top >= last) below.push(t.textContent);
+    }
+    return below;
+  });

@@ -130,7 +130,7 @@ flowchart LR
 | Folder | Modules | What it owns | Its modules: where each is now, relative to the tree, → its new name |
 |---|---|---|---|
 | `shared/state/` | 10 | The state shape and the reducer both sides run, the log’s line format, and what the page reads of the state. | `state`, `state-archive` → `archive`, `state-assets` → `assets`, `state-hosts` → `hosts`, `log-lines`, `item-index`, `conversation`, `thread-header`, `needs`, `step-fold` |
-| `shared/blocks/` | 10 | The block catalog and its schema, block events and updates, reactions and review shapes. | `catalog`, `schema`, `block-updates` → `updates`, `events`, `number-range`, `reactions`, `review-comments`, `review-diff`, `review-files`, `review-lines` |
+| `shared/blocks/` | 13 | The block catalog and its schema, block events and updates, reactions and review shapes. | `catalog`, `schema`, `block-updates` → `updates`, `changed-lines`, `events`, `line-diff`, `number-range`, `reactions`, `review-comments`, `review-diff`, `review-files`, `review-follow`, `review-lines` |
 | `shared/markdown/` | 10 | The Markdown renderer and what it draws: math, code, diagrams, links, file types, its cut and its plain text. | `markdown`, `markdown-inline` → `inline`, `markdown-cut` → `cut`, `markdown-plain` → `plain`, `math`, `highlight`, `diagram-lint`, `urls`, `invisible`, `files` |
 | `shared/text/` | 7 | Text helpers and search: parts, regular expressions, BM25 and the search index. | `text`, `text-parts` → `parts`, `regex`, `bm25`, `search-index`, `search-text`, `slash-line` |
 | `shared/work/` | 5 | The work ledger’s shape, its index and a turn’s list. | `work`, `work-index`, `work-list` → `list`, `diff`, `git-push` |

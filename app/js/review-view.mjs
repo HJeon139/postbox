@@ -19,10 +19,12 @@ const FOCUSABLE = 'button, [href], input, select, textarea, summary, iframe, [ta
  * @param {any} item @param {any} b @param {any} d @param {boolean} hasDiff @returns {'preview' | 'lines'}
  */
 export function viewOf(item, b, d, hasDiff) {
+  // Opened at a revision with changes to read, it shows them; one that arrives later moves the person to no other view.
+  d.view ??= hasDiff ? 'diff' : 'plain';
   if (b.format !== 'markdown') return 'lines';
   const revision = revisionOf(item, b);
   // Once the page has drawn it, the view is the person’s: a revision that arrives keeps it (designs/review-experience.md,
-  // “Revisions don’t move the person”), and its notice offers the changes (revisedNote).
+  // “Revisions don’t move the person”); Changes shows what it changed.
   if (d.mode) return d.mode;
   let saved = null;
   try {
@@ -48,20 +50,21 @@ export function setView(item, b, d, mode) {
 
 /**
  * Two or more choices, one pressed. After a choice the block is drawn again, and focus stays on it.
- * @param {string} label @param {[string, string][]} options  value and label @param {string} value
+ * @param {string} label @param {[string, string, boolean?][]} options  value, label, and whether it can’t be chosen @param {string} value
  * @param {(v: string) => HTMLElement} choose  draws the block again
  */
 export function seg(label, options, value, choose) {
   return h(
     'span.seg',
     { role: 'radiogroup', 'aria-label': label },
-    options.map(([v, text]) =>
+    options.map(([v, text, off]) =>
       h(
         'button',
         {
           type: 'button',
           role: 'radio',
           'aria-checked': String(v === value),
+          disabled: off === true,
           onclick: () => /** @type {HTMLElement | null} */ (choose(v).querySelector(`[aria-label="${label}"] [aria-checked="true"]`))?.focus(),
         },
         text,
@@ -155,25 +158,3 @@ addEventListener('keydown', (e) => {
     (e.shiftKey ? last : first).focus();
   }
 });
-
-/**
- * The notice on a draft revised since the page showed it: which revision arrived, under the block’s buttons, so it
- * never moves one under the pointer, and never taking focus. Show changes opens Lines with the diff from the text the
- * person first saw, unless that’s already open. @param {number} revision @param {(() => void) | null} show
- */
-export function revisedNote(revision, show) {
-  return h(
-    'div.callout.stale-note',
-    { role: 'status' },
-    icon('edit'),
-    h('span', `Revision ${revision} arrived. Your comments are kept.`),
-    show ? h('button.btn.sm.ghost', { type: 'button', onclick: show }, 'Show changes') : null,
-  );
-}
-
-/** Show changes: Lines, with the diff, and focus on the choice of changes. @param {any} item @param {any} b @param {any} d @param {() => HTMLElement} rerender */
-export function showChanges(item, b, d, rerender) {
-  setView(item, b, d, 'lines');
-  d.view = 'diff';
-  /** @type {HTMLElement | null} */ (rerender().querySelector('[aria-label="Changes"] [aria-checked="true"]'))?.focus();
-}

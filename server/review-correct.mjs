@@ -45,7 +45,8 @@ export function correctComment(rt, threadId, itemId, values) {
     blockId: it.block.id,
     revision: it.revision ?? 1,
     action: 'correct',
-    values: { threadId: thread.id, ...where, replaces: replaces.text, text },
+    // An outdated thread’s place is on the revision its text went in (#2213): the event names it.
+    values: { threadId: thread.id, ...where, ...(thread.outdated ? { onRevision: thread.outdated.revision } : {}), replaces: replaces.text, text },
   };
   // As an answer reaches it (blocks.mjs, act): an entry in the agent’s inbox, pointing at the block.
   if (se) rt.delivery.send({ sessionId: se.id, threadId, source: 'answer', itemId, from: 'you', message: { kind: 'event', event, blockItemId: itemId } });

@@ -154,25 +154,24 @@ test.describe('dark', () => {
   });
 });
 
-test('#248 a draft revised without a revision of its own shows as v2 then v3, and Show changes opens its diff in Lines', async ({ page }) => {
+test('#248 a draft revised without a revision of its own shows as v2 then v3, and Changes shows its diff', async ({ page }) => {
   const { rt } = room.app;
   const { thread, block, itemOf } = await room.withReview(page, 'Revised');
-  await expect(block.locator('.block-head .small.dim').filter({ hasText: /^Revision \d+$/ })).toHaveText('Revision 1');
-  const changes = block.locator('[aria-label="Changes"]');
+  await expect(block.locator('.rv-revision')).toContainText('Revision 1');
   for (const n of [2, 3]) {
     rt.sendMessage(thread.id, { text: `@drafter revise ${n}` });
     await expect.poll(() => itemOf().revision, { message: `revision ${n}` }).toBe(n);
     await room.idle();
     await synced(page, room.app);
-    await expect(block.getByRole('status'), `revision ${n}’s notice`).toContainText(`Revision ${n} arrived.`);
+    await expect(block.locator('.rv-revision')).toContainText(`Revision ${n}`);
     // The view stays the person’s (designs/review-experience.md, “Revisions don’t move the person”): Preview, until
-    // they ask for the changes, and Lines after.
+    // they ask for the changes, and Changes after.
     if (n === 2) {
       await expect(viewRadio(block, 'Preview'), 'revision 2 keeps Preview').toHaveAttribute('aria-checked', 'true');
-      await block.getByRole('button', { name: 'Show changes', exact: true }).click();
+      await viewRadio(block, 'Changes').click();
     }
-    await expect(viewRadio(block, 'Lines'), `revision ${n} in Lines`).toHaveAttribute('aria-checked', 'true');
-    await expect(changes.getByRole('radio'), `v${n}, with its diff`).toHaveText([`Diff revision ${n - 1} → ${n}`, `Revision ${n}`]);
+    await expect(viewRadio(block, 'Changes'), `revision ${n}’s`).toHaveAttribute('aria-checked', 'true');
+    await expect(block.locator('.app-note'), 'from the text first seen').toHaveText('Changes since revision 1');
   }
 });
 
@@ -189,7 +188,7 @@ test('#248 an outcome recorded on an approved review isn’t a revision: it stil
   expect(itemOf().revision ?? 1, 'recording the outcome did not raise the revision').toBe(1);
   arrange.setItem(rt, thread.id, itemOf().id, { revision: 2 }); // Older Postbox versions counted the outcome as a revision.
   await synced(page, room.app);
-  await expect(block.locator('.block-head .small.dim').filter({ hasText: /^Revision \d+$/ })).toHaveText('Revision 1');
+  await expect(block.locator('.rv-revision')).toContainText('Revision 1');
 });
 
 // A review draws its diagram again each time it redraws, here as the comment box closes. On CI’s runner Mermaid’s
