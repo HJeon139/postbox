@@ -105,16 +105,20 @@ export function renderReview(now, item, ctx, kit) {
   const threadBox = (key) => threadsFor(key, threadEnv);
 
   if (past && (past.text === null || b.format === 'app')) {
-    box.append(
-      h(
-        'div.rv-bare',
-        threads.map((t) => threadAlone(t, threadEnv)),
-      ),
+    const bare = h(
+      'div.rv-bare',
+      threads.map((t) => threadAlone(t, threadEnv)),
     );
+    box.append(bare);
+    queueMicrotask(() => enhanceMarkdown(bare));
     return node;
   }
-  if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox }));
-  else if (mode === 'preview') {
+  if (b.format === 'app') {
+    const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox });
+    const pins = app.querySelector('.rv-pins');
+    box.append(app);
+    queueMicrotask(() => enhanceMarkdown(pins));
+  } else if (mode === 'preview') {
     const all = [...threads, ...d.comments];
     // The lines with threads or drafts, and a line’s open comment box, which a revision can leave on a line (#123).
     const keys = [...new Set([...all.map((x) => x.line), d.composing].filter((n) => typeof n === 'number'))].sort((x, y) => x - y);
