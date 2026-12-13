@@ -87,6 +87,7 @@ for (const state of Object.keys(STATES))
       assert.equal(s.heard.length, before.heard + asks);
       if (name === 'a comment resolved') assert.equal(now.block.threads[0].status, 'addressed');
       assert.match(message, wrote ? new RegExp(`^Updated the ${wrote} of plan`) : /^Nothing in plan changed/);
+      assert.equal(/@critic is asked to re-review now/.test(message), asks === 1, 'and the reply says who is asked');
       if (state === 'waiting') return assert.match(message, /still waits on the person/);
       assert.match(message, state === 'answered' ? /stays answered, and every verdict on it stands/ : /still closed/);
       if (state === 'dismissed') assert.match(message, /the person dismissed it/);
@@ -129,9 +130,12 @@ test('an answer from before its comments were kept as threads makes them once, o
     s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'comment', comments: [{ line: 3, text: 'Old words.' }] });
     await s.settle();
     const { threads: _t, ...block } = s.item().block;
+    // As it was stored then: its comments name no thread.
+    const answer = { ...s.item().answer, values: { verdict: 'comment', comments: [{ line: 3, text: 'Old words.' }] } };
     s.rt.threads.patchItem(s.t.id, s.item().id, {
       block,
-      reviews: undefined,
+      answer,
+      reviews: [],
       ...(closed ? { closed: { by: 'agent', handle: 'author', reason: 'x', at: 1 } } : {}),
     });
     for (const title of ['a', 'b', 'c']) s.update({ title, threads: s.item().block.threads ?? [] });

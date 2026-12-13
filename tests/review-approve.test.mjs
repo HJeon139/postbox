@@ -70,6 +70,24 @@ test('3.13 the person reopens a resolved comment whose text is gone: it’s open
   await s.settle();
 });
 
+test('3.13, 3.16 a resolved comment on a quote that went and came back is on it again once the person reopens it', async () => {
+  const s = setup();
+  const quote = { line: 3, col: 1, endLine: 3, endCol: 8, quote: 'We inde' };
+  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'comment', comments: [{ ...quote, text: 'Who?' }] });
+  await s.settle();
+  const status = (/** @type {string} */ to) => s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'you-1-1', status: to });
+  status('resolved');
+  await s.settle();
+  const without = V1.replace('We index first.', 'Indexing is first.');
+  s.update({ content: without, previous: V1 });
+  assert.ok(s.thread('you-1-1').outdated);
+  s.update({ content: `One more line.\n${V1}`, previous: without });
+  assert.ok(s.thread('you-1-1').outdated, 'settled, it stays as it was');
+  status('open');
+  assert.deepEqual([s.thread('you-1-1').status, s.thread('you-1-1').line, s.thread('you-1-1').outdated], ['open', 4, undefined]);
+  await s.settle();
+});
+
 test('the author’s old copy never reopens its own settled comment', async () => {
   const s = setup();
   s.update({ threads: [{ id: 'own-1', status: 'open', line: 3, comments: [{ author: '@author', text: 'Unsure here.' }] }] });
