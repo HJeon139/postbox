@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.30.0 (2026-12-13)
+
+### Features
+
+- **blocks:** Dismiss is in a block’s header, away from its answer
+- **review:** a video plays in a review, and goes on as it's drawn again
+- **review:** an update's files are put in place as it's written
+- **review:** a review takes a video, and a file of up to 100 MiB
+- **review:** tell a video from a picture by its bytes
+
+### Fixes
+
+- **blocks:** going to a question lands on its answer, never on Dismiss
+- **review:** an older revision shows the pictures and videos it had then
+- **server:** quitting doesn't wait for an answer nobody reads
+
 ## 5.29.0 (2026-12-13)
 
 ### Features
