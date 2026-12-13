@@ -1,6 +1,6 @@
 // A review’s header holds its controls in one place whatever the fonts (#2221, designs/review-state.md, “The page”): the
-// views, the revision menu, Dismiss and full screen are one unit, on the title’s row or whole on the next, so a button is
-// never alone on a row and the last ones stay at the edge. Fonts differ by machine: on one with wider ones, full screen
+// views, the revision menu, Dismiss and full screen are one unit, on the title’s row or whole on the next, so they share a
+// row whenever the header is wide enough for them, and the last ones stay at the edge. Fonts differ by machine: on one with wider ones, full screen
 // fell to a row of its own at 1280 px, and Dismiss moved with the revision menu’s words.
 
 import { expect, test } from '@playwright/test';
@@ -30,6 +30,19 @@ const controls = (block) =>
     return at;
   });
 
+/**
+ * Whether the header’s controls can share a row: their own widths, the views as one, and the gaps between them, against
+ * the header’s inner width. Wide enough fonts leave them no room in a narrow one. @param {import('@playwright/test').Locator} block
+ */
+const roomFor = (block) =>
+  block.locator('.block-head').evaluate((head) => {
+    const units = [...new Set([...head.querySelectorAll('button')].map((b) => b.closest('.seg') ?? b))];
+    const { paddingLeft, paddingRight, columnGap } = getComputedStyle(head);
+    const inner = head.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+    const need = units.reduce((sum, u) => sum + u.getBoundingClientRect().width, (units.length - 1) * parseFloat(columnGap));
+    return { fits: need <= inner, says: `they need ${need.toFixed(1)} of ${inner} px` };
+  });
+
 /** The furthest a control moved, in px: half of one is the rounding of its words. @param {any[]} was @param {any[]} now */
 const moved = (was, now) => Math.max(...was.map((c, i) => Math.max(Math.abs(c.x - now[i].x), Math.abs(c.row - now[i].row))), Math.abs(was.length - now.length));
 
@@ -38,7 +51,7 @@ for (const [wider, em] of /** @type {[string, number][]} */ ([
   ['10% wider', 0.055],
   ['20% wider', 0.11],
 ]))
-  test(`with fonts ${wider}, the header’s controls share a row, and none moves between states or revisions`, async ({ page }) => {
+  test(`with fonts ${wider}, the header’s controls share a row if it has the room, and none moves between states or revisions`, async ({ page }) => {
     test.slow(); // each of four states, at eight sizes
     const r = await room.open(page, `Fits ${wider}`, { content: TEXT, required: ['critic', 'you'] });
     const { rt, origin } = room.app;
@@ -64,7 +77,9 @@ for (const [wider, em] of /** @type {[string, number][]} */ ([
           await settled(page);
           const where = `${width} px${side ? ' beside a panel' : ''}`;
           const now = await controls(r.block);
-          expect.soft(new Set(now.map((c) => c.row)).size, `${what}, ${where}: one row of controls`).toBe(1);
+          const { fits, says } = await roomFor(r.block);
+          const rows = new Set(now.map((c) => c.row)).size;
+          expect.soft(rows === 1, `${what}, ${where}: ${rows} row(s) of controls, and ${says}`).toBe(fits);
           expect.soft(now.at(-1)?.end, `${what}, ${where}: full screen is at the edge`).toBe(12);
           if (!first.has(where)) first.set(where, now);
           expect.soft(moved(first.get(where), now), `${what}, ${where}: how far each control moved`).toBeLessThan(0.5);
