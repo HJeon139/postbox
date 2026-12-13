@@ -53,7 +53,8 @@ test('#2213 an older revision opens on its own text, with the finished comments 
       });
     expect.soft(line, said).toBe(at.line);
   }
-  await expect(r.block.locator('.block-foot'), 'no verdict, no Submit and no Dismiss').toHaveCount(0);
+  await expect(r.block.locator('.block-foot'), 'no verdict and no Submit').toHaveCount(0);
+  await expect(r.block.getByRole('button', { name: 'Dismiss', exact: true }), 'in the header, and dimmed').toBeDisabled();
   await expect(r.block.getByRole('button', { name: /^Comment on line/ })).toHaveCount(0);
   await expect(viewRadio(r.block, 'Changes')).toBeDisabled();
   await r.block.getByRole('button', { name: 'Back to revision 5', exact: true }).click();
@@ -167,7 +168,7 @@ test('#2213 a revision that doesn’t load leaves the person where they are, and
   await expect(menuOf(r)).toContainText('Revision 3');
 });
 
-test('#2213 the block ends at its controls, whatever happens to it, and Dismiss is one of them', async ({ page }) => {
+test('#2213 the block ends at its controls, whatever happens to it, and Submit review is the last of them', async ({ page }) => {
   const r = await room.open(page, 'Ends at its controls', { revisions: 3 });
   const last = () =>
     r.block.evaluate((b) => {
@@ -176,13 +177,13 @@ test('#2213 the block ends at its controls, whatever happens to it, and Dismiss 
       const under = [...b.querySelectorAll('*')].filter(
         (x) => x.getClientRects().length && x.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 1,
       );
-      return { under: under.length, dismiss: [...foot.querySelectorAll('button')].at(-1)?.textContent };
+      return { under: under.length, last: [...foot.querySelectorAll('button')].at(-1)?.textContent };
     });
-  expect(await last()).toEqual({ under: 0, dismiss: 'Dismiss' });
+  expect(await last()).toEqual({ under: 0, last: 'Submit review' });
   await r.round();
   await synced(page, room.app);
   await expect(menuOf(r)).toContainText('Revision 4');
-  expect(await last(), 'after a revision').toEqual({ under: 0, dismiss: 'Dismiss' });
+  expect(await last(), 'after a revision').toEqual({ under: 0, last: 'Submit review' });
 });
 
 test('#2213 Changes compares with the revision before it, though the agent sent none to compare with', async ({ page }) => {
