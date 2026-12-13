@@ -1,6 +1,7 @@
 // Where server code reads store.pending, by file and function, with the reason each read decides a write: the pending
 // sites tests/store-held-guard.test.mjs places. Moved out of that file, which had reached its length limit.
 
+import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
 
 /** store.pending reads. */
@@ -146,7 +147,7 @@ export const PENDING = {
   // held commit keeps out of the published state (#1247’s class). And the agent deletePersona deletes, with its sessions,
   // any of them maybe made behind a held commit. The constructor binds Checks' send, which reads the
   // session a lint turn's entry goes to when it names no thread.
-  'runtime.mjs': ['constructor', 'createThread', 'resolveProposal', 'deletePersona', 'deletePersona', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
+  'runtime.mjs': ['constructor', 'createThread', 'resolveProposal', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
   // The reply with the mention, a side line right after its add, and sweeps of hop cards; the conversation's hop count,
   // the topic the wake answers in, and endChain's hops and queued wakes, each maybe held behind a commit (#796).
   // A session's change and notice diff against the session a held change left (#796's class in sessions).
@@ -166,15 +167,9 @@ export const PENDING = {
   // The session a clock line names, maybe just made, says which conversation the line goes to; and that
   // conversation’s newest clock line, maybe just added, whether a holding clock still needs one.
   'run-clock-notes.mjs': ['clockNote', 'repairClockNote', 'repairClockNote'],
-  // The members a delete keeps its room for, maybe joined behind a held commit (#796); the session it deletes, and the
-  // threads a conversation’s delete covers, any of them maybe made there too; and whether each other member is a retired
-  // fork, for −’s last-agent refusal (#1620). Every lookup comes before any change.
-  'session-lifecycle.mjs': ['conversationScope', 'conversationScope', 'deleteSession', 'deleteSession', 'deleteSession', 'deleteSession', 'deleteSession'],
   // An agent changed or deleted, and a deleted agent’s sessions, any of them maybe made behind a held commit.
   'personas.mjs': ['checked', 'update', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
-  // The project a delete takes, the projects it counts so the last one stays, and its conversations, any of them maybe
-  // made or deleted behind a held commit (#119).
-  'project-delete.mjs': ['deleteProject', 'deleteProject', 'deleteProject'],
+  ...DELETE_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
   // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the

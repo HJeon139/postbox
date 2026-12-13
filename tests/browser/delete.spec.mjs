@@ -1,10 +1,12 @@
 // Delete is just delete (#604, #599): one confirm says what goes, and after it
 // the conversation, the session or the persona is gone at once. There’s no Undo, and nothing waits on a window.
 
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { toggleReaction } from '../../server/reactions.mjs';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { axe } from './remote-hosts.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -46,6 +48,42 @@ test('deleting a conversation: the confirm says what goes and that it can’t be
   expect.soft(app.store.state.personas[p.id], 'the persona stays').toBeTruthy();
   expect.soft(arrange.scheduledTimers(app.rt), 'no timer waits to finish it').toBe(0);
   await expect.soft(page).not.toHaveURL(new RegExp(`#/t/${t.id}`));
+});
+
+test('a conversation whose review files can’t be set aside isn’t deleted, says why, and goes once they can', async ({ page }) => {
+  const { t, se } = withAgent('convstays');
+  const tools = app.rt.toolsFor(se.id);
+  const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown' };
+  expect(tools.show_block({ block: { ...draft, content: 'The first text.' } }).ok).toBe(true);
+  expect(tools.update_block({ block: { ...draft, content: 'Changed.' } }).ok).toBe(true);
+  // Its new name is taken, by a folder with something in it.
+  const taken = join(app.store.dir, 'reviews', `${t.id}.erased`);
+  mkdirSync(join(taken, 'in the way'), { recursive: true });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const del = async () => {
+    await page.getByRole('button', { name: `Manage ${t.title}` }).click();
+    await page
+      .getByRole('dialog', { name: 'Settings' })
+      .getByRole('button', { name: /^Delete .+…$/ })
+      .click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete conversation' }).click();
+  };
+  allowPageError(page, /status of 503/);
+  await del();
+  const toast = page.locator('#toasts');
+  await expect(toast).toContainText('Couldn’t delete it');
+  await expect(toast).toContainText('Review files can’t be set aside (ENOTEMPTY), so this conversation wasn’t deleted, and nothing changed.');
+  await expect(toast).toContainText('Check Postbox’s data folder, then try again.');
+  expect(app.store.state.threads[t.id], 'the conversation is there').toBeTruthy();
+  await expect(page).toHaveURL(new RegExp(`#/t/${t.id}`));
+  rmSync(taken, { recursive: true });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await page.reload();
+  await synced(page, app);
+  await del();
+  await expect.poll(() => app.store.state.threads[t.id]).toBeUndefined();
+  await expect.poll(() => readdirSync(join(app.store.dir, 'reviews'))).toEqual([]);
 });
 
 test('#1743 @agent /delete in a room removes the agent from it at once after its confirm, and its history stays as it was', async ({ page }) => {

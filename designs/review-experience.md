@@ -164,7 +164,7 @@ The person can open any revision and read it with the comments made on it (the o
 
 **When a text can’t be written** (a full disk), the revision is refused and the agent is told what to do next, so no revision’s text is lost without a word. Revisions replaced before this were never kept, and an app review has no text, since its app keeps its own versions.
 
-**Erasing:** a thread’s folder goes with it, and only on evidence of it (`server/review-folders.mjs`). The folder is renamed `<thread id>.erased`, the thread is removed, and the folder goes once that is on the disk. A load or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the erase never reached the disk. Any other folder nothing names is kept, as a room’s asset is. A fresh start removes them all.
+**Erasing:** a thread’s folder goes with it, and only on evidence of it (`server/review-folders.mjs`). Before a delete stops or removes anything, the folder is renamed `<thread id>.erased`, and if it can’t be, the delete is refused with nothing changed. Then the thread is removed, and the folder goes once that is on the disk. A load or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the erase never reached the disk. Any other folder nothing names is kept, as a room’s asset is. A fresh start removes them all.
 
 ### Media
 
