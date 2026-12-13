@@ -220,6 +220,9 @@ export function revisionMenu(item, b, ctx) {
     current: revision === on,
     run: () => void open(item, revision, current, ctx),
   });
+  // As wide as its longest words, whichever revision is on screen, so the header’s other controls stay where they are.
+  const words = [`Revision ${current} · updated ${ago(came)}`, ...past.map((/** @type {any} */ e) => `Revision ${e.revision}${e.at ? ` · ${ago(e.at)}` : ''}`)];
+  const widest = words.reduce((a, b) => (b.length > a.length ? b : a));
   const rows = () => [
     { heading: 'Revisions' },
     row(current, `Revision ${current}`, [ago(came), 'current', ...verdictLines(item, current)]),
@@ -235,6 +238,7 @@ export function revisionMenu(item, b, ctx) {
       id: `rv-revision-${item.id}`,
       // Its words change with each revision and each minute: block-focus.mjs finds it by this (#2241).
       'data-part': 'revision',
+      'data-widest': widest,
       'aria-haspopup': 'menu',
       onclick: (/** @type {any} */ e) => openMenu(e.currentTarget, rows(), { label: 'Revisions', className: 'versions' }),
     },

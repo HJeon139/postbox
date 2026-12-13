@@ -37,7 +37,11 @@ export function closing(node, item, dismiss) {
  */
 function inHeader(node, control) {
   const head = node.querySelector('.block-head');
-  if (control) head?.insertBefore(control, head.querySelector('.rv-full-btn'));
+  if (!control || !head) return;
+  // A review’s controls are in a group of their own (review-head.mjs).
+  const full = head.querySelector('.rv-full-btn');
+  if (full) full.before(control);
+  else (head.querySelector('.rv-controls') ?? head).append(control);
 }
 
 /** @param {HTMLElement} node @param {any} item @param {(setError: (message: string | null) => void) => void} dismiss */

@@ -64,10 +64,13 @@ export function reviewBox(b, d, at) {
   const title = hd.querySelector('.title');
   title.classList.add('mono');
   title.style.fontSize = '13px';
-  // The title, the state and whom it waits on are one group, which gives way, so no control moves as they change.
+  // The title, the state and whom it waits on are one group, which gives way, so no control moves as they change. The
+  // controls are another, which goes to a row of its own whole (block-close.mjs adds Dismiss to it).
   const standing = standingTags(item, { past: Boolean(past), titleId });
   title.title = title.textContent;
-  hd.prepend(h('div.rv-standing', title, ...standing.tags));
+  const kind = hd.querySelector('.kind');
+  const controls = [...hd.children].filter((el) => el !== title && el !== kind);
+  hd.replaceChildren(h('div.rv-lead', h('div.rv-standing', title, ...standing.tags), kind), h('div.rv-controls', controls));
   const since = isDiff
     ? h('div.app-note', icon('edit'), h('span', compared.revision > 0 ? `Changes since revision ${compared.revision}` : 'Changes since the text before it'))
     : null;

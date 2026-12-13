@@ -800,19 +800,22 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .block[data-review="rejected"], .rv-full[data-review="rejected"] { border-color: var(--alert-ink); }
 .block[data-review="accepted"], .rv-full[data-review="accepted"] { border-color: var(--good); }
 .block[data-review="closed"], .rv-full[data-review="closed"] { border-style: dashed; }
-/* The title, the state and whom it waits on give way together, so no control in the header moves: the room they ask for
-   is the same in every state. The block’s kind goes first, and then they have a row of their own, as in a thread’s panel,
-   which is narrow in any window. Not by a container query, which has the page laid out once more each time a review is
-   drawn. */
+/* A review’s header is two groups (review-head.mjs). The title, the state and whom it waits on give way together, with the
+   same room in every state. The controls are one unit, at the edge: too wide to fit beside the title, it goes to the next
+   row whole, so no button is ever alone on one. Their own widths decide it, not the window’s, as fonts differ by machine;
+   and not a container query, which has the page laid out once more each time a review is drawn. */
+.rv-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 30px 10px; flex: 1 1 250px; min-width: 0; height: 22px; overflow: hidden; }
 .rv-standing { display: flex; align-items: center; gap: 10px; flex: 1 1 250px; min-width: 0; }
-@media (max-width: 1279px) { .rv-box > .block-head > .kind { display: none; } }
-@media (max-width: 1120px) { .rv-standing { flex-basis: 100%; } }
-/* Beside an open panel, the conversation is as narrow as in a window that much smaller. */
-@media (max-width: 1719px) { .has-panel .main .rv-box:not(.rv-full) > .block-head > .kind { display: none; } }
-@media (max-width: 1560px) { .has-panel .main .rv-box:not(.rv-full) .rv-standing { flex-basis: 100%; } }
-@media (max-width: 700px) { .rv-when { display: none; } }
-.sidepanel .rv-box:not(.rv-full) > .block-head > .kind, .sidepanel .rv-box:not(.rv-full) .rv-when { display: none; }
-.sidepanel .rv-box:not(.rv-full) .rv-standing { flex-basis: 100%; }
+/* Where the kind doesn’t fit beside them, it wraps to a row that isn’t shown. */
+.rv-lead > .kind { flex: none; }
+.rv-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.rv-revision { display: inline-grid; grid-template-columns: auto auto; align-content: center; justify-content: space-between; column-gap: 6px; row-gap: 0; text-align: left; }
+.rv-revision::after { content: attr(data-widest); grid-column: 1; height: 0; overflow: hidden; visibility: hidden; }
+/* Only a thread’s panel and a phone are too narrow for the controls themselves: they start at the left, and wrap. */
+@media (max-width: 700px) { .rv-when { display: none; } .rv-controls { margin-left: 0; justify-content: flex-start; } .rv-revision::after { content: none; } }
+.sidepanel .rv-box:not(.rv-full) .rv-when { display: none; }
+.sidepanel .rv-box:not(.rv-full) .rv-controls { margin-left: 0; justify-content: flex-start; }
+.sidepanel .rv-box:not(.rv-full) .rv-revision::after { content: none; }
 .block-head .rv-standing .title { flex: 0 20 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-standing .status-tag { flex: none; height: 22px; padding: 0 9px; font-size: 12px; font-weight: 600; border-color: currentColor; white-space: nowrap; }
 .rv-waits { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dim); }
