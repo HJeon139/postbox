@@ -2,6 +2,7 @@
 // (designs/architecture/page-version.md, whose row each test names).
 
 import { expect, test } from '@playwright/test';
+import { clickApp, frameOf } from './app-pointer.mjs';
 import { app, CHOICE, FORM, holdsWhile, loads, mark, open, REVIEW, refuses, serve, starts, stays } from './page-version.mjs';
 import { synced } from './postbox.mjs';
 
@@ -118,12 +119,10 @@ const HOLDS = {
   '11 the person in an agent’s app': {
     hold: async (page, r) => {
       r.tools.show_app({ id: `app-${r.t.id}`, title: 'Notes', code: '<main><input aria-label="Note" /></main>', permissions: [] });
-      const app = page.locator('#main iframe.app-iframe');
-      await expect(app).toHaveAttribute('data-sized', '1');
-      const at = await app.boundingBox();
-      if (!at) throw new Error('the app isn’t on screen');
-      await page.mouse.click(at.x + 40, at.y + at.height / 2);
-      await expect(app).toBeFocused();
+      const frame = frameOf(page, 'Notes');
+      await expect(frame).toHaveAttribute('data-sized', '1');
+      await clickApp(page, 'Notes');
+      await expect(frame).toBeFocused();
     },
     free: (page) => page.locator('#composer-input').focus(),
   },
