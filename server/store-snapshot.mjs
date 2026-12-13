@@ -101,6 +101,9 @@ export async function snapshotNow(store) {
  * the covered segments is at or below the snapshot’s seq.
  */
 async function takeSnapshot(store) {
+  // What’s emitted from here is past this snapshot, so it’s no part of a line with what’s in it: a load refuses a line
+  // the snapshot cuts through (server/store-replay.mjs, applyGroup).
+  store.emitting = null;
   const cut = { ...store.state };
   const at = cut.seq;
   const included = store.sinceSnapshot;

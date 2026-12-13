@@ -180,7 +180,10 @@ test('the crash folders replay what each point had after its own last snapshot, 
     const dir = tempDir('pb-crash-points-');
     const whole = join(dir, 'whole');
     const log = await new Store(whole, { snapshotEvery: Number.POSITIVE_INFINITY }).load();
-    for (let i = 0; i < n; i++) log.emit('thread', { id: `t${i}`, members: [] });
+    for (let i = 0; i < n; i++) {
+      log.emit('thread', { id: `t${i}`, members: [] });
+      await log.flush(); // a line of its own, as a run of code’s is
+    }
     await log.close();
     const { folders } = await crashFolders(whole, join(dir, 'crash'), crashPoints(n, 16), { snapshotEvery: 16 });
     const replays = [];

@@ -99,6 +99,7 @@ export async function writeLog(data, events = LOG_EVENTS) {
     } else {
       store.emit('item.text', { threadId: THREAD, id, text: CHUNK });
     }
+    await null; // each a line of its own, as a streamed reply’s are
   }
   await store.close();
 }
