@@ -70,25 +70,27 @@ test('#2214 new words in a thread show at once, with no new revision', async () 
   assert.equal(s.now().block.threads[0].comments.at(-1)?.text, 'Yes.');
 });
 
-// Only a block that’s still waiting: an identical update to an answered one asks again on purpose (eb48fd94, #286).
-test('#593 an identical update after the person answered still asks again, so the rule is only for a waiting block', async () => {
+// An identical update to an answered or a withdrawn review asked again on purpose (eb48fd94, #286) until the owner
+// ruled on 12 December 2026 that only changed content does. Every state and update: review-only-changes.test.mjs.
+test('#593 an identical update after the person answered asks nothing again, and their answer stands', async () => {
   const s = await shown();
   await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
   s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(s.rt);
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
-  assert.match(r.message, /asks again/);
-  assert.equal(s.now().answered, false);
-  assert.equal(s.now().revision, 2);
+  assert.match(r.message, /stays answered/);
+  assert.equal(s.now().answered, true);
+  assert.equal(s.now().answer.values.verdict, 'approve');
+  assert.equal(s.now().revision ?? 1, 1);
 });
 
-test('#593 an identical update to a withdrawn block still asks again, as an update to it does', async () => {
+test('#593 an identical update to a withdrawn review leaves it closed', async () => {
   const s = await shown();
   await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: { id: review.id, withdraw: 'Not needed.' } }));
   assert.ok(s.now().closed);
   await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
-  assert.equal(s.now().closed, null);
-  assert.equal(s.now().revision, 2);
+  assert.ok(s.now().closed);
+  assert.equal(s.now().revision ?? 1, 1);
 });
 
 test('#593 a new figure on a waiting review is something the person sees, so it raises the revision', async () => {

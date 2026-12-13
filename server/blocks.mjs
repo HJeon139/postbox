@@ -53,7 +53,8 @@ const NOT_ANSWERS = {
 function refusal(rt, threadId, it) {
   const held = rt.store.pending.item(threadId, it.id) ?? it;
   const closed = [it, held].find((b) => b.closed?.by === 'agent')?.closed;
-  if (closed) return { message: `@${closed.handle} withdrew this, so it no longer asks. Only a new block, or an update to it, can ask again.` };
+  const again = it.block.type === 'review' ? 'a change to its content' : 'an update to it';
+  if (closed) return { message: `@${closed.handle} withdrew this, so it no longer asks. Only a new block, or ${again}, can ask again.` };
   // A review stays open after a verdict, for more comments and a new verdict, until the person dismisses it (#2215).
   if (it.block.type === 'review' && [it, held].some((b) => b.closed))
     return { message: 'You dismissed this review, so it takes no more comments. Say it in a message instead.' };

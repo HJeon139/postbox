@@ -68,7 +68,7 @@ function threadOf(t, env) {
 }
 
 /** Where a thread is, as its line says it. @param {any} t @param {any} env */
-const whereOf = (t, { b }) =>
+export const whereOf = (t, { b }) =>
   typeof t.line === 'number' ? `line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}` : (t.anchor ?? placeOf(placeKey(t, b), b));
 
 /**
@@ -83,9 +83,9 @@ function redrawn(node, t, env) {
   const item = node.closest('.transcript > [data-key]');
   const top = item?.getBoundingClientRect().top;
   node.replaceWith(next);
-  // Its math, diagrams and links, as when the review is drawn: from the draft’s box, since a link asks the nearest
-  // data-thread which conversation it’s in, and the comment thread has one of its own.
-  const doc = next.closest('.rv-doc');
+  // Its math, diagrams and links, as when the review is drawn: from the box its threads are in, since a
+  // link asks the nearest data-thread which conversation it’s in, and the comment thread has one of its own.
+  const doc = next.closest('.rv-doc, .rv-pins, .rv-bare');
   if (doc) enhanceMarkdown(doc);
   if (top !== undefined) jumpBack(next, top);
   return next;

@@ -32,8 +32,8 @@ export const OUTDATED = 'outdated';
  */
 export const ADDRESSED = 'addressed';
 /**
- * Whether a thread has finished with its text gone: outdated, or resolved then. Only a reply reopens it
- * (server/review-reopen.mjs), and one a reply reopened off the draft is settled as any open thread. @param {any} t
+ * Whether a thread has finished with its text gone: outdated, or resolved then. A reply reopens either
+ * (server/review-reopen.mjs), and Reopen a resolved one; open again off the draft, it’s settled as any open thread. @param {any} t
  */
 export const hasLeft = (t) => Boolean(t.outdated) && t.status !== 'open' && t.status !== ADDRESSED;
 /** Whether an agent started a thread: its first comment is the agent’s. @param {any} t @param {string} handle */

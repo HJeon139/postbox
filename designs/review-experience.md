@@ -118,7 +118,7 @@ stateDiagram-v2
 
 - Every thread has Reply, and the person can resolve, reopen and mark addressed threads resolved.
 - A reply and a new comment are drafts until sent, as today, and render as Markdown while drafts.
-- Answering doesn’t end the person’s part. After a verdict the block leaves “needs you”, since nothing waits on the person, and stays open for more comments. The verdict stands, shown with its revision, until the person changes it or the author asks again: a comment sent since never replaces it (“What a review offers”). Only Dismiss closes it.
+- Answering doesn’t end the person’s part. After a verdict the block leaves “needs you”, since nothing waits on the person, and stays open for more comments. The verdict stands, shown with its revision, until the person changes it or the content changes: a comment sent since never replaces it (“What a review offers”). Only Dismiss closes it.
 - A send of comments alone (no new verdict) is allowed, as GitHub’s “Add single comment”. Each send is a new answer event to the author, through the one inbox (“Delivery: mention, wake and queue on one inbox” in [`rooms-at-scale.md`](rooms-at-scale.md)). Sends the author hasn’t read yet wait as entries, each pointing at the block, and one turn takes them all. This changes the answer contract in [`intent.md`](intent.md), “Dynamic UI”, where an update over an unread answer is refused (decision 7).
 
 ### What a review offers
@@ -135,18 +135,19 @@ stateDiagram-v2
   Commented --> ChangesRequested: Request changes, with a comment or one open
   Approved --> ChangesRequested: Request changes, with a comment or one open
   ChangesRequested --> Approved: Approve
-  Commented --> Waiting: the author asks again
-  Approved --> Waiting: the author asks again
-  ChangesRequested --> Waiting: the author asks again
+  Commented --> Waiting: the content changes
+  Approved --> Waiting: the content changes
+  ChangesRequested --> Waiting: the content changes
   Waiting --> Closed: Dismiss, or the author withdraws it
   Commented --> Closed: Dismiss, or the author withdraws it
   Approved --> Closed: Dismiss, or the author withdraws it
   ChangesRequested --> Closed: Dismiss, or the author withdraws it
-  Closed --> Waiting: the author updates it
+  Closed --> Waiting: the content changes
 ```
 
 - **Words always go.** A comment adds to the threads and replaces no verdict. One sent with the verdict that stands already is a comment.
 - **A send with neither words nor a new verdict is refused,** for the person and for `review_block`, and wakes no one. A reviewer’s approval is taken again in one case: when it resolves comments of its own that were addressed. And its Request changes needs no words while a comment of its own is open, since that one says what to change: it commented first and asks now, or the author revised and left it open. The person’s always needs words.
+- **Only changed content asks again** (the owner, 12 December 2026: “Yes, only changes”): the text, its files, or the code of the app it reviews, which are what makes a revision. It clears every verdict and opens a closed review. Anything else the author sends, a title, a reply, a thread’s status or the same review again, is written in place (`keptReview`, `server/block-update.mjs`): an answered review stays answered, a closed one closed, and the author is told so. A reviewer whose comment was addressed while the review was closed, or before, is asked once it opens.
 - **The page offers only what would change something.** The verdict that stands is dimmed, and says so (“You approved revision 3”). Once a verdict is sent the choice goes back to Comment, and the controls say what stands. Submit is dimmed, with what’s missing, until there are words or a new Approve, and while a send is on its way. The verdict shown as chosen is the one Submit would send, after a refusal too. A comment box’s own button is dimmed while the box is empty, or as it was. Each stays in the tab order.
 - **An agent removed from the conversation hears nothing,** so its review takes no comment and no verdict. It can still be dismissed.
 - **One place decides it,** `shared/review-states.mjs`, for the server and the page. The person’s verdicts are kept in the item’s `reviews`, beside the reviewers’.
@@ -169,8 +170,9 @@ sequenceDiagram
 - A reviewer gets a re-review entry when the author addresses one of its threads (resolves it: “Threads: states, collapse and older revisions”), whether or not the content changed, or revises the text of one of them. An author marking a reviewer’s comment resolved without the reviewer being asked again is what the person reported (#2216), so addressing alone asks. It is a new source of entries, added to the table in [`rooms-at-scale.md`](rooms-at-scale.md), “What an entry is”: **Re-review**, made by the author’s `update_block`, whose item is the block. Entries are never merged there (“Nothing is held, merged or dropped”), so three revisions before the reviewer runs make three entries, but one turn takes them all, and since each points at the block rather than copying it, that turn reads the newest revision, with each of its threads that waits: its text now, or, when a revision since its last review took that text, the excerpt it was on. A reply in an outdated or resolved thread reopens it. The turn takes every one that waits, whatever arrived between them, and one with nothing left for the reviewer (the person or the reviewer settled its threads since, on the revision it last reviewed, or the review closed) starts no turn. A revision that touches none of its threads makes no entry, and neither does an update that neither addresses nor revises. So a reviewer re-reads once for all the revisions made before its turn starts ([`review-guide.md`](review-guide.md), “Waits and waste”).
 - Author revises, reviewer re-reviews, reviewer requests changes, author revises is a wake cycle by design: each step is new work. Every review keeps its wake, approvals included, as the person ruled on 13 November 2026 and kept on 10 December 2026 (decision 10). So an approval wakes the author once; with nothing left to revise or address, the author’s turn ends without either, which wakes no reviewer unless it @-mentions one, and the cycle stops there. A review that says nothing new (no comment, nothing settled, the same verdict on the same revision) is refused, as the person’s is, so it wakes no one. The chain limit stays the loop guard for a cycle that doesn’t settle: each review’s wake and each Re-review counts in the conversation’s chain as a mention’s does, and the person’s message starts the count again. Past it the review or revision stays on the block, and only the wake doesn’t go.
 - A reviewer that answers in its own addressed thread without naming `reopen`, as “not yet”, leaves it addressed and is asked again at the author’s next update: the author was told it would be.
+- The controls start with what waits on the person (`app/js/review-waiting.mjs`): “2 open, 2 of yours addressed”, a button that lists those comments in the app’s menu, the person’s own first, and goes to the one they pick.
 - The controls row shows each reviewer’s newest verdict and the revision it’s on (“critic asked for changes to revision 3”), and the revision menu has the older ones.
-- The person is never woken for re-review. Their addressed threads show as such in the draft, and they can resolve or reopen them when they read; their Approve will resolve them all, as a reviewer’s does (decision 1, [`review-cases.md`](review-cases.md), 3).
+- The person is never woken for re-review. Their addressed threads show as such in the draft, and they can resolve or reopen them when they read; their Approve resolves them all but any they reply in as they send it, as a reviewer’s does, and the controls say so first (decision 1, [`review-cases.md`](review-cases.md), 3).
 
 ### Revisions don’t move the person
 
@@ -234,7 +236,7 @@ Page cost is held to the scaling bound for live paths (O(1) in room history, at 
 ## Where this stands
 
 - **Tracking:** #2221.
-- **Merged:** stages 1 to 3 (the last on 12 December 2026), and of the next two, the panel’s width (#2251) and a bad file skipped (#2252).
+- **Merged:** stages 1 to 3 (the last on 12 December 2026), and of the next two, the panel’s width (#2251), one line each (#2259) and a bad file skipped (#2252).
 - **Next, stages 4 and 5,** in the order and by the rows of [`review-cases.md`](review-cases.md) and [`review-media-cases.md`](review-media-cases.md): small pull requests, each with its cases written as failing tests first. Both designs were attacked before any code (12 December 2026), and rewritten smaller: [`architecture/review-threads.md`](architecture/review-threads.md) for where comments are kept, [`architecture/review-media.md`](architecture/review-media.md) for media.
 
 ```mermaid

@@ -246,15 +246,14 @@ const isReview = (event) =>
 /**
  * What the block’s agent does about another agent’s review (#133). On a review the person already answered (#716), a
  * revision asks them again, and a reply or a resolve in its threads doesn’t (#2214).
- * On one withdrawn or dismissed since, any update asks again.
+ * So does one on a review withdrawn or dismissed since.
  * @param {any} event
  */
 function reviewedNote(event) {
   const where = 'Each comment is on the block now, by its threadId.';
-  if (event.closed)
-    return `${where} This block is closed, so it no longer asks the person: any update_block to it but an outcome, even one that only resolves a comment, asks them again.`;
+  if (event.closed) return `${where} This block is closed, so it no longer asks the person: only an update_block that changes its content asks them again.`;
   if (event.answered)
-    return `${where} The person already answered this block: replying in update_block’s threads? or setting status to “resolved” there keeps their answer; changing its content or sending it back unchanged asks them again.`;
+    return `${where} The person already answered this block: replying in update_block’s threads? or setting status to “resolved” there keeps their answer; only changing its content asks them again.`;
   return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until @${event.from} settles it, and @${event.from} is asked to re-review. The block still waits on the person.`;
 }
 

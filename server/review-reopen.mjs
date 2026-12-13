@@ -28,3 +28,12 @@ export function reopened(t, content) {
   const { outdated: _o, ...back } = open;
   return { ...back, ...at };
 }
+
+/**
+ * The threads a review opens again, as its author hears them: those it names, and each finished one its reply opened.
+ * @param {any[]} before  the review’s threads as they were @param {any[]} threads  as the review leaves them @param {string[]} named
+ */
+export function openedAgain(before, threads, named) {
+  const done = new Set(before.filter(finished).map((t) => t.id));
+  return [...named, ...threads.filter((t) => t.status === 'open' && done.has(t.id) && !named.includes(t.id)).map((t) => t.id)];
+}

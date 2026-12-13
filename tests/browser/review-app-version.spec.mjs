@@ -17,28 +17,33 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-test('#2214 an approval of v1, picked from the version menu after v2 shipped, asks again on a title-only update', async ({ page }) => {
+/** An app review with v2 of its app out, and v1 on the person’s page, picked from the version menu. */
+async function onV1(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ id) {
   const { rt, store } = app;
   const thread = rt.createThread({
     projectId: Object.values(store.state.projects)[0].id,
-    title: 'Versions',
+    title: `Versions, ${id}`,
     personaIds: [arrange.persona(rt, 'researcher').id],
   });
   const tools = rt.toolsFor(arrange.agentIn(rt, thread.id).id);
-  const review = { id: 'rv-ver', type: 'review', version: 1, title: 'The tally', fallback: 'Review the app', format: 'app', appId: 'tally' };
-  expect(tools.show_app({ id: 'tally', title: 'Tally', code: '<main><p>One</p></main>' }).ok).toBe(true);
+  const review = { id: `rv-${id}`, type: 'review', version: 1, title: 'The tally', fallback: 'Review the app', format: 'app', appId: id };
+  expect(tools.show_app({ id, title: 'Tally', code: '<main><p>One</p></main>' }).ok).toBe(true);
   expect(tools.show_block({ block: review }).ok).toBe(true);
-  expect(tools.update_app({ id: 'tally', code: '<main><p>Two</p></main>' }).ok).toBe(true);
+  expect(tools.update_app({ id, code: '<main><p>Two</p></main>' }).ok).toBe(true);
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
-  const appItem = store.items(thread.id).find((i) => i.kind === 'app' || (i.kind === 'block' && i.block.type === 'app' && i.block.id === 'tally'));
-  const item = () => store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === 'rv-ver');
+  const appItem = store.items(thread.id).find((i) => i.kind === 'app' || (i.kind === 'block' && i.block.type === 'app' && i.block.id === id));
+  const item = () => store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === `rv-${id}`);
   const menuButton = page.locator(`#main [data-key="${appItem.id}"] .app-bar [aria-haspopup="menu"]`);
   await expect(menuButton).toHaveText(/^v2 · /);
   await menuButton.click();
   await page.getByRole('menuitem', { name: /^v1 · / }).click();
   await expect(menuButton, 'v1 is on screen').toHaveText(/^v1 · /);
-  const block = page.locator(`#main [data-key="${item().id}"]`);
+  return { tools, review, item, block: page.locator(`#main [data-key="${item().id}"]`) };
+}
+
+test('#2214 an approval of v1, picked from the version menu after v2 shipped, asks again on a title-only update', async ({ page }) => {
+  const { tools, review, item, block } = await onV1(page, 'tally');
   const radio = block.getByRole('radio', { name: 'Approve', exact: true });
   await radio.click();
   await expect(radio).toHaveAttribute('aria-checked', 'true');
@@ -49,4 +54,14 @@ test('#2214 an approval of v1, picked from the version menu after v2 shipped, as
   expect(said.ok, said.message).toBe(true);
   expect(item().revision, 'the approval was of v1, so v2 asks again').toBe(2);
   expect(item().answered).toBe(false);
+});
+
+test('#2217 a dismissal of v1, with v2 out, is of v1 too: the author’s update for v2 opens the review', async ({ page }) => {
+  const { tools, review, item, block } = await onV1(page, 'score');
+  await block.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(block.locator('.closed-note')).toBeVisible();
+  await expect.poll(() => item().answer?.read, { message: 'the agent read the dismissal' }).toBe(true);
+  expect(tools.update_block({ block: review }).ok).toBe(true);
+  expect(item().closed, 'v2 is new to the person').toBe(null);
+  expect(item().revision).toBe(2);
 });

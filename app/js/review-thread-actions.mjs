@@ -1,7 +1,7 @@
 // A review thread's controls: Reply, and Resolve or Reopen, as the person presses them, and how each names its thread
 // (#2215). Split out of review-threads.mjs, which draws the threads.
 
-import { hasLeft, PERSON } from '/shared/review-comments.mjs';
+import { OUTDATED, PERSON } from '/shared/review-comments.mjs';
 import { h } from './dom.mjs';
 import { startComment } from './review-draft.mjs';
 import { backToThread, stays } from './review-revisions.mjs';
@@ -38,8 +38,6 @@ export function threadActions(t, env) {
     row.append(h('span.err', { role: 'alert' }, e.message));
   };
   const set = async (/** @type {string} */ status) => {
-    // Resolved with its text gone, only a reply opens it again (hasLeft), so its controls go: Reply takes the focus.
-    if (t.outdated && status === 'resolved') /** @type {HTMLElement | null} */ (row.querySelector('[data-reply]'))?.focus();
     // It stays where it’s pressed until the next revision, though it’s done: taken away at once, the next one would be
     // under a second click.
     if (!past) stays(item, t.id);
@@ -70,7 +68,8 @@ export function threadActions(t, env) {
   const row = h(
     'div.rv-thread-actions',
     h('button.btn.sm', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
-    hasLeft(t) ? null : settles,
+    // Outdated, only a reply opens it again.
+    t.status === OUTDATED ? null : settles,
   );
   return row;
 }

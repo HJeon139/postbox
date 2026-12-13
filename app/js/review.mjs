@@ -16,6 +16,7 @@ import { reviewFoot } from './review-bar.mjs';
 import { followOpen, newReviewDraft, reviewDraft, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { reviewBox } from './review-head.mjs';
+import './review-press.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { openSaid } from './review-one-line.mjs';
 import { holdPlace } from './review-place.mjs';
@@ -77,7 +78,8 @@ export function renderReview(now, item, ctx, kit) {
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
   openSaid(item.id, b.threads ?? []);
-  const threads = past ? past.threads : inDraft(item, b, d, splitLines(b.content ?? '').length);
+  const drafted = inDraft(item, now, mine, splitLines(now.content ?? '').length);
+  const threads = past ? past.threads : drafted;
   const threadsAt = (key) => threads.filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
@@ -102,18 +104,35 @@ export function renderReview(now, item, ctx, kit) {
     itemId: item.id,
   };
   const threadBox = (key) => threadsFor(key, threadEnv);
+  const ended = () => {
+    const foot = reviewFoot(item, now, mine, {
+      done: Boolean(item.closed || item.deletedAgent),
+      past: past !== null,
+      over,
+      ctx,
+      kit,
+      threads: drafted,
+      rerender,
+    });
+    if (foot) box.append(foot);
+    return node;
+  };
 
   if (past && (past.text === null || b.format === 'app')) {
-    box.append(
-      h(
-        'div.rv-bare',
-        threads.map((t) => threadAlone(t, threadEnv)),
-      ),
+    const bare = h(
+      'div.rv-bare',
+      threads.map((t) => threadAlone(t, threadEnv)),
     );
-    return node;
+    box.append(bare);
+    queueMicrotask(() => enhanceMarkdown(bare));
+    return ended();
   }
-  if (b.format === 'app') box.append(reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox }));
-  else if (mode === 'preview') {
+  if (b.format === 'app') {
+    const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox });
+    const pins = app.querySelector('.rv-pins');
+    box.append(app);
+    queueMicrotask(() => enhanceMarkdown(pins));
+  } else if (mode === 'preview') {
     const all = [...threads, ...d.comments];
     // The lines with threads or drafts, and a line’s open comment box, which a revision can leave on a line (#123).
     const keys = [...new Set([...all.map((x) => x.line), d.composing].filter((n) => typeof n === 'number'))].sort((x, y) => x - y);
@@ -260,6 +279,5 @@ export function renderReview(now, item, ctx, kit) {
     queueMicrotask(() => enhanceMarkdown(doc));
   }
 
-  if (!past) box.append(reviewFoot(item, b, d, { done, ctx, kit, threads, rerender }));
-  return node;
+  return ended();
 }

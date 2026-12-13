@@ -6,11 +6,12 @@
 // woken for it. The reviewer settles its addressed threads with review_block: an approval resolves them, and resolve or
 // reopen name them (designs/review-experience.md, “Re-review”, decisions 1 and 8).
 
-import { ADDRESSED, commentAt, hasLeft, OUTDATED, startedBy } from '../shared/review-comments.mjs';
+import { ADDRESSED, commentAt, OUTDATED, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { sendOf, standing } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
+import { reopened } from './review-reopen.mjs';
 
 /** The statuses of a thread that waits on someone: its author, or its starter. */
 const WAITING = new Set(['open', ADDRESSED]);
@@ -28,7 +29,8 @@ const over = (before, after, was, now) =>
 /**
  * The Re-review entries a review’s update makes, one for each reviewer whose threads it is over (#2216): one it
  * addresses, revised or not, as the author resolving a reviewer’s comment asks that reviewer again; or, in a revision,
- * one whose text changed or went. As a function that sends them once the update is written, so each reads it. Read before
+ * one whose text changed or went. A revision that opens a closed review asks for every comment it leaves addressed:
+ * addressed while it was closed, or before, its reviewer wasn’t asked, or that went unread (dropSpent). As a function that sends them once the update is written, so each reads it. Read before
  * the write, which patches the item in place. The person’s threads make none: they read them when they look.
  * @param {any} apps @param {any} author  the session that revises @param {any} existing  the review as it is
  * @param {any} patch  the revision to write @param {string} where  the thread the review is in
@@ -47,7 +49,8 @@ export function rereview(apps, author, existing, patch, where) {
     if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle)) continue;
     // A finished one the author addresses again, with a reply, asks too; and so does one the chain’s cap kept from asking.
     const asks = (WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now);
-    if (asks || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1)))) handles.add(starter.slice(1));
+    if (asks || (t.status === ADDRESSED && existing.closed) || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1))))
+      handles.add(starter.slice(1));
   }
   // Read as written, as what decides a write reads (tests/store-held-guard.test.mjs).
   const members = apps.sessions.pendingIn(author.threadId);
@@ -178,29 +181,33 @@ export function rereviewText(event) {
  * or the person’s to settle, so naming one refuses the review.
  * @param {any[]} threads @param {string} handle  the reviewer’s
  * @param {{ verdict?: string, resolve: string[], reopen: string[] }} asked
+ * @param {string} [content]  the draft now, where a resolved thread whose text went is put back if it can be
  * @returns {{ ok: false, message: string } | { threads: any[], resolved: string[], reopened: string[] }}
  */
-export function settle(threads, handle, { verdict, resolve, reopen }) {
+export function settle(threads, handle, { verdict, resolve, reopen }, content) {
   const mine = (/** @type {any} */ t) => startedBy(t, handle);
   const byId = new Map(threads.map((t) => [t.id, t]));
   const stray = [...resolve, ...reopen].find((id) => !byId.has(id) || !mine(byId.get(id)));
   if (stray)
     return { ok: false, message: `Nothing was added: ${stray} isn’t a thread you started on this draft, so it’s its starter’s or the person’s to settle.` };
-  const gone = [...resolve, ...reopen].find((id) => hasLeft(byId.get(id)));
+  const gone = [...resolve, ...reopen].find((id) => byId.get(id).status === OUTDATED);
   if (gone)
     return { ok: false, message: `Nothing was added: ${gone} is outdated: its text is gone from the draft. A comment with threadId: "${gone}" reopens it.` };
   /** @type {string[]} */
   const resolved = [];
   /** @type {string[]} */
-  const reopened = [];
+  const reopenedIds = [];
   const out = threads.map((t) => {
     if (!mine(t)) return t;
-    if (reopen.includes(t.id) && t.status !== 'open') reopened.push(t.id);
-    else if ((resolve.includes(t.id) || (verdict === 'approve' && t.status === ADDRESSED)) && t.status !== 'resolved') resolved.push(t.id);
-    else return t;
-    return { ...t, status: reopened.at(-1) === t.id ? 'open' : 'resolved' };
+    if (reopen.includes(t.id) && t.status !== 'open') {
+      reopenedIds.push(t.id);
+      return reopened(t, content);
+    }
+    if ((!resolve.includes(t.id) && !(verdict === 'approve' && t.status === ADDRESSED)) || t.status === 'resolved') return t;
+    resolved.push(t.id);
+    return { ...t, status: 'resolved' };
   });
-  return { threads: out, resolved, reopened };
+  return { threads: out, resolved, reopened: reopenedIds };
 }
 
 /**

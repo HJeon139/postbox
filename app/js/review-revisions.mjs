@@ -142,11 +142,12 @@ export function redraw(item, ctx) {
   return document.querySelector(`[data-block-item="${CSS.escape(item.id)}"]`);
 }
 
-/** Goes back to the draft, at a thread in it. @param {any} item @param {any} ctx @param {string} threadId */
+/** Goes back to the draft, at a thread in it, and gives it. @param {any} item @param {any} ctx @param {string} threadId */
 export function backToThread(item, ctx, threadId) {
   viewing.delete(item.id);
   const thread = redraw(item, ctx)?.querySelector(`[data-thread="${CSS.escape(threadId)}"]`);
   if (thread) jumpTo(thread);
+  return thread;
 }
 
 /** The text Changes compares with, when the review doesn’t carry it: the revision before, as kept. @type {Map<string, { revision: number, text: string }>} */

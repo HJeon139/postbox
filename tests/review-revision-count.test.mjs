@@ -180,16 +180,16 @@ test('#2214 an app review answered on its app’s newer version keeps the answer
   assert.equal(it().answered, true);
 });
 
-test('#2214 an answered review sent back unchanged, previous left out, still asks again', () => {
+test('#2214 an answered review sent back unchanged, previous left out, asks nothing again (the owner, 12 December 2026)', () => {
   const { t, rt, item, update } = setup();
   const v2 = `${draft.content}\nA new line.`;
   update({ ...draft, content: v2, previous: draft.content });
   rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 2);
   item().answer.read = true;
   const r = update({ ...draft, content: v2 });
-  assert.match(r.message, /asks again/);
-  assert.equal(item().answered, false);
-  assert.equal(item().revision, 3);
+  assert.match(r.message, /^Nothing in plan changed/);
+  assert.equal(item().answered, true);
+  assert.equal(item().revision, 2);
 });
 
 test('#2214 an outcome on an answered block, then a fallback-only update, keeps it answered with its outcome', () => {
@@ -218,7 +218,7 @@ test('#2214 an outcome on an answered block, then a fallback-only update, keeps 
   assert.equal(it().block.outcome, 'Done A.');
 });
 
-test('#2214 an update_app that keeps the code is no revision of its review; an update to a closed review asks again', () => {
+test('#2214 an update_app that keeps the code is no revision of its review; a closed review opens again only for new code', () => {
   const { t, rt, mine } = setup();
   const tools = rt.toolsFor(mine.id);
   const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
@@ -231,8 +231,13 @@ test('#2214 an update_app that keeps the code is no revision of its review; an u
   assert.equal(tools.update_block({ block: { ...app, title: 'Renamed' } }).ok, true);
   assert.equal(it().revision ?? 1, 1, 'the same code, a new version: no revision');
   assert.equal(it().answered, true);
-  // Withdrawn: closed, so any update asks again (#106), as on main.
+  // Withdrawn: closed, and a title opens nothing (the owner, 12 December 2026: “Yes, only changes”). New code does.
   assert.equal(tools.update_block({ block: { id: 'rv-app', withdraw: 'Stale.' } }).ok, true);
+  const r = tools.update_block({ block: { ...app, title: 'Again' } });
+  assert.match(r.message, /still closed: you withdrew it.*Only a real change to the app’s code/);
+  assert.equal(it().revision ?? 1, 1);
+  assert.ok(it().closed);
+  assert.equal(tools.update_app({ id: 'one', code: '<p>v2</p>' }).ok, true);
   assert.equal(tools.update_block({ block: { ...app, title: 'Again' } }).ok, true);
   assert.equal(it().revision, 2);
   assert.equal(it().closed, null);

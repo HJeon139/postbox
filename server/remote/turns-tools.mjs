@@ -67,8 +67,10 @@ export async function onTool(rts, hostId, m) {
   // before it lands mustn’t post a hand-off, or schedule a wake, twice (#439).
   if (!REPEATABLE.has(m.name)) keepReply(rts, live.sessionId, { turn: m.turn, id: m.id, ok: r.ok, text: cutText(text, KEPT_REPLY_CHARS) });
   // A queued call’s agent already has its answer (the shim’s, once the daemon took it), so Postbox’s refusal goes to
-  // it at its next turn instead.
-  if (queued && !r.ok) rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host didn’t go through: ${cutText(text, 1000)}`);
+  // it at its next turn instead; and so does an update of a review that asked the person nothing, whose answer it
+  // would wait for (#2217).
+  if (queued && (!r.ok || r.asksNoOne))
+    rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host ${r.ok ? 'went' : 'didn’t go'} through: ${cutText(text, 1000)}`);
   send(link, 'reply', { turn: m.turn, id: m.id, ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.') });
 }
 
@@ -88,7 +90,7 @@ function refuseEnded(rts, link, se, m) {
   rts.rt.delivery.send({ sessionId: se.id, threadId: se.threadId, source: 'notice', text, retryId }, { wake: false });
 }
 
-/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean }>} */
+/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean }>} */
 async function applyTool(rts, live, m) {
   // The asset tools are their own module’s, beside the runtime’s tools and recorded as they are, as server/mcp.mjs
   // adds them; they take text only here, since a path names a file on the host.
@@ -105,7 +107,7 @@ async function applyTool(rts, live, m) {
       m.name === 'show_app' || m.name === 'update_app' ? await appFiles(rts, m.args) : await rts.rt.assets.blockFiles(live.sessionId, m.name, m.args, hostFile);
     const r = await keptIfShown(app, (given) => tools[m.name](app.args, given));
     noteAnswer(live.rt, m.name, r);
-    return { ok: !(r.ok === false && !r.waiting), text: r.results ? JSON.stringify(r.results) : String(r.message ?? '') };
+    return { ok: !(r.ok === false && !r.waiting), asksNoOne: r.asksNoOne === true, text: r.results ? JSON.stringify(r.results) : String(r.message ?? '') };
   } catch (e) {
     return { ok: false, text: String(e.userMessage ?? e.message) };
   }

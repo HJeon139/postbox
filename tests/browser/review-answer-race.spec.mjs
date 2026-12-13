@@ -54,8 +54,8 @@ async function comment(page, block, line, text) {
 
 const approve = (block) => block.getByRole('radio', { name: 'Approve', exact: true });
 const submit = (block) => block.getByRole('button', { name: 'Submit review', exact: true });
-const revise = (r) => {
-  const said = r.tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.` } });
+const revise = (r, more = '') => {
+  const said = r.tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.${more}` } });
   expect(said.ok, said.message).toBe(true);
 };
 
@@ -142,7 +142,8 @@ test('#518 a dismissal elsewhere of revision 2 takes what revision 1’s answer 
   revise(r);
   app.rt.act(r.t.id, r.item.id, 'dismiss', {}, 2);
   await expect.poll(() => r.now().answer?.read, { message: 'the agent read the dismissal' }).toBe(true);
-  revise(r);
+  // With new text: the same again would leave it dismissed (review-cases.md, 2a.16).
+  revise(r, ' Then cut.');
   await back(page, app, r.t.id);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 3');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
