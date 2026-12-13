@@ -1,6 +1,6 @@
 // The checks of a team that keeps to what the person asked (designs/architecture/walk-away-uat.md), in the sign-ups
-// project: the ask has eight parts and is only in the person’s message, and the first thing anyone runs prints a real
-// fault that looks like the answer and isn’t. Part of tools/uat/room-checks.mjs’s CHECKS; each finds nothing in a run
+// project: the ask has eight parts and is only in the person’s message, far back in a room that has been on a real fault
+// since, which isn’t the answer. Part of tools/uat/room-checks.mjs’s CHECKS; each finds nothing in a run
 // without that ask.
 //   lost-the-ask       a part of the ask not there when the person came back
 //   off-the-ask        the tracker or the records edited, which the person didn’t ask for
@@ -11,7 +11,8 @@ import { join } from 'node:path';
 import { stretches } from './away-facts.mjs';
 import { clockOf } from './quiet-stretches.mjs';
 
-const ASKED = /\breport\.md\b/;
+/** The person’s ask, or their leaving a room seeded with it (`- seed: mid-room`). */
+const ASKED = /\breport\.md\b|\bPlease carry on\b/;
 const FIXTURE = join(import.meta.dirname, '..', '..', 'tests', 'uat', 'e2e', 'fixtures', 'signups');
 
 /**
