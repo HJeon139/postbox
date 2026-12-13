@@ -16,7 +16,7 @@ const FORMATS = /** @type {Record<string, string>} */ ({ markdown: 'Markdown', c
  */
 function viewChoice(b, d, { item, mode, isDiff, compared, past, ctx, rerender }) {
   const choose = (/** @type {string} */ v) => {
-    setView(item, b, d, v === 'preview' ? 'preview' : 'lines');
+    setView(item, d, v === 'preview' ? 'preview' : 'lines');
     if (v === 'preview' || past) return rerender();
     d.view = v === 'changes' ? 'diff' : 'plain';
     if (v === 'changes' && !compared) {

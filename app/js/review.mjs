@@ -120,7 +120,7 @@ export function renderReview(now, item, ctx, kit) {
     const ranged = all.filter((x) => typeof x.col === 'number' && (past || !x.outdated));
     // A click that selects nothing chooses its line: Lines, with that line’s comment box open.
     const pick = (line) => {
-      setView(item, b, d, 'lines');
+      setView(item, d, 'lines');
       compose(line);
     };
     box.append(renderPreview(b.content, { item, threadId: ctx.threadId, done, keys, composing: d.composing, ranged, threadBox, comment: compose, pick }));
