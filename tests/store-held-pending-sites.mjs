@@ -3,6 +3,7 @@
 
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
+import { REVIEW_PENDING } from './store-held-pending-review.mjs';
 
 /** store.pending reads. */
 export const PENDING = {
@@ -132,15 +133,9 @@ export const PENDING = {
   'permission-expiry.mjs': ['tellExpired', 'dismissPermission'], // the card a turn’s end just expired, told about once (#721); a Dismiss held behind a commit, so a second is refused (#2003)
   'permission-prompt.mjs': ['permission'], // the card the call waits on
   'reactions.mjs': ['toggleReaction'], // the item’s reactions as written, so a second toggle behind a held commit doesn’t overwrite the first (#2067)
-  'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
-  'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
-  // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
-  // maybe written behind a held commit
-  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'reviewStopped'],
-  'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
-  'review-store.mjs': ['page', 'page', 'page'], // a review’s change and its index, from the item as written: in #change, #mustTake and #index, filed under page (#2217)
   'read-folders.mjs': ['inReadFolder'], // whether a read is allowed with no card: a removal held behind a commit counts at once (#1074)
   ...REMOTE_PENDING,
+  ...REVIEW_PENDING,
   // moveUnplaced: whether the reply as written holds a moved step decides what is written of it, its move or the whole step (#2091).
   'reply-segment.mjs': ['wordsSegment', 'placeStep', 'moveUnplaced'], // whether the turn’s open part is still its thread’s last decides where its next words and steps go
   // The conversation createThread just wrote, with the agents it joined: its route’s answer is its own write, which a
