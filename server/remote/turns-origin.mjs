@@ -7,7 +7,8 @@
 // The record is se.remoteTurn.origin, written when the turn starts (allocate) and kept through every update and
 // restart: { kind, movesOn, from, summarizeTo, woke }, as the runtime’s deliver sets them on its turn; backTo, whom
 // its reply goes back to when it @-mentions no one (#1518), read from what it took, which a turn that continues it
-// doesn’t have (#1538); and the request Retry sends again, exactly, in one of three ways:
+// doesn’t have (#1538); took, that turn’s id, whose inbox entries the one that continues it settles as it ends
+// (settleTaken, #2221); and the request Retry sends again, exactly, in one of three ways:
 // - message: the request itself, when its JSON is within ORIGIN_MESSAGE_MAX, or null when there’s none to send again
 //   (a turn attached again with no record, whose message only names the host turn);
 // - messageRef: { sha256, size } of its JSON (UTF-8) in Postbox’s content-addressed store (rt.blobs), for a larger
@@ -62,6 +63,7 @@ export async function keepOrigin(rt, turn, woke, back = []) {
     summarizeTo: turn.summarizeTo ?? null,
     woke: woke ?? null,
     backTo: back,
+    ...(turn.id ? { took: turn.id } : {}),
     ...(await kept(rt.blobs, turn.asked?.message)),
   };
 }
@@ -102,6 +104,7 @@ export function readOrigin(rt, raw) {
     from: typeof o.from === 'string' && HANDLE.test(o.from) ? o.from.toLowerCase() : null,
     summarizeTo: thread(o.summarizeTo),
     woke: readWoke(rt, o.woke),
+    ...(typeof o.took === 'string' ? { took: o.took } : {}),
     backTo: Array.isArray(o.backTo) ? o.backTo.filter((h) => typeof h === 'string' && HANDLE.test(h)).map((h) => h.toLowerCase()) : [],
     ...readAsked(o.kind, o),
   };
@@ -188,7 +191,8 @@ export function continuing(rt, se, notice) {
   const threadId = known(rt.s.threads, r.threadId) ? r.threadId : null;
   const o = readOrigin(rt, r.origin);
   if (!o) return { message: notice, opts: { threadId } };
-  return { message: { ...notice, continues: o }, opts: { threadId, summarizeTo: o.summarizeTo } };
+  // A record from before `took` names the turn the session does.
+  return { message: { ...notice, continues: { ...o, took: o.took ?? r.rtTurn ?? null } }, opts: { threadId, summarizeTo: o.summarizeTo } };
 }
 
 /**
@@ -203,4 +207,14 @@ export function continueAs(turn) {
   turn.origin = o;
   Object.assign(turn, { kind: o.kind, movesOn: o.movesOn, from: o.from, summarizeTo: o.summarizeTo, backTo: o.backTo });
   turn.asked = { ...turn.asked, message: o.message ?? null, messageRef: o.messageRef ?? null, lost: o.lost === true };
+}
+
+/**
+ * Settles what the turn that this one continues took: the agent on the host was given it, and this turn, with an id of
+ * its own, ends for both. Left as taken, it would read as still in hand, and go again at the next restart (#2221).
+ * @param {any} rt @param {any} turn
+ */
+export function settleTaken(rt, turn) {
+  const took = turn.origin?.took;
+  if (took && took !== turn.id) rt.delivery.deliveredNow(rt.delivery.takenBy(turn.sessionId, took));
 }

@@ -75,11 +75,14 @@ function askPerson(apps, where, it, author) {
 }
 
 /**
- * Whether an ask is on its way or in hand. @param {any} rt @param {string} sessionId @param {string} entryId
+ * Whether an ask is on its way or in hand: waiting, taken, or given to a host turn that the one running now goes on from,
+ * which settled it as it was interrupted. @param {any} rt @param {string} sessionId @param {string} entryId
  */
 function inHand(rt, sessionId, entryId) {
   const e = rt.store.pending.inboxEntry(sessionId, entryId);
-  return e?.state === 'waiting' || e?.state === 'taken';
+  if (e?.state === 'waiting' || e?.state === 'taken') return true;
+  const turn = rt.running.turnOf(sessionId);
+  return Boolean(turn?.origin?.took) && !turn.closed && turn.origin.took === e?.takenBy;
 }
 
 /** Each agent’s asks that may still be open, by its inbox’s Delivery and its session. @type {WeakMap<any, Map<string, any[]>>} */

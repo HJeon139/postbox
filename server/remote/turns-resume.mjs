@@ -4,13 +4,14 @@
 // host’s welcome lists it.
 
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
+import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
 import { forgetWait } from '../turn-transient.mjs';
 import { hostOf, unregisteredWhy } from './placement.mjs';
 import { backgroundStopText, waitingOnBackground } from './turns-background.mjs';
 import { releaseHost } from './turns-need.mjs';
-import { continuing } from './turns-origin.mjs';
+import { continuing, settleTaken } from './turns-origin.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { AUTO_RESUMES, clock, isBack, ON_HOST, remoteOf, remotes, SIGN_IN_RECHECK_MS, updateRemote } from './turns-shared.mjs';
 import { askStop } from './turns-stops.mjs';
@@ -212,6 +213,9 @@ function giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregist
   interrupted(rts, sessionId, whyNotAttached(now.handle, persona, { listed: Boolean(listed), moved }), { unkilled: mayRun, noBackend: onlyBackend });
   // Its cards, kept for the attach, can’t be answered now (#965).
   endOrphanCards(rts, [r.turn]);
+  // What it took was given to the agent there, as a failed turn’s is, and a review it won’t give now is told of (#2221).
+  settleTaken(rt, { sessionId, origin: { took: r.origin?.took ?? r.rtTurn } });
+  checkAsks(rt, sessionId);
   // What waited for the attach goes now, unless the turn may still run there and waits for the person (#1135).
   if (!mayRun) rt.delivery.wake(sessionId);
 }

@@ -8,14 +8,21 @@
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
+import { settleTaken } from './remote/turns-origin.mjs';
 import { markReacted, planBack, replyBack } from './reply-back.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { entriesFirst } from './turns.mjs';
 
+/** The turn whose entries settle now, once those of the host turn it continues have. @param {any} rt @param {any} turn */
+function settling(rt, turn) {
+  settleTaken(rt, turn);
+  return { sessionId: turn.sessionId, turnId: turn.id };
+}
+
 /** Adds the inbox’s listeners to the runtime’s bus. @param {any} rt */
 export function listenInbox(rt) {
   const { bus, delivery } = rt;
-  const settle = (/** @type {any} */ turn) => ({ sessionId: turn.sessionId, turnId: turn.id });
+  const settle = (/** @type {any} */ turn) => settling(rt, turn);
   bus.on('item.final', (final) => mentionEntries(rt, final));
   // A reply that names a person asks them, and their reading it is its answer (#1742): having the thread open, or
   // writing in it.
