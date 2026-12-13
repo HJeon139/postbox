@@ -10,6 +10,7 @@ import { withAppIntent, withIntentNote } from './app-intent.mjs';
 import { appCodeOf, registerApp } from './apps.mjs';
 import { OUTCOME_LATER } from './block-update.mjs';
 import { otherAuthor } from './review-authors.mjs';
+import { notPlaced } from './review-copies.mjs';
 import { noneOutdated, withoutRecords } from './review-person.mjs';
 import { skipsOf } from './review-skips.mjs';
 import { newId } from './store.mjs';
@@ -21,8 +22,8 @@ import { wokeOf } from './turn-marks.mjs';
  * @param {import('./app-service.mjs').Apps} apps @param {string} sessionId
  * @param {{ turn: any, se: () => any, threadId: () => string, endSegment: () => void, tools: any }} ctx  the turn's
  *   tools as toolsFor made them, for update_app
- * @param {{ block: any }} args @param {{ files?: AppFile[], skipped?: import('./review-skips.mjs').SkippedFile[], held?: boolean }} [given]
- *   data files Postbox read for show_app (#54), or a review’s images (#780) and the files it skipped (#2219); held is set once an item takes the images (keptIfShown)
+ * @param {{ block: any }} args @param {{ files?: any[], staged?: import('./review-copies.mjs').Staged[], skipped?: import('./review-skips.mjs').SkippedFile[], held?: boolean }} [given]
+ *   data files Postbox read for show_app (#54), or a review’s files with the copies made of them (#780) and those it skipped (#2219); held is set once an item takes them (keptIfShown)
  */
 export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, tools }, { block }, given = {}) {
   // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
@@ -57,14 +58,16 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   // into an update: an update can reopen a block the person answered.
   const again = v.ok && v.block.type !== 'app' ? shownAgain(apps, sessionId, threadId(), v.block.id) : null;
   if (again) return again;
+  // A review’s files (#780), checked and copied before the call reached here, are in place as its item names them.
+  const id = newId('it');
+  const review = v.ok && v.block.type === 'review';
+  const refused = review ? notPlaced(apps.store, threadId(), id, given) : null;
+  if (refused) return { ok: false, message: `The review wasn’t shown: ${refused}` };
   endSegment();
-  // A review’s images (#780), read and checked before the call reached here, stay with the item, with what was skipped (#2219).
-  const files = v.ok && v.block.type === 'review' && given.files ? { files: given.files, ...skipsOf(null, given.skipped) } : {};
-  // An app review keeps the code of the app it was shown on: a new one is its next revision (#2214, block-update.mjs).
-  if (v.ok && v.block.type === 'review' && v.block.format === 'app') Object.assign(files, { appCode: appCodeOf(apps, v.block.appId) });
-  const it = apps.threads.addItem(threadId(), { ...blockItem(sessionId, se, turn, block, v), ...files });
+  const files = review ? reviewFields(apps, v.block, given) : {};
+  const it = apps.threads.addItem(threadId(), { id, ...blockItem(sessionId, se, turn, block, v), ...files });
   if (v.ok && ASKING.has(v.block.type)) apps.bus.emit('block.asking', { se: se(), item: it, threadId: threadId() });
-  if (files.files) given.held = true; // the item holds them, so keptIfShown keeps their blobs (#828)
+  if (files.files) given.held = true; // the item holds them, so keptIfShown keeps them (#828)
   if (v.ok && v.block.type === 'app') registerApp(apps, sessionId, v.block, it.id, threadId(), given.files ?? []);
   // The app’s first version holds its data files, so keptIfShown keeps their blobs (#1702).
   if (v.ok && v.block.type === 'app' && given.files) given.held = true;
@@ -75,6 +78,18 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   return v.ok
     ? { ok: true, message: `Shown block ${v.block.id}.` }
     : { ok: false, message: `This Postbox can’t read that block, so the person sees its fallback text: ${v.errors.join(' ')}` };
+}
+
+/**
+ * What a new review’s item keeps beside its block: its files, with what was skipped (#2219); and an app review, the code
+ * of the app it was shown on, whose new one is its next revision (#2214, block-update.mjs).
+ * @param {any} apps @param {any} block @param {{ files?: any[], skipped?: import('./review-skips.mjs').SkippedFile[] }} given
+ */
+function reviewFields(apps, block, given) {
+  return {
+    ...(given.files ? { files: given.files, ...(block.format === 'markdown' ? skipsOf(null, given.skipped) : {}) } : {}),
+    ...(block.format === 'app' ? { appCode: appCodeOf(apps, block.appId) } : {}),
+  };
 }
 
 /** Why a block a newer host took can still fail here: validateBlock’s reasons for a type or version it doesn’t know. */

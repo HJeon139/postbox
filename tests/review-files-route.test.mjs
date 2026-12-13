@@ -3,7 +3,8 @@
 // another site can’t embed it. Anything else is a 404 that doesn’t say whether the item exists.
 
 import assert from 'node:assert/strict';
-import { rm } from 'node:fs/promises';
+import { rm, truncate, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import * as arrange from './arrange.mjs';
 import { fakeRequest } from './fake-http.mjs';
@@ -106,6 +107,94 @@ test('#825 an item whose blob is gone from the store is the same 404, not a 500 
   assert.equal(r.status, 404);
   assert.equal(r.text, miss.text, 'the same words as any other miss');
   assert.doesNotMatch(r.text, /blobs|ENOENT/);
+});
+
+/** A review with one 5 MiB copy, as a call makes it, and what a request for it answers. */
+async function reviewWithCopy() {
+  const { rt } = app;
+  const { t } = await reviewWithImage();
+  const [se] = arrange.sessionsIn(rt, t.id);
+  const bytes = png(4, 3, 5 * 1024 * 1024);
+  await writeFile(join(dir, 'clip.png'), bytes);
+  rt.store.emit('project', { ...rt.store.state.projects.p1, folder: dir });
+  const block = { id: 'copied', type: 'review', version: 1, format: 'markdown', content: 'x', fallback: 'x', files: [{ path: join(dir, 'clip.png') }] };
+  const { args, ...given } = await arrange.blockFiles(rt, se.id, 'show_block', { block });
+  assert.equal(rt.toolsFor(se.id).show_block(args, given).ok, true);
+  await rt.store.flush();
+  const it = rt.store.items(t.id).find((i) => i.block?.id === 'copied');
+  const [file] = it.files;
+  const at = (over = {}) => {
+    const { thread, item, name, copy } = { thread: t.id, item: it.id, name: file.name, copy: file.copy, ...over };
+    return `/api/threads/${thread}/items/${item}/files/${name}?copy=${copy}`;
+  };
+  const ask = (headers = {}, over = {}) => fakeRequest(app.handle, { host: `127.0.0.1:${PORT}`, path: at(over), headers });
+  return { t, it, file, bytes, ask, path: join(dir, 'reviews', t.id, `${it.id}.files`, file.copy) };
+}
+
+test('#2219 a copy is sent whole with no range, and at most 2 MiB of it to one, saying which bytes', async () => {
+  const { file, bytes, ask } = await reviewWithCopy();
+  const whole = await ask();
+  assert.equal(whole.status, 200);
+  assert.deepEqual(whole.bytes, bytes);
+  assert.deepEqual(Object.fromEntries(Object.entries(whole.headers).map(([k, v]) => [k.toLowerCase(), v])), {
+    'content-type': 'image/png',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "sandbox; default-src 'none'",
+    'content-disposition': 'inline; filename="clip.png"',
+    'cache-control': 'private, max-age=31536000, immutable',
+    'cross-origin-resource-policy': 'same-origin',
+    'accept-ranges': 'bytes',
+    etag: `"${file.copy}"`,
+    'content-length': String(bytes.length),
+  });
+  const MOST = 2 * 1024 * 1024;
+  for (const [range, from, to] of [
+    ['bytes=0-', 0, MOST - 1],
+    ['bytes=100-199', 100, 199],
+    ['bytes=-100', bytes.length - 100, bytes.length - 1],
+  ]) {
+    const r = await ask({ range });
+    assert.equal(r.status, 206, range);
+    assert.equal(r.headers['content-range'], `bytes ${from}-${to}/${bytes.length}`);
+    assert.equal(r.headers['content-length'], String(to - from + 1));
+    assert.deepEqual(r.bytes, bytes.subarray(from, to + 1));
+  }
+});
+
+test('#2219 a range past the end is a 416 with the file’s size; two, nonsense, or one of another file get the whole file', async () => {
+  const { bytes, ask } = await reviewWithCopy();
+  const past = await ask({ range: `bytes=${bytes.length}-` });
+  assert.deepEqual([past.status, past.headers['content-range'], past.bytes.length], [416, `bytes */${bytes.length}`, 0]);
+  for (const headers of [{ range: 'bytes=0-1,5-6' }, { range: 'nonsense' }, { range: 'bytes=0-9', 'if-range': '"another"' }]) {
+    const r = await ask(headers);
+    assert.deepEqual([r.status, r.bytes.length], [200, bytes.length], JSON.stringify(headers));
+  }
+});
+
+test('#2219 every miss is the same 404, with and without a range: the thread, item, name or copy, or a copy gone or cut short', async () => {
+  const { path, ask } = await reviewWithCopy();
+  const said = new Set();
+  const misses = async (over) => {
+    for (const headers of [{}, { range: 'bytes=0-' }, { range: 'bytes=999999999-' }]) {
+      const r = await ask(headers, over);
+      said.add(JSON.stringify([r.status, r.text, r.headers]));
+    }
+  };
+  for (const over of [
+    { thread: 'th_missing' },
+    { item: 'it_missing' },
+    { name: 'other.png' },
+    { copy: 'f'.repeat(32) },
+    { copy: '' },
+    { copy: '..%2F..%2Fsnapshot.json' },
+  ])
+    await misses(over);
+  await truncate(path, 100);
+  await misses();
+  await rm(path);
+  await misses();
+  assert.equal(said.size, 1, [...said].join('\n'));
+  assert.equal(JSON.parse([...said][0])[0], 404);
 });
 
 test('#2213 an older revision of a review is served as text, and every other number, item or thread is the same 404', async () => {

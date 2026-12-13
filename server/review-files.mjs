@@ -1,20 +1,33 @@
-// A review block’s files (#780, note as_BkHPLMds v3): images an agent names for a review, read from its own
-// folders as show_app’s data files are (server/agent-files.mjs), checked by their bytes, copied into the blob
-// store and kept on the item with each revision. The page loads one only by the item’s route, by its name and
-// SHA-256 (servedReviewFile), never by a path in the content.
+// A review block’s files (#780, #2219): pictures and videos an agent names for a review, read from its own folders as
+// show_app’s data files are (server/agent-files.mjs), checked by their bytes, copied (review-copies.mjs) and kept on the
+// item with each revision. The page loads one only by the item’s route, by its name and its copy’s id (review-file-route.mjs),
+// never by a path in the content. One from before copies is in the blob store, by its SHA-256.
 
+import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import { LIMITS, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
+import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
-import { AgentFileError, FILE_NAME } from './agent-files.mjs';
-import { imageInfo } from './image-check.mjs';
+import { AgentFileError, FILE_NAME, withAgentFile } from './agent-files.mjs';
+import { shownBy } from './block-changes.mjs';
+import { HEAD_BYTES, mediaInfo } from './media-check.mjs';
+import { isWhole, stage, unstage } from './review-copies.mjs';
 import { skippedFile, skippedText } from './review-skips.mjs';
 
-/** A review’s file as the item keeps it. @typedef {{ name: string, ref: string|null, sha256: string, size: number, type: string, width: number, height: number }} ReviewFile */
-/** @typedef {import('./image-check.mjs').ImageInfo} ImageInfo */
+/**
+ * A review’s file as the item keeps it: copy is its copy’s id, or none for one in the blob store; moves is whether a
+ * picture that can has more than one frame.
+ * @typedef {{ name: string, ref: string|null, copy?: string, sha256: string, size: number, type: string, width?: number, height?: number, moves?: boolean }} ReviewFile
+ */
+/** @typedef {import('./review-copies.mjs').Staged} Staged */
 /** @typedef {import('./review-skips.mjs').SkipCode} SkipCode */
 /** @typedef {import('./review-skips.mjs').SkippedFile} SkippedFile */
-/** The files a show or an update carries for a review; held is set once its item took them. @typedef {{ files?: ReviewFile[], skipped?: SkippedFile[], held?: boolean }} GivenFiles */
+/** The files a show or an update carries for a review, and the copies made for them; held is set once its item took them. @typedef {{ files?: ReviewFile[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }} GivenFiles */
+/**
+ * Opens a file a call names and gives it to use, with check, what it is by its first bytes: from the agent’s folder here,
+ * or a host’s base64 (server/remote/turns-tools.mjs).
+ * @typedef {(f: any, what: string, use: (source: import('./review-copies.mjs').Source, check: typeof mediaInfo) => Promise<Taken>) => Promise<Taken>} Opens
+ */
+/** A file the review takes, with the copy made for it, or why it can’t. @typedef {{ file: ReviewFile, staged?: Staged } | { skip: SkipCode | { why: string } }} Taken */
 
 /**
  * The relative path an agent gave, kept as a key Markdown can name only when it’s plain (§1): relative, with no
@@ -28,33 +41,39 @@ export function keptRef(path) {
 }
 
 /**
- * Looks at the files a review names and stores the ones it can take, in the order sent: the first LIMITS.appFiles,
- * each by its name, its bytes and its size, then what they come to together. One it can’t take is skipped, with why
- * (#2219), and never fails the others. read(f, max, what) gives a file’s bytes: the agent’s folder here, or a host’s base64.
- * @param {import('./asset-service.mjs').Assets} assets @param {unknown} wanted  [{ name?, path }]
- * @param {(f: any, max: number, what: string) => Promise<Buffer>} read @param {string} [content]  the draft
- * @returns {Promise<{ files: ReviewFile[], skipped: SkippedFile[], more: number, settle: (keep: boolean) => Promise<void> }>}
+ * Looks at the files a review names and copies the ones it can take, in the order sent: the first LIMITS.appFiles, each
+ * by its name, its bytes and its size. One it can’t take is skipped, with why (#2219), and never fails the others. One
+ * the review has already, unchanged, isn’t copied again.
+ * @param {import('./asset-service.mjs').Assets} assets @param {unknown} wanted  [{ name?, path }] @param {Opens} opens
+ * @param {{ content?: string, at?: { threadId: string, item: any } | null }} [review]  its draft, and the item it’s on, if it’s shown already
+ * @returns {Promise<{ files: ReviewFile[], staged: Staged[], skipped: SkippedFile[], more: number, settle: (held: boolean) => Promise<void> }>}
  *   more: how many it skipped past the ones it lists (REVIEW_SKIPPED.files)
  */
-export async function storeReviewFiles(assets, wanted, read, content = '') {
+export async function storeReviewFiles(assets, wanted, opens, { content = '', at = null } = {}) {
   if (!Array.isArray(wanted)) throw new AgentFileError('files is a list: [{ name?, path }].');
-  const { blobs } = assets;
-  if (!blobs) throw new AgentFileError('This Postbox can’t store files.');
-  // Every file is read and checked before any is stored, so a call refused for its block leaves no blob behind.
-  /** @type {{ name: string, path: string, buf: Buffer, info: ImageInfo }[]} */
-  const checked = [];
+  if (!assets.store.dir) throw new AgentFileError('This Postbox can’t store files.');
+  /** @type {ReviewFile[]} */
+  const files = [];
+  /** @type {Staged[]} */
+  const staged = [];
   /** @type {SkippedFile[]} */
   const skipped = [];
-  for (const f of wanted.slice(0, LIMITS.appFiles)) {
-    const file = namedFile(f);
-    const got = await checkedFile(file, f, checked, read);
-    if ('buf' in got) checked.push({ ...file, ...got });
-    else skipped.push(skippedFile(file, got.skip, content));
+  try {
+    for (const f of wanted.slice(0, LIMITS.appFiles)) {
+      const file = namedFile(f);
+      const got = files.some((x) => x.name === file.name) ? { skip: /** @type {SkipCode} */ ('same-name') } : await takenFile(assets, file, f, opens, at);
+      if ('skip' in got) skipped.push(skippedFile(file, got.skip, content));
+      else files.push(got.file);
+      if ('staged' in got && got.staged) staged.push(got.staged);
+    }
+  } catch (e) {
+    await unstage(staged, false);
+    throw e;
   }
   const past = wanted.slice(LIMITS.appFiles);
   const listed = past.slice(0, REVIEW_SKIPPED.files - skipped.length);
   for (const f of listed) skipped.push(skippedFile(namedFile(f), 'past', content));
-  return { ...(await stored(blobs, checked)), skipped, more: past.length - listed.length };
+  return { files, staged, skipped, more: past.length - listed.length, settle: (held) => unstage(staged, held) };
 }
 
 /** A file’s name and path as a call gives them: its own name, or its path’s last part. @param {any} f @returns {{ name: string, path: any }} */
@@ -64,107 +83,147 @@ function namedFile(f) {
 }
 
 /**
- * One file’s bytes, type and size, or why the review can’t take it beside the ones it already has.
- * @param {{ name: string, path: unknown }} file @param {any} f  the file as the call gave it, for read
- * @param {{ name: string, buf: Buffer }[]} before @param {(f: any, max: number, what: string) => Promise<Buffer>} read
- * @returns {Promise<{ buf: Buffer, info: ImageInfo } | { skip: SkipCode | { why: string } }>}
+ * One file, kept as the review has it or copied, or why the review can’t take it.
+ * @param {import('./asset-service.mjs').Assets} assets @param {{ name: string, path: unknown }} file @param {any} f  the file as the call gave it
+ * @param {Opens} opens @param {{ threadId: string, item: any } | null} at @returns {Promise<Taken>}
  */
-async function checkedFile({ name, path }, f, before, read) {
+async function takenFile(assets, { name, path }, f, opens, at) {
   if (typeof path !== 'string' || !path.trim()) return { skip: 'no-path' };
   if (!FILE_NAME.test(name)) return { skip: 'name' };
-  if (before.some((x) => x.name === name)) return { skip: 'same-name' };
-  /** @type {Buffer} */
-  let buf;
   try {
-    buf = await read(f, REVIEW_IMAGES.reviewImageBytes, `the file “${name}”`);
+    return await opens(f, `the file “${name}”`, async (source, check) => {
+      const info = lookedAt(await headOf(source), source.size, check);
+      if ('why' in info) return { skip: info };
+      const file = { name, ref: keptRef(path), size: source.size, ...info };
+      const had = await hadAlready(source, file, at);
+      if (had && at && (await isWhole(assets, at.threadId, at.item.id, had)))
+        return { file: { ...file, ...(had.copy ? { copy: had.copy } : {}), sha256: had.sha256 } };
+      // A lost copy goes back under its own id, so whatever names it finds it. One from the blob store gets its first.
+      const { sha256, staged } = await stage(assets.store, source, { copy: had?.copy, statfs: assets.statfs });
+      return { file: { ...file, copy: staged.copy, sha256 }, staged };
+    });
   } catch (e) {
     if (e instanceof AgentFileError && e.code) return { skip: e.code };
     // The system refused to open or read it, and its message names the path. Anything else is a bug, and is thrown.
     if (e instanceof Error && 'syscall' in e) return { skip: 'unopened' };
     throw e;
   }
-  const info = imageOf(buf);
-  if ('why' in info) return { skip: info };
-  if (before.reduce((sum, x) => sum + x.buf.length, buf.length) > REVIEW_IMAGES.reviewImagesBytes) return { skip: 'together' };
-  return { buf, info };
 }
 
-/** An image’s type and size by its bytes, or why a review can’t take it. @param {Buffer} buf @returns {ImageInfo | { why: string }} */
-function imageOf(buf) {
+/** The start of a file, as much as tells what it is. @param {import('./review-copies.mjs').Source} source */
+async function headOf(source) {
+  const parts = [];
+  let length = 0;
+  for await (const chunk of source.chunks()) {
+    parts.push(Buffer.from(chunk.subarray(0, HEAD_BYTES - length)));
+    length += chunk.length;
+    if (length >= HEAD_BYTES) break;
+  }
+  return Buffer.concat(parts);
+}
+
+/** What a file is by its start, or why a review can’t take it. @param {Buffer} head @param {number} size @param {typeof mediaInfo} check @returns {import('./media-check.mjs').MediaInfo | { why: string }} */
+function lookedAt(head, size, check) {
   try {
-    return imageInfo(buf);
+    return check(head, size);
   } catch (e) {
     const { code, message } = /** @type {Error & { code?: string }} */ (e);
     if (!code) throw e;
     // Its other refusals already say what to send.
-    return { why: code === 'not-an-image' ? `${message} Send one of those instead.` : message };
+    return { why: ['not-an-image', 'not-media'].includes(code) ? `${message} Send one of those instead.` : message };
   }
 }
 
 /**
- * Checked files put in the blob store, staged: the call that carries them settles them once it’s known whether the
- * block was shown (keptIfShown).
- * @param {import('./blobs.mjs').Blobs} blobs @param {{ name: string, path: string, buf: Buffer, info: ImageInfo }[]} checked
- * @returns {Promise<{ files: ReviewFile[], settle: (keep: boolean) => Promise<void> }>}
+ * The file of this name and these bytes the review has, now or replaced, or undefined. Only a file as long as one it has
+ * is read for it, and the room to copy one it has is never asked for.
+ * @param {import('./review-copies.mjs').Source} source @param {{ name: string, size: number }} file @param {{ item: any } | null} at
+ * @returns {Promise<ReviewFile | undefined>}
  */
-async function stored(blobs, checked) {
-  /** @type {ReviewFile[]} */
-  const files = [];
-  /** @type {{ sha256: string, fresh: boolean }[]} */
-  const puts = [];
-  try {
-    for (const { name, path, buf, info } of checked) {
-      const { sha256, size, fresh } = await blobs.put(buf, { staged: true });
-      puts.push({ sha256, fresh });
-      files.push({ name, ref: keptRef(path), sha256, size, ...info });
-    }
-  } catch (e) {
-    // A put that failed settled its own hold (Blobs.put); the ones before it are released here, so none is left.
-    await blobs.settle(puts, false);
-    throw e;
-  }
-  return { files, settle: (keep) => blobs.settle(puts, keep) };
+async function hadAlready(source, { name, size }, at) {
+  const alike = [...(at?.item.files ?? []), ...(at?.item.pastFiles ?? [])].filter((x) => x.name === name && x.size === size);
+  if (!alike.length) return undefined;
+  const hash = createHash('sha256');
+  for await (const chunk of source.chunks()) hash.update(chunk);
+  const sha256 = hash.digest('hex');
+  return alike.find((x) => x.sha256 === sha256);
 }
 
+const CHUNK = 1024 * 1024;
+
 /**
- * How an agent on this computer’s review files are read: each from its folders by agentFile.
- * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @returns {(f: any, max: number, what: string) => Promise<Buffer>}
+ * How an agent on this computer’s review files are opened: each from its folders, checked as agentFile checks it, and
+ * read a piece at a time. @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @returns {Opens}
  */
-const fromFolders = (assets, sessionId) => (f, max, what) => assets.agentFile(sessionId, typeof f === 'string' ? f : f?.path, max, what);
+const fromFolders = (assets, sessionId) => (f, what, use) =>
+  withAgentFile(assets, sessionId, typeof f === 'string' ? f : f?.path, REVIEW_FILES.fileBytes, what, (fh, st) => use(openSource(fh, st), mediaInfo)).catch(
+    (e) => {
+      // A host sends 'over' for its own, smaller limit.
+      throw e instanceof AgentFileError && e.code === 'over' ? new AgentFileError(e.message, 'too-big') : e;
+    },
+  );
+
+/** An open file to copy, by its size and times as it was opened. @param {import('node:fs/promises').FileHandle} fh @param {import('node:fs').BigIntStats} st @returns {import('./review-copies.mjs').Source} */
+function openSource(fh, st) {
+  return {
+    size: Number(st.size),
+    async *chunks() {
+      const buf = Buffer.allocUnsafe(CHUNK);
+      for (let at = 0; ; ) {
+        const { bytesRead } = await fh.read(buf, 0, CHUNK, at);
+        if (!bytesRead) return;
+        yield buf.subarray(0, bytesRead);
+        at += bytesRead;
+      }
+    },
+    async unchanged() {
+      const now = await fh.stat({ bigint: true });
+      return now.size === st.size && now.mtimeNs === st.mtimeNs && now.ctimeNs === st.ctimeNs;
+    },
+  };
+}
 
 /**
  * show_block and update_block as an agent calls them (#780): a review block’s files are read and stored here, and
  * the block goes on without them, so the catalog sees only what it validates. Any other tool, or a block with no
- * files, passes as it came. read is how a file’s bytes are had: the agent’s folders over MCP, or a host’s base64
- * for a remote turn (server/remote/turns-tools.mjs), which only that path passes.
+ * files, passes as it came. threadId is the thread the call’s turn speaks in, the session’s own if it’s left out; opens
+ * is how a file is had: the agent’s folders over MCP, or a host’s base64 for a remote turn, which only that path passes.
  * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {string} name  the tool @param {any} args
- * @param {(f: any, max: number, what: string) => Promise<Buffer>} [read]
- * @returns {Promise<{ args: any, files?: ReviewFile[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }>}
+ * @param {{ threadId?: string, opens?: Opens }} [call]
+ * @returns {Promise<{ args: any, more?: number, settle?: (held: boolean) => Promise<void> } & GivenFiles>}
  */
-export async function blockFiles(assets, sessionId, name, args, read = fromFolders(assets, sessionId)) {
+export async function blockFiles(assets, sessionId, name, args, { threadId, opens = fromFolders(assets, sessionId) } = {}) {
   if (!carriesBlockFiles(name, args)) return { args };
   const block = args.block;
   // A withdraw or an outcome applies no revision, so files it carried would be kept with nothing to show them.
   if (Object.hasOwn(block, 'withdraw') || Object.hasOwn(block, 'outcome'))
     throw new AgentFileError('A review’s files go with a revision, not with a withdraw or an outcome. Send it without files.');
-  if (block.type !== 'review') throw new AgentFileError('Only a review block carries files: images its Markdown shows. Send this block without files.');
+  if (block.type !== 'review')
+    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
   const { files: wanted, ...rest } = block;
-  return { args: { ...args, block: rest }, ...(await storeReviewFiles(assets, wanted, read, String(rest.content ?? ''))) };
+  const at = name === 'update_block' ? shownAt(assets, sessionId, String(rest.id ?? ''), threadId) : null;
+  return { args: { ...args, block: rest }, ...(await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at })) };
+}
+
+/** The review an update is to, with the thread it’s in, or null. @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {string} id @param {string} [threadId] */
+function shownAt(assets, sessionId, id, threadId) {
+  const se = assets.sessions.get(sessionId);
+  const { where, existing } = shownBy(assets, sessionId, id, threadId ?? se.threadId, se);
+  return existing ? { threadId: where, item: existing } : null;
 }
 
 /**
- * Runs the tool a call’s review images go with, and settles them (#780, #828): kept when an item took them, and
- * removed from the blob store otherwise, so a call that refused, threw, or answered without showing them leaves no
- * blob behind. The tool says an item took them by setting given.held where it writes them onto the item
+ * Runs the tool a call’s review files go with, and settles them (#780, #828): kept when an item took them, and
+ * removed otherwise, so a call that refused, threw, or answered without showing them leaves nothing behind. The tool says an item took them by setting given.held where it writes them onto the item
  * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
  * file that was skipped, and why (#2219).
- * @param {{ args: any, files?: any[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
+ * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
  *   app’s data files, staged the same way (stageFiles, #1702)
- * @param {(given: { files?: any[], skipped?: SkippedFile[], held?: boolean }) => any} call  the tool, given the files
+ * @param {(given: { files?: any[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }) => any} call  the tool, given the files
  */
 export async function keptIfShown(app, call) {
-  /** @type {{ files?: any[], skipped?: SkippedFile[], held?: boolean }} */
-  const given = app.files ? { files: app.files, skipped: app.skipped, held: false } : {};
+  /** @type {{ files?: any[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }} */
+  const given = app.files ? { files: app.files, staged: app.staged, skipped: app.skipped, held: false } : {};
   try {
     const reply = await call(given);
     return given.held && app.skipped?.length ? { ...reply, message: `${reply.message}${skippedText(app.skipped, app.more ?? 0)}` } : reply;
@@ -174,16 +233,16 @@ export async function keptIfShown(app, call) {
 }
 
 /**
- * A review item’s file by its name and SHA-256: one on the item’s current revision, or one an earlier revision had
- * (pastFiles), so a page still showing that revision can load it. Anything else is null, so the route can answer 404 without
- * saying whether the item exists. A published read: it serves what the person sees.
- * @param {import('./asset-service.mjs').Assets} assets @param {string} threadId @param {string} itemId @param {string} name @param {string} sha256
+ * A review item’s file: one on the item’s current revision, or one an earlier revision had (pastFiles), so a page still
+ * showing that revision can load it. Anything else is null, so the route can answer 404 without saying whether the item
+ * exists. A published read: it serves what the person sees.
+ * @param {import('./asset-service.mjs').Assets} assets @param {string} threadId @param {string} itemId @param {(file: ReviewFile) => boolean} is
  * @returns {ReviewFile | null}
  */
-function findReviewFile(assets, threadId, itemId, name, sha256) {
+export function findReviewFile(assets, threadId, itemId, is) {
   const it = assets.store.item(threadId, itemId);
   if (it?.kind !== 'block' || it.block?.type !== 'review') return null;
-  return [...(it.files ?? []), ...(it.pastFiles ?? [])].find((x) => x.name === name && x.sha256 === sha256) ?? null;
+  return [...(it.files ?? []), ...(it.pastFiles ?? [])].find(is) ?? null;
 }
 
 /**
@@ -206,31 +265,35 @@ function findReviewFile(assets, threadId, itemId, name, sha256) {
  */
 export const SAME_ORIGIN_ONLY = Object.freeze({ 'cross-origin-resource-policy': 'same-origin' });
 
+/** The headers of a review’s file (§4): /api/files’s for an inline image, kept to Postbox’s own page. @param {ReviewFile} file */
+export const reviewFileHeaders = (file) => ({
+  'content-type': file.type,
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "sandbox; default-src 'none'",
+  // FILE_NAME already allows only letters, digits and - _ . in a name; this keeps the header whole regardless.
+  'content-disposition': `inline; filename="${file.name.replace(/[^\w.-]/g, '_')}"`,
+  'cache-control': 'private, max-age=31536000, immutable',
+  ...SAME_ORIGIN_ONLY,
+});
+
 /**
- * The route’s answer for a review’s image (§4): its bytes, with /api/files’s headers for an inline image, plus
- * Cross-Origin-Resource-Policy: same-origin so a page on another site can’t embed it. Null for anything else.
+ * The route’s answer for a review’s image from before copies, in the blob store (#780, §4). Null for anything else.
  * @param {import('./asset-service.mjs').Assets} assets @param {string} threadId @param {string} itemId @param {string} name @param {string} sha256
  * @returns {Promise<{ bytes: Buffer, headers: Record<string, string> } | null>}
  */
 export async function servedReviewFile(assets, threadId, itemId, name, sha256) {
-  const found = findReviewFile(assets, threadId, itemId, name, sha256);
+  const found = findReviewFile(assets, threadId, itemId, (x) => x.name === name && x.sha256 === sha256 && !x.copy);
   if (!found || !assets.blobs) return null;
-  const headers = {
-    'content-type': found.type,
-    'x-content-type-options': 'nosniff',
-    'content-security-policy': "sandbox; default-src 'none'",
-    // FILE_NAME already allows only letters, digits and - _ . in a name; this keeps the header whole regardless.
-    'content-disposition': `inline; filename="${found.name.replace(/[^\w.-]/g, '_')}"`,
-    'cache-control': 'private, max-age=31536000, immutable',
-    ...SAME_ORIGIN_ONLY,
-  };
   const bytes = await assets.blobs.get(found.sha256).catch((e) => {
     if (e?.code === 'ENOENT') return null;
     throw e;
   });
   // A blob gone from the store is the same miss as any other (§4): the route’s 404, never a path in a 500.
-  return bytes ? { bytes, headers } : null;
+  return bytes ? { bytes, headers: reviewFileHeaders(found) } : null;
 }
+
+/** Whether two lists of files show the person the same: each file’s name, the path the draft can name it by, and its bytes. @param {ReviewFile[]} a @param {ReviewFile[]} b */
+export const sameFiles = (a, b) => a.length === b.length && a.every((x, i) => ['name', 'ref', 'sha256'].every((k) => x[k] === b[i][k]));
 
 /**
  * The files an update leaves on the item: the given list, or the last revision’s when it names none, with every

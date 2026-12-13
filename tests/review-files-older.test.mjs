@@ -1,74 +1,54 @@
-// #825's second review (critic): a review's images leave no blob behind when a later put fails, a refused show or
-// update keeps none of its new bytes, and a blob gone from the store is the route's same 404, not a 500.
+// A review’s file from before it kept copies of its own (#2219) is in the blob store, by its SHA-256 (#780): it’s served
+// from there as it was, kept when its agent sends it again, and one gone from the store is the route’s same 404 (#825).
 
 import assert from 'node:assert/strict';
-import { readdir, rm, writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { servedReviewFile, storeReviewFiles } from '../server/review-files.mjs';
+import { servedReviewFile } from '../server/review-files.mjs';
 import * as arrange from './arrange.mjs';
-import { png, reviewBlock, setup } from './review-files-fixture.mjs';
+import { copiesIn, copyOf, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
-const blobsIn = async (f) => (await readdir(join(f.root, 'blobs'), { recursive: true }).catch(() => [])).filter((p) => /[0-9a-f]{62}$/.test(p)).sort();
-
-test('#825 a put that fails at a later file settles the earlier staged ones, so none is left', async () => {
-  const f = await setup();
-  let n = 0;
-  arrange.onBlobPut(f.rt, async (put, buf, opts) => {
-    n += 1;
-    if (n === 2) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
-    return put(buf, opts);
-  });
-  const files = { 'a.png': png(4, 3), 'b.png': png(5, 3) };
-  const read = async (x) => files[x.path];
-  await assert.rejects(storeReviewFiles(f.rt.assets, [{ path: 'a.png' }, { path: 'b.png' }], read), /no space left/);
-  assert.deepEqual(await blobsIn(f), [], 'the first file’s staged blob is removed');
-  assert.equal(arrange.heldBlobs(f.rt), 0, 'and nothing still holds it');
-});
-
-test('#825 a review item whose blob is gone from the store gets null, so the route answers its same 404', async () => {
+/** A review from before copies, with one GIF-free picture in the blob store. */
+async function older() {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  assert.equal((await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]))).isError, false);
-  const [kept] = f.review('fig').files;
-  await rm(arrange.blobPath(f.rt, kept.sha256));
-  assert.equal(await servedReviewFile(f.rt.assets, f.t.id, f.review('fig').id, 'today.png', kept.sha256), null);
+  await f.call('show_block', reviewBlock('fig'));
+  const { sha256, size } = await f.rt.blobs.put(png(4, 3));
+  const file = { name: 'today.png', ref: 'figs/today.png', sha256, size, type: 'image/png', width: 4, height: 3 };
+  arrange.setItem(f.rt, f.t.id, f.review('fig').id, { files: [file] });
+  return { f, file, served: () => servedReviewFile(f.rt.assets, f.t.id, f.review('fig').id, 'today.png', sha256) };
+}
+
+test('#2219 a picture from before copies is served from the blob store, and one gone from it is a miss', async () => {
+  const { f, file, served } = await older();
+  assert.deepEqual((await served())?.bytes, png(4, 3));
+  await rm(arrange.blobPath(f.rt, file.sha256));
+  assert.equal(await served(), null);
 });
 
-test('#828 showing a shown review again with new bytes is refused, and keeps none of them', async () => {
-  const f = await setup();
-  await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  const before = await blobsIn(f);
-  await writeFile(join(f.folder, 'figs/today.png'), png(6, 3));
-  const again = await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  assert.equal(again.isError, true, again.text);
-  assert.match(again.text, /already shown/);
-  assert.deepEqual(await blobsIn(f), before, 'the new bytes aren’t kept');
+test('#2219 sent again unchanged, it stays in the blob store, with no copy and no revision', async () => {
+  const { f, file, served } = await older();
+  const r = await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  assert.equal(r.isError, false, r.text);
+  assert.equal(f.review('fig').revision ?? 1, 1);
+  assert.deepEqual(f.review('fig').files, [{ ...file, moves: false }], 'its record says more, and names the same bytes');
+  assert.deepEqual((await served())?.bytes, png(4, 3));
+  assert.deepEqual(await copiesIn(f), []);
 });
 
-test('#828 an update refused over an answer the agent hasn’t read keeps none of its new bytes', async () => {
-  const f = await setup();
-  await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  const it = f.review('fig');
-  arrange.setItem(f.rt, f.t.id, it.id, {
-    answered: true,
-    answer: { action: 'submit', values: { verdict: 'approve' }, read: false, revision: 1, at: Date.now() },
-  });
-  const before = await blobsIn(f);
-  await writeFile(join(f.folder, 'figs/today.png'), png(7, 3));
-  const update = await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  assert.equal(update.isError, true, update.text);
-  assert.match(update.text, /wasn’t applied/);
-  assert.deepEqual(await blobsIn(f), before, 'the new bytes aren’t kept');
+test('#2219 one gone from the blob store, sent again, gets a copy of its own, in place', async () => {
+  const { f, file } = await older();
+  await rm(arrange.blobPath(f.rt, file.sha256));
+  const r = await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  assert.match(r.text, /^Updated the files of fig; it still waits/);
+  const { files, pastFiles } = f.review('fig');
+  assert.deepEqual(await copyOf(f, 'fig', files[0]), png(4, 3));
+  assert.equal(pastFiles?.length ?? 0, 0, 'the lost one isn’t filed as replaced');
 });
 
 test('#825 a damaged blob is still an error, not passed off as a missing one', async () => {
-  const f = await setup();
-  await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  const [kept] = f.review('fig').files;
-  await writeFile(arrange.blobPath(f.rt, kept.sha256), 'not the bytes it was stored as');
-  await assert.rejects(servedReviewFile(f.rt.assets, f.t.id, f.review('fig').id, 'today.png', kept.sha256), /damaged/);
+  const { f, file, served } = await older();
+  await writeFile(arrange.blobPath(f.rt, file.sha256), 'not the bytes it was stored as');
+  await assert.rejects(served(), /damaged/);
 });

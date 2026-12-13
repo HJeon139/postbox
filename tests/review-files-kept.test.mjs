@@ -2,14 +2,11 @@
 // and an invalid show_block's item carries none. The rest of #780's specs are in review-files.test.mjs.
 
 import assert from 'node:assert/strict';
-import { readdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { keptIfShown, servedReviewFile } from '../server/review-files.mjs';
-import { png, reviewBlock, setup } from './review-files-fixture.mjs';
-
-const reviewFile = async (...a) => (await servedReviewFile(...a))?.bytes ?? null;
-const blobsIn = async (f) => (await readdir(join(f.root, 'blobs'), { recursive: true }).catch(() => [])).filter((p) => /[0-9a-f]{62}$/.test(p)).sort();
+import { keptIfShown } from '../server/review-files.mjs';
+import { copiesIn, copyOf, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 test('#828 #1319 an invalid show_block is refused with no item, and keeps none of its images', async () => {
   const f = await setup();
@@ -21,7 +18,7 @@ test('#828 #1319 an invalid show_block is refused with no item, and keeps none o
     f.store.items(f.t.id).find((i) => i.kind === 'block'),
     undefined,
   );
-  assert.deepEqual(await blobsIn(f), []);
+  assert.deepEqual(await copiesIn(f), []);
 });
 
 test('#828 a call’s review files are kept only when an item took them, whatever the reply says', async () => {
@@ -50,10 +47,10 @@ test('#828 a shown review, an update that asks again, and one that changes only 
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
   assert.equal((await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]))).isError, false);
-  assert.equal((await blobsIn(f)).length, 1);
+  assert.equal((await copiesIn(f)).length, 1);
   await writeFile(join(f.folder, 'figs/today.png'), png(5, 3));
   assert.equal((await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]))).isError, false);
-  assert.equal((await blobsIn(f)).length, 2, 'the new revision’s file is kept, and the old one for pastFiles');
+  assert.equal((await copiesIn(f)).length, 2, 'the new revision’s file is kept, and the old one for pastFiles');
   const [now] = f.review('fig').files;
-  assert.deepEqual(await reviewFile(f.rt, f.t.id, f.review('fig').id, 'today.png', now.sha256), png(5, 3));
+  assert.deepEqual(await copyOf(f, 'fig', now), png(5, 3));
 });

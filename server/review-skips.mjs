@@ -2,7 +2,7 @@
 // skipped”): why each was skipped, in words the agent reads in its answer and the person reads at the file’s place in
 // the draft, and the record its item keeps. Every why says what happened and what to do next, and none holds a path.
 
-import { LIMITS, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
+import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { spellings } from '../shared/review-files.mjs';
 import { cleanSaid } from '../shared/text-parts.mjs';
 
@@ -23,7 +23,11 @@ const WHY = Object.freeze({
   'not-file': 'It’s a folder, a pipe or something else that isn’t a file. Send the file itself.',
   unopened: 'Postbox couldn’t open it. Check that its permissions let you read it, then send it again.',
   changed: 'It changed while Postbox read it. Send it again once nothing is writing to it.',
-  over: `It’s over ${mib(REVIEW_IMAGES.reviewImageBytes)}, the most one file can be. Send a smaller one.`,
+  'too-big': `It’s over ${mib(REVIEW_FILES.fileBytes)}, the most one file can be. Send a smaller one.`,
+  // A host’s own code, for its own limit.
+  over: `It’s over ${mib(REVIEW_IMAGES.reviewImageBytes)}, the most a picture from a remote host can be, and a remote host can’t send a video yet. Send a smaller picture.`,
+  'no-room': 'There isn’t room for it on Postbox’s disk, which keeps 1 GB free. Once some space is freed, its agent can send it again.',
+  unkept: 'Postbox couldn’t write it to its own data folder. Once that folder is checked, its agent can send it again.',
   together: `With the files before it, it’s over ${mib(REVIEW_IMAGES.reviewImagesBytes)}, the most they can be together. ${SMALLER}`,
   call: `With the files before it, it’s over what one call from a host can carry, about 12 MB. ${SMALLER}`,
   cut: 'It didn’t arrive whole from the host. Send it again.',
@@ -67,5 +71,5 @@ export function skippedText(skipped, more) {
  */
 export const skipsOf = (item, given) => (given && JSON.stringify(given) !== JSON.stringify(item?.skipped ?? []) ? { skipped: given } : {});
 
-/** How an update’s reply names that change, if there is one. @param {{ skipped?: SkippedFile[] }} skips */
-export const skipsNamed = (skips) => (skips.skipped ? ['skipped files'] : []);
+/** How an update’s reply names that change, and one in its records of the same files, if there is one. @param {{ skipped?: SkippedFile[], files?: any[] }} skips */
+export const skipsNamed = (skips) => [...(skips.files ? ['files'] : []), ...(skips.skipped ? ['skipped files'] : [])];

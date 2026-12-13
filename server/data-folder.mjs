@@ -7,6 +7,7 @@ import { sweepAssets } from './asset-orphans.mjs';
 import { assetBlobs } from './assets.mjs';
 import { sweepDrafts } from './blob-drafts.mjs';
 import { Blobs } from './blobs.mjs';
+import { clearStaged } from './review-copies.mjs';
 import { settleErased } from './review-folders.mjs';
 import { Store } from './store.mjs';
 
@@ -34,6 +35,8 @@ export async function openDataFolder(dataDir, { fresh = false } = {}) {
   const settle = () =>
     settleErased(store).catch((e) => console.error(`Postbox couldn’t finish removing deleted reviews’ files: ${e.message}. It tries again at the next start.`));
   await settle();
+  // Review files a call was copying when Postbox stopped (server/review-copies.mjs): now, never at a Retry, when one may be.
+  await clearStaged(store).catch((e) => console.error(`Postbox couldn’t remove unfinished review files: ${e.message}. It tries again at the next start.`));
   store.onReload(settle);
   return { store, blobs, mediaDir };
 }

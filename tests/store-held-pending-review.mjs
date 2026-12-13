@@ -4,6 +4,7 @@
 /** store.pending reads in a review’s own modules. */
 export const REVIEW_PENDING = {
   'review-comments.mjs': ['find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214)
+  'review-copies.mjs': ['place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
   // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
   // maybe written behind a held commit

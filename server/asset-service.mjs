@@ -8,7 +8,8 @@ import { agentFile, agentFolders, appFiles } from './agent-files.mjs';
 import { listTextAssets, searchAssets } from './asset-search.mjs';
 import { assetTools, blobsOf } from './asset-tools.mjs';
 import { attachmentPath, sentAttachments } from './message-attachments.mjs';
-import { blockFiles, servedReviewFile, storeReviewFiles } from './review-files.mjs';
+import { sendReviewFile } from './review-file-route.mjs';
+import { blockFiles } from './review-files.mjs';
 
 export class Assets {
   /**
@@ -23,6 +24,8 @@ export class Assets {
     this.personas = personas;
     this.placement = placement;
     this.blobs = blobs;
+    /** How a disk’s free space is read as a review’s file is copied; a test’s own. @type {import('./disk-room.mjs').Statfs | undefined} */
+    this.statfs = undefined;
   }
 
   // ── Files an agent names (#54, #780) ───────────────────────────────────────────────
@@ -58,24 +61,22 @@ export class Assets {
     return attachmentPath(this, threadId, a);
   }
 
-  // ── A review’s images (#780) ───────────────────────────────────────────────────────
+  // ── A review’s files (#780) ───────────────────────────────────────────────────────
 
   /**
-   * The files a show_block or update_block of a review carries, read from the agent’s folders, or by `read`.
-   * @param {string} sessionId @param {string} name  the tool @param {any} args @param {(f: any, max: number, what: string) => Promise<Buffer>} [read]
+   * The files a show_block or update_block of a review carries, read from the agent’s folders, or as call.opens has them.
+   * @param {string} sessionId @param {string} name  the tool @param {any} args @param {Parameters<typeof blockFiles>[4]} [call]
    */
-  blockFiles(sessionId, name, args, read) {
-    return blockFiles(this, sessionId, name, args, read);
+  blockFiles(sessionId, name, args, call) {
+    return blockFiles(this, sessionId, name, args, call);
   }
 
-  /** Stores the files a review names that it can take. @param {unknown} wanted @param {(f: any, max: number, what: string) => Promise<Buffer>} read @param {string} [content] */
-  storeReviewFiles(wanted, read, content) {
-    return storeReviewFiles(this, wanted, read, content);
-  }
-
-  /** A review’s image as its route answers it, or null. @param {string} threadId @param {string} itemId @param {string} name @param {string} sha256 */
-  servedReviewFile(threadId, itemId, name, sha256) {
-    return servedReviewFile(this, threadId, itemId, name, sha256);
+  /**
+   * Answers a request for a review’s file (review-file-route.mjs). @param {Parameters<typeof sendReviewFile>[1]} asked
+   * @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res
+   */
+  sendReviewFile(asked, req, res) {
+    return sendReviewFile(this, asked, req, res);
   }
 
   // ── The room’s assets (#516) ───────────────────────────────────────────────────────

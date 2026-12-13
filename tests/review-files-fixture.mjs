@@ -1,7 +1,7 @@
 // What the #780 specs share: a Runtime whose agent works in a folder, a tool call over MCP from inside its turn, and
 // a valid PNG of any size, built in code (tests/png.mjs).
 
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
@@ -17,7 +17,11 @@ export { png } from './png.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const roots = [];
-after(() => Promise.all(roots.map((r) => rm(r, { recursive: true, force: true }))));
+const stores = [];
+after(async () => {
+  await Promise.all(stores.map((s) => s.close()));
+  await Promise.all(roots.map((r) => rm(r, { recursive: true, force: true })));
+});
 
 /** An adapter that works in a folder, and runs each turn’s step with its context. */
 class InFolder {
@@ -61,7 +65,9 @@ export async function setup() {
   roots.push(root);
   const folder = join(root, 'work');
   await mkdir(join(folder, 'figs'), { recursive: true });
-  const store = new Store(null);
+  // On disk, as Postbox’s is: a review’s files are kept in the data folder.
+  const store = await new Store(join(root, 'data')).load();
+  stores.push(store);
   const adapter = new InFolder(folder);
   const rt = new Runtime({
     store,
@@ -79,6 +85,15 @@ export async function setup() {
   const review = (id) => store.items(t.id).find((i) => i.kind === 'block' && i.block?.id === id);
   return { rt, store, t, se, folder, root, call, during, review };
 }
+
+/** Every file the fixture’s reviews keep on disk, by its path in reviews/, and any a call left unfinished. */
+export async function copiesIn(f) {
+  const all = await readdir(join(f.root, 'data/reviews'), { recursive: true }).catch(() => []);
+  return all.filter((p) => /^staged\/|\.files\//.test(p)).sort();
+}
+
+/** The bytes of a review’s file on disk. @param {any} f @param {string} id  the block’s @param {{ copy: string }} file */
+export const copyOf = (f, id, file) => readFile(join(f.root, 'data/reviews', f.t.id, `${f.review(id).id}.files`, file.copy));
 
 /** A review block with Markdown content naming figs/today.png. */
 export const reviewBlock = (id, files, content = '![Today](figs/today.png)') => ({
