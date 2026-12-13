@@ -31,7 +31,7 @@ export function outsideEnv(scenario, dir) {
   }
   const folder = join(dir, 'offline');
   mkdirSync(folder, { recursive: true });
-  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl') };
+  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl'), ...(scenario.compactAt ? { POSTBOX_UAT_COMPACT_AT: String(scenario.compactAt) } : {}) };
   for (const [name, { bin, real }] of Object.entries(CLIS)) {
     const script = join(folder, name);
     writeFileSync(script, `#!/bin/sh\nexec ${[process.execPath, LAUNCHER, real(process.env)].map(quoted).join(' ')} "$@"\n`);

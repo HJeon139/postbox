@@ -1,0 +1,10 @@
+{
+  "name": "helpdesk",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Reports from the helpdesk’s ticket export.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

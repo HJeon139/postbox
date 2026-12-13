@@ -36,6 +36,7 @@ import { BACKEND_CHECKS } from './room-checks-backends.mjs';
 import { DELIVERY_CHECKS } from './room-checks-delivery.mjs';
 import { IDLE_CHECKS } from './room-checks-idle.mjs';
 import { NEEDS_CHECKS } from './room-checks-needs.mjs';
+import { ON_TASK_CHECKS } from './room-checks-ontask.mjs';
 import { P0_CHECKS } from './room-checks-p0.mjs';
 import { PANEL_CHECKS } from './room-checks-panels.mjs';
 import { POINTER_CHECKS } from './room-checks-pointer.mjs';
@@ -75,6 +76,7 @@ export const CHECKS = [
   ...DELIVERY_CHECKS,
   ...IDLE_CHECKS,
   ...AWAY_CHECKS,
+  ...ON_TASK_CHECKS,
   ...SPRINT_CHECKS,
   ...P0_CHECKS,
   {
