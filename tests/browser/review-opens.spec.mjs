@@ -49,6 +49,10 @@ test('a press on a picture in Preview of a revised review opens Lines, not Chang
   await r.block.locator('.rv-preview img.md-img').first().click();
   await opensIn(r.block, 'Lines');
   await expect(r.block.getByRole('textbox', { name: /^Comment on line/ })).toBeFocused();
+  // They chose a line, not a view: the review opens in Preview again.
+  await page.reload();
+  await synced(page, room.app);
+  await opensIn(r.block, 'Preview');
 });
 
 test('a revised code review, which has no Preview, opens on its changes', async ({ page }) => {
