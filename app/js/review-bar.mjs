@@ -4,10 +4,10 @@
 // ends at its controls (designs/intent.md, “Dynamic UI”).
 
 import { arrowKeys } from './choice-keys.mjs';
-import { dim, h, icon, timeOf } from './dom.mjs';
+import { h, icon, timeOf } from './dom.mjs';
 import { barText } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
-import { submitOff, verdictOff, watchSubmit } from './review-offers.mjs';
+import { submitOff, verdictOff, watchDraft } from './review-offers.mjs';
 
 /**
  * @param {any} item @param {any} b @param {any} d  the review’s local answer
@@ -60,8 +60,9 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, rerend
     },
     'Submit review',
   );
-  watchSubmit(send, item, d);
-  return h('div.block-foot.review-bar', h('span.small.dim.rv-said', barText(item, d, threads), answered), verdictChoice(item, d, rerender), send, err);
+  const verdicts = verdictChoice(item, d, rerender);
+  watchDraft(send, verdicts, item, d);
+  return h('div.block-foot.review-bar', h('span.small.dim.rv-said', barText(item, d, threads), answered), verdicts, send, err);
 }
 
 const VERDICTS = [
@@ -71,29 +72,18 @@ const VERDICTS = [
 ];
 
 /**
- * The verdict the review is sent with, one of three; the one that stands is dimmed. The arrow keys go between them, as
- * in any radio group, and choose none. @param {any} item @param {any} d @param {() => HTMLElement} rerender
+ * The verdict the review is sent with, one of three: which is chosen, and the one that stands dimmed, are watchDraft’s.
+ * The arrow keys go between them, as in any radio group, and choose none. @param {any} item @param {any} d @param {() => HTMLElement} rerender
  */
 function verdictChoice(item, d, rerender) {
   const radios = VERDICTS.map(([v, l]) => {
-    const off = verdictOff(item, v);
-    const radio = h(
-      'button',
-      {
-        type: 'button',
-        role: 'radio',
-        'aria-checked': String(d.verdict === v),
-        onclick: () => {
-          if (off) return;
-          d.verdict = v;
-          d.sentAs = null;
-          rerender();
-        },
-      },
-      l,
-    );
-    dim(radio, off);
-    return radio;
+    const choose = () => {
+      if (verdictOff(item, v)) return;
+      d.verdict = v;
+      d.sentAs = null;
+      rerender();
+    };
+    return h('button', { type: 'button', role: 'radio', 'data-verdict': v, onclick: choose }, l);
   });
   const group = h('span.seg', { role: 'radiogroup', 'aria-label': 'Verdict' }, radios);
   arrowKeys(group, '[role="radio"]');

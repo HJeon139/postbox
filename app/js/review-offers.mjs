@@ -27,15 +27,23 @@ export function submitOff(item, d) {
 }
 
 /**
- * Keeps Submit dimmed or not as the draft changes without the block drawn again: as the person types (commentBox), and as
- * a send goes and lands. The draft calls the newest bar’s, and outlives the page it’s on, so it holds the button weakly
- * (#856). @param {HTMLElement} button @param {any} item @param {any} d
+ * Keeps Submit and the verdicts as the draft changes without the block drawn again: as the person types (commentBox), and
+ * as a send goes, lands or is refused. Both from the draft, so the verdict shown as chosen is the one Submit would send.
+ * The draft calls the newest bar’s, and outlives the page it’s on, so it holds them weakly (#856).
+ * @param {HTMLElement} button  Submit @param {HTMLElement} verdicts  the radio group @param {any} item @param {any} d
  */
-export function watchSubmit(button, item, d) {
-  const ref = new WeakRef(button);
+export function watchDraft(button, verdicts, item, d) {
+  const refs = [new WeakRef(button), new WeakRef(verdicts)];
   d.refresh = () => {
-    const now = ref.deref();
-    if (now) dim(now, submitOff(item, d));
+    // The verdict that stands can’t be chosen: another tab, or an answer that came late, may have sent it since.
+    if (verdictOff(item, d.verdict)) d.verdict = 'comment';
+    const [submit, group] = refs.map((ref) => ref.deref());
+    if (submit) dim(submit, submitOff(item, d));
+    for (const radio of /** @type {HTMLElement[]} */ ([...(group?.children ?? [])])) {
+      const verdict = radio.dataset.verdict ?? '';
+      radio.setAttribute('aria-checked', String(d.verdict === verdict));
+      dim(radio, verdictOff(item, verdict));
+    }
   };
   d.refresh();
 }

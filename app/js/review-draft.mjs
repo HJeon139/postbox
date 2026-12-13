@@ -2,7 +2,6 @@
 
 import { followLines } from '/shared/review-follow.mjs';
 import { restoreReviewDraft, SENT } from './review-draft-store.mjs';
-import { verdictOff } from './review-offers.mjs';
 
 /** The first local answer for a review block. @param {string} content */
 export const newReviewDraft = (content) => ({
@@ -124,8 +123,6 @@ export function stopComment(draft) {
  */
 export function reviewDraft(item, content, draft) {
   const d = draft(item.id, () => restoreReviewDraft(item.id, newReviewDraft(content)));
-  // The verdict that stands can’t be chosen: another tab, or an answer that came late, may have sent it since.
-  if (verdictOff(item, d.verdict)) d.verdict = 'comment';
   // The review stays open after a send (#2215): only what a send took leaves the draft, and what’s written since stays.
   dropSent(d, item.answer?.action === 'submit' ? item.answer : item.priorAnswer);
   return d;

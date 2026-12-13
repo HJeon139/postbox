@@ -185,6 +185,68 @@ test('Submit is off while a send is on its way; refused, the verdict is chosen a
   await expect(r.block.locator('.status-tag.draft')).toHaveCount(1);
 });
 
+for (const [lands, refusal] of /** @type {[string, { status: number, error: string } | null][]} */ ([
+  ['a revision', null],
+  ['a reviewer’s comment', { status: 503, error: 'Postbox is busy.' }],
+]))
+  test(`refused after ${lands} drew the block again, the verdict shown as chosen is the one the next Submit sends`, async ({ page }) => {
+    const r = await shown(page, `Refused after ${lands}`);
+    const chosen = r.block.getByRole('radiogroup', { name: 'Verdict' }).locator('[aria-checked="true"]');
+    /** @type {any[]} */
+    const sent = [];
+    let go = () => {};
+    const held = new Promise((ok) => (go = () => ok(undefined)));
+    allowPageError(page, /Failed to load resource/);
+    await page.route('**/act', async (route) => {
+      sent.push(route.request().postDataJSON());
+      if (sent.length > 1) return route.continue();
+      await held;
+      // Without one of the spec’s, it’s the server’s own: the answer was for the revision before.
+      if (refusal) await route.fulfill({ status: refusal.status, contentType: 'application/json', body: JSON.stringify({ error: refusal.error }) });
+      else await route.continue();
+    });
+    await verdict(r.block, 'Approve').click();
+    await submit(r.block).click();
+    await expect.poll(() => sent.length).toBe(1);
+    await expect(chosen, 'on its way, nothing else is chosen').toHaveText('Comment');
+    if (refusal) expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'And two?' }] }).ok).toBe(true);
+    else r.reviseTo(`${TEXT}\nFour.`, TEXT);
+    await synced(page, room.app);
+    await off(submit(r.block), 'Your review is on its way');
+    const answered = page.waitForResponse('**/act');
+    go();
+    expect((await answered).ok()).toBe(false);
+    // Straight after the refusal, with nothing drawn since.
+    await on(submit(r.block));
+    expect(await chosen.allTextContents()).toEqual(['Approve']);
+    await submit(r.block).click();
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[1].values.verdict).toBe('approve');
+    await expect(chosen, 'sent, it stands and Comment is next').toHaveText('Comment');
+    await off(verdict(r.block, 'Approve'), refusal ? 'You approved revision 1' : 'You approved revision 2');
+  });
+
+test('an approval refused after the same one landed from elsewhere isn’t chosen again: it stands, and Comment is next', async ({ page }) => {
+  const r = await shown(page, 'Refused, and stands');
+  let go = () => {};
+  const held = new Promise((ok) => (go = () => ok(undefined)));
+  allowPageError(page, /Failed to load resource/);
+  await page.route('**/act', async (route) => {
+    await held;
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Postbox is busy.' }) });
+  });
+  await verdict(r.block, 'Approve').click();
+  await submit(r.block).click();
+  room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'approve', comments: [] });
+  await synced(page, room.app);
+  const answered = page.waitForResponse('**/act');
+  go();
+  await answered;
+  await off(submit(r.block), 'Add a comment first');
+  await expect(verdict(r.block, 'Comment')).toHaveAttribute('aria-checked', 'true');
+  await off(verdict(r.block, 'Approve'), 'You approved revision 1');
+});
+
 test('the arrow keys go between the verdicts, the dimmed one too, and choose none', async ({ page }) => {
   const r = await shown(page, 'Arrows', [['approve', []]]);
   await verdict(r.block, 'Comment').focus();
