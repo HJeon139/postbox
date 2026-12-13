@@ -178,7 +178,7 @@ Server changes: Reopen, the person’s or its starter’s, on a resolved thread 
 | 4.12 | A thread opens at its review’s top, and a comment redraws the review before its diagram has | it’s still at its top | New |
 | 4.13 | The person scrolls, clicks or types as it opens | what they see stays where it is | New |
 | 4.14 | The newest message shrinks at the end | it stays where it was while it lost less than half the view; more, and the end comes back | Today |
-| 4.15 | They go on by keyboard: a reply opened and typed, or the focus on a button, and replies land above it | the box or the button stays, while it’s in sight | New |
+| 4.15 | They go on by keyboard: a reply opened and typed, or the focus on a button, and replies land above it | the box stays while it’s in sight, and the button until they move the mouse onto what they read, or scroll | New |
 | 4.16 | They read their own draft comment, and replies land in its thread | it stays | New |
 | 4.17 | They read the middle of a paragraph taller than the view, and something lands above | that row of it stays | New |
 | 4.18 | The thread they read in is resolved or opened again, with a reply | the reply they read stays | New |
@@ -187,7 +187,7 @@ Server changes: Reopen, the person’s or its starter’s, on a resolved thread 
 | 4.21 | A diagram below hasn’t come, full screen, and the page ends sooner for it | they’re back where they were once it has | New |
 | 4.22 | They play a video full screen and change something in the review themself | it plays on, where it was | New |
 
-“What they read” is by one rule, in [`architecture/reading-place.md`](architecture/reading-place.md): what a click is on its way to, then where they type or the keyboard’s focus shows, what a link or a button took them to, what’s under the mouse, and what’s at the middle of the view. Each part of #2244 gets a test that needs it, or is gone.
+“What they read” is by one rule, in [`architecture/reading-place.md`](architecture/reading-place.md): what a click is on its way to, then where they type, or the keyboard’s focus shows if a key is what they used last, what a link or a button took them to, what’s under the mouse, and what’s at the middle of the view. Each part of #2244 gets a test that needs it, or is gone.
 
 ## 5. The journal, unused
 
