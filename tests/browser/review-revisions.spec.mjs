@@ -215,7 +215,7 @@ test('#2213 an app review’s finished comment leaves its part’s heading and i
   author.update_app(app('<h1>Two</h1>'));
   const threads = item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
   expect(author.update_block({ block: { ...look, threads } }).ok).toBe(true);
-  expect(r.tools('critic').review_block({ blockId: 'look', resolve: [threads[0].id] }).ok).toBe(true);
+  expect(r.tools('critic').review_block({ blockId: 'look', revision: 2, resolve: [threads[0].id] }).ok).toBe(true);
   await synced(page, room.app);
   await expect(block.getByText('On head', { exact: true })).toHaveCount(0);
   await openRevision(page, { block }, 1);

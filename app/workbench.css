@@ -793,7 +793,30 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .review-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rv-also:empty { display: none; }
 .rv-said { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+/* A review’s state (#2221): its border is 2 px in each, so nothing moves as it changes; faint while it waits on others,
+   strong while it waits on you, and dashed once closed. Full screen, its box carries the same one. */
+.block[data-review], .rv-full[data-review] { border: 2px solid var(--line); }
+.block[data-waits="you"], .rv-full[data-waits="you"] { border-color: var(--text); }
+.block[data-review="rejected"], .rv-full[data-review="rejected"] { border-color: var(--alert-ink); }
+.block[data-review="accepted"], .rv-full[data-review="accepted"] { border-color: var(--good); }
+.block[data-review="closed"], .rv-full[data-review="closed"] { border-style: dashed; }
+/* The title, the state and whom it waits on give way together, so no control in the header moves. The room they ask for
+   is the same in every state: a block too narrow for it beside the controls, as in a thread’s panel, gives them a row of
+   their own. Not by a container query, which has the page laid out once more each time a review is drawn. */
+.rv-standing { display: flex; align-items: center; gap: 10px; flex: 1 1 290px; min-width: 0; }
+.block-head .rv-standing .title { flex: 0 20 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-standing .status-tag { flex: none; height: 22px; padding: 0 9px; font-size: 12px; font-weight: 600; border-color: currentColor; white-space: nowrap; }
+.rv-waits { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dim); }
+[data-review="rejected"] .rv-state { color: var(--alert-ink); }
+[data-review="accepted"] .rv-state { color: var(--good); }
+.rv-standing .rv-waits-you { background: var(--text); border-color: var(--text); color: var(--panel); }
 @media (max-width: 700px) { .rv-box .block-head .kind, .rv-when { display: none; } }
+/* Who must approve it, and where each stands. */
+.rv-who { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+.rv-who-is { display: inline-flex; align-items: center; gap: 4px; }
+.rv-who b { color: var(--text); font-weight: 600; }
+.rv-who .approve > .i { color: var(--good); }
+.rv-who .request_changes > .i { color: var(--alert-ink); }
 /* A review takes the transcript’s width, past the reading column, while its agent’s name and work line keep to it
    (#179). Preview prose uses that width for detailed feedback (#486). */
 .col.turn:has(> .block.rv-wide) { max-width: none; }

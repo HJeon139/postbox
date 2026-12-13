@@ -100,13 +100,14 @@ export async function roundsRoom(name) {
   const personas = ['author', ...REVIEWERS].map((handle) => arrange.persona(rt, handle) ?? rt.createPersona({ handle }));
   /**
    * @param {import('@playwright/test').Page} page @param {string} title
-   * @param {{ topic?: boolean, revisions?: number, settled?: boolean, content?: string, chosen?: boolean }} [opts]  topic: show it in a
+   * @param {{ topic?: boolean, revisions?: number, settled?: boolean, content?: string, chosen?: boolean, required?: string[], name?: string }} [opts]  topic: show it in a
    *   topic thread; revisions: drive it to that many before the page opens; settled: then the reviewers settle; content: a draft of the spec’s own, not driven in rounds;
+   *   required: whom it names to approve it, and name its title;
    *   chosen: one past revision 1 is in Changes, as if the person chose that view before; false: in none they chose
    */
-  async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1), chosen = revisions > 1 } = {}) {
+  async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1), chosen = revisions > 1, required, name } = {}) {
     const thread = rt.createThread({ projectId, title, personaIds: personas.map((p) => p.id) });
-    const r = await shownReview(app, thread, topic, content);
+    const r = await shownReview(app, thread, topic, { content, ...(required ? { required } : {}), ...(name ? { title: name } : {}) });
     r.to(revisions);
     if (settled) r.settle();
     const key = `pb.review-view.${r.itemOf().id}`;
@@ -136,9 +137,10 @@ export async function roundsRoom(name) {
 
 /**
  * The author shows the review in the conversation, or in a topic thread it starts there, and the agents’ rounds on it.
- * @param {any} app @param {any} thread @param {boolean} topic @param {string} content
+ * @param {any} app @param {any} thread @param {boolean} topic
+ * @param {{ content: string, required?: string[], title?: string }} draft
  */
-async function shownReview(app, thread, topic, content) {
+async function shownReview(app, thread, topic, draft) {
   const { rt, store } = app;
   const sessionOf = (/** @type {string} */ handle) => arrange.agentIn(rt, thread.id, handle);
   let where = thread.id;
@@ -146,11 +148,18 @@ async function shownReview(app, thread, topic, content) {
     const root = arrange.post(rt, thread.id, { kind: 'user', text: 'Draft the storage plan in a thread.' });
     where = rt.startTopic(thread.id, root.id).threadId;
   }
-  // A turn that speaks where the review is: its topic thread, or the conversation.
-  const tools = (/** @type {string} */ handle) => rt.toolsFor(sessionOf(handle).id, /** @type {any} */ ({ threadId: where }));
   const blockId = `plan-${thread.id}`;
+  // A turn that speaks where the review is: its topic thread, or the conversation.
+  const tools = (/** @type {string} */ handle) => {
+    const own = rt.toolsFor(sessionOf(handle).id, /** @type {any} */ ({ threadId: where }));
+    // A reviewer says which revision it read, as its turn tells it to.
+    return {
+      ...own,
+      review_block: (/** @type {any} */ args) => own.review_block({ ...(args.blockId === blockId ? { revision: itemOf()?.revision } : {}), ...args }),
+    };
+  };
   const base = { id: blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown' };
-  const block = { ...base, content, files: [{ path: 'figs/load.png' }] };
+  const block = { ...base, ...draft, files: [{ path: 'figs/load.png' }] };
   const { args, ...given } = await arrange.blockFiles(rt, sessionOf('author').id, 'show_block', { block });
   const shown = tools('author').show_block(args, given);
   expect(shown.ok, shown.message).toBe(true);

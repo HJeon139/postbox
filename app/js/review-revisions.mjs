@@ -3,10 +3,13 @@
 // on the words they were about. The server files each thread under the revision it was started on (item.past).
 
 import { hasLeft, OUTDATED } from '/shared/review-comments.mjs';
+import { verdictsOn } from '/shared/review-states.mjs';
 import { ago, h, icon, plural } from './dom.mjs';
+import { saidBy } from './profile-tab.mjs';
 import { correctionsIn } from './review-correct.mjs';
 import { verdictDid } from './review-receipt.mjs';
 import { revisionOf } from './review-view.mjs';
+import { otherPerson } from './speaker-line.mjs';
 import { openMenu, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
 
@@ -106,11 +109,13 @@ function counts(threads) {
   return [resolved ? `${resolved} resolved` : '', outdated ? `${outdated} outdated` : ''].filter(Boolean).join(', ');
 }
 
-/** What was said of a revision as a whole: each reviewer’s verdict on it, but a plain comment’s. @param {any} item @param {number} revision */
-function verdictsOn(item, revision) {
-  const said = (item.reviews ?? []).filter((/** @type {any} */ r) => r.revision === revision && r.verdict && r.verdict !== 'comment');
-  return said.map((/** @type {any} */ r) => `${r.person ? 'you' : r.handle} ${verdictDid(r.verdict)} it`);
+/** @param {any} r  a verdict’s entry */
+function whoSaid(r) {
+  if (!r.person) return r.handle;
+  return otherPerson(r) ? saidBy(r) : 'you';
 }
+/** What was said of a revision as a whole: each reviewer’s verdict on it, but a plain comment’s. @param {any} item @param {number} revision */
+const verdictLines = (item, revision) => verdictsOn(item, revision).map((/** @type {any} */ r) => `${whoSaid(r)} ${verdictDid(r.verdict)} it`);
 
 /**
  * A kept revision’s text, or null when it wasn’t kept. Undefined when it didn’t load, which the person is told.
@@ -217,10 +222,10 @@ export function revisionMenu(item, b, ctx) {
   });
   const rows = () => [
     { heading: 'Revisions' },
-    row(current, `Revision ${current}`, [ago(came), 'current', ...verdictsOn(item, current)]),
+    row(current, `Revision ${current}`, [ago(came), 'current', ...verdictLines(item, current)]),
     ...past.toReversed().map((/** @type {any} */ e) => {
       const n = counts(finishedOn(b, e));
-      return row(e.revision, `Revision ${e.revision}${n ? ` · ${n}` : ''}`, [e.at ? ago(e.at) : '', ...verdictsOn(item, e.revision)]);
+      return row(e.revision, `Revision ${e.revision}${n ? ` · ${n}` : ''}`, [e.at ? ago(e.at) : '', ...verdictLines(item, e.revision)]);
     }),
   ];
   return h(

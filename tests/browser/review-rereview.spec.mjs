@@ -38,7 +38,7 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
-  await expect(r.block.locator('.rv-said'), 'the verdict names the revision it’s on').toContainText('critic asked for changes to revision 1');
+  await expect(r.block.locator('.rv-who'), 'the change cleared its verdict').toHaveText('Youhaven’t reviewed it yet');
   const addressed = r.block.locator('.rv-thread .status-tag', { hasText: /^Addressed$/ });
   await expect(addressed.first()).toBeVisible();
   const before = await addressed.count();
@@ -116,7 +116,7 @@ test('#2216 an outdated thread a reviewer’s reply reopened is in the draft, it
   await expect(thread.getByRole('button', { name: /^Reopen / }), 'it can be opened again, as any resolved one').toBeFocused();
   // An approval with no comments names its reviewer.
   expect(r.tools('perf').review_block({ blockId: r.blockId, verdict: 'approve' }).ok).toBe(true);
-  await expect(r.block.locator('.rv-said')).toContainText('perf approved revision 2');
+  await expect(r.block.locator('.rv-who')).toContainText('perfapproved');
   r.reviseTo('One.\nThree.\nFour.', 'One.\nThree.');
   await synced(page, room.app);
   await expect(thread, 'gone from the draft at the next revision').toHaveCount(0);

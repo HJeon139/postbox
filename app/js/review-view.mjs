@@ -110,8 +110,8 @@ export function fullScreen(id, rerender) {
   const btn = h('button.btn.icon.sm.rv-full-btn', { type: 'button', 'aria-label': fullAt.has(id) ? 'Exit full screen' : 'Full screen' }, icon('expand'));
   return {
     btn,
-    /** @param {HTMLElement} node  the block @param {HTMLElement} box  what goes full screen @param {string} titleId */
-    fit(node, box, titleId) {
+    /** @param {HTMLElement} node  the block @param {HTMLElement} box  what goes full screen @param {string} labelledBy  the ids of its name’s parts */
+    fit(node, box, labelledBy) {
       btn.onclick = () => toggle(node);
       if (!fullAt.has(id)) return;
       // The block keeps its height in the conversation, so nothing below it jumps.
@@ -121,7 +121,7 @@ export function fullScreen(id, rerender) {
       opening = null;
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
-      box.setAttribute('aria-labelledby', titleId);
+      box.setAttribute('aria-labelledby', labelledBy);
       full = { box, close: () => toggle(node) };
     },
   };

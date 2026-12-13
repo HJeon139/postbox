@@ -39,24 +39,33 @@ function answerTo(card, sessionId) {
   }
 }
 
+/** What a review’s agent is to hear of it. @param {{ from?: string, message?: any }} e @param {string} name */
+function reviewTold(e, name) {
+  const action = e.message?.event?.action;
+  if (action === 'no_review') return `@${e.from} didn’t review ${name} when asked`;
+  return action === 'left' ? `${name} is accepted, now that @${e.from} was removed` : `@${e.from}’s review of ${name}`;
+}
+
 /**
  * What a queued entry’s row says, or null while it’s told from an item the page doesn’t have.
  * - its own text (a check, a scheduled wake, a notice, a summary request, a message a stopped turn held): that text;
  * - the person’s message, an agent’s mention, or an app’s event (the line it posted in your voice): the item’s text;
  * - a slash command: the command, which the entry carries;
  * - an answer: told from the card it answers;
- * - a review: who reviewed which block; a re-review: whose block it is, which its agent revised or addressed (#2216).
+ * - a review: who reviewed which block, or didn’t when asked, or left (#2221); an ask to review: whose block it is, for a
+ *   first look or another, once its agent revised or addressed it (#2216).
  * @param {{ source: string, sessionId: string, from?: string, text?: string, message?: any }} e
  * @param {any} item  the item the entry points at, when the page has it
+ * @param {{ first?: boolean }} [asked]  first: an ask to review is the agent’s first of that review
  * @returns {string | null}
  */
-export function queuedText(e, item) {
+export function queuedText(e, item, { first = false } = {}) {
   if (typeof e.text === 'string') return e.text;
   if (e.source === 'command') return e.message?.text ?? item?.text ?? null;
   if (!item) return null;
   if (e.source === 'answer') return answerTo(item, e.sessionId);
-  if (e.source === 'review') return `@${e.from}’s review of ${blockName(item.block)}`;
-  if (e.source === 'rereview') return `${blockName(item.block)} from @${e.from}, to re-review`;
+  if (e.source === 'review') return reviewTold(e, blockName(item.block));
+  if (e.source === 'rereview') return `${blockName(item.block)} from @${e.from}, to ${first ? 'review' : 're-review'}`;
   return item.text ?? null;
 }
 
@@ -64,7 +73,7 @@ export function queuedText(e, item) {
 export function placeholderText(e) {
   if (e.source === 'answer') return 'Your answer.';
   if (e.source === 'review') return `A review from @${e.from}.`;
-  if (e.source === 'rereview') return `A review from @${e.from} to look at again.`;
+  if (e.source === 'rereview') return `A review from @${e.from} to look at.`;
   if (e.source === 'event') return 'An event from your app.';
   return e.from === 'you' ? 'Your message.' : `A message from @${e.from}.`;
 }
