@@ -1,6 +1,6 @@
 # Who a review waits on, and its state
 
-**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Built on sheet 3 of [`review-cases.md`](review-cases.md), but for two parts: the rows of [`intent.md`](intent.md) wait for the owner’s answer on their words, and new code of the app under review becomes the review’s next revision in a pull request of its own (“Settled on the way”). Three independent reviewers attacked the low-level part twice. Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md), and comes before sheet 6.
+**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Built on sheet 3 of [`review-cases.md`](review-cases.md), but for one part: new code of the app under review becomes the review’s next revision in a pull request of its own (“Settled on the way”). Three independent reviewers attacked the low-level part twice. Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md), and comes before sheet 6.
 
 ## Why
 
@@ -424,7 +424,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 
 ## Rows of `intent.md` this changes
 
-Added words are in bold here only. Nothing else in a row changes.
+The owner approved these words on 13 December 2026, and they’re in [`intent.md`](intent.md). Added words are in bold here only. Nothing else in a row changes.
 
 **“Two tiers of ‘needs you’”**, after its second sentence:
 > **A review that names its required reviewers needs you only when it’s your turn: once every agent it names has approved, and never if it doesn’t name you, unless you asked for changes or no agent it names is left. It notifies you then, whatever turn is running, and it stays while it’s your turn, though you move on to something else: until you answer it, its content changes, it closes, or an agent asks for changes after all.**

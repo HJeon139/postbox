@@ -140,7 +140,7 @@ The sources cover everything that starts a turn today (the callers of `deliver` 
 | Mention | An @-mention in a final message, the person’s or an agent’s | `server/mention-wakes.mjs`, `server/message-queue.mjs` | The message |
 | Person | The person’s message that names no one, for the agent that spoke last there | `targetsOf` in `server/send-message.mjs` | The message |
 | Command | A `/` command, or the person’s request for a thread’s summary | `server/agent-commands.mjs`, `server/share-back.mjs` | The command’s item, or the request’s text |
-| Review | A review of the agent’s block, or that a required reviewer didn’t answer or left (#2221) | `review_block`, `server/review-turns.mjs` | The block |
+| Review | A review of the agent’s block, or that a required reviewer didn’t answer (#2221) | `review_block`, `server/review-turns.mjs` | The block |
 | Review asked (`rereview`) | It’s the turn of an agent the review requires, for a first look or again ([review-state.md](review-state.md)). For one it doesn’t require: the author’s update that addresses one of the agent’s threads on its block, revised or not, or its revision that changes or removes their text (#2216). One turn takes all of a reviewer’s that wait on one block, read from the block as it is then | `passTurn` in `server/review-turns.mjs`; `update_block` (`server/review-rereview.mjs`) | The block |
 | Answer | The person’s answer on a block, a card or an ask | `server/blocks.mjs`, `server/tool-ask.mjs`, `server/permission-cards.mjs`, `server/view-app/consent.mjs` | The block or card |
 | Event | What an app sent for the person’s click | `server/apps.mjs` (`appEvent`) | The event’s text |
