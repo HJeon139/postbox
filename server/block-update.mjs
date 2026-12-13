@@ -88,7 +88,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   Object.assign(patch, priorAnswerOf(existing));
   if (v.block.type === 'review')
     try {
-      patch.past = pastWith(apps.store, where, existing, v.block);
+      patch.past = pastWith(apps.store, where, existing, v.block, { ...existing, ...files });
       patch.revisedAt = now;
     } catch (e) {
       return notKept(existing, e);

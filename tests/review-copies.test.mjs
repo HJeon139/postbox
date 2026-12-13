@@ -2,8 +2,9 @@
 // they’re in its folder, and removed when nothing names them. Each test calls the tools as an agent does.
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import fs, { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, rename, stat, truncate, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openDataFolder } from '../server/data-folder.mjs';
@@ -42,6 +43,34 @@ test('#2219 a copy is its owner’s alone, in a folder of the review’s own, an
   assert.deepEqual(await copiesIn(f), [`${f.t.id}/${f.review('fig').id}.files/${file.copy}`]);
   assert.equal((await stat(join(folderOf(f, 'fig'), file.copy))).mode & 0o777, 0o600);
   for (const folder of [folderOf(f, 'fig'), join(f.root, 'data/reviews/staged')]) assert.equal((await stat(folder)).mode & 0o777, 0o700);
+});
+
+test('#2219 the folder is synced once every copy has its name in it, before the item names them', async (t) => {
+  const f = await withFile();
+  await writeFile(join(f.folder, 'figs/b.png'), png(5, 5));
+  /** @type {string[]} */
+  const calls = [];
+  const folders = new Map();
+  for (const name of /** @type {const} */ (['openSync', 'renameSync', 'fsyncSync'])) {
+    const real = fs[name];
+    t.mock.method(fs, name, (/** @type {any[]} */ ...args) => {
+      const out = /** @type {any} */ (real)(...args);
+      if (name === 'openSync') folders.set(out, args[0]);
+      if (name === 'renameSync' && String(args[1]).includes('.files/')) calls.push('named');
+      if (name === 'fsyncSync' && String(folders.get(args[0])).endsWith('.files')) calls.push('synced');
+      return out;
+    });
+  }
+  t.mock.method(f.store, 'emit', function (/** @type {any[]} */ ...args) {
+    if (args[0] === 'item.add' && args[1].item.block) calls.push('item');
+    return Object.getPrototypeOf(this).emit.apply(this, args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => syncBuiltinESMExports());
+  await f.call('show_block', reviewBlock('fig', [...FIG, { path: 'figs/b.png' }]));
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  assert.deepEqual(calls, ['named', 'named', 'synced', 'item']);
 });
 
 test('#2219 a file that changes while it’s copied is skipped, saying so, and no part of it is kept', async () => {
@@ -127,7 +156,8 @@ test('#2219 what a crash left in a review’s folder goes at its next update, on
   const left = join(folderOf(f, 'fig'), 'f'.repeat(32));
   await writeFile(left, 'x');
   await f.call('update_block', reviewBlock('fig', FIG, 'Reworded'));
-  await untilTurns(async () => (await copiesIn(f)).length === 1, 'the unnamed copy removed');
+  await untilTurns(() => !existsSync(left), 'the unnamed copy removed');
+  assert.equal((await copiesIn(f)).length, 1);
   assert.deepEqual(await copyOf(f, 'fig', f.review('fig').files[0]), png(4, 3));
 });
 
@@ -205,7 +235,7 @@ test('#2219 erasing a conversation removes its reviews’ files, and one cut off
   const folder = join(f.root, 'data/reviews', f.t.id);
   const keep = await readFile(join(folderOf(f, 'fig'), f.review('fig').files[0].copy));
   f.rt.deleteThread(f.t.id);
-  await untilTurns(async () => !(await copiesIn(f)).length, 'the files removed');
+  await untilTurns(() => !existsSync(folder) && !existsSync(`${folder}.erased`), 'the files removed');
   // As a crash after the erase was on disk leaves it.
   await mkdir(`${folder}.erased/it_x.files`, { recursive: true });
   await writeFile(`${folder}.erased/it_x.files/${'a'.repeat(32)}`, keep);

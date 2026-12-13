@@ -11,13 +11,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SAME_ORIGIN_ONLY } from './review-files.mjs';
+import { SAME_ORIGIN_ONLY, sameFiles } from './review-files.mjs';
 import { madeFolder, reviewFolder, syncFolder } from './review-folders.mjs';
 
 /**
  * A revision a review replaced: when it came, or null when that wasn’t recorded; its text’s hash, or none for an app
- * review or a store kept in memory; what that text was, and its title when the next one’s differs; and the threads started on it, each at its first place.
- * @typedef {{ revision: number, at: number | null, sha256?: string, format?: string, language?: string, title?: string, threads: { id: string, line?: number, col?: number, endLine?: number, endCol?: number }[] }} PastRevision
+ * review or a store kept in memory; what that text was, and its title and files when the next one’s differ, each file’s name, ref
+ * and SHA-256, with those it was shown without; and the threads started on it, each at its first place.
+ * @typedef {{ revision: number, at: number | null, sha256?: string, format?: string, language?: string, title?: string, files?: [string, string | null, string][], skipped?: any[], threads: { id: string, line?: number, col?: number, endLine?: number, endCol?: number }[] }} PastRevision
  */
 
 const PLACE = /** @type {const} */ (['line', 'col', 'endLine', 'endCol']);
@@ -76,15 +77,21 @@ export function pastWithout(item, block) {
   return { past: past.map((p) => ({ ...p, threads: p.threads.filter((t) => ids.has(t.id)) })) };
 }
 
+/** What an entry of `past` keeps of its revision’s files, where the next one’s differ. @param {any} item @param {{ files?: any[], skipped?: any[] }} next */
+function filesOf({ files = [], skipped = [] }, next) {
+  if (sameFiles(files, next.files ?? []) && JSON.stringify(skipped) === JSON.stringify(next.skipped ?? [])) return {};
+  return { files: files.map((/** @type {any} */ f) => [f.name, f.ref, f.sha256]), ...(skipped.length ? { skipped } : {}) };
+}
+
 /**
  * A review’s `past` once a new revision replaces this one. Each thread is filed once, under the revision it was started
  * on, where it was there: that never changes, while its line in the draft goes on with the text. Throws when the text can’t be
  * written: losing a revision’s text without a word would leave a hole in the record.
  * @param {any} store @param {string} threadId @param {any} item  the review as it is, before the revision
- * @param {any} block  the revision
+ * @param {any} block  the revision @param {{ files?: any[], skipped?: any[] }} [next]  the files it shows, and those it’s shown without
  * @returns {PastRevision[]}
  */
-export function pastWith(store, threadId, item, block) {
+export function pastWith(store, threadId, item, block, next = item) {
   /** @type {PastRevision[]} */
   const past = item.past ?? [];
   const filed = new Set(past.flatMap((p) => p.threads.map((t) => t.id)));
@@ -102,6 +109,7 @@ export function pastWith(store, threadId, item, block) {
     format,
     ...(language ? { language } : {}),
     ...(title === block.title ? {} : { title }),
+    ...filesOf(item, next),
     threads,
   };
   return pastWithout({ past: [...past, entry] }, block).past ?? [...past, entry];

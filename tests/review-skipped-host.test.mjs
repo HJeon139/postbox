@@ -125,3 +125,16 @@ test('#2219 a Stop while a host’s files are stored refuses its call, and no co
   assert.equal(f.review('fig'), undefined);
   assert.deepEqual(await copiesIn(f), []);
 });
+
+test('#2219 a host’s files past 20 MiB together are skipped, and a smaller one after them is still taken', async () => {
+  const f = await setup();
+  const file = (name, pad) => ({ name, path: name, base64: png(4, 3, pad).toString('base64') });
+  const files = [...[0, 1, 2, 3, 4].map((i) => file(`m${i}.png`, 4.5 * MiB)), file('small.png', 0)];
+  const r = await fromHost(f, 'show_block', reviewBlock('fig', files));
+  assert.equal(r.ok, true, r.text);
+  assert.deepEqual(
+    f.review('fig').files.map((x) => x.name),
+    ['m0.png', 'm1.png', 'm2.png', 'm3.png', 'small.png'],
+  );
+  assert.match(r.text, /Skipped “m4\.png”: With the files before it, it’s over 20 MiB, the most they can be together\./);
+});

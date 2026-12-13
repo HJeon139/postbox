@@ -9,6 +9,8 @@ import { servedReviewFile } from '../server/review-files.mjs';
 import * as arrange from './arrange.mjs';
 import { copiesIn, copyOf, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
+const ANSWER = { action: 'submit', values: { verdict: 'approve' }, read: true, revision: 1, at: 5 };
+
 /** A review from before copies, with one GIF-free picture in the blob store. */
 async function older() {
   const f = await setup();
@@ -36,6 +38,27 @@ test('#2219 sent again unchanged, it stays in the blob store, with no copy and n
   assert.deepEqual((await served())?.bytes, png(4, 3));
   assert.deepEqual(await copiesIn(f), []);
 });
+
+for (const [state, patch] of Object.entries({
+  waiting: {},
+  answered: { answered: true, answer: ANSWER },
+  dismissed: { answered: true, answer: { ...ANSWER, action: 'dismiss', values: {} }, closed: { by: 'person', at: 5 } },
+  withdrawn: { answered: true, closed: { by: 'agent', handle: 'alpha', reason: 'Done.', at: 5 } },
+}))
+  test(`#2219 on an old review that’s ${state}, its files sent again fill in their records, and clear and open nothing`, async () => {
+    const { f, file } = await older();
+    arrange.setItem(f.rt, f.t.id, f.review('fig').id, patch);
+    const stands = () => {
+      const { answered, answer, closed, revision = 1 } = f.review('fig');
+      return { answered, answer, closed, revision };
+    };
+    const before = stands();
+    const again = () => f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+    assert.match((await again()).text, /^Updated the files of fig;/);
+    assert.deepEqual(f.review('fig').files, [{ ...file, moves: false }]);
+    assert.deepEqual(stands(), before);
+    assert.match((await again()).text, /^Nothing in fig changed/, 'and once is enough');
+  });
 
 test('#2219 one gone from the blob store, sent again, gets a copy of its own, in place', async () => {
   const { f, file } = await older();

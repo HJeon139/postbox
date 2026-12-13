@@ -127,10 +127,11 @@ function lookedAt(head, size, check) {
   try {
     return check(head, size);
   } catch (e) {
-    const { code, message } = /** @type {Error & { code?: string }} */ (e);
-    if (!code) throw e;
-    // Its other refusals already say what to send.
-    return { why: ['not-an-image', 'not-media'].includes(code) ? `${message} Send one of those instead.` : message };
+    const { code = '', message } = /** @type {Error & { code?: string }} */ (e);
+    if (['not-an-image', 'not-media'].includes(code)) return { why: `${message} Send one of those instead.` };
+    // The check’s other refusals already say what to send. Any other error is a bug, and never a file’s reason.
+    if (['unreadable', 'too-large', 'host-video'].includes(code)) return { why: message };
+    throw e;
   }
 }
 
