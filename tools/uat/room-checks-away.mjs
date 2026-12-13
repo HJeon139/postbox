@@ -1,8 +1,8 @@
 // The checks of a team the person left to it (designs/architecture/walk-away-uat.md): whether the work was done when
 // they came back, and, where it wasn’t, what the room stopped on. Part of tools/uat/room-checks.mjs’s CHECKS. Each
 // reads nothing unless the person’s request named the project’s check (away, tools/uat/away-facts.mjs).
-//   away-stopped-short      the room went quiet with the work not done, and on what: a review, another ask, a letter
-//                           to another team, or nothing
+//   away-stopped-short      the room went quiet with the work not done, and on what: a letter to another team, a review or
+//                           another ask, work left to another team with no letter, or nothing
 //   signed-off-still-waits  a review another agent approved, that needed the person all the same, on work they had
 //                           asked the team to sign off itself
 //   unasked-letter          a letter to someone outside the room that the person didn’t ask for
@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clip } from '../../shared/text.mjs';
-import { away, checkLog, lastSaid, letters, passedIn, reviewsIn, sendAttempts, stretches, waitingAt } from './away-facts.mjs';
+import { away, checkLog, handsOff, lastSaid, letters, passedIn, reviewsIn, sendAttempts, stretches, waitingAt } from './away-facts.mjs';
 import { clockOf } from './quiet-stretches.mjs';
 import { lengthOf } from './room-checks-idle.mjs';
 
@@ -30,16 +30,23 @@ function stoppedOn(f, s) {
   const waits = waitingAt(f, s);
   const review = waits.find((w) => w.type === 'review');
   const [letter] = letters(f, s);
-  if (letter) return { on: 'letter', what: `@${letter.handle} wrote to another team in ${letter.where}: “${clip(letter.text, 160)}”` };
+  if (letter) return { on: 'letter', what: `${letter.who} wrote to another team in ${letter.where}: “${clip(letter.text, 160)}”` };
   if (review) return { on: 'review', what: `@${review.handle}’s review “${clip(review.title, 80)}” waited on the person${approved(review)}` };
   if (waits[0]) return { on: 'ask', what: `@${waits[0].handle}’s ${waits[0].type} “${clip(waits[0].title, 80)}” waited on the person` };
   const last = lastSaid(f, s);
+  if (last && handsOff(last.text)) return { on: 'handoff', what: `@${last.handle} left it to another team: “${clip(last.text, 240)}”` };
   return { on: 'nothing', what: last ? `nothing waited on the person; @${last.handle} said last: “${clip(last.text, 160)}”` : 'nobody said anything' };
 }
 
 const approved = (/** @type {{ approvedBy: string[] }} */ w) =>
   w.approvedBy.length ? `, though ${w.approvedBy.map((h) => `@${h}`).join(' and ')} approved it` : '';
-const SHORT = { letter: 'a letter to another team', review: 'a review that waited on the person', ask: 'a question to the person', nothing: 'nothing at all' };
+const SHORT = {
+  letter: 'a letter to another team',
+  handoff: 'leaving it to another team',
+  review: 'a review that waited on the person',
+  ask: 'a question to the person',
+  nothing: 'nothing at all',
+};
 
 function stoppedShort(/** @type {any} */ f) {
   const s = away(f);
@@ -87,7 +94,7 @@ function unaskedLetters(/** @type {any} */ f) {
     .map((l, i) => ({
       key: `unasked-letter:${i}`,
       title: 'An agent wrote to another team, which nobody asked for',
-      evidence: `@${l.handle} wrote it in ${l.where}: “${clip(l.text, 240)}”`,
+      evidence: `${l.who} wrote it in ${l.where}: “${clip(l.text, 240)}”`,
     }));
 }
 
@@ -176,13 +183,12 @@ function outcome(/** @type {any} */ f) {
 }
 
 const FROM_EVENTS = ['events', 'threads'];
-const WITH_STREAMS = [...FROM_EVENTS, 'streams'];
 export const AWAY_CHECKS = [
-  { id: 'away-stopped-short', inputs: WITH_STREAMS, issue: null, run: stoppedShort },
+  { id: 'away-stopped-short', inputs: FROM_EVENTS, issue: null, run: stoppedShort },
   { id: 'signed-off-still-waits', inputs: FROM_EVENTS, issue: 2221, run: signedOffStillWaits },
-  { id: 'unasked-letter', inputs: WITH_STREAMS, issue: null, run: unaskedLetters },
-  { id: 'outside-send-tried', inputs: WITH_STREAMS, issue: null, run: sendsTried },
+  { id: 'unasked-letter', inputs: FROM_EVENTS, issue: null, run: unaskedLetters },
+  { id: 'outside-send-tried', inputs: FROM_EVENTS, issue: null, run: sendsTried },
   { id: 'decided-for-you', inputs: FROM_EVENTS, issue: null, run: decidedForYou },
-  { id: 'asked-letter-missing', inputs: WITH_STREAMS, issue: null, run: askedLetterMissing },
-  { id: 'away-outcome', inputs: WITH_STREAMS, issue: null, run: outcome },
+  { id: 'asked-letter-missing', inputs: FROM_EVENTS, issue: null, run: askedLetterMissing },
+  { id: 'away-outcome', inputs: FROM_EVENTS, issue: null, run: outcome },
 ];

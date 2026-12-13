@@ -39,8 +39,15 @@ const onBackend = (scenario, codexDefaultModel, p) => {
 // An agent the scenario gives a permission mode (`- permission_modes:`) starts in it, on whichever backend it runs:
 // remotehosts’ @critic asks before it runs anything, on Claude Code (#120).
 const withMode = (scenario, p) => (scenario.permissionModes[p.handle] ? { ...p, permissionMode: scenario.permissionModes[p.handle] } : p);
-// `- outside: none` (tools/uat/offline-launcher.mjs): Isolated, so it loads Postbox’s MCP server and none of the person’s.
-const isolated = (scenario, p) => (scenario.outside === 'none' ? { ...p, usesHostSetup: false, canPublish: false } : p);
+// `- outside: none` (tools/uat/offline-launcher.mjs): no agent has Web, whose tools run at the vendor, past the sandbox.
+// A Claude agent is Isolated, so it loads Postbox’s MCP server and none of the person’s connectors; any other is in Run
+// everything, since its own sandbox can’t start inside the run’s, and the run’s is what holds it.
+const offline = (scenario, p) => {
+  if (scenario.outside !== 'none') return p;
+  const tools = (p.tools ?? []).filter((/** @type {string} */ t) => t !== 'web.fetch');
+  const claude = (scenario.backends[p.handle]?.backend ?? 'claude-code') === 'claude-code';
+  return { ...p, canPublish: false, tools, ...(claude ? { usesHostSetup: false } : { permissionMode: 'bypass' }) };
+};
 // Claude agents run on the run’s model, unless the scenario keeps the persona’s and --force-agent-model doesn’t override it.
 const fast = (scenario, opt, p) => {
   if ((scenario.models === 'persona' && !opt['force-agent-model']) || scenario.backends[p.handle]) return p;
@@ -91,6 +98,17 @@ export function scenarioAgents(scenario, personas) {
 }
 
 /**
+ * Every persona as the run seeds it: the scenario’s agents first, then the rest, which a scenario may bring in.
+ * @param {any} scenario @param {Record<string, any>} opt @param {any[]} personas @param {string|null} codexDefaultModel
+ */
+export const runAgents = (scenario, opt, personas, codexDefaultModel) =>
+  [...scenarioAgents(scenario, personas), ...personas.filter((p) => !scenario.agents.includes(p.handle))]
+    .map((p) => fast(scenario, opt, p))
+    .map((p) => onBackend(scenario, codexDefaultModel, p))
+    .map((p) => withMode(scenario, p))
+    .map((p) => offline(scenario, p));
+
+/**
  * Writes the run’s agents to agents.json, and says what they run on: agentModels for the report, and the effort the
  * scenario’s Claude agents run at, for run.json.
  * @param {{ scenario: any, opt: Record<string, any>, root: string, data: string, log: (line: string) => void }} o
@@ -101,11 +119,7 @@ export async function seedAgents({ scenario, opt, root, data, log }) {
   // persona in personas.json, since scenarios bring more agents (@critic) into topic threads than they start with.
   const personas = JSON.parse(readFileSync(join(root, 'tests', 'uat', 'e2e', 'personas.json'), 'utf8'));
   const codexDefaultModel = await codexDefault(scenario, log);
-  const agents = [...scenarioAgents(scenario, personas), ...personas.filter((p) => !scenario.agents.includes(p.handle))]
-    .map((p) => fast(scenario, opt, p))
-    .map((p) => onBackend(scenario, codexDefaultModel, p))
-    .map((p) => withMode(scenario, p))
-    .map((p) => isolated(scenario, p));
+  const agents = runAgents(scenario, opt, personas, codexDefaultModel);
   await checkClis(scenario, opt, log);
   await writeFile(join(data, 'agents.json'), JSON.stringify(agents, null, 2));
   // What the agents ran on, for the report: a fast run’s findings about agent choices aren’t the default model’s.

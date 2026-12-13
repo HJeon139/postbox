@@ -22,6 +22,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
+import { preflightOutside } from './offline-run.mjs';
 
 /**
  * The environment that takes the person’s GitHub away from a run’s Postbox and its agents, or nothing when the scenario
@@ -71,6 +72,7 @@ function preflightNoGithub(env, workspace) {
  * @param {Record<string, string|undefined>} env
  */
 export function preflightRun(scenario, workspace, dir, env) {
+  if (scenario.outside === 'none') preflightOutside(env, workspace);
   if (scenario.seed === 'git-remote') {
     try {
       preflightRemote(workspace, dir, env);

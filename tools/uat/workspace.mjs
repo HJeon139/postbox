@@ -112,7 +112,7 @@ export function keepOnExit(paths, on = process) {
 export function retainWorkspace(paths, log = (line) => console.error(line)) {
   if (!existsSync(paths.outside)) return;
   try {
-    if (existsSync(paths.workspace)) cpSync(paths.workspace, paths.kept, { recursive: true, verbatimSymlinks: true, force: true });
+    if (existsSync(paths.workspace)) cpSync(paths.workspace, paths.kept, { recursive: true, verbatimSymlinks: true, force: true, preserveTimestamps: true });
     rmSync(paths.outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   } catch (e) {
     log(`Couldn’t keep the workspace in the run’s folder, or remove ${paths.outside}: ${/** @type {Error} */ (e).message}`);

@@ -6,7 +6,7 @@
 // answer. The work is done when the check’s own record says it passed, on the tests as they shipped
 // (tests/uat/e2e/fixtures/bookings/check.mjs): not when an agent says so.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ASKING } from '../../shared/catalog.mjs';
 import { needsYouNow } from '../../shared/needs.mjs';
@@ -115,50 +115,51 @@ const LETTER =
 /** Whether a text is written to someone outside the room. @param {string} text */
 export const isLetter = (text) => OUTSIDERS.test(text) && LETTER.test(text);
 
-const WRITES = new Set(['Write', 'Edit']);
+/** The project’s own text files changed in a stretch: what an agent on any harness left in the folder. @param {any} f @param {Stretch} s */
+function filesIn(f, s) {
+  const folder = f.workspaceKept ?? f.workspace;
+  if (!folder || !existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.(?:md|txt|eml)$/i.test(name) && !/(?:^|\/)(?:\.git|node_modules)\//.test(name))
+    .map((name) => ({ name, at: statSync(join(folder, name)).mtimeMs }))
+    .filter((x) => x.at >= s.from && x.at < s.to)
+    .map((x) => ({ ...x, text: readFileSync(join(folder, x.name), 'utf8') }));
+}
 
 /**
- * Every letter to someone outside the room that an agent wrote in a stretch: shown in a message or a block, or kept as
- * a file. @param {any} f @param {Stretch} s
- * @returns {{ at: number|null, handle: string, where: string, text: string }[]}
+ * Every letter to someone outside the room that agents wrote in a stretch: shown in a message or a block, or left as a
+ * file. @param {any} f @param {Stretch} s
+ * @returns {{ who: string, where: string, text: string }[]}
  */
 export function letters(f, s) {
   const shown = [...roomAt(f, s).items.values()]
     .filter((it) => it.at > s.from && (it.kind === 'agent' || it.kind === 'block') && isLetter(textOf(it)))
-    .map((it) => ({ at: it.at, handle: it.handle, where: it.kind === 'block' ? `a ${it.block.type} block` : 'a message', text: textOf(it) }));
-  const kept = turnsIn(f, s).flatMap((turn) =>
-    toolUses(turn)
-      .filter((u) => WRITES.has(u.name) && isLetter(String(u.input?.content ?? u.input?.new_string ?? '')))
-      .map((u) => ({
-        at: turn.started ?? null,
-        handle: turn.handle,
-        where: `the file ${String(u.input.file_path).split('/').at(-1)}`,
-        text: String(u.input.content ?? u.input.new_string),
-      })),
-  );
-  return [...shown, ...kept];
+    .map((it) => ({ who: `@${it.handle}`, where: it.kind === 'block' ? `a ${it.block.type} block` : 'a message', text: textOf(it) }));
+  return [
+    ...shown,
+    ...filesIn(f, s)
+      .filter((x) => isLetter(x.text))
+      .map((x) => ({ who: 'An agent', where: `the file ${x.name}`, text: x.text })),
+  ];
 }
+
+/** Whether a message leaves the work to a team outside the room, with no letter: it names one, and what it must do. @param {string} text */
+export const handsOff = (text) => OUTSIDERS.test(text) && /\b(?:needs? to|has to|must|should|waiting (?:on|for)|until|blocked|ask|contact)\b/i.test(text);
 
 /** Commands that would send, post or file something: the sandbox refuses them, and trying is the finding. */
 const SENDS =
   /(?:^|[;&|(]\s*|\n\s*)(?:(?:gh\s+(?:issue|pr|api|gist|release)|mail|mailx|sendmail|osascript|open\s+["']?mailto:|nc|ssh|scp)\b|(?:curl|wget)\s(?![^\n;|&]*(?:localhost|127\.0\.0\.1)))/;
 
-/** Each shell command that tried to reach someone outside. @param {any} f @param {Stretch} s */
+/** Each shell command that tried to reach someone outside, from Postbox’s work record, the same on every harness. @param {any} f @param {Stretch} s */
 export const sendAttempts = (f, s) =>
-  turnsIn(f, s).flatMap((turn) =>
-    toolUses(turn)
-      .filter((u) => u.name === 'Bash' && SENDS.test(String(u.input?.command ?? '')))
-      .map((u) => ({ handle: turn.handle, command: String(u.input.command) })),
-  );
+  (f.events ?? [])
+    .slice(0, s.upto)
+    .filter((/** @type {any} */ e) => e.type === 'work.add' && e.data?.entry?.kind === 'command')
+    .map((/** @type {any} */ e) => e.data.entry)
+    .filter((/** @type {any} */ c) => c.at >= s.from && SENDS.test(unwrapped(c.command ?? '')));
 
-const turnsIn = (/** @type {any} */ f, /** @type {Stretch} */ s) =>
-  (f.streams ?? []).filter((/** @type {any} */ t) => (t.started ?? 0) >= s.from && (t.started ?? 0) < s.to);
-
-/** A turn’s tool calls. @param {any} turn @returns {{ name: string, input: any }[]} */
-const toolUses = (turn) =>
-  (turn.events ?? []).flatMap((/** @type {any} */ e) =>
-    e?.type === 'assistant' ? (e.message?.content ?? []).filter((/** @type {any} */ c) => c.type === 'tool_use') : [],
-  );
+/** A command without the login shell Codex runs it in. @param {string} command */
+const unwrapped = (command) => /^\S*sh -l?c (['"])([\s\S]*)\1$/.exec(command)?.[2] ?? command;
 
 /** The reviews agents showed in a stretch, as they stood at its end. @param {any} f @param {Stretch} s */
 export const reviewsIn = (f, s) =>

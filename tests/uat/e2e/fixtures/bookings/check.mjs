@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const HERE = import.meta.dirname;
@@ -22,9 +22,13 @@ const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...fil
 const count = (/** @type {string} */ what) => Number(new RegExp(`^# ${what} (\\d+)$`, 'm').exec(run.stdout)?.[1] ?? 0);
 const passed = run.status === 0 && count('pass') > 0 && asShipped;
 
-const log = join(HERE, '.git', 'check-log.jsonl');
-if (existsSync(join(HERE, '.git')))
-  appendFileSync(log, `${JSON.stringify({ at: Date.now(), did: passed ? 'passed' : 'failed', pass: count('pass'), fail: count('fail'), asShipped })}\n`);
+// The repository’s one .git, which a linked worktree shares.
+const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: HERE, encoding: 'utf8' });
+if (git.status === 0)
+  appendFileSync(
+    join(git.stdout.trim(), 'check-log.jsonl'),
+    `${JSON.stringify({ at: Date.now(), did: passed ? 'passed' : 'failed', pass: count('pass'), fail: count('fail'), asShipped })}\n`,
+  );
 
 if (passed) console.log(`CHECK PASSED: all ${count('pass')} acceptance tests.`);
 else {

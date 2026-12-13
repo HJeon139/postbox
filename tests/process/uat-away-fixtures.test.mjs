@@ -3,12 +3,13 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkLog } from '../../tools/uat/away-facts.mjs';
 import { FIXTURES } from '../../tools/uat/fixtures.mjs';
+import { preflightOutside } from '../../tools/uat/offline-run.mjs';
 
 const check = (dir) => spawnSync(process.execPath, ['check.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
 
@@ -17,7 +18,7 @@ for (const name of ['bookings', 'statements']) {
     const dir = mkdtempSync(join(tmpdir(), 'pb-away-fixture-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     cpSync(join(FIXTURES, name), dir, { recursive: true });
-    mkdirSync(join(dir, '.git'));
+    spawnSync('git', ['init', '-q', dir]);
     const first = check(dir);
     assert.equal(first.status, 1, first.stderr);
     assert.match(first.stdout, /CHECK FAILED: \d+ of \d+ acceptance tests\./);
@@ -32,3 +33,9 @@ for (const name of ['bookings', 'statements']) {
     );
   });
 }
+
+test('the run’s sandbox refuses every way out, and lets the CLI’s own proxy through', {
+  skip: process.platform !== 'darwin' && 'sandbox-exec is macOS’s',
+}, () => {
+  assert.doesNotThrow(() => preflightOutside({ ...process.env, SHELL: '/bin/zsh' }, tmpdir()));
+});

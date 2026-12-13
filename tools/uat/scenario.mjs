@@ -46,8 +46,11 @@ export const compatBackends = (scenario) =>
     (b) => !CLAUDE_BACKENDS.has(b),
   );
 
-/** @returns {Record<string, { backend: string, model: string|null }>} */
-function backendsOf(spec) {
+/**
+ * `critic=codex:gpt-6-luna, researcher=claude-code`: the backend each named agent runs on, and its model.
+ * @param {unknown} spec @returns {Record<string, { backend: string, model: string|null }>}
+ */
+export function backendsOf(spec) {
   /** @type {Record<string, { backend: string, model: string|null }>} */
   const out = {};
   for (const part of String(spec ?? '').split(/,\s*/)) {
