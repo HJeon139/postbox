@@ -5,8 +5,9 @@
 // the chain at its cap (#1623) and asks the person, on a card, to add an absent agent until Asks replaces it.
 // Functions take the Runtime first, as waiting code does until Turns is a service.
 
-import { parseMentions } from '../shared/text.mjs';
+import { EVERY_AGENT } from '../shared/limits.mjs';
 import { copiedLine } from './copied-line.mjs';
+import { mentionedIn, wakeEach } from './room-mentions.mjs';
 
 /**
  * The entries a final item’s mentions make: only an agent’s reply from a turn Postbox ran (not one mirrored from a
@@ -31,34 +32,44 @@ export function mentionEntries(rt, { threadId, item }) {
   const replyIn = threadId !== se.threadId ? threadId : null;
   // Each mention after the first reuses the message the first went out as: a reply in an old side thread posts it once.
   let said = item.id;
-  for (const h of parseMentions(item.text, rt.personas.handles(), copiedLine(rt, se))) {
-    if (h.toLowerCase() === se.handle.toLowerCase()) continue;
-    // It named an agent, so it doesn’t go back to the one that woke it (reply-back.mjs), whether or not this wakes it.
-    turn.named = true;
-    // And a reply of its own named one, which open_topic and a review don’t set: the reply-form checks read it (#1695).
-    turn.addressed = true;
-    if (turn.woken.includes(h)) continue;
-    const opts = { replyIn, fromTurnId: turn.id, itemId: said, prose: true, wake: live, retryId: replayKey(turn, h) };
+  const { named, all, handles } = mentionedIn(rt, se.threadId, item.text, copiedLine(rt, se));
+  const others = handles.filter((h) => h.toLowerCase() !== se.handle.toLowerCase());
+  if (!others.length) return;
+  // It named an agent, so it doesn’t go back to the one that woke it (reply-back.mjs), whether or not this wakes it.
+  turn.named = true;
+  // And a reply of its own named one, which open_topic and a review don’t set: the reply-form checks read it (#1695).
+  turn.addressed = true;
+  const keyOf = replayKeys(turn, { named, all });
+  const fresh = others.filter((h) => !turn.woken.includes(h));
+  wakeEach(rt, { threadId, itemId: item.id, all }, fresh, (h) => {
+    const opts = { replyIn, fromTurnId: turn.id, itemId: said, prose: true, wake: live, retryId: keyOf(h) };
     const r = rt.agentWake(se.id, h, item.text, opts);
     if (r.itemId) said = r.itemId;
     if (r.ok || r.waiting) turn.mentioned = [...new Set([...(turn.mentioned ?? []), h])];
     else rt.sessions.tell(se.id, `Your mention of @${h} woke no one: ${r.message}`);
-  }
+    return r.ok;
+  });
 }
 
 /**
- * The retry id of a host turn’s mention (#1138’s class): a turn replayed from its start after a restart posts its
+ * The retry ids of a host turn’s mentions (#1138’s class): a turn replayed from its start after a restart posts its
  * replies again, as new items, so its n-th mention of an agent is keyed by the host turn, not by the item, and the
- * replay’s copy is stored once. A turn on this computer is never replayed, and has none.
- * @param {any} turn @param {string} handle
+ * replay’s copy is stored once. A turn on this computer is never replayed, and has none. An agent only @all named is
+ * keyed by which of the turn’s @alls it was, so one that joins before the replay shifts no other mention’s count (#2261).
+ * @param {any} turn @param {{ named: string[], all: boolean }} who  one reply’s mentions
+ * @returns {(handle: string) => string | undefined}
  */
-function replayKey(turn, handle) {
+export function replayKeys(turn, { named, all }) {
   const hostTurn = turn.remote?.current;
-  if (!hostTurn) return undefined;
+  if (!hostTurn) return () => undefined;
   turn.mentionCount ??= {};
-  const n = turn.mentionCount[handle] ?? 0;
-  turn.mentionCount[handle] = n + 1;
-  return `${hostTurn}:${handle}:${n}`;
+  const nth = (/** @type {string} */ word) => {
+    const n = turn.mentionCount[word] ?? 0;
+    turn.mentionCount[word] = n + 1;
+    return n;
+  };
+  const nthAll = all ? nth(EVERY_AGENT) : 0;
+  return (handle) => (named.includes(handle) ? `${hostTurn}:${handle}:${nth(handle)}` : `${hostTurn}:${handle}:${EVERY_AGENT}:${nthAll}`);
 }
 
 /**

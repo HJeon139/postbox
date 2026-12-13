@@ -4,7 +4,7 @@
 // an entry’s id: only one waiting in the inbox of a session of the route’s own conversation. Functions take the Runtime
 // first, as waiting code does until Turns is a service.
 
-import { parseMentions } from '../shared/text.mjs';
+import { namesAll, parseMentions } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { clip, httpError } from './helpers.mjs';
 import { stopForSendNow } from './message-queue.mjs';
@@ -36,10 +36,13 @@ export function editEntry(rt, threadId, entryId, text) {
   // wouldn’t reach it.
   const waiting = rt.delivery.entriesFrom(e.itemId).filter((/** @type {any} */ x) => x.state === 'waiting');
   const to = new Set(waiting.map((/** @type {any} */ x) => String(rt.store.pending.session(x.sessionId)?.handle ?? '').toLowerCase()));
-  const names = named(rt, said);
-  if (names.some((h) => !to.has(h))) throw httpError(409, 'Remove it and send a new message to change who it’s for.');
+  // @all is those still waiting, when the message was sent with it; added now, it would say the room and reach them alone.
+  const all = namesAll(said, rt.personas.handles());
+  const sentToAll = rt.store.pending.item(e.threadId, e.itemId)?.toAll === true;
+  const names = all ? [...new Set([...named(rt, said), ...to])] : named(rt, said);
+  if ((all && !sentToAll) || names.some((h) => !to.has(h))) throw httpError(409, 'Remove it and send a new message to change who it’s for.');
   if (names.length) leaveOut(rt, e.itemId, names);
-  rt.threads.patchItem(e.threadId, e.itemId, { text: said });
+  rt.threads.patchItem(e.threadId, e.itemId, { text: said, ...(sentToAll ? { toAll: all } : {}) });
 }
 
 /**

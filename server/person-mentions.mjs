@@ -12,7 +12,7 @@
 // Nothing here tells an agent to mention anyone: it decides only what a mention of a person does. Functions take the
 // Runtime first, as waiting code does.
 
-import { ASKS } from '../shared/limits.mjs';
+import { ASKS, EVERY_AGENT } from '../shared/limits.mjs';
 import { parseMentions } from '../shared/text.mjs';
 import { releaseNeed } from './card-needs.mjs';
 import { copiedLine } from './copied-line.mjs';
@@ -28,7 +28,8 @@ const YOU = 'you';
  * @param {any} rt @param {any} se @param {any} turn @param {any} item @returns {string[] | null}
  */
 function peopleAsked(rt, se, turn, item) {
-  const handles = new Set(rt.personas.handles().map((/** @type {string} */ h) => h.toLowerCase()));
+  // The agents’ words: their handles, and @all, which asks no person, one with that user name included (#2261).
+  const handles = new Set([...rt.personas.handles().map((/** @type {string} */ h) => h.toLowerCase()), EVERY_AGENT]);
   const byName = new Map();
   for (const p of Object.values(rt.s.people)) {
     const name = String(/** @type {any} */ (p).username ?? '').toLowerCase();

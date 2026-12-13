@@ -20,6 +20,7 @@ import { backTo } from './reply-back.mjs';
  * @property {boolean} [resend]
  * @property {string[]} [postedSince]  ids of the sender’s newer posts, as the take derived them (posted-since.mjs)
  * @property {boolean} [bounce]  a reply that came back on its own (reply-back.mjs)
+ * @property {string} [toAll]  what follows a message to every agent in the room (room-mentions.mjs, toEveryAgent)
  * @property {string[]} [woken]  on an entry the person’s Retry reopened, whom its failed reply already woke (#485)
  */
 
@@ -71,7 +72,7 @@ export function entryLine(e, read, person = () => 'The person') {
   const again = e.resend ? ', sent again in case it didn’t reach you' : '';
   // Without the sender’s handle: a second line that named it would wake it when an agent copies the entry.
   const since = e.postedSince?.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
-  return `[${e.itemId ?? e.id}] ${sender(e, person)}${SOURCE_NOTE[e.source] ?? ''}, ${when(e.at)}${again}: ${entryText(e, read)}${since}`;
+  return `[${e.itemId ?? e.id}] ${sender(e, person)}${SOURCE_NOTE[e.source] ?? ''}, ${when(e.at)}${again}: ${entryText(e, read)}${e.toAll ?? ''}${since}`;
 }
 
 /**

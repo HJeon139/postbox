@@ -4,6 +4,7 @@
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
+import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
 import { rereviewText } from '../review-rereview.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
@@ -51,7 +52,7 @@ export function turnFacts({ persona, handles, room = [], project, brief, session
   const here = new Set(room.map((r) => r.handle));
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
-    roomText(room),
+    roomText(room, allIsFree(handles)),
     others.length
       ? `${room.length ? 'Other agents in Postbox' : 'Agents in Postbox'}: ${others.map((h) => `@${h}`).join(', ')}. Mention one with @handle to bring it in.`
       : '',
@@ -71,6 +72,9 @@ export function turnFacts({ persona, handles, room = [], project, brief, session
  */
 export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: turnFacts(who) } });
 
+/** How an agent wakes the whole room, and how it talks about it without waking anyone. */
+const EVERYONE = ' @all wakes every agent here: write it only when each of them must act next, and “everyone” otherwise.';
+
 /**
  * Who else is in this conversation and what each does, with how to share the work. It comes from the room, not from
  * a persona’s prompt, so any team works this way: two agents on one task did it twice from different decisions (#121),
@@ -78,15 +82,16 @@ export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: {
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
  * @param {{ handle: string, role: string }[]} room
+ * @param {boolean} [all]  whether @all names the room’s agents (#2261), which an agent of that name takes from it
  */
-export function roomText(room) {
+export function roomText(room, all = true) {
   if (!room.length) return '';
   const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}`).join('\n');
   return `## In this conversation
 
 ${who}
 
-Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question, a review); else write its name without @, as in a line that says you’re done or that you reacted. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When an exchange is done, react to the last message with the react tool instead of replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one. Before redoing something, read what the others already did here.`;
+Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question, a review); else write its name without @, as in a line that says you’re done or that you reacted. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When an exchange is done, react to the last message with the react tool instead of replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.`;
 }
 
 /**

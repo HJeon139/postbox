@@ -1,7 +1,7 @@
 // Small text helpers shared by the server and the browser.
 
 import { mapCodeSpans } from './code-spans.mjs';
-import { GLIMPSE_CHARS, GLIMPSE_SOURCE_CHARS } from './limits.mjs';
+import { EVERY_AGENT, GLIMPSE_CHARS, GLIMPSE_SOURCE_CHARS } from './limits.mjs';
 import { renderMarkdown, TABLE_SEP } from './markdown.mjs';
 import { stripTags } from './markdown-inline.mjs';
 import { withoutFences } from './markdown-plain.mjs';
@@ -115,6 +115,20 @@ export function parseMentions(text, handles, isCopy = null) {
 }
 
 /**
+ * Whether @all names the room’s agents (#2261): it does, unless an agent made before the word was taken is called that.
+ * @param {string[]} handles  known handles, without the @
+ */
+export const allIsFree = (handles) => !handles.some((h) => h.toLowerCase() === EVERY_AGENT);
+
+/**
+ * Whether a message names every agent in its room with @all, read as parseMentions (above) reads any handle. Who they
+ * are is the caller’s to know (designs/rooms-at-scale.md, “@all: every agent in the room”).
+ * @param {string} text @param {string[]} handles  known handles, without the @
+ * @param {((itemId: string, said: string, more?: boolean) => boolean) | null} [isCopy]
+ */
+export const namesAll = (text, handles, isCopy = null) => allIsFree(handles) && parseMentions(text, [EVERY_AGENT], isCopy).length > 0;
+
+/**
  * The agent a message addresses by name without its @, as in “critic: what’s your concern?”: Postbox sends a message
  * that @-mentions no one to the agent that spoke last, so this one may not reach the critic. Only a name that opens
  * the message, followed by “:” or “,”, counts: “what did the researcher find?” is meant for whoever spoke last.
@@ -124,7 +138,7 @@ export function parseMentions(text, handles, isCopy = null) {
  * @returns {string[]}
  */
 export function unaddressed(text, handles, { lastSpeaker = null } = {}) {
-  if (parseMentions(text, handles).length) return [];
+  if (parseMentions(text, [...handles, EVERY_AGENT]).length) return [];
   const name = /^\s*([A-Za-z0-9_-]+)\s*[:,]/.exec(String(text ?? ''))?.[1]?.toLowerCase();
   const h = handles.find((x) => x.toLowerCase() === name);
   return h && h !== lastSpeaker ? [h] : [];

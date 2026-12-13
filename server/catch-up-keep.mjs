@@ -10,8 +10,9 @@ export const CATCH_UP_ITEMS = 40;
 /** How much a summary keeps of the messages that @-mention its agent, which come before the caps above (#484). */
 const MENTION_CHARS = 2 * CATCH_UP_CHARS;
 
-/** Whether an item’s text @-mentions this handle. */
-export const mentions = (item, handle) => typeof item?.text === 'string' && parseMentions(item.text, [handle]).includes(handle);
+/** Whether an item’s text @-mentions this handle, by name or as one of those its @all went to (#2261). */
+export const mentions = (item, handle) =>
+  typeof item?.text === 'string' && (parseMentions(item.text, [handle]).includes(handle) || (item.toAll === true && Boolean(item.to?.includes(handle))));
 
 /**
  * The lines a summary keeps, in order: the messages that @-mention the agent first (#484), the newest within a cap of

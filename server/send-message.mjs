@@ -3,10 +3,10 @@
 // which its agents are told how to read. It’s posted when it’s sent, and each agent it goes to gets an inbox entry. Moved out of
 // server/runtime.mjs; Runtime keeps a method of each name that delegates here.
 
-import { parseMentions } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { httpError, retiredError } from './helpers.mjs';
 import * as queue from './message-queue.mjs';
+import { mentionedIn } from './room-mentions.mjs';
 import { refuseWhileHeld } from './run-clock-held.mjs';
 import { sideSession, threadPersona } from './side-threads.mjs';
 
@@ -30,16 +30,17 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
   text = cutText(String(text), 50000);
   attachments = rt.assets.sentAttachments(attachments);
   if (!text.trim() && !attachments.length) throw httpError(400, 'Write a message or attach a file first.');
-  const mentioned = parseMentions(text, rt.personas.handles())
-    .map((h) => rt.personas.byHandle(h))
-    .filter(Boolean);
+  const { named, all, handles } = mentionedIn(rt, threadId, text);
+  const personasOf = (/** @type {string[]} */ hs) => hs.map((h) => rt.personas.byHandle(h)).filter(Boolean);
   // A side or topic thread is answered by the conversation’s own sessions (#110, #128, #228): an agent you
   // @-mention there, or the one you reply to, answers from its one session in the conversation, and the reply shows here.
   // Side threads from before #372 are history: agents talk in the conversation now.
   if (t.kind === 'side') throw httpError(409, 'Side threads are read-only now. Write in the conversation, where the agents talk.');
   // Refuse before anything is posted or joined: a turn for an agent whose backend isn’t registered couldn’t start (#874).
-  rt.placement.refuseUnregisteredSend(mentioned);
-  const targets = targetsOf(rt, t, mentioned);
+  // Only for one you name: one that only @all names gets the message as the rest do, and its turn fails with the reason,
+  // so it doesn’t keep them from hearing (#2261).
+  rt.placement.refuseUnregisteredSend(personasOf(named));
+  const targets = targetsOf(rt, t, personasOf(handles));
   // With run clocks on: Send now would start a turn a clock holds, which it would only hold (#1526).
   if (sendNow && rt.runClock) for (const { se } of targets) refuseWhileHeld(rt, se.id, 'send-now');
   // Send now is a change of course (stopForSendNow), also for one already exiting from a plain Stop (#1040).
@@ -54,7 +55,7 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
     threadId,
     { text, attachments },
     targets.map(({ se }) => se.handle),
-    sender ? { personId: sender.id } : {},
+    { ...(sender ? { personId: sender.id } : {}), ...(all ? { toAll: true } : {}) },
   );
   const entries = targets.map(({ se }) =>
     rt.delivery.send({ sessionId: se.id, threadId, source: 'person', itemId: item.id, from: 'you', retryId }, { wake: false }),
@@ -136,10 +137,9 @@ function targetsOf(rt, t, mentioned) {
     const members = rt.sessions.pendingIn(threadId).filter((x) => !x.retiredFork);
     const last = members.find((x) => x.id === t.lastSpeaker) ?? members[0];
     if (!last) throw httpError(409, 'No agent is in this thread. @-mention one to bring it in.');
+    // The agent you reply to, as one you name (sendMessage).
+    rt.placement.refuseUnregisteredSend([rt.persona(last.personaId)]);
     targets.push({ se: last });
   }
-  // And the agent you reply to, as the mentioned ones above.
-  const woken = targets.map(({ se }) => rt.persona(se.personaId));
-  rt.placement.refuseUnregisteredSend(woken);
   return targets;
 }
