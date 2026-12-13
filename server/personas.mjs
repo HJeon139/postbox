@@ -89,13 +89,13 @@ export class Personas {
 
   /** The persona with that handle, ignoring case, among those not retired. @param {unknown} handle */
   byHandle(handle) {
-    return Object.values(this.store.state.personas).find((p) => p.handle.toLowerCase() === String(handle).toLowerCase() && !p.retired);
+    return Object.values(this.store.state.personas).find((p) => p.handle?.toLowerCase() === String(handle).toLowerCase() && !p.retired);
   }
 
-  /** The handles of the personas not retired. */
+  /** The handles of the personas not retired. One stored with no handle has none to name, as on the page (#2094). */
   handles() {
     return Object.values(this.store.state.personas)
-      .filter((p) => !p.retired)
+      .filter((p) => !p.retired && typeof p.handle === 'string')
       .map((p) => p.handle);
   }
 

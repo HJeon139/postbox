@@ -7,8 +7,8 @@
 // An item “reached” an agent when an input of its holds the item’s id, or the start of its text, letters and digits
 // only: a catch-up line or a held note reformats the text around it, never the words.
 
-import { parseMentions } from '../../shared/text.mjs';
 import { placeOf } from './room-events.mjs';
+import { addressees } from './room-items.mjs';
 
 /** Letters and digits only, lowercase: the form texts are matched in. */
 export const plain = (s) =>
@@ -130,7 +130,7 @@ export function addressed(f) {
   const items = itemsOf(f);
   for (const it of items) {
     if ((it.kind !== 'user' && it.kind !== 'agent') || typeof it.text !== 'string' || !Number.isFinite(it.at)) continue;
-    for (const to of parseMentions(it.text, handlesIn(f, it.threadId)))
+    for (const to of addressees(it, handlesIn(f, it.threadId)))
       if (to !== it.handle) out.push({ to, itemId: it.id, text: it.text, from: it.at, how: 'mention', cardId: null });
   }
   for (const card of items.filter((it) => it.kind === 'hop' && (it.status === 'allowed' || it.status === 'retired'))) {

@@ -128,6 +128,8 @@ export const HANDLE = /^[a-z][a-z0-9_-]{1,23}$/i;
  * `from`. A handle in any case that reads as it is the person’s, so no persona takes it.
  */
 export const PERSON = 'you';
+/** What names every agent in a room in a message, as @all (#2261). No new persona takes it as its handle. */
+export const EVERY_AGENT = 'all';
 /**
  * The person’s profile (#558): each field’s length, how many aliases it keeps, and `note`, the most of it a turn
  * carries, past which the turn says what it cut.

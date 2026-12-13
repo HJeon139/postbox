@@ -2,16 +2,17 @@
 // bring_to_conversation’s post (bring.mjs). The message’s @-mentions are read as a reply’s are, with a copied line
 // naming no one (copied-line.mjs), and the poster left out. The two tools differ only in where each wake’s reply goes.
 
-import { parseMentions } from '../shared/text.mjs';
 import { copiedLine } from './copied-line.mjs';
+import { mentionedIn, wakeEach } from './room-mentions.mjs';
 
 /**
- * The handles a tool post names, its poster’s own left out.
+ * Whom a tool post names, as mentionedIn says it, its poster left out.
  * @param {import('./runtime.mjs').Runtime} rt @param {any} se  the poster’s session @param {string} text
- * @returns {string[]}
  */
 export function namedIn(rt, se, text) {
-  return parseMentions(text, rt.personas.handles(), copiedLine(rt, se)).filter((h) => h.toLowerCase() !== se.handle.toLowerCase());
+  const others = (/** @type {string[]} */ handles) => handles.filter((h) => h.toLowerCase() !== se.handle.toLowerCase());
+  const { named, all, handles } = mentionedIn(rt, se.threadId, text, copiedLine(rt, se));
+  return { named: others(named), all, handles: others(handles) };
 }
 
 /**
@@ -19,11 +20,18 @@ export function namedIn(rt, se, text) {
  * named reads the one message, and none is posted again. A post that names agents hands off, so the turn’s reply
  * doesn’t go back to whoever woke it (reply-back.mjs). Returns each wake’s reply.
  * @param {import('./runtime.mjs').Runtime} rt @param {any} se  the poster’s session @param {any} turn  the turn posting
- * @param {string[]} handles  namedIn’s @param {string} text
+ * @param {{ all: boolean, handles: string[] }} who  namedIn’s @param {string} text
  * @param {{ replyIn: string, itemId: string }} where  the thread each reply goes to, and the post
  * @returns {string[]}
  */
-export function wakeNamed(rt, se, turn, handles, text, { replyIn, itemId }) {
+export function wakeNamed(rt, se, turn, { all, handles }, text, { replyIn, itemId }) {
   if (turn && handles.length) turn.named = true;
-  return handles.map((h) => rt.agentWake(se.id, h, text, { replyIn, itemId, fromTurnId: turn?.id, prose: true }).message);
+  /** @type {string[]} */
+  const replies = [];
+  wakeEach(rt, { threadId: replyIn, itemId, all }, handles, (h) => {
+    const r = rt.agentWake(se.id, h, text, { replyIn, itemId, fromTurnId: turn?.id, prose: true });
+    replies.push(r.message);
+    return r.ok;
+  });
+  return replies;
 }

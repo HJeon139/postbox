@@ -79,6 +79,14 @@ test('@you is the person the turn answers, not whoever wrote last in the room, a
   assert.deepEqual([f.need(), lastReply(f).asksSeen], [[null, null, 'idle'], true]);
 });
 
+test('an agent’s @all asks no person, one whose user name is “all” included (#2261)', async () => {
+  const f = room();
+  f.people.seen(f.people.of({ ...ROBIN, subject: 'u-3', username: 'all', name: 'Al Lee' }));
+  replies(f, '@all the totals are in.');
+  await f.say('@alpha check the totals');
+  assert.equal(f.need()[0], null);
+});
+
 test('a reply that names a person by user name is for them, whoever the turn answers; a plain reply needs no one', async () => {
   const f = room();
   replies(f, 'All counted.');

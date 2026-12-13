@@ -3,6 +3,7 @@
 // text is escaped, as there.
 
 import { codeSpanAt, longestRunFrom } from './code-spans.mjs';
+import { EVERY_AGENT } from './limits.mjs';
 import { ESCAPED } from './markdown-blocks.mjs';
 import { mathAt } from './math.mjs';
 import { isSafeUrl, LOCAL_HTTP, onPageOrigin } from './urls.mjs';
@@ -251,8 +252,9 @@ function textRun(raw, ctx) {
 }
 
 export function mentionRegex(handles) {
-  const hs = (handles ?? []).filter((h) => /^[A-Za-z0-9_-]+$/.test(h));
-  if (!hs.length) return null;
+  if (!handles?.length) return null;
+  // With @all, which names the room’s agents (#2261).
+  const hs = [...handles.filter((h) => /^[A-Za-z0-9_-]+$/.test(h)), EVERY_AGENT];
   // A handle may carry invisible format characters (Unicode Cf), as parseMentions reads one (#1840).
   const alts = hs.map((h) => `\\p{Cf}*${[...h].join('\\p{Cf}*')}`);
   // lint-allow regex: only handles of letters, digits, _ and - are kept, just above.
