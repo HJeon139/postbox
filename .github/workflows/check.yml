@@ -121,23 +121,24 @@ jobs:
   # accessibility gate: axe-core on every scene, at 1280 and 375 px in both themes (tests/browser/demo-a11y.spec.mjs).
   # Every spec runs twice, normally and with the server’s events 300 ms late. One after the other in one job, the two
   # passes took 709 and 801 s, and the job 19 to 30 minutes, the longest wait on every pull request. Here each pass is
-  # split three ways by spec file (Playwright’s --shard), and the demo’s accessibility spec runs on two runners of its
+  # split five ways by spec file (Playwright’s --shard), and the demo’s accessibility spec runs on two runners of its
   # own, two of its four groups each. Playwright shards by how many tests, in file order, so the four groups all fell in
   # the first third: there they took 95 to 204 s, as their axe checks shared four cores, and the shard 378 s, while the
-  # other two took 149 to 219 s. All ten run at once, each on its own runner.
+  # other two took 149 to 219 s. It was split three ways until those shards took 13 to 20 minutes and one ran out of its
+  # 20 with every finished spec passing (#2270). All fourteen run at once, each on its own runner.
   browser-specs:
-    name: Browser specs (${{ matrix.pass }}, ${{ startsWith(matrix.shard, 'demo') && matrix.shard || format('{0}/3', matrix.shard) }})
+    name: Browser specs (${{ matrix.pass }}, ${{ startsWith(matrix.shard, 'demo') && matrix.shard || format('{0}/5', matrix.shard) }})
     needs: [check, changes]
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    # A third of a pass is about four minutes of specs, after about two of setup.
+    # A fifth of a pass is about eight to twelve minutes, setup included.
     timeout-minutes: 20
     strategy:
       # A failing shard doesn’t cancel the others, so one run reports every failure.
       fail-fast: false
       matrix:
         pass: [plain, late]
-        shard: [1, 2, 3, demo-1, demo-2]
+        shard: [1, 2, 3, 4, 5, demo-1, demo-2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -148,11 +149,11 @@ jobs:
       - name: Install Playwright’s Chromium
         uses: ./.github/actions/playwright-chromium
       - name: Browser specs
-        # Half the demo’s groups, or a third of the other specs.
+        # Half the demo’s groups, or a fifth of the other specs.
         run: |
           case "$SHARD" in
             demo-*) npx playwright test demo-a11y --shard="${SHARD#demo-}/2" ;;
-            *) npx playwright test --shard="$SHARD/3" --grep-invert 'demo-a11y\.spec' ;;
+            *) npx playwright test --shard="$SHARD/5" --grep-invert 'demo-a11y\.spec' ;;
           esac
         env:
           SHARD: ${{ matrix.shard }}

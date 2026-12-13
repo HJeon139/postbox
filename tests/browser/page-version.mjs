@@ -36,8 +36,12 @@ export const CHOICE = {
 };
 export const FORM = { id: 'form', type: 'form', prompt: 'Say', fields: [{ id: 'name', label: 'Your name', kind: 'text', default: 'Sam' }] };
 let rooms = 0;
-/** A conversation with an agent of its own, the page open on it, and how to tell it loads again. @param {import('@playwright/test').Page} page */
-export async function open(page, /** @type {{ blocks?: any[], replies?: number }} */ { blocks = [], replies = 0 } = {}) {
+/**
+ * A conversation with an agent of its own, the page open on it, and how to tell it loads again. A page that loads itself as
+ * it opens says when it has (`loaded`): a question to the page it leaves would fail.
+ * @param {import('@playwright/test').Page} page @param {{ blocks?: any[], replies?: number, loaded?: () => Promise<any> }} [how]
+ */
+export async function open(page, { blocks = [], replies = 0, loaded } = {}) {
   const p = app.rt.createPersona({ handle: `agent${++rooms}` });
   const t = app.rt.createThread({ projectId: Object.keys(app.store.state.projects)[0], title: `Room ${rooms}`, personaIds: [p.id] });
   const se = arrange.agentIn(app.rt, t.id);
@@ -57,6 +61,7 @@ export async function open(page, /** @type {{ blocks?: any[], replies?: number }
   // A page that’s open already hears of the conversation before it goes there.
   if (page.url().startsWith(app.origin)) await synced(page, app);
   await page.goto(`${app.origin}/#/t/${t.id}`);
+  await loaded?.();
   await synced(page, app);
   await expect(page.locator('#main')).toHaveAttribute('data-thread', t.id);
   return {
