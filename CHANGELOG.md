@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.26.0 (2026-12-13)
+
+### Features
+
+- **review:** threads on one line of the draft sit together, as one list
+- **review:** words selected in a comment stay selected as another arrives
+- **review:** a comment thread is one line until it's opened
+
+### Fixes
+
+- **review:** a thread's line fits a narrow panel with wider fonts too
+- **review:** a review drawn for the first time asks for no selection
+- **review:** a comment that's only code has its first line as its first words
+- **review:** a thread opened by its line is drawn whole, stays under the pointer, and stays open
+- **review:** one line, not two, above an opened thread's buttons, box or draft
+
 ## 5.25.0 (2026-12-12)
 
 ### Features
