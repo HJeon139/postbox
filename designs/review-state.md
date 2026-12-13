@@ -359,6 +359,8 @@ The room in the tool list comes from words said twice there, and from `revision`
 
 `act` takes who is asking, from the route, for `personId`.
 
+**Approve settles only what the page showed.** Today the server resolves every comment of the person’s that’s addressed when the press lands, so one the author addressed a moment before is resolved with its words unread (the review of sheet 3). An in-place update makes no revision, so the check on the revision doesn’t catch it. The send carries `settles`, `{ id, comments }` for each comment the note before Submit counted: its id, and how many comments its thread showed. `settledByApproval` resolves those still addressed whose thread has that many, and leaves the rest addressed, which the count in the controls then shows. The number catches words added to a comment that was addressed already. A send without `settles`, from a page loaded before this, settles none. It’s read by the server alone: the author’s event says which were resolved, as today.
+
 ## The cases
 
 Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are in `tests/review-required.test.mjs` (R), `tests/review-turns.test.mjs` (T), `tests/review-needs.test.mjs` (N), `tests/review-states.test.mjs` (S), and `tests/browser/review-standing.spec.mjs` (B).
@@ -413,6 +415,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.36b | Its author then answers without changing the text | only the one who asked is rung and reads “Waiting on you”; the other reads their name | Ruling | `needOf`, `review-standing.mjs` | N, B |
 | 3a.36c | The one who asked approves, after the other did | the person has approved | Ruling | `standOf` | S |
 | 3a.36d | Both asked, and one approves | it’s rejected still, and rings the other | Ruling | `standOf` | S, N |
+| 3a.36e | The author addresses another comment of the person’s, or adds words to one, just before their Approve lands | the approval is taken, and settles only what the page showed; that one stays addressed, and the controls count it | New (the review of sheet 3) | `settles`, `settledByApproval` | R, B |
 | 3a.37 | A write is held behind a commit while a reviewer is asked, an ask is lost, or the person’s need comes or goes | the same as once it lands | Today | reads of `pending` in `passTurn`, `checkAsks`, `blockNeeds` | T, N |
 | 3a.38 | A review from before this, answered ones from before #1143 too | its tags and line show; nobody is asked, and nothing rings. One that gains a list asks those on it, whatever they said before, if it’s their turn | Ruling | `standOf`, `addRequired` | N |
 | 3a.39 | Each state, at 1440 and 375 px, light, dark, full screen, in a panel | as the approved look, with a 40-character title and eight reviewers too; no control in the header moves between states | Ruling | `review-standing.mjs` | B |
