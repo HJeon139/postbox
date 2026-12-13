@@ -115,6 +115,14 @@ export function heldPaint(root, paint) {
   };
 }
 
+/** Dims a control and says why, or lets it work again. @param {HTMLElement} el @param {string} why  empty when it works */
+export function dim(el, why) {
+  el.setAttribute('aria-disabled', String(Boolean(why)));
+  if (why) el.setAttribute('aria-description', why);
+  else el.removeAttribute('aria-description');
+  el.title = why;
+}
+
 export const icon = (name, extra = '') => h(`span.i.i-${name}${extra ? '.' + extra : ''}`, { 'aria-hidden': 'true' });
 
 export const $ = (sel, root = document) => root.querySelector(sel);

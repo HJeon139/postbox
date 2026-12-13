@@ -63,7 +63,7 @@ for (const width of [375, 1280])
     const time = await page.evaluate(async (ms) => (await import('/app/js/dom.mjs')).timeOf(ms), at);
     await expect(receipt).toHaveText(`You approved revision 1 at ${time}`);
     await expect(block.locator('.rv-revision')).toContainText('Revision 2');
-    await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'revision 2 takes its own answer').toBeEnabled();
+    await expect(block.getByRole('radio', { name: 'Approve', exact: true }), 'revision 2 takes its own answer').toBeEnabled();
     await approve();
     await expect(receipt, 'answering revision 2 says that instead').not.toContainText('You approved revision 1');
     await expect(block.locator('.review-bar .answered-note')).toBeVisible();

@@ -75,12 +75,15 @@ test('#858 Cancel leaves a sent comment as it was, and a refused correction open
   expect(corrections(blockId), 'the agent heard nothing').toEqual([]);
 });
 
-test('#858 Send correction with the text as it was closes the box as Cancel does, and a withdrawn review offers no Edit', async ({ page }) => {
+test('#858 Send correction is dimmed with the text as it was, Cancel closes the box, and a withdrawn review offers no Edit', async ({ page }) => {
   const { block, blockId, edit, sessionOf } = await sent(page, 'Unchanged correction');
   await edit.click();
   const box = block.getByRole('textbox', { name: 'Edit your sent comment on line 3', exact: true });
   await expect(box).toHaveValue('Make it bolder.');
-  await block.getByRole('button', { name: 'Send correction', exact: true }).click();
+  await expect(block.getByRole('button', { name: 'Send correction', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await box.press('Control+Enter');
+  await expect(box, 'nor does its key send it').toBeVisible();
+  await block.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(box, 'the box closes').toHaveCount(0);
   await expect(edit, 'and Edit is back, with focus').toBeFocused();
   await expect(block.locator('.rv-thread .c'), 'nothing was added').toHaveCount(1);

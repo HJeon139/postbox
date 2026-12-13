@@ -63,8 +63,9 @@ export function renderReview(now, item, ctx, kit) {
     if (typeof key === 'object' && key) return focusQuote(n, key);
     /** @type {HTMLElement | null} */ (n.querySelector(`.g-mark[data-line="${CSS.escape(String(key))}"]`))?.focus();
   };
-  // Only a dismissal or a withdrawal ends the person’s part: after a verdict it stays open for more (#2215).
-  const done = Boolean(item.closed) || past !== null;
+  // Only a dismissal or a withdrawal ends the person’s part: after a verdict it stays open for more (#2215). So does the
+  // removal of its agent, who would hear nothing of it (#2217).
+  const done = Boolean(item.closed || item.deletedAgent) || past !== null;
   // After the agent changed the draft on screen (blocks.mjs, track), the diff is from the text the person first saw. The
   // change alone switches no view: which is open stays the person’s.
   const compared = past || b.format === 'app' ? null : comparedWith(item, b, done ? null : (seen.get(item.id)?.stale ?? null));

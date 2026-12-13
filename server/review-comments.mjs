@@ -14,7 +14,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { finished, reopened, repliedIn } from './review-reopen.mjs';
-import { nothingNew, notYet, settle, settledText } from './review-rereview.mjs';
+import { notYet, settle, settledText, taken } from './review-rereview.mjs';
 import { settlePast } from './review-status.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
@@ -30,7 +30,7 @@ export function reviewBlock(apps, sessionId, args) {
   if (apps.running.turnOf(sessionId)?.summarizeTo) return no(SUMMARY_WAKES_NO_ONE);
   const asked = argsOf(args);
   if ('message' in asked) return asked;
-  const { blockId, comments, verdict } = asked;
+  const { blockId, comments } = asked;
   const found = find(apps, se, blockId.trim());
   if ('message' in found) return found;
   const { it, where } = found;
@@ -47,14 +47,19 @@ export function reviewBlock(apps, sessionId, args) {
   const settled = settle(commented, se.handle, asked);
   if ('message' in settled) return settled;
   const { threads, resolved, reopened } = settled;
-  const stale = nothingNew(it, se.handle, { verdict, says: added.length + resolved.length + reopened.length > 0 });
+  const { verdict, message: stale } = taken(it, se.handle, {
+    verdict: asked.verdict,
+    says: added.length + resolved.length + reopened.length > 0,
+    resolved,
+    threads,
+  });
   if (stale) return no(stale);
   const block = { ...it.block, threads };
   // Built from checked parts, but checked again as a whole: a block on screen is always one the catalog takes.
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
   const revision = it.revision ?? 1;
-  // Counted before it’s written: past the cap its author isn’t woken, so it can be sent again (nothingNew).
+  // Counted before it’s written: past the cap its author isn’t woken, so it can be sent again (taken).
   const unheard = countWake(apps, where) !== null;
   const review = reviewOf(se, { verdict, revision, added, unheard });
   apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review], ...notYet(it, threads, se.handle, comments) });
@@ -219,6 +224,8 @@ function argsOf(args) {
     return no(`comments is a list of up to ${MAX_COMMENTS} comments, such as [{ line: 12, text: "…" }].`);
   for (const [k, ids] of Object.entries({ resolve, reopen }))
     if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) return no(`${k} is a list of thread ids, such as ["critic-1"].`);
+  const both = resolve.find((/** @type {string} */ id) => reopen.includes(id));
+  if (both) return no(`Nothing was added: ${both} is in both resolve and reopen. Name it in one.`);
   if (!comments.length && verdict === undefined && !resolve.length && !reopen.length)
     return no('A review gives comments, a verdict, or threads of yours to resolve or reopen.');
   return { blockId, comments, verdict, resolve, reopen };

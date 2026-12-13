@@ -2,6 +2,28 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.27.0 (2026-12-13)
+
+### Features
+
+- **composer:** offer @all, and say whom it wakes and went to
+- **mentions:** @all wakes every agent in the room
+- **review:** a review’s controls work only when a press would change something
+
+### Fixes
+
+- **mentions:** keep the @all line apart from the person’s words
+- **personas:** an agent stored with no handle stops no message
+- **uat:** the room checks read @all as the agents it went to
+- **review:** a reviewer asks for changes without words while its comment is open
+- **review:** a refused send says why though the review was drawn again meanwhile
+- **review:** the verdict shown as chosen is the one Submit sends
+- **review:** a review whose agent was removed takes no comment or verdict
+- **review:** Dismiss leaves the person’s unsent comments in the draft
+- **review:** words typed in a comment box aren’t lost as a box is opened
+- **review:** a comment named in both resolve and reopen is refused
+- **review:** a send that changes nothing is refused, and a comment keeps the verdict
+
 ## 5.26.0 (2026-12-13)
 
 ### Features

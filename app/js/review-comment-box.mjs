@@ -4,7 +4,7 @@
 
 import { PERSON } from '/shared/review-comments.mjs';
 import { cutText } from '/shared/text-parts.mjs';
-import { h } from './dom.mjs';
+import { dim, h } from './dom.mjs';
 import { giveBackFocus } from './focus-back.mjs';
 
 /**
@@ -81,7 +81,8 @@ function restoreComposer(ta, saved, text, had) {
  * both; Ctrl+Enter saves it and Escape cancels it; and it takes focus as refocus says.
  * @param {any} d
  * @param {{ label: string, mark: string, opened: string, fields: [string, string], text: string, quote: HTMLElement | null,
- *   saveLabel: string, hint: string, onSave: (value: string) => void, onCancel: () => void }} box
+ *   saveLabel: string, hint: string, was?: string, onSave: (value: string) => void, onCancel: () => void }} box
+ *   was: the text it corrects, which saved as it was would change nothing
  */
 export function commentBox(d, box) {
   const [textField, selectionField] = box.fields;
@@ -89,7 +90,18 @@ export function commentBox(d, box) {
   const remember = () => {
     d[textField] = ta.value;
     d[selectionField] = [ta.selectionStart, ta.selectionEnd];
+    dim(save, off());
+    // Submit too, which takes what’s typed in an open box (review-bar.mjs).
+    d.refresh?.();
   };
+  /** Why saving it would change nothing. */
+  const off = () => {
+    const text = ta.value.trim();
+    if (!text) return 'Write something first';
+    return text === box.was?.trim() ? 'Nothing in it has changed' : '';
+  };
+  const go = () => off() || box.onSave(ta.value);
+  const save = h('button.btn.sm.send', { type: 'button', onclick: go }, box.saveLabel);
   const ta = h('textarea.textarea', {
     'aria-label': box.label,
     ...tracked(d, box.mark),
@@ -102,7 +114,7 @@ export function commentBox(d, box) {
     onkeydown: (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        box.onSave(ta.value);
+        go();
       }
       // Escape closes the box, and only the box: not a full-screen review around it too.
       if (e.key === 'Escape') {
@@ -111,6 +123,7 @@ export function commentBox(d, box) {
       }
     },
   });
+  dim(save, off());
   refocus(ta, d, box.opened, box.mark, saved, box.text);
   return h(
     'div.rv-thread',
@@ -119,12 +132,7 @@ export function commentBox(d, box) {
       { style: { flexDirection: 'column' } },
       box.quote ? h('span.small.dim', 'On ', box.quote) : null,
       ta,
-      h(
-        'div.row-flex',
-        h('button.btn.sm.send', { type: 'button', onclick: () => box.onSave(ta.value) }, box.saveLabel),
-        h('button.btn.sm.ghost', { type: 'button', onclick: box.onCancel }, 'Cancel'),
-        h('span.small.dim', box.hint),
-      ),
+      h('div.row-flex', save, h('button.btn.sm.ghost', { type: 'button', onclick: box.onCancel }, 'Cancel'), h('span.small.dim', box.hint)),
     ),
   );
 }

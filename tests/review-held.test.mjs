@@ -67,6 +67,19 @@ test('#2214 the person’s answer behind a held commit keeps the author’s in-p
   assert.equal(end.answered, true);
 });
 
+test('#2217 a verdict sent again while the first is held behind a commit changes nothing, and is refused', async () => {
+  const end = await afterHeldReply((f, id) => {
+    const approve = () => f.rt.act(f.t.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
+    approve();
+    assert.equal(f.rt.store.item(f.t.id, id).answered ?? false, false, 'the first isn’t published yet');
+    assert.throws(approve, /Nothing new to send/);
+  });
+  assert.deepEqual(
+    end.reviews.map((/** @type {any} */ r) => r.verdict),
+    ['approve'],
+  );
+});
+
 test('#2214 another agent’s review_block behind a held commit keeps the author’s in-place reply', async () => {
   const end = await afterHeldReply((f) => {
     const critic = arrange.agentIn(f.rt, f.t.id, 'critic');

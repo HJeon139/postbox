@@ -118,8 +118,38 @@ stateDiagram-v2
 
 - Every thread has Reply, and the person can resolve, reopen and mark addressed threads resolved.
 - A reply and a new comment are drafts until sent, as today, and render as Markdown while drafts.
-- Answering doesn’t end the person’s part. After a verdict the block leaves “needs you”, since nothing waits on the person, and stays open for more comments. The verdict stands, shown with its revision, until the person changes it. Only Dismiss closes it.
+- Answering doesn’t end the person’s part. After a verdict the block leaves “needs you”, since nothing waits on the person, and stays open for more comments. The verdict stands, shown with its revision, until the person changes it or the author asks again: a comment sent since never replaces it (“What a review offers”). Only Dismiss closes it.
 - A send of comments alone (no new verdict) is allowed, as GitHub’s “Add single comment”. Each send is a new answer event to the author, through the one inbox (“Delivery: mention, wake and queue on one inbox” in [`rooms-at-scale.md`](rooms-at-scale.md)). Sends the author hasn’t read yet wait as entries, each pointing at the block, and one turn takes them all. This changes the answer contract in [`intent.md`](intent.md), “Dynamic UI”, where an update over an unread answer is refused (decision 7).
+
+### What a review offers
+
+The owner, 12 December 2026 (#2217): “Action buttons should only be active if it actually transitions state of the review component.” Each reviewer, the person included, is in a state of their own on the revision on screen. Closed is the whole review’s.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Waiting: shown
+  Waiting --> Approved: Approve
+  Waiting --> ChangesRequested: Request changes, with a comment or one open
+  Waiting --> Commented: a comment
+  Commented --> Approved: Approve
+  Commented --> ChangesRequested: Request changes, with a comment or one open
+  Approved --> ChangesRequested: Request changes, with a comment or one open
+  ChangesRequested --> Approved: Approve
+  Commented --> Waiting: the author asks again
+  Approved --> Waiting: the author asks again
+  ChangesRequested --> Waiting: the author asks again
+  Waiting --> Closed: Dismiss, or the author withdraws it
+  Commented --> Closed: Dismiss, or the author withdraws it
+  Approved --> Closed: Dismiss, or the author withdraws it
+  ChangesRequested --> Closed: Dismiss, or the author withdraws it
+  Closed --> Waiting: the author updates it
+```
+
+- **Words always go.** A comment adds to the threads and replaces no verdict. One sent with the verdict that stands already is a comment.
+- **A send with neither words nor a new verdict is refused,** for the person and for `review_block`, and wakes no one. A reviewer’s approval is taken again in one case: when it resolves comments of its own that were addressed. And its Request changes needs no words while a comment of its own is open, since that one says what to change: it commented first and asks now, or the author revised and left it open. The person’s always needs words.
+- **The page offers only what would change something.** The verdict that stands is dimmed, and says so (“You approved revision 3”). Once a verdict is sent the choice goes back to Comment, and the controls say what stands. Submit is dimmed, with what’s missing, until there are words or a new Approve, and while a send is on its way. The verdict shown as chosen is the one Submit would send, after a refusal too. A comment box’s own button is dimmed while the box is empty, or as it was. Each stays in the tab order.
+- **An agent removed from the conversation hears nothing,** so its review takes no comment and no verdict. It can still be dismissed.
+- **One place decides it,** `shared/review-states.mjs`, for the server and the page. The person’s verdicts are kept in the item’s `reviews`, beside the reviewers’.
 
 ### Re-review
 
@@ -179,7 +209,7 @@ The person decided these on 10 December 2026. Each is recorded on its issue.
 
 1. **Who settles an addressed thread** (#2216): the thread’s starter, an agent at its re-review or the person, and the person can settle any. The person’s Approve settles their own (12 December 2026): nothing wakes them for it, so without that their addressed threads pile up in the draft.
 2. **How many comments a review holds** (#2217): no cap. Threads and comments page, at constant time a page, however many there are.
-3. **The default verdict** (#2215): Comment, and Request changes only when chosen. A verdict stands on the revision it was sent on: the next one starts at Comment, so no comment approves text the person hasn’t.
+3. **The default verdict** (#2215): Comment, and Request changes only when chosen. A verdict stands on the revision it was sent on: the next one starts at Comment, so no comment approves text the person hasn’t. On 12 December 2026 (#2217): so does the next send on the same revision, and the verdict stands without being chosen (“What a review offers”).
 4. **Media** (#2219, #2220): GIF, video and SVG, streamed so very large videos and objects load and play, with playback controls, and comments on a frame and on a line. On 12 December 2026: a comment on a video carries its time and no frame number, one on a GIF its exact frame, and an animated AVIF is a plain picture.
 5. **Reading width in full screen** (#2218): the full width.
 6. **The panel’s width, and no column** (#2211, #2218): a topic thread’s panel starts at a third of the window, from 440 to 900 px. The comment column, decided on the same day, was dropped on 12 December 2026 for threads of one line each (“Layout”).
