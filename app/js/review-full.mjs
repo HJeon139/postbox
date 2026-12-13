@@ -4,7 +4,7 @@
 
 import { keepBlockFocus } from './block-focus.mjs';
 import { keepLive } from './md-enhance.mjs';
-import { copyAttributes, graft, keepOnPage } from './review-app.mjs';
+import { copyAttributes, graft, keepOnPage } from './review-graft.mjs';
 import { standsIn } from './review-place.mjs';
 import { keepMarks } from './review-preview.mjs';
 import { fullIn } from './review-view.mjs';
