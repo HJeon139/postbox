@@ -5,7 +5,6 @@ import { renderMarkdown } from '/shared/markdown.mjs';
 import { resolveCommand } from '/shared/slash-line.mjs';
 import { laterParts } from './activity-live.mjs';
 import { activityParts, drawnStale, hasRecord, paintActivity, paintPatch } from './activity-paint.mjs';
-import { mockMarker } from './agent-facts.mjs';
 import { agentMarkdown, handles, markTerms, paintAgentMarkdown, usesTerm } from './agent-markdown.mjs';
 import { paintOfflineQueue } from './agent-queue.mjs';
 import { allowedCallLine } from './allowed-call.mjs';
@@ -31,6 +30,7 @@ import { drawnOr } from './item-boundary.mjs';
 import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
 import { beyondItem } from './item-ranges.mjs';
 import { keepDiagrams } from './md-enhance.mjs';
+import { agentMenu, agentsFor } from './mention-menu.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
 import { handOff, outbox, outboxWait, pressSendNow, sending, sendMessage } from './outbox.mjs';
@@ -45,7 +45,7 @@ import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs
 import { hasFull, redrawnFull } from './review-full.mjs';
 import { versionOf } from './review-marks.mjs';
 import { FULL_CLOSED } from './review-view.mjs';
-import { ringFor, stateWordOf } from './ring.mjs';
+import { ringFor } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
 import { sideActive, sideLine, sideSig } from './side-line.mjs';
@@ -61,6 +61,7 @@ import { drawUntilPainted } from './view-skip.mjs';
 import { mountView } from './view-state.mjs';
 import { welcome } from './welcome.mjs';
 import { wentBackNote } from './went-back.mjs';
+import { wentToAllNote } from './went-to-all.mjs';
 import { createWindow } from './window.mjs';
 import { windowOn } from './window-flag.mjs';
 import { focusedItem, keepFocused } from './window-keep.mjs';
@@ -407,7 +408,7 @@ function renderItem(it, prev, ctx) {
           it.attachments?.length ? h('div.attachments', it.attachments.map(attChip)) : null,
         ),
         // Removed from every agent’s queue before one read it (#1404): it stays where it was said, marked.
-        it.removed ? h('span.stopped-tag', 'Removed before any agent read it') : null,
+        it.removed ? h('span.stopped-tag', 'Removed before any agent read it') : wentToAllNote(it),
       );
     }
     case 'agent': {
@@ -422,6 +423,7 @@ function renderItem(it, prev, ctx) {
         it.work ? workChip(it, ctx) : null,
         hostEnd(it, ctx.threadId),
         wentBackNote(it),
+        wentToAllNote(it),
         it.status === 'stopped' && !it.note ? stoppedTag(it) : null,
         it.processStopped && it.status !== 'stopped' ? processStoppedTag(it) : null,
         it.status === 'failed' && !failedOnHost(it) ? failedCallout(ctx.threadId, it, failureText(it.error)) : null,
@@ -502,6 +504,7 @@ function renderItem(it, prev, ctx) {
           ),
           h('div.md', { html: trusted(agentMarkdown(it, from)), dataset: { thread: from } }),
         ),
+        wentToAllNote(it),
       );
       const box = node.querySelector('.shared-card > .md');
       markTerms(box, from);
@@ -1141,12 +1144,7 @@ export function mountComposer(threadId, { side = false } = {}) {
         .filter((x) => x.title.toLowerCase().includes(mention.query))
         .slice(0, 6)
         .map((x) => ({ thread: x }));
-    const members = new Set(sessionsOf(threadId).map((x) => x.personaId));
-    return Object.values(S().personas)
-      .filter((p) => !p.retired && p.handle.toLowerCase().startsWith(mention.query))
-      .sort((a, b) => members.has(b.id) - members.has(a.id) || a.handle.localeCompare(b.handle))
-      .slice(0, 6)
-      .map((p) => ({ p, se: sessionsOf(threadId).find((x) => x.personaId === p.id) }));
+    return agentsFor(threadId, mention.query);
   }
   function paintMention() {
     menuBox.replaceChildren();
@@ -1158,33 +1156,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     const list = candidates();
     if (!list.length) return;
     mention.index = Math.min(mention.index, list.length - 1);
-    const box =
-      mention.kind === '#'
-        ? threadMenu(list, mention, pick)
-        : h(
-            'div.menu.mention-menu',
-            { role: 'listbox', id: 'mention-list', 'aria-label': 'Agents' },
-            h('div.label', 'Wake an agent'),
-            list.map(({ p, se }, i) => {
-              const ring = se ? ringFor(se, 'sm') : h('pb-ring', { name: p.handle, state: 'idle', ctx: '0', size: 'sm' });
-              return h(
-                'div.mi',
-                {
-                  role: 'option',
-                  id: `mention-${i}`,
-                  'aria-selected': String(i === mention.index),
-                  class: i === mention.index ? 'active' : '',
-                  onmousedown: (e) => {
-                    e.preventDefault();
-                    pick({ p });
-                  },
-                },
-                ring,
-                h('span.grow', p.handle, mockMarker(se ?? p), h('span.d', se ? `Here · ${stateWordOf(se).toLowerCase()}` : 'Not here · joins when woken')),
-                i === mention.index ? h('span.k', 'Enter') : null,
-              );
-            }),
-          );
+    const box = mention.kind === '#' ? threadMenu(list, mention, pick) : agentMenu(list, mention, pick);
     menuBox.append(box);
     // A textarea can’t be a combobox; the active option is announced through aria-activedescendant.
     ta.setAttribute('aria-controls', 'mention-list');

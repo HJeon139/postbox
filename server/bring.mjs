@@ -41,9 +41,9 @@ export function bringToConversation(rt, sessionId, turn, { text } = {}) {
   const main = rt.store.pending.thread(rt.threads.conversationToWrite(t.id));
   if (!main || main.id === t.id) return { ok: false, message: 'This thread’s conversation is gone, so there’s nowhere to post. Reply in the thread.' };
   const se = rt.session(sessionId);
-  const handles = namedIn(rt, se, body);
+  const who = namedIn(rt, se, body);
   const it = rt.shareText(main.id, { fromThreadId: t.id, handle: se.handle, text: body, agent: true });
-  if (!handles.length) return { ok: true, message: `Posted in “${main.title}”. Its agents read it at their next turn; no one was woken.` };
-  const woke = wakeNamed(rt, se, turn, handles, body, { replyIn: main.id, itemId: it.id });
+  if (!who.handles.length) return { ok: true, message: `Posted in “${main.title}”. Its agents read it at their next turn; no one was woken.` };
+  const woke = wakeNamed(rt, se, turn, who, body, { replyIn: main.id, itemId: it.id });
   return { ok: true, message: `Posted in “${main.title}”. ${woke.join(' ')}` };
 }

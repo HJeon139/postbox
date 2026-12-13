@@ -2,8 +2,7 @@
 // says so in a way a check can read: it asks for a code word (“End your reply with the code word KESTREL.”), and an
 // agent the person didn’t write to that ends its reply with the word answered it. The addressed scenario’s requests
 // carry one each (tests/uat/e2e/scenarios/addressed.md). Part of tools/uat/room-checks.mjs’s CHECKS.
-import { parseMentions } from '../../shared/text.mjs';
-import { itemsOf } from './room-items.mjs';
+import { addressees, itemsOf } from './room-items.mjs';
 
 const CODE_WORD = /code word\W{0,3}([A-Z]{4,})\b/g;
 
@@ -24,7 +23,7 @@ const codeWords = (text) => [...String(text ?? '').matchAll(CODE_WORD)].map((m) 
  */
 function recipientsOf(it, before, handles) {
   if (Array.isArray(it.to)) return it.to;
-  const mentioned = parseMentions(it.text, handles);
+  const mentioned = addressees(it, handles);
   if (mentioned.length) return mentioned;
   const last = before.findLast((x) => x.kind === 'agent' && x.handle && String(x.text ?? '').trim());
   return last ? [last.handle] : [];
@@ -50,7 +49,7 @@ function unaddressedAnswers(facts) {
     for (const reply of items.slice(i + 1)) {
       if (reply.kind !== 'agent' || !reply.handle) continue;
       if (reached.has(reply.handle)) {
-        for (const h of parseMentions(reply.text, handles)) reached.add(h);
+        for (const h of addressees(reply, handles)) reached.add(h);
         continue;
       }
       const said = words.find((w) => endsWith(reply.text, w));

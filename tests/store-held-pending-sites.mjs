@@ -57,13 +57,15 @@ export const PENDING = {
   'posted-since.mjs': ['postsIn', 'postedSince'], // seed finals from pending items and read the entry’s own item, whose turn’s later parts aren’t newer posts; both affect the take (#1044)
   // the handle of the agent that already has a message the person edits, its recipients, and the agents an edit leaves
   // out, maybe written behind a held commit; the text of the message the person removed, for its sender; and whom the
-  // person’s own was removed for
-  'entry-queue.mjs': ['editEntry', 'editEntry', 'leaveOut', 'cancelEntry', 'removedUnread'],
+  // person’s own was removed for; and whether the message edited was sent to everyone, which its edit may keep (#2261)
+  'entry-queue.mjs': ['editEntry', 'editEntry', 'editEntry', 'leaveOut', 'cancelEntry', 'removedUnread'],
   // the item an entry gives the turn whole, maybe settled in the same held write; the person’s message, posted at send
   // and the thread a summary request summarizes, maybe opened behind a held commit, for where its reply posts (#1425)
   // and an input’s entries’ items, their files and its thread, maybe written in the same held write (#1427); and
-  // whether a review’s block is still answered when its entry starts the turn (#716), and a re-review’s (#2216)
-  'turns.mjs': ['inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'messageOf', 'personMessage'],
+  // whether a review’s block is still answered when its entry starts the turn (#716), and a re-review’s (#2216);
+  // and entrySize, Delivery's sizeOf: the item an entry points at as take decides what a turn holds, maybe added in the
+  // same held write
+  'turns.mjs': ['entrySize', 'inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'messageOf', 'personMessage'],
   'turn-service.mjs': ['retryEntries'], // whether the session a Retry wakes is still failed, maybe written behind a held commit (#1429)
   'queue-convert.mjs': ['convertOne', 'convertOne', 'notDelivered'], // the agents a stored queue's row waited for or came from, and the item an earlier conversion posted for it, read as the start's writes leave them (#1423)
   // A wake's schedule, maybe just scheduled, changed or removed behind a held commit: arming its timer, firing it,
@@ -142,10 +144,9 @@ export const PENDING = {
   'reply-segment.mjs': ['wordsSegment', 'placeStep', 'moveUnplaced'], // whether the turn’s open part is still its thread’s last decides where its next words and steps go
   // The conversation createThread just wrote, with the agents it joined: its route’s answer is its own write, which a
   // held commit keeps out of the published state (#1247’s class). And the agent deletePersona deletes, with its sessions,
-  // any of them maybe made behind a held commit. The constructor binds Delivery's sizeOf, which reads the item an entry
-  // points at as take decides what a turn holds, maybe added in the same held write; and Checks' send, which reads the
+  // any of them maybe made behind a held commit. The constructor binds Checks' send, which reads the
   // session a lint turn's entry goes to when it names no thread.
-  'runtime.mjs': ['constructor', 'constructor', 'createThread', 'resolveProposal', 'deletePersona', 'deletePersona', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
+  'runtime.mjs': ['constructor', 'createThread', 'resolveProposal', 'deletePersona', 'deletePersona', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
   // The reply with the mention, a side line right after its add, and sweeps of hop cards; the conversation's hop count,
   // the topic the wake answers in, and endChain's hops and queued wakes, each maybe held behind a commit (#796).
   // A session's change and notice diff against the session a held change left (#796's class in sessions).

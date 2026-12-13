@@ -56,6 +56,17 @@ test('unaddressed-request-answered finds an answer to a request by @mention too'
   assert.match(check.run(factsOf(f))[0].evidence, /@beta wrote the code word ORIOLE from the person’s request to @alpha/);
 });
 
+test('an agent handed the request by another’s @all answers that hand-off, so it’s no finding (#2261)', async () => {
+  const f = setup();
+  f.adapter.unscripted = (/** @type {any} */ se) => async (/** @type {any} */ c) => c.text(se.handle === 'beta' ? 'None. ORIOLE' : 'Thanks.');
+  await send(f, '@alpha list three checks. End your reply with the code word ORIOLE.', '@all which checks do you run?');
+  assert.ok(
+    f.store.items(f.t.id).some((x) => x.text === 'None. ORIOLE'),
+    'beta answered with the word',
+  );
+  assert.deepEqual(check.run(factsOf(f)), []);
+});
+
 test('unaddressed-request-answered leaves a code word quoted mid-reply, as from a list another agent handed over', async () => {
   const f = await twoRequests();
   await betaWakes(f, '@alpha’s list ends “Four checks. KESTREL”, and nothing is missing from it.');

@@ -2,6 +2,7 @@
 // open_topic. Moved from server/runtime.mjs, whose Runtime keeps a method that delegates to it.
 
 import { positionOf } from '../shared/item-index.mjs';
+import { EVERY_AGENT } from '../shared/limits.mjs';
 import { clip, httpError, tooLongToSend } from './helpers.mjs';
 import { newId } from './store.mjs';
 import { namedIn, wakeNamed } from './tool-post-mentions.mjs';
@@ -66,7 +67,7 @@ export function openTopic(rt, sessionId, { itemId, message }) {
   const text = String(message ?? '').trim() ? String(message) : '';
   const tooLong = text && tooLongToSend('A topic thread’s first message', text);
   if (tooLong) return tooLong;
-  const handles = text ? namedIn(rt, se, text) : [];
+  const who = text ? namedIn(rt, se, text) : { named: [], all: false, handles: [] };
   let opened;
   try {
     opened = startTopic(rt, conversationOf(rt, se, String(itemId ?? '')), String(itemId ?? ''));
@@ -80,9 +81,9 @@ export function openTopic(rt, sessionId, { itemId, message }) {
   if (!text) return { ok: true, threadId, created, posted: false, itemId: null, message: where };
   // The reply says what happened to the message (#651): posted, here or in the topic it had, or already there (I6). It
   // names the message by its id, never by its text, which is the agent’s own.
-  const there = repeatOf(rt, se, threadId, text, handles, created);
+  const there = repeatOf(rt, se, threadId, text, who, created);
   if (there) return { ok: true, threadId, created, posted: false, itemId: there.id, message: `${where} ${alreadyThere(there.id)}` };
-  const { id, woke } = post(rt, se, threadId, text, handles);
+  const { id, woke } = post(rt, se, threadId, text, who);
   return { ok: true, threadId, created, posted: true, itemId: id, message: [where, `Posted your message there as \`${id}\`.`, ...woke].join(' ') };
 }
 
@@ -104,18 +105,21 @@ function conversationOf(rt, se, itemId) {
   return topic?.id ?? conv;
 }
 
-/** The handles an open named, in one order, as its message keeps them. @param {string[]} handles */
-const named = (handles) => [...handles].sort().join(' ');
+/**
+ * Whom an open named, in one order, as its message keeps them: as it was written, so @all stays one word and an agent
+ * that joins before the call runs again doesn’t make it another message. @param {{ named: string[], all: boolean }} who
+ */
+const namedKey = ({ named, all }) => [...named, ...(all ? [EVERY_AGENT] : [])].sort().join(' ');
 
 /**
  * This open's message, when it's already there (I6): the topic existed, and the opener's newest message in it is an
  * open's with the same text and the same handles, as a call run again after its kept reply was lost would leave it.
  * Else null.
  */
-function repeatOf(rt, se, threadId, text, handles, created) {
+function repeatOf(rt, se, threadId, text, who, created) {
   if (created) return null;
   const mine = rt.store.pending.items(threadId).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.sessionId === se.id);
-  return mine && mine.text === text && mine.opened === named(handles) ? mine : null;
+  return mine && mine.text === text && mine.opened === namedKey(who) ? mine : null;
 }
 
 /**
@@ -126,11 +130,11 @@ function repeatOf(rt, se, threadId, text, handles, created) {
  * posting it again; the reply carries each wake's result. It keeps the handles it named (`opened`), which I6 compares;
  * A2's records carry the same as the message's addressees. Returns the message's id and the wakes' replies.
  */
-function post(rt, se, threadId, text, handles) {
+function post(rt, se, threadId, text, who) {
   const turn = rt.turns.get(se.id);
   const fromTurnId = turn?.id;
-  const opened = named(handles);
+  const opened = namedKey(who);
   const message = { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text, status: 'done', opened, fromTurnId };
   const it = rt.threads.addItem(threadId, message);
-  return { id: it.id, woke: wakeNamed(rt, se, turn, handles, text, { replyIn: threadId, itemId: it.id }) };
+  return { id: it.id, woke: wakeNamed(rt, se, turn, who, text, { replyIn: threadId, itemId: it.id }) };
 }

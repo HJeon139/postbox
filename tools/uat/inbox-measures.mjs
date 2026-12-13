@@ -8,6 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseMentions } from '../../shared/text.mjs';
 import { harnessTable, table } from './inbox-tables.mjs';
+import { addressees } from './room-items.mjs';
 import { waitingElsewhere, wakesOf } from './run-entries.mjs';
 import { filesIn, jsonLines, turnsIn } from './run-turns.mjs';
 
@@ -80,7 +81,7 @@ export function crossed(items, turns) {
     const turn = turns.filter((t) => t.handle === reply.handle && t.started <= reply.at).at(-1);
     if (!turn) return false;
     return items.some(
-      (m) => m.id !== reply.id && m.handle !== reply.handle && m.at > turn.started && m.at < reply.at && parseMentions(m.text, handles).includes(reply.handle),
+      (m) => m.id !== reply.id && m.handle !== reply.handle && m.at > turn.started && m.at < reply.at && addressees(m, handles).includes(reply.handle),
     );
   }).length;
 }

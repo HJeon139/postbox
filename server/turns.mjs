@@ -10,10 +10,11 @@ import { lostEvent } from './app-entries.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
 import { rereviewMessage } from './review-rereview.mjs';
+import { toEveryAgent } from './room-mentions.mjs';
 import { threadRefs } from './send-message.mjs';
 import { newId } from './store.mjs';
 import { blockEvents, combineMessages, plainMessage } from './turn-batch.mjs';
-import { turnInput } from './turn-input.mjs';
+import { entryLine, turnInput } from './turn-input.mjs';
 
 /**
  * Takes the agent’s waiting entries of one thread for a new turn, and starts it. The turn’s id is chosen first, so the
@@ -64,6 +65,15 @@ export function retryMarks(entries) {
   return retried.length ? { retry: true, woken: [...new Set(retried.flatMap((e) => e.woken))] } : {};
 }
 
+/**
+ * The characters an entry takes of a turn’s budget, with the line that it went to every agent (Delivery’s sizeOf).
+ * @param {import('./store.mjs').Store} store @returns {(e: any) => number}
+ */
+export const entrySize = (store) => (e) => {
+  const item = e.itemId ? store.pending.item(e.threadId, e.itemId) : null;
+  return entryLine({ ...e, toAll: toEveryAgent(item) }, () => item?.text ?? null).length;
+};
+
 /** Sources a plain batch is made of: messages to read, and Postbox’s notices riding with them. */
 const PLAIN = new Set(['person', 'mention', 'notice']);
 
@@ -104,7 +114,8 @@ export function inputOf(rt, se, { entries, as }, where) {
   // Whom it was woken by only from turns that reacted to its reply and did no work (#1974).
   const reacted = reactedOnlyFrom(entries, (e) => itemOf(e)?.reactedOnly, se.handle);
   const wroteOnly = wroteOnlyTo(rt, se, where);
-  const text = turnInput({ entries, thread, read, person, tail, notes, root, waitingElsewhere: elsewhere, wroteOnly, reacted, about });
+  const given = entries.map((e) => ({ ...e, toAll: toEveryAgent(itemOf(e)) }));
+  const text = turnInput({ entries: given, thread, read, person, tail, notes, root, waitingElsewhere: elsewhere, wroteOnly, reacted, about });
   const attachments = entries.flatMap((e) => itemOf(e)?.attachments ?? []);
   // The threads the person’s messages link to, each with how to read it (threadRefs, #121), ride with it.
   const links = entries.flatMap((e) => (e.source === 'person' && e.itemId ? threadRefs(rt, e.threadId, read(e.itemId) ?? '') : []));
@@ -208,21 +219,31 @@ export function messageOf(rt, e) {
   // Nothing replaces a waiting entry: the sender’s newer posts there are named, as entryLine names them, without the
   // sender’s handle, which a copy of the entry would wake (#1370).
   const since = e.postedSince.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
-  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + since, itemId: e.itemId, at: e.at, seq: e.seq };
+  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + since, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq };
 }
 
 /**
  * The person’s message as today’s deliver takes it: their item as it is now, so an edit made while it waited is what
  * the agent reads, with the threads it links to (threadRefs). One kept without an item, held when Postbox shut down,
- * is its own text.
+ * is its own text. That it went to every agent is beside their words, never in them: a permission check reads those as
+ * what the person asked for (write-intent.mjs, requestOf).
  * @param {any} rt @param {any} e
  */
 function personMessage(rt, e) {
   if (!e.itemId) return { kind: 'user', text: e.text, attachments: [], at: e.at, seq: e.seq };
   const it = rt.store.pending.item(e.threadId, e.itemId);
-  const text = String(it?.text ?? '');
-  const refs = threadRefs(rt, e.threadId, text);
-  return { kind: 'user', text, attachments: it?.attachments ?? [], itemId: e.itemId, at: e.at, seq: e.seq, ...(refs.length ? { context: refs } : {}) };
+  const said = String(it?.text ?? '');
+  const refs = threadRefs(rt, e.threadId, said);
+  return {
+    kind: 'user',
+    text: said,
+    toAll: toEveryAgent(it),
+    attachments: it?.attachments ?? [],
+    itemId: e.itemId,
+    at: e.at,
+    seq: e.seq,
+    ...(refs.length ? { context: refs } : {}),
+  };
 }
 
 /**
