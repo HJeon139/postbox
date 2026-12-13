@@ -119,3 +119,17 @@ test('a reviewer’s approval that stands is taken again when it resolves commen
   await s.settle();
   assert.equal(critic({ verdict: 'approve' }).ok, false, 'and not once it has none to resolve');
 });
+
+test('a thread named in both resolve and reopen is refused, and named', async () => {
+  const s = setup();
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  assert.equal(critic({ comments: WORDS }).ok, true);
+  await s.settle();
+  const { id } = s.item().block.threads[0];
+  const was = s.heard.length;
+  const r = critic({ resolve: [id], reopen: [id] });
+  assert.equal(r.ok, false);
+  assert.match(r.message, new RegExp(id));
+  await s.settle();
+  assert.equal(s.heard.length, was);
+});

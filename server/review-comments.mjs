@@ -219,6 +219,8 @@ function argsOf(args) {
     return no(`comments is a list of up to ${MAX_COMMENTS} comments, such as [{ line: 12, text: "…" }].`);
   for (const [k, ids] of Object.entries({ resolve, reopen }))
     if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) return no(`${k} is a list of thread ids, such as ["critic-1"].`);
+  const both = resolve.find((/** @type {string} */ id) => reopen.includes(id));
+  if (both) return no(`Nothing was added: ${both} is in both resolve and reopen. Name it in one.`);
   if (!comments.length && verdict === undefined && !resolve.length && !reopen.length)
     return no('A review gives comments, a verdict, or threads of yours to resolve or reopen.');
   return { blockId, comments, verdict, resolve, reopen };
