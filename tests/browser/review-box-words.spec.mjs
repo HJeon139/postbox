@@ -94,3 +94,23 @@ test('a press on Comment on the whole app while its box is open keeps the words 
   await page.keyboard.type('.');
   await expect(block.getByRole('textbox')).toHaveValue('Too dense.');
 });
+
+for (const reload of [false, true])
+  test(`a draft comment on a review dismissed and then opened again by its agent is still a draft${reload ? ', after a reload too' : ''}`, async ({ page }) => {
+    const r = await room.open(page, `Dismissed${reload ? ', reloaded' : ''}`, { content: 'One.\nTwo.' });
+    await viewRadio(r.block, 'Lines').click();
+    await r.block.getByRole('button', { name: 'Comment on line 2' }).click();
+    await page.keyboard.type('Not sent yet.');
+    await page.keyboard.press('Control+Enter');
+    await r.block.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(r.block.getByRole('button', { name: 'Submit review' })).toHaveCount(0);
+    await expect.poll(() => r.itemOf().answer?.read, { message: 'the author heard the dismissal' }).toBe(true);
+    if (reload) {
+      await page.reload();
+      await synced(page, room.app);
+    }
+    r.reviseTo('One.\nTwo.\nThree.', 'One.\nTwo.');
+    await synced(page, room.app);
+    await expect(r.block.locator('.rv-thread', { hasText: 'Not sent yet.' }).locator('.status-tag.draft')).toBeVisible();
+    expect(r.itemOf().block.threads ?? [], 'and nothing was sent').toHaveLength(0);
+  });

@@ -124,7 +124,7 @@ export function stopComment(draft) {
 export function reviewDraft(item, content, draft) {
   const standing = item.answered ? item.answer : null;
   const start = () => ({ ...newReviewDraft(content, standing?.values?.verdict), sentOn: standing?.values?.verdict ? (standing.revision ?? 1) : null });
-  const d = draft(item.id, () => restoreReviewDraft(item.id, item, start()));
+  const d = draft(item.id, () => restoreReviewDraft(item.id, start()));
   // A newer revision asks again: the verdict sent on the one before isn’t the person’s on this text (decision 3).
   if (!item.answered && d.sentOn !== null && (item.priorAnswer?.revision ?? 0) >= d.sentOn) Object.assign(d, { verdict: 'comment', sentOn: null });
   // The review stays open after a send (#2215): only what a send took leaves the draft, and what’s written since stays.
