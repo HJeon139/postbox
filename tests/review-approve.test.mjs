@@ -94,8 +94,12 @@ test('the author’s old copy never reopens its own settled comment', async () =
   const stale = structuredClone(s.item().block.threads);
   s.update({ threads: stale.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
   assert.equal(s.thread('own-1').status, 'resolved');
-  s.update({ title: 'Renamed', threads: stale });
+  // By its status alone nothing opens it, and the reply says what does, so the agent doesn’t think it worked.
+  const why = /own-1 stays resolved: only a reply in it opens it again/;
+  assert.match(s.update({ threads: stale }).message, why);
+  assert.match(s.update({ title: 'Renamed', threads: stale }).message, why);
   assert.equal(s.thread('own-1').status, 'resolved', 'sent open, as it was read before');
+  assert.doesNotMatch(s.update({ title: 'Again', threads: s.item().block.threads }).message, why, 'sent as it is');
   s.update({ threads: stale.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text: 'Still unsure.' }] })) });
   assert.equal(s.thread('own-1').status, 'open', 'and a reply does');
   await s.settle();
@@ -186,6 +190,9 @@ for (const how of ['by name', 'by a reply'])
       assert.match(r.message, new RegExp(`@critic reopened ${id}, which you haven’t read yet, so it stays open`));
     }
     assert.equal(s.rereviews('critic').length, asked, 'and its reviewer isn’t asked again');
+    // An update that leaves it open changes nothing there, so there’s nothing to say of it.
+    const left = s.update({ title: 'Left open', threads: s.item().block.threads });
+    assert.doesNotMatch(left.message, /reopened/);
     hold = false;
     for (const go of gates) go();
     await s.settle();

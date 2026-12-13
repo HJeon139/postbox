@@ -209,6 +209,26 @@ function goneText(sent, kept) {
 }
 
 /**
+ * What the agent is told of its own resolved threads that it sent open with no reply: they stay resolved (settledBy,
+ * review-comments.mjs), and only a reply opens one. @param {any} existing  the review as it was @param {any} sent  the update
+ * @param {any} kept  the review it makes
+ */
+function ownSettled(existing, sent, kept) {
+  const resolved = (/** @type {any} */ block) =>
+    new Set(
+      (block.threads ?? []).filter((/** @type {any} */ t) => t.status === 'resolved' && startedBy(t, existing.handle)).map((/** @type {any} */ t) => t.id),
+    );
+  const [was, stays] = [resolved(existing.block), resolved(kept)];
+  const ids = (sent.threads ?? [])
+    .filter((/** @type {any} */ t) => t.status === 'open' && was.has(t.id) && stays.has(t.id))
+    .map((/** @type {any} */ t) => t.id);
+  if (!ids.length) return '';
+  return ids.length === 1
+    ? ` ${ids[0]} stays resolved: only a reply in it opens it again.`
+    : ` ${ids.join(', ')} stay resolved: only a reply in one opens it again.`;
+}
+
+/**
  * A review update’s threads (#133, #1143): an answer from before #1143 becomes threads first, the update’s comments
  * in any name but its agent’s are left out, and the threads it leaves out that others started stay. existing is the
  * item as the update reads it, reviews what to write beside it when that changed, and note what the agent is told
@@ -228,7 +248,7 @@ export function revisedReview(found, block, unread = new Map(), reopens = new Ma
     existing,
     block: kept.block,
     reviews: existing === found ? {} : { reviews: existing.reviews },
-    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + theirs.note + kept.note,
+    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + ownSettled(existing, block, kept.block) + theirs.note + kept.note,
   };
 }
 
