@@ -25,7 +25,7 @@ A review takes `required`, a list of who must approve it: agents’ handles, and
 | A name that isn’t in the room, the author itself, or an empty list is refused, with what to do | A review nobody can pass would wait without end. |
 | Once given, the list stays. An update that leaves it out changes nothing. One that gave none can add it later, until the person has given a verdict | Otherwise an author could pass by dropping whoever asked for changes. With the wrong names, it withdraws the review and shows a new one. |
 | A required agent is kept by its persona, not its handle, on the item rather than in the block the author sends back | A new agent that takes the handle doesn’t inherit the approval. |
-| When a required agent is removed from the room, it comes off the list. If that leaves nobody, the person is required | Nobody waits for an agent that’s gone, and no review passes unread. |
+| When a required agent is removed from the room, it comes off the list. If that leaves nobody, the person is required, unless the review was accepted already: that stands until its content changes | Nobody waits for an agent that’s gone, and no review passes unread. |
 | Anyone in the room can still comment or give a verdict | Their words go to the author as today. Only the required reviewers’ verdicts decide the state. |
 | When the person asks for changes on a review that doesn’t require them, it requires them from then on | Otherwise the author could change one word, which clears their verdict, and have an agent accept it without them. |
 
@@ -407,7 +407,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.25 | The person stops it (Send now isn’t a Stop: 3a.23), or takes the ask out of its queue, or stops it with a newer ask behind | the line says so; the author reads it at its next turn, and isn’t woken | Today | `checkAsks` | T |
 | 3a.26 | The chain is at its cap | the author is told, and the next change asks | Today | `nextTurn` | T |
 | 3a.27 | A required agent is removed, and others are left | it’s off the list, and whoever is next is asked | Ruling | `leaveReviews` | R |
-| 3a.28 | It was the only one | the person is required, and asked | Ruling | `leaveReviews` | R |
+| 3a.28 | It was the only one, and the review isn’t accepted yet | the person is required, and asked. An accepted one stays accepted and rings nobody, since only changed content clears a verdict; once its content changes, the person is required | Ruling | `leaveReviews` | R |
 | 3a.29 | Everyone left had approved | accepted, and the author is woken to hear it | New | `leaveReviews` | R |
 | 3a.30 | The author is removed, from a topic thread’s review too | it waits on nobody, takes no review, and can be dismissed | Ruling | `leaveReviews` | R |
 | 3a.31 | A new agent takes the handle | it has no verdict and isn’t required | Ruling | `who` | R |

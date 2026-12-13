@@ -114,6 +114,31 @@ test('3a.28 the only required agent is removed: the person is required, and aske
   await s.done();
 });
 
+test('3a.28 its only required agent removed, an accepted review stays accepted and rings nobody; changed, it’s the person’s', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  await s.review('critic', 'approve');
+  assert.equal(s.show({ id: 'second', required: ['critic'] }).ok, true);
+  await s.settle();
+  s.tools('critic').review_block({ blockId: 'second', verdict: 'approve' });
+  await s.done();
+  const both = () => /** @type {any[]} */ (s.store.pending.items(s.t.id)).filter((i) => i.kind === 'block');
+  s.rt.deleteSession(s.se('critic').id);
+  await s.settle();
+  assert.deepEqual(both().map(reviewState), ['accepted', 'accepted']);
+  assert.deepEqual([s.rang, s.need(), s.told('left').length], [[], null, 0]);
+
+  // The agent that’s gone isn’t asked about the change, or waited on.
+  const r = s.revise();
+  await s.settle();
+  assert.deepEqual([names(s), waitsOn(s.item()), s.need()?.kind, s.rang.length], [['you'], 'person', 'review', 1]);
+  assert.doesNotMatch(r.message, /critic/);
+  s.you('approve');
+  await s.settle();
+  assert.deepEqual([both().map(reviewState), s.need()], [['accepted', 'accepted'], null]);
+  await s.done();
+});
+
 test('a closed review whose agent is removed asks no one and tells no one', async () => {
   const s = room({ required: ['critic', 'perf'] });
   await s.settle();

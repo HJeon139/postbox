@@ -76,7 +76,7 @@ const listed = (list) => namesOf(list.map((r) => (r.who === PERSON ? 'the person
 /**
  * An agent leaves the conversation, before it’s stopped, so no author is told to ask it again: its own reviews, in topic
  * threads too, say so and wait on nobody; it comes off each other review’s list, and one left with nobody requires the
- * person. Whoever is next is asked. An author whose review that accepts hears it, since no verdict will say so.
+ * person, unless it was accepted already. Whoever is next is asked. An author whose review that accepts hears it, since no verdict will say so.
  * @param {any} rt @param {string} conversationId @param {any} se
  */
 export function leaveReviews(rt, conversationId, se) {
@@ -91,9 +91,13 @@ export function leaveReviews(rt, conversationId, se) {
 
 /** @param {any} rt @param {string} where @param {any} it @param {any} se */
 function leaveReview(rt, where, it, se) {
-  const left = it.required.filter((/** @type {any} */ r) => r.who !== se.personaId);
+  const own = it.required.find((/** @type {any} */ r) => r.who === se.personaId);
+  const left = it.required.filter((/** @type {any} */ r) => r !== own);
   const was = reviewState(it);
-  const required = left.length ? left : [{ who: PERSON }];
+  // Accepted by it alone, the review was read, and only changed content clears a verdict: it stays accepted. The agent
+  // is marked as gone, so once the content changes the person is required in its place (requiredOf).
+  const alone = was === 'accepted' ? { ...own, gone: true } : { who: PERSON };
+  const required = left.length ? left : [alone];
   const next = nextTurn(rt, where, { ...it, required });
   rt.threads.patchItem(where, it.id, { required, ...next.patch });
   if (it.closed) return;
