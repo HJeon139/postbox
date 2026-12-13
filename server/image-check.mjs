@@ -1,6 +1,7 @@
 // What an image attached to a review is, read from its bytes and never its name (#780). Only the four types the app
 // shows inline (INLINE_TYPES in shared/files.mjs) pass; SVG and HTML, which can carry script, never do. Only headers
-// are read, with no decoding and no dependency: the signature, then the width and height, and the first frame’s in a GIF. A
+// are read, with no decoding and no dependency: the signature, then the width and height, and the first frame’s in a GIF. Given
+// the start of a longer file, with its length, it reads that (#2219), and refuses one whose size comes later. A
 // header this can’t read is refused, not passed, and so is a size past REVIEW_IMAGES, so a small file can’t decode to a
 // huge bitmap.
 
@@ -21,29 +22,36 @@ const refusal = (code, message) => Object.assign(new Error(message), { code });
 const unreadable = (type, why) =>
   refusal('unreadable', `It starts like a ${LABELS[type]} image, but ${why}, so Postbox can’t read its size. Send a whole PNG, JPEG, GIF or WebP image.`);
 
+/** A size past the part that was read. @param {ImageType} type @param {Buffer} buf */
+const tooLate = (type, buf) =>
+  refusal(
+    'unreadable',
+    `It’s a ${LABELS[type]} image whose size comes after its first ${buf.length / 1024 / 1024} MiB, where Postbox looks. Save it again without its metadata, then send it.`,
+  );
+
 /** @param {Buffer} buf  @param {number} at  @param {string} text */
 const isAscii = (buf, at, text) => buf.length >= at + text.length && buf.toString('latin1', at, at + text.length) === text;
 
 /**
  * The type, width and height of an image, read from its header.
- * @param {Uint8Array} bytes  the whole file
+ * @param {Uint8Array} bytes  the whole file, or the start of it @param {number} [size]  the whole file’s length
  * @returns {ImageInfo}
  * @throws {Error} with code 'not-an-image', 'unreadable' or 'too-large', and a message that names the four accepted types
  *   or the limit that failed
  */
-export function imageInfo(bytes) {
+export function imageInfo(bytes, size = bytes.length) {
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const info = readHeader(buf);
+  const info = readHeader(buf, size);
   checkSize(info);
   return info;
 }
 
-/** @param {Buffer} buf  @returns {ImageInfo} */
-function readHeader(buf) {
+/** @param {Buffer} buf  @param {number} size  @returns {ImageInfo} */
+function readHeader(buf, size) {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIGNATURE)) return readPng(buf);
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return readJpeg(buf);
-  if (isAscii(buf, 0, 'GIF87a') || isAscii(buf, 0, 'GIF89a')) return readGif(buf);
-  if (isAscii(buf, 0, 'RIFF')) return readRiff(buf);
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return readJpeg(buf, size);
+  if (isAscii(buf, 0, 'GIF87a') || isAscii(buf, 0, 'GIF89a')) return readGif(buf, size);
+  if (isAscii(buf, 0, 'RIFF')) return readRiff(buf, size);
   throw refusal('not-an-image', NOT_AN_IMAGE);
 }
 
@@ -57,33 +65,40 @@ function readPng(buf) {
 /**
  * The logical screen descriptor, right after the signature, grown to the first frame as Chromium grows it. Later
  * frames are drawn inside that size, so they aren’t read.
- * @param {Buffer} buf
+ * @param {Buffer} buf  @param {number} size
  */
-function readGif(buf) {
+function readGif(buf, size) {
   if (buf.length < 10) throw unreadable('image/gif', 'it ends before its screen descriptor');
-  const first = firstGifFrame(buf);
+  const at = firstGifFrame(buf);
+  if (at + 9 > buf.length && size > buf.length) throw tooLate('image/gif', buf);
+  const first = frameEnd(buf, at);
   return sized('image/gif', Math.max(buf.readUInt16LE(6), first.right), Math.max(buf.readUInt16LE(8), first.bottom));
 }
 
 /** The bytes of a GIF’s color table, by its flags: 2 to 256 colors of 3 bytes, or none. @param {number} flags */
-const colorTable = (flags) => (flags & 0x80 ? 3 * (2 << (flags & 7)) : 0);
+export const colorTable = (flags) => (flags & 0x80 ? 3 * (2 << (flags & 7)) : 0);
 
 /**
- * Where a GIF’s first frame ends on its screen: its left plus its width, and its top plus its height, or 0 and 0 when
- * it has none. Only extensions come before it; browsers stop at any other byte, so this does too.
- * @param {Buffer} buf
+ * Where a GIF’s first frame starts, if it has one. Only extensions come before it; browsers stop at any other byte, so
+ * this does too. @param {Buffer} buf
  */
-function firstGifFrame(buf) {
-  let at = 13 + colorTable(buf[10]);
-  // An extension: 21, its label, then its data.
+export const firstGifFrame = (buf) => afterExtensions(buf, 13 + colorTable(buf[10]));
+
+/** Past a GIF’s extensions, each 21, its label, then its data. @param {Buffer} buf  @param {number} at */
+export function afterExtensions(buf, at) {
   while (buf[at] === 0x21) at = afterSubBlocks(buf, at + 2);
+  return at;
+}
+
+/** Where a GIF’s frame ends on its screen: its left plus its width, and its top plus its height, or 0 and 0 when there’s none at this place. @param {Buffer} buf  @param {number} at */
+function frameEnd(buf, at) {
   // A frame: 2C, then its left, top, width and height.
   if (buf[at] !== 0x2c || at + 9 > buf.length) return { right: 0, bottom: 0 };
   return { right: buf.readUInt16LE(at + 1) + buf.readUInt16LE(at + 5), bottom: buf.readUInt16LE(at + 3) + buf.readUInt16LE(at + 7) };
 }
 
 /** Past a GIF’s sub-blocks, each its length then that many bytes, up to one of length 0. @param {Buffer} buf  @param {number} at */
-function afterSubBlocks(buf, at) {
+export function afterSubBlocks(buf, at) {
   while (at < buf.length && buf[at] !== 0) at += buf[at] + 1;
   return at + 1;
 }
@@ -98,9 +113,9 @@ const standsAlone = (m) => m === 0x01 || (m >= 0xd0 && m <= 0xd7);
  * that starts or ends again first, is refused: an image has one size. Each segment is FF, its
  * marker, then a big-endian length that counts itself; FF fill bytes may come between. Stray bytes after the
  * start-of-frame are skipped, as browsers skip them.
- * @param {Buffer} buf
+ * @param {Buffer} buf  @param {number} size
  */
-function readJpeg(buf) {
+function readJpeg(buf, size) {
   let at = 2;
   /** @type {ImageInfo | null} */
   let frame = null;
@@ -118,34 +133,37 @@ function readJpeg(buf) {
       continue;
     }
     if (marker === 0xda && frame) return frame;
+    if (at + 3 > buf.length && size > buf.length) throw tooLate('image/jpeg', buf);
     if (marker === 0xda || marker === 0xd9 || at + 3 > buf.length) break;
     if (marker === 0xd8) throw unreadable('image/jpeg', 'another image starts before its image data');
     const length = buf.readUInt16BE(at + 1);
     const end = at + 1 + length;
-    if (length < 2 || end > buf.length) throw unreadable('image/jpeg', 'a segment runs past the end of the file');
+    if (length < 2 || end > size) throw unreadable('image/jpeg', 'a segment runs past the end of the file');
     if (isStartOfFrame(marker)) {
       if (frame) throw unreadable('image/jpeg', 'it has more than one frame header');
       if (length < 8) throw unreadable('image/jpeg', 'its frame header is too short');
+      if (at + 8 > buf.length) throw tooLate('image/jpeg', buf);
       frame = sized('image/jpeg', buf.readUInt16BE(at + 6), buf.readUInt16BE(at + 4));
     }
     at = end;
   }
+  if (size > buf.length && at >= buf.length) throw tooLate('image/jpeg', buf);
   throw unreadable('image/jpeg', frame ? 'it ends before its image data' : 'it has no start-of-frame before its image data');
 }
 
 /**
  * A WebP is a RIFF file whose size field is its length less 8, then WEBP and a VP8, VP8L or VP8X chunk. Another RIFF
  * form, such as WAVE, is no image.
- * @param {Buffer} buf
+ * @param {Buffer} buf  @param {number} total
  */
-function readRiff(buf) {
-  if (buf.length < 12 || buf.readUInt32LE(4) !== buf.length - 8) throw unreadable('image/webp', 'its RIFF size doesn’t match its length');
+function readRiff(buf, total) {
+  if (buf.length < 12 || buf.readUInt32LE(4) !== total - 8) throw unreadable('image/webp', 'its RIFF size doesn’t match its length');
   if (!isAscii(buf, 8, 'WEBP')) throw refusal('not-an-image', NOT_AN_IMAGE);
   if (buf.length < 20) throw unreadable('image/webp', 'it ends before its first chunk');
   const fourcc = buf.toString('latin1', 12, 16);
   const data = 20;
   const size = buf.readUInt32LE(16);
-  if (data + size > buf.length) throw unreadable('image/webp', `its ${fourcc.trim()} chunk runs past the end of the file`);
+  if (data + size > total) throw unreadable('image/webp', `its ${fourcc.trim()} chunk runs past the end of the file`);
   return readWebpChunk(buf, fourcc, data, size);
 }
 
