@@ -68,6 +68,8 @@ test('a review between agents waits on them and needs nothing of you; once they 
   const r = await shown(page, 'Between agents', { required: ['critic', 'perf', 'you'] });
   await expect(r.state).toHaveText('In review');
   await expect(r.waits).toHaveText('Waiting on critic and perf');
+  // Words alone, so going to the review still lands on what answers it (answer-control.mjs).
+  await expect(r.block.locator('.rv-standing, .rv-who').locator('button, input, select, textarea, a, [tabindex]')).toHaveCount(0);
   await expect(r.line).toHaveText('critichasn’t reviewed it yetperfhasn’t reviewed it yetYou’reasked last');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
   expect(await border(r.block, '--line')).toEqual(['2px', true, 'solid']);
@@ -109,7 +111,7 @@ test('rejected, it waits on its author; a change puts it in review again; closed
   expect(await border(r.block, '--line')).toEqual(['2px', true, 'dashed']);
 });
 
-test('an older revision on screen says which the state is of, and an agent that can’t review says why', async ({ page }) => {
+test('an older revision on screen says which the state is of', async ({ page }) => {
   const r = await shown(page, 'Older', { required: ['critic', 'perf'] });
   r.reviseTo(`${TEXT}\nMore.`, TEXT);
   r.said('critic', 'approve');
@@ -118,7 +120,9 @@ test('an older revision on screen says which the state is of, and an agent that 
   await r.block.locator('.rv-revision').click();
   await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
   await expect(r.state).toHaveText('Accepted · revision 2');
+});
 
+test('an agent the review waits on that can’t review says why, and no more once it can', async ({ page }) => {
   const { rt } = room.app;
   const stopped = await shown(page, 'Can’t review', { required: ['critic', 'perf'] });
   const se = (/** @type {string} */ handle) => arrange.agentIn(rt, stopped.thread.id, handle);
@@ -222,6 +226,7 @@ test('an approval settles what this page showed as addressed, not what the autho
 
 for (const [width, topic] of /** @type {[number, boolean][]} */ ([
   [1440, false],
+  [1280, false],
   [760, false],
   [1440, true],
   [375, true],
@@ -256,6 +261,9 @@ for (const [width, topic] of /** @type {[number, boolean][]} */ ([
     await same('In review');
     r.you('approve');
     await same('Accepted');
+    // A row of its own for the state, or one row for all: a button left alone under the rest is neither.
+    const rows = new Set(was.map(([, y]) => Math.round(y / 34)));
+    expect(rows.size, 'rows of controls').toBeLessThanOrEqual(width > 700 && !topic ? 1 : 2);
     await expectTidyText(page, `the review at ${width}`);
   });
 

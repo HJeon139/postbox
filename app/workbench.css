@@ -800,17 +800,25 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .block[data-review="rejected"], .rv-full[data-review="rejected"] { border-color: var(--alert-ink); }
 .block[data-review="accepted"], .rv-full[data-review="accepted"] { border-color: var(--good); }
 .block[data-review="closed"], .rv-full[data-review="closed"] { border-style: dashed; }
-/* The title, the state and whom it waits on give way together, so no control in the header moves. The room they ask for
-   is the same in every state: a block too narrow for it beside the controls, as in a thread’s panel, gives them a row of
-   their own. Not by a container query, which has the page laid out once more each time a review is drawn. */
-.rv-standing { display: flex; align-items: center; gap: 10px; flex: 1 1 290px; min-width: 0; }
+/* The title, the state and whom it waits on give way together, so no control in the header moves: the room they ask for
+   is the same in every state. The block’s kind goes first, and then they have a row of their own, as in a thread’s panel,
+   which is narrow in any window. Not by a container query, which has the page laid out once more each time a review is
+   drawn. */
+.rv-standing { display: flex; align-items: center; gap: 10px; flex: 1 1 250px; min-width: 0; }
+@media (max-width: 1279px) { .rv-box > .block-head > .kind { display: none; } }
+@media (max-width: 1120px) { .rv-standing { flex-basis: 100%; } }
+/* Beside an open panel, the conversation is as narrow as in a window that much smaller. */
+@media (max-width: 1719px) { .has-panel .main .rv-box:not(.rv-full) > .block-head > .kind { display: none; } }
+@media (max-width: 1560px) { .has-panel .main .rv-box:not(.rv-full) .rv-standing { flex-basis: 100%; } }
+@media (max-width: 700px) { .rv-when { display: none; } }
+.sidepanel .rv-box:not(.rv-full) > .block-head > .kind, .sidepanel .rv-box:not(.rv-full) .rv-when { display: none; }
+.sidepanel .rv-box:not(.rv-full) .rv-standing { flex-basis: 100%; }
 .block-head .rv-standing .title { flex: 0 20 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-standing .status-tag { flex: none; height: 22px; padding: 0 9px; font-size: 12px; font-weight: 600; border-color: currentColor; white-space: nowrap; }
 .rv-waits { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dim); }
 [data-review="rejected"] .rv-state { color: var(--alert-ink); }
 [data-review="accepted"] .rv-state { color: var(--good); }
 .rv-standing .rv-waits-you { background: var(--text); border-color: var(--text); color: var(--panel); }
-@media (max-width: 700px) { .rv-box .block-head .kind, .rv-when { display: none; } }
 /* Who must approve it, and where each stands. */
 .rv-who { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); }
 .rv-who-is { display: inline-flex; align-items: center; gap: 4px; }
