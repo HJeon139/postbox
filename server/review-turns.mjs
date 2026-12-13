@@ -5,7 +5,7 @@
 // ended. Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { dueNow, isRequired, owes } from '../shared/review-states.mjs';
+import { dueNow, isRequired, owes, reviewState } from '../shared/review-states.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
 /** An asked reviewer that hasn’t spoken: its ask is on its way or in hand, or it came to nothing. */
@@ -42,7 +42,10 @@ export function nextTurn(apps, where, it, turn = null) {
       const event = { blockId: it.block.id, revision: it.revision ?? 1, action: 'rereview', from: it.handle };
       // No blockItemId: an ask isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
       const entry = { threadId: where, source: 'rereview', itemId, from: it.handle, message: { kind: 'event', event } };
-      for (const se of agents) apps.delivery.send({ ...entry, sessionId: se.id });
+      for (const se of agents) {
+        const sent = apps.delivery.send({ ...entry, sessionId: se.id });
+        openAsks(apps, se.id).push(sent);
+      }
       return agents.map((se) => se.handle);
     },
   };
@@ -72,8 +75,42 @@ function askPerson(apps, where, it, author) {
 }
 
 /**
+ * Whether an ask is on its way or in hand. @param {any} rt @param {string} sessionId @param {string} entryId
+ */
+function inHand(rt, sessionId, entryId) {
+  const e = rt.store.pending.inboxEntry(sessionId, entryId);
+  return e?.state === 'waiting' || e?.state === 'taken';
+}
+
+/** Each agent’s asks that may still be open, by its inbox’s Delivery and its session. @type {WeakMap<any, Map<string, any[]>>} */
+const OPEN = new WeakMap();
+
+/**
+ * The asks sent to an agent that may still be open: kept as they’re sent, and read from its inbox once after a start, so
+ * no turn’s end reads every ask it was ever sent. @param {any} rt @param {string} sessionId @returns {any[]}
+ */
+function openAsks(rt, sessionId) {
+  const by = OPEN.get(rt.delivery) ?? new Map();
+  OPEN.set(rt.delivery, by);
+  if (!by.has(sessionId))
+    by.set(
+      sessionId,
+      rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.source === 'rereview'),
+    );
+  return by.get(sessionId);
+}
+
+/** Those of them whose review still waits on the agent’s word. A closed one asks anew if it’s opened again. @param {any} rt @param {any[]} asks @param {any} se */
+const stillOpen = (rt, asks, se) =>
+  asks.filter((e) => {
+    const it = rt.store.pending.item(e.threadId, e.itemId);
+    return it && !it.closed && it.asked?.[se.personaId] === WAITS;
+  });
+
+/**
  * Finds an agent’s asks that came to nothing: it still owes its word, with no ask waiting or in hand, and no retry or
- * resume of its own to come. Each is marked, and its author told once. It reads the agent’s inbox, so nothing reads a room.
+ * resume of its own to come. Each is marked, and its author told once. It reads the agent’s open asks alone (openAsks),
+ * so it costs the same however long the room.
  * @param {any} rt @param {string} sessionId
  * @param {{ stopped?: boolean, told?: { itemId: string, revision?: number }[] }} [o]  stopped: the person ended it, and their Stop leaves the room
  *   stopped, so its author reads so at its next turn; told: the reviews whose author heard it already, of one revision or of any
@@ -81,11 +118,12 @@ function askPerson(apps, where, it, author) {
 export function checkAsks(rt, sessionId, { stopped = false, told = [] } = {}) {
   const se = rt.store.pending.session(sessionId);
   if (!se || se.autoRetry || se.wakeRetry || rt.remote.comesBack(sessionId)) return;
-  const asks = rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.source === 'rereview');
-  const live = new Set(asks.filter((/** @type {any} */ e) => e.state === 'waiting' || e.state === 'taken').map((/** @type {any} */ e) => e.itemId));
-  for (const [itemId, where] of new Map(asks.map((/** @type {any} */ e) => [e.itemId, e.threadId]))) {
+  const asks = stillOpen(rt, openAsks(rt, sessionId), se);
+  OPEN.get(rt.delivery)?.set(sessionId, asks);
+  const live = new Set(asks.filter((e) => inHand(rt, sessionId, e.id)).map((e) => e.itemId));
+  for (const [itemId, where] of new Map(asks.map((e) => [e.itemId, e.threadId]))) {
     const it = live.has(itemId) ? null : rt.store.pending.item(where, itemId);
-    if (it?.asked?.[se.personaId] !== WAITS || !isRequired(it, se.personaId) || !owes(it, se.personaId)) continue;
+    if (!it || !isRequired(it, se.personaId) || !owes(it, se.personaId)) continue;
     rt.threads.patchItem(where, itemId, { asked: { ...it.asked, [se.personaId]: UNANSWERED } });
     const heard = told.some((t) => t.itemId === itemId && (t.revision === undefined || t.revision === (it.revision ?? 1)));
     if (!heard) tellNoReview(rt, where, it, { se, stopped });
@@ -117,3 +155,15 @@ export const noReviewSays = ({ from, blockId, revision, action }) =>
   action === 'left'
     ? `${from}, which “${blockId}” (revision ${revision}) required, was removed from the conversation.`
     : `${from} didn’t review “${blockId}” (revision ${revision}) when asked.`;
+
+/**
+ * Whether what a review’s author is to hear of it is no longer true, so it wakes no one: the reviewer was asked again or
+ * spoke since, or the review was revised or closed.
+ * @param {any} it  the review now, or undefined @param {{ action: string, from: string, revision: number }} event
+ */
+export function staleNotice(it, { action, from, revision }) {
+  if (!it || it.closed || (it.revision ?? 1) !== revision) return true;
+  if (action === 'left') return reviewState(it) !== 'accepted';
+  const who = it.required?.find((/** @type {any} */ r) => r.handle === from)?.who;
+  return it.asked?.[who] !== UNANSWERED;
+}

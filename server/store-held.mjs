@@ -116,6 +116,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   turnItems: (threadId: string, turnId: string) => Entry[],
  *   cards: (threadId: string) => Entry[],
  *   running: (threadId: string) => Entry[],
+ *   inboxEntry: (sessionId: string, id: string) => Entry | undefined,
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   workQuery: (convId: string) => ReturnType<typeof workQuery>,
  *   apps: () => Readonly<Record<string, Entry>>,
@@ -149,6 +150,7 @@ export function pendingReads(store) {
   reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) => turnItemsOf(items(threadId), turnId);
   reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
   reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
+  reads.inboxEntry = (/** @type {string} */ sessionId, /** @type {string} */ id) => pendingEntry(store, 'inbox', sessionId, id);
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.workQuery = (/** @type {string} */ convId) => workQuery(listView(store, 'work', convId)?.entries ?? store.state.work?.[convId] ?? []);
   reads.apps = () => pendingCollection(store, 'apps');
@@ -261,7 +263,7 @@ function collectionView(store, coll) {
  * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make. And only
  * while a held event touches this list: its view outlives its own held events while another list's are still held,
  * and read then it missed what was published since its last read (an entry added, a command's end).
- * @param {import('./store.mjs').Store} store @param {'items' | 'work'} list @param {string} key @param {string} id
+ * @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key @param {string} id
  */
 function pendingEntry(store, list, key, id) {
   return itemOf(listView(store, list, key)?.entries ?? store.state[list]?.[key] ?? [], id);

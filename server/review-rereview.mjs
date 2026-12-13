@@ -14,7 +14,7 @@ import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { reopened } from './review-reopen.mjs';
-import { checkAsks, noReviewSays } from './review-turns.mjs';
+import { checkAsks, noReviewSays, staleNotice } from './review-turns.mjs';
 
 /** The statuses of a thread that waits on someone: its author, or its starter. */
 const WAITING = new Set(['open', ADDRESSED]);
@@ -117,9 +117,15 @@ function threadsFor(it, handle) {
 const spent = (it, handle) =>
   !it || Boolean(it.closed) || ((it.revision ?? 1) <= lastReviewed(it, handle) && threadsFor(it, handle).every((t) => t.status === 'open'));
 
-/** Settles an agent’s waiting re-reviews that are spent, so none starts a turn. @param {any} delivery @param {string} sessionId */
+/**
+ * Settles an agent’s waiting re-reviews that are spent, and what it was to hear of its own review that’s no longer true,
+ * so none starts a turn. @param {any} delivery @param {string} sessionId
+ */
 export function dropSpent(delivery, sessionId) {
   for (const e of delivery.waiting(sessionId)) {
+    const event = e.source === 'review' ? e.message?.event : null;
+    const notice = event?.action === 'no_review' || event?.action === 'left';
+    if (notice && staleNotice(delivery.store.pending.item(e.threadId, e.itemId ?? ''), event)) delivery.patch(e, { state: 'delivered' });
     if (e.source !== 'rereview') continue;
     const { handle, personaId } = delivery.store.pending.session(sessionId) ?? {};
     const it = delivery.store.pending.item(e.threadId, e.itemId ?? '');

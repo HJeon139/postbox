@@ -127,3 +127,16 @@ test('the person is required once they asked for changes, on whatever revision i
   );
   assert.deepEqual([requiredOf(it).map((r) => r.who), waitsOn(it)], [['critic', PERSON], 'person']);
 });
+
+test('two early reviewers, kept by handle alone, are two', () => {
+  const item = {
+    block: { id: 'plan', type: 'review' },
+    reviews: ['critic', 'perf'].map((handle) => ({ handle, verdict: 'approve', revision: 1, threads: [] })),
+  };
+  assert.deepEqual(
+    reviewersOf(item)
+      .filter((r) => !r.required)
+      .map((r) => r.handle),
+    ['critic', 'perf'],
+  );
+});

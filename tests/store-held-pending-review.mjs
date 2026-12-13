@@ -7,14 +7,14 @@ export const REVIEW_PENDING = {
   'review-copies.mjs': ['place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
   // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
-  // maybe written behind a held commit
-  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'reviewStopped'],
+  // maybe written behind a held commit; and the review an author is to hear of, as it is now
+  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'dropSpent', 'reviewStopped'],
   // Who a review waits on (#2221), all as written: who is asked decides a write, and an ask, a verdict or a list may be held
   // behind a commit. The review an update leaves; each review an agent leaves, before and after; the sessions asked.
   'review-kept.mjs': ['keptReview'],
   'review-required.mjs': ['leaveReviews', 'leaveReview'],
   'review-stands.mjs': ['stuckSays', 'conversationOf'],
-  'review-turns.mjs': ['authorOf', 'ask', 'checkAsks', 'checkAsks'],
+  'review-turns.mjs': ['authorOf', 'ask', 'inHand', 'stillOpen', 'checkAsks', 'checkAsks'], // and the state of each open ask’s entry
   'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
   'review-store.mjs': ['page', 'page', 'page'], // a review’s change and its index, from the item as written: in #change, #mustTake and #index, filed under page (#2217)
 };

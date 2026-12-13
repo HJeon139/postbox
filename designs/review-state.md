@@ -228,7 +228,7 @@ A reviewer that isn’t required reads its revision in the text too, since it ne
 
 > **An agent marked `waits`, which still owes its word, is lost when it has no ask waiting or in hand, and no retry of its own to come. It’s marked `unanswered`, and its author is told once.**
 
-It runs for one agent when its turn ends, fails or has been stopped, when the person takes an ask out of its queue or dismisses its failure, and for every agent at a start, once the inbox is back. It finds the reviews in the agent’s inbox, so nothing reads a room. A host turn that Postbox will resume or attach again by itself is a retry to come (`RemoteTurns.comesBack`); one that waits for a sign-in isn’t. Only the person’s own Stop is quiet: after one of Postbox’s, as when a host turn hangs, nobody else would wake the author.
+It runs for one agent when its turn ends, fails or has been stopped, when the person takes an ask out of its queue or dismisses its failure, and for every agent at a start, once the inbox is back. It reads only the agent’s asks that are still open, kept as they’re sent and read from its inbox once after a start, so it costs the same however long the room or the inbox. A host turn that Postbox will resume or attach again by itself is a retry to come (`RemoteTurns.comesBack`); one that waits for a sign-in isn’t. An agent out of quota needs no one, so once the quota is back whatever waited for it starts: an ask, a mention, a message (`startsTurn`). Only the person’s own Stop is quiet: after one of Postbox’s, as when a host turn hangs, or the person’s Send now, nobody else would wake the author. A notice that’s no longer true when the author’s turn would start, since the reviewer spoke or the review was revised or closed, starts none (`staleNotice`).
 
 | How | Its author |
 |---|---|
@@ -398,13 +398,13 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.20 | Two reviewers’ entries, one answered | the answered one is asked now, while the other waits on the author | Today | `dueNow` | T |
 | 3a.21 | A review is revised twice before a reviewer’s turn starts | one turn, on the newest | Today | `sameBlockAnswer` | T |
 | 3a.22 | It’s revised while the reviewer reads | its verdict is refused whole, with the revision to read; then it reviews that one, in the same turn. So is one that names no revision, past the first, or one there isn’t | Ruling | `staleReview` | R |
-| 3a.23 | Its turn ends with no verdict and no comment | its author is woken once. A verdict, a comment or a newer ask: not | Ruling | `checkAsks` | T |
+| 3a.23 | Its turn ends with no verdict and no comment | its author is woken once, unless by then the reviewer spoke, or the review was revised or closed. A verdict, a comment or a newer ask: not | Ruling | `checkAsks` | T |
 | 3a.23a | It only resolves its comments, with no verdict | the author hears that once, with whom it still waits on | New | `checkAsks` | T |
 | 3a.24 | Its turn fails | the same, but not while Postbox tries again, nor twice once its tries ran out | Ruling | `checkAsks` | T |
 | 3a.24a | It’s failed or out of quota when it’s asked, or while the ask waits | the line says so, and it reviews once it recovers, as at its quota’s reset, with nobody pressing anything; for a failure that needs the person, dismissing it is enough | New | `reviewersOf`, `dismissFailed` | T, B |
 | 3a.24b | Two restarts lose the ask | the author is told at the start | New | `checkAsks` | T |
 | 3a.24c | Its retry is called off, by another turn, a Stop or Dismiss | the author is told then | New | `checkAsks` | T |
-| 3a.25 | The person stops it, or takes the ask out of its queue, or stops it with a newer ask behind | the line says so; the author reads it at its next turn, and isn’t woken | Today | `checkAsks` | T |
+| 3a.25 | The person stops it (Send now isn’t a Stop: 3a.23), or takes the ask out of its queue, or stops it with a newer ask behind | the line says so; the author reads it at its next turn, and isn’t woken | Today | `checkAsks` | T |
 | 3a.26 | The chain is at its cap | the author is told, and the next change asks | Today | `nextTurn` | T |
 | 3a.27 | A required agent is removed, and others are left | it’s off the list, and whoever is next is asked | Ruling | `leaveReviews` | R |
 | 3a.28 | It was the only one | the person is required, and asked | Ruling | `leaveReviews` | R |

@@ -114,6 +114,32 @@ test('3a.28 the only required agent is removed: the person is required, and aske
   await s.done();
 });
 
+test('a closed review whose agent is removed asks no one and tells no one', async () => {
+  const s = room({ required: ['critic', 'perf'] });
+  await s.settle();
+  await s.review('perf', 'approve');
+  await s.done();
+  s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } });
+  s.rt.deleteSession(s.se('critic').id);
+  await s.done();
+  const sent = s.rt.delivery.inbox(s.se('author').id).filter((/** @type {any} */ e) => e.message?.event?.action === 'left');
+  assert.deepEqual([sent, s.rang], [[], []]);
+});
+
+test('accepted as its last reviewer left, then rejected before its author heard: it hears the request alone', async () => {
+  const s = room({ required: ['critic', 'perf'] });
+  await s.settle();
+  await s.review('perf', 'approve');
+  await s.done();
+  s.rt.sendMessage(s.t.id, { text: '@author hello' });
+  await s.settle();
+  s.rt.deleteSession(s.se('critic').id);
+  assert.equal(reviewState(s.item()), 'accepted');
+  s.you('request_changes', [{ line: 3, text: 'Why?' }]);
+  await s.done();
+  assert.equal(s.told('left').length, 0);
+});
+
 test('3a.29 everyone left had approved: it’s accepted, and its author is woken to hear so', async () => {
   const s = room({ required: ['critic', 'perf'] });
   await s.settle();

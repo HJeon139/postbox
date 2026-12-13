@@ -15,7 +15,8 @@ export const REVIEW_KEYS = ['required', 'asked', 'reviews', 'closed', 'revision'
 
 const APPROVE = 'approve';
 const CHANGES = 'request_changes';
-const whoOf = (/** @type {any} */ r) => (r.person ? PERSON : r.personaId);
+// An early entry has its reviewer’s handle alone: two of those are still two reviewers.
+const whoOf = (/** @type {any} */ r) => (r.person ? PERSON : (r.personaId ?? r.handle));
 const revisionOf = (/** @type {any} */ item) => item.revision ?? 1;
 const decides = (/** @type {any} */ r) => r.verdict === APPROVE || r.verdict === CHANGES;
 
