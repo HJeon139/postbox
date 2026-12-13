@@ -10,7 +10,7 @@ Each box that scrolls has one owner of the place, and the owner holds one elemen
 
 1. a control a click is on its way to: pressed, or the mouse moved onto it;
 2. the field the person types in, while any of it is in sight; or the control that shows the keyboard’s focus, while it is and a key is what they used last: someone who moves by keyboard reads where the focus is, until they move the mouse onto what they read, press it or turn its wheel, and again at the next key;
-3. what a link or a button took them to, until they scroll, or 1 or typing is there;
+3. what a link or a button took them to, while any of it is in sight, until they scroll, or 1 or typing is there;
 4. what’s under the mouse;
 5. what’s at the middle of the view.
 

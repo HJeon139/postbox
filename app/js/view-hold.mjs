@@ -123,7 +123,8 @@ function pointerOver(v) {
  * (#1653). Reading, by the rule (readAt); not at the end, where a window grown taller clamps the view short of the
  * place its anchor keeps to go back to (#837), nor while a reply in sight is laid out at an estimate, which moves
  * what’s around it as it draws (#1257): once it draws, the view holds its place again and takes the hold then
- * (holdAnchor). A jump’s target (view-jump.mjs) stays held until the person scrolls, aims a click or types.
+ * (holdAnchor). A jump’s target (view-jump.mjs) stays held while it’s in sight, until the person scrolls, aims a click
+ * or types.
  * Following, only where a click would land: a control the pointer moved onto, or anything under a click started; a
  * reply at its estimate stops neither (#1632).
  * @param {View} v
@@ -135,7 +136,7 @@ export function takeHold(v) {
   const pointed = p && document.elementFromPoint(p.x, p.y);
   const focused = v.pinned || !v.stuck ? focusedIn(v) : null;
   const clicking = !!pointed && v.el.contains(pointed) && onItsWay(pointed);
-  if (v.pinned && !clicking && !(focused && isField(focused))) return;
+  if (v.pinned && was && shows(was.node, inSight(v)) && !clicking && !(focused && isField(focused))) return;
   v.pinned = false;
   v.hold = null;
   if (!s || v.dead || !v.el.isConnected) return;
