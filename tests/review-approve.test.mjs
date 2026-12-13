@@ -113,3 +113,66 @@ test('an approval that stands isn’t sent again for a comment addressed since: 
   assert.equal(s.thread('you-1-3').status, 'addressed', 'with words it’s a comment, which resolves nothing');
   await s.settle();
 });
+
+test('3.36 the author’s event names a comment a reviewer’s reply opened again, as one it reopened by name', async () => {
+  const s = setup();
+  const critic = (/** @type {any} */ args) => {
+    const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+    assert.equal(r.ok, true, r.message);
+    return r;
+  };
+  const heard = () => s.heard.filter((h) => h.handle === 'author' && h.message.event).at(-1)?.message.event.values;
+  critic({ comments: [3, 4, 5].map((line) => ({ line, text: 'Why?' })) });
+  await s.settle();
+  const [one, two, three] = s.item().block.threads.map((/** @type {any} */ t) => t.id);
+  critic({ resolve: [one, two] });
+  await s.settle();
+  // A reply in a resolved one opens it; in an open one, or one it settles again in the same review, it doesn’t.
+  const r = critic({ comments: [one, two, three].map((threadId) => ({ threadId, text: 'Not yet.' })), resolve: [two] });
+  await s.settle();
+  assert.deepEqual(heard().reopened, [one]);
+  assert.match(r.message, new RegExp(`reopened ${one}`));
+  critic({ reopen: [two] });
+  await s.settle();
+  assert.deepEqual(heard().reopened, [two]);
+});
+
+for (const how of ['by name', 'by a reply'])
+  test(`3.36 a comment a reviewer opened again ${how} stays open through an update the author makes before it has read that, and is told so`, async () => {
+    /** @type {(() => void)[]} */
+    const gates = [];
+    let hold = false;
+    const s = setup((handle) => (handle === 'author' && hold ? new Promise((ok) => gates.push(() => ok(undefined))) : undefined));
+    const critic = (/** @type {any} */ args) => {
+      const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+      assert.equal(r.ok, true, r.message);
+    };
+    critic({ comments: [{ line: 3, text: 'Why?' }] });
+    await s.settle();
+    const resolve = () => s.update({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
+    resolve();
+    await s.settle();
+    const { id } = s.item().block.threads[0];
+    if (how === 'by a reply') critic({ resolve: [id] });
+    await s.settle();
+    // The author works on from the copy it has, as the reviewer opens it again.
+    hold = true;
+    s.rt.sendMessage(s.t.id, { text: '@author go on' });
+    for (let i = 0; i < 200 && !gates.length; i++) await new Promise((ok) => setTimeout(ok, 5));
+    const copy = structuredClone(s.item().block.threads);
+    const asked = s.rereviews('critic').length;
+    critic(how === 'by name' ? { reopen: [id] } : { comments: [{ threadId: id, text: 'Not yet.' }] });
+    for (const status of ['addressed', 'resolved']) {
+      const r = s.update({ title: `From a copy, ${status}`, threads: copy.map((/** @type {any} */ t) => ({ ...t, status })) });
+      assert.equal(s.thread(id).status, 'open', status);
+      assert.match(r.message, new RegExp(`@critic reopened ${id}, which you haven’t read yet, so it stays open`));
+    }
+    assert.equal(s.rereviews('critic').length, asked, 'and its reviewer isn’t asked again');
+    hold = false;
+    for (const go of gates) go();
+    await s.settle();
+    // Once it has read that, resolving it addresses it.
+    resolve();
+    assert.equal(s.thread(id).status, 'addressed');
+    await s.settle();
+  });

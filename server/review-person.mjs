@@ -10,6 +10,7 @@ import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { keepReviewThreads } from './review-comments.mjs';
 import { repliedIn } from './review-reopen.mjs';
+import { keptReopens } from './review-status.mjs';
 
 /**
  * The block with the person’s comments added, each a thread of its own, or a reply in the thread it names; the
@@ -214,18 +215,20 @@ function goneText(sent, kept) {
  * of comments left out. Not a review: the block as it is.
  * @param {any} found  the block item as it was @param {any} block  the update, validated
  * @param {Map<string, string | null>} [unread]  the statuses the person set that the agent hasn’t read (#2215)
+ * @param {Map<string, string>} [reopens]  the threads a reviewer opened again that it hasn’t read of, and who
  */
-export function revisedReview(found, block, unread = new Map()) {
+export function revisedReview(found, block, unread = new Map(), reopens = new Map()) {
   if (block.type !== 'review') return { existing: found, block, reviews: {}, note: '' };
   // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
   const existing = answerThreads(ownedAuthors(found));
   const own = ownComments(existing, block);
-  const kept = keptStatuses(own.block, keepReviewThreads(existing, readBack(existing, own.block), unread.keys()), unread, standing(existing, unread));
+  const theirs = keptReopens(keepReviewThreads(existing, readBack(existing, own.block), unread.keys()), reopens);
+  const kept = keptStatuses(own.block, theirs.block, unread, standing(existing, unread));
   return {
     existing,
     block: kept.block,
     reviews: existing === found ? {} : { reviews: existing.reviews },
-    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + kept.note,
+    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + theirs.note + kept.note,
   };
 }
 

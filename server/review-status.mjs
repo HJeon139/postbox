@@ -3,7 +3,7 @@
 // a notice that wakes no one, and until it has, its updates keep the person’s status (unreadStatuses;
 // designs/review-experience.md, “The person takes part like any reviewer”, decision 7).
 
-import { OUTDATED, personNext, threadsError } from '../shared/review-comments.mjs';
+import { ADDRESSED, OUTDATED, personNext, threadsError } from '../shared/review-comments.mjs';
 import { httpError, refuseRetired } from './helpers.mjs';
 import { reopened } from './review-reopen.mjs';
 
@@ -71,4 +71,33 @@ export function unreadStatuses(apps, sessionId, it) {
   const out = new Map();
   for (const e of unreadNotices(apps, sessionId, it.id)) out.set(e.about.threadId, e.about.past ? null : e.about.status);
   return out;
+}
+
+/**
+ * The threads a reviewer opened again that its review’s agent hasn’t read of yet, by name or by a reply, as its review’s
+ * event names them (openedAgain, review-reopen.mjs): threadId → who, for each still open.
+ * @param {any} apps @param {string} sessionId  the agent’s @param {any} it  the review’s item @returns {Map<string, string>}
+ */
+export function unreadReopens(apps, sessionId, it) {
+  const open = new Set((it.block.threads ?? []).filter((/** @type {any} */ t) => t.status === 'open').map((/** @type {any} */ t) => t.id));
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  for (const e of apps.delivery.ungiven(sessionId))
+    if (e.source === 'review' && e.itemId === it.id) for (const id of e.message?.event?.values?.reopened ?? []) if (open.has(id)) out.set(id, e.from);
+  return out;
+}
+
+/**
+ * An update’s threads with those a reviewer opened again, unread, still open (unreadReopens): the update was made from a
+ * copy read before, and would address each again and ask its reviewer once more. And what the agent is told of it.
+ * @param {any} block  the update, its threads kept @param {Map<string, string>} reopens
+ */
+export function keptReopens(block, reopens) {
+  const kept = (block.threads ?? []).filter((/** @type {any} */ t) => reopens.has(t.id) && t.status === ADDRESSED).map((/** @type {any} */ t) => t.id);
+  if (!kept.length) return { block, note: '' };
+  const threads = block.threads.map((/** @type {any} */ t) => (kept.includes(t.id) ? { ...t, status: 'open' } : t));
+  const said = kept.map(
+    (/** @type {string} */ id) => ` @${reopens.get(id)} reopened ${id}, which you haven’t read yet, so it stays open; you’ll hear of it in your next turn.`,
+  );
+  return { block: { ...block, threads }, note: said.join('') };
 }

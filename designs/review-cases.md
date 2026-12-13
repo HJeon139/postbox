@@ -153,7 +153,7 @@ Server changes: Reopen, the person’s or its starter’s, on a resolved thread 
 | 3.33 | A send is refused with a long reason, at 1440 px | the controls stay on one row | New (#2232) |
 | 3.34 | The person presses Send now twice, then Stop | a resolve that rode with the stopped message is still heard | New (#2234) |
 | 3.35 | A reviewer approves, and a revision landed since it last read the review | the approval stands on the revision it read, and it’s told of the newer one | New (#2234) |
-| 3.36 | A reviewer reopens its thread, and the author’s update comes from a copy read before | the thread stays open, and the answer says so | New (#2234) |
+| 3.36 | A reviewer reopens its thread, by name or by a reply, and the author’s update comes from a copy read before | the thread stays open, and both the review’s event and the answer to the update name it | New (#2234) |
 | 3.37 | A revision lands after a reviewer settled everything | it isn’t asked again for nothing | New (#2234) |
 | 3.38 | The person types in one box, then opens another: a reply in another thread, a comment on a line, or Edit on another comment they sent | built with 2a.11 | New (#2259) |
 | 3.39 | A thread they closed grows to 30 comments, and they open it | the first and the newest two, as one opened for the first time (2.3) | New (#2259) |

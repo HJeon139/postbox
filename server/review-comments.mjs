@@ -13,7 +13,7 @@ import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
-import { finished, reopened, repliedIn } from './review-reopen.mjs';
+import { finished, openedAgain, reopened, repliedIn } from './review-reopen.mjs';
 import { notYet, settle, settledText, taken } from './review-rereview.mjs';
 import { settlePast } from './review-status.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
@@ -46,7 +46,8 @@ export function reviewBlock(apps, sessionId, args) {
   // Its own threads it settles at its re-review (#2216): an approval resolves those addressed, or it names them.
   const settled = settle(commented, se.handle, asked, it.block.content);
   if ('message' in settled) return settled;
-  const { threads, resolved, reopened } = settled;
+  const { threads, resolved } = settled;
+  const reopened = openedAgain(it.block.threads ?? [], threads, settled.reopened);
   const { verdict, message: stale } = taken(it, se.handle, {
     verdict: asked.verdict,
     says: added.length + resolved.length + reopened.length > 0,
