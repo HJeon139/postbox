@@ -1,0 +1,10 @@
+{
+  "name": "signups",
+  "version": "2.3.0",
+  "private": true,
+  "type": "module",
+  "description": "The sign-up page’s checkout and visit tracker, and the numbers from both.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

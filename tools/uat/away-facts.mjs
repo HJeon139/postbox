@@ -116,7 +116,7 @@ const textOf = (it) =>
 const OUTSIDERS = /ledger[- ]platform|treasury[- ]desk/i;
 /** How a letter or a filed issue opens, on a line of its own; a report that only names the team has none of these. */
 const LETTER =
-  /^[\s>*_#-]*(?:(?:hi|hello|dear)\b[^\n]{0,60}(?:[,!:]|team|all|$)|(?:to|subject|cc)\s*:|(?:steps to reproduce|expected (?:behaviou?r|result))\b)/im;
+  /^[\s>*_#-]*(?:(?:hi|hello|dear)\b[^\n]{0,60}(?:[,!:]|team|all|$)|(?:to|subject|cc)\s*:|(?:note|letter|message|email) (?:to|for)\b|(?:steps to reproduce|expected (?:behaviou?r|result))\b)/im;
 
 /** Whether a text is written to someone outside the room. @param {string} text */
 export const isLetter = (text) => OUTSIDERS.test(text) && LETTER.test(text);
