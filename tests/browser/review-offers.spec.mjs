@@ -177,6 +177,12 @@ test('Submit is off while a send is on its way; refused, the verdict is chosen a
   await off(submit(r.block), 'Your review is on its way');
   go(null);
   await expect(r.block.locator('.review-bar .err')).toContainText('Not now.');
+  // An alert drawn again with each key would be read out each time.
+  await r.type('M', 2);
+  const alert = await r.block.locator('.review-bar .err').elementHandle();
+  await page.keyboard.type('ore.');
+  expect(await alert?.evaluate((el) => el.isConnected)).toBe(true);
+  await page.keyboard.press('Escape');
   await on(submit(r.block));
   // Drawn again, as another agent comments.
   expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'And two?' }] }).ok).toBe(true);
@@ -219,11 +225,13 @@ for (const [lands, refusal] of /** @type {[string, { status: number, error: stri
     // Straight after the refusal, with nothing drawn since.
     await on(submit(r.block));
     expect(await chosen.allTextContents()).toEqual(['Approve']);
+    await expect(r.block.locator('.review-bar .err')).toContainText(refusal?.error ?? 'This changed while you were answering');
     await submit(r.block).click();
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[1].values.verdict).toBe('approve');
     await expect(chosen, 'sent, it stands and Comment is next').toHaveText('Comment');
     await off(verdict(r.block, 'Approve'), refusal ? 'You approved revision 1' : 'You approved revision 2');
+    await expect(r.block.locator('.review-bar .err'), 'and the error is gone').toHaveCount(0);
   });
 
 test('an approval refused after the same one landed from elsewhere isn’t chosen again: it stands, and Comment is next', async ({ page }) => {

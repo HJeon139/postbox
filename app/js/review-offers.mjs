@@ -28,22 +28,25 @@ export function submitOff(item, d) {
 
 /**
  * Keeps Submit and the verdicts as the draft changes without the block drawn again: as the person types (commentBox), and
- * as a send goes, lands or is refused. Both from the draft, so the verdict shown as chosen is the one Submit would send.
- * The draft calls the newest bar’s, and outlives the page it’s on, so it holds them weakly (#856).
- * @param {HTMLElement} button  Submit @param {HTMLElement} verdicts  the radio group @param {any} item @param {any} d
+ * as a send goes, lands or is refused, with why. All from the draft, so the verdict shown as chosen is the one Submit
+ * would send. The draft calls the newest bar’s, and outlives the page it’s on, so it holds them weakly (#856).
+ * @param {{ submit: HTMLElement, verdicts: HTMLElement, err: HTMLElement }} bar  verdicts: the radio group; err: where a
+ *   refusal goes @param {any} item @param {any} d @param {(message: string | null) => Node | null} errLine  draws one
  */
-export function watchDraft(button, verdicts, item, d) {
-  const refs = [new WeakRef(button), new WeakRef(verdicts)];
+export function watchDraft(bar, item, d, errLine) {
+  const refs = [bar.submit, bar.verdicts, bar.err].map((el) => new WeakRef(el));
   d.refresh = () => {
     // The verdict that stands can’t be chosen: another tab, or an answer that came late, may have sent it since.
     if (verdictOff(item, d.verdict)) d.verdict = 'comment';
-    const [submit, group] = refs.map((ref) => ref.deref());
+    const [submit, group, err] = refs.map((ref) => ref.deref());
     if (submit) dim(submit, submitOff(item, d));
     for (const radio of /** @type {HTMLElement[]} */ ([...(group?.children ?? [])])) {
       const verdict = radio.dataset.verdict ?? '';
       radio.setAttribute('aria-checked', String(d.verdict === verdict));
       dim(radio, verdictOff(item, verdict));
     }
+    // Only as it changes: it’s an alert, which would be read out again with each key.
+    if (err && err.textContent !== (d.error ?? '')) err.replaceChildren(errLine(d.error) ?? '');
   };
   d.refresh();
 }

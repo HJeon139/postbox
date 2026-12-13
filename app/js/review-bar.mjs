@@ -32,9 +32,8 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, rerend
   const err = h('span');
   const setError = (m) => {
     d.error = m;
-    err.replaceChildren(errLine(m) ?? '');
+    d.refresh();
   };
-  setError(d.error);
   const send = h(
     'button.btn.send',
     {
@@ -61,7 +60,7 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, rerend
     'Submit review',
   );
   const verdicts = verdictChoice(item, d, rerender);
-  watchDraft(send, verdicts, item, d);
+  watchDraft({ submit: send, verdicts, err }, item, d, errLine);
   return h('div.block-foot.review-bar', h('span.small.dim.rv-said', barText(item, d, threads), answered), verdicts, send, err);
 }
 
