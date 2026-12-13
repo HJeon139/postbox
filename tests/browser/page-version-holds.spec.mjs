@@ -2,24 +2,16 @@
 // (designs/architecture/page-version.md, whose row each test names).
 
 import { expect, test } from '@playwright/test';
-import { app, CHOICE, FORM, loads, mark, open, REVIEW, serve, starts, stays } from './page-version.mjs';
+import { app, CHOICE, FORM, holdsWhile, loads, mark, open, REVIEW, refuses, serve, starts, stays } from './page-version.mjs';
 import { synced } from './postbox.mjs';
 
 serve(test, 'page-version-holds');
 
-/** @typedef {Awaited<ReturnType<typeof open>>} Room */
-/** @type {Record<string, { blocks?: any[], hold: (page: import('@playwright/test').Page, r: Room) => Promise<any>, free: (page: import('@playwright/test').Page, r: Room) => Promise<any> }>} */
+/** @type {Record<string, import('./page-version.mjs').Hold>} */
 const HOLDS = {
   '5 a composer’s words the browser wouldn’t keep': {
     hold: async (page) => {
-      await page.evaluate(() => {
-        Storage.prototype.setItem = new Proxy(Storage.prototype.setItem, {
-          apply(f, self, [key, value]) {
-            if (String(key).startsWith('pb-draft-')) throw new DOMException('full', 'QuotaExceededError');
-            return Reflect.apply(f, self, [key, value]);
-          },
-        });
-      });
+      await refuses(page, 'pb-draft-');
       await page.locator('#composer-input').fill('Nowhere but here.');
     },
     free: (page) => page.locator('#composer-input').fill(''),
@@ -152,17 +144,7 @@ const HOLDS = {
     },
   },
 };
-for (const [name, { blocks, hold, free }] of Object.entries(HOLDS))
-  test(`${name} holds it until it’s gone`, async ({ page }) => {
-    const r = await open(page, { blocks });
-    await mark(page);
-    await hold(page, r);
-    starts();
-    await synced(page, app);
-    await stays(page);
-    await free(page, r);
-    await loads(page, 'once it’s gone');
-  });
+holdsWhile(test, HOLDS);
 
 test('6, 7 what’s unsent in a conversation that isn’t on screen holds it too', async ({ page }) => {
   const r = await open(page, { blocks: [FORM] });

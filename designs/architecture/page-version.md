@@ -26,6 +26,24 @@ A tab stays open for days, and a new Postbox starts under it. The page then load
 | A message on its way, or waiting for a connection | Anything in an open dialog; an upload on its way |
 | The conversation, and the thread or Work beside it | Where the person was reading, and the composer’s focus and caret: the page now brings these back itself |
 
+**What was to be kept is asked of the module that keeps it,** in the same words it stores. Storage has caps, filters and errors nobody hears of, so “kept” above holds only where this table’s check says so:
+
+| What | Where it stops being kept | What holds the page, and its test (`tests/browser/`) |
+|---|---|---|
+| A composer’s words | storage refuses | its text isn’t the stored one (`unsent.mjs`): row 5 |
+| A composer’s files, in any conversation | past 20; not uploaded yet; storage refuses | `unkeptFiles`, `draft-attachments.mjs`: row 21, twice |
+| A file that didn’t upload | its chip goes at once, and a notice says so for 8 seconds | the notice: row 22 |
+| A message with no answer yet | storage refuses | `unkeptMessages`, `outbox-store.mjs`: row 23 |
+| A `/` or `!` line with no answer yet | never stored: it’s in its row alone | `linesOnTheirWay`, `outbox.mjs`: row 24 |
+| A review’s draft comments | one the review couldn’t send; past 50; its text past 200,000 characters | `keptReview`, `review-draft-store.mjs`: row 25 |
+| The same | past 20 reviews, oldest first; storage refuses | the same: row 28, twice |
+| The agent a command was picked for | never stored | the composer’s hint names it: row 26 |
+| An app’s saved state | in the 400 ms it gathers; the server refuses it | `unsavedApps`, `app-state-save.mjs`: row 27 |
+| Where they read, and the caret | storage refuses | the page never loads itself: row 20 |
+| The pane’s width and split, the rail, a review’s view, the last conversation | storage refuses | nothing: they’re how the page looks, not work |
+
+A message refused while no composer of its conversation is on the page, in a browser that keeps nothing, has lost its words before any load. Its notice holds the page for the seconds it’s up.
+
 An alternative was to carry all of it in storage and wait for nothing. Another version’s code would read it back, for every kind of half-written state there is, and a mistake there loses the words it was for.
 
 ## Rows
@@ -50,9 +68,17 @@ An alternative was to carry all of it in storage and wait for nothing. Another v
 | 14 | They were reading higher up, in the conversation or the thread beside it, however far from the end | that message is where it was in the window, to 2 px, and the count of new ones below it stays |
 | 15 | That message is gone | the conversation opens as it would |
 | 16 | The address names a message (`m=`) it went to earlier | the place wins: it isn’t taken there again |
-| 17 | The server doesn’t answer, is still starting, or sends to a sign-in | the page stays, and looks again |
+| 17 | The server doesn’t answer, is still starting, or sends to a sign-in | the page stays, and asks again: five times a second apart, then once a minute, until another state loads |
 | 18 | Two servers of different builds answer in turn | at most one load for each |
 | 19 | Back to the build before, and on again | it loads each time |
 | 20 | The browser keeps nothing for the page | it never loads itself |
+| 21 | A draft in any conversation has more than 20 files, or files the browser wouldn’t keep | waits, until they’re sent or removed |
+| 22 | A file didn’t upload, or a message didn’t send | waits while its notice is up |
+| 23 | A message waits for the connection, and the browser wouldn’t keep it | waits until it’s answered |
+| 24 | A `/` or `!` line has no answer yet | waits, however long |
+| 25 | A review’s draft has a comment the review couldn’t send, beside others | waits |
+| 26 | They picked an agent’s command and haven’t sent it | waits |
+| 27 | An app’s state is on its way, or was refused and the app is still on the page | waits |
+| 28 | A review’s draft isn’t in the browser any more, or never was | waits |
 
 **Accepted:** comments opened on a review fold, as at any load, and one shown at an older revision is back on the current one. An agent’s app loses what it keeps only in itself if the person isn’t in it: the page can’t see inside one. Words left for good in a box or a form keep the old page for as long as they’re there.

@@ -34,9 +34,15 @@ function read(key, missing = null) {
 
 /** When this page last kept a message. The next is later, even within one millisecond, so their order holds. */
 let lastAt = 0;
+/** The messages this page has to get an answer for, by id. @type {Set<string>} */
+const unanswered = new Set();
+/** Whether a message with no answer yet is in this page alone, since the browser didn’t keep it. */
+export const unkeptMessages = () => [...unanswered].some((clientId) => !listed.has(clientId) && !read(PREFIX + clientId));
+
 /** Keeps a message this page is about to send. One kept already stays as it is. @param {Unsent} message */
 export function keepUnsent(message) {
   const key = PREFIX + message.clientId;
+  unanswered.add(message.clientId);
   if (listed.has(message.clientId) || read(key)) return;
   lastAt = Math.max(Date.now(), lastAt + 1);
   try {
@@ -48,6 +54,7 @@ export function keepUnsent(message) {
 
 /** The server answered, so the message is kept no longer. @param {string} clientId */
 export function dropUnsent(clientId) {
+  unanswered.delete(clientId);
   try {
     if (listed.has(clientId)) dropListed(clientId);
     else localStorage.removeItem(PREFIX + clientId);

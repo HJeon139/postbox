@@ -25,16 +25,25 @@ const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c),
 export const SENT = Symbol('sent');
 
 /**
- * Keeps a review draft’s comments, with the answers that took each, and its verdict, or forgets the entry once it has no comments. O(its comments), and
- * nothing is written when the value is the one kept last.
- * @param {string} itemId @param {number} revision  the revision the comments are on @param {any} d  the draft
+ * A review draft as it’s kept, '' with no comments, and whether that’s all of it: not a comment the review couldn’t send or
+ * one past MAX_COMMENTS, nor a text past LIMITS.longText. @param {number} revision @param {any} d  the draft
  */
-export function keepReviewDraft(itemId, revision, d) {
+function entryOf(revision, d) {
   const comments = d.comments.filter(usable).slice(0, MAX_COMMENTS);
   // The text they were written on goes with them, so a reload follows them into a revision as an open page does.
   const on = typeof d.on === 'string' && d.on.length <= LIMITS.longText ? d.on : null;
   const sent = comments.map((/** @type {any} */ c) => Object.values(c[SENT] ?? {}));
   const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, sent, on }) : '';
+  return { value, whole: comments.length === d.comments.length && (on !== null || typeof d.on !== 'string') };
+}
+
+/**
+ * Keeps a review draft’s comments, with the answers that took each, and its verdict, or forgets the entry once it has no comments. O(its comments), and
+ * nothing is written when the value is the one kept last.
+ * @param {string} itemId @param {number} revision  the revision the comments are on @param {any} d  the draft
+ */
+export function keepReviewDraft(itemId, revision, d) {
+  const { value } = entryOf(revision, d);
   if (last.get(itemId) === value) return;
   last.set(itemId, value);
   try {
@@ -64,10 +73,12 @@ function reindex(itemId, keeps) {
   localStorage.setItem(INDEX_KEY, JSON.stringify(ids));
 }
 
-/** Whether the browser has a review’s draft as it is now: it refuses when it’s full, and keeps KEPT_DRAFTS. @param {string} itemId @param {any} d  the draft */
+/** Whether the browser has all of a review’s draft as it is now: it refuses when it’s full, and keeps KEPT_DRAFTS. @param {string} itemId @param {any} d  the draft */
 export function keptReview(itemId, d) {
-  const value = localStorage.getItem(storageKey(itemId));
-  return Boolean(value) && value === last.get(itemId) && JSON.parse(value ?? '{}').verdict === d.verdict;
+  const stored = localStorage.getItem(storageKey(itemId));
+  if (!stored) return false;
+  const { value, whole } = entryOf(JSON.parse(stored).revision, d);
+  return whole && value === stored;
 }
 
 /** Forgets a review’s kept draft, as a submit does. @param {string} itemId */

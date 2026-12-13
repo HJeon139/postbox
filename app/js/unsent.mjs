@@ -1,13 +1,22 @@
 // What of the person’s a load of the page would lose now (designs/architecture/page-version.md, “Rows”), so the page
 // doesn’t load itself over it. Words a load keeps don’t count, such as a composer’s, unless the browser didn’t keep them.
 
+import { unsavedApps } from './app-state-save.mjs';
 import { drafts, startedAs, wordsIn } from './block-drafts.mjs';
 import { client } from './client.mjs';
+import { unkeptFiles } from './draft-attachments.mjs';
+import { linesOnTheirWay } from './outbox.mjs';
+import { unkeptMessages } from './outbox-store.mjs';
 import { correctionsIn } from './review-correct.mjs';
 import { keptReview } from './review-draft-store.mjs';
 
 /** What’s open over the page, or fills it. */
 const OPEN = '.backdrop, .menu, .rv-full, .fullscreen';
+/**
+ * A notice that something of the person’s didn’t go, for the seconds it’s up, since nothing else on the page says so: a file
+ * that didn’t upload, or a message that didn’t send. And the agent whose command they picked, which its words don’t name.
+ */
+const SAID_ONCE = '#toasts [role="alert"], .composer .hint[data-mode="skill"]';
 /** The fields whose words are kept or counted elsewhere: a composer’s in the browser, a block’s in its draft. */
 const COUNTED = '.composer, [data-block-item]';
 
@@ -58,10 +67,14 @@ const plays = () => [...document.querySelectorAll('video, audio')].some((m) => !
 /** Whether the person is in an agent’s app, which the page can’t see into. */
 const inApp = () => document.hasFocus() && document.activeElement instanceof HTMLIFrameElement;
 
+/** What the browser or the server was to keep, and hasn’t: each is asked of the module that keeps it. */
+const unkept = () => unkeptComposer() || unkeptFiles() || unkeptMessages() || linesOnTheirWay() || unsavedApps();
+
 /** Whether a load now would lose something of the person’s. Where the browser refuses to say what it keeps, it would. */
 export function unsent() {
   try {
-    return Boolean(document.querySelector(OPEN)) || inApp() || plays() || typedField() || unkeptComposer() || [...drafts].some(([id, d]) => blockHolds(id, d));
+    if (document.querySelector(`${OPEN}, ${SAID_ONCE}`) || inApp() || plays()) return true;
+    return typedField() || unkept() || [...drafts].some(([id, d]) => blockHolds(id, d));
   } catch {
     return true;
   }

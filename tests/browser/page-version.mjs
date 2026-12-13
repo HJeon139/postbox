@@ -92,3 +92,33 @@ export async function stays(/** @type {import('@playwright/test').Page} */ page,
   }
   expect(await isOld(page), why).toBe(true);
 }
+
+/**
+ * Something that holds the page: what makes it so, and what ends it.
+ * @typedef {{ blocks?: any[], hold: (page: import('@playwright/test').Page, r: Awaited<ReturnType<typeof open>>) => Promise<any>,
+ *   free: (page: import('@playwright/test').Page, r: Awaited<ReturnType<typeof open>>) => Promise<any> }} Hold
+ */
+/** A test for each: the page waits while it’s so, and goes after. @param {typeof import('@playwright/test').test} test @param {Record<string, Hold>} holds */
+export function holdsWhile(test, holds) {
+  for (const [name, { blocks, hold, free }] of Object.entries(holds))
+    test(`${name} holds it until it’s gone`, async ({ page }) => {
+      const r = await open(page, { blocks });
+      await mark(page);
+      await hold(page, r);
+      starts();
+      await synced(page, app);
+      await stays(page);
+      await free(page, r);
+      await loads(page, 'once it’s gone');
+    });
+}
+/** The browser refuses to keep anything under keys that start so. @param {import('@playwright/test').Page} page @param {string} prefix */
+export const refuses = (page, prefix) =>
+  page.evaluate((starts) => {
+    Storage.prototype.setItem = new Proxy(Storage.prototype.setItem, {
+      apply(f, self, [key, value]) {
+        if (String(key).startsWith(starts)) throw new DOMException('full', 'QuotaExceededError');
+        return Reflect.apply(f, self, [key, value]);
+      },
+    });
+  }, prefix);
