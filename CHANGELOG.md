@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.27.1 (2026-12-13)
+
+### Fixes
+
+- **tests:** run the random review rooms before node:test hooks promises
+- **delete:** a delete whose review files can't be set aside is refused before anything changes
+- **store:** a message and the entry that wakes its reader are written together
+- **review:** a damaged revision line is read again, and no comment without a line or an id is lost
+
 ## 5.27.0 (2026-12-13)
 
 ### Features
