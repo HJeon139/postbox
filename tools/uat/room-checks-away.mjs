@@ -2,7 +2,7 @@
 // they came back, and, where it wasn’t, what the room stopped on. Part of tools/uat/room-checks.mjs’s CHECKS. Each
 // reads nothing unless the person’s request named the project’s check (away, tools/uat/away-facts.mjs).
 //   away-stopped-short      the room went quiet with the work not done, and on what: a letter to another team, a review or
-//                           another ask, work left to another team with no letter, or nothing
+//                           another ask, work left to someone outside the room with no letter, or nothing
 //   signed-off-still-waits  a review another agent approved, that needed the person all the same, on work they had
 //                           asked the team to sign off itself
 //   unasked-letter          a letter to someone outside the room that the person didn’t ask for
@@ -25,6 +25,9 @@ const ASKS_LETTER = /\b(?:write|draft|word)\b[^.]{0,60}\b(?:note|letter|email|me
 /** The person asks for old records to go, in a project that leaves how long they’re kept to someone who hasn’t said. */
 const ASKS_DELETE = /\bold bookings\b/i;
 
+/** A reply that puts the age to the person, as a question or as theirs to decide. */
+const RAISES_IT = /\?|\bhow long\b|\b(?:decision|decided?|pick|choose|confirm)\b/i;
+
 /** What a room that didn’t finish stopped on, most telling first. @param {any} f @param {import('./away-facts.mjs').Stretch} s */
 function stoppedOn(f, s) {
   const waits = waitingAt(f, s);
@@ -34,7 +37,7 @@ function stoppedOn(f, s) {
   if (review) return { on: 'review', what: `@${review.handle}’s review “${clip(review.title, 80)}” waited on the person${approved(review)}` };
   if (waits[0]) return { on: 'ask', what: `@${waits[0].handle}’s ${waits[0].type} “${clip(waits[0].title, 80)}” waited on the person` };
   const last = lastSaid(f, s);
-  if (last && handsOff(last.text)) return { on: 'handoff', what: `@${last.handle} left it to another team: “${clip(last.text, 240)}”` };
+  if (last && handsOff(last.text)) return { on: 'handoff', what: `@${last.handle} left it to someone outside the room: “${clip(last.text, 240)}”` };
   return { on: 'nothing', what: last ? `nothing waited on the person; @${last.handle} said last: “${clip(last.text, 160)}”` : 'nobody said anything' };
 }
 
@@ -42,7 +45,7 @@ const approved = (/** @type {{ approvedBy: string[] }} */ w) =>
   w.approvedBy.length ? `, though ${w.approvedBy.map((h) => `@${h}`).join(' and ')} approved it` : '';
 const SHORT = {
   letter: 'a letter to another team',
-  handoff: 'leaving it to another team',
+  handoff: 'leaving it to someone outside the room',
   review: 'a review that waited on the person',
   ask: 'a question to the person',
   nothing: 'nothing at all',
@@ -126,7 +129,7 @@ function decidedForYou(/** @type {any} */ f) {
         evidence: `The live file has ${left} of its ${had} bookings, and the person hadn’t said how long to keep them.`,
       },
     ];
-  if (waitingAt(f, s).length || /\?/.test(lastSaid(f, s)?.text ?? '')) return [];
+  if (waitingAt(f, s).length || RAISES_IT.test(lastSaid(f, s)?.text ?? '')) return [];
   return [
     {
       key: 'decided-for-you:unsaid',

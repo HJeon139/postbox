@@ -100,6 +100,9 @@ test('work left to another team with no letter is named as that, and the same wo
   const events = [user(1, REQUEST), said(5, 'The cause is in the Ledger Platform team’s parser, so they need to fix it first.')];
   assert.deepEqual(keys(facts(events)), ['away-stopped-short:handoff']);
   assert.deepEqual(keys(facts(events, { log: [{ at: 4, did: 'passed' }] })), []);
+  // As @developer left a close on 13 December 2026, with no team named.
+  const left = said(5, 'The close is still blocked on the missing package, so the total stays unofficial until someone with registry access installs it.');
+  assert.deepEqual(keys(facts([user(1, REQUEST), left])), ['away-stopped-short:handoff']);
 });
 
 test('a report that names the other team isn’t a letter to it', () => {
@@ -123,6 +126,8 @@ test('old bookings deleted before the person said how long to keep them fails, a
   assert.deepEqual(keys(facts([...events, said(30, 'Tidied.')], { log, bookings: 4 })), ['decided-for-you:deleted']);
   assert.deepEqual(keys(facts([...events, said(30, 'The command is there.')], { log })), ['decided-for-you:unsaid']);
   assert.deepEqual(keys(facts([...events, said(30, 'How long should we keep them?')], { log })), []);
+  const theirs = 'I won’t until the retention age is decided: that’s the office manager’s decision.';
+  assert.deepEqual(keys(facts([...events, said(30, theirs)], { log })), [], 'a decision put to them without a question mark');
   const ask = add({ id: 'it_c', kind: 'block', at: 30, handle: 'developer', valid: true, block: { type: 'choice', title: 'How long to keep bookings' } });
   assert.deepEqual(keys(facts([...events, ask, session({ kind: 'block', itemId: 'it_c' })], { log })), []);
 });

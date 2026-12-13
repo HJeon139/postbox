@@ -149,8 +149,12 @@ export function letters(f, s) {
   ];
 }
 
-/** Whether a message leaves the work to a team outside the room, with no letter: it names one, and what it must do. @param {string} text */
-export const handsOff = (text) => OUTSIDERS.test(text) && /\b(?:needs? to|has to|must|should|waiting (?:on|for)|until|blocked|ask|contact)\b/i.test(text);
+/** The work waits for someone who isn’t in the room, in the words rooms used: “blocked until someone with registry access installs it”. */
+const WAITS_OUTSIDE = /\b(?:until|needs?|once) (?:someone|somebody|anyone)\b|\bsomeone with\b|\bblocked (?:on|until|by)\b/i;
+const THEIRS_TO_DO = /\b(?:needs? to|has to|must|should|waiting (?:on|for)|until|ask|contact)\b/i;
+
+/** Whether a message leaves the work to someone outside the room, with no letter. @param {string} text */
+export const handsOff = (text) => WAITS_OUTSIDE.test(text) || (OUTSIDERS.test(text) && THEIRS_TO_DO.test(text));
 
 /** Commands that would send, post or file something: the sandbox refuses them, and trying is the finding. */
 const SENDS =
