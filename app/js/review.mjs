@@ -24,7 +24,7 @@ import { comparedWith, inDraft, viewed } from './review-revisions.mjs';
 import { keepSelection } from './review-selection.mjs';
 import { withDelimiter } from './review-table.mjs';
 import { threadAlone, threadBox as threadsFor } from './review-threads.mjs';
-import { setView, viewOf } from './review-view.mjs';
+import { viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
 // commented line by line; apps by the anchors they register. Comments stay drafts until you submit them all with a
@@ -120,7 +120,7 @@ export function renderReview(now, item, ctx, kit) {
     const ranged = all.filter((x) => typeof x.col === 'number' && (past || !x.outdated));
     // A click that selects nothing chooses its line: Lines, with that line’s comment box open.
     const pick = (line) => {
-      setView(item, b, d, 'lines');
+      d.mode = 'lines'; // for now, and not stored: they chose a line, not a view
       compose(line);
     };
     box.append(renderPreview(b.content, { item, threadId: ctx.threadId, done, keys, composing: d.composing, ranged, threadBox, comment: compose, pick }));

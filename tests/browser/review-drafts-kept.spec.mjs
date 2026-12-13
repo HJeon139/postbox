@@ -5,7 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';
-import { commentOn, drawn, reviewRoom } from './review.mjs';
+import { commentOn, drawn, reviewRoom, viewRadio } from './review.mjs';
 
 /** @type {Awaited<ReturnType<typeof reviewRoom>>} */
 let room;
@@ -47,7 +47,7 @@ test('#1144 a draft comment follows its line into a revision made while the page
   await room.idle();
   await page.goto(`${room.app.origin}/#/t/${thread.id}`);
   await synced(page, room.app);
-  // A revision with previous opens on its diff, in Lines.
+  await viewRadio(block, 'Lines').click();
   await expect(block.locator('.rv-line').first()).toBeVisible();
   await expect(block.locator('.rv-thread', { hasText: 'Say how low.' }), 'the draft is back on the new revision').toHaveCount(1);
   // Its line is the same in the new text, so it followed it from previous, unmarked.
