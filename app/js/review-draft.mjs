@@ -35,14 +35,18 @@ export const newReviewDraft = (content, verdict = 'comment') => ({
 });
 
 /**
- * Opens one comment box: empty, or with what was typed there before Edit closed it (parkComment). @param {any} draft
+ * Opens one comment box: empty, or with what was typed there before another took its place (parkComment). @param {any} draft
  * @param {any} key @param {any} [region]  the region of an app it’s on, when the person marked one (#856)
  */
 export function startComment(draft, key, region = null) {
-  // One box at a time: an edit open elsewhere keeps what was typed in it, and so does a region’s box, which can’t be
-  // reopened, as a draft comment on its region (#856).
+  // A comment box opened leaves marking a region (#856), and takes the focus.
+  draft.marking = null;
+  draft.composeFocus = true;
+  // Open already, it stays as it is, words and caret.
+  if (draft.composing !== null && samePlace(draft.composing, key) && samePlace(draft.composingRegion ?? null, region)) return;
+  // One box at a time: an edit open elsewhere keeps what was typed in it, and so does the box this one replaces.
   saveEdit(draft);
-  if (draft.composingRegion && draft.composingText.trim()) addComposing(draft, true);
+  parkComment(draft);
   // Only this place’s text comes back; text set aside for another place waits for its own.
   const at = draft.parked.findIndex((p) => samePlace(p.key, key) && samePlace(p.region ?? null, region));
   const parked = at < 0 ? null : draft.parked[at];
@@ -50,19 +54,16 @@ export function startComment(draft, key, region = null) {
   draft.composing = key;
   draft.composingText = parked ? parked.text : '';
   draft.composingSelection = null;
-  draft.composingGone = null;
+  draft.composingGone = parked?.gone ?? null;
   draft.composingRegion = region;
-  // A comment box opened leaves marking a region (#856).
-  draft.marking = null;
-  draft.composeFocus = true;
 }
 
 /** Whether two comment boxes are on the same line, part or selection. @param {any} a @param {any} b */
 const samePlace = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Closes a new comment’s box for an edit (#858), setting aside what was typed in it: reopening the same line, part or
- * selection brings it back, whatever was opened in between. A region marked on an app can’t be reopened, so what was
+ * Closes a comment’s or a reply’s box as another opens (#858, #2217), setting aside what was typed in it: reopening the
+ * same line, part, selection or reply brings it back, whatever was opened in between. A region marked on an app can’t be reopened, so what was
  * typed on one becomes its draft comment instead (#856). @param {any} draft
  */
 export function parkComment(draft) {
@@ -70,7 +71,8 @@ export function parkComment(draft) {
   const region = draft.composingRegion ?? null;
   if (region && key !== null && draft.composingText.trim()) return addComposing(draft, true);
   const other = (/** @type {any} */ p) => !samePlace(p.key, key) || !samePlace(p.region ?? null, region);
-  if (key !== null && draft.composingText.trim()) draft.parked = [...draft.parked.filter(other), { key, region, text: draft.composingText }];
+  if (key !== null && draft.composingText.trim())
+    draft.parked = [...draft.parked.filter(other), { key, region, text: draft.composingText, gone: draft.composingGone }];
   stopComment(draft);
 }
 
@@ -151,18 +153,23 @@ function follow(key, from, to) {
   return typeof c.col === 'number' ? c : (c.line ?? null);
 }
 
+/** A box’s place after a revision, with the quote it was on once that’s gone. @param {any} key @param {any} gone @param {string} from @param {string} to */
+function followed(key, gone, from, to) {
+  if (key === null || typeof key === 'string') return { key, gone };
+  const at = follow(key, from, to);
+  return { key: at, gone: typeof at === 'number' ? (key.quote ?? gone) : gone };
+}
+
 /**
  * The open comment box, and the text set aside for one (#858), go with their line or selection when the agent revises
- * the text. A box whose quote is gone stays open on its line, and keeps the quote to say its text changed. An app’s
- * part (a string) stays. @param {any} draft @param {string} from @param {string} to
+ * the text. A box whose quote is gone stays on its line, and keeps the quote to say its text changed. An app’s part (a
+ * string) stays. @param {any} draft @param {string} from @param {string} to
  */
 export function followOpen(draft, from, to) {
-  if (draft.composing !== null && typeof draft.composing !== 'string') {
-    const quote = typeof draft.composing === 'object' ? draft.composing.quote : null;
-    draft.composing = follow(draft.composing, from, to);
-    if (quote && typeof draft.composing === 'number') draft.composingGone = quote;
-  }
-  draft.parked = draft.parked.map((p) => (typeof p.key === 'string' ? p : { ...p, key: follow(p.key, from, to) }));
+  const open = followed(draft.composing, draft.composingGone, from, to);
+  draft.composing = open.key;
+  draft.composingGone = open.gone;
+  draft.parked = draft.parked.map((p) => ({ ...p, ...followed(p.key, p.gone, from, to) }));
 }
 
 /**

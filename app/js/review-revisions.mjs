@@ -4,7 +4,7 @@
 
 import { hasLeft, OUTDATED } from '/shared/review-comments.mjs';
 import { ago, h, icon, plural } from './dom.mjs';
-import { correctingIn } from './review-correct.mjs';
+import { correctionsIn } from './review-correct.mjs';
 import { verdictDid } from './review-receipt.mjs';
 import { revisionOf } from './review-view.mjs';
 import { openMenu, toast } from './ui.mjs';
@@ -31,9 +31,13 @@ export function stays(item, threadId) {
   settled.get(item.id)?.ids.add(threadId);
 }
 
-/** The threads the person is writing in: a draft reply, a reply’s open box, or a correction. @param {any} item @param {any} d */
+/**
+ * The threads the person is writing in: a draft reply, a correction, or a reply’s box, open or set aside for another with
+ * their words in it. @param {any} item @param {any} d
+ */
 function writingIn(item, d) {
-  const ids = [...d.comments.map((/** @type {any} */ c) => c.threadId), d.composing?.threadId, correctingIn(item.id)];
+  const boxes = [d.composing, ...d.parked.map((/** @type {any} */ p) => p.key)];
+  const ids = [...d.comments.map((/** @type {any} */ c) => c.threadId), ...boxes.map((key) => key?.threadId), ...correctionsIn(item.id)];
   return new Set(ids.filter((id) => typeof id === 'string'));
 }
 
