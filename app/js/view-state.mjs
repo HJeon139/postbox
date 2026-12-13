@@ -13,7 +13,7 @@ import { browserMoved, clamped, measure } from './view-box.mjs';
  *   jump: ((n: number) => void) | null, bound: any, size: string, sizes: ResizeObserver, changes: MutationObserver,
  *   changed?: boolean, noted?: number, hold?: Hold | null, unpoint?: () => void }} View
  */
-import { changed, moved, noteEnd, redrawn } from './view-changes.mjs';
+import { changed, moved, noteEnd, rebuilt, redrawn } from './view-changes.mjs';
 import { inFrame, waiting } from './view-frame.mjs';
 import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
 import { heard, sizeOf } from './view-heard.mjs';
@@ -201,24 +201,6 @@ function settle(v, scrolled, resized) {
   v.lastTop = s?.scrollTop ?? 0;
   v.seenTop = v.lastTop;
   if (s) v.size = sizeOf(s);
-}
-/**
- * After the transcript is drawn again from new state (a load, after a restart or a Retry): an anchor that’s no longer
- * there is taken again where the view is, so what’s published names an item on the page. Drawn again short of the
- * newest item, around one a jump goes to (a range placed for it, open-threads.mjs), the view no longer follows the end,
- * or a resize before the jump lands pulls it to the bottom first, and holds nothing until the jump pins the item where
- * it lands: held where the window drew it, it was scrolled there and then to where the jump puts it (#1155).
- * @param {View} v @param {string | null} [to]
- */
-function rebuilt(v, to = null) {
-  v.hold = null;
-  if (to && v.nodes.get(to)?.isConnected) {
-    v.stuck = false;
-    v.anchor = null;
-    return;
-  }
-  const kept = v.anchor && v.nodes.get(v.anchor.key)?.isConnected;
-  if (!v.stuck && !kept) v.anchor = findAnchor(v);
 }
 /**
  * The pointer moved, pressed or let go (view-hold.mjs): what changed since the last frame holds first, then the hold
