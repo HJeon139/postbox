@@ -9,14 +9,14 @@ A person reads in a box that scrolls: the conversation, a thread’s panel, or a
 Each box that scrolls has one owner of the place, and the owner holds one element. In this order, it is:
 
 1. a control a click is on its way to: pressed, or the mouse moved onto it;
-2. the field the person types in, or the control that shows the keyboard’s focus, while any of it is in sight: someone who moves by keyboard reads where the focus is;
+2. the field the person types in, while any of it is in sight; or the control that shows the keyboard’s focus, while it is and a key is what they used last: someone who moves by keyboard reads where the focus is, until they move the mouse onto what they read, press it or turn its wheel, and again at the next key;
 3. what a link or a button took them to, until they scroll, or 1 or typing is there;
 4. what’s under the mouse;
 5. what’s at the middle of the view.
 
 With something over the page, as a sheet, what was held still is, while it’s in sight. While the conversation follows its end, only 1 holds, and otherwise the end does.
 
-The rule is in `app/js/reading-rule.mjs`. The keyboard’s focus on a control doesn’t end 3, though typing does: a link followed by Enter keeps its focus.
+The rule is in `app/js/reading-rule.mjs`. What the person did last wins in 2, since focus stays shown where a key left it: a reply sent by key leaves it on its thread’s Reply, and they then point at a comment above and read on there. Held first whatever came after, as it was at first, the button took that comment 110 to 146 px away with the next two replies. The keyboard’s focus on a control doesn’t end 3, though typing does: a link followed by Enter keeps its focus.
 
 The page can’t know where someone’s eyes are. With the mouse resting on one thing and the eyes on another, something added between the two moves what they read. With the mouse left on the thread below the reply they read, two replies between them move that reply up by their height, 110 px. A rule for when a resting mouse stops counting was tried, and it let a button slide from under the mouse, so there is none.
 
@@ -185,6 +185,7 @@ If the person clicks or types before that, what they see stays where it is: from
 | 4.7 | `rerender`, `showBeyond` and `backInPlace` | `review-reading-full.spec.mjs`: after Home in a room of 700 messages, two revisions, 25 more messages, another revision, then Escape |
 | 4.8, 4.21, 4.22 | `redrawnFull`, `review-full-hold.mjs` | there |
 | 4.9 to 4.11, 4.15 to 4.20 | the rule, `keepUsed`, `jumpBack`, `outdated` | `review-reading-acts.spec.mjs`; and in `review-reading-controls.spec.mjs`, a control found as itself among others that read the same |
+| 4.15, by key and then by mouse | `holdsFocus` | `review-reading-last.spec.mjs` |
 | 4.12, 4.13 | `side-open.mjs`, then the panel’s owner | `review-topic-open.spec.mjs`, with the diagram held back |
 | 4.14 | `keepRoom` | `review-shorter-at-end.spec.mjs`: a review that loses under half the view’s 900 px, and one that loses more |
 | Cost | `noteOf`, `findMark` | `review-reading-cost.spec.mjs`: layouts an update and a wheel turn at 60 and 3,000 lines, and a note that isn’t found while an agent streams |
