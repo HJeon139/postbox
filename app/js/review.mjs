@@ -16,6 +16,7 @@ import { reviewFoot } from './review-bar.mjs';
 import { followOpen, newReviewDraft, reviewDraft, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { reviewBox } from './review-head.mjs';
+import './review-press.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { openSaid } from './review-one-line.mjs';
 import { holdPlace } from './review-place.mjs';
