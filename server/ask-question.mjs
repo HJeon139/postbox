@@ -168,6 +168,30 @@ export function lateAnswer(block, values, dismissed) {
 }
 
 /**
+ * A turn a restart cut off had the person’s answers in its calls’ results alone: the first of two questions’, while the
+ * second waited, or one its CLI hadn’t taken yet. What the turn took is sent again (Delivery’s start), so the agent
+ * would ask again; a notice that rides that turn gives it each answer, once. A host keeps its turn, and asks for the
+ * answers itself (askQuestions, `shown`). @param {any} rt
+ */
+export function tellCutOffAnswers(rt) {
+  for (const sessionId of rt.delivery.sessionIds()) {
+    if (rt.running.awaitsAttach(sessionId)) continue;
+    const inbox = rt.delivery.inbox(sessionId);
+    const cut = new Map(inbox.filter((/** @type {any} */ e) => e.state === 'taken').map((/** @type {any} */ e) => [e.takenBy, e.threadId]));
+    for (const [turnId, threadId] of cut)
+      for (const it of rt.store.pending.turnItems(threadId, turnId)) {
+        // Told already: by this, at a start cut off too, or as a message, since its call had stopped waiting for it.
+        const told = (/** @type {any} */ e) => e.about?.question === it.id || (e.source === 'answer' && e.itemId === it.id);
+        if (!it.question || !it.answered || inbox.some(told)) continue;
+        const { text, answer } = lateAnswer(it.block, it.answer.values ?? {}, it.answer.action === 'dismiss');
+        const said = answer === null ? 'the person dismissed it' : `the person chose “${answer}”`;
+        const notice = `[Postbox] Before Postbox restarted, you asked “${text}”, and ${said}. Go on from that, without asking again.`;
+        rt.delivery.send({ sessionId, threadId, source: 'notice', text: notice, about: { question: it.id } }, { wake: false });
+      }
+  }
+}
+
+/**
  * Shows one question block and waits for its answer: { values } chosen, { dismissed }, or { message } when the wait
  * ended first. @param {any} rt @param {string} sessionId @param {any} block @param {string | null} toolUseId  its call’s
  * @param {HostPrompt | null} [hostPrompt]  on a host, the prompt it answers @param {number} [part]  its question’s index

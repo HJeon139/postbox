@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { deleteProject } from '../server/project-delete.mjs';
 import { madeFolder, reviewFolder } from '../server/review-folders.mjs';
 import { Store } from '../server/store.mjs';
+import { fail } from '../server/store-retry.mjs';
 import * as arrange from './arrange.mjs';
 import { setup } from './stop-reply-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -100,6 +101,24 @@ test('a delete is refused when its folders’ new names can’t be synced, and t
   assert.ok(ids.every((id) => r.store.state.threads[id]));
   await r.store.close();
 });
+
+// The delete would be in memory alone, and come back at the next start, so the folders don’t change either.
+const UNSAVED = /** @type {Record<string, (store: Store) => Promise<void> | void>} */ ({
+  'can’t be written': (store) => fail(store, Object.assign(new Error('i/o error'), { code: 'EIO' })),
+  'is closing': (store) => store.close(),
+});
+for (const [name, unsaved] of Object.entries(UNSAVED))
+  test(`a delete is refused when the event log ${name}, and its folders have their own names again`, async () => {
+    const r = await two();
+    const ids = r.rooms.map((x) => x.thread.id).sort();
+    const before = JSON.stringify(r.store.state);
+    const closed = unsaved(r.store);
+    assert.throws(() => deleteProject(r.rt, 'p2'), /^Error: Review files can’t be set aside \(.+\), so this project wasn’t deleted, and nothing changed/);
+    assert.equal(JSON.stringify(r.store.state), before, 'nothing changed');
+    assert.deepEqual(await r.folders(), ids);
+    await closed;
+    await r.store.close();
+  });
 
 test('a delete that stops halfway leaves what’s still there its review files, and they go with it later', async () => {
   const r = await two();

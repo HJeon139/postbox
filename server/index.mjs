@@ -33,6 +33,7 @@ import { handleMcp } from './mcp.mjs';
 import { modelListsIn } from './model-lists.mjs';
 import { Narrator, narrationInstalled } from './narration/narrator.mjs';
 import { updatePersonaGuarded } from './narrow-save.mjs';
+import { stamped } from './page-html.mjs';
 import { pageState } from './page-state.mjs';
 import { createPersonaFor } from './persona-create.mjs';
 import { projectsRoute } from './project-routes.mjs';
@@ -255,6 +256,7 @@ export async function start({
         await servedFile(STATIC['/app/'], 'index.html'),
         { ...appHeaders(config), ...(fromBrowser(req) ? { 'set-cookie': setCookie } : {}) },
         req,
+        stamped(config.build),
       );
     if (path === '/favicon.svg') return file(res, await servedFile(BUNDLED_MEDIA, 'favicon.svg'), {}, req);
     // No file here answers another origin’s script (#1272): sandbox pages inline the kit and the stylesheet, and load

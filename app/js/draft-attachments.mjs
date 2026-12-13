@@ -41,6 +41,12 @@ function store(threadId, /** @type {DraftAttachment[]} */ list) {
   } catch {}
 }
 
+/**
+ * Whether any conversation’s draft has files a load would lose, its composer on the page or not: one still uploading, one
+ * past KEEP, or any the browser didn’t keep. Compared with what store() wrote, so it can’t say one thing and store another.
+ */
+export const unkeptFiles = () => [...drafts].some(([threadId, list]) => list.length > 0 && localStorage.getItem(storageKey(threadId)) !== JSON.stringify(list));
+
 /** @param {string} threadId */
 function changed(threadId) {
   store(threadId, drafts.get(threadId) ?? []);
