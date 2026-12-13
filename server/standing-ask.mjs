@@ -19,7 +19,7 @@ const MOST = 3;
  * one of them says what it wants, or they acted on a block. @param {any} message
  */
 function givenIn(message) {
-  if (message?.kind === 'user' || message?.kind === 'event') return { ids: new Set(), whole: !isShort(message.text) };
+  if (message?.kind === 'user' || message?.kind === 'event') return { ids: new Set([message.itemId]), whole: !isShort(message.text) };
   const theirs = (message?.entries ?? []).filter((/** @type {any} */ e) => e.from === 'you');
   return { ids: new Set(theirs.map((/** @type {any} */ e) => e.itemId)), whole: theirs.some((/** @type {any} */ e) => e.source !== 'person') };
 }
@@ -27,21 +27,24 @@ function givenIn(message) {
 const isShort = (/** @type {unknown} */ text) => typeof text === 'string' && text.length < SHORT;
 
 /**
- * The person’s newest messages that say what this conversation is for now, oldest first, without those the turn gives
- * as its request: none when one of those says it, and the ask before it when it’s “carry on”. It reads the index of
- * their messages, so its cost doesn’t grow with the room.
+ * The person’s newest messages that say what this turn’s thread is for now, oldest first, without those the turn gives
+ * as its request: none when one of those says it, and the ask before it when it’s “carry on”. In a topic thread, what
+ * they asked there comes first, and what they asked in its conversation only when nothing there says it. It reads the
+ * index of their messages, so its cost doesn’t grow with the room.
  * @param {any} rt @param {any} turn @returns {{ id: string, text: string, to: string[] }[]}
  */
 export function askedFor(rt, turn) {
   const given = givenIn(turn.asked?.message);
   if (given.whole) return [];
-  const conversation = rt.threads.lineage(turn.threadId).at(-1) ?? turn.threadId;
-  const said = markedItemsOf(rt.store.items(conversation), 'said');
   const out = [];
-  for (let i = said.length - 1; i >= 0 && said.length - i <= MOST; i--) {
-    const { id, text, to = [] } = said[i];
-    if (!given.ids.has(id)) out.unshift({ id, text: String(text), to });
-    if (!isShort(text)) break;
+  let looked = 0;
+  for (const threadId of rt.threads.lineage(turn.threadId)) {
+    const said = markedItemsOf(rt.store.items(threadId), 'said');
+    for (let i = said.length - 1; i >= 0 && looked < MOST; i--, looked++) {
+      const { id, text, to = [] } = said[i];
+      if (!given.ids.has(id)) out.unshift({ id, text: String(text), to });
+      if (!isShort(text)) return out;
+    }
   }
   return out;
 }

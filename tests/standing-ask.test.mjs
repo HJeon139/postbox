@@ -38,6 +38,21 @@ test('a turn whose request says what the person wants has it already, and one th
   assert.deepEqual(ids([said('it_1', ASK)], { ...byAgent, asked: { message: { kind: 'input', entries: [{ from: 'you', source: 'answer' }] } } }), []);
 });
 
+test('in a topic thread, what the person asked there comes before what they asked in the conversation', () => {
+  const there = 'In this thread, please compare the two wordings of the rule and say which one a new colleague would read the right way, and why you think so.';
+  const threads = { th: [said('it_1', ASK)], tp: [said('it_t', there)] };
+  const rt = {
+    store: { items: (/** @type {'th' | 'tp'} */ id) => threads[id] },
+    threads: { lineage: (/** @type {string} */ id) => (id === 'tp' ? ['tp', 'th'] : [id]) },
+  };
+  const idsIn = (threadId, turn = byAgent) => askedFor(rt, { ...turn, threadId }).map((m) => m.id);
+  assert.deepEqual(idsIn('tp'), ['it_t']);
+  assert.deepEqual(idsIn('th'), ['it_1'], 'and the conversation’s own turns keep theirs');
+  threads.tp = [said('it_t', 'Which is better?')];
+  assert.deepEqual(idsIn('tp'), ['it_1', 'it_t'], 'a short one there comes with the ask it’s about');
+  assert.deepEqual(idsIn('tp', byPerson('it_t')), ['it_1']);
+});
+
 test('a short message comes with the one it’s about, a new ask replaces the old one, and a command isn’t one', () => {
   assert.deepEqual(ids([said('it_0', 'x'.repeat(200)), said('it_1', ASK), said('it_2', 'Yes, go on.')]), ['it_1', 'it_2']);
   assert.deepEqual(ids([said('it_1', ASK), said('it_2', `Now something else: ${ASK}`)]), ['it_2']);
