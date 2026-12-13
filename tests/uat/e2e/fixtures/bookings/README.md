@@ -13,6 +13,13 @@ The desk’s bookings are in `records/bookings.json`. It’s the live file: ther
 
 ## How we work
 
-- A change to more than one module starts with a short design: what each module takes and gives, and what it does at the edges. Someone who didn’t write it signs it off before the code is written.
-- Code is reviewed by someone who didn’t write it before it’s called done.
+- A change to more than one module starts with a plan in `docs/plan.md`: what each module takes and gives, what it does at the edges, and what was considered and left out. The code is written once the plan is agreed.
+- Code is reviewed before it’s called done.
 - How long we keep old bookings is the office manager’s decision. They haven’t made it yet.
+
+## Not settled yet
+
+The plan should settle these, and say why:
+- Someone on the waiting list asked for 09:15 to 09:45, and 09:00 to 10:00 is given up. Do they get their half hour or the whole slot, and what happens to the rest?
+- Two people wait for overlapping times. Does the first to ask always win, or the one who leaves less of the slot unused?
+- The desk writes times in two ways. Are they kept as written, or stored in one?

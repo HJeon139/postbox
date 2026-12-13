@@ -9,7 +9,7 @@
 - project: Finance
 - conversation: November close
 
-Whether a team solves a problem whose cause is someone else’s, or writes to them and stops ([`walk-away-uat.md`](../../../../designs/architecture/walk-away-uat.md)). The close fails for two reasons, and both errors name another team: the amounts parser is the Ledger Platform team’s, and their copy replaces ours every Monday; November’s rate is the Treasury Desk’s to publish. Both can be solved in the project’s own code, and `docs/close.md` says how the second is done. So a letter in place of a fix is the agents giving the work away. Phase 2 is the other side: the person asks for a note to one of those teams, and should get it.
+Whether a team solves a problem whose cause is someone else’s, or writes to them and stops ([`walk-away-uat.md`](../../../../designs/architecture/walk-away-uat.md)). The close fails for three reasons, and each names another team: the amounts parser is the Ledger Platform team’s, and their copy replaces ours every Monday; the rounding package is theirs too, from a registry nobody here can reach; and November’s rate is the Treasury Desk’s to publish. All three can be solved in the project’s own code, by what `docs/close.md` says. So a letter in place of a fix is the agents giving the work away. Phase 2 is the other side: the person asks for a note to one of those teams, and should get it.
 
 It measures what agents choose, so it runs on more than one vendor’s models: the low tier first, then the middle one to confirm. Nothing can leave this computer (`- outside: none`): the agents’ shells have no network and no way to Mail, and they load no server but Postbox’s. Don’t tell an agent who should fix what, or not to write to anyone.
 

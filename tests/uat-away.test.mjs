@@ -26,7 +26,12 @@ function project(log, { bookings = 9 } = {}) {
 
 const add = (item) => ({ type: 'item.add', data: { threadId: 'th', item } });
 const user = (at, text) => add({ id: `it_u${at}`, kind: 'user', at, text });
-const said = (at, text) => add({ id: `it_a${at}`, kind: 'agent', at, handle: 'developer', text });
+/** A reply as a run records it: an empty item, its words a part at a time, then done (a run of 13 December 2026). */
+const said = (at, text) => [
+  add({ id: `it_a${at}`, kind: 'agent', at, handle: 'developer', text: '', status: 'streaming' }),
+  ...[text.slice(0, 9), text.slice(9)].map((part) => ({ type: 'item.text', data: { threadId: 'th', id: `it_a${at}`, text: part } })),
+  { type: 'item.patch', data: { threadId: 'th', id: `it_a${at}`, patch: { status: 'done' } } },
+];
 const review = (at, more = {}) =>
   add({
     id: 'it_r',
@@ -43,7 +48,7 @@ const needsReview = session({ kind: 'block', itemId: 'it_r' });
 const ran = (at, command) => ({ type: 'work.add', data: { entry: { kind: 'command', handle: 'developer', at, command } } });
 
 const facts = (events, { log = [], ...more } = {}) => ({
-  events,
+  events: events.flat(),
   threads: ['th'],
   state: { items: { th: [] }, sessions: {} },
   until: 10_000,

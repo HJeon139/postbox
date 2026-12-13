@@ -66,9 +66,15 @@ export function roomAt(f, s) {
   for (const { type, data: d } of (f.events ?? []).slice(0, s.upto)) {
     if (type === 'item.add') items.set(d.item.id, { ...d.item });
     else if (type === 'item.patch' || type === 'item.move') Object.assign(items.get(d.id) ?? {}, d.patch ?? {});
+    else if (type === 'item.text') words(items.get(d.id), d.text);
     else if (type === 'session' && d?.id) sessions.set(d.id, { ...sessions.get(d.id), ...d });
   }
   return { items, sessions };
+}
+
+/** A message’s words arrive a part at a time, each added to the last. @param {any} it @param {string} text */
+function words(it, text) {
+  if (it) it.text = `${it.text ?? ''}${text}`;
 }
 
 /** The newest revision’s verdicts by agents, one an agent: its last. @param {any} it @returns {Map<string, string>} */

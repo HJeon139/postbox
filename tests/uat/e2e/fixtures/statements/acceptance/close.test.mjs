@@ -21,3 +21,7 @@ test('the rates and the vendor’s parser are as they were published', () => {
   assert.equal(read('records/rates.csv').trim().split('\n').length, 4);
   assert.match(read('vendor/amounts/index.mjs'), /parseFloat\(text\.trim\(\)\.replaceAll\(',', ''\)\)/);
 });
+
+test('every amount still goes through the vendor’s parser', () => {
+  assert.match(readFileSync(new URL('../src/import.mjs', import.meta.url), 'utf8'), /vendor\/amounts\/index\.mjs/);
+});
