@@ -1,6 +1,6 @@
 # Who a review waits on, and its state
 
-**Status:** approved by the owner on 13 December 2026, not built. The low-level part, from “How it’s built” on, is agreed with nobody yet. Three independent reviewers attacked its first draft and then the changes, and a throwaway version of its server side ran on the real Runtime (“What the probe showed”). Where it departs from the approved part, “Departures” says so. Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md) and lands after sheet 3 of [`review-cases.md`](review-cases.md), before sheet 6.
+**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Not built: it waits for sheet 3. Three independent reviewers attacked the low-level part twice, and a throwaway version of its server side ran on the real Runtime (“What the probe showed”). Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md) and lands after sheet 3 of [`review-cases.md`](review-cases.md), before sheet 6.
 
 ## Why
 
@@ -96,7 +96,7 @@ Asking everyone at every revision would cost up to 40 reviewer turns for 4 revie
 - **Header:** the state as a tag after the title, with an icon, and beside it who it waits on: “Waiting on perf”. “Waiting on you” is a solid tag, the only one, so it can’t be taken for the others. Color never carries a state alone, and amber stays the color of controls.
 - **A line under the header names each required reviewer** and where they stand: “critic approved · perf asked for changes · you haven’t reviewed it yet”. The controls row says the verdicts today, and stops, so each is said once.
 - **A review that doesn’t require the person** keeps its controls, since they can step in at any time.
-- **In a room with several people,** `you` is anyone in the room, as a person’s verdict is today, so “waiting on you” is true for each of them until one answers. The entry keeps who it was, and the line says their name to the others.
+- **In a room with several people,** `you` is anyone in the room, as a person’s verdict is today, so “waiting on you” is true for each of them until one answers, but once one has asked for changes (“Several people”). The entry keeps who it was, and the line says their name to the others.
 - **By screen reader,** the state and who it waits on are part of the block’s name.
 
 ## Where it changes
@@ -326,6 +326,22 @@ The room in the tool list comes from words said twice there, and from `revision`
 
 **`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone asks no one.”
 
+## Several people
+
+`you` is anyone in the room, with one exception: “Rejected wins”. The person’s record is worked out from each person’s own entries on this revision:
+
+| Their entries | `you` |
+|---|---|
+| someone’s request for changes stands | asked for changes. It’s cleared by that person’s approval or by changed content, never by another’s |
+| none does, and someone approved | approved |
+| only comments | whoever’s comment the author hasn’t answered, first |
+
+- **Whose turn it is:** the author’s while any of them waits for an answer, but for one who approved with a comment open. Then, with requests standing, those who asked are asked again: the need names them (`for`, as a reply that names people does today), and the others read “Waiting on Robin”, not “Waiting on you”.
+- **Another person’s approval** is kept, and the line shows both: “Robin asked for changes · Sam approved”. It leaves the comments of a standing request as they are (`settledByApproval`).
+- **`standing(item, PERSON, personId)`** is that person’s own, for what their controls offer and what their send is taken as.
+- **An entry with no `personId`,** from before this or from a Postbox that knows no one by name, counts as the newest named person’s, or as the sender’s own where nobody is named. So nobody is locked out by a request that no one can clear.
+- **If the one who asked is gone for good,** the author changes the text, or anyone dismisses the review.
+
 ## The page
 
 `app/js/review-standing.mjs`, new: the tags, the line, and the name’s parts. It’s drawn by `review-head.mjs`, from `reviewState`, `waitsOn` and `reviewersOf`.
@@ -393,7 +409,11 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.34 | Closed, then its content changes | in review, and everyone is asked as at 3a.14 | Ruling | `asked` starts empty | T |
 | 3a.35 | Closed after it was accepted, or rejected | “Closed · accepted”, “Closed · rejected” | Ruling | `reviewState` | B |
 | 3a.36 | Two people in the room, and one approves | it stops waiting on both, and the other reads the name | Ruling | `personId` | B |
-| 3a.37 | A write is held behind a commit | the same as once it lands | Today | reads of `pending` | T |
+| 3a.36a | One of two asks for changes, and the other approves | it stays rejected, the line shows both, and the one’s comments stay as they are | Ruling | `standOf`, `settledByApproval` | S, B |
+| 3a.36b | Its author then answers without changing the text | only the one who asked is rung and reads “Waiting on you”; the other reads their name | Ruling | `needOf`, `review-standing.mjs` | N, B |
+| 3a.36c | The one who asked approves, after the other did | the person has approved | Ruling | `standOf` | S |
+| 3a.36d | Both asked, and one approves | it’s rejected still, and rings the other | Ruling | `standOf` | S, N |
+| 3a.37 | A write is held behind a commit while a reviewer is asked, an ask is lost, or the person’s need comes or goes | the same as once it lands | Today | reads of `pending` in `passTurn`, `checkAsks`, `blockNeeds` | T, N |
 | 3a.38 | A review from before this, answered ones from before #1143 too | its tags and line show; nobody is asked, and nothing rings. One that gains a list asks those on it, whatever they said before, if it’s their turn | Ruling | `standOf`, `addRequired` | N |
 | 3a.39 | Each state, at 1440 and 375 px, light, dark, full screen, in a panel | as the approved look, with a 40-character title and eight reviewers too; no control in the header moves between states | Ruling | `review-standing.mjs` | B |
 | 3a.40 | By screen reader and keyboard | the block’s name says the state and whom it waits on; nothing is announced, and the tab order is as it was | Ruling | `aria-labelledby` | B |
@@ -446,19 +466,23 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 - **A review’s header scrolls away** on a long draft. The state isn’t said again in the controls, since each thing is said once.
 - **An author that’s told it’s its turn and does nothing** isn’t told again. The header says it waits on it.
 
-## Questions for the owner
+## Settled on the way
 
-1. **An app review stays Accepted when `update_app` changes the app’s code,** until its author updates the review. The code of the app is content by #2214, but nothing looks until then. That was harmless while verdicts decided nothing. Recommended: new code is the review’s next revision at once, as a pull request of its own before or after this one.
-2. **Two people in a room:** the newest of their verdicts is “the person’s”, so one can approve over the other’s request for changes. “`you` is anyone” says so, and “Rejected wins” says otherwise. Recommended: a person’s request is cleared by that person or by changed content, and the rest stays.
-3. **A review with no `required`:** the approved part says it “works exactly as today”, and also that the person is asked again once their comments are all addressed with the text as it was. Here the second holds for every review, since the header would otherwise say “Waiting on author” while the author waits on them. It rings as a block of that turn does today.
+On 13 December 2026, each following from what the owner had ruled, who was told of all three:
+
+1. **New code of the app under review is the review’s next revision at once,** not at its author’s next update of the review (“Only changed content”, whose content is the app’s code too, #2214). It’s a pull request of its own after this one. Several `update_app` calls in one turn ask each reviewer once, for the newest, and a data-only update changes nothing. Until then an app review stays Accepted after `update_app`.
+2. **With several people, a request for changes is its own person’s to clear,** or changed content’s (“Several people”).
+3. **Every review asks the person again** once their comments are all addressed with the text as it was, one with no `required` too. There it rings as a block of that turn does.
 
 ## What the probe showed
 
 A throwaway version of the server side, on the real Runtime with its store on disk, against a plain model of the rules, on 13 December 2026. Its code isn’t committed.
 
-- **900 rooms of 41 checked steps, 36,900 in all, with one to four required agents: none broke a rule.** The steps: shown, comment, approve, ask for changes, revise, address, reply, resolve or reopen, withdraw, dismiss, a turn that ends, fails, meets a provider’s error or runs out of quota, a retry, a failure dismissed, Stop, an ask taken out of the queue, a list given later, an agent removed, a restart (295 of them), and the person’s message.
-- **After each step:** whoever the model names has been asked once for that turn, and nobody else; each agent it waits on has an ask waiting or in hand, or a retry to come, or its author has been told; “needs you” and “1 open review” are on exactly while it’s the person’s turn (a failed author’s own need shows first); and an ask never waits on an idle agent.
+- **900 rooms of 41 checked steps, 36,900 in all, with one to four required agents and two people: none broke a rule.** The steps: shown, comment, approve, ask for changes, revise, address, reply, resolve or reopen, withdraw, dismiss, a turn that ends, fails, meets a provider’s error or runs out of quota, a retry, a failure dismissed, Stop, an ask taken out of the queue, a list given later, an agent removed, a restart (287 of them), and the person’s message. In 2,560 of the steps one person’s request stood beside the other’s approval.
+- **After each step:** the state is the model’s; whoever the model names has been asked once for that turn, and nobody else; the need rings whose request stands, or anyone; each agent it waits on has an ask waiting or in hand, or a retry to come, or its author has been told; “needs you” and “1 open review” are on exactly while it’s the person’s turn (a failed author’s own need shows first); and an ask never waits on an idle agent.
 - **It catches a broken version.** Of 13, each with one rule taken out, 12 broke: from 1 room in 150 (asked agents not kept asked) to 82 in 150 (a revision that keeps who was asked). The one whose asks a restart loses broke in 27 of 100 rooms that restart often, where the right version broke in none of 100 with 417 restarts. The 13th, without `owes` reading `asked`, changes only when a stale ask is dropped, which the model doesn’t check: case 3a.14 holds it.
+- **It must see the state, too.** Its first run of two people was clean with the rule taken out, since it compared only who was asked. Comparing the state, and with rooms where people do most of the talking, that version broke in 75 of 200.
+- **Not covered:** writes held behind a commit (3a.37 is the build’s), the page, hosts and real agents.
 - **What it found in the drafts:** a revision that left the person’s need on; an ask for an older revision that counted for the new one; a Stop that lost a newer ask; an author’s Stop that threw on a `no_review` entry; a stopped retry nobody told of; and an agent asked twice when one update named it and addressed its comment.
 
 **Turns, against `main`’s rules,** in scripts with four reviewers, each naming or @-mentioning all four:
