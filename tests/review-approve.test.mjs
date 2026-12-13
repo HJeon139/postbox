@@ -101,15 +101,15 @@ test('a reviewer reopens its resolved comment whose text is gone, and its outdat
   await s.settle();
 });
 
-test('an approval that stands can be sent again while it has an addressed comment to resolve, and not once it has none', async () => {
+test('an approval that stands isn’t sent again for a comment addressed since: the person resolves that one', async () => {
   const s = await addressed();
   s.submit({ verdict: 'approve', comments: [] });
   await s.settle();
   s.update({ threads: s.item().block.threads.map((/** @type {any} */ t) => (t.id === 'you-1-3' ? { ...t, status: 'resolved' } : t)) });
   await s.settle();
   assert.equal(s.thread('you-1-3').status, 'addressed');
-  s.submit({ verdict: 'approve', comments: [] });
-  assert.equal(s.thread('you-1-3').status, 'resolved');
-  await s.settle();
   assert.throws(() => s.submit({ verdict: 'approve', comments: [] }), /Nothing new to send/);
+  s.submit({ verdict: 'approve', comments: [{ line: 1, text: 'More.' }] });
+  assert.equal(s.thread('you-1-3').status, 'addressed', 'with words it’s a comment, which resolves nothing');
+  await s.settle();
 });

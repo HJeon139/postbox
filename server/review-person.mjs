@@ -115,10 +115,20 @@ function strayReply(it, values) {
 }
 
 /**
+ * The threads the person’s Approve resolves (designs/review-experience.md, decision 1): theirs that the review’s agent
+ * addressed, but for any they reply in as they approve. @param {any} block @param {any} values  the answer’s @returns {string[]}
+ */
+export function settledByApproval(block, values) {
+  if (block.type !== 'review' || values?.verdict !== 'approve') return [];
+  const said = new Set((Array.isArray(values.comments) ? values.comments : []).map((c) => c.threadId));
+  return (block.threads ?? []).filter((t) => t.status === ADDRESSED && t.comments[0]?.author === PERSON && !said.has(t.id)).map((t) => t.id);
+}
+
+/**
  * What the person’s answer to a review writes beside it (#1143): the block with their comments as threads, and the
- * reviews that record them with its verdict (standing, shared/review-states.mjs), checked as a whole; and the event the
- * agent hears, each comment with its threadId. null when it isn’t a review. A reply in a thread it doesn’t have, or past the block’s bounds,
- * it’s refused, and nothing is written.
+ * reviews that record them with its verdict (standing, shared/review-states.mjs), checked as a whole, with what an
+ * approval resolves; and the event the agent hears, each comment with its threadId. null when it isn’t a review. A reply
+ * in a thread it doesn’t have, or past the block’s bounds, it’s refused, and nothing is written.
  * @param {any} apps @param {any} given  the review’s item @param {any} event  the answer’s, from buildEvent @param {number} revision
  */
 export function personAnswer(apps, given, event, revision) {
@@ -127,20 +137,24 @@ export function personAnswer(apps, given, event, revision) {
   const stray = strayReply(it, event.values);
   if (stray)
     throw httpError(422, `Your review wasn’t sent: it replies in thread “${stray.threadId}”, which this review doesn’t have. Reload the page and reply again.`);
-  const made = personReview(it, event.values, revision);
-  const { verdict } = event.values;
-  if (!made) return { patch: { reviews: [...(it.reviews ?? []), { person: true, verdict, revision, threads: [] }] }, event };
+  const resolved = settledByApproval(it.block, event.values);
+  const said = personReview(it, event.values, revision);
+  const alone = { person: true, verdict: event.values.verdict, revision, threads: [] };
+  if (!said && !resolved.length) return { patch: { reviews: [...(it.reviews ?? []), alone] }, event };
+  const made = said ?? { block: it.block, reviews: [...(it.reviews ?? []), alone], values: event.values };
+  const threads = made.block.threads.map((/** @type {any} */ t) => (resolved.includes(t.id) ? { ...t, status: 'resolved' } : t));
   // Past its bounds, said as what the person can do: resolve threads, or ask its agent to show a new block.
   const full = [];
-  threadsError(made.block.threads, full, personNext(it.handle));
+  threadsError(threads, full, personNext(it.handle));
   if (full.length) throw httpError(422, `Your review wasn’t sent, so it still waits on you. ${full.join(' ')}`);
-  const v = validateBlock(made.block, { imageOrigins: apps.config.imageOrigins });
+  const v = validateBlock({ ...made.block, threads }, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok)
     throw httpError(
       422,
       `Your review wasn’t sent: this block can’t hold its comments. ${v.errors.join(' ')} Ask @${it.handle} to show a new review block with the text so far, and comment there.`,
     );
-  return { patch: { block: v.block, reviews: made.reviews }, event: { ...event, values: made.values } };
+  const values = resolved.length ? { ...made.values, resolved } : made.values;
+  return { patch: { block: v.block, reviews: made.reviews }, event: { ...event, values } };
 }
 
 /**
