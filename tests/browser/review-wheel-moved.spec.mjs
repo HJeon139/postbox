@@ -144,6 +144,34 @@ test('in a topic thread, a review whose end still shows doesn’t take the perso
   expect(Math.abs(((await other.boundingBox())?.y ?? Number.NaN) - was), 'the review they read is still there').toBeLessThan(250);
 });
 
+test('a review that moves to the end takes the person along while they type at its foot, though what’s at the middle is the one after it', async ({ page }) => {
+  const r = await openScrolled(page, room, 'Types at its foot', 'in the conversation', 'Lines', { followed: true });
+  await r.block.locator('.g-mark[data-line]').last().click();
+  const box = r.block.locator('textarea[data-new-comment]');
+  await page.keyboard.type('Half a ');
+  await page.mouse.move(5, 5);
+  await box.evaluate((n) => window.scrollBy(0, n.getBoundingClientRect().top - 120));
+  await settled(page);
+  await replied(page, r);
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type('thought');
+  await expect(box).toHaveValue('Half a thought');
+});
+
+test('a review that moves to the end with the person near its end keeps what they read in sight, as near as there is room', async ({ page }) => {
+  const r = await openScrolled(page, room, 'Reads near its end', 'in the conversation', 'Lines', { followed: true });
+  const line = r.block.locator('.rv-line > .tx', { hasText: 'Paragraph 58 ' });
+  await line.evaluate((n) => window.scrollBy(0, n.getBoundingClientRect().top - 300));
+  await settled(page);
+  await line.hover();
+  await settled(page);
+  await replied(page, r);
+  await expect(line).toBeInViewport();
+  const top = await line.evaluate((n) => n.getBoundingClientRect().top);
+  const below = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+  expect(Math.abs(top - 300) < 2 || below < 2, 'where it was, or at the page’s end').toBe(true);
+});
+
 /** Another message from the author, after everything else. @param {any} r @param {string} title @param {string} [content] */
 function post(r, title, content = title) {
   const block = { id: `${title}-${r.blockId}`, type: 'review', version: 1, title: `${title}.md`, fallback: title, format: 'markdown', content };

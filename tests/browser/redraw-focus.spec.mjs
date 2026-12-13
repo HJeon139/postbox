@@ -5,7 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, frames, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, frames, settled, startPostbox, synced } from './postbox.mjs';
 
 const OTHER = 'A bucket name';
 const choice = (prompt) => ({
@@ -52,7 +52,7 @@ async function typing(page, width, before) {
   await expect.poll(() => !!itemOf()).toBe(true);
   const block = page.locator(`[data-block-item="${itemOf().id}"]`);
   await expect(block).toBeVisible();
-  if (before) await before({ toolsOf, page });
+  if (before) await before({ toolsOf, page, threadId: thread.id });
   await block.getByRole('radio', { name: OTHER }).click();
   const field = block.locator('input.input');
   await field.click();
@@ -151,4 +151,35 @@ test('#739 a field that comes back as a date input gets focus back without a car
   await synced(page, app);
   await frames(page);
   await expect(page.locator(`#${id}`)).toBeFocused();
+});
+
+test('a field the composer covers in part gets its focus back where it is: the view doesn’t scroll to show it', async ({ page }) => {
+  const notes = (/** @type {string} */ threadId) => {
+    for (let i = 0; i < 12; i++) arrange.post(app.rt, threadId, { kind: 'agent', text: `Note ${i}. ${'words '.repeat(60)}` });
+  };
+  // Messages before it and after it: room to scroll it to the composer, short of the end, which the view would follow.
+  const s = await typing(page, 1280, ({ toolsOf, threadId }) => {
+    notes(threadId);
+    toolsOf(asker.id).update_block({ block: choice('Name the bucket now.') });
+  });
+  notes(s.thread.id);
+  await synced(page, app);
+  const field = s.block.locator('input.input');
+  await page.mouse.move(5, 5);
+  // Scrolled by the person to where the composer’s top edge crosses it.
+  await field.evaluate((n) => {
+    const composer = /** @type {Element} */ (document.querySelector('#composer-input')?.closest('.composer-box'));
+    document.documentElement.scrollTop += n.getBoundingClientRect().top - composer.getBoundingClientRect().top + 10;
+  });
+  await settled(page);
+  const top = () => field.evaluate((n) => n.getBoundingClientRect().top);
+  const was = await top();
+  expect(was, 'low in the window, at the composer').toBeGreaterThan(600);
+  // In its place: an agent’s update would bring the block to the end.
+  arrange.setItem(app.rt, s.thread.id, s.itemOf().id, { block: choice('Name the bucket, please.') });
+  await synced(page, app);
+  await expect(s.block.getByText('Name the bucket, please.')).toBeVisible();
+  await settled(page);
+  await expect(field).toBeFocused();
+  expect(Math.abs((await top()) - was)).toBeLessThan(2);
 });

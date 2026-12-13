@@ -6,21 +6,21 @@
 // the pointer moved onto something you could click, or pressed. Then the view holds that, and goes on to the end once
 // the click is done or the pointer leaves it. A pointer left resting where you clicked aims at nothing.
 
-import { aimed, pointer, pressed } from './pointer-rest.mjs';
+import { pointer } from './pointer-rest.mjs';
+import { holdsFocus, isField, onItsWay, readFrom, shows } from './reading-rule.mjs';
 import { inSight } from './view-box.mjs';
 import { atEnd, box, skipped, viewTop } from './view-geometry.mjs';
+import { heard } from './view-heard.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
 /**
  * The element held, and the view it was taken in: how far below the view’s top it and its item were, the item before
- * that one, the view’s height, and whether it was following. From the view’s top, as full screen moves the panel’s up (#2211).
- * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, height: number, stuck: boolean }} Hold
+ * that one, the view’s height, and whether it was following. From the view’s top, as full screen moves the
+ * panel’s up (#2211). note: what it is, in a review, so it’s found again once its block is drawn anew (review-mark.mjs);
+ * found: it was, and isn’t noted anew yet. near: its review has just moved to the end, where there may not be the room
+ * below it to put it back, so it’s held as near as there is.
+ * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, height: number, stuck: boolean, note: any, found?: boolean, near?: boolean }} Hold
  */
-
-// What a click lands on: a control or a link. Not an agent app: inside its frame the page can’t see the pointer leave
-// or click, so a pointer resting there would hold a view that follows for as long as it rests (#1326’s review).
-const CONTROL =
-  'button, a[href], input, select, textarea, summary, label, [role="button"], [role="radio"], [role="checkbox"], [role="tab"], [role="link"], [role="menuitem"], [role="option"], [role="switch"]';
 
 /** The transcript’s item an element is in. @param {View} v @param {Element | null} n */
 function itemOf(v, n) {
@@ -29,9 +29,10 @@ function itemOf(v, n) {
   }
   return null;
 }
+const topOf = (/** @type {Element} */ n) => n.getBoundingClientRect().top;
 const sizeOf = (/** @type {Element} */ s) => `${s.clientWidth}x${s.clientHeight}`;
 /** The key of the item before this one: an item drawn anew in its place has the same, one moved to the end doesn’t. */
-function keyBefore(/** @type {Element} */ item) {
+export function keyBefore(/** @type {Element} */ item) {
   let n = item.previousElementSibling;
   while (n && !(n instanceof HTMLElement && n.dataset.key)) n = n.previousElementSibling;
   return n instanceof HTMLElement ? n.dataset.key : undefined;
@@ -49,6 +50,10 @@ function keyedNext(item, step) {
  * @param {View} v @param {Element} item
  */
 function settling(v, item) {
+  // Taller than the view, nothing beside it is in sight.
+  const r = itemBox(v, item);
+  const sight = inSight(v);
+  if (r.top <= sight.top && r.bottom >= sight.bottom) return skipped(item);
   const anchor = v.anchor && v.nodes.get(v.anchor.key);
   const near = [item, keyedNext(item, 'previousElementSibling'), keyedNext(item, 'nextElementSibling'), anchor];
   return near.some((n) => n instanceof HTMLElement && skipped(n));
@@ -82,42 +87,27 @@ function itemBox(v, item) {
   }
   return item.getBoundingClientRect();
 }
-/** Whether a click on an element is on its way: pressed, or the pointer moved onto a control. @param {Element} n */
-const onItsWay = (n) => pressed() || (aimed() && !!n.closest(CONTROL));
-/** The field in the transcript the person types in, while any of it is in sight. @param {View} v */
-function typedIn(v) {
+/** What has focus in the transcript, where the person is there (reading-rule.mjs) and any of it is in sight. @param {View} v */
+function focusedIn(v) {
   const n = document.activeElement;
-  if (!n?.matches('textarea, input') || !v.el.contains(n)) return null;
-  const r = n.getBoundingClientRect();
-  const sight = inSight(v);
-  return r.bottom > sight.top && r.top < sight.bottom ? n : null;
+  return n && v.el.contains(n) && holdsFocus(n) && shows(n, inSight(v)) ? n : null;
 }
-/** How far down from a gap what’s read is looked for, a step at a time: past a paragraph’s or a thread’s margin. */
-const STEPS = [0, 12, 24, 36];
 /**
- * What holds while reading: what a click on its way lands on, else the field the person types in, else what’s at the
- * pointer, or at the middle of the view with the pointer off the transcript. In a gap, as between two paragraphs or
- * beside them, the element there is all of what’s around it, whose top can be thousands of pixels up, and everything
- * between wraps anew with the width (#2211). So there it’s what comes just below the gap, in the same item; between two
- * items or beside them, in the anchor’s.
- * @param {View} v @param {Element} s @param {Element | null} pointed  what’s at the pointer
+ * What holds while reading, by the rule (reading-rule.mjs). Just below a gap between two items or beside them, it’s what
+ * is in the anchor’s.
+ * @param {View} v @param {Element} s @param {Element | null} pointed  what’s at the pointer @param {Element | null} focused
  */
-function readAt(v, s, pointed) {
+function readAt(v, s, pointed, focused) {
   const over = pointed && v.el.contains(pointed) ? pointed : null;
   if (over && onItsWay(over)) return over;
-  const field = typedIn(v);
-  if (field) return field;
-  const mid = middleOf(v, s);
-  const y = over ? /** @type {{ y: number }} */ (pointer()).y : mid.y;
-  const around = (/** @type {Element} */ n) => n.childElementCount > 0 && y - n.getBoundingClientRect().top > STEPS[STEPS.length - 1];
-  const at = over ?? document.elementFromPoint(mid.x, y);
-  if (!at || !around(at)) return at;
-  const item = itemOf(v, at) ?? v.nodes.get(v.anchor?.key ?? '');
-  for (const step of STEPS) {
-    const n = document.elementFromPoint(mid.x, y + step);
-    if (n && item?.contains(n) && !around(n)) return n;
-  }
-  return at;
+  if (focused) return focused;
+  const middle = middleOf(v, s);
+  const at = (/** @type {number} */ x, /** @type {number} */ y) => document.elementFromPoint(x, y);
+  const inItem = (/** @type {Element} */ n) => {
+    const item = itemOf(v, over ?? at(middle.x, middle.y)) ?? v.nodes.get(v.anchor?.key ?? '');
+    return !!item?.contains(n);
+  };
+  return readFrom(over, middle, at, inItem);
 }
 /** The pointer, when it’s in sight of the transcript; whether it’s over it, the element there says (takeHold). @param {View} v */
 function pointerOver(v) {
@@ -130,53 +120,102 @@ function pointerOver(v) {
 /**
  * Takes the element to hold, where it is now: called once the view has held its place, so nothing has moved since
  * the last frame drew; or, following, as the pointer presses (view-bind.mjs), wherever what it pressed is by then
- * (#1653). Reading, at the pointer, else the middle of the view; not while a jump’s target holds the
- * place (view-jump.mjs), nor at the end, where a window grown taller clamps the view short of the place its anchor
- * keeps to go back to (#837), nor while a reply in sight is laid out at an estimate, which moves what’s around it as it
- * draws (#1257): once it draws, the view holds its place again and takes the hold then (holdAnchor).
+ * (#1653). Reading, by the rule (readAt); not at the end, where a window grown taller clamps the view short of the
+ * place its anchor keeps to go back to (#837), nor while a reply in sight is laid out at an estimate, which moves
+ * what’s around it as it draws (#1257): once it draws, the view holds its place again and takes the hold then
+ * (holdAnchor). A jump’s target (view-jump.mjs) stays held until the person scrolls, aims a click or types.
  * Following, only where a click would land: a control the pointer moved onto, or anything under a click started; a
  * reply at its estimate stops neither (#1632).
  * @param {View} v
  */
 export function takeHold(v) {
-  v.hold = null;
+  const was = v.hold;
   const s = box(v);
+  const p = s && !v.dead && v.el.isConnected ? pointerOver(v) : null;
+  const pointed = p && document.elementFromPoint(p.x, p.y);
+  const focused = v.pinned || !v.stuck ? focusedIn(v) : null;
+  const clicking = !!pointed && v.el.contains(pointed) && onItsWay(pointed);
+  if (v.pinned && !clicking && !(focused && isField(focused))) return;
+  v.pinned = false;
+  v.hold = null;
   if (!s || v.dead || !v.el.isConnected) return;
-  const reading = !v.stuck && v.anchor && !v.pinned && !atEnd(s);
+  const reading = !v.stuck && v.anchor && !atEnd(s);
   if (!v.stuck && !reading) return;
-  const p = pointerOver(v);
-  let node = p && document.elementFromPoint(p.x, p.y);
-  if (reading) node = readAt(v, s, node);
+  const node = reading ? readAt(v, s, pointed, focused) : pointed;
+  if (reading && was && !(node && v.el.contains(node))) return stillHeld(v, s, was);
   const item = itemOf(v, node);
-  if (!node || !item) return;
+  // A review full screen has an owner of its own (review-full-hold.mjs).
+  if (!node || !item || node.closest('.rv-full')) return;
   // Following, only a click on its way holds: a press, or a control the pointer moved onto. It holds even beside a
   // reply at its estimate: without a hold the view follows the end out from under the pointer, and what that reply
   // moves as it draws is what the hold puts back (#1632). Reading, not beside one (#1257).
-  const clicking = onItsWay(node);
-  if (v.stuck ? !clicking : settling(v, item)) return;
+  if (v.stuck ? !onItsWay(node) : settling(v, item)) return;
   // Not one that isn’t laid out in its item, as an app full screen, fixed over the page: a scroll doesn’t move it.
   const r = node.getBoundingClientRect();
   const ir = itemBox(v, item);
   if (r.top < ir.top - 1 || r.bottom > ir.bottom + 1) return;
-  const top = viewTop(v, s);
-  const [key, after] = [/** @type {string} */ (item.dataset.key), keyBefore(item)];
-  v.hold = { node, key, after, at: r.top - top, itemAt: ir.top - top, height: s.clientHeight, stuck: v.stuck };
+  v.hold = holdOf(v, s, { node, item, top: r.top, itemTop: ir.top });
+}
+/** Something is over the page, as a sheet or a tall composer: what was held still is, while it’s in sight. @param {View} v @param {Element} s @param {Hold} was */
+function stillHeld(v, s, was) {
+  if (!was.node.isConnected || !shows(was.node, inSight(v))) return;
+  was.at = was.node.getBoundingClientRect().top - viewTop(v, s);
+  v.hold = was;
+}
+/**
+ * A hold on node, in item, where they are on the screen, with a note of what it is.
+ * @param {View} v @param {Element} s @param {{ node: Element, item: HTMLElement, top?: number, itemTop?: number }} at @returns {Hold}
+ */
+export function holdOf(v, s, { node, item, top = topOf(node), itemTop = topOf(item) }) {
+  const from = viewTop(v, s);
+  const note = node === item ? null : v.marks.note(node, inSight(v));
+  const key = /** @type {string} */ (item.dataset.key);
+  return { node, key, after: keyBefore(item), at: top - from, itemAt: itemTop - from, height: s.clientHeight, stuck: v.stuck, note };
+}
+/** Holds el, if it’s in sight and the view isn’t following: the control the person used, as what it asked for is drawn. @param {View} v @param {Element} el */
+export function keep(v, el) {
+  const s = box(v);
+  const item = itemOf(v, el);
+  if (!s || v.stuck || !item) return;
+  // A scroll the view hasn’t heard of yet is where el is now already.
+  heard(v, s);
+  if (shows(el, inSight(v))) v.hold = holdOf(v, s, { node: el, item });
+}
+/** Whether what’s held was drawn anew and isn’t found again yet. @param {View} v */
+export const lost = (v) => !!v.hold?.note && !v.hold.node.isConnected;
+/** Room between the view’s top and a line that comes there, its thread gone. */
+const GAP = 8;
+/**
+ * Finds what’s held in its item, drawn anew, and holds that where it was. It’s looked for once: if nothing of it is
+ * there, its item’s top holds. @param {View} v @param {Element} s @param {Hold} h @param {HTMLElement} item
+ */
+function refind(v, s, h, item) {
+  const block = item.querySelector('[data-block-item]');
+  const found = block && v.marks.find(h.note, block);
+  if (!found || found.el.closest('.rv-full')) {
+    h.note = null;
+    return;
+  }
+  h.node = found.el;
+  h.at = found.top ? inSight(v).top - viewTop(v, s) + GAP : h.at + found.by;
+  h.found = true;
 }
 
 /**
- * What holds, and where: the element held, or its item’s top once the element is gone, as when a block is drawn
- * anew in its place. Null once the item is gone from there too (an app or a block updated moves to the end, #49),
- * while the view holds a jump’s target, and once the view follows or stops following; the view’s anchor holds then. A
- * scroll box of another size keeps it: its text wraps anew, so the anchor’s top would move what you read (#2211).
+ * What holds, and where: the element held, found again when its review is drawn anew (refind); or its item’s top once
+ * the element is gone, as when another block is drawn anew in its place. Null once the item is gone from there too (an
+ * app or a block updated moves to the end, #49), and once the view follows or stops following; the view’s anchor holds
+ * then. A scroll box of another size keeps it: its text wraps anew, so the anchor’s top would move what you read (#2211).
  * @param {View} v @returns {{ n: Element, at: number, item: Element } | null}
  */
 export function heldNode(v) {
   const h = v.hold;
   const s = box(v);
-  if (!h || !s || v.pinned || h.stuck !== v.stuck) return null;
+  if (!h || !s || h.stuck !== v.stuck) return null;
   const item = v.nodes.get(h.key);
   if (!item?.isConnected || keyBefore(item) !== h.after) return null;
   const top = viewTop(v, s);
+  if (lost(v)) refind(v, s, h, item);
   if (h.node.isConnected && item.contains(h.node)) return { n: h.node, at: top + h.at, item };
   return { n: item, at: top + h.itemAt, item };
 }
@@ -195,13 +234,24 @@ export const outdated = (v) => !v.hold?.node.isConnected || v.hold.height !== bo
 export function holdNode(v, { n, at, item }, s) {
   const d = n.getBoundingClientRect().top - at;
   // Where it was: nothing moved, so nothing more to read (#572).
-  if (Math.abs(d) < 1) return true;
+  if (Math.abs(d) < 1) return renoted(v);
   s.scrollTop += d;
   v.lastTop = s.scrollTop;
-  if (!v.hold || Math.abs(n.getBoundingClientRect().top - at) >= 1) {
+  const off = n.getBoundingClientRect().top - at;
+  if (!v.hold || (Math.abs(off) >= 1 && !v.hold.near)) {
     v.hold = null;
     return false;
   }
+  if (v.hold.near) v.hold.at += off;
+  v.hold.near = false;
   v.hold.itemAt = item.getBoundingClientRect().top - viewTop(v, s);
+  return renoted(v);
+}
+/** Found again and back where it was, what’s held is noted anew: the block it’s in is another. @param {View} v */
+function renoted(v) {
+  const h = v.hold;
+  if (!h?.found) return true;
+  h.note = v.marks.note(h.node, inSight(v)) ?? h.note;
+  h.found = false;
   return true;
 }

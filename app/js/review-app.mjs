@@ -7,9 +7,11 @@ import { mountApp } from './apps.mjs';
 import { h } from './dom.mjs';
 import { keepPlayers } from './md-video.mjs';
 import { startComment } from './review-draft.mjs';
+import { redrawnFull } from './review-full.mjs';
 import { graft, keepOnPage, onPage } from './review-graft.mjs';
 import { attachMarks, markControls, paintMarks, regionNote, versionOf } from './review-marks.mjs';
 import { regionsOf, renumberDraft } from './review-region-numbers.mjs';
+import { keepUsed } from './view-jump.mjs';
 
 /** The anchor of a comment on the app as a whole: what the agent reads in the answer. */
 export const WHOLE_APP = 'the whole app';
@@ -34,6 +36,7 @@ export function rerenderAround(itemId, node, build) {
   for (const [id, ref] of onPage) if (!ref.deref()?.isConnected) onPage.delete(id);
   const keptEl = onPage.get(itemId)?.deref();
   const cur = node.isConnected ? node : (keptEl ?? node);
+  keepUsed(cur);
   // Only a mounted app is kept: one that said it isn’t available mounts afresh, in case it is now.
   const app = cur.querySelector('.app-review-wrap > .rv-app:has(> .app-body)');
   keeping = app ? { itemId, key: app.dataset.app } : null;
@@ -45,6 +48,8 @@ export function rerenderAround(itemId, node, build) {
   }
   const slot = app ? n.querySelector('.app-review-wrap > .rv-app[data-kept]') : null;
   if (!app || !slot) {
+    // Full screen, its box stays on the page, and the person’s place in it (review-full.mjs).
+    if (cur.isConnected && redrawnFull(cur, n)) return cur;
     // Both on the page at once, so what plays in the old one moves to the new (#2219).
     cur.before(n);
     keepPlayers(cur, n);
@@ -56,6 +61,10 @@ export function rerenderAround(itemId, node, build) {
   keepOnPage(itemId, cur);
   return cur;
 }
+
+/** The buttons that comment on the app itself: one mark for both, so the one the mouse is on stays (review-mark.mjs). @param {() => void} onWhole @param {HTMLElement} mark */
+const appActions = (onWhole, mark) =>
+  h('div.rv-app-actions', { 'data-part': 'app-actions' }, h('button.btn.sm', { type: 'button', onclick: onWhole }, 'Comment on the whole app'), mark);
 
 /**
  * The app and its comments, by anchor.
@@ -93,7 +102,7 @@ export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {
   const marks = { b, d, done, shown, version, rerender };
   if (!done) {
     const mark = markControls(itemId, marks);
-    pins.append(h('div.rv-app-actions', h('button.btn.sm', { type: 'button', onclick: onWhole }, 'Comment on the whole app'), mark.button), hint);
+    pins.append(appActions(onWhole, mark.button), hint);
     if (mark.help) pins.append(mark.help, mark.status);
   }
   if (!kept)

@@ -1,7 +1,8 @@
 // The person’s own scroll in a review is never held back or replayed by an agent’s update (designs/review-experience.md,
 // “Revisions don’t move the person”; #2243): a wheel turn over the review scrolls at once, by its own amount, and an
-// agent’s reply that lands after it keeps the place the person scrolled to. The place is the source line review-place.mjs
-// keeps, not the block’s top: a reply grows the threads above the view, which moves the block’s top but not that line.
+// agent’s reply that lands after it keeps the place the person scrolled to. The place is what’s
+// under the mouse (designs/architecture/reading-place.md, “The rule”), not the block’s top: a reply grows the threads
+// above the view, which moves the block’s top but not that line.
 // review-wheel-race.spec.mjs has the reply landing while the person is still scrolling.
 
 import { expect, test } from '@playwright/test';
@@ -14,12 +15,12 @@ import {
   linesOf,
   movesSince,
   openScrolled,
-  placeOf,
   reply,
   SHARED,
   scrolled,
+  scrollOf,
   sizesWithoutMoving,
-  topOf,
+  underMouse,
   wheel,
 } from './review-wheel.mjs';
 
@@ -39,13 +40,16 @@ for (const [where, view] of SHARED)
     // lands, which the review holds the place through.
     const r = await openScrolled(page, room, `Wheel, ${where}, ${view}`, where, view);
     await wheel(page, r.block, -1200);
-    const at = await placeOf(r.block);
+    const { height } = await scrollOf(r.block);
+    const read = await underMouse(page, r.block);
+    const topOf = () => read.evaluate((n) => n.getBoundingClientRect().top);
+    const was = await topOf();
     reply(r);
     await synced(page, room.app);
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await settled(page);
-    expect((await placeOf(r.block)).height, 'the reply grew the draft’s threads').toBeGreaterThan(at.height);
-    expect.soft(Math.abs((await topOf(r.block, at.key)) - at.top), 'the line the person reads stays where it was').toBeLessThan(2);
+    expect((await scrollOf(r.block)).height, 'the reply grew the draft’s threads').toBeGreaterThan(height);
+    expect.soft(Math.abs((await topOf()) - was), 'what the person reads stays where it was').toBeLessThan(2);
     // The next wheel turn moves the view by its own amount: nothing of the first is replayed.
     await wheel(page, r.block, -200);
   });
@@ -76,8 +80,7 @@ for (const [where, view] of SHARED)
       await page.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
     }
     await scrolled(page, r.block);
-    // Full screen, the browser’s own anchoring puts the growth back, so its scroll isn’t only the turns’.
-    const by = where === 'full screen' ? 240 : await scrolledUp();
+    const by = await scrolledUp();
     expect(by, 'six 40 px turns scroll').toBeGreaterThan(200);
     expectMovedBy(await movesSince(r.block, was), by, by, 'what the browser scrolled');
   });
@@ -164,6 +167,21 @@ for (const [where, view] of SHARED.slice(1, 2))
     await shown.click();
     await expect(r.block.locator('.diagram pre')).toBeVisible();
   });
+
+test('after a change of theme, a diagram is in the page’s theme, and stays drawn through the next reply', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  const r = await openScrolled(page, room, 'Theme changes', 'in the conversation', 'Preview', { drawn: true });
+  const diagram = r.block.getByTitle('Diagram');
+  await expect(diagram).toHaveAttribute('src', /theme=light/);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(diagram).toHaveAttribute('src', /theme=dark/);
+  const frame = await diagram.elementHandle();
+  reply(r);
+  await synced(page, room.app);
+  await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
+  await expect(diagram).toHaveAttribute('src', /theme=dark/);
+  expect(await diagram.evaluate((now, before) => now === before, frame), 'the same frame').toBe(true);
+});
 
 test('full screen, in Preview, the words comments quote stay highlighted through a reply', async ({ page }) => {
   const r = await openScrolled(page, room, 'Highlights', 'full screen', 'Preview');

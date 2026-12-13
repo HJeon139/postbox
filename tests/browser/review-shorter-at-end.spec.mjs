@@ -144,3 +144,30 @@ test('another block that gets much shorter at the end stays in sight: a long for
   await expect.poll(() => heightOf(last)).toBeLessThan(was / 2);
   await inSight('the app', was);
 });
+
+test('at the end, a review that loses under half the view stays where it is, and one that loses more brings the end back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = Array.from({ length: 60 }, (_, i) => `Line ${i} of it.`);
+  for (const [cut, stays] of /** @type {[number, boolean][]} */ ([
+    [8, true],
+    [20, false],
+  ])) {
+    // A page already open may not have heard of the next conversation yet, with the server’s events late.
+    await page.goto('about:blank');
+    const r = await room.open(page, `Loses ${cut} lines`, { content: lines.join('\n\n') });
+    await viewRadio(r.block, 'Preview').click();
+    await toEnd(page, r.block);
+    await page.mouse.move(5, 5);
+    const line = r.block.getByText('Line 35 of it.', { exact: true });
+    const topOf = () => line.evaluate((n) => n.getBoundingClientRect().top);
+    const [was, height] = [await topOf(), await heightOf(r.block)];
+    r.reviseTo(lines.slice(0, -cut).join('\n\n'), lines.join('\n\n'));
+    await synced(page, room.app);
+    await settled(page);
+    const lost = height - (await heightOf(r.block));
+    expect(lost < 450, `${lost} px of the view’s 900 lost`).toBe(stays);
+    const moved = Math.abs((await topOf()) - was);
+    if (stays) expect(moved, 'it stays').toBeLessThan(2);
+    else await expect(submitIn(r.block), 'the end is in sight').toBeInViewport({ ratio: 1 });
+  }
+});

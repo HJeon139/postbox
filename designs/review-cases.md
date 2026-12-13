@@ -164,22 +164,30 @@ Server changes: Reopen, the person’s or its starter’s, on a resolved thread 
 
 | # | When | Then | From |
 |---|---|---|---|
-| 4.1 | The person reads reply 20 of 40 in an open thread, and agents reply in it | that reply doesn’t move | Ruling |
+| 4.1 | The person reads reply 20 of 40 in an open thread, and agents reply in it, above it, or both | that reply doesn’t move, with the mouse on it or away | Ruling |
 | 4.2 | The same on an older revision, while other threads finish | it doesn’t move | Ruling |
 | 4.3 | The same, and a revision lands | it doesn’t move, if its thread stays where it was drawn | Ruling |
-| 4.4 | The comment they read leaves the draft or is deleted | the draft’s nearest line holds, as today | New |
+| 4.4 | The comment they read leaves the draft or is deleted | the nearest of what they saw beside it holds: the comment before it, else the line its thread was on, else the line after it. With nothing they saw left, that line comes to the top | New |
 | 4.5 | They scroll by wheel, touch or keys meanwhile | all of it counts | Today |
-| 4.6 | Full screen, and a thread’s panel | the same | Today |
-| 4.7 | The conversation’s loaded messages stop short of its newest, and a revision moves the review open full screen | full screen shows the revision | New |
+| 4.6 | Full screen, and a thread’s panel, at 375 px too | the same | Ruling |
+| 4.7 | The conversation’s loaded messages stop short of its newest, and a revision moves the review open full screen | full screen shows that revision and each one after it; closed, the line that says it moved is there, with the focus | New |
 | 4.8 | An update lands in full screen | the item keeps its position and count for a screen reader | New |
-| 4.9 | The pointer moves onto a button while the person has a comment box open, and an update lands | the button stays under the pointer | Today; a test (#2251) |
-| 4.10 | The window gets taller while they read, and an update lands after | the line now at the middle doesn’t move | Today; a test (#2251) |
-| 4.11 | A click, and then an update | the place held before the click is let go | Today; a test (#2244) |
-| 4.12 | A thread opens at its review’s top, and a comment redraws the review before its diagram has | it’s still at its top | New (#2251: 1 of 10 loads lands past it) |
-| 4.13 | The person scrolls, clicks or types as it opens | it’s never moved back to the top | Today; a test (#2251) |
-| 4.14 | The newest message shrinks at the end, and still reaches just past the middle of the view | it stays where it was; a little shorter, and the end comes back | Today; a test (#2256) |
+| 4.9 | The mouse moves onto a button while the person has a comment box open, and an update lands between them | the button stays under the mouse; the box stays once the mouse leaves it | New |
+| 4.10 | The window gets taller while they read, and an update lands after | what’s at the middle now doesn’t move | New |
+| 4.11 | They press a control, as to open or close a thread, or delete their draft comment, by mouse or keyboard; and then an update lands | the control, or what was beside it, stays where it was as they pressed | New |
+| 4.12 | A thread opens at its review’s top, and a comment redraws the review before its diagram has | it’s still at its top | New |
+| 4.13 | The person scrolls, clicks or types as it opens | what they see stays where it is | New |
+| 4.14 | The newest message shrinks at the end | it stays where it was while it lost less than half the view; more, and the end comes back | Today |
+| 4.15 | They go on by keyboard: a reply opened and typed, or the focus on a button, and replies land above it | the box or the button stays, while it’s in sight | New |
+| 4.16 | They read their own draft comment, and replies land in its thread | it stays | New |
+| 4.17 | They read the middle of a paragraph taller than the view, and something lands above | that row of it stays | New |
+| 4.18 | The thread they read in is resolved or opened again, with a reply | the reply they read stays | New |
+| 4.19 | The mouse is on a line’s number, or on one of two links that read the same, and something lands above | that line, or that link, stays | Today |
+| 4.20 | Something over the page covers the middle, and an update lands | what they read under it stays | Today |
+| 4.21 | A diagram below hasn’t come, full screen, and the page ends sooner for it | they’re back where they were once it has | New |
+| 4.22 | They play a video full screen and change something in the review themself | it plays on, where it was | New |
 
-It also settles five parts of #2244 that can go with every spec still passing: each gets a test that needs it, or is deleted.
+“What they read” is by one rule, in [`architecture/reading-place.md`](architecture/reading-place.md): what a click is on its way to, then where they type or the keyboard’s focus shows, what a link or a button took them to, what’s under the mouse, and what’s at the middle of the view. Each part of #2244 gets a test that needs it, or is gone.
 
 ## 5. The journal, unused
 
