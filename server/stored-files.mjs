@@ -49,9 +49,10 @@ function drained(res) {
 /**
  * Writes a stream to the answer, waiting while the page is behind. A page that goes away stops the reading; a damaged
  * file, found at its end, cuts the answer short of its length, so the page never takes it as whole, and is logged.
+ * A review’s files are sent so too (review-file-route.mjs).
  * @param {import('node:http').ServerResponse} res @param {import('node:stream').Readable} bytes @param {string} id
  */
-async function sendAll(res, bytes, id) {
+export async function sendAll(res, bytes, id) {
   try {
     // Leaving the loop early destroys the stream, which closes the file (Blobs.stream).
     for await (const chunk of bytes) {

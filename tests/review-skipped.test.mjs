@@ -3,11 +3,11 @@
 // draft, and no path of it reaches the page unless the draft names the file by that path.
 
 import assert from 'node:assert/strict';
-import { chmod, mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, symlink, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as arrange from './arrange.mjs';
-import { png, reviewBlock, setup } from './review-files-fixture.mjs';
+import { copiesIn, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 const ZIP = Buffer.from('PK\x03\x04 not an image');
 const MiB = 1024 * 1024;
@@ -25,7 +25,6 @@ async function withFigures() {
   return f;
 }
 const paths = (...names) => names.map((n) => ({ path: `figs/${n}` }));
-const blobCount = async (f) => (await readdir(join(f.root, 'blobs'), { recursive: true }).catch(() => [])).filter((p) => /[0-9a-f]{62}$/.test(p)).length;
 /** The names of the files a review took, and what it skipped, each with its why. */
 const taken = (f, id) => f.review(id).files.map((x) => x.name);
 const skipped = (f, id) => Object.fromEntries((f.review(id).skipped ?? []).map((x) => [x.name, x.why]));
@@ -35,7 +34,8 @@ test('#2219 a review that names a ZIP shows with its other three files, and the 
   const r = await f.call('show_block', reviewBlock('fig', paths('a.png', 'clip.zip', 'b.png', 'c.png')));
   assert.equal(r.isError, false, r.text);
   assert.deepEqual(taken(f, 'fig'), ['a.png', 'b.png', 'c.png']);
-  const why = 'It isn’t a PNG, JPEG, GIF or WebP image (Postbox checks its bytes, not its name). Send one of those instead.';
+  const why =
+    'It isn’t a PNG, JPEG, GIF or WebP picture, or an MP4, MOV, WebM or MKV video (Postbox checks its bytes, not its name). Send one of those instead.';
   assert.deepEqual(r.text.split('\n'), ['Shown block fig.', `Skipped “clip.zip”: ${why}`]);
   assert.deepEqual(skipped(f, 'fig'), { 'clip.zip': why });
 });
@@ -45,7 +45,8 @@ test('#2219 each file that can’t be read is skipped with its own reason, and n
   await writeFile(join(f.root, 'secret.png'), png(4, 3));
   await symlink(join(f.root, 'secret.png'), join(f.folder, 'figs/link.png'));
   await mkdir(join(f.folder, 'figs/folder.png'));
-  await writeFile(join(f.folder, 'figs/big.png'), png(4, 3, 5 * MiB));
+  await writeFile(join(f.folder, 'figs/big.png'), png(4, 3));
+  await truncate(join(f.folder, 'figs/big.png'), 100 * MiB + 1);
   await writeFile(join(f.folder, 'figs/wide.png'), png(8193, 1));
   await writeFile(join(f.folder, 'figs/locked.png'), png(4, 3));
   await chmod(join(f.folder, 'figs/locked.png'), 0o000);
@@ -58,7 +59,7 @@ test('#2219 each file that can’t be read is skipped with its own reason, and n
     'gone.png': 'There’s no file at its path. Check the path, then send it again.',
     'link.png': outside,
     'folder.png': 'It’s a folder, a pipe or something else that isn’t a file. Send the file itself.',
-    'big.png': 'It’s over 5 MiB, the most one file can be. Send a smaller one.',
+    'big.png': 'It’s over 100 MiB, the most one file can be. Send a smaller one.',
     'wide.png': 'It’s 8,193 × 1 px, and an image can be at most 8,192 px on a side. Scale it down and send it again.',
     'locked.png': 'Postbox couldn’t open it. Check that its permissions let you read it, then send it again.',
     'secret.png': outside,
@@ -66,13 +67,14 @@ test('#2219 each file that can’t be read is skipped with its own reason, and n
   assert.ok(!JSON.stringify(f.review('fig')).includes(f.root), 'nothing the page gets holds a path on this computer');
 });
 
-test('#2219 the files past 20 MiB together are skipped, and the ones that fit, in the order sent, are taken', async () => {
+test('#2219 files here have no limit together, and one can be 100 MiB', async () => {
   const f = await withFigures();
-  for (let i = 0; i < 5; i++) await writeFile(join(f.folder, `figs/m${i}.png`), png(4, 3, 4.5 * MiB));
-  const r = await f.call('show_block', reviewBlock('fig', paths('m0.png', 'm1.png', 'm2.png', 'm3.png', 'm4.png', 'a.png')));
+  for (let i = 0; i < 5; i++) await writeFile(join(f.folder, `figs/m${i}.png`), png(4 + i, 3, 4.5 * MiB));
+  await writeFile(join(f.folder, 'figs/most.png'), png(4, 3));
+  await truncate(join(f.folder, 'figs/most.png'), 100 * MiB);
+  const r = await f.call('show_block', reviewBlock('fig', paths('m0.png', 'm1.png', 'm2.png', 'm3.png', 'm4.png', 'most.png')));
   assert.equal(r.isError, false, r.text);
-  assert.deepEqual(taken(f, 'fig'), ['m0.png', 'm1.png', 'm2.png', 'm3.png', 'a.png']);
-  assert.match(skipped(f, 'fig')['m4.png'], /over 20 MiB, the most they can be together\. Send a smaller one/);
+  assert.deepEqual(taken(f, 'fig'), ['m0.png', 'm1.png', 'm2.png', 'm3.png', 'm4.png', 'most.png']);
 });
 
 test('#2219 a review whose every file is bad still shows', async () => {
@@ -221,7 +223,7 @@ test('#2219 files that isn’t a list, or an invalid block, is still refused who
   assert.equal(r.isError, true);
   assert.ok(!r.text.includes('Skipped'), r.text);
   assert.equal(f.review('fig'), undefined);
-  assert.equal(await blobCount(f), 0);
+  assert.deepEqual(await copiesIn(f), []);
 });
 
 test('#2219 another agent that reads the review reads which files were skipped, and why', async () => {
@@ -231,4 +233,15 @@ test('#2219 another agent that reads the review reads which files were skipped, 
   assert.match(read.text, /Files it was sent and shows without:\n- “clip\.zip”: It isn’t a PNG/);
   const line = arrange.describeItem(f.rt, f.review('fig'), null, 2000, null);
   assert.match(line, /“clip\.zip”: It isn’t a PNG/);
+});
+
+test('#2219 a file named with a macOS screenshot’s narrow space keeps the path the draft names it by', async () => {
+  const f = await withFigures();
+  const path = 'figs/Shot at 8.04\u202fPM.png';
+  await writeFile(join(f.folder, path), png(4, 3));
+  await f.call('show_block', reviewBlock('fig', [{ path }], `![Shot](<${path}>)`));
+  assert.deepEqual(
+    f.review('fig').skipped.map((x) => [x.name, x.ref]),
+    [['Shot at 8.04 PM.png', 'figs/Shot at 8.04 PM.png']],
+  );
 });

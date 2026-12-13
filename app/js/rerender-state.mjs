@@ -3,7 +3,7 @@
 
 import { buildSteps } from './activity-paint.mjs';
 import { giveBackFocus } from './focus-back.mjs';
-import { keepDiagrams } from './md-enhance.mjs';
+import { keepLive } from './md-enhance.mjs';
 import { keepDrawn } from './view-skip.mjs';
 
 /** A stable key for the raw block, activity list, or one expandable thought. @param {HTMLElement} details */
@@ -35,7 +35,7 @@ export function replaceTranscriptItem(old, next, view) {
   keepDrawn(old, next);
   if (old) {
     old.before(next);
-    keepDiagrams(old, next);
+    keepLive(old, next);
     old.remove();
   }
   if (old) view?.redrawn();

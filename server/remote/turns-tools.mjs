@@ -4,12 +4,13 @@
 // Postbox has answered it: the reply is kept on the session, so a repeat gets the same answer and is never applied
 // twice.
 
-import { LIMITS } from '../../shared/limits.mjs';
+import { LIMITS, REVIEW_IMAGES } from '../../shared/limits.mjs';
 import { GONE_TOOLS } from '../../shared/mcp-tools.mjs';
 import { REMOTE_LIMITS, toolRoute } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
 import { noteAnswer } from '../empty-reply.mjs';
+import { pictureInfo } from '../media-check.mjs';
 import { keptIfShown } from '../review-files.mjs';
 import { isSkipCode } from '../review-skips.mjs';
 import { recordedTools } from '../scheduled-wakes.mjs';
@@ -104,8 +105,12 @@ async function applyTool(rts, live, m) {
   try {
     // show_app’s and update_app’s files, and a review block’s (#780), were read on the host (the broker), and come as base64.
     const app =
-      m.name === 'show_app' || m.name === 'update_app' ? await appFiles(rts, m.args) : await rts.rt.assets.blockFiles(live.sessionId, m.name, m.args, hostFile);
-    const r = await keptIfShown(app, (given) => tools[m.name](app.args, given));
+      m.name === 'show_app' || m.name === 'update_app'
+        ? await appFiles(rts, m.args)
+        : await rts.rt.assets.blockFiles(live.sessionId, m.name, m.args, { threadId: live.rt.threadId, opens: hostFiles() });
+    // The turn may have been stopped, or the store closed, while its files were stored.
+    const late = () => (live.rt.closed ? STOPPED_TEXT : closedTo(rts.rt, m.name));
+    const r = await keptIfShown(app, (given) => (late() ? { ok: false, message: late() } : tools[m.name](app.args, given)));
     noteAnswer(live.rt, m.name, r);
     return { ok: !(r.ok === false && !r.waiting), asksNoOne: r.asksNoOne === true, text: r.results ? JSON.stringify(r.results) : String(r.message ?? '') };
   } catch (e) {
@@ -140,13 +145,31 @@ async function appFiles(rts, args) {
 }
 
 /**
+ * How a review’s files from a host are opened, for one call: each whole, since its bytes came in the call, and a picture,
+ * up to REVIEW_IMAGES.reviewImagesBytes together. @returns {import('../review-files.mjs').Opens}
+ */
+function hostFiles() {
+  let together = 0;
+  return async (f, what, use) => {
+    const buf = hostFile(f, REVIEW_IMAGES.reviewImageBytes, what);
+    if (together + buf.length > REVIEW_IMAGES.reviewImagesBytes) throw new AgentFileError(`With ${what}, they’re over the limit together.`, 'together');
+    const chunks = async function* () {
+      yield buf;
+    };
+    const taken = await use({ size: buf.length, chunks, unchanged: async () => true }, pictureInfo);
+    if ('file' in taken) together += buf.length;
+    return taken;
+  };
+}
+
+/**
  * A review block’s file as the host’s broker sent it, { name, path, base64 } (#780): its bytes, for storeReviewFiles
  * to check as it checks a local agent’s. One the host couldn’t read comes as { name, path, skip }, a code for why
  * (#2219). The string is bounded before it’s decoded: no longer than max bytes take in base64, a multiple of 4 and
  * only the alphabet, so a host can’t make Postbox decode more than one image.
  * @param {any} f @param {number} max @param {string} what  “the file “a.png””
  */
-async function hostFile(f, max, what) {
+function hostFile(f, max, what) {
   if (isSkipCode(f?.skip)) throw new AgentFileError(`The host couldn’t read ${what}.`, f.skip);
   const over = new AgentFileError(`${what} is over its limit as it came from the host.`, 'over');
   const s = f?.base64;

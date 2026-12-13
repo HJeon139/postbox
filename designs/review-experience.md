@@ -237,7 +237,7 @@ Page cost is held to the scaling bound for live paths (O(1) in room history, at 
 ## Where this stands
 
 - **Tracking:** #2221.
-- **Merged:** stages 1 to 3 (the last on 12 December 2026), and of the next two, the panel’s width (#2251), one line each (#2259) and a bad file skipped (#2252).
+- **Merged:** stages 1 to 3 (the last on 12 December 2026), and of the next two, the panel’s width (#2251), one line each (#2259), a bad file skipped (#2252), and video and bigger GIFs (#2219).
 - **Next, stages 4 and 5,** in the order and by the rows of [`review-cases.md`](review-cases.md) and [`review-media-cases.md`](review-media-cases.md): small pull requests, each with its cases written as failing tests first. Both designs were attacked before any code (12 December 2026), and rewritten smaller: [`architecture/review-threads.md`](architecture/review-threads.md) for where comments are kept, [`architecture/review-media.md`](architecture/review-media.md) for media.
 
 ```mermaid

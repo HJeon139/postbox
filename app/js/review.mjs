@@ -38,7 +38,7 @@ export function renderReview(now, item, ctx, kit) {
   const past = viewed(item, now);
   const b = past ? { ...now, ...past.was, content: past.text ?? '', previous: undefined } : now;
   const d = past ? { ...newReviewDraft(b.content), mode: mine.mode, view: 'plain' } : mine;
-  const files = reviewFileKeys(ctx.threadId, item); // its attached images, as Preview resolves them (#780)
+  const files = reviewFileKeys(ctx.threadId, past?.files ?? item); // its own, or the older revision’s (#780, #2219)
   const onPage = d.on;
   // Draft comments name lines of the text they were written on. If the agent changed it under them (#123), each
   // follows its line into the new text; one whose line changed or went moves to the next line, marked. One on a
@@ -142,7 +142,7 @@ export function renderReview(now, item, ctx, kit) {
       d.mode = 'lines'; // for now, and not stored: they chose a line, not a view
       compose(line);
     };
-    box.append(renderPreview(b.content, { item, threadId: ctx.threadId, done, keys, composing: d.composing, ranged, threadBox, comment: compose, pick }));
+    box.append(renderPreview(b.content, { item, files, done, keys, composing: d.composing, ranged, threadBox, comment: compose, pick }));
   } else {
     const lines = splitLines(b.content);
     const doc = h('div.rv-doc', { class: b.format === 'code' ? 'code-doc code' : '', role: 'list', 'aria-label': 'Lines' });
@@ -172,7 +172,7 @@ export function renderReview(now, item, ctx, kit) {
         ? null
         : (e) => {
             if (el && e.target.closest('.rv-u') !== el) return;
-            if (e.target.closest('a, button, textarea, input, summary, .term, .rv-thread') || getSelection()?.toString()) return;
+            if (e.target.closest('a, button, textarea, input, summary, .md-player, .term, .rv-thread') || getSelection()?.toString()) return;
             compose(u.key);
           };
     // A box opened on a selection in Preview shows under its first line here, so a change of view never closes it.

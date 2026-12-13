@@ -10,7 +10,8 @@ import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
-const NOT_AN_IMAGE = 'It isn’t a PNG, JPEG, GIF or WebP image (Postbox checks its bytes, not its name). Send one of those instead.';
+const NOT_AN_IMAGE =
+  'It isn’t a PNG, JPEG, GIF or WebP picture, or an MP4, MOV, WebM or MKV video (Postbox checks its bytes, not its name). Send one of those instead.';
 const CONTENT = [
   '# The run, in pictures',
   '![Before](figs/before.png)',
@@ -49,8 +50,8 @@ async function room(title) {
   const [se] = arrange.sessionsIn(rt, t.id);
   const send = async (tool, content, names) => {
     const block = { id: 'run', type: 'review', version: 1, format: 'markdown', fallback: 'The run', content, files: names.map((n) => ({ path: `figs/${n}` })) };
-    const { args, files, skipped } = await arrange.blockFiles(rt, se.id, tool, { block });
-    const r = rt.toolsFor(se.id)[tool](args, { files, skipped });
+    const { args, ...given } = await arrange.blockFiles(rt, se.id, tool, { block });
+    const r = rt.toolsFor(se.id)[tool](args, given);
     expect(r.ok, r.message).toBe(true);
   };
   return { t, send };

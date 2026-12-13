@@ -39,10 +39,10 @@ async function showFigures(title, content = CONTENT) {
   const t = rt.createThread({ projectId, title, personaIds: [arrange.persona(rt, 'librarian').id] });
   const [se] = arrange.sessionsIn(rt, t.id);
   const block = { id: 'figures', type: 'review', version: 1, format: 'markdown', fallback: 'A draft with two figures', content };
-  const { args, files } = await arrange.blockFiles(rt, se.id, 'show_block', {
+  const { args, ...given } = await arrange.blockFiles(rt, se.id, 'show_block', {
     block: { ...block, files: [{ path: 'figs/today.png' }, { path: 'figs/trend.png' }] },
   });
-  const shown = rt.toolsFor(se.id).show_block(args, { files });
+  const shown = rt.toolsFor(se.id).show_block(args, given);
   expect(shown.ok, shown.message).toBe(true);
   const item = rt.store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'figures');
   return { t, item };
@@ -121,8 +121,8 @@ test.describe('at 375 px', () => {
     const t = rt.createThread({ projectId, title: 'A wide figure', personaIds: [arrange.persona(rt, 'librarian').id] });
     const [se] = arrange.sessionsIn(rt, t.id);
     const block = { id: 'wide', type: 'review', version: 1, format: 'markdown', fallback: 'A wide figure', content: '![Wide](figs/wide.png)' };
-    const { args, files } = await arrange.blockFiles(rt, se.id, 'show_block', { block: { ...block, files: [{ path: 'figs/wide.png' }] } });
-    expect(rt.toolsFor(se.id).show_block(args, { files }).ok).toBe(true);
+    const { args, ...given } = await arrange.blockFiles(rt, se.id, 'show_block', { block: { ...block, files: [{ path: 'figs/wide.png' }] } });
+    expect(rt.toolsFor(se.id).show_block(args, given).ok).toBe(true);
     const item = rt.store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'wide');
     await page.goto(`${app.origin}/#/t/${t.id}`);
     await synced(page, app);

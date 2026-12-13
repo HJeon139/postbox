@@ -6,16 +6,11 @@
 // less than DISK_RESERVE free is refused with that reason, before it’s written when the browser says its size, or as
 // soon as the disk fills while it streams.
 
-import { statfs as fsStatfs } from 'node:fs/promises';
+import { roomCheck } from './disk-room.mjs';
 import { httpError } from './helpers.mjs';
 import { decodePath } from './served-files.mjs';
 import { newId } from './store.mjs';
 import { uploadName } from './upload-name.mjs';
-
-/** The free disk space an upload leaves untouched, in bytes, so the event log and other writes still have room. */
-export const DISK_RESERVE = 1024 ** 3;
-/** How often free space is read again while an upload streams in, in bytes written. */
-const RECHECK_BYTES = 16 * 1024 * 1024;
 
 const NO_ROOM = () =>
   httpError(
@@ -27,20 +22,12 @@ const NO_ROOM = () =>
  * POST /api/files: the person’s upload, streamed into the blob store, and its metadata emitted as a file.
  * It takes as long as it needs while it moves: httpServer closes one whose body stops moving (BODY_PROGRESS, #2022).
  * @param {import('node:http').IncomingMessage} req
- * @param {{ blobs: import('./blobs.mjs').Blobs, store: any, statfs?: (path: string) => Promise<{ bsize: number, bavail: number }> }} ctx
+ * @param {{ blobs: import('./blobs.mjs').Blobs, store: any, statfs?: import('./disk-room.mjs').Statfs }} ctx
  */
-export async function upload(req, { blobs, store, statfs = fsStatfs }) {
+export async function upload(req, { blobs, store, statfs }) {
   const name = uploadName(decodePath(String(req.headers['x-filename'] ?? 'file')));
   const declared = Number(req.headers['content-length']) || 0;
-  let checkedAt = -Infinity;
-  // Before the first chunk, the whole declared size must fit; after it, what’s still to come, the next chunk included,
-  // since free space is read with only what’s already written taken from it. With no declared size, the next 16 MB.
-  const check = async (/** @type {number} */ written) => {
-    if (written - checkedAt < RECHECK_BYTES) return;
-    checkedAt = written;
-    const { bsize, bavail } = await statfs(blobs.dir);
-    if (bsize * bavail - (declared ? declared - written : RECHECK_BYTES) < DISK_RESERVE) throw NO_ROOM();
-  };
+  const check = roomCheck(blobs.dir, declared, NO_ROOM, statfs);
   // A refusal must still reach the page: ending the loop destroys the request by default, and the browser, still
   // sending, never read the answer (a 413 on a 30 MB file left “uploading…” showing). So the loop leaves the request
   // open, and a refused one is read to its end and dropped. readable.iterator() is still marked experimental in

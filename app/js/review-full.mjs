@@ -3,7 +3,7 @@
 // that has just begun) with the box it was on, even one only moved; its content can change under it.
 
 import { keepBlockFocus } from './block-focus.mjs';
-import { keepDiagrams } from './md-enhance.mjs';
+import { keepLive } from './md-enhance.mjs';
 import { copyAttributes, graft, keepOnPage } from './review-app.mjs';
 import { standsIn } from './review-place.mjs';
 import { keepMarks } from './review-preview.mjs';
@@ -34,7 +34,7 @@ export function redrawnFull(old, next) {
   copyAttributes(box, to);
   const gone = [...box.childNodes];
   keepMarks(id, () => box.append(...to.childNodes));
-  keepDiagrams(box, box);
+  keepLive(box, box);
   for (const n of gone) n.remove();
   keepOnPage(id, block);
   standsIn(block, drawn);

@@ -52,7 +52,15 @@ test('#780 the URL and the size come only from the attached record, escaped', ()
 test('#780 the page keys each file by name and ref, as the route’s same-origin path', () => {
   const item = { id: 'it 1', files: [{ name: 'today.png', ref: 'figs/today.png', sha256: 'ab12', width: 4, height: 3 }] };
   const keys = reviewFileKeys('th/1', item);
-  const want = { url: '/api/threads/th%2F1/items/it%201/files/today.png?sha=ab12', width: 4, height: 3 };
+  const want = {
+    url: '/api/threads/th%2F1/items/it%201/files/today.png?sha=ab12',
+    width: 4,
+    height: 3,
+    video: false,
+    copy: 'ab12',
+    name: 'today.png',
+    moves: false,
+  };
   assert.deepEqual({ ...keys }, { 'figs/today.png': want, 'today.png': want });
   assert.equal(reviewFileKeys('th_1', { id: 'it_1' }), undefined, 'none: the message stays as on main');
 });
@@ -131,4 +139,48 @@ test('#2219 a file the review took wins over a skipped one of its name, and one 
   assert.match(renderMarkdown('![x](a.png)', { pageOrigin, files: keys }), /<img/);
   assert.match(renderMarkdown('![x](other/a.png)', { pageOrigin, files: keys }), /isn’t shown\. Same name/);
   assert.ok(!Object.hasOwn(keys, ''));
+});
+
+// ── Videos, and pictures that move (#2219) ───────────────────────────────────────────
+
+const clip = { name: 'clip.mp4', ref: 'out/clip.mp4', copy: 'c0c0', sha256: 'ab12', size: 9, type: 'video/mp4' };
+const drawn = (draft, ...taken) => renderMarkdown(draft, { pageOrigin, files: reviewFileKeys('th_1', { id: 'it_1', files: taken }) });
+
+test('#2219 a video is named as a picture is, and its address waits for the page: nothing loads as it’s drawn', () => {
+  const html = drawn('![The run](out/clip.mp4)', clip);
+  assert.match(html, /<span class="md-player" data-copy="c0c0"><video class="md-video" controls preload="metadata" playsinline aria-label="The run"/);
+  assert.match(html, /data-src="\/api\/threads\/th_1\/items\/it_1\/files\/clip\.mp4\?copy=c0c0" data-name="clip\.mp4"><\/video>/);
+  assert.doesNotMatch(html, / src=| autoplay/);
+  assert.match(drawn('![](clip.mp4)', clip), /aria-label="clip\.mp4"/, 'with no alt text, it’s named by its file');
+});
+
+test('#2219 a video’s alt text and address come out escaped', () => {
+  const html = drawn('![x" onerror="alert(1) <b>](clip.mp4)', clip);
+  assert.match(html, /aria-label="x&quot; onerror=&quot;alert\(1\) &lt;b&gt;"/);
+});
+
+test('#2219 a video in a link goes before it, and the link reads as its address; a picture stays in its link', () => {
+  const html = drawn('[![Run](clip.mp4)](https://example.com/a?b&c)', clip);
+  assert.match(html, /<\/video><\/span><a href="https:\/\/example\.com\/a\?b&amp;c"[^>]*>https:\/\/example\.com\/a\?b&amp;c<\/a>/);
+  assert.doesNotMatch(html, /<a [^>]*><span/);
+  assert.doesNotMatch(drawn('[![Run](clip.mp4)](javascript:alert)', clip), /<a /);
+  const shot = { name: 'a.png', ref: null, copy: 'd0', sha256: 'cd', type: 'image/png', width: 1, height: 1, moves: false };
+  assert.match(drawn('[![Run](a.png)](https://example.com)', shot), /<a [^>]*><img/);
+  // The tag in a draft’s own words is text.
+  assert.match(renderMarkdown('[<span class="md-player"](https://example.com)', { pageOrigin }), /<a href/);
+});
+
+test('#2219 a picture that moves is marked for the page, and so is a GIF from before Postbox looked; one that doesn’t isn’t', () => {
+  const gif = (over) => ({ name: 'a.gif', ref: null, copy: 'e0', sha256: 'ef', type: 'image/gif', width: 1, height: 1, ...over });
+  assert.match(drawn('![x](a.gif)', gif({ moves: true })), /data-moves data-copy="e0" data-name="a\.gif"/);
+  assert.match(drawn('![x](a.gif)', gif({ copy: undefined })), /data-moves data-copy="ef"/);
+  assert.doesNotMatch(drawn('![x](a.gif)', gif({ moves: false })), /data-moves/);
+  assert.doesNotMatch(drawn('![x](a.gif)', gif({ type: 'image/png' })), /data-moves/);
+});
+
+test('#2219 a skipped file’s place says why when its name has a character that reads as a space, as it is or encoded', () => {
+  const name = 'Screenshot 2026-12-12 at 8.04.11\u202fPM.png';
+  const keys = skippedKeys({ name: name.replace('\u202f', ' '), ref: null, why: 'Its name can’t be used.' });
+  for (const address of [name, `<${name}>`, encodeURI(name), `<figs/../${name}>`.replace('figs/../', '')])
+    assert.match(renderMarkdown(`![Before](${address})`, { pageOrigin, files: keys }), /“Before” isn’t shown\. Its name can’t be used\./, address);
 });

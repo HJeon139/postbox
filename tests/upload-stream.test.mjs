@@ -13,7 +13,8 @@ import { after, before, test } from 'node:test';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { Blobs } from '../server/blobs.mjs';
-import { DISK_RESERVE, upload } from '../server/upload.mjs';
+import { DISK_RESERVE } from '../server/disk-room.mjs';
+import { upload } from '../server/upload.mjs';
 import { fakeRequest, NAVIGATION } from './fake-http.mjs';
 import { tempDir } from './temp-dirs.mjs';
 

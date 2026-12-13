@@ -1,9 +1,11 @@
-// Mermaid diagrams, each in its own sandboxed frame, KaTeX math, and links to what Work’s viewer opens (#1446) in
+// Mermaid diagrams, each in its own sandboxed frame, KaTeX math, a review’s videos and stills, and links to what Work’s viewer opens (#1446) in
 // rendered Markdown: agents' replies, a review's draft, the side panel. apps.mjs re-exports enhanceMarkdown.
 
 import { MIN_TEXT_PX } from '/shared/diagram-lint.mjs';
 import { api } from './client.mjs';
 import { h } from './dom.mjs';
+import { holdStill } from './md-still.mjs';
+import { keepPlayers, loadPlayers } from './md-video.mjs';
 import { linkRoomRefs } from './room-links.mjs';
 import { libSource, theme } from './sandbox-libs.mjs';
 
@@ -32,9 +34,20 @@ function dropGoneDiagrams() {
 
 export function enhanceMarkdown(root) {
   dropGoneDiagrams();
+  loadPlayers(root);
+  holdStill(root);
   for (const fig of root.querySelectorAll('figure.md-mermaid:not(.done)')) drawDiagram(fig);
   drawMath(root);
   linkRoomRefs(root);
+}
+
+/**
+ * Moves what would start again if it were drawn again from old to next, the same item drawn again, both on the page: its
+ * diagrams, and its videos and moving pictures (md-video.mjs, #2219). @param {Element} old @param {Element} next
+ */
+export function keepLive(old, next) {
+  keepDiagrams(old, next);
+  keepPlayers(old, next);
 }
 
 /**
@@ -43,7 +56,7 @@ export function enhanceMarkdown(root) {
  * where the browser can move a frame without reloading it (moveBefore); elsewhere it’s drawn again, as a new one is.
  * @param {Element} old @param {Element} next
  */
-export function keepDiagrams(old, next) {
+function keepDiagrams(old, next) {
   const drawn = [...old.querySelectorAll('figure.diagram')];
   if (!drawn.length || !('moveBefore' in Element.prototype)) return;
   for (const fig of next.querySelectorAll('figure.md-mermaid:not(.done)')) {
