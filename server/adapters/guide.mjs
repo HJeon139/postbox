@@ -84,7 +84,7 @@ const EVERYONE = ' @all wakes every agent here: write it only when each of them 
  * (designs/architecture/walk-away-uat.md): a plan another agent had cleared waited for the person’s approval, and work
  * stopped on a package another team had to install, with the answer already worked out.
  */
-const CARRY_ON = `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile.
+const CARRY_ON = `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.
 
 A cause outside this room (another team’s code, a missing package, a service that’s down) is still yours to solve: work around it in what you can change, check the result, and report what you did and what should change there. Work isn’t finished by naming who else should do it, and you write to people outside only when the person asks.`;
 
