@@ -1,15 +1,29 @@
 // What a resync loads of each open conversation (client.mjs, refill).
 
+import { readingAt } from './page-place.mjs';
 import { windowOn } from './window-flag.mjs';
+import { PAGE } from './window-limits.mjs';
 
 /**
- * What a resync loads of an open conversation: all of it with the window off, which mounts every item; around the
- * middle of a range short of the newest item, so what you read stays; else the latest.
- * @param {import('./item-ranges.mjs').Range | undefined} r @param {any[]} list
+ * The message a resync loads an open conversation around, so what’s read stays; null for its latest. @param {string} id
+ * @param {import('./item-ranges.mjs').Range | undefined} r  the range the page holds @param {any[]} list
  */
-export function refillQuery(r, list) {
+function refillAround(id, r, list) {
+  const reading = readingAt(id);
+  const at = reading ? list.findIndex((it) => it.id === reading) : -1;
+  const short = r && r.start + list.length < r.total;
+  if (at >= 0 && (short || at < list.length - PAGE)) return reading;
+  return short ? (list[list.length >> 1]?.id ?? null) : null;
+}
+
+/**
+ * What a resync loads of an open conversation: all of it with the window off, which mounts every item; around what the
+ * person reads; or the latest, if that has it.
+ * @param {string} id @param {import('./item-ranges.mjs').Range | undefined} r @param {any[]} list
+ */
+export function refillQuery(id, r, list) {
   if (!windowOn()) return '?limit=all';
-  const mid = r && r.start + list.length < r.total ? list[list.length >> 1]?.id : null;
+  const around = refillAround(id, r, list);
   // With the first items, for Home, and those around the open asks, for ⌃J, as the opening load has them (open-threads.mjs).
-  return mid ? `?around=${encodeURIComponent(mid)}&head=200&asks=100` : '?head=200&asks=100';
+  return around ? `?around=${encodeURIComponent(around)}&head=200&asks=100` : '?head=200&asks=100';
 }

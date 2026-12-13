@@ -34,7 +34,7 @@ import { agentMenu, agentsFor } from './mention-menu.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
 import { handOff, outbox, outboxWait, pressSendNow, sending, sendMessage } from './outbox.mjs';
-import { placed, placeOf } from './page-place.mjs';
+import { placed, placeOf, placing } from './page-place.mjs';
 import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.mjs';
 import { openPermissions } from './permissions.mjs';
 import { pressing, still } from './press-still.mjs';
@@ -219,6 +219,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   openThread(threadId);
   all();
   const view = mountView({ el, inPanel, nodes, was });
+  placing(threadId, inPanel, view.keep);
   // The main pane skips items off screen, whose contents then leave the accessibility tree, so each says its place
   // (#1048, item-places.mjs).
   if (!inPanel) countItems(el);

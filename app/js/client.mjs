@@ -90,7 +90,7 @@ async function refill(next, epoch) {
   const ranges = new Map();
   await Promise.all(
     [...client.open.keys()].map(async (id) => {
-      const answer = await fetchRange(id, refillQuery(client.ranges.get(id), client.state?.items[id] ?? [])).catch(() => null);
+      const answer = await fetchRange(id, refillQuery(id, client.ranges.get(id), client.state?.items[id] ?? [])).catch(() => null);
       if (!answer || (answer.epoch ?? epoch) !== epoch) return;
       loading(ranges, id);
       place(next, ranges, answer, 'replace');
