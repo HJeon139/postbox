@@ -43,9 +43,8 @@ import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
-import { hasFull, redrawnFull } from './review-full.mjs';
+import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
 import { versionOf } from './review-marks.mjs';
-import { FULL_CLOSED } from './review-view.mjs';
 import { ringFor } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
@@ -57,7 +56,6 @@ import { failedOnHost, hostChanged, hostEnd, hostTurnsList, markRemote, ranHere 
 import { threadMenu } from './thread-menu.mjs';
 import { announceStreaming, openMenu, say, toast } from './ui.mjs';
 import { viewAskBlock } from './view-ask-card.mjs';
-import { jumpBack } from './view-jump.mjs';
 import { drawUntilPainted } from './view-skip.mjs';
 import { mountView } from './view-state.mjs';
 import { welcome } from './welcome.mjs';
@@ -225,20 +223,9 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   if (!inPanel) countItems(el);
   if (!inPanel) nameOnFocus(el);
 
-  // A review full screen that an update moves to the end stays where it is until it closes: moved, its box would lose the
-  // person’s scroll (review-full.mjs). Then the page is built again, in order, around the review, which stays where it
-  // was on the screen, with focus on its button: what was above it can be thousands of pixels from its new place (#2243).
+  // Whether an update moved a review full screen to the end: it stays where it is until it closes (backInPlace).
   let moved = false;
-  el.addEventListener(FULL_CLOSED, (e) => {
-    if (!moved) return;
-    const id = /** @type {HTMLElement} */ (e.target).dataset.blockItem ?? '';
-    const top = nodes.get(id)?.getBoundingClientRect().top ?? 0;
-    heard({ type: 'load', data: { anchor: id } });
-    const review = nodes.get(id);
-    if (!review) return;
-    jumpBack(review, top);
-    /** @type {HTMLElement | null} */ (review.querySelector('.rv-full-btn'))?.focus({ preventScroll: true });
-  });
+  backInPlace(el, nodes, { isMoved: () => moved, rebuild: (id) => heard({ type: 'load', data: { anchor: id } }) });
   const heard = (/** @type {any} */ ch) => {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
     const partial = more(threadId, 'before') || more(threadId, 'after');
