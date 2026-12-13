@@ -119,6 +119,7 @@ stateDiagram-v2
 - Every thread has Reply, and the person can resolve, reopen and mark addressed threads resolved.
 - A reply and a new comment are drafts until sent, as today, and render as Markdown while drafts.
 - Answering doesn’t end the person’s part. After a verdict the block leaves “needs you”, since nothing waits on the person, and stays open for more comments. The verdict stands, shown with its revision, until the person changes it or the content changes: a comment sent since never replaces it (“What a review offers”). Only Dismiss closes it.
+- Dismiss is in the block’s header, never near Submit review (the owner, 13 December 2026: “move dismiss to the top bar and not anywhere near the submit button”). A choice, form and confirm have theirs there too (`app/js/block-close.mjs`). On an older revision it’s dimmed, since that one is read-only, and the buttons beside it stay where they are.
 - A send of comments alone (no new verdict) is allowed, as GitHub’s “Add single comment”. Each send is a new answer event to the author, through the one inbox (“Delivery: mention, wake and queue on one inbox” in [`rooms-at-scale.md`](rooms-at-scale.md)). Sends the author hasn’t read yet wait as entries, each pointing at the block, and one turn takes them all. This changes the answer contract in [`intent.md`](intent.md), “Dynamic UI”, where an update over an unread answer is refused (decision 7).
 
 ### What a review offers

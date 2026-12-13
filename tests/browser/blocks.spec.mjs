@@ -109,15 +109,16 @@ const shown = (block) =>
 
 // ── Closing blocks that ask (#106) ──────────────────────────────────────────────────────
 
-test('#106 the person dismisses an open choice by keyboard, after its Send: the agent hears it, and stops needing you', async ({ page }) => {
+test('#106 the person dismisses an open choice by keyboard, from its header: the agent hears it, and stops needing you', async ({ page }) => {
   const { store } = app;
   const { se, itemOf, block } = await conversation(page, 'Dismissed', 'ask');
   expect(store.state.sessions[se.id].needs?.itemId, 'the open choice makes its agent need you').toBe(itemOf('where').id);
-  // After the block’s own answer, so going to the block (⌃J, needs-you) and Tab reach the answer first.
-  const order = await block('where')
-    .locator('button:not([disabled])')
-    .evaluateAll((bs) => bs.map((b) => b.textContent).slice(-2));
-  expect(order, 'Dismiss, after Send choice').toEqual(['Send choice', 'Dismiss']);
+  // The owner, 13 December 2026: in the header, never near the button that sends the answer.
+  await expect(block('where').locator('.block-head .dismiss')).toHaveText('Dismiss');
+  await expect(block('where').locator('.block-foot button')).toHaveText(['Send choice']);
+  // Going to what needs you lands on the answer, not on Dismiss before it, where Enter would close the block.
+  await page.keyboard.press('Control+j');
+  await expect(block('where').locator('.chip').first()).toBeFocused();
   await block('where').getByRole('button', { name: 'Dismiss', exact: true }).focus();
   await page.keyboard.press('Enter');
   const heard = () => calls.filter((m) => m.kind === 'event' && m.event.blockId === 'where').map((m) => m.event.action);

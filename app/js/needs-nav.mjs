@@ -105,8 +105,10 @@ async function landIn(itemId, thread, wanted, pressed) {
   // its frame) would read as the view having stopped short of the end, and be held there, the item under the composer (#410).
   const scroller = node.parentElement?.parentElement;
   (scroller?.matches('.sp-body') ? scroller : window).dispatchEvent(new Event('scroll'));
-  // What it asks, if it asks: never the reactions and actions under every message, where Enter would react to it (#168).
-  const control = [...node.querySelectorAll('button:not([disabled]), input, textarea, select')].find((c) => !c.closest('.msg-actions'));
+  // What it asks, if it asks: never the reactions and actions under every message, where Enter would react to it (#168),
+  // nor a block’s Dismiss, in its header, where Enter would close what it asks.
+  const controls = [...node.querySelectorAll('button:not([disabled]), input, textarea, select')];
+  const control = controls.find((c) => !c.closest('.msg-actions, .dismiss'));
   if (!control && !node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
   if (acts === pressed) (control ?? node).focus({ preventScroll: true });
   node.classList.remove('arrived');

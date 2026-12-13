@@ -141,11 +141,15 @@ test('#123 a choice that changed while you picked: the notice shows as it change
   expect(events().length, 'one answer reached the agent').toBe(1);
 });
 
-/** Where a block’s bottom buttons are, from its top. */
+/** Where a block’s buttons are, from its corner: its answer’s at the bottom, and Dismiss in its header. */
 const buttonsIn = (block) =>
-  block.evaluate((b) =>
-    [...b.querySelectorAll('.block-foot button')].map((x) => ({ name: x.textContent, top: x.getBoundingClientRect().top - b.getBoundingClientRect().top })),
-  );
+  block.evaluate((b) => {
+    const at = b.getBoundingClientRect();
+    return [...b.querySelectorAll('.block-head button, .block-foot button')].map((x) => {
+      const box = x.getBoundingClientRect();
+      return { name: x.textContent, top: box.top - at.top, left: box.left - at.left };
+    });
+  });
 const KINDS = {
   choice: { title: 'Pick one', prompt: 'Which now?', options: [{ id: 'a', label: 'A' }] },
   form: { title: 'A form', fields: [{ id: 'name', kind: 'text', label: 'Name' }] },
