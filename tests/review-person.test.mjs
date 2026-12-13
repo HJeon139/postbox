@@ -48,7 +48,7 @@ test('#1143: submitting a review makes each comment an open thread by you, recor
     },
     { id: 'you-1-2', status: 'open', line: 4, comments: [{ author: 'you', text: 'Cut it.' }] },
   ]);
-  assert.deepEqual(it.reviews, [{ person: true, verdict: 'request_changes', revision: 1, threads: ['you-1-1', 'you-1-2'] }]);
+  assert.deepEqual(it.reviews, [{ person: true, verdict: 'request_changes', revision: 1, threads: ['you-1-1', 'you-1-2'], awaits: ['you-1-1', 'you-1-2'] }]);
   assert.equal(it.answered, true);
   const ev = adapter.calls.at(-1).message;
   assert.deepEqual(

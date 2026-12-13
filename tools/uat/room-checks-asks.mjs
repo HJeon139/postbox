@@ -5,6 +5,7 @@
 
 import { ASKING } from '../../shared/catalog.mjs';
 import { needsYouNow } from '../../shared/needs.mjs';
+import { waitsOnPerson } from '../../shared/review-states.mjs';
 import { clip } from '../../shared/text.mjs';
 import { cardHistory, heldKey, holds, inputsOf, recorded, turnsOf } from './room-delivery.mjs';
 import { placeOf } from './room-events.mjs';
@@ -131,7 +132,7 @@ function needsMismatches(f) {
       const sid = it.kind === 'hop' ? it.fromSessionId : it.kind === 'block' ? it.sessionId : null;
       const se = sid ? sessions[sid] : null;
       if (!se || se.archived) continue;
-      const open = it.kind === 'hop' ? it.status === 'open' : ASKING.has(it.block?.type) && it.valid !== false && !it.answered && !it.closed;
+      const open = it.kind === 'hop' ? it.status === 'open' : blockWaits(it);
       if (open && !needsYouNow(se) && !shownByRunningTurn(it, se))
         out.push({
           key: `needs-mismatch:${it.id}`,
@@ -163,14 +164,17 @@ function needsMismatches(f) {
 const shownByRunningTurn = (it, se) =>
   it.kind === 'block' && (!it.question || Boolean(it.remote)) && Boolean(it.turnId) && it.turnId === se.lastTurnId && !se.finishedAt;
 
+/** Whether a block that asks waits on the person: a review on its turns, any other until it’s answered or closed. @param {any} it */
+const blockWaits = (it) => waitsOnPerson({ ...it, valid: it.valid !== false }) && !it.closed;
+
 /**
  * Whether the ask a ring points at is settled: a wake card or a permission card that’s no longer open (one that
- * expired can’t be answered, #721), or a block that asks, answered or withdrawn.
+ * expired can’t be answered, #721), or a block that asks and no longer waits on the person.
  * @param {any} it
  */
 function settledAsk(it) {
   if (it?.kind === 'hop' || it?.kind === 'permission') return it.status !== 'open';
-  if (it?.kind === 'block' && ASKING.has(it.block?.type)) return Boolean(it.answered || it.closed);
+  if (it?.kind === 'block' && ASKING.has(it.block?.type)) return !blockWaits(it);
   return false;
 }
 

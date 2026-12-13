@@ -3,7 +3,7 @@
 // nothing needs you beside an open form. Read from a run’s event history: when the block was added, when a session
 // event first carried it as the session’s need, when it was answered, and when the turn ended.
 
-import { ASKING } from '../../shared/catalog.mjs';
+import { waitsOnPerson } from '../../shared/review-states.mjs';
 import { clip } from './trigger-facts.mjs';
 
 /** When a session named an ask as its need, against its turn’s end. @param {number|null} countedAt @param {number} end @returns {'mid-turn'|'at-turn-end'|'never'} */
@@ -39,7 +39,7 @@ export function midTurnAsks(f) {
     } else if (e?.type === 'item.add' && d?.item) {
       const it = d.item;
       last = Math.max(last, it.variant === 'schedule' ? 0 : (it.at ?? 0));
-      if (it.kind === 'block' && ASKING.has(it.block?.type))
+      if (waitsOnPerson({ ...it, valid: it.valid !== false }))
         asks.set(it.id, {
           itemId: it.id,
           sessionId: it.sessionId,

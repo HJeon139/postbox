@@ -1701,8 +1701,10 @@ test('#153 another agent reads a review block’s draft in its history, not only
   const { rt, se, catchUp } = await blocksShown([
     { id: 'dedup-plan', type: 'review', title: 'Dedup plan', format: 'markdown', content: PLAN, fallback: 'The dedup plan.' },
   ]);
-  assert.ok(catchUp.includes(`@alpha showed a review block “Dedup plan”:\n${PLAN}`), catchUp);
-  assert.ok(rt.toolsFor(se.id).read_conversation({}).message.includes(`@alpha showed a review block “Dedup plan”:\n${PLAN}`));
+  assert.ok(catchUp.includes(`@alpha showed a review block “Dedup plan”:\nRevision 1. It waits on the person.\n\n${PLAN}`), catchUp);
+  assert.ok(
+    rt.toolsFor(se.id).read_conversation({}).message.includes(`@alpha showed a review block “Dedup plan”:\nRevision 1. It waits on the person.\n\n${PLAN}`),
+  );
 });
 
 test('#153 a choice and a form give their prompt, options or fields, and the person’s answer', async () => {
@@ -1819,7 +1821,7 @@ test('#153 a long draft is cut with its id, and read_message gives the whole blo
   assert.match(
     catchUp,
     new RegExp(
-      `@alpha showed a review block “Design note”:\\nA paragraph[^]*… \\(2,000 of [\\d,]+ characters; read_message \\{ id: "${it.id}" \\} has the rest\\)`,
+      `@alpha showed a review block “Design note”:\\nRevision 1\\.[^]*A paragraph[^]*… \\(2,000 of [\\d,]+ characters; read_message \\{ id: "${it.id}" \\} has the rest\\)`,
     ),
   );
   assert.doesNotMatch(catchUp, /ship the dedup/);
@@ -1838,7 +1840,9 @@ test('#153 a long draft is cut with its id, and read_message gives the whole blo
 test('#153 an agent reads its own review block’s content in read_conversation', async () => {
   const { rt, t, a } = await blocksShown([{ id: 'dedup-plan', type: 'review', title: 'Dedup plan', format: 'markdown', content: PLAN, fallback: 'The plan.' }]);
   const alpha = arrange.sessionsIn(rt, t.id).find((x) => x.personaId === a.id);
-  assert.ok(rt.toolsFor(alpha.id).read_conversation({}).message.includes(`@alpha showed a review block “Dedup plan”:\n${PLAN}`));
+  assert.ok(
+    rt.toolsFor(alpha.id).read_conversation({}).message.includes(`@alpha showed a review block “Dedup plan”:\nRevision 1. It waits on the person.\n\n${PLAN}`),
+  );
 });
 
 test('#153 read_message by a block id two agents both used asks for the item id', async () => {

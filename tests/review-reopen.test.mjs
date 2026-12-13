@@ -11,7 +11,7 @@ async function reviewed() {
   s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [on(3, 'Why first?')] });
   s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [on(5, 'Fine.')] });
   await s.settle();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   const mark = (/** @type {string} */ status, /** @type {any} */ block = {}) =>
     s.update({ ...block, threads: s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status })) });
   return { ...s, critic0: s.critic, critic, mark };
@@ -66,7 +66,8 @@ test('#2216 a notice of the person’s that a reply overtook stays overtaken, th
     hold = false;
     await new Promise((r) => (release = () => r(undefined)));
   });
-  const critic = (/** @type {any} */ args) => assert.equal(s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args }).ok, true);
+  const critic = (/** @type {any} */ args) =>
+    assert.equal(s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args }).ok, true);
   critic({ comments: [on(3, 'Why first?')] });
   await s.settle();
   hold = true;
@@ -88,7 +89,7 @@ test('#2216 a notice of the person’s that a reply overtook stays overtaken, th
 test('#2216 a reply reopens a thread off the draft while its quote is there twice, however near', async () => {
   const s = setup();
   const quote = { line: 3, col: 4, endLine: 3, endCol: 8, quote: 'index', text: 'Which index?' };
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   assert.equal(critic({ comments: [quote] }).ok, true);
   await s.settle();
   const gone = V1.replace('index', 'sort');
@@ -103,7 +104,7 @@ test('#2216 a thread whose line went asks its reviewer, though the line now ther
   const s = setup();
   const was = ['one() {', '}', 'two() {', '}'].join('\n');
   s.update({ content: was });
-  assert.equal(s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [on(2, 'Empty?')] }).ok, true);
+  assert.equal(s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, comments: [on(2, 'Empty?')] }).ok, true);
   await s.settle();
   s.update({ content: 'two() {\n}', previous: was });
   assert.equal(s.thread('critic-1').status, 'outdated');

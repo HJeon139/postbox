@@ -7,7 +7,12 @@ import { setup, V1 } from './review-rereview-fixture.mjs';
 /** A room where the person commented on lines 3, 4 and 5, critic on line 1, and the author addressed all but line 5's. */
 async function addressed() {
   const s = setup();
-  const submit = (/** @type {any} */ values) => s.rt.act(s.t.id, s.item().id, 'submit', values);
+  /** A send as the page makes it: with each comment of theirs it shows as addressed (settles). */
+  const submit = (/** @type {any} */ values) => {
+    const shown = (s.item().block.threads ?? []).filter((/** @type {any} */ t) => t.status === 'addressed' && t.comments[0].author === 'you');
+    const settles = shown.map((/** @type {any} */ t) => ({ id: t.id, comments: t.comments.length }));
+    return s.rt.act(s.t.id, s.item().id, 'submit', { settles, ...values });
+  };
   submit({ verdict: 'request_changes', comments: [3, 4, 5].map((line) => ({ line, text: `Line ${line}?` })) });
   await s.settle();
   assert.equal(s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Plainer.' }] }).ok, true);
@@ -107,7 +112,7 @@ test('the author’s old copy never reopens its own settled comment', async () =
 
 test('a reviewer reopens its resolved comment whose text is gone, and its outdated one only by a reply', async () => {
   const s = setup();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   assert.equal(critic({ comments: [3, 5].map((line) => ({ line, text: 'Why?' })) }).ok, true);
   await s.settle();
   const [one, two] = s.item().block.threads.map((/** @type {any} */ t) => t.id);
@@ -139,7 +144,7 @@ test('an approval that stands isn’t sent again for a comment addressed since: 
 test('3.36 the author’s event names a comment a reviewer’s reply opened again, as one it reopened by name', async () => {
   const s = setup();
   const critic = (/** @type {any} */ args) => {
-    const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+    const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
     assert.equal(r.ok, true, r.message);
     return r;
   };
@@ -166,7 +171,7 @@ for (const how of ['by name', 'by a reply'])
     let hold = false;
     const s = setup((handle) => (handle === 'author' && hold ? new Promise((ok) => gates.push(() => ok(undefined))) : undefined));
     const critic = (/** @type {any} */ args) => {
-      const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+      const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
       assert.equal(r.ok, true, r.message);
     };
     critic({ comments: [{ line: 3, text: 'Why?' }] });

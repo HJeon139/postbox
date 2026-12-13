@@ -33,7 +33,14 @@ async function room(store) {
       assert.equal(r.ok, true, r.message);
     };
     const text = async (/** @type {number | string} */ n) => (await servedRevision(store, thread.id, item().id, String(n)))?.bytes.toString() ?? null;
-    return { thread, item, update, revise, text, says: (/** @type {any[]} */ comments) => reviewer.review_block({ blockId: 'plan', comments }) };
+    return {
+      thread,
+      item,
+      update,
+      revise,
+      text,
+      says: (/** @type {any[]} */ comments) => reviewer.review_block({ blockId: 'plan', revision: item().revision, comments }),
+    };
   };
   const open = (/** @type {string} */ title) =>
     show(rt.createThread({ projectId: 'p1', title, personaIds: [arrange.persona(rt, 'researcher').id, critic.id] }));

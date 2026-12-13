@@ -45,7 +45,7 @@ test('#2216 at the cap a review stays on the block, and its reviewer is told its
   arrange.setThread(s.rt, s.t.id, { hops: HOP_LIMIT });
   const r = s.rt.toolsFor(s.critic.id).review_block(ask);
   assert.equal(r.ok, true);
-  assert.match(r.message, /@author wasn’t woken for them: agents in this conversation woke each other/);
+  assert.match(r.message, /author wasn’t woken for them: agents in this conversation woke each other/);
   assert.equal(s.thread('critic-1').status, 'open');
   await s.settle();
   assert.equal(reviewsHeard(s), 0);
@@ -118,7 +118,7 @@ test('#2216 a re-review of a new revision starts its turn though the person sett
 
 test('#2216 a review that says nothing new is refused, and wakes no one; a first approval still wakes the author', async () => {
   const s = setup();
-  const review = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const review = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   assert.match(review({ verdict: 'comment' }).message, /^Nothing new to send/, 'a bare comment says nothing');
   assert.match(review({ verdict: 'approve' }).message, /^Sent your review of @author’s plan \(revision 1\)\. @author hears it now/, 'not “Added 0 comments”');
   await s.settle();
@@ -164,7 +164,7 @@ test('#2216 a reviewer that reopened the thread itself isn’t woken to re-revie
 
 test('#2216 what the cap stopped can be asked again after the person’s message: the same verdict, and the same resolve', async () => {
   const s = setup();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   critic(ask);
   await s.settle();
   const before = reviewsHeard(s);
@@ -185,7 +185,7 @@ test('#2216 what the cap stopped can be asked again after the person’s message
   s.rt.sendMessage(s.t.id, { text: '@author go on' });
   await s.settle();
   const again = s.update({ threads: resolved() });
-  assert.match(again.message, /@critic is asked to re-review now/);
+  assert.match(again.message, /critic is asked to re-review now/);
   await s.settle();
   assert.equal(s.rereviews('critic').length, 1);
   s.update({ threads: resolved() });

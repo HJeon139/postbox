@@ -10,6 +10,7 @@ import { appCheckText } from './app-check-status.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
 import { skippedLine } from './review-skips.mjs';
+import { standsText } from './review-stands.mjs';
 
 const COMMAND_CONTEXT = 4000;
 const count = (n) => n.toLocaleString('en-US');
@@ -36,14 +37,16 @@ const goneFrom = (th) => {
 /**
  * What a block holds, as text an agent can read and quote (#153): a review, card or code block’s content, a choice
  * or form’s prompt and options or fields, any other block’s fallback, and the person’s answer if there is one. An
- * app is its title alone, which its agent’s line names.
- * @param {any} it  a block item
+ * app is its title alone, which its agent’s line names. A review starts with its revision, which a verdict names, and
+ * where it stands (#2221).
+ * @param {any} store @param {any} it  a block item @param {any} reader  the session reading it, or null
  */
-function blockContent(it) {
+function blockContent(store, it, reader) {
   const b = it.block ?? {};
   const out = [];
   switch (b.type) {
     case 'review':
+      out.push(`Revision ${it.revision ?? 1}.${it.closed ? '' : ` ${standsText(store, it, reader?.handle)}`}`);
       if (b.format === 'app') out.push(`It reviews the app ${b.appId}.`);
       else out.push(b.format === 'code' ? `${b.filename ? `${b.filename}:\n` : ''}${fenced(b.content ?? '', b.language)}` : String(b.content ?? ''));
       // The files it couldn’t take (#2219), which its draft may still name.
@@ -224,7 +227,7 @@ export function topicRootLine(memory, se, t) {
     case 'block': {
       // The title names it; what it holds is the text an agent can quote (a draft, or a table’s rows) (#153).
       const b = root.block ?? {};
-      const body = (root.valid && blockContent(root)) || String(b.fallback ?? root.fallback ?? '');
+      const body = (root.valid && blockContent(memory.store, root, se)) || String(b.fallback ?? root.fallback ?? '');
       return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}`;
     }
     default: {
@@ -288,7 +291,7 @@ export function describeItem(memory, i, se, n, reader) {
       const body =
         n === Number.POSITIVE_INFINITY && i.block.type === 'app' && memory.store.state.apps[i.block.id]?.itemId === i.id
           ? appCheckText(memory.store.state.apps[i.block.id])
-          : blockContent(i);
+          : blockContent(memory?.store, i, se);
       const what = i.block.type === 'app' ? 'an app' : `a ${i.block.type} block`;
       const title = i.block.title ?? (i.block.type === 'app' ? i.block.fallback : null);
       const holds = body ? `${body.includes('\n') ? ':\n' : ': '}${body}` : '';

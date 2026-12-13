@@ -4,6 +4,7 @@
 
 import { httpError } from './helpers.mjs';
 import { withReviewsAside } from './review-folders.mjs';
+import { leaveReviews } from './review-required.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
 import { eraseThreads } from './thread-erase.mjs';
@@ -78,6 +79,8 @@ export function deleteSessionsOf(rt, personaId, handle) {
  */
 function removeSession(rt, se, { t, others, erase }) {
   const sessionId = se.id;
+  // First, or stopping it would tell an author to ask it again.
+  if (t && !erase) leaveReviews(rt, t.id, se);
   rt.stop(sessionId, { silent: true, by: 'you' });
   // A turn of one on a host, waiting to be attached again or to resume, is neither, as deleting a conversation does.
   rt.remote.cancel(sessionId);

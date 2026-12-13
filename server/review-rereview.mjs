@@ -3,15 +3,18 @@
 // (designs/rooms-at-scale.md, “What an entry is”). Entries are never merged, but one turn takes all of a reviewer’s that
 // wait on one block, and each is read from the block as it is when the turn starts, so the reviewer reads the newest
 // revision once. An update that neither addresses nor revises one of its threads makes none, and the person is never
-// woken for it. The reviewer settles its addressed threads with review_block: an approval resolves them, and resolve or
+// woken for it. A reviewer the review requires is asked for its verdict instead (#2221, review-turns.mjs, nextTurn), by an
+// entry of the same source. The reviewer settles its addressed threads with review_block: an approval resolves them, and resolve or
 // reopen name them (designs/review-experience.md, “Re-review”, decisions 1 and 8).
 
-import { ADDRESSED, commentAt, OUTDATED, startedBy } from '../shared/review-comments.mjs';
+import { ADDRESSED, commentAt, OUTDATED, PERSON, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
-import { sendOf, standing } from '../shared/review-states.mjs';
+import { isRequired, lastByHandle, lastOf, owes, requiredOf, sendOf, standing, unheardBy } from '../shared/review-states.mjs';
+import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { reopened } from './review-reopen.mjs';
+import { checkAsks, noReviewSays } from './review-turns.mjs';
 
 /** The statuses of a thread that waits on someone: its author, or its starter. */
 const WAITING = new Set(['open', ADDRESSED]);
@@ -43,10 +46,11 @@ export function rereview(apps, author, existing, patch, where) {
   const now = splitLines(patch.block.content);
   /** @type {Set<string>} */
   const handles = new Set();
+  const required = new Set((existing.required ?? []).map((/** @type {any} */ r) => r.handle));
   for (const t of patch.block.threads ?? []) {
     const b = before.get(t.id);
     const starter = b?.comments[0]?.author;
-    if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle)) continue;
+    if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle) || required.has(starter.slice(1))) continue;
     // A finished one the author addresses again, with a reply, asks too; and so does one the chain’s cap kept from asking.
     const asks = (WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now);
     if (asks || (t.status === ADDRESSED && existing.closed) || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1))))
@@ -68,7 +72,7 @@ function send(apps, { author, handles, members, existing, patch, where }) {
   const unasked = new Set(existing.unasked);
   for (const handle of handles) {
     // The agent that reviewed, not another that took its handle since.
-    const by = (existing.reviews ?? []).filter((/** @type {any} */ r) => r.handle === handle).at(-1)?.personaId;
+    const by = lastByHandle(existing, handle)?.personaId;
     const se = members.find((/** @type {any} */ s) => s?.handle === handle && !s.retiredFork && (by === undefined || s.personaId === by));
     if (!se) continue;
     if (countWake(apps, where)) {
@@ -94,7 +98,7 @@ function send(apps, { author, handles, members, existing, patch, where }) {
 }
 
 /** The revision a reviewer last reviewed. @param {any} it  the review’s item @param {string} handle */
-const lastReviewed = (it, handle) => (it.reviews ?? []).filter((r) => r.handle === handle).at(-1)?.revision ?? 1;
+const lastReviewed = (it, handle) => lastByHandle(it, handle)?.revision ?? 1;
 
 /**
  * The threads a reviewer’s re-review is about: those it started that still wait, and those whose text a revision since
@@ -117,8 +121,10 @@ const spent = (it, handle) =>
 export function dropSpent(delivery, sessionId) {
   for (const e of delivery.waiting(sessionId)) {
     if (e.source !== 'rereview') continue;
-    const handle = delivery.store.pending.session(sessionId)?.handle;
-    if (spent(delivery.store.pending.item(e.threadId, e.itemId ?? ''), handle)) delivery.patch(e, { state: 'delivered' });
+    const { handle, personaId } = delivery.store.pending.session(sessionId) ?? {};
+    const it = delivery.store.pending.item(e.threadId, e.itemId ?? '');
+    // One the review requires is asked for its verdict, so its ask is spent once it doesn’t owe one (#2221).
+    if (it && isRequired(it, personaId) ? !owes(it, personaId) : spent(it, handle)) delivery.patch(e, { state: 'delivered' });
   }
 }
 
@@ -152,26 +158,57 @@ export function rereviewMessage(it, handle, message) {
     ...(t.outdated ? { was: t.outdated.excerpt } : { now: cutText(linesOf(lines, t), 300) }),
     last: t.comments.at(-1),
   }));
-  return { ...message, event: { ...message.event, itemId: it.id, revision: it.revision ?? 1, values: { reviewed: lastReviewed(it, handle), threads } } };
+  const values = { reviewed: lastReviewed(it, handle), threads, ...requiredOfIt(it, handle) };
+  return { ...message, event: { ...message.event, itemId: it.id, revision: it.revision ?? 1, values } };
 }
+
+/**
+ * What an ask says besides, of a reviewer the review requires (#2221): who reviews it too, and the verdict it left last,
+ * null when it never reviewed it. @param {any} it @param {string} handle
+ */
+function requiredOfIt(it, handle) {
+  const list = requiredOf(it);
+  const own = it.required && list.find((r) => r.handle === handle);
+  if (!own) return {};
+  const others = list.filter((r) => r !== own && r.who !== PERSON).map((r) => r.handle);
+  return { last: lastOf(it, own.who)?.verdict ?? (lastOf(it, own.who) ? 'comment' : null), others, person: list.some((r) => r.who === PERSON) };
+}
+
+const LEFT = /** @type {Record<string, string>} */ ({ approve: 'approved it', request_changes: 'asked for changes', comment: 'commented' });
+
+/** “perf reviews it too, and the person once you both approve.” @param {string[]} others @param {boolean} person */
+function alongside(others, person) {
+  if (!others.length) return person ? ' The person reviews it once you approve.' : '';
+  const too = ` ${namesOf(others)} ${others.length > 1 ? 'review' : 'reviews'} it too`;
+  return person ? `${too}, and the person once you ${others.length > 1 ? 'all' : 'both'} approve.` : `${too}.`;
+}
+
+/** How a reviewer answers an ask: with its verdict, for the revision it read. @param {number} revision */
+const giveVerdict = (revision) =>
+  `Then call review_block with revision: ${revision} and your verdict: “approve”, or “request_changes” with comments that say what to change. “comment” hands it back undecided. If you can’t review it, say why in your reply, without @-mentioning its author, who is told when your turn ends.`;
 
 /**
  * The Re-review as its reviewer reads it. @param {any} event
  */
 export function rereviewText(event) {
-  const { reviewed, threads = [] } = event.values ?? {};
+  const { reviewed, threads = [], last, others, person } = event.values ?? {};
+  const read = `Read it with read_message { id: "${event.itemId ?? event.blockId}" }.`;
+  if (others && last === null)
+    return `[Postbox] @${event.from} asks you to review “${event.blockId}” (revision ${event.revision}).${alongside(others, person)}\n${read} ${giveVerdict(event.revision)}`;
+  const left = others ? `, and ${LEFT[last]}` : '';
   const head =
     event.revision > reviewed
-      ? `[Postbox] @${event.from} revised your review of “${event.blockId}” to revision ${event.revision} (you last reviewed revision ${reviewed}).`
+      ? `[Postbox] @${event.from} revised your review of “${event.blockId}” to revision ${event.revision} (you last reviewed revision ${reviewed}${left}).`
       : `[Postbox] @${event.from} addressed your threads on “${event.blockId}” in revision ${event.revision}, the one you reviewed.`;
   const each = threads.map(
     (/** @type {any} */ t) =>
       `- ${t.at} (${t.status}, thread ${t.threadId})${t.now ? `, now “${t.now}”` : ''}: ${t.last.author}: ${t.last.text}${t.was ? `\nIt was on:\n${t.was.replace(/^/gm, '> ')}` : ''}`,
   );
   return [
-    head,
+    others ? `${head} It needs your verdict again.` : head,
     each.length ? `Your threads that wait:\n${each.join('\n')}` : 'None of your threads wait now.',
-    `Read it with read_message { id: "${event.itemId ?? event.blockId}" }. Then review_block: verdict “approve” resolves each of yours that’s addressed; resolve: [threadIds] or reopen: [threadIds] settles the ones you name; a comment with threadId replies in one, and reopens an outdated or resolved one.`,
+    ...(others ? [`${read} ${giveVerdict(event.revision)}`] : []),
+    `${others ? 'In review_block' : `${read} Then review_block with revision: ${event.revision}`}, verdict “approve” resolves each of yours that’s addressed; resolve: [threadIds] or reopen: [threadIds] settles the ones you name; a comment with threadId replies in one, and reopens an outdated or resolved one.`,
   ].join('\n');
 }
 
@@ -219,40 +256,47 @@ export function reviewStopped(rt, se, e, how) {
   const it = rt.store.pending.item(e.threadId, e.itemId);
   const sender = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
   if (!it || !sender) return;
+  // What no verdict said, which its author was to hear: it reads so at its next turn.
+  if (e.source === 'review' && e.message.event.action !== 'review')
+    return how === 'stopped' ? rt.sessions.tell(se.id, noReviewSays(e.message.event)) : undefined;
+  // An agent that left is asked no more; one the review requires is found as one that didn’t answer (#2221).
+  if (e.source === 'rereview' && isRequired(it, se.personaId)) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: true }) : undefined;
   if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: owed(it, se.handle) });
-  else {
-    const last = (it.reviews ?? []).findLastIndex((/** @type {any} */ r) => r.handle === e.from);
-    rt.threads.patchItem(e.threadId, it.id, {
-      reviews: it.reviews.map((/** @type {any} */ r, /** @type {number} */ k) => (k === last ? { ...r, unheard: true } : r)),
-    });
-  }
+  else rt.threads.patchItem(e.threadId, it.id, { reviews: unheardBy(it, sender.personaId) });
   const what = e.source === 'rereview' ? `was asked to re-review ${it.block.id}` : `heard your review of ${it.block.id}`;
   rt.sessions.tell(sender.id, `@${se.handle} was ${how} before it ${what}. It’s all on the block; send it again if @${se.handle} should act on it.`);
 }
+
+/** Why a request for changes that says nothing isn’t sent. @param {string} author */
+export const SAY_WHAT = (author) => `Your review wasn’t sent: add a comment that says what to change. ${author} wasn’t woken.`;
 
 /**
  * The verdict a reviewer’s review is taken with, or why it isn’t sent (sendOf, shared/review-states.mjs), as the person’s
  * is (blocks.mjs, reviewSend): one that changes nothing would wake its author for nothing (#1975). Two are taken though
  * the verdict stands: an approval that resolves comments of the reviewer’s own, and one its author wasn’t woken for, at
  * the chain’s cap, sent again. Request changes needs no words while a comment of the reviewer’s own is open.
- * @param {any} it @param {string} handle
+ * @param {any} it @param {{ handle: string, personaId: string }} reviewer
  * @param {{ verdict?: string, says: boolean, resolved: string[], threads: any[] }} review  threads: the review’s, as it leaves them
  * @returns {{ verdict?: string, message?: string }}
  */
-export function taken(it, handle, { verdict, says, resolved, threads }) {
-  const last = (it.reviews ?? []).findLast((/** @type {any} */ r) => r.handle === handle);
-  if (last?.unheard) return { verdict };
-  const sent = sendOf(standing(it, handle), {
+export function taken(it, { handle, personaId }, { verdict, says, resolved, threads }) {
+  if (lastOf(it, personaId)?.unheard) return { verdict };
+  const stands = standing(it, personaId);
+  const own = threads.filter((t) => startedBy(t, handle));
+  const sent = sendOf(stands, {
     verdict,
     says,
     settles: verdict === 'approve' && resolved.length > 0,
-    asks: threads.some((t) => t.status === 'open' && startedBy(t, handle)),
+    asks: own.some((t) => t.status === 'open'),
   });
   if (!sent.nothing) return sent;
-  if (sent.nothing === 'words' && verdict === 'request_changes')
-    return { message: `Your review wasn’t sent: add a comment that says what to change. @${it.handle} wasn’t woken.` };
+  if (sent.nothing === 'words' && verdict === 'request_changes') return { message: SAY_WHAT(it.handle) };
+  // Its comments addressed, a reviewer that still says no has only to say what’s missing, or its author hears nothing.
+  const addressed = own.filter((t) => t.status === ADDRESSED).map((t) => t.id);
+  const still =
+    stands === 'request_changes' && addressed.length ? ` To still ask for changes, say what’s missing in ${namesOf(addressed)}, or name it in reopen.` : '';
   return {
-    message: `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. @${it.handle} wasn’t woken.`,
+    message: `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. ${it.handle} wasn’t woken.${still}`,
   };
 }
 

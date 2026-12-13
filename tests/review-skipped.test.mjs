@@ -176,7 +176,7 @@ test('#2219 a change in skipped files alone isn’t a revision: a waiting review
   await f.call('show_block', reviewBlock('fig', paths('a.png', 'clip.zip')));
   const again = await f.call('update_block', reviewBlock('fig', paths('a.png', 'gone.png')));
   assert.equal(again.isError, false, again.text);
-  assert.match(again.text, /^Updated the skipped files of fig; it still waits/);
+  assert.match(again.text, /^Updated the skipped files of fig; it waits on the person/);
   assert.equal(f.review('fig').revision ?? 1, 1);
   assert.deepEqual(Object.keys(skipped(f, 'fig')), ['gone.png']);
   assert.match((await f.call('update_block', reviewBlock('fig', paths('a.png', 'gone.png')))).text, /^Nothing in fig changed/);
@@ -184,7 +184,7 @@ test('#2219 a change in skipped files alone isn’t a revision: a waiting review
   arrange.setItem(f.rt, f.t.id, f.review('fig').id, { answered: true, answer });
   const after = await f.call('update_block', reviewBlock('fig', paths('a.png')));
   assert.equal(after.isError, false, after.text);
-  assert.match(after.text, /^Updated the skipped files of fig; it stays answered/);
+  assert.match(after.text, /^Updated the skipped files of fig; it’s accepted/);
   assert.equal(f.review('fig').answered, true);
   assert.deepEqual(skipped(f, 'fig'), {});
 });

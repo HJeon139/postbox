@@ -12,7 +12,10 @@ import { OUTCOME_LATER } from './block-update.mjs';
 import { otherAuthor } from './review-authors.mjs';
 import { notPlaced } from './review-copies.mjs';
 import { noneOutdated, withoutRecords } from './review-person.mjs';
+import { namedReviewers, takeRequired } from './review-required.mjs';
 import { skipsOf } from './review-skips.mjs';
+import { standsText } from './review-stands.mjs';
+import { nextTurn } from './review-turns.mjs';
 import { newId } from './store.mjs';
 import { wokeOf } from './turn-marks.mjs';
 
@@ -37,7 +40,10 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   if (other !== null) return { ok: false, message: otherAuthorText(other, se().handle) };
   const saidIntent = block?.type === 'app' ? block.intent : undefined;
   block = withAppIntent(block);
-  const v = validateSent(withoutRecords(block), { imageOrigins: apps.config.imageOrigins });
+  const { block: sent, names } = takeRequired(block);
+  const v = validateSent(withoutRecords(sent), { imageOrigins: apps.config.imageOrigins });
+  const list = v.ok && names !== null ? namedReviewers(apps, se(), names) : null;
+  if (list && 'message' in list) return { ok: false, message: `${list.message} The block wasn’t shown.` };
   // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
   // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
   // catalog took, of a type or version it doesn’t know, still shows its fallback.
@@ -60,14 +66,10 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   if (again) return again;
   // A review’s files (#780), checked and copied before the call reached here, are in place as its item names them.
   const id = newId('it');
-  const review = v.ok && v.block.type === 'review';
-  const refused = review ? notPlaced(apps.store, threadId(), id, given) : null;
+  const refused = v.ok && v.block.type === 'review' ? notPlaced(apps.store, threadId(), id, given) : null;
   if (refused) return { ok: false, message: `The review wasn’t shown: ${refused}` };
   endSegment();
-  const files = review ? reviewFields(apps, v.block, given) : {};
-  const it = apps.threads.addItem(threadId(), { id, ...blockItem(sessionId, se, turn, block, v), ...files });
-  if (v.ok && ASKING.has(v.block.type)) apps.bus.emit('block.asking', { se: se(), item: it, threadId: threadId() });
-  if (files.files) given.held = true; // the item holds them, so keptIfShown keeps them (#828)
+  const it = addShown(apps, v, { threadId: threadId(), se: se(), turn, shown: { id, ...blockItem(sessionId, se, turn, block, v) }, given, list });
   if (v.ok && v.block.type === 'app') registerApp(apps, sessionId, v.block, it.id, threadId(), given.files ?? []);
   // The app’s first version holds its data files, so keptIfShown keeps their blobs (#1702).
   if (v.ok && v.block.type === 'app' && given.files) given.held = true;
@@ -75,21 +77,41 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
     const shown = renamed ? `That app id was taken, so it’s shown as ${renamed}. Use that id to update it.` : `Shown app ${v.block.id}.`;
     return withIntentNote(appReceipt(apps.store.pending.app(v.block.id), shown), saidIntent);
   }
+  const stands = list ? ` ${standsText(apps.store, apps.store.pending.item(threadId(), it.id), it.handle)}` : '';
   return v.ok
-    ? { ok: true, message: `Shown block ${v.block.id}.` }
+    ? { ok: true, message: `Shown block ${v.block.id}.${stands}` }
     : { ok: false, message: `This Postbox can’t read that block, so the person sees its fallback text: ${v.errors.join(' ')}` };
 }
 
 /**
- * What a new review’s item keeps beside its block: its files, with what was skipped (#2219); and an app review, the code
- * of the app it was shown on, whose new one is its next revision (#2214, block-update.mjs).
- * @param {any} apps @param {any} block @param {{ files?: any[], skipped?: import('./review-skips.mjs').SkippedFile[] }} given
+ * Adds the block as an item. One that asks is offered as the turn’s need (#1748); a review asks whoever’s turn it is
+ * (#2221), and its item holds its files, so keptIfShown keeps them (#828).
+ * @param {any} apps @param {any} v  what was sent, as checked
+ * @param {{ threadId: string, se: any, turn: any, shown: any, given: any, list: any }} r  shown: the item it makes
  */
-function reviewFields(apps, block, given) {
-  return {
-    ...(given.files ? { files: given.files, ...(block.format === 'markdown' ? skipsOf(null, given.skipped) : {}) } : {}),
-    ...(block.format === 'app' ? { appCode: appCodeOf(apps, block.appId) } : {}),
-  };
+function addShown(apps, v, { threadId, se, turn, shown, given, list }) {
+  if (!v.ok || v.block.type !== 'review') {
+    const it = apps.threads.addItem(threadId, shown);
+    if (v.ok && ASKING.has(v.block.type)) apps.bus.emit('block.asking', { se, item: it, threadId });
+    return it;
+  }
+  const review = { ...shown, ...reviewParts(apps, v.block, given, list) };
+  const next = nextTurn(apps, threadId, review, turn);
+  const it = apps.threads.addItem(threadId, { ...review, ...next.patch });
+  if (given.files) given.held = true;
+  next.ask(it.id);
+  return it;
+}
+
+/**
+ * What a new review’s item keeps beside its block: its files, with what was skipped (#2219); or, for an app’s, the code of the app it was shown on, since a new one is its next revision (#2214,
+ * block-update.mjs); and who must approve it, if it names them, none of them asked yet (#2221).
+ * @param {any} apps @param {any} block  validated @param {any} given @param {any} list
+ */
+function reviewParts(apps, block, given, list) {
+  const files = given.files ? { files: given.files, ...(block.format === 'markdown' ? skipsOf(null, given.skipped) : {}) } : {};
+  const app = block.format === 'app' ? { appCode: appCodeOf(apps, block.appId) } : {};
+  return { ...files, ...app, asked: {}, ...list };
 }
 
 /** Why a block a newer host took can still fail here: validateBlock’s reasons for a type or version it doesn’t know. */

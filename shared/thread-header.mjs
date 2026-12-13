@@ -3,8 +3,8 @@
 // conversations and not their history. The server keeps them, updated from each event (server/thread-headers.mjs), and
 // sends them with /api/state and on the stream; headerOf here walks a thread whole, the reference they’re tested against.
 
-import { ASKING } from './catalog.mjs';
 import { itemOf, positionOf } from './item-index.mjs';
+import { waitsOnPerson } from './review-states.mjs';
 
 /**
  * @typedef {{ id: string, sessionId: string, type: string }} OpenAsk
@@ -20,8 +20,8 @@ import { itemOf, positionOf } from './item-index.mjs';
  * @typedef {{ count: number, lastAt: number | null, speakers: Set<string>, asks: Map<string, OpenAsk>, blocks: Record<string, number> }} Facts
  */
 
-/** Whether an item is an asking block still waiting for an answer, as an agent’s “1 open review” counts them (#69). */
-export const openAsk = (/** @type {any} */ it) => !!it && it.kind === 'block' && it.valid && ASKING.has(it.block?.type) && !it.answered;
+/** Whether an item is an asking block that waits on the person, as an agent’s “1 open review” counts them (#69). */
+export const openAsk = (/** @type {any} */ it) => waitsOnPerson(it);
 
 /** A thread’s own facts, with none of its items yet. @returns {Facts} */
 export const noFacts = () => ({ count: 0, lastAt: null, speakers: new Set(), asks: new Map(), blocks: {} });

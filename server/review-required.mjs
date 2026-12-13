@@ -1,0 +1,97 @@
+// Who must approve a review (#2221, designs/review-state.md, “Naming them”): the list its author gives as `required`,
+// checked against the room and kept on the item, each agent by its persona, so one that takes a handle later doesn’t
+// inherit it; and an agent that leaves the conversation, which comes off every list.
+
+import { PERSON } from '../shared/review-comments.mjs';
+import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/review-states.mjs';
+import { namesOf } from '../shared/review-words.mjs';
+import { nextTurn, tellAuthor } from './review-turns.mjs';
+
+/**
+ * The list out of a block an agent sends, before anything compares or stores the block.
+ * @param {any} block @returns {{ block: any, names: any }}  names: null when it gives none
+ */
+export function takeRequired(block) {
+  if (block?.type !== 'review' || block.required === undefined) return { block, names: null };
+  const { required, ...rest } = block;
+  return { block: rest, names: required };
+}
+
+/**
+ * The reviewers a list names, agents in its order and the person last, or why it can’t be one. A name is read without
+ * its @, in any case. @param {any} apps @param {any} author  its session @param {any} names
+ * @returns {{ required: { who: string, handle?: string }[] } | { message: string }}
+ */
+export function namedReviewers(apps, author, names) {
+  const here = apps.sessions
+    .pendingIn(apps.threads.conversationToWrite(author.threadId))
+    .filter((/** @type {any} */ s) => !s.retiredFork && s.id !== author.id);
+  const can = `It can name ${namesOf([...here.map((/** @type {any} */ s) => s.handle), '“you” for the person'])}.`;
+  if (!Array.isArray(names) || !names.length) return { message: `required names no one. ${can} Left out, it’s the person alone.` };
+  const found = new Map();
+  for (const given of names) {
+    const name = String(given).trim().replace(/^@/, '').toLowerCase();
+    const se = here.find((/** @type {any} */ s) => s.handle.toLowerCase() === name);
+    if (name === PERSON) found.set(PERSON, { who: PERSON });
+    else if (se) found.set(se.personaId, { who: se.personaId, handle: se.handle });
+    else if (name === author.handle.toLowerCase()) return { message: `required names you, and an author doesn’t approve its own review. ${can}` };
+    else return { message: `required names “${String(given).slice(0, 60)}”, who isn’t in this conversation. ${can}` };
+  }
+  const you = found.get(PERSON);
+  found.delete(PERSON);
+  return { required: [...found.values(), ...(you ? [you] : [])] };
+}
+
+/**
+ * What an update’s list does: added to a review that had none, until the person has sent anything on it; else the same
+ * names say nothing, and other names are left out with a note, the rest of the update standing. A list that can’t be
+ * one refuses the update. @param {any} apps @param {any} author @param {any} existing  the review’s item @param {any} names
+ * @returns {{ required?: any[], note?: string, message?: string }}
+ */
+export function addRequired(apps, author, existing, names) {
+  if (names === null) return {};
+  const named = namedReviewers(apps, author, names);
+  if (!existing.required && !personSpoke(existing)) return named;
+  const now = requiredOf(existing);
+  const whos = (/** @type {any[]} */ list) =>
+    list
+      .map((r) => r.who)
+      .sort()
+      .join();
+  if ('required' in named && [now, existing.required ?? now].some((list) => whos(list) === whos(named.required))) return {};
+  return {
+    note: ` ${existing.block.id} still requires ${listed(now)}: a review’s list doesn’t change. To change it, withdraw this review and show a new one.`,
+  };
+}
+
+/** Reviewers as an agent reads them: “critic, perf and the person”. @param {{ who: string, handle?: string }[]} list */
+const listed = (list) => namesOf(list.map((r) => (r.who === PERSON ? 'the person' : (r.handle ?? ''))));
+
+/**
+ * An agent leaves the conversation, before it’s stopped, so no author is told to ask it again: its own reviews, in topic
+ * threads too, say so and wait on nobody; it comes off each other review’s list, and one left with nobody requires the
+ * person. Whoever is next is asked. An author whose review that accepts hears it, since no verdict will say so.
+ * @param {any} rt @param {string} conversationId @param {any} se
+ */
+export function leaveReviews(rt, conversationId, se) {
+  for (const where of rt.threads.conversationThreads(conversationId))
+    for (const it of [...rt.store.pending.items(where)]) {
+      if (it.kind !== 'block' || it.block?.type !== 'review') continue;
+      if (it.sessionId === se.id) {
+        if (!it.deletedAgent) rt.threads.patchItem(where, it.id, { deletedAgent: true });
+      } else if (isRequired(it, se.personaId)) leaveReview(rt, where, it, se);
+    }
+}
+
+/** @param {any} rt @param {string} where @param {any} it @param {any} se */
+function leaveReview(rt, where, it, se) {
+  const left = it.required.filter((/** @type {any} */ r) => r.who !== se.personaId);
+  const was = reviewState(it);
+  const required = left.length ? left : [{ who: PERSON }];
+  const next = nextTurn(rt, where, { ...it, required });
+  rt.threads.patchItem(where, it.id, { required, ...next.patch });
+  if (it.closed) return;
+  next.ask();
+  const now = rt.store.pending.item(where, it.id);
+  if (was !== 'accepted' && reviewState(now) === 'accepted') tellAuthor(rt, where, now, { from: se.handle, action: 'left' });
+}

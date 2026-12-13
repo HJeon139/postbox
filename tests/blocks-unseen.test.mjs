@@ -24,7 +24,7 @@ test('#593 an identical update to a waiting review keeps its revision, stays in 
   const s = await shown();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
   assert.equal(r.ok, true, r.message);
-  assert.equal(r.message, `Nothing in ${review.id} changed, so it still waits on the person as it was.`);
+  assert.equal(r.message, `Nothing in ${review.id} changed, so it waits on the person.`);
   assert.equal(s.now().revision ?? 1, 1);
   assert.equal(moves(s), 0, 'nothing moved to the newest point');
   s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
@@ -37,7 +37,7 @@ test('#593 resolving a thread on a waiting review shows the resolve in place, wi
   const s = await shown();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft({ threads: [thread('resolved')] }) }));
   assert.equal(r.ok, true, r.message);
-  assert.equal(r.message, `Updated the threads of ${review.id}; it still waits on the person as it was, since nothing they’d answer changed.`);
+  assert.equal(r.message, `Updated the threads of ${review.id}; it waits on the person.`);
   assert.equal(s.now().revision ?? 1, 1);
   assert.equal(s.now().block.threads[0].status, 'resolved');
   assert.equal(moves(s), 0);
@@ -46,7 +46,7 @@ test('#593 resolving a thread on a waiting review shows the resolve in place, wi
 test('#593 a new fallback on a waiting block is written in place, with no new revision', async () => {
   const s = await shown();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft({ fallback: 'The draft issue, v2' }) }));
-  assert.equal(r.message, `Updated the fallback of ${review.id}; it still waits on the person as it was, since nothing they’d answer changed.`);
+  assert.equal(r.message, `Updated the fallback of ${review.id}; it waits on the person.`);
   assert.equal(s.now().revision ?? 1, 1);
   assert.equal(s.now().block.fallback, 'The draft issue, v2');
 });
@@ -78,7 +78,7 @@ test('#593 an identical update after the person answered asks nothing again, and
   s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(s.rt);
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
-  assert.match(r.message, /stays answered/);
+  assert.match(r.message, /it’s accepted: the person approved revision 1\./);
   assert.equal(s.now().answered, true);
   assert.equal(s.now().answer.values.verdict, 'approve');
   assert.equal(s.now().revision ?? 1, 1);

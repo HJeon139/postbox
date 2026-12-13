@@ -35,7 +35,8 @@ const UPDATES = {
 /** A review in a state: @critic’s first comment is open, its second addressed, and @perf approved. @param {string} state */
 async function shown(state) {
   const s = /** @type {any} */ (setup());
-  const review = (/** @type {any} */ who, /** @type {any} */ args) => s.rt.toolsFor(who.id).review_block({ blockId: 'plan', ...args });
+  const review = (/** @type {any} */ who, /** @type {any} */ args) =>
+    s.rt.toolsFor(who.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   assert.equal(review(s.critic, { comments: [3, 4].map((line) => ({ line, text: `Why ${line}?` })) }).ok, true);
   await s.settle();
   s.update(threads(s, (t, i) => (i ? { ...t, status: 'resolved' } : t)));
@@ -54,7 +55,7 @@ for (const state of Object.keys(STATES))
     test(`${state}, ${name}: ${changes ? 'the next revision, and everyone is asked' : 'no revision, and nothing is asked again'}`, async () => {
       const s = await shown(state);
       const was = structuredClone(s.item());
-      const stands = [PERSON, 'perf'].map((who) => standing(was, who));
+      const stands = [PERSON, s.perf.personaId].map((who) => standing(was, who));
       const moves = () => s.rt.store.items(s.t.id).filter((/** @type {any} */ i) => i.kind === 'stub').length;
       const before = { moves: moves(), asked: s.rereviews('critic').length, heard: s.heard.length };
       /** @type {any[]} */
@@ -67,7 +68,7 @@ for (const state of Object.keys(STATES))
         assert.equal(now.revision, (was.revision ?? 1) + 1);
         assert.deepEqual([now.answered, now.closed], [false, null]);
         assert.deepEqual(
-          [PERSON, 'perf'].map((who) => standing(now, who)),
+          [PERSON, s.perf.personaId].map((who) => standing(now, who)),
           [null, null],
         );
         // A review that was closed asks again for what was addressed meanwhile too; open, it had.
@@ -77,7 +78,7 @@ for (const state of Object.keys(STATES))
       }
       assert.deepEqual([now.revision ?? 1, now.answered, now.closed, now.answer], [was.revision ?? 1, was.answered, was.closed, was.answer]);
       assert.deepEqual(
-        [PERSON, 'perf'].map((who) => standing(now, who)),
+        [PERSON, s.perf.personaId].map((who) => standing(now, who)),
         stands,
       );
       assert.deepEqual([moves(), asking.length], [before.moves, 0], 'it stays where it is, and needs no one');
@@ -87,12 +88,12 @@ for (const state of Object.keys(STATES))
       assert.equal(s.heard.length, before.heard + asks);
       if (name === 'a comment resolved') assert.equal(now.block.threads[0].status, 'addressed');
       assert.match(message, wrote ? new RegExp(`^Updated the ${wrote} of plan`) : /^Nothing in plan changed/);
-      assert.equal(/@critic is asked to re-review now/.test(message), asks === 1, 'and the reply says who is asked');
-      if (state === 'waiting') return assert.match(message, /still waits on the person/);
-      assert.match(message, state === 'answered' ? /stays answered, and every verdict on it stands/ : /still closed/);
+      assert.equal(/critic is asked to re-review now/.test(message), asks === 1, 'and the reply says who is asked');
+      if (state === 'waiting') return assert.match(message, /waits on the person\. Every verdict on it stands/);
+      assert.match(message, state === 'answered' ? /it’s accepted: the person approved revision 1\. Every verdict on it stands/ : /still closed/);
       if (state === 'dismissed') assert.match(message, /the person dismissed it/);
       if (state === 'withdrawn') assert.match(message, /you withdrew it/);
-      assert.match(message, /Only a real change to its content/);
+      assert.match(message, /only a real change to its content/i);
     });
   }
 

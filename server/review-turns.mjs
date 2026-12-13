@@ -1,0 +1,119 @@
+// Whose turn a review is, and asking them (#2221, designs/review-state.md, “Whose turn it is, and asking”). nextTurn is the
+// one function that asks, whatever moved the turn: a review shown or updated, a verdict, the person’s send, an agent
+// removed. It asks each reviewer once for a turn, agents by an entry in their inbox and the person by a signal Asks
+// listens to. checkAsks is the one that finds an ask that came to nothing, from the state, so it doesn’t matter how it
+// ended. Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
+
+import { PERSON } from '../shared/review-comments.mjs';
+import { dueNow, isRequired, owes } from '../shared/review-states.mjs';
+import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
+
+/** An asked reviewer that hasn’t spoken: its ask is on its way or in hand, or it came to nothing. */
+const WAITS = 'waits';
+const UNANSWERED = 'unanswered';
+
+/** @param {any} apps @param {any} it */
+const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
+
+/**
+ * Whose turn a review is as it will be written, and who is asked for it: each reviewer due that wasn’t asked yet. patch
+ * goes into the write that moved the turn, so the page draws the review once, and a reviewer that answers at once isn’t
+ * asked twice; ask then sends, and returns the agents’ handles. One the chain’s cap stops isn’t in `asked`, so the next
+ * change asks again. A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
+ * @param {any} apps @param {string} where  the thread it’s in @param {any} it  the review’s item, as the write leaves it
+ * @param {any} [turn]  the author’s turn whose call moves it, whose block a review that names no one is (#69)
+ * @returns {{ patch: Record<string, any>, ask: (itemId?: string) => string[] }}
+ */
+export function nextTurn(apps, where, it, turn = null) {
+  const author = authorOf(apps, it);
+  const due = dueNow(it);
+  const had = it.asked ?? Object.fromEntries(due.map((who) => [who, WAITS]));
+  const kept = Object.fromEntries(Object.entries(had).filter(([who]) => due.includes(who)));
+  const agents = due.filter((who) => who !== PERSON && !Object.hasOwn(kept, who)).flatMap((who) => reviewerToAsk(apps, where, it, { who, author }));
+  const person = due.includes(PERSON) && !Object.hasOwn(kept, PERSON);
+  const asked = { ...kept, ...Object.fromEntries(agents.map((se) => [se.personaId, WAITS])), ...(person ? { [PERSON]: WAITS } : {}) };
+  const own = person && !it.required && turn?.id ? { turnId: turn.id } : {};
+  return {
+    patch: { ...(JSON.stringify(asked) === JSON.stringify(it.asked) ? {} : { asked }), ...own },
+    ask(itemId = it.id) {
+      const now = apps.store.pending.item(where, itemId);
+      if (author && person) askPerson(apps, where, now, author);
+      else if (author && !due.includes(PERSON)) apps.bus.emit('review.turn', { se: author, item: now, threadId: where, theirs: false });
+      const event = { blockId: it.block.id, revision: it.revision ?? 1, action: 'rereview', from: it.handle };
+      // No blockItemId: an ask isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
+      const entry = { threadId: where, source: 'rereview', itemId, from: it.handle, message: { kind: 'event', event } };
+      for (const se of agents) apps.delivery.send({ ...entry, sessionId: se.id });
+      return agents.map((se) => se.handle);
+    },
+  };
+}
+
+/**
+ * The session of an agent to ask, counted in the wake chain, or none: it’s gone, or the chain is at its cap, which its
+ * author is told at its next turn. @param {any} apps @param {string} where @param {any} it @param {{ who: string, author: any }} r
+ */
+function reviewerToAsk(apps, where, it, { who, author }) {
+  const here = apps.sessions.pendingIn(apps.threads.conversationToWrite(where));
+  const se = here.find((/** @type {any} */ s) => s.personaId === who && !s.retiredFork);
+  if (!se || !author) return [];
+  if (!countWake(apps, where)) return [se];
+  apps.sessions.tell(author.id, `${se.handle} wasn’t asked to review ${it.block.id}: ${REVIEW_STOPPED}`);
+  return [];
+}
+
+/**
+ * The person’s turn. A review that names its reviewers needs them until they answer, whatever turn runs (card-needs.mjs,
+ * reviewNeed). One that names none is a block of the turn that asked, as any that asks (#69).
+ * @param {any} apps @param {string} where @param {any} it @param {any} author
+ */
+function askPerson(apps, where, it, author) {
+  if (it.required) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
+  else if (it.turnId) apps.bus.emit('block.asking', { se: author, item: it, threadId: where });
+}
+
+/**
+ * Finds an agent’s asks that came to nothing: it still owes its word, with no ask waiting or in hand, and no retry of
+ * its own to come. Each is marked, and its author told once. It reads the agent’s inbox, so nothing reads a room.
+ * @param {any} rt @param {string} sessionId
+ * @param {{ stopped?: boolean, told?: { itemId: string, revision?: number }[] }} [o]  stopped: the person ended it, and their Stop leaves the room
+ *   stopped, so its author reads so at its next turn; told: the reviews whose author heard it already, of one revision or of any
+ */
+export function checkAsks(rt, sessionId, { stopped = false, told = [] } = {}) {
+  const se = rt.store.pending.session(sessionId);
+  if (!se || se.autoRetry || se.wakeRetry) return;
+  const asks = rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.source === 'rereview');
+  const live = new Set(asks.filter((/** @type {any} */ e) => e.state === 'waiting' || e.state === 'taken').map((/** @type {any} */ e) => e.itemId));
+  for (const [itemId, where] of new Map(asks.map((/** @type {any} */ e) => [e.itemId, e.threadId]))) {
+    const it = live.has(itemId) ? null : rt.store.pending.item(where, itemId);
+    if (it?.asked?.[se.personaId] !== WAITS || !isRequired(it, se.personaId) || !owes(it, se.personaId)) continue;
+    rt.threads.patchItem(where, itemId, { asked: { ...it.asked, [se.personaId]: UNANSWERED } });
+    const heard = told.some((t) => t.itemId === itemId && (t.revision === undefined || t.revision === (it.revision ?? 1)));
+    if (!heard) tellNoReview(rt, where, it, { se, stopped });
+  }
+}
+
+/** @param {any} rt @param {string} where @param {any} it @param {{ se: any, stopped: boolean }} r  se: the reviewer’s session */
+function tellNoReview(rt, where, it, { se, stopped }) {
+  if (!stopped) return void tellAuthor(rt, where, it, { from: se.handle, action: 'no_review' });
+  const author = authorOf(rt, it);
+  if (author) rt.sessions.tell(author.id, `${se.handle} was stopped before it reviewed ${it.block.id}. To ask again, @-mention it.`);
+}
+
+/**
+ * Wakes a review’s author with what became of it that no verdict says: a reviewer that didn’t answer, or an accepted
+ * review once the last one it waited on left. At the chain’s cap it reads so at its next turn.
+ * @param {any} rt @param {string} where @param {any} it @param {{ from: string, action: 'no_review' | 'left' }} r
+ */
+export function tellAuthor(rt, where, it, { from, action }) {
+  const author = authorOf(rt, it);
+  if (!author) return;
+  const event = { blockId: it.block.id, revision: it.revision ?? 1, action, from };
+  if (countWake(rt, where)) return void rt.sessions.tell(author.id, `${noReviewSays(event)} ${REVIEW_STOPPED}`);
+  rt.delivery.send({ sessionId: author.id, threadId: where, source: 'review', itemId: it.id, from, message: { kind: 'event', event } });
+}
+
+/** The first words of an event with no verdict in it. @param {{ from: string, blockId: string, revision: number, action: string }} event */
+export const noReviewSays = ({ from, blockId, revision, action }) =>
+  action === 'left'
+    ? `${from}, which “${blockId}” (revision ${revision}) required, was removed from the conversation.`
+    : `${from} didn’t review “${blockId}” (revision ${revision}) when asked.`;

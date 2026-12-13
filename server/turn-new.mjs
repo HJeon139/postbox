@@ -58,6 +58,8 @@ export function newTurn(se, message, persona, { where, slash, summarizeTo, asked
     exited: Promise.resolve(),
     /** @type {Set<string>} background jobs Stop was asked to keep running (#129) */
     keepJobs: new Set(),
+    // The revisions it reviewed, as { itemId, revision }: their authors heard it then (review-turns.mjs, checkAsks).
+    reviewed: [],
     asked,
   };
 }
@@ -86,7 +88,7 @@ export function atWork(rt, se, turn, { takesAllowOnce = true } = {}) {
     sideTurn: where === se.threadId ? null : { threadId: where, by: startedBy(turn) },
     state: 'think',
     // Moving on clears a need tied to a turn; the cards that wait until answered stay (card-needs.mjs RANK).
-    needs: turn.movesOn && rt.turnService.asks.turnTied(se.needs?.kind) ? null : se.needs,
+    needs: turn.movesOn && rt.turnService.asks.turnTied(se.needs?.kind) ? rt.turnService.asks.lastingNeed(se) : se.needs,
     // This turn is the last turn from its start (card-needs.mjs turnsOf), so a restart that cuts it off, or a card
     // released after it leaves the running turns, doesn't count a block from the turn before.
     lastTurnId: turn.id,

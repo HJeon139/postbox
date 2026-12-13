@@ -145,7 +145,7 @@ test('#2213 a review that changes format outdates every thread on what it no lon
   assert.equal(tools.update_block({ block: { ...rest, format: 'app', appId: 'one' } }).ok, true);
   const [gone] = item().block.threads;
   assert.deepEqual([gone.status, gone.outdated.excerpt], ['outdated', draft.content]);
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ anchor: 'title', text: 'Bigger.' }] }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 2, comments: [{ anchor: 'title', text: 'Bigger.' }] }).ok, true);
   const r = tools.update_block({ block: { ...draft, content: 'Other.\nText.\nHere.' } });
   assert.equal(r.ok, true, r.message);
   const [first, part] = item().block.threads;

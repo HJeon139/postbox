@@ -7,6 +7,7 @@ import { changedKeys, updateKind } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
+import { reviewState } from '../shared/review-states.mjs';
 import { appCodeOf } from './apps.mjs';
 import { shownBy } from './block-changes.mjs';
 import { answerWaits, unreadAnswer } from './block-unread.mjs';
@@ -17,10 +18,13 @@ import { notPlaced, tidySoon } from './review-copies.mjs';
 import { revisedFiles, sameFiles } from './review-files.mjs';
 import { keptReview } from './review-kept.mjs';
 import { revisedReview, withoutRecords } from './review-person.mjs';
+import { addRequired, takeRequired } from './review-required.mjs';
 import { rereview } from './review-rereview.mjs';
 import { notKept, pastWith } from './review-revisions.mjs';
 import { skipsOf } from './review-skips.mjs';
+import { standsText } from './review-stands.mjs';
 import { unreadReopens, unreadStatuses } from './review-status.mjs';
+import { nextTurn } from './review-turns.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -60,7 +64,8 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   const kind = updateKind(block);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, { se, threadId });
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, { se, threadId });
-  const v = validateSent(withoutRecords(echoedAuthors(block)), { imageOrigins: apps.config.imageOrigins });
+  const { block: sent, names } = takeRequired(block);
+  const v = validateSent(withoutRecords(echoedAuthors(sent)), { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return { ok: false, message: `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}` };
   const { where, existing: found } = shownBy(apps, sessionId, v.block.id, threadId(), se());
   if (!found) return notShown(apps, sessionId, v.block.id);
@@ -69,8 +74,16 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   // Any other update asks again, so it reopens a block you already answered. Not over an answer the agent hasn’t
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
+  const list = addRequired(apps, se(), found, names);
+  if (list.message) return { ok: false, message: `${list.message} The update wasn’t applied.` };
   // The person’s and other agents’ threads stay on a review, and its agent comments only as itself (#133, #1143).
-  const { existing, reviews, note, ...revised } = revisedReview(found, v.block, unreadStatuses(apps, sessionId, found), unreadReopens(apps, sessionId, found));
+  const {
+    existing,
+    reviews,
+    note: told,
+    ...revised
+  } = revisedReview(found, v.block, unreadStatuses(apps, sessionId, found), unreadReopens(apps, sessionId, found));
+  const note = told + (list.note ?? '');
   v.block = revised.block;
   if (v.block.type === 'review') {
     const kept = keptErrors(apps, v.block);
@@ -79,50 +92,79 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   // One that asks nothing new (inPlace) is written in place: the block stays as it is, waiting, answered or closed.
   const { files, newFiles, skips, refused } = reviewFiles(apps, where, v.block, existing, given);
   if (refused) return { ok: false, message: `The update wasn’t applied: ${refused}` };
-  const kept = newFiles ? null : keptAsItIs(apps, { where, se }, existing, v.block, { now, reviews, skips });
+  const kept = newFiles ? null : keptAsItIs(apps, { where, se, turn }, existing, v.block, { now, reviews, skips, required: list.required });
   if (kept) {
     if (given.files) given.held = true;
     return { ...kept, message: kept.message + note };
   }
-  /** @type {Record<string, any>} */
-  const patch = { block: v.block, answered: false, answer: null, closed: null, revision: (existing.revision ?? 1) + 1, updatedAt: now, ...files, ...reviews };
-  Object.assign(patch, priorAnswerOf(existing));
-  if (v.block.type === 'review')
-    try {
-      patch.past = pastWith(apps.store, where, existing, v.block, { ...existing, ...files });
-      patch.revisedAt = now;
-    } catch (e) {
-      return notKept(existing, e);
-    }
-  if (v.block.type === 'progress') Object.assign(patch, stampSteps(existing, v.block, now));
-  // Asking again belongs to this turn, so its end shows the person this agent needs them (#69).
-  if (ASKING.has(v.block.type) && turn) patch.turnId = turn.id;
+  const patch = revisionOf(apps, where, existing, v.block, { turn, now, files, reviews, required: list.required });
+  if ('ok' in patch) return patch;
   // Both ways below write the patch, and with it the images, onto the item (#828).
   if (given.files) given.held = true;
   if (!followsConversation(v.block)) {
-    asked(apps, se, existing, patch, where, 'patchItem');
+    asked(apps, { se, turn }, existing, patch, where, 'patchItem');
     return { ok: true, message: `Updated block ${v.block.id}.${note}` };
   }
   // It asks again, so it comes to the newest point, where the person will look for it (#92). Text the turn writes
   // next goes after it, when it’s in the turn’s own thread.
   if (where === threadId()) endSegment();
-  const moved = asked(apps, se, existing, patch, where, 'bringForward', { what: 'block', title: blockTitle(v.block) });
-  return { ok: true, message: `Updated block ${v.block.id}${moved ? '; it asks again at the newest point in the conversation' : ''}.${note}` };
+  const moved = asked(apps, { se, turn }, existing, patch, where, 'bringForward', { what: 'block', title: blockTitle(v.block) });
+  return { ok: true, message: `${askedAgain(apps, where, existing.id, moved)}${note}` };
+}
+
+/**
+ * The next revision of a block that asks again, as it’s written, or why its history couldn’t be kept.
+ * @param {any} apps @param {string} where @param {any} existing @param {any} block  the update, checked
+ * @param {{ turn: any, now: number, files: any, reviews: Record<string, any>, required?: any[] }} given  required: the reviewers it names, for a review that named none
+ * @returns {Record<string, any>}
+ */
+function revisionOf(apps, where, existing, block, { turn, now, files, reviews, required }) {
+  /** @type {Record<string, any>} */
+  const patch = { block, answered: false, answer: null, closed: null, revision: (existing.revision ?? 1) + 1, updatedAt: now, ...files, ...reviews };
+  Object.assign(patch, priorAnswerOf(existing));
+  if (block.type === 'review')
+    try {
+      // Its reviewers are asked anew.
+      Object.assign(
+        patch,
+        { past: pastWith(apps.store, where, existing, block, { ...existing, ...files }), revisedAt: now, asked: {} },
+        required ? { required } : {},
+      );
+    } catch (e) {
+      return notKept(existing, e);
+    }
+  if (block.type === 'progress') Object.assign(patch, stampSteps(existing, block, now));
+  // Asking again belongs to this turn, so its end shows the person this agent needs them (#69).
+  if (ASKING.has(block.type) && turn) patch.turnId = turn.id;
+  return patch;
+}
+
+/**
+ * What the agent is told of an update that asks again: that it moved, and for a review, whom it waits on.
+ * @param {any} apps @param {string} where @param {string} itemId @param {any} moved
+ */
+function askedAgain(apps, where, itemId, moved) {
+  const it = apps.store.pending.item(where, itemId);
+  const { block } = it;
+  if (block.type !== 'review') return `Updated block ${block.id}${moved ? '; it asks again at the newest point in the conversation' : ''}.`;
+  return `Updated block ${block.id} to revision ${it.revision}${moved ? ', at the newest point in the conversation' : ''}. ${standsText(apps.store, it, it.handle)}`;
 }
 
 /**
  * Writes an update with the threads' `method` (patchItem, or bringForward with its `how`), and when it asks again for
  * the running turn, offers it as that turn's need from now, as a block the turn just showed is (#1748, card-needs.mjs
  * offerShown): the agent read the answer mid-turn and asks something new. Returns what the write returned.
- * @param {any} apps @param {() => any} se @param {any} existing @param {any} patch @param {string} where
+ * @param {any} apps @param {{ se: () => any, turn: any }} by @param {any} existing @param {any} patch @param {string} where
  * @param {'patchItem' | 'bringForward'} method @param {any[]} how
  */
-function asked(apps, se, existing, patch, where, method, ...how) {
+function asked(apps, { se, turn }, existing, patch, where, method, ...how) {
   // A revision over a reviewer’s threads asks it to re-review (#2216), once the revision is written.
-  const again = rereview(apps, se(), existing, patch, where);
-  const done = apps.threads[method](where, existing.id, ...how, patch);
+  const again = rereview(apps, se(), { ...existing, required: patch.required ?? existing.required }, patch, where);
+  const next = patch.block.type === 'review' ? nextTurn(apps, where, { ...existing, ...patch }, turn) : null;
+  const done = apps.threads[method](where, existing.id, ...how, { ...patch, ...next?.patch });
   again();
-  if (patch.turnId && ASKING.has(patch.block.type)) apps.bus.emit('block.asking', { se: se(), item: { ...existing, ...patch }, threadId: where });
+  if (next) next.ask();
+  else if (patch.turnId && ASKING.has(patch.block.type)) apps.bus.emit('block.asking', { se: se(), item: { ...existing, ...patch }, threadId: where });
   return done;
 }
 
@@ -187,8 +229,8 @@ function inPlace(block, was) {
 /**
  * An update that asks nothing new (inPlace), written in place: the tool’s reply, or null when it asks again. A review is
  * one path in every state (keptReview). Another block has two: one still waiting, and one answered.
- * @param {any} apps @param {{ where: string, se: () => any }} at @param {any} existing @param {any} block  the update, checked
- * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any> }} given
+ * @param {any} apps @param {{ where: string, se: () => any, turn: any }} at @param {any} existing @param {any} block  the update, checked
+ * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any>, required?: any[] }} given
  */
 function keptAsItIs(apps, at, existing, block, given) {
   if (!inPlace(block, existing.block)) return null;
@@ -247,7 +289,9 @@ function recordOutcome(apps, sessionId, block, { se, threadId }) {
   // Nor under a dismissal: the person said the block isn’t needed, so there’s no answer to report on.
   if (existing.closed?.by === 'person' || (existing.closed && !existing.answer))
     return { ok: false, message: `${existing.answer ? 'The person dismissed' : 'You withdrew'} ${id}, so it has no answer to report on.` };
-  if (!existing.answer) return { ok: false, message: OUTCOME_LATER(id, 'The update wasn’t applied.') };
+  // An accepted review takes one with no answer of the person’s: its reviewers were all agents (#2221).
+  const accepted = existing.block.type === 'review' && reviewState(existing) === 'accepted';
+  if (!existing.answer && !accepted) return { ok: false, message: OUTCOME_LATER(id, 'The update wasn’t applied.') };
   // Nor over an answer the agent hasn’t read (#123): it can’t know what came of an answer it hasn’t seen, and
   // “Deleted.” could land under a Cancel.
   if (existing.answer?.read === false) return unreadAnswer(apps, sessionId, where, existing, true);
@@ -257,7 +301,7 @@ function recordOutcome(apps, sessionId, block, { se, threadId }) {
   apps.threads.patchItem(where, existing.id, { block: { ...owned, outcome }, updatedAt: Date.now() });
   return {
     ok: true,
-    message: `Recorded the outcome under the person’s answer to ${id}; it stays answered.${differ.length ? ` Your other changes (${differ.join(', ')}) weren’t applied: an answered block keeps the question the person answered. To ask again, update it without outcome.` : ''}`,
+    message: `Recorded the outcome ${existing.answer ? `under the person’s answer to ${id}; it stays answered` : `on ${id}; it stays accepted`}.${differ.length ? ` Your other changes (${differ.join(', ')}) weren’t applied: an answered block keeps the question the person answered. To ask again, update it without outcome.` : ''}`,
   };
 }
 
