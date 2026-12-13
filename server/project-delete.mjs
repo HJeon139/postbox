@@ -3,6 +3,8 @@
 // folder on this computer, with every file in it.
 
 import { httpError } from './helpers.mjs';
+import { withReviewsAside } from './review-folders.mjs';
+import { conversationScope } from './session-lifecycle.mjs';
 
 /**
  * Deletes a project and every conversation in it. The last project is refused, since Postbox opens on one. Read
@@ -16,7 +18,10 @@ export function deleteProject(rt, projectId) {
     throw httpError(409, 'This is the only project, and Postbox opens on one. Add another project, then delete this one.');
   // Each conversation’s own delete takes its topic and side threads with it.
   const conversations = Object.values(rt.store.pending.threads()).filter((t) => t.projectId === projectId && !t.parentId);
-  for (const t of conversations) rt.deleteThread(t.id);
-  rt.store.emit('remove', { kind: 'project', id: projectId });
+  const ids = conversations.flatMap((t) => conversationScope(rt, t.id).map((x) => x.id));
+  withReviewsAside(rt.store, ids, 'this project', () => {
+    for (const t of conversations) rt.deleteThread(t.id);
+    rt.store.emit('remove', { kind: 'project', id: projectId });
+  });
   return { name: p.name, conversations: conversations.length };
 }

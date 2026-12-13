@@ -6,8 +6,8 @@
 // event. The bytes are written whole, then fsynced, and only then is the batch applied to the state, kept for since()
 // and broadcast: before the fsync, nothing of it shows anywhere. Emits made while a commit is queued or in flight are
 // held (not numbered, not applied, not broadcast) and released, in order, once it resolves or fails, from the JSON made
-// when they were called, so memory, log and stream keep one order. Commits queued together share one fsync. A plain
-// emit’s line is written without an fsync, as before. A segment’s first commit also fsyncs the folder, so a file made a
+// when they were called, so memory, log and stream keep one order. Commits queued together share one fsync. What
+// one run of code emits (server/store-run.mjs) is one line too, in the same form, written without an fsync. A segment’s first commit also fsyncs the folder, so a file made a
 // moment ago can’t vanish with an acknowledged commit in it.
 //
 // When a write or an fsync fails, the line may be on disk, whole or torn, and nothing here settles that: every queued
@@ -17,6 +17,7 @@
 
 import { releaseLive } from './store-live.mjs';
 import { opRecord, refuseReserved, rejectedError } from './store-reject.mjs';
+import { RunLines, sameRun } from './store-run.mjs';
 import { snapshotNow, syncDir } from './store-snapshot.mjs';
 
 /** The segment the log is being appended to, opened once. @param {import('./store.mjs').Store} store */
@@ -194,7 +195,7 @@ async function writeCommits(store, gen) {
 
 /** Writes the lines at the head of the queue, releasing held emits (numbered and applied now) in their order. */
 async function writeLines(store, gen) {
-  const lines = [];
+  const out = new RunLines();
   let through = 0;
   let n = 0;
   while (store.queue[n]?.line !== undefined || store.queue[n]?.held || store.queue[n]?.live) n++;
@@ -204,15 +205,15 @@ async function writeLines(store, gen) {
     else if (job.held) {
       const line = store.release(job);
       through = job.held.seq;
-      if (store.dir) lines.push(`${line}\n`);
+      if (store.dir) out.add(line, job.run);
     } else {
-      lines.push(job.line);
+      out.add(job.line, job.run);
       through = job.seq;
     }
   }
-  if (!lines.length) return;
+  if (!out.lines.length) return;
   try {
-    await append(store, lines.join(''), gen, false, through);
+    await append(store, out.text(), gen, false, through);
   } catch (e) {
     if (e.code !== 'ERELOADED') fail(store, e);
   }
@@ -278,6 +279,6 @@ export function commit(store, events, { opId, internal = false } = {}) {
   return new Promise((resolve, reject) => {
     store.queue.push({ commit: { events, opId, resolve, reject } });
     store.waitingCommits++;
-    store.pump();
+    sameRun(store); // whose end starts the writer, so the commits of one run share one fsync
   });
 }

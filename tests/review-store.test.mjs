@@ -8,8 +8,8 @@ import * as io from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { notYetIn, ReviewStore } from '../server/review-store.mjs';
-import { AT, add, again, everything, journalDisk, journalIn, lost, replies, room, starts, words } from './review-store-fixture.mjs';
+import { ReviewStore } from '../server/review-store.mjs';
+import { AT, add, again, journalDisk, journalIn, lost, replies, room, starts, words } from './review-store-fixture.mjs';
 import { disk, handleWith } from './store-jsonl-fixture.mjs';
 import { eio, hold } from './store-retry-fixture.mjs';
 
@@ -217,28 +217,22 @@ test('#2217 who hears a change is told in the tick of its event', async () => {
   await store.close();
 });
 
-test('#2217 the person’s comment sent again with its id isn’t added twice, after a restart too, and one with a new id is', async () => {
-  let r = await room();
-  const send = (/** @type {{ id: string, text: string }[]} */ comments) =>
-    r.reviews.change(...AT, ({ index }) => {
-      const lines = notYetIn(index, comments).map((c) => starts(`you-${c.id}`, c.text, { a: 'you', i: c.id }));
-      return lines.length ? { lines } : null;
+test('#2217 a revision’s line damaged while Postbox runs refuses the one change that reads it, and the next reads the journal again', async () => {
+  const { dir, store, reviews } = await room();
+  await add(reviews, starts('t1', 'One.'), { k: 'r', r: 2, kept: [[1, 1, 1]] });
+  const whole = await io.readFile(journalIn(dir));
+  const bytes = Buffer.from(whole);
+  bytes[whole.indexOf('kept') + 1] = 0x58;
+  await io.writeFile(journalIn(dir), bytes);
+  const since = () =>
+    reviews.change(...AT, async ({ keptSince }) => {
+      assert.equal(await keptSince(1, 2), null, 'what it kept is lost');
+      return { lines: [replies('t1', 'Two.')] };
     });
-  const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id, text: 'The same words.' }));
-  await send([a, b]);
-  assert.equal(await send([a, b]), null);
-  r = await again(r);
-  assert.equal(await send([b, a]), null);
-  await send([a, c, c]);
-  assert.deepEqual(
-    (await everything(r.reviews)).open.map((t) => [t.id, t.count]),
-    [
-      ['you-c', 1],
-      ['you-b', 1],
-      ['you-a', 1],
-    ],
-  );
-  await r.store.close();
+  await assert.rejects(since(), /^Error: Nothing was changed: Postbox couldn’t read this review’s comments \(a line isn’t what was written\)/);
+  await since();
+  assert.deepEqual([await words(reviews), await lost(reviews)], [[['One.', 'Two.']], 1]);
+  await store.close();
 });
 
 test('#2217 a journal is the owner’s alone, and its name is on the disk before its event', async (t) => {

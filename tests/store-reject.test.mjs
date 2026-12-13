@@ -10,17 +10,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { liveStreams } from '../server/live-streams.mjs';
 import { Store } from '../server/store.mjs';
+import { eventsOf } from '../shared/log-lines.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const folder = () => tempDir('pb-reject-');
 const rejected = (e) => e?.code === 'EREJECTED';
 /** The event log's lines, parsed. @param {string} dir */
-const logLines = async (dir) =>
-  (await readFile(join(dir, 'events-1.jsonl'), 'utf8'))
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
+const logLines = async (dir) => (await readFile(join(dir, 'events-1.jsonl'), 'utf8')).trim().split('\n').flatMap(eventsOf);
 /** The store at `dir`, loaded again after `store` closes. */
 async function reload(store) {
   await store.flush();

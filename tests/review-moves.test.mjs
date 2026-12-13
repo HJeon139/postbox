@@ -216,6 +216,25 @@ test('#2217 a revision that changes no text keeps every line, and one between a 
   assert.deepEqual((await on.thread('t2')).old, ['chart', 0]);
 });
 
+test('#2217 a comment on a text with no line stays where it is as the text changes, and is there again once it’s reopened', async () => {
+  const on = await review('One.\nTwo.');
+  await on.start('whole', {});
+  await on.start('named', { anchor: 'the budget' });
+  await on.start('done', {});
+  await on.start('done too', { anchor: 'the budget' });
+  await on.resolve('done', 'done too');
+  for (const [n, to] of ['One.\nTwo.\nThree.', 'All of it is new.', undefined].entries()) {
+    await on.revise(to);
+    const is = await on.threads();
+    assert.deepEqual([is.get('whole').status, is.get('named').status], ['open', 'open'], `revision ${n + 2}`);
+    if (to === undefined) continue;
+    await on.reopen('done', 'done too');
+    for (const id of ['done', 'done too'])
+      assert.deepEqual([(await on.thread(id)).status, (await on.thread(id)).old], ['open', null], `${id}, revision ${n + 2}`);
+    await on.resolve('done', 'done too');
+  }
+});
+
 test('#2217 a thread resolved in the same change as a revision has its place and its text on the new one', async () => {
   const on = await review('Top.\nThe budget is one.\nMore.');
   await on.start('t1', quote);

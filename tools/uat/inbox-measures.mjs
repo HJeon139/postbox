@@ -4,9 +4,11 @@
 //   node tools/uat/inbox-measures.mjs --main <run folder>… --branch <run folder>…
 // Each measure is a function of plain records, so tests/uat-inbox-measures.test.mjs holds them without a run.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseMentions } from '../../shared/text.mjs';
+import { lines } from './history.mjs';
 import { harnessTable, table } from './inbox-tables.mjs';
 import { addressees } from './room-items.mjs';
 import { waitingElsewhere, wakesOf } from './run-entries.mjs';
@@ -199,7 +201,7 @@ export function byHarness(turns) {
  * @param {string} dir  the run’s folder
  */
 export function measure(dir) {
-  const events = filesIn(path.join(dir, 'data'), /^events-\d+\.jsonl$/).flatMap(jsonLines);
+  const events = filesIn(path.join(dir, 'data'), /^events-\d+\.jsonl$/).flatMap((f) => lines(fs.readFileSync(f, 'utf8')));
   const items = itemsOf(events);
   const turns = withTurnIds(turnsIn(dir), items);
   // Who woke each turn: from the entries it took when the run has an inbox, else from each reply’s woke.by.
