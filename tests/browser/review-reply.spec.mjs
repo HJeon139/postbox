@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
-import { viewRadio } from './review.mjs';
+import { openThreads, viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -31,6 +31,7 @@ test('#2215 Comment by default; a reply in an agent’s thread, then a second ro
   r.comment();
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   const verdict = r.block.getByRole('radiogroup', { name: 'Verdict' });
   await expect(verdict.getByRole('radio', { name: 'Comment', exact: true }), 'the default verdict').toHaveAttribute('aria-checked', 'true');
 
@@ -79,6 +80,7 @@ test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no 
   r.comment();
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   await r.block.getByRole('radio', { name: 'Approve', exact: true }).click();
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect.poll(() => r.itemOf().answered, { message: 'the verdict landed' }).toBe(true);
@@ -116,6 +118,7 @@ test('#2215 a reply being typed as its thread’s text goes stays in the draft, 
   expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   await r.block.getByRole('button', { name: /^Reply in critic’s thread/ }).click();
   await page.keyboard.type('It mattered');
   r.reviseTo('One.\nThree.', text);
@@ -142,6 +145,7 @@ test('#2215 a comment the person resolves stays where it is until the next revis
   expect(r.tools('author').update_block({ block: { id, title, fallback, format, version, type, content, threads } }).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   const thread = r.block.locator('[data-thread="critic-1"]');
   await thread.getByRole('button', { name: /^Resolve/ }).click();
   await expect(thread.locator('.status-tag').first()).toHaveText('Resolved');
@@ -159,6 +163,7 @@ test('#2215 Reply or Reopen on an older revision goes back to the draft, with th
     await r.block.locator('.rv-revision').click();
     await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
     await expect(r.block.locator('.app-note')).toContainText('Viewing revision 1');
+    await openThreads(r.block, ['critic-1']);
   };
   const thread = r.block.locator('[data-thread="critic-1"]');
   await viewRadio(r.block, 'Lines').click();
@@ -183,6 +188,7 @@ test('#2215 a double click on Resolve, a second one however late, or Enter held 
   expect(r.tools('critic').review_block({ blockId: r.blockId, comments: lines }).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   const notices = () => room.app.rt.delivery.inbox(r.itemOf().sessionId).filter((/** @type {any} */ e) => e.source === 'notice').length;
   const resolve = (/** @type {number} */ line) => r.block.getByRole('button', { name: `Resolve critic’s thread on line ${line}` });
   const reopen = (/** @type {number} */ line) => r.block.getByRole('button', { name: `Reopen critic’s thread on line ${line}` });
@@ -249,6 +255,7 @@ test('#2215 a reply being written stays, with its words and focus, when its agen
   expect(r.tools('author').update_block({ block: { ...base, threads } }).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   const thread = r.block.locator('[data-thread="own-1"]');
   await thread.getByRole('button', { name: /^Reply/ }).click();
   await page.keyboard.type('Half a ');

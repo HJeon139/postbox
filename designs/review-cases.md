@@ -57,20 +57,20 @@ A thread is one line until it’s opened, in the draft and on an older revision.
 
 | # | When | Then | From |
 |---|---|---|---|
-| 2.1 | A review shows | each thread in the draft is one line at its text: a chevron, who started it, its status, its quote, its first words, and “3 replies” | Ruling |
+| 2.1 | A review shows | each thread in the draft is one line at its text: a chevron, who started it, its status, its quote, its first words, and “3 replies”. In a window under 700 px the quote is left out, and is there once it’s opened | Ruling |
 | 2.2 | The person presses the line | the thread opens in place, under the line, with its buttons; pressed again, it closes | Ruling |
 | 2.3 | It has 1 to 3 comments, opened | all show | Design |
 | 2.4 | It has 4, or 50 | the first and the newest two, with “Show 1 more reply” or “Show 47 more replies” between | Design |
 | 2.5 | They press that | the rest show, and focus goes to the first of them | Design; New (focus) |
 | 2.6 | Agents comment, or a revision lands | what the person opened stays open and whole, and no comment on screen folds away, until a reload | New |
 | 2.7 | They’ve opened a thread and have words selected in it, and a comment arrives | the words stay selected | New |
-| 2.8 | A thread holds the person’s unsent draft, or an open box | it’s drawn open, and the draft is never folded or counted | New |
+| 2.8 | A thread holds the person’s unsent draft, or an open box | it’s drawn open, and a press on its line doesn’t close it; the draft is never folded or counted | New |
 | 2.9 | The person’s newest comment is among those folded | Edit is on it once the rest are shown | New |
 | 2.10 | An agent resolves, or a revision lands, while a box is open | box, words, caret and focus stay | Today |
 | 2.11 | The person adds a comment and sends it | it’s shown open until a reload | New |
 | 2.12 | An opened thread’s buttons | Reply and Resolve, with borders, and Reopen at the row’s other end, only when it’s addressed or resolved; Cancel and a comment’s Edit stay underlined | Ruling |
 | 2.13 | They press Resolve twice, however far apart, or hold Enter | that thread is resolved once, and nothing else is pressed | Today |
-| 2.14 | A line has 40 threads | 40 lines under it, in the order they came | New |
+| 2.14 | A line has 40 threads | 40 lines under it, in the order they came, together as one list | New |
 | 2.15 | By keyboard and screen reader | each line is a button that says who, the status, the place and whether it’s open | New |
 | 2.16 | 375, 1440 and 2560 px, both themes, full screen, a panel | no line wraps or runs past the block; its first words end in “…” | Design |
 | 2.17 | An app review, or a review from before stage 3 | the same | Design |

@@ -732,8 +732,34 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-line.q3 > .tx, .rv-block > .tx.q3 { padding-left: 54px; background-image: var(--bar), var(--bar), var(--bar); background-position: 12px 0, 26px 0, 40px 0; }
 .rv-line.h > .tx { font-weight: 650; font-size: 14px; padding-top: 10px; }
 .rv-thread { grid-column: 2; margin: 6px 12px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+/* Closed, it sits closer to what’s after it; its margin above stays, so the line doesn’t move as it’s pressed. */
+.rv-thread:has(> .rv-one:only-child) { margin-bottom: 4px; }
+/* Threads on one line sit together, as Work’s rows do. What’s opened moves only what’s under it. */
+.rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -2px; }
+.rv-preview .rv-thread:has(> .rv-one:only-child) { margin-bottom: 0; }
+.rv-preview .rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -8px; }
+/* A thread is one line until it’s opened, as a row of Work’s is (.work-item). */
+.rv-one { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.rv-one:hover { background: var(--sunk); }
+.rv-one[aria-disabled] { cursor: default; background: none; }
+.rv-one:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-one > * { flex: none; }
+.rv-one > .i-right { transition: transform .12s; }
+.rv-one[aria-expanded="true"] > .i-right { transform: rotate(90deg); }
+.rv-one[aria-expanded="true"] { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.rv-one > b { color: var(--text); font-weight: 600; flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; }
+.rv-one > .rv-quote { flex: 0 1 auto; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+/* “Its text changed”, beside its status, gives way before its words are gone. */
+.rv-one > .status-tag + .status-tag { display: block; flex: 0 1 auto; min-width: 3em; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+.rv-one > .rv-words { flex: 1 1 0; min-width: 3em; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.rv-more { padding: 4px 10px; border-bottom: 1px solid var(--line); }
+@media (max-width: 700px) {
+  .rv-one { gap: 6px; padding-inline: 8px; }
+  .rv-one > .rv-quote { display: none; }
+  .rv-one > b, .rv-one > .status-tag + .status-tag { min-width: 2em; }
+}
 .rv-thread .c { padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.rv-thread .c:last-child { border-bottom: 0; }
+.rv-thread .c:last-child, .rv-thread .c:has(+ .rv-thread, + .rv-thread-actions) { border-bottom: 0; }
 .rv-thread .c .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 3px; }
 .rv-thread .c .meta b { color: var(--text); font-weight: 600; }
 .rv-thread.resolved { background: var(--sunk); }

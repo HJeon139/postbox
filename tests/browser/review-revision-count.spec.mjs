@@ -3,6 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';
+import { openThreads } from './review.mjs';
 import { draftAt, roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -33,6 +34,7 @@ test('#2214 replies and resolves at revision 10 leave it revision 10, and the ne
   expect(r.itemOf().revision).toBe(10);
   await synced(page, room.app);
   await expect(r.block.locator('.app-note'), 'the diff is still the content’s').toHaveText('Changes since revision 9');
+  await openThreads(r.block);
   await expect(r.block.getByText('Looking.').first(), 'and the replies show').toBeAttached();
   await expect(r.block.locator('.rv-said')).toContainText('critic asked for changes to revision 10');
 

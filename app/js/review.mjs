@@ -17,9 +17,11 @@ import { followOpen, newReviewDraft, reviewDraft, startComment, stopComment } fr
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { reviewBox } from './review-head.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
+import { openSaid } from './review-one-line.mjs';
 import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { comparedWith, inDraft, viewed } from './review-revisions.mjs';
+import { keepSelection } from './review-selection.mjs';
 import { withDelimiter } from './review-table.mjs';
 import { threadAlone, threadBox as threadsFor } from './review-threads.mjs';
 import { setView, viewOf } from './review-view.mjs';
@@ -70,8 +72,10 @@ export function renderReview(now, item, ctx, kit) {
   const isDiff = compared !== null && d.view === 'diff' && mode === 'lines';
   const { box, node } = reviewBox(b, mine, { item, mode, isDiff, compared, past, ctx, head, rerender });
   queueMicrotask(holdPlace(item, node, onPage, d.on));
+  queueMicrotask(keepSelection(item.id));
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
+  openSaid(item.id, b.threads ?? []);
   const threads = past ? past.threads : inDraft(item, b, d, splitLines(b.content ?? '').length);
   const threadsAt = (key) => threads.filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));

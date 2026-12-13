@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, synced } from './postbox.mjs';
-import { viewRadio } from './review.mjs';
+import { openThreads, viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -37,6 +37,7 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
 
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   await expect(r.block.locator('.rv-said'), 'the verdict names the revision it’s on').toContainText('critic asked for changes to revision 1');
   const addressed = r.block.locator('.rv-thread .status-tag', { hasText: /^Addressed$/ });
   await expect(addressed.first()).toBeVisible();
@@ -82,6 +83,7 @@ test('#2216 the person replies in an outdated thread, from the revision it’s o
   await r.block.locator('.rv-revision').click();
   await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
   await expect(thread.locator('.status-tag')).toHaveText('Outdated');
+  await openThreads(r.block);
   await expect(thread.getByRole('button', { name: /^(Resolve|Reopen) / }), 'only a reply reopens it').toHaveCount(0);
   await thread.getByRole('button', { name: 'Reply in critic’s thread on line 2 of revision 1' }).click();
   await page.keyboard.type('It mattered to me.');
@@ -101,6 +103,7 @@ test('#2216 an outdated thread a reviewer’s reply reopened is in the draft, it
   expect(critic({ threadId: 'critic-1', text: 'It mattered.' }).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
+  await openThreads(r.block);
   const thread = r.block.locator('[data-thread="critic-1"]');
   const said = r.block.locator('.rv-said');
   await expect(thread.locator('.rv-old'), 'with the text it was on').toHaveText('Two, to be cut.');

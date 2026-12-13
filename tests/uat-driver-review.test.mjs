@@ -25,13 +25,18 @@ test('the tester can answer a review, and is told to clear what waits on it befo
 });
 
 /** The review step’s helpers, noting what it pressed and typed, with the name each control was found by. */
-function hands({ older = false } = {}) {
+function hands({ older = false, closed = '' } = {}) {
   const did = [];
   return {
     did,
     d: {
       // An older revision has its way back, and no verdict.
-      ev: async (expr) => (expr.includes('revision-back') ? older : !(older && expr.includes('Verdict'))),
+      ev: async (expr) => {
+        // A closed thread is its line alone: no Reply by its name, and an id to find it by once it’s open.
+        if (expr.includes('button[data-reply]')) return !closed;
+        if (expr.includes('button.rv-one')) return expr.includes('aria-expanded') || (expr.includes(closed) ? 'critic-1' : undefined);
+        return expr.includes('revision-back') ? older : !(older && expr.includes('Verdict'));
+      },
       byText: (_scope, sel, text) => `${sel} ${text}`,
       clickAt: async (_at, what) => did.push(`press ${what}`),
       typeInto: async (at, text) => did.push(`type “${text}” in ${at.includes('textarea[data-new-comment]') ? 'the open box' : at}`),
@@ -65,6 +70,21 @@ test('a thread named by its button’s whole name is the same thread, and a line
     'press “Add draft reply”',
   ]);
   assert.ok(did.includes('press line 3’s comment button'));
+});
+
+test('a closed thread is opened by its line first, named as its line shows it or as its buttons do', async () => {
+  for (const thread of ['critic’s thread on line 12', 'critic on line 12', 'Reply in critic’s thread on line 12']) {
+    const { d, did } = hands({ closed: 'critic on line 12' });
+    await review(d, 'it_a', { comments: [{ thread, text: 'I disagree.' }] });
+    assert.deepEqual(
+      did.slice(0, 3).map((x) => x.replace(/“.*on line 12”/, '“it”')),
+      ['press the line of “it”', 'press Reply in “it”', 'type “I disagree.” in the open box'],
+      thread,
+    );
+  }
+  const { d, did } = hands({ closed: 'critic on line 12' });
+  await assert.rejects(review(d, 'it_a', { comments: [{ thread: 'critic’s thread on line 9', text: 'x' }] }), /find a thread “critic’s thread on line 9”/);
+  assert.deepEqual(did, []);
 });
 
 test('on an older revision a reply still goes, and a line comment says to go back first', async () => {
