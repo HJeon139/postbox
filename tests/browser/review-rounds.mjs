@@ -151,8 +151,8 @@ async function shownReview(app, thread, topic, content) {
   const blockId = `plan-${thread.id}`;
   const base = { id: blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'The storage plan', format: 'markdown' };
   const block = { ...base, content, files: [{ path: 'figs/load.png' }] };
-  const { args, files } = await arrange.blockFiles(rt, sessionOf('author').id, 'show_block', { block });
-  const shown = tools('author').show_block(args, { files });
+  const { args, ...given } = await arrange.blockFiles(rt, sessionOf('author').id, 'show_block', { block });
+  const shown = tools('author').show_block(args, given);
   expect(shown.ok, shown.message).toBe(true);
   const itemOf = () => store.items(where).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === blockId);
   /** The author replies in every thread, in place. @param {string} text */

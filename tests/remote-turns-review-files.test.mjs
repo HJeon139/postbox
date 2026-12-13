@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REVIEW_IMAGES } from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
-import { fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
+import { copyOf, fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 const b64 = (s) => Buffer.from(s).toString('base64');
 
@@ -17,10 +17,20 @@ test('#780 a host’s base64 review file is stored as a local one is: type, dime
   assert.equal(r.ok, true, r.text);
   const [kept] = f.review('fig').files;
   assert.deepEqual(
-    { ...kept, sha256: typeof kept.sha256 },
-    { name: 'today.png', ref: 'figs/today.png', sha256: 'string', size: png(640, 480).length, type: 'image/png', width: 640, height: 480 },
+    { ...kept, copy: typeof kept.copy, sha256: typeof kept.sha256 },
+    {
+      name: 'today.png',
+      ref: 'figs/today.png',
+      copy: 'string',
+      sha256: 'string',
+      size: png(640, 480).length,
+      type: 'image/png',
+      width: 640,
+      height: 480,
+      moves: false,
+    },
   );
-  assert.deepEqual(await f.rt.blobs.get(kept.sha256), png(640, 480));
+  assert.deepEqual(await copyOf(f, 'fig', kept), png(640, 480));
   const u = await fromHost(f, 'update_block', reviewBlock('fig', [{ name: 'today.png', path: './figs/today.png', base64: png(8, 8).toString('base64') }]));
   assert.equal(u.ok, true, u.text);
   assert.deepEqual(

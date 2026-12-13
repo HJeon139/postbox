@@ -44,8 +44,8 @@ async function showWide(title, { inTopic }) {
   const where = inTopic ? rt.startTopic(t.id, root.id).threadId : t.id;
   const [se] = arrange.sessionsIn(rt, t.id);
   const block = { id: 'figures', type: 'review', version: 1, format: 'markdown', fallback: 'A draft with a wide figure', content: CONTENT };
-  const { args, files } = await arrange.blockFiles(rt, se.id, 'show_block', { block: { ...block, files: [{ path: 'figs/wide.png' }] } });
-  const shown = rt.toolsFor(se.id, { id: `tu_${title}`, sessionId: se.id, threadId: where, segment: null }).show_block(args, { files });
+  const { args, ...given } = await arrange.blockFiles(rt, se.id, 'show_block', { block: { ...block, files: [{ path: 'figs/wide.png' }] } });
+  const shown = rt.toolsFor(se.id, { id: `tu_${title}`, sessionId: se.id, threadId: where, segment: null }).show_block(args, given);
   expect(shown.ok, shown.message).toBe(true);
   const item = store.items(where).find((i) => i.kind === 'block' && i.block.id === 'figures');
   return { t, where, item };

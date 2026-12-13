@@ -284,6 +284,11 @@ export const appFiles = (rt, sessionId, args) => rt.assets.appFiles(sessionId, a
 /** The files a block’s show carries. @param {Runtime} rt @param {string} sessionId @param {string} name @param {object} args */
 export const blockFiles = (rt, sessionId, name, args) => rt.assets.blockFiles(sessionId, name, args);
 
+/** Has a review’s copies read the disk’s free space from statfs. @param {Runtime} rt @param {import('../server/disk-room.mjs').Statfs} statfs */
+export const diskOf = (rt, statfs) => {
+  rt.assets.statfs = statfs;
+};
+
 /** An agent’s asset tools. @param {Runtime} rt @param {string} sessionId @param {any} turn @param {object} [opts] */
 export const assetTools = (rt, sessionId, turn, opts) => rt.assets.tools(sessionId, turn, /** @type {any} */ (opts));
 

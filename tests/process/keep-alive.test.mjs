@@ -6,9 +6,10 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { Agent, get } from 'node:http';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { closeServer, httpServer } from '../../server/http-server.mjs';
 import { start } from '../../server/index.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -83,4 +84,21 @@ test('#1726 a response still going when Postbox closes doesn’t hold the close 
   assert.deepEqual(await reply, { status: 200, reused: false });
   const timer = new Promise((r) => setTimeout(() => r('still open after 3 s'), 3000).unref());
   assert.equal(await Promise.race([closed, timer]), 'closed');
+});
+
+test('#2219 a server that closes while a page reads no more of a long answer cuts it off, and closes', async (t) => {
+  const server = httpServer((_req, res) => {
+    res.writeHead(200, { 'content-length': String(64 * 1024 * 1024) });
+    res.write(Buffer.alloc(32 * 1024 * 1024));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const socket = connect(port, '127.0.0.1');
+  socket.on('error', () => {});
+  t.after(() => socket.destroy());
+  socket.write('GET / HTTP/1.1\r\nhost: x\r\n\r\n');
+  await once(socket, 'readable'); // its first bytes came, and nothing reads them
+  const late = sleep(5000, 'still open', { ref: false });
+  assert.equal(await Promise.race([closeServer(server, { lookMs: 100 }).then(() => 'closed'), late]), 'closed');
 });

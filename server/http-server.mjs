@@ -40,24 +40,49 @@ export const BODY_PROGRESS = Object.freeze({ ms: 30_000, minBytes: 64 * 1024 });
  *   for tests: the limits, scaled down, and how often Node checks the headers’
  */
 export function httpServer(handle, { headersTimeoutMs = HEADERS_TIMEOUT_MS, checkIntervalMs, progress = BODY_PROGRESS } = {}) {
+  const going = new Set();
   const server = createServer(checkIntervalMs ? { connectionsCheckingInterval: checkIntervalMs } : {}, (req, res) => {
     watchBody(req, progress);
+    going.add(res);
+    res.once('close', () => going.delete(res));
     return handle(req, res);
   });
+  unfinished.set(server, going);
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.requestTimeout = 0;
   server.headersTimeout = headersTimeoutMs;
   return server;
 }
 
+/** How often a server that closes looks for answers nobody reads, in ms: one has at least this long to end. */
+const CLOSE_LOOK_MS = 2000;
+
+/** The answers each server hasn’t finished sending. @type {WeakMap<import('node:http').Server, Set<import('node:http').ServerResponse>>} */
+const unfinished = new WeakMap();
+
 /**
  * Stops the server once its connections end: an idle one at once, and one whose response is still going about a second
- * after that response ends (Node’s keep-alive buffer), not KEEP_ALIVE_MS later.
- * @param {import('node:http').Server} server @returns {Promise<void>}
+ * after that response ends (Node’s keep-alive buffer), not KEEP_ALIVE_MS later. An answer that goes on being sent from
+ * one look to the next is cut off: a page that paused a video, or a download, reads no more of it, and the quit waited for
+ * it without end (#2219). One whose request is still arriving never is, nor one not answered yet: an upload takes as long
+ * as it needs while it moves, and one that stops is ended by its own progress (watchBody).
+ * @param {import('node:http').Server} server @param {{ lookMs?: number }} [opts]  lookMs: for tests @returns {Promise<void>}
  */
-export function closeServer(server) {
+export function closeServer(server, { lookMs = CLOSE_LOOK_MS } = {}) {
   server.keepAliveTimeout = 1;
-  return new Promise((ok) => server.close(() => ok()));
+  const sending = () => [...(unfinished.get(server) ?? [])].filter((res) => res.headersSent && res.req.complete);
+  let before = new Set(sending());
+  const look = setInterval(() => {
+    const now = sending();
+    for (const res of now) if (before.has(res)) res.destroy();
+    before = new Set(now);
+  }, lookMs);
+  return new Promise((ok) =>
+    server.close(() => {
+      clearInterval(look);
+      ok();
+    }),
+  );
 }
 
 /**

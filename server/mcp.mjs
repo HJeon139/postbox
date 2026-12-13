@@ -86,8 +86,12 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       try {
         // An app’s files (#54) and a review’s images (#780) may come from the agent’s folder, which Postbox reads itself.
         const app =
-          name === 'show_app' || name === 'update_app' ? await rt.assets.appFiles(sessionId, args) : await rt.assets.blockFiles(sessionId, name, args);
-        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => tools[name](app.args, given)), closeOrSignal, turn);
+          name === 'show_app' || name === 'update_app'
+            ? await rt.assets.appFiles(sessionId, args)
+            : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
+        // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
+        const late = () => refusedNow(rt, sessionId, turnToken, name);
+        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
         noteAnswer(rt.turns.get(sessionId) ?? null, name, r);
         // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
         const text = withUrgent(rt, sessionId, r.results ? JSON.stringify(r.results) : r.message, turn);
@@ -120,6 +124,13 @@ function gate(rt, sessionId, token, name) {
   if (name === 'permission_prompt')
     return { result: { content: [{ type: 'text', text: JSON.stringify({ behavior: 'deny', message: BETWEEN_TURNS.prompt }) }] } };
   return { result: { content: [{ type: 'text', text: BETWEEN_TURNS.write }], isError: true } };
+}
+
+/** The refusal of a call that may no longer write, as its tool’s answer, or null. @param {any} rt @param {string} sessionId @param {string | null} token @param {string} name */
+function refusedNow(rt, sessionId, token, name) {
+  const gated = gate(rt, sessionId, token, name);
+  const message = gated?.refused ?? gated?.result?.content[0].text ?? closedTo(rt, name);
+  return message ? { ok: false, message } : null;
 }
 
 /**

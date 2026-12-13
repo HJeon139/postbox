@@ -311,11 +311,10 @@ export async function start({
         'cache-control': 'no-store',
         ...SAME_ORIGIN_ONLY,
       });
-    // A review’s image (#780): only a file on that item, by its name and SHA-256; every miss is the same 404.
+    // A review’s file (#780, #2219): only one on that item; every miss is the same 404 (server/review-file-route.mjs).
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/files\/([^/]+)$/)) && req.method === 'GET') {
-      const served = await rt.assets.servedReviewFile(decodePath(m[1]), decodePath(m[2]), decodePath(m[3]), url.searchParams.get('sha') ?? '');
-      if (!served) throw httpError(404, 'That file doesn’t exist.');
-      return raw(res, 200, served.bytes, served.headers);
+      const [threadId, itemId, name] = m.slice(1).map(decodePath);
+      return await rt.assets.sendReviewFile({ threadId, itemId, name, query: url.searchParams }, req, res);
     }
     // An older revision of a review, as text (#2213): only one its item names; every miss is the same 404.
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/revisions\/(\d+)$/)) && req.method === 'GET') {

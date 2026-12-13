@@ -176,7 +176,8 @@ export const NET_FETCH = Object.freeze({ bytes: 1024 * 1024, seconds: 10, perApp
 
 /**
  * Images a review block carries (#780). server/image-check.mjs refuses an image past either size limit, read from its
- * header; the caller that takes the files refuses one past either byte limit. Each refusal names the limit.
+ * header. The byte limits hold the files a remote host sends, inside its call; one from an agent on this computer is held
+ * to REVIEW_FILES. Each refusal names the limit.
  */
 export const REVIEW_IMAGES = Object.freeze({
   /** One image, in bytes. */
@@ -192,6 +193,9 @@ export const REVIEW_IMAGES = Object.freeze({
   /** An image’s width or height, in pixels. */
   reviewImageSide: 8192,
 });
+
+/** A file an agent on this computer shows in a review (#2219), in bytes: the largest, and the most one answer to a range gives. */
+export const REVIEW_FILES = Object.freeze({ fileBytes: 100 * 1024 * 1024, rangeBytes: 2 * 1024 * 1024 });
 
 /**
  * The files a review was shown without (#2219): how many its item keeps, and how many characters of each one’s name,

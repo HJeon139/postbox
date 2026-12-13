@@ -72,11 +72,32 @@ export function viewed(item, b) {
   // What its text was then; one from before that was kept is drawn as today’s.
   const title = titleOf(item.past, entry.revision);
   const was = { ...(entry.format ? { format: entry.format, language: entry.language } : {}), ...(title === undefined ? {} : { title }) };
-  return { ...at, was, kept: Boolean(entry.sha256), threads: finishedOn(b, entry) };
+  return { ...at, was, kept: Boolean(entry.sha256), threads: finishedOn(b, entry), files: filesOn(item, entry.revision) };
 }
 
 /** A revision’s title, kept with it only where the next one’s differs: its own, or the first kept after it; none is today’s. @param {any[]} past @param {number} revision */
 const titleOf = (past, revision) => past.find((e) => e.revision >= revision && e.title !== undefined)?.title;
+
+const NOT_KEPT = 'It was replaced since, and a review keeps the 8 files it replaced last.';
+/**
+ * The files an older revision showed (#2219), as the item’s own: kept with it only where the next one’s differ, as its
+ * title is, so none is the item’s, now or at the first kept after it. One the review no longer has says so at its place.
+ * @param {any} item @param {number} revision @returns {{ id: string, files: any[], skipped: any[] }}
+ */
+function filesOn(item, revision) {
+  const kept = item.past.find((/** @type {any} */ e) => e.revision >= revision && e.files !== undefined);
+  if (!kept) return item;
+  const has = [...(item.files ?? []), ...(item.pastFiles ?? [])];
+  const then = kept.files.map((/** @type {any[]} */ [name, ref, sha256]) => {
+    const file = has.find((x) => x.name === name && x.sha256 === sha256);
+    return file ? { ...file, ref } : { name, ref, why: NOT_KEPT };
+  });
+  return {
+    id: item.id,
+    files: then.filter((/** @type {any} */ f) => !f.why),
+    skipped: [...then.filter((/** @type {any} */ f) => f.why), ...(kept.skipped ?? [])],
+  };
+}
 
 /** “4 resolved, 1 outdated”, or nothing. @param {any[]} threads */
 function counts(threads) {

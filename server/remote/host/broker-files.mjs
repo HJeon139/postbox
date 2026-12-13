@@ -4,7 +4,7 @@
 
 import { constants as fsConstants, promises as fsp } from 'node:fs';
 import { basename, resolve, sep } from 'node:path';
-import { LIMITS, limitText, REVIEW_IMAGES } from '../../../shared/limits.mjs';
+import { LIMITS, limitText, REVIEW_IMAGES, REVIEW_SKIPPED } from '../../../shared/limits.mjs';
 import { carriesBlockFiles, encodedBytes, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { count } from './broker-state.mjs';
@@ -142,20 +142,33 @@ export async function inlineReviewFiles(folder, args, hooks = {}) {
   const { files: wanted, ...block } = args.block;
   if (block.type !== 'review') return { ok: false, text: 'Only a review block carries files: images its Markdown shows. Send this block without files.' };
   if (!Array.isArray(wanted)) return { ok: false, text: 'files is a list: [{ name?, path }].' };
+  // Every file’s name and path first, which always go, so the bytes of the ones that can be sent take only what’s left
+  // (#2219): many long paths after them don’t fill the call. Past the ones Postbox lists, it only counts them.
   /** @type {{ name: string, path?: string, base64?: string, skip?: string }[]} */
-  const files = [];
-  let room = REMOTE_LIMITS.lineBytes - MESSAGE_BYTES - encodedBytes({ ...args, block });
-  for (const [i, f] of wanted.entries()) {
-    const path = typeof f === 'string' ? f : f?.path;
-    const name = typeof f?.name === 'string' && f.name ? f.name : basename(typeof path === 'string' ? path : '');
-    // As much of each as Postbox keeps a part of (REVIEW_SKIPPED).
-    const unread = { name: cutText(name, 1000), ...(typeof path === 'string' ? { path: cutText(path, 1000) } : {}) };
-    const file = i < LIMITS.appFiles && FILE_NAME.test(name) ? await sentFile(folder, { name, path }, unread, hooks) : unread;
-    const sent = encodedBytes(file) > room && 'base64' in file ? { ...unread, skip: 'call' } : file;
-    room -= encodedBytes(sent) + 1;
-    files.push(sent);
+  const files = wanted.map((f, i) => (i < REVIEW_SKIPPED.files ? unreadFile(f) : { name: '' }));
+  // Each with the longest code it may go with, and the comma after it.
+  let room = REMOTE_LIMITS.lineBytes - MESSAGE_BYTES - encodedBytes({ ...args, block: { ...block, files } }) - 30 * LIMITS.appFiles;
+  for (const [i, f] of wanted.slice(0, LIMITS.appFiles).entries()) {
+    const { name, path } = namedFile(f);
+    if (!FILE_NAME.test(name)) continue;
+    const file = await sentFile(folder, { name, path }, files[i], hooks);
+    const more = 'base64' in file ? encodedBytes(file) : 0;
+    files[i] = more > room ? { ...files[i], skip: 'call' } : file;
+    if (more <= room) room -= more;
   }
   return { ok: true, args: { ...args, block: { ...block, files } } };
+}
+
+/** A file’s path and its name as a call gives them: its own name, or its path’s last part. @param {any} f @returns {{ name: string, path: any }} */
+function namedFile(f) {
+  const path = typeof f === 'string' ? f : f?.path;
+  return { name: typeof f?.name === 'string' && f.name ? f.name : basename(typeof path === 'string' ? path : ''), path };
+}
+
+/** A file as it goes without its bytes: as much of its name and path as Postbox keeps a part of (REVIEW_SKIPPED). @param {any} f @returns {{ name: string, path?: string }} */
+function unreadFile(f) {
+  const { name, path } = namedFile(f);
+  return { name: cutText(name, 1000), ...(typeof path === 'string' ? { path: cutText(path, 1000) } : {}) };
 }
 
 /**

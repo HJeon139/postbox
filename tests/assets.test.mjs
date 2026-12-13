@@ -15,9 +15,6 @@ import { tempDir } from './temp-dirs.mjs';
 /** A stored upload’s hash. */
 const SHA = 'ab'.repeat(32);
 
-/** A one-pixel PNG, as a review’s image. */
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64');
-
 /**
  * Assets over a store with a project and one agent’s session in a conversation. The agent’s own folder and the
  * project’s are temp folders; `blobs: false` stands for a Postbox that can’t store files.
@@ -106,20 +103,12 @@ test('sentAttachments takes an upload’s name from its record, and refuses a pr
   );
 });
 
-// ── A review’s images ────────────────────────────────────────────────────────────────
+// ── A review’s files ─────────────────────────────────────────────────────────────────
 
-test('storeReviewFiles stores a review’s images by their hash, and servedReviewFile gives one back for its item', async () => {
-  const { own, store, assets } = rig();
-  writeFileSync(join(own, 'shot.png'), PNG);
-  const read = (/** @type {any} */ f, /** @type {number} */ max, /** @type {string} */ what) => assets.agentFile('se_1', f.path, max, what);
-  const { files, settle } = await assets.storeReviewFiles([{ path: 'shot.png' }], read);
-  await settle(true);
-  assert.equal(files[0].name, 'shot.png');
-  assert.equal(files[0].type, 'image/png');
-  store.emit('item.add', { threadId: 'th_c', item: { id: 'it_r', kind: 'block', valid: true, block: { type: 'review' }, files, at: 1 } });
-  const served = await assets.servedReviewFile('th_c', 'it_r', 'shot.png', files[0].sha256);
-  assert.deepEqual(served?.bytes, PNG);
-  assert.equal(await assets.servedReviewFile('th_c', 'it_r', 'other.png', files[0].sha256), null);
+test('a store kept in memory can’t keep a review’s files, and the call says so', async () => {
+  const { assets } = rig();
+  const block = { id: 'r', type: 'review', files: [{ path: 'shot.png' }] };
+  await assert.rejects(assets.blockFiles('se_1', 'show_block', { block }), /This Postbox can’t store files/);
 });
 
 // ── The room’s assets ────────────────────────────────────────────────────────────────

@@ -29,7 +29,7 @@ import { focusComposer, hopBlock } from './hop-card.mjs';
 import { drawnOr } from './item-boundary.mjs';
 import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
 import { beyondItem } from './item-ranges.mjs';
-import { keepDiagrams } from './md-enhance.mjs';
+import { keepLive } from './md-enhance.mjs';
 import { agentMenu, agentsFor } from './mention-menu.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
@@ -283,7 +283,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       if (drawn) {
         drawUntilPainted(drawn);
         el.append(drawn);
-        keepDiagrams(/** @type {HTMLElement} */ (nodes.get(d.id)), drawn);
+        keepLive(/** @type {HTMLElement} */ (nodes.get(d.id)), drawn);
       }
       if (!win || nodes.has(d.id)) {
         const stub = render(d.stub, list[at - 1]);
