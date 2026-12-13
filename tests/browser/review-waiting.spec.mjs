@@ -20,7 +20,7 @@ failOnPageErrors(test);
 const TEXT = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} says so.`).join('\n\n');
 const at = (/** @type {number} */ n) => 2 * n - 1;
 const waiting = (/** @type {any} */ r) => r.block.getByRole('button', { name: /^\d+ (open|of yours addressed)/ });
-const menu = (/** @type {any} */ page) => page.getByRole('menu', { name: 'Comments waiting on you' });
+const menu = (/** @type {any} */ page) => page.getByRole('menu', { name: 'Open comments, and yours addressed' });
 
 /** Open: critic’s on line 2 and the person’s on line 50. Addressed: the person’s on 30 and 40, and critic’s on 4. */
 async function asked(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ title) {

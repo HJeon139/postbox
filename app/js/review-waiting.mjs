@@ -1,4 +1,4 @@
-// What waits on the person in a review, and the way to it (#2217, designs/review-cases.md, “What needs you, and
+// A review’s open comments and the person’s addressed ones, and the way to each (#2217, designs/review-cases.md, “What needs you, and
 // Approve”): a button at the start of the review’s controls that counts the open comments, and the person’s own that its
 // agent addressed, and lists them in the app’s menu. A row goes to its comment in the draft.
 
@@ -49,7 +49,7 @@ export function waitingButton(item, b, threads, ctx) {
   const list = (/** @type {string} */ heading, /** @type {any[]} */ of) => (of.length ? [{ heading }, ...of.map(row)] : []);
   const rows = () => [...list('Open', open), ...list('Yours, addressed', addressed)];
   const show = (/** @type {any} */ e) => {
-    const menu = openMenu(e.currentTarget, rows(), { label: 'Comments waiting on you', className: 'versions', placement: 'above' });
+    const menu = openMenu(e.currentTarget, rows(), { label: 'Open comments, and yours addressed', className: 'versions', placement: 'above' });
     if (menu) beside(menu, e.currentTarget);
   };
   return h(
