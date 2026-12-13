@@ -2,9 +2,10 @@
 
 import { followLines } from '/shared/review-follow.mjs';
 import { restoreReviewDraft, SENT } from './review-draft-store.mjs';
+import { verdictOff } from './review-offers.mjs';
 
 /** The first local answer for a review block. @param {string} content */
-export const newReviewDraft = (content, verdict = 'comment') => ({
+export const newReviewDraft = (content) => ({
   comments: [],
   composing: null,
   composingText: '',
@@ -24,10 +25,10 @@ export const newReviewDraft = (content, verdict = 'comment') => ({
   editFocus: false,
   // Which box last had focus, kept while it’s rebuilt, so a repaint gives focus back only to the box that had it.
   focusedBox: null,
-  // Comment unless the person chooses otherwise (#2215); after a verdict, that verdict, which stands until they change
-  // it, on the revision it was sent on (sentOn, null for one chosen since and not sent).
-  verdict,
-  sentOn: null,
+  // Comment unless the person chooses otherwise (#2215), and again once a verdict goes: that one stands without being
+  // chosen, so the next words go as a comment (#2217). sentAs: the verdict on its way, chosen again if it’s refused.
+  verdict: 'comment',
+  sentAs: null,
   // Lines as they are, or with what the revision changed: 'plain' or 'diff', once it’s first drawn (viewOf).
   view: null,
   error: null,
@@ -122,11 +123,9 @@ export function stopComment(draft) {
  * @param {any} item @param {string} content @param {(id: string, make: () => any) => any} draft  the blocks’ draft store
  */
 export function reviewDraft(item, content, draft) {
-  const standing = item.answered ? item.answer : null;
-  const start = () => ({ ...newReviewDraft(content, standing?.values?.verdict), sentOn: standing?.values?.verdict ? (standing.revision ?? 1) : null });
-  const d = draft(item.id, () => restoreReviewDraft(item.id, start()));
-  // A newer revision asks again: the verdict sent on the one before isn’t the person’s on this text (decision 3).
-  if (!item.answered && d.sentOn !== null && (item.priorAnswer?.revision ?? 0) >= d.sentOn) Object.assign(d, { verdict: 'comment', sentOn: null });
+  const d = draft(item.id, () => restoreReviewDraft(item.id, newReviewDraft(content)));
+  // The verdict that stands can’t be chosen: another tab, or an answer that came late, may have sent it since.
+  if (verdictOff(item, d.verdict)) d.verdict = 'comment';
   // The review stays open after a send (#2215): only what a send took leaves the draft, and what’s written since stays.
   dropSent(d, item.answer?.action === 'submit' ? item.answer : item.priorAnswer);
   return d;
@@ -189,7 +188,6 @@ export function markSent(d, revision) {
   const key = String(++answers);
   const mark = { revision, at: Date.now() };
   for (const c of Array.isArray(d?.comments) ? d.comments : []) c[SENT] = { ...c[SENT], [key]: mark };
-  if (d && 'sentOn' in d) d.sentOn = revision;
   return key;
 }
 
@@ -210,9 +208,9 @@ export function sentNow(drafts, item, key) {
   else drafts.delete(item.id);
 }
 
-/** An answer that didn’t go: what it sent is unsent again, unless another answer sent it too. @param {any} d @param {string} key */
+/** An answer that didn’t go: what it sent is unsent again, unless another answer sent it too, and its verdict chosen. @param {any} d @param {string} key */
 export function unmarkSent(d, key) {
-  if (d && 'sentOn' in d) d.sentOn = null;
+  if (d?.sentAs) d.verdict = d.sentAs;
   for (const c of Array.isArray(d?.comments) ? d.comments : []) {
     const { [key]: _, ...rest } = c[SENT] ?? {};
     c[SENT] = rest;

@@ -133,3 +133,48 @@ test('a thread named in both resolve and reopen is refused, and named', async ()
   await s.settle();
   assert.equal(s.heard.length, was);
 });
+
+test('2a.15 what changes nothing already: a repeated resolve or reopen, an unchanged correction, and anything on a closed review', async () => {
+  const s = setup();
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const act = (/** @type {string} */ action, /** @type {any} */ values) => s.rt.act(s.t.id, s.item().id, action, values);
+  assert.equal(critic({ comments: WORDS }).ok, true);
+  act('submit', { verdict: 'comment', comments: [{ line: 4, text: 'And then?' }] });
+  await s.settle();
+  const [theirs, mine] = s.item().block.threads.map((/** @type {any} */ t) => t.id);
+  const heard = () => s.heard.length;
+  // The person’s.
+  act('@status', { threadId: theirs, status: 'resolved' });
+  const notices = () => s.rt.delivery.inbox(s.item().sessionId).length;
+  let was = [heard(), notices()];
+  act('@status', { threadId: theirs, status: 'resolved' });
+  assert.equal(act('@correct', { threadId: mine, text: 'And then?' }).unchanged, true);
+  await s.settle();
+  assert.deepEqual([heard(), notices()], was);
+  // A reviewer’s.
+  was = [heard(), notices()];
+  for (const args of [{ resolve: [theirs] }, { verdict: 'comment', resolve: [theirs] }]) assert.equal(critic(args).ok, false);
+  assert.equal(critic({ reopen: [theirs] }).ok, true);
+  await s.settle();
+  was = [heard(), notices()];
+  assert.equal(critic({ reopen: [theirs] }).ok, false);
+  assert.deepEqual([heard(), notices()], was);
+  // The author’s: addressed again, it asks the reviewer once. The review waits, so this is written in place.
+  const asked = () => s.rereviews('critic').length;
+  const address = () => s.update({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })), title: `plan ${asked()}` });
+  s.rt.threads.patchItem(s.t.id, s.item().id, { answered: false, answer: null });
+  address();
+  await s.settle();
+  assert.equal(asked(), 1);
+  address();
+  await s.settle();
+  assert.equal(asked(), 1);
+  // Closed.
+  act('dismiss', {});
+  await s.settle();
+  assert.throws(() => act('dismiss', {}), /dismissed this review/);
+  assert.throws(() => act('@status', { threadId: mine, status: 'resolved' }), /is closed/);
+  const r = s.rt.toolsFor(s.author.id).update_block({ block: { id: 'plan', withdraw: 'Done.' } });
+  assert.match(r.message, /already closed/);
+  assert.equal(critic({ verdict: 'approve' }).ok, false);
+});

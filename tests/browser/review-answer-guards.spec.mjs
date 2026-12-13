@@ -25,7 +25,7 @@ function room(title) {
   return { thread, itemOf, tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
 }
 
-test('#2215 after a reload, an answered review keeps its verdict chosen and drafts nothing it already sent', async ({ page }) => {
+test('#2215 after a reload, an answered review says its verdict stands, starts at Comment, and drafts nothing it already sent', async ({ page }) => {
   const { thread, itemOf, tools } = room('Standing verdict');
   const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nTwo.' };
   expect(tools.show_block({ block }).ok).toBe(true);
@@ -52,7 +52,10 @@ test('#2215 after a reload, an answered review keeps its verdict chosen and draf
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   const review = page.locator(`#main [data-key="${id}"]`);
-  await expect(review.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict that stands').toHaveAttribute('aria-checked', 'true');
+  await expect(review.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict that stands').toHaveAccessibleDescription(
+    'You asked for changes to revision 1',
+  );
+  await expect(review.getByRole('radio', { name: 'Comment', exact: true })).toHaveAttribute('aria-checked', 'true');
   await review.getByRole('radio', { name: 'Lines' }).click();
   await expect(review.locator('.status-tag.draft'), 'the two not sent are drafts, one in the words of the sent one on another line').toHaveCount(2);
   await expect(review.getByText('Not sent yet.', { exact: true })).toBeVisible();
@@ -200,7 +203,8 @@ test('#2215 a new revision starts at Comment after an approval, on an open page 
     await review.getByRole('radio', { name: 'Approve', exact: true }).click();
     await review.getByRole('button', { name: 'Submit review', exact: true }).click();
     await expect(review.locator('.answered-note')).toBeVisible();
-    await expect(chosen, 'the verdict that stands').toHaveText('Approve');
+    await expect(review.getByRole('radio', { name: 'Approve', exact: true }), 'the verdict that stands').toHaveAccessibleDescription(/^You approved revision/);
+    await expect(chosen, 'and what’s next is a comment').toHaveText('Comment');
     await expect.poll(() => itemOf('plan').answer?.read).toBe(true);
   };
   const revise = async (/** @type {string} */ content) => {
@@ -210,6 +214,7 @@ test('#2215 a new revision starts at Comment after an approval, on an open page 
   await approve();
   await revise('One.\nTwo.');
   await expect(chosen, 'the person hasn’t approved this text').toHaveText('Comment');
+  await expect(review.getByRole('radio', { name: 'Approve', exact: true })).toHaveAttribute('aria-disabled', 'false');
   await approve();
   await revise('One.\nTwo.\nThree.');
   await page.reload();

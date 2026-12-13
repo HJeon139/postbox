@@ -167,7 +167,6 @@ function replyBox(t, { d, rerender }) {
     saveLabel: 'Add draft reply',
     hint: 'Ctrl+Enter adds it',
     onSave: (value) => {
-      if (!value.trim()) return;
       d.comments.push({ threadId: t.id, text: value.trim() });
       close();
     },
@@ -241,7 +240,6 @@ function draftOf(c, env) {
  */
 function editorOf(c, at, { b, d, rerender }) {
   const close = (/** @type {string | null} */ value) => {
-    if (value !== null && !value.trim()) return;
     d.editingText = value ?? '';
     saveEdit(d);
     /** @type {HTMLElement | null} */ (rerender().querySelector(`[data-draft="${at}"]`))?.focus();
@@ -253,6 +251,7 @@ function editorOf(c, at, { b, d, rerender }) {
     fields: ['editingText', 'editingSelection'],
     text: typeof d.editingText === 'string' ? d.editingText : c.text,
     quote: quoted(c.quote ?? c.gone),
+    was: c.text,
     saveLabel: 'Save comment',
     hint: 'Ctrl+Enter saves it',
     onSave: (value) => close(value),
@@ -266,9 +265,7 @@ const goneQuote = (gone) => (typeof gone === 'string' ? h('span', quoted(gone), 
 /** The box a new comment is written in, focused as it opens. @param {any} key @param {any} env */
 function composer(key, { b, d, closeComposer }) {
   const add = (/** @type {string} */ value) => {
-    const text = value.trim();
-    if (!text) return;
-    d.comments.push(composed(d, text, b.format === 'app'));
+    d.comments.push(composed(d, value.trim(), b.format === 'app'));
     closeComposer(key);
   };
   return commentBox(d, {

@@ -89,8 +89,6 @@ export function correctionBox(t, { b, itemId, rerender, correct }) {
   // The correction’s own update draws the thread again with it, and without the box. Only a refusal draws it here,
   // from this box, which is still on the page.
   const send = (/** @type {string} */ value) => {
-    // What was sent, unchanged, is no correction: the box closes as Cancel does, and nothing is sent.
-    if (value.trim() === t.comments[lastMine(t)].text) return close();
     d.correcting = null;
     correct(t.id, value).then(
       (/** @type {any} */ r) => {
@@ -110,6 +108,7 @@ export function correctionBox(t, { b, itemId, rerender, correct }) {
     fields: ['correctingText', 'correctingSelection'],
     text: typeof d.correctingText === 'string' ? d.correctingText : t.comments[lastMine(t)].text,
     quote: null,
+    was: t.comments[lastMine(t)].text,
     saveLabel: 'Send correction',
     hint: 'What you sent stays, with this after it.',
     onSave: send,

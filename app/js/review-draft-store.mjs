@@ -34,7 +34,7 @@ export function keepReviewDraft(itemId, revision, d) {
   // The text they were written on goes with them, so a reload follows them into a revision as an open page does.
   const on = typeof d.on === 'string' && d.on.length <= LIMITS.longText ? d.on : null;
   const sent = comments.map((/** @type {any} */ c) => Object.values(c[SENT] ?? {}));
-  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, sentOn: d.sentOn, comments, sent, on }) : '';
+  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, sent, on }) : '';
   if (last.get(itemId) === value) return;
   last.set(itemId, value);
   try {
@@ -101,7 +101,5 @@ export function restoreReviewDraft(itemId, d) {
     .slice(0, MAX_COMMENTS);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
-  let { sentOn } = d;
-  if (verdict !== d.verdict) sentOn = Number.isInteger(kept.sentOn) ? kept.sentOn : null;
-  return { ...d, verdict, sentOn, comments, on };
+  return { ...d, verdict, comments, on };
 }

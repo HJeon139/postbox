@@ -9,7 +9,7 @@ How to read a row: **From** says what decided it. *Ruling*: the owner. *Design*:
 ```mermaid
 flowchart LR
   P1["1. The panel’s width"]
-  P2["2. One line each"] --> P3["3. What needs you, and Approve"] --> P4["4. Your place inside a comment"]
+  P2["2. One line each"] --> P2a["2a. What a review offers"] --> P3["3. What needs you, and Approve"] --> P4["4. Your place inside a comment"]
   P3 --> P6["6. An update sends changes"] --> P7["7. Comments move to the journal"] --> P8["8. Delete"] --> P9["9. Pages, no caps"]
   P5["5. The journal, unused"] --> P7
 ```
@@ -76,6 +76,36 @@ A thread is one line until it’s opened, in the draft and on an older revision.
 | 2.17 | An app review, or a review from before stage 3 | the same | Design |
 
 **Accepted:** a reload closes what was opened.
+
+## 2a. What a review offers
+
+Added on 12 December 2026, from the owner’s words: “Action buttons should only be active if it actually transitions state of the review component.” The states and their diagram are in [`review-experience.md`](review-experience.md), “What a review offers”. The same table holds for the person and for a reviewer’s `review_block`. “—” is refused by the server, dimmed on the page with the reason, and wakes no one.
+
+| State | Comment, with words | Comment, no words | Approve, with words | Approve, no words | Request changes, with words | Request changes, no words |
+|---|---|---|---|---|---|---|
+| **Waiting** | Commented | — | Approved | Approved | Changes requested | — |
+| **Commented** | Commented | — | Approved | Approved | Changes requested | — |
+| **Approved** | Approved | — | Approved, taken as a comment | —, but for a reviewer’s that resolves addressed comments of its own | Changes requested | — |
+| **Changes requested** | Changes requested | — | Approved | Approved | Changes requested, taken as a comment | — |
+| **Closed** | refused | refused | refused | refused | refused | refused |
+
+| # | When | Then | From |
+|---|---|---|---|
+| 2a.1 | A verdict stands | it’s dimmed, and says “You approved revision 3” by pointer and to a screen reader; the others work | Ruling |
+| 2a.2 | The person sends a verdict | the choice is Comment again, and the controls say which verdict stands | Ruling |
+| 2a.3 | Nothing typed or drafted, and no new Approve chosen | Submit is dimmed, and says what’s missing | Ruling |
+| 2a.4 | They type the first word, or delete the last | Submit and the box’s own button follow at once, the block isn’t drawn again, and the caret stays | Ruling |
+| 2a.5 | A send is on its way | Submit is dimmed until it lands. Refused, its words are a draft and its verdict chosen again | Ruling |
+| 2a.6 | A second tab sends the verdict chosen here | the choice is Comment, and every draft stays | Ruling |
+| 2a.7 | A draft’s edit or a correction is empty, or as it was | its button is dimmed, and its key does nothing | Ruling |
+| 2a.8 | By keyboard | the arrow keys go between the verdicts, the dimmed one too, and choose none | New |
+| 2a.9 | A reviewer comments after its own verdict | the controls still say that verdict | Ruling |
+| 2a.10 | The person presses a box’s own control while it’s open | the box has the focus, with its words and caret as they were | Ruling |
+| 2a.11 | They open another box | what they typed is there when they open the first again: a reply, a comment, a correction | Ruling (#2259) |
+| 2a.12 | The review’s agent is removed | no comment, verdict or Submit; drafts stay on screen, and Dismiss works | Ruling |
+| 2a.13 | A reviewer names a thread in both `resolve` and `reopen` | it’s refused, and the thread named | Ruling |
+| 2a.14 | They dismiss a review with unsent comments, and its agent opens it again | the comments are drafts still, after a reload too | Ruling |
+| 2a.15 | Any action that changes nothing already: the same resolve, an unchanged correction, a second withdraw or dismiss, a double press | as today, nothing happens twice | Today |
 
 ## 3. What needs you, and Approve
 

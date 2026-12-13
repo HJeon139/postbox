@@ -1,0 +1,41 @@
+// What a review’s controls offer now, and why not when they don’t (#2217, designs/review-experience.md, “What a review
+// offers”): a control works only when its press would change something. One that wouldn’t is dimmed and says why, as the
+// settings’ bars do (manage-list.mjs), and stays in the tab order.
+
+import { PERSON } from '/shared/review-comments.mjs';
+import { sendOf, standing } from '/shared/review-states.mjs';
+import { dim } from './dom.mjs';
+import { verdictDid } from './review-receipt.mjs';
+
+/** “You approved revision 3”: the person’s verdict that stands, or empty. @param {any} item  the review’s item */
+export function stands(item) {
+  const verdict = standing(item, PERSON);
+  return verdict ? `You ${verdictDid(verdict)} revision ${item.revision ?? 1}` : '';
+}
+
+/** Why the person can’t choose a verdict: it stands already. @param {any} item @param {string} verdict */
+export const verdictOff = (item, verdict) => (standing(item, PERSON) === verdict ? stands(item) : '');
+
+/** Why Submit would do nothing now, by the words typed and the verdict chosen. @param {any} item @param {any} d  the person’s draft */
+export function submitOff(item, d) {
+  if (d.sending) return 'Your review is on its way';
+  const says = d.comments.length > 0 || (d.composing !== null && Boolean(d.composingText?.trim()));
+  const { nothing } = sendOf(standing(item, PERSON), { verdict: d.verdict, says });
+  if (nothing === 'stands') return stands(item);
+  if (nothing) return d.verdict === 'request_changes' ? 'Add a comment that says what to change first' : 'Add a comment first';
+  return '';
+}
+
+/**
+ * Keeps Submit dimmed or not as the draft changes without the block drawn again: as the person types (commentBox), and as
+ * a send goes and lands. The draft calls the newest bar’s, and outlives the page it’s on, so it holds the button weakly
+ * (#856). @param {HTMLElement} button @param {any} item @param {any} d
+ */
+export function watchSubmit(button, item, d) {
+  const ref = new WeakRef(button);
+  d.refresh = () => {
+    const now = ref.deref();
+    if (now) dim(now, submitOff(item, d));
+  };
+  d.refresh();
+}
