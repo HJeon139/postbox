@@ -1,8 +1,8 @@
 // What the person asked for, kept in front of an agent that a teammate woke (designs/architecture/walk-away-uat.md).
 // Such a turn’s request is the teammate’s message, and “your task is this turn’s request” made that the whole task: the
 // person’s own words were only in the agent’s earlier context, which a compaction drops, or were never given to an
-// agent the person didn’t address. So the turn carries them, in the person’s words, as facts of the room. A turn the
-// person’s message started has it already.
+// agent the person didn’t address. So the turn carries them, in the person’s words, as facts of the room, and so does a turn
+// their “carry on” starts. A turn whose request says what they want has it already.
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
@@ -15,20 +15,33 @@ const SHORT = 120;
 const MOST = 3;
 
 /**
- * The person’s newest messages that say what this conversation is for now, oldest first, or none when the turn is
- * theirs. It reads the index of their messages, so its cost doesn’t grow with the room.
+ * What a turn’s own request holds of the person’s: the ids of their messages in it, and whether it needs no more, since
+ * one of them says what it wants, or they acted on a block. @param {any} message
+ */
+function givenIn(message) {
+  if (message?.kind === 'user' || message?.kind === 'event') return { ids: new Set(), whole: !isShort(message.text) };
+  const theirs = (message?.entries ?? []).filter((/** @type {any} */ e) => e.from === 'you');
+  return { ids: new Set(theirs.map((/** @type {any} */ e) => e.itemId)), whole: theirs.some((/** @type {any} */ e) => e.source !== 'person') };
+}
+
+const isShort = (/** @type {unknown} */ text) => typeof text === 'string' && text.length < SHORT;
+
+/**
+ * The person’s newest messages that say what this conversation is for now, oldest first, without those the turn gives
+ * as its request: none when one of those says it, and the ask before it when it’s “carry on”. It reads the index of
+ * their messages, so its cost doesn’t grow with the room.
  * @param {any} rt @param {any} turn @returns {{ id: string, text: string, to: string[] }[]}
  */
 export function askedFor(rt, turn) {
-  const message = turn.asked?.message;
-  const entries = message?.entries ?? [];
-  if (message?.kind === 'user' || message?.kind === 'event' || entries.some((/** @type {any} */ e) => e.from === 'you')) return [];
+  const given = givenIn(turn.asked?.message);
+  if (given.whole) return [];
   const conversation = rt.threads.lineage(turn.threadId).at(-1) ?? turn.threadId;
   const said = markedItemsOf(rt.store.items(conversation), 'said');
   const out = [];
-  for (let i = said.length - 1; i >= 0 && out.length < MOST; i--) {
-    out.unshift({ id: said[i].id, text: String(said[i].text ?? ''), to: said[i].to ?? [] });
-    if (said[i].text.length >= SHORT) break;
+  for (let i = said.length - 1; i >= 0 && said.length - i <= MOST; i--) {
+    const { id, text, to = [] } = said[i];
+    if (!given.ids.has(id)) out.unshift({ id, text: String(text), to });
+    if (!isShort(text)) break;
   }
   return out;
 }

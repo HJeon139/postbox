@@ -23,11 +23,16 @@ test('a turn a teammate started carries what the person asked, in their words, f
   assert.deepEqual(ids(items, { ...byAgent, threadId: 'tp' }), ['it_1']);
 });
 
-test('a turn the person started, by a message or an answer to a block, has their words already', () => {
-  const items = [said('it_1', ASK)];
-  assert.deepEqual(ids(items, { ...byAgent, asked: { message: { kind: 'input', entries: [{ from: 'you' }] } } }), []);
-  assert.deepEqual(ids(items, { ...byAgent, asked: { message: { kind: 'user' } } }), []);
-  assert.deepEqual(ids(items, { ...byAgent, asked: { message: { kind: 'event' } } }), []);
+const byPerson = (...itemIds) => ({
+  ...byAgent,
+  asked: { message: { kind: 'input', entries: itemIds.map((itemId) => ({ from: 'you', source: 'person', itemId })) } },
+});
+
+test('a turn whose request says what the person wants has it already, and one their “carry on” starts gets the ask', () => {
+  assert.deepEqual(ids([said('it_1', ASK)], byPerson('it_1')), []);
+  assert.deepEqual(ids([said('it_1', ASK), said('it_2', 'I’m boarding now. Please carry on.')], byPerson('it_2')), ['it_1']);
+  assert.deepEqual(ids([said('it_1', ASK)], { ...byAgent, asked: { message: { kind: 'event' } } }), [], 'an answer to a block');
+  assert.deepEqual(ids([said('it_1', ASK)], { ...byAgent, asked: { message: { kind: 'input', entries: [{ from: 'you', source: 'answer' }] } } }), []);
 });
 
 test('a short message comes with the one it’s about, a new ask replaces the old one, and a command isn’t one', () => {
