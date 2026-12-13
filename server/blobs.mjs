@@ -6,7 +6,7 @@ import { createReadStream, linkSync, lstatSync, mkdirSync, statSync, unlinkSync 
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline, Transform } from 'node:stream';
-import { writeAll } from './store-commit.mjs';
+import { writeDraft } from './file-draft.mjs';
 
 export class Blobs {
   /** @param {string} dir @param {{ open?: typeof open }} [io]  for tests: a seam where a file or folder handle is opened */
@@ -80,36 +80,15 @@ export class Blobs {
   }
 
   /**
-   * Stores a stream’s bytes as put does, without holding them whole (#870): each chunk is hashed as it’s written to a
-   * draft in the store’s folder, synced, and renamed under its hash once the stream ends, so memory stays at a chunk
-   * whatever the size. check(written) runs before each chunk is written, with the bytes already on disk, since free
-   * space still counts the chunk about to be written (#870), and throws to refuse it. Any failure removes the draft, so a
-   * refused or cut-off upload leaves nothing behind.
+   * Stores a stream’s bytes as put does, without holding them whole (#870): written to a draft in the store’s folder
+   * (writeDraft, whose check can refuse it), then renamed under its hash once the stream ends. Any failure removes the
+   * draft, so a refused or cut-off upload leaves nothing behind.
    * @param {AsyncIterable<Buffer>} source @param {{ check?: (written: number) => Promise<void> | void }} [opts]
    */
   async putStream(source, { check = () => {} } = {}) {
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const draft = join(this.dir, `stream.${process.pid}.${randomBytes(4).toString('hex')}.draft`);
-    const hash = createHash('sha256');
-    let size = 0;
-    try {
-      const fh = await this.open(draft, 'wx', 0o600);
-      try {
-        for await (const chunk of source) {
-          await check(size);
-          hash.update(chunk);
-          await writeAll(fh, chunk, 'The upload');
-          size += chunk.length;
-        }
-        await fh.sync();
-      } finally {
-        await fh.close();
-      }
-    } catch (e) {
-      await unlink(draft).catch(() => {});
-      throw e;
-    }
-    const sha256 = hash.digest('hex');
+    const { sha256, size } = await writeDraft(draft, source, { check, what: 'The upload', open: this.open });
     this.writing.set(sha256, (this.writing.get(sha256) ?? 0) + 1);
     try {
       return await this.place(sha256, draft, size);
