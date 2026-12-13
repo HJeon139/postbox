@@ -24,7 +24,7 @@ const BODY_MS = 1000;
  * /refuse answers 403 at once without reading its body, as the token check and a 404 do, and /stream answers at once
  * and never ends, as the event stream does.
  */
-async function server(t) {
+async function serverOf(t) {
   const blobs = new Blobs(tempDir('pb-deadlines-'));
   const roomy = async () => ({ bsize: 1, bavail: 10 * 1024 ** 3 });
   const s = httpServer(
@@ -54,9 +54,12 @@ async function server(t) {
   );
   s.listen(0, '127.0.0.1');
   await once(s, 'listening');
-  t.after(() => closeServer(s));
-  return /** @type {import('node:net').AddressInfo} */ (s.address()).port;
+  t.after(() => s.listening && closeServer(s));
+  return { s, port: /** @type {import('node:net').AddressInfo} */ (s.address()).port };
 }
+
+/** The port alone of such a server. */
+const server = async (t) => (await serverOf(t)).port;
 
 /**
  * A raw connection that sends `steps` (text, then a pause in ms) and resolves with what came back, when it closed,
@@ -187,4 +190,41 @@ test('#2022 a small body sent whole to the event stream, which never reads it, d
   ]);
   assert.match(answer, /^HTTP\/1\.1 200/);
   assert.ok(ms >= 4 * PROGRESS.ms, `open for ${ms} ms, until the client ended it`);
+});
+
+/** Sends an upload’s head, then what body gives of it, a piece at a time. Gives the answer’s start, or '' when it’s cut off. */
+async function uploadInPieces(port, pieces, ms, total = pieces * 16 * 1024) {
+  const socket = connect(port, '127.0.0.1');
+  let got = '';
+  socket.on('data', (d) => (got += d));
+  socket.on('error', () => {});
+  socket.write(`POST /upload HTTP/1.1\r\nhost: x\r\nx-filename: a.bin\r\ncontent-length: ${total}\r\n\r\n`);
+  for (let i = 0; i < pieces && !socket.destroyed; i++) {
+    socket.write(Buffer.alloc(16 * 1024, 1));
+    await sleep(ms);
+  }
+  const answer = async () => {
+    for (const until = Date.now() + 5000; !got && !socket.destroyed && Date.now() < until; ) await sleep(20);
+    return got.split('\r\n')[0];
+  };
+  return { answer, socket };
+}
+
+test('#2219 a server that closes lets an upload that keeps moving finish, however long it takes, and answers it', async (t) => {
+  const { port, s } = await serverOf(t);
+  const sent = uploadInPieces(port, 20, 50); // a second of it
+  await sleep(150);
+  const closed = closeServer(s, { lookMs: 100 }).then(() => 'closed');
+  const { answer, socket } = await sent;
+  assert.equal(await answer(), 'HTTP/1.1 200 OK');
+  socket.destroy();
+  assert.equal(await Promise.race([closed, sleep(3000, 'still open')]), 'closed');
+});
+
+test('#2219 a server that closes doesn’t wait for an upload that stopped: its own progress ends it', async (t) => {
+  const { port, s } = await serverOf(t);
+  const { answer } = await uploadInPieces(port, 2, 10, 10_000_000);
+  const closed = closeServer(s, { lookMs: 100 }).then(() => 'closed');
+  assert.equal(await Promise.race([closed, sleep(6 * PROGRESS.ms, 'still open')]), 'closed');
+  assert.equal(await answer(), '', 'cut off, not answered');
 });
