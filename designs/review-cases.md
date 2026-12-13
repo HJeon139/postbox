@@ -57,7 +57,7 @@ A thread is one line until it’s opened, in the draft and on an older revision.
 
 | # | When | Then | From |
 |---|---|---|---|
-| 2.1 | A review shows | each thread in the draft is one line at its text: a chevron, who started it, its status, its quote, its first words, and “3 replies”. In a window under 700 px the quote is left out, and is there once it’s opened | Ruling |
+| 2.1 | A review shows | each thread in the draft is one line at its text: a chevron, who started it, its status, its quote, its first words, and “3 replies”. In a window under 700 px the quote and “Its text changed” are left out, so its first words have room, and are there once it’s opened | Ruling; New (the tag) |
 | 2.2 | The person presses the line | the thread opens in place, under the line, with its buttons; pressed again, it closes | Ruling |
 | 2.3 | It has 1 to 3 comments, opened | all show | Design |
 | 2.4 | It has 4, or 50 | the first and the newest two, with “Show 1 more reply” or “Show 47 more replies” between | Design |

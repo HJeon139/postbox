@@ -88,6 +88,26 @@ for (const width of [375, 1440, 2560])
       }
     });
 
+test('2.1 under 700 px, a closed line leaves out “Its text changed”, which shows once it’s opened; wider, it’s on the line', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  const r = await withThreads(page, 'Changed, narrow');
+  const shorter = TEXT.split('\n').slice(1).join('\n');
+  r.reviseTo(shorter, TEXT);
+  replies(r, 1);
+  await synced(page, room.app);
+  const changed = lineOf(r, 'critic-1').getByText('Its text changed');
+  await expect(lineOf(r, 'critic-1').getByText('Open', { exact: true })).toBeVisible();
+  await expect(changed).toBeHidden();
+  await lineOf(r, 'critic-1').click();
+  await expect(changed).toBeVisible();
+  // Opened, no room is held for its first words, which are under it.
+  expect(await lineOf(r, 'critic-1').evaluate((el) => getComputedStyle(/** @type {Element} */ (el.querySelector('.rv-words'))).minWidth)).toBe('0px');
+  await lineOf(r, 'critic-1').click();
+  await expect(changed).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(changed).toBeVisible();
+});
+
 test('2.17 an app review’s threads, and a finished one on its older revision, are lines too', async ({ page }) => {
   const r = await withThreads(page, 'Older and app');
   const author = r.tools('author');

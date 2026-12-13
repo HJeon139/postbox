@@ -755,8 +755,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-more { padding: 4px 10px; border-bottom: 1px solid var(--line); }
 @media (max-width: 700px) {
   .rv-one { gap: 6px; padding-inline: 8px; }
-  .rv-one > .rv-quote { display: none; }
+  .rv-one > .rv-quote, .rv-one[aria-expanded="false"] > .status-tag + .status-tag { display: none; }
   .rv-one > b, .rv-one > .status-tag + .status-tag { min-width: 2em; }
+  /* Opened, its first words are under it: their place goes to who started it and the tag. */
+  .rv-one[aria-expanded="true"] > .rv-words { min-width: 0; }
 }
 .rv-thread .c { padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .rv-thread .c:last-child, .rv-thread .c:has(+ .rv-thread, + .rv-thread-actions) { border-bottom: 0; }
