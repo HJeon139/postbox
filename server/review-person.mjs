@@ -41,7 +41,7 @@ export function personReview(it, values, revision) {
   });
   return {
     block: { ...it.block, threads },
-    reviews: [...(it.reviews ?? []), { person: true, revision, threads: [...made] }],
+    reviews: [...(it.reviews ?? []), { person: true, ...(values.verdict ? { verdict: values.verdict } : {}), revision, threads: [...made] }],
     values: { ...values, comments },
   };
 }
@@ -116,8 +116,8 @@ function strayReply(it, values) {
 
 /**
  * What the person’s answer to a review writes beside it (#1143): the block with their comments as threads, and the
- * reviews that record them, checked as a whole; and the event the agent hears, each comment with its threadId.
- * null when it isn’t a review, or has no comments. A reply in a thread it doesn’t have, or past the block’s bounds,
+ * reviews that record them with its verdict (standing, shared/review-states.mjs), checked as a whole; and the event the
+ * agent hears, each comment with its threadId. null when it isn’t a review. A reply in a thread it doesn’t have, or past the block’s bounds,
  * it’s refused, and nothing is written.
  * @param {any} apps @param {any} given  the review’s item @param {any} event  the answer’s, from buildEvent @param {number} revision
  */
@@ -128,7 +128,8 @@ export function personAnswer(apps, given, event, revision) {
   if (stray)
     throw httpError(422, `Your review wasn’t sent: it replies in thread “${stray.threadId}”, which this review doesn’t have. Reload the page and reply again.`);
   const made = personReview(it, event.values, revision);
-  if (!made) return null;
+  const { verdict } = event.values;
+  if (!made) return { patch: { reviews: [...(it.reviews ?? []), { person: true, verdict, revision, threads: [] }] }, event };
   // Past its bounds, said as what the person can do: resolve threads, or ask its agent to show a new block.
   const full = [];
   threadsError(made.block.threads, full, personNext(it.handle));

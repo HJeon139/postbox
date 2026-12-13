@@ -61,8 +61,11 @@ test('#716 a reviewer comments on a review the person already answered: the thre
   assert.equal(item().answered, true, 'still answered');
   assert.deepEqual(item().answer, answer, 'the answer as the person gave it');
   assert.deepEqual(
-    item().reviews.map((rv) => [rv.handle, rv.verdict]),
-    [['critic', 'comment']],
+    item().reviews.map((rv) => [rv.handle ?? 'the person', rv.verdict]),
+    [
+      ['the person', 'approve'],
+      ['critic', 'comment'],
+    ],
   );
   // The block’s agent hears it in a turn of its own.
   const review = () => heard.find((m) => m.kind === 'event' && m.event?.action === 'review');

@@ -3,6 +3,8 @@
 
 import { ASKING } from '../shared/catalog.mjs';
 import { buildEvent } from '../shared/events.mjs';
+import { PERSON, VERDICTS } from '../shared/review-comments.mjs';
+import { sendOf, standing } from '../shared/review-states.mjs';
 import { appCodeOf } from './apps.mjs';
 import { answerQuestion, lateAnswer, waitingQuestion } from './ask-question.mjs';
 import { blockTitle } from './block-update.mjs';
@@ -79,15 +81,18 @@ function refuseStale(rt, threadId, it, revision) {
 }
 
 /**
- * Refuses a review’s send that says nothing new: no comments, and the verdict already standing. It would wake the
- * review’s agent for nothing (#1975, #2215). As written, so a send held behind a commit counts.
- * @param {any} rt @param {string} threadId @param {any} it @param {any} values
+ * The person’s send on a review, with the verdict it’s taken with (sendOf, shared/review-states.mjs): words sent with the
+ * verdict that stands are a comment. One that would change nothing is refused, since it would wake the review’s agent
+ * for nothing (#1975, #2215), and so is any once that agent was removed, since nobody would hear it (#2217). As written,
+ * so a send held behind a commit counts. @param {any} rt @param {string} threadId @param {any} it @param {any} values
  */
-function refuseNothingNew(rt, threadId, it, values) {
-  const standing = (rt.store.pending.item(threadId, it.id) ?? it).answer;
-  if (it.block.type !== 'review' || standing?.action !== 'submit' || (values?.comments ?? []).length) return;
-  if (values?.verdict === standing.values?.verdict)
-    throw httpError(422, 'Nothing new to send: your verdict stands as it is. Add a comment, or choose another verdict.');
+function reviewSend(rt, threadId, it, values) {
+  if (!VERDICTS.includes(values?.verdict)) return values;
+  const stands = standing(rt.store.pending.item(threadId, it.id) ?? it, PERSON);
+  const { verdict, nothing } = sendOf(stands, { verdict: values.verdict, says: Boolean(values.comments?.length) });
+  if (nothing === 'stands') throw httpError(422, 'Nothing new to send: your verdict stands as it is. Add a comment, or choose another verdict.');
+  if (nothing) throw httpError(422, 'Add a comment, or approve.');
+  return { ...values, verdict };
 }
 
 /** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
@@ -104,10 +109,10 @@ export function act(rt, threadId, itemId, action, values, revision) {
   const current = it.revision ?? 1;
   if (revision !== undefined && !Number.isInteger(revision)) throw httpError(422, 'The revision you answered must be a whole number.');
   if (locks) refuseStale(rt, threadId, it, revision);
-  if (locks && action === 'submit') refuseNothingNew(rt, threadId, it, values);
   // Dismiss closes a block that asks without answering it (#106), and the agent hears it as the person’s answer.
   const dismissed = locks && action === 'dismiss';
-  const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, values, { revision: current });
+  const given = it.block.type === 'review' && action === 'submit' ? reviewSend(rt, threadId, it, values) : values;
+  const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, given, { revision: current });
   if (!r.ok) throw Object.assign(httpError(422, r.error), { fieldErrors: r.fieldErrors });
   refuseRetired(rt.s.sessions[it.sessionId]);
   // A review’s comments become the person’s threads on it, in the one write that records the answer (#1143), built on
