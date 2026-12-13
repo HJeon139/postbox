@@ -18,6 +18,7 @@ import {
   reply,
   SHARED,
   sizesWithoutMoving,
+  underMouse,
   wheel,
 } from './review-wheel.mjs';
 
@@ -65,7 +66,11 @@ for (const [where, view] of SHARED) {
     const r = await openScrolled(page, room, `Moved, ${where}, ${view}`, where, view, { drawn: true, followed: true });
     await upFromTheEnd(page);
     const at = await pointAt(page, r.block);
-    const was = await linesOf(r.block);
+    // What’s under the mouse, a comment or a thread’s line too: with two threads on a line, the draft’s lines above move
+    // up by the first one’s reply and those below move down by the other’s, and neither is what’s read.
+    const read = await underMouse(page, r.block);
+    const top = () => read.evaluate((n) => n.getBoundingClientRect().top);
+    const was = await top();
     const diagram = r.block.getByTitle('Diagram');
     const frame = await diagram.elementHandle();
     let loads = 0;
@@ -73,7 +78,7 @@ for (const [where, view] of SHARED) {
       if (q.url().includes('/sandbox/mermaid')) loads++;
     });
     await replied(page, r);
-    expectMovedBy(await movesSince(r.block, was), 0, 0, 'nothing');
+    expect(Math.abs((await top()) - was), 'what’s under the mouse stays').toBeLessThan(2);
     expect(await diagram.evaluate((now, before) => now === before, frame), 'the diagram is the same frame').toBe(true);
     expect(loads, 'loads of Mermaid').toBe(0);
     // However they scroll on, the review still holds the place as a figure sizes: beside a message the browser hasn’t
