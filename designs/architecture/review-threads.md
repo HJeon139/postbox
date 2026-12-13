@@ -34,7 +34,7 @@ flowchart LR
 |---|---|
 | **A comment** | `k: "c"`, `t` thread id, `a` author (`you` or `@handle`), `x` words, `e` if it’s the person’s correction, `i` the person’s comment’s own id, made by the page with its draft. A thread’s first also has `p`, its place (line, columns and quote, or an app’s anchor and region, or a file’s `media`, [`review-media.md`](review-media.md)), and `on`, the revision whose text that place is on |
 | **A change of threads** | `k: "s"`, `r` revision, `ch`: up to 500 of `[thread id, { s: status, p: place, on: revision, x: old text }]`, with only what changed. Each that finishes a thread on the draft, resolved or outdated, carries `x`, its excerpt then and which of its lines is the thread’s own, as `excerptOf()` gives them (`shared/review-diff.mjs`) |
-| **A revision** | `k: "r"`, `r` its number, `kept`: what `keptLines()` gives (`shared/review-follow.mjs`), moved blocks included, as runs of `[old line, new line, count]`. Every revision writes one: unchanged text is one whole run, and a change of format is `[]` |
+| **A revision** | `k: "r"`, `r` its number, `kept`: what `keptLines()` gives (`shared/review-follow.mjs`), moved blocks included, as runs of `[old line, new line, count]`. Every revision writes one: unchanged text is one whole run, a text with no line kept is one run of no lines, and a change of format is `[]` |
 
 A status is `open`, `addressed`, `resolved`, `outdated` or `deleted`. For an outdated thread, `on` is the revision before its text went, as `outdated.revision` is today. A finished thread is shown on the revision it was started on, which its first line says.
 
@@ -106,7 +106,7 @@ Built in stage 3, before the journal, which changes nothing of it: each replaced
 
 ## Changes to a thread
 
-- **A revision** places each open and addressed thread by stage 3’s rule (`places`, `shared/review-follow.mjs`), in batches of 500 that yield. One whose text went is outdated. Finished threads aren’t read.
+- **A revision** places each open and addressed thread by stage 3’s rule (`places`, `shared/review-follow.mjs`), in batches of 500 that yield. One whose text went is outdated. One with no line is on the whole text, so it stays where it is. Finished threads aren’t read.
 - **A reply opens a finished thread,** and so does the person’s Reopen, or a reviewer’s on one it started, on a resolved one. A line comment is back on its line if every revision after `on` kept that line, by their `kept` runs. A quote goes where the draft has it exactly once, else on its line if that was kept and still has it. Otherwise it opens on the line it had, shown on the last one if the draft is shorter now (the line stored is never cut to fit, or the next reopening would count from the wrong one), tagged “Its text changed” with its old text quoted, so it’s never on other text without a sign. Over 12,000 random rooms this put line comments where placing them at each revision would, 180,470 of 180,470. It tagged 13% of quotes as changed that placing at each revision would have kept on their words, nearly all short ones that repeat; none landed on other text without the tag.
 - **An Approve settles** the addressed threads its sender started, the person’s as a reviewer’s.
 - **Closed is the review’s state, not its threads’.** Closing writes nothing to the journal. `update_block` opens the review again, as today, with its threads as they were.

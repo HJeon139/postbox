@@ -100,7 +100,8 @@ export class ReviewStore {
     const { epoch } = store;
     this.#mustTake(epoch, threadId, itemId);
     const index = await this.#index(threadId, itemId).catch(nothingChanged);
-    const keptSince = (/** @type {number} */ after, /** @type {number} */ to) => this.#keptSince(index, this.#path(threadId, itemId), after, to);
+    const forget = () => this.#indexes.delete(keyOf(threadId, itemId));
+    const keptSince = (/** @type {number} */ after, /** @type {number} */ to) => this.#keptSince(index, this.#path(threadId, itemId), after, to, forget);
     const decision = await decide({ index, item: store.pending.item(threadId, itemId), keptSince });
     if (!decision) return null;
     const { lines, patch, sent } = decision;
@@ -156,15 +157,19 @@ export class ReviewStore {
     return Object.assign(index, { size, lines, torn, isNew: missing });
   }
 
-  /** @param {ReviewIndex} index @param {string} path @param {number} after @param {number} to @returns {Promise<Run[][] | null>} */
-  async #keptSince(index, path, after, to) {
+  /** @param {ReviewIndex} index @param {string} path @param {number} after @param {number} to @param {() => void} forget  lets the index go @returns {Promise<Run[][] | null>} */
+  async #keptSince(index, path, after, to, forget) {
     const spans = [];
     for (let r = after + 1; r <= to; r++) {
       const span = index.revisions.get(r);
       if (!span) return null;
       spans.push(span);
     }
-    return (await readSpans(this.store.io, path, spans)).map((line) => line.kept);
+    const lines = await readSpans(this.store.io, path, spans).catch((e) => {
+      forget(); // damaged since: read again at the next use, as a page’s is
+      return nothingChanged(e);
+    });
+    return lines.map((line) => line.kept);
   }
 
   /** @param {string} threadId @param {string} itemId @returns {string} */
@@ -188,9 +193,9 @@ const commentOf = ({ a, x, e }) => ({ author: a, text: x, ...(e ? { edited: true
 
 /**
  * A send’s comments that aren’t in yet, by the ids the page gave them with their draft, so a send repeated after a lost
- * answer adds only those. @template {{ id: string }} C @param {ReviewIndex} index @param {C[]} comments @returns {C[]}
+ * answer adds only those. One with no id is always new. @template {{ id?: string }} C @param {ReviewIndex} index @param {C[]} comments @returns {C[]}
  */
 export function notYetIn(index, comments) {
   const seen = new Set();
-  return comments.filter(({ id }) => !index.sent.has(id) && !seen.has(id) && seen.add(id));
+  return comments.filter(({ id }) => id === undefined || (!index.sent.has(id) && !seen.has(id) && seen.add(id)));
 }

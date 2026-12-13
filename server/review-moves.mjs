@@ -49,17 +49,20 @@ export async function revisionLines(index, { revision, from, to }) {
 
 /**
  * What a revision keeps, as runs, and where it puts a comment, or null when its text went. Unchanged text moves
- * nothing, and an app’s review has none to change. Between a text and an app, nothing is kept.
+ * nothing, and an app’s review has none to change. Between a text and an app, nothing is kept. A comment on a text with
+ * no line of it, as a thread its author adds may be, is on the whole of it, so it stays where it is.
  * @param {Text} from @param {Text} to @returns {{ kept: Run[], at: (place: Place) => Place | null }}
  */
 function moves(from, to) {
   if (from === to) return { kept: [[1, 1, splitLines(from).length]], at: (place) => place };
-  if (typeof from !== 'string' || typeof to !== 'string') return { kept: [], at: () => null };
+  const onLines = (/** @type {(place: Place) => Place | null} */ at) => (/** @type {Place} */ place) =>
+    typeof from === 'string' && typeof place.line !== 'number' ? place : at(place);
+  if (typeof from !== 'string' || typeof to !== 'string') return { kept: [], at: onLines(() => null) };
   const { kept, at } = places(from, to);
-  return { kept: runsOf(kept), at };
+  return { kept: runsOf(kept), at: onLines(at) };
 }
 
-/** Pairs of lines as runs of them. @param {Map<number, number>} kept @returns {Run[]} */
+/** Pairs of lines as runs of them. With none kept, one run of no lines says it’s still a text. @param {Map<number, number>} kept @returns {Run[]} */
 function runsOf(kept) {
   /** @type {Run[]} */
   const runs = [];
@@ -68,7 +71,7 @@ function runsOf(kept) {
     if (last && last[0] + last[2] === old && last[1] + last[2] === now) last[2]++;
     else runs.push([old, now, 1]);
   }
-  return runs;
+  return runs.length ? runs : [[0, 0, 0]];
 }
 
 const samePlace = (/** @type {Place} */ a, /** @type {Place} */ b) => ['line', 'col', 'endLine', 'endCol'].every((k) => a[k] === b[k]);
