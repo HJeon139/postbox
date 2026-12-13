@@ -28,43 +28,46 @@ export function reply(r, before = Infinity, more = '') {
   return n;
 }
 
-/** A review’s parts that start on a source line, as review-place.mjs finds them: Preview’s runs of text, Lines’ line marks. */
+/** A review’s parts that start on a source line, as review-mark.mjs finds them: Preview’s runs of text, Lines’ line marks. */
 export const LINES = '.rv-preview .md [data-sl], .rv-doc .g-mark[data-line]';
 
 /**
- * Where the person is: the source line review-place.mjs keeps, the one in view whose top is nearest the top of the
- * view (nearest()), named so it’s found again in the block drawn anew; and the scroll box a wheel over it moves, with
- * its scrollTop. Full screen, that box is the review’s own, fixed over the whole window, so its top is the page’s.
- * @param {import('@playwright/test').Locator} block
+ * The scroll box a wheel over the review moves, by its scrollTop, and the draft’s own height: full screen, the block
+ * keeps the height it had in the conversation. @param {import('@playwright/test').Locator} block
  */
-export const placeOf = (block) =>
+export const scrollOf = (block) =>
   block.evaluate((b, sel) => {
-    const parts = [...b.querySelectorAll(sel)];
-    let box = parts[0]?.parentElement ?? null;
+    let box = b.querySelector(sel)?.parentElement ?? null;
     while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
     const scroller = box ?? /** @type {Element} */ (document.scrollingElement);
-    const viewTop = box ? box.getBoundingClientRect().top : 0;
-    const lines = parts
-      .map((el) => ({ key: el.dataset.sl ?? `line ${el.dataset.line}`, r: el.getBoundingClientRect() }))
-      .filter((l) => l.r.bottom > viewTop)
-      .map((l) => ({ key: l.key, top: l.r.top }));
-    const gap = (/** @type {{ top: number }} */ l) => Math.abs(l.top - viewTop);
-    const line = lines.reduce((best, l) => (gap(l) < gap(best) ? l : best));
-    // The draft’s own height: full screen, the block keeps the height it had in the conversation.
-    const draft = b.querySelector('.rv-doc, .rv-preview');
-    return { ...line, scrollTop: scroller.scrollTop, height: draft ? draft.getBoundingClientRect().height : 0 };
+    return { scrollTop: scroller.scrollTop, height: b.querySelector('.rv-doc, .rv-preview')?.getBoundingClientRect().height ?? 0 };
   }, LINES);
 
-/** Where a line placeOf() named is on the screen now. @param {import('@playwright/test').Locator} block @param {string} key */
-export const topOf = (block, key) =>
-  block.evaluate(
-    (b, { sel, key }) =>
-      [...b.querySelectorAll(sel)].find((el) => (el.dataset.sl ?? `line ${el.dataset.line}`) === key)?.getBoundingClientRect().top ?? Number.NaN,
-    {
-      sel: LINES,
-      key,
+/**
+ * What the person reads with the mouse over the review: the comment or the line under it, or just below it in a gap,
+ * found again in the block drawn anew. @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block
+ */
+export async function underMouse(page, block) {
+  const selector = await page.evaluate(
+    ({ x, y }) => {
+      for (const below of [0, 12, 24, 36]) {
+        const at = document.elementFromPoint(x, y + below);
+        const said = /** @type {HTMLElement | null | undefined} */ (at?.closest('[data-said]'));
+        if (said) return `[data-said="${said.dataset.said}"]`;
+        // A thread’s line, its buttons, or the space around them.
+        const thread = /** @type {HTMLElement | null | undefined} */ (at?.closest('.rv-thread[data-thread]'));
+        if (thread) return `[data-part="${at?.closest('.rv-thread-actions') ? 'buttons' : 'thread'}:${thread.dataset.thread}"]`;
+        const run = /** @type {HTMLElement | null | undefined} */ (at?.closest('.rv-preview [data-sl]'));
+        if (run) return `.rv-preview [data-sl="${run.dataset.sl}"]${run.dataset.sc ? `[data-sc="${run.dataset.sc}"]` : ''}`;
+        const mark = /** @type {HTMLElement | null | undefined} */ (at?.closest('.rv-line, .rv-u')?.querySelector('.g-mark'));
+        if (mark) return `.g-mark[data-line="${mark.dataset.line}"]`;
+      }
+      throw new Error('Nothing to read under the mouse.');
     },
+    await pointAt(page, block),
   );
+  return block.locator(selector);
+}
 
 /**
  * A wheel turn of by px over the review. Its scroll box moves its way by the second frame, nothing holding it back;
@@ -76,11 +79,11 @@ export const topOf = (block, key) =>
  * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block @param {number} by
  */
 export async function wheel(page, block, by) {
-  const from = (await placeOf(block)).scrollTop;
+  const from = (await scrollOf(block)).scrollTop;
   const was = await linesOf(block);
   await page.mouse.wheel(0, by);
   await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
-  const atOnce = (await placeOf(block)).scrollTop - from;
+  const atOnce = (await scrollOf(block)).scrollTop - from;
   // A quarter of it at least, which a turn held back doesn’t reach: the diagram’s growth, taken back in the same
   // frame, leaves 76 px of a 200 px turn.
   expect.soft(atOnce * Math.sign(by), `a ${by} px wheel turn scrolls by the second frame`).toBeGreaterThan(Math.abs(by) / 4);
@@ -107,7 +110,7 @@ export const lineAbove = (block, px) =>
   );
 
 /**
- * Where each of the draft’s lines is on the screen, by the key placeOf() names it by, and the view’s top and height.
+ * Where each of the draft’s lines is on the screen, by its source line, and the view’s top and height.
  * @param {import('@playwright/test').Locator} block
  */
 export const linesOf = (block) =>
@@ -117,7 +120,7 @@ export const linesOf = (block) =>
     while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
     const top = box ? box.getBoundingClientRect().top : 0;
     const height = box ? box.clientHeight : innerHeight;
-    // The first one that shows can start above the top of the view, and is the one the review keeps when it’s nearest.
+    // The first one that shows can start above the top of the view.
     const first = parts.find((el) => el.getBoundingClientRect().bottom > top);
     return {
       top,
@@ -239,8 +242,7 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
 /**
  * Counts how far the browser scrolls the review’s box from now on, up as positive: all of its scroll but what the page
  * writes to scrollTop itself. Under load Chromium can scroll a few pixels less than its turns asked for (237 of 240 px),
- * and the review keeps every pixel of what it did scroll. Not for full screen, where the browser’s own anchoring
- * scrolls too. Read it with the function returned.
+ * and the review keeps every pixel of what it did scroll. Read it with the function returned.
  * @param {import('@playwright/test').Locator} block
  */
 export async function browserScroll(block) {
@@ -277,8 +279,8 @@ export async function movesSince(block, was) {
 }
 
 /**
- * Checks that a line in sight moved by the person’s scroll, from least to most px, within 2 px. The place the review
- * keeps is the line nearest the top of the view as the reply is drawn, which a spec can’t know: so of the lines in
+ * Checks that a line in sight moved by the person’s scroll, from least to most px, within 2 px. The place the page
+ * keeps is what’s under the mouse as the reply is drawn, which a spec can’t know: so of the lines in
  * sight, one moved by the scroll. A redraw can change the space between two lines (a thread’s box drawn anew), which
  * moves the lines past the kept one by as much, and rightly; without the hold, every line moved by the threads grown
  * above too, hundreds of pixels more. @param {number[]} moves @param {number} least @param {number} most @param {string} what

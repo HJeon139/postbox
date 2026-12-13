@@ -3,8 +3,10 @@
 // the shrunk end (#297). A redraw holds the page’s height until the frame instead (#2114). The notes themselves, taken
 // for view-state.mjs’s follow(), moved here from it at its size limit.
 
+import { isField } from './reading-rule.mjs';
 import { floor, inFrame } from './view-frame.mjs';
 import { atEnd, box, findAnchor } from './view-geometry.mjs';
+import { keyBefore } from './view-hold.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
 
@@ -53,9 +55,17 @@ export function redrawn(v, follow) {
 }
 /**
  * An item moved to the end (item.move): if it was the anchor, its stub holds the place, and what the pointer holds in
- * the item after it still follows the same one. @param {View} v @param {string} id @param {string} stubId
+ * the item after it still follows the same one. A review takes the person along instead, if it was the anchor or they
+ * type in it (#2243), by what’s held: focus leaves with the old block.
+ * @param {View} v @param {string} id @param {string} stubId @param {HTMLElement | null} review  one, drawn at the end
  */
-export function moved(v, id, stubId) {
+export function moved(v, id, stubId, review) {
+  const held = v.hold?.key === id ? v.hold : null;
+  if (review && !v.stuck && (v.anchor?.key === id || (held && isField(held.node)))) {
+    if (held) Object.assign(held, { after: keyBefore(review), near: true });
+    v.hold = held;
+    return;
+  }
   if (v.hold?.after === id) v.hold.after = stubId;
   if (v.anchor?.key === id) v.anchor = { key: stubId, at: Math.max(0, v.anchor.at) };
 }

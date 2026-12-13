@@ -67,6 +67,7 @@ export function threadActions(t, env) {
   const settles = [t.status === 'resolved' ? null : button('resolved', 'Resolve'), t.status === 'open' ? null : button('open', 'Reopen')];
   const row = h(
     'div.rv-thread-actions',
+    { 'data-part': `buttons:${t.id}` },
     h('button.btn.sm', { type: 'button', 'data-reply': t.id, 'aria-label': `Reply in ${where}`, onclick: reply }, 'Reply'),
     // Outdated, only a reply opens it again.
     t.status === OUTDATED ? null : settles,

@@ -2,6 +2,7 @@
 // what’s around it, and the pointer (view-hold.mjs). Moved from view-state.mjs at its size limit.
 
 import { onPointerMoved, onPointerPressed } from './pointer-rest.mjs';
+import { holdsFocus } from './reading-rule.mjs';
 import { box } from './view-geometry.mjs';
 import { takeHold } from './view-hold.mjs';
 import { DRAWN } from './view-skip.mjs';
@@ -20,7 +21,11 @@ export function bind(v, scrolled, resized, pointed) {
   // Following, a press takes hold of what it pressed at once, before the end grows in this frame and the view follows
   // it (#1653). Reading, the view holds its place as before: what it pressed moves only if something above it grows.
   const unpressed = onPointerPressed(() => v.stuck && takeHold(v));
+  // Where the person goes on, by keyboard too, holds from the next frame.
+  const focused = (/** @type {FocusEvent} */ e) => void (holdsFocus(e.target) && requestAnimationFrame(pointed));
+  v.el.addEventListener('focusin', focused);
   v.unpoint = () => {
+    v.el.removeEventListener('focusin', focused);
     unmoved();
     unpressed();
   };

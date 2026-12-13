@@ -17,7 +17,7 @@ import { changed, moved, noteEnd, rebuilt, redrawn } from './view-changes.mjs';
 import { inFrame, waiting } from './view-frame.mjs';
 import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
 import { heard, sizeOf } from './view-heard.mjs';
-import { heldNode, holdNode, outdated, takeHold } from './view-hold.mjs';
+import { heldNode, holdNode, lost, outdated, takeHold } from './view-hold.mjs';
 import { register, unregister } from './view-jump.mjs';
 import { jumpable } from './view-jumpable.mjs';
 import { newView } from './view-new.mjs';
@@ -248,11 +248,14 @@ function followed(v, arrived = 0) {
 }
 
 /**
- * The view of one transcript.
- * @param {{ el: HTMLElement, inPanel: boolean, nodes: Map<string, HTMLElement>, was?: { anchor: any, unseen: number } }} o
+ * The view of one transcript. marks: how what’s held in a block is noted and found again once it’s drawn anew
+ * (review-mark.mjs), so the view knows nothing of a block’s own marks.
+ * @param {{ el: HTMLElement, inPanel: boolean, nodes: Map<string, HTMLElement>, was?: { anchor: any, unseen: number },
+ *   marks: { note: (el: Element, sight: { top: number, bottom: number }) => any, find: (note: any, block: Element) => { el: Element, by: number, top?: boolean } | null } }} o
  */
-export function mountView({ el, inPanel, nodes, was }) {
+export function mountView({ el, inPanel, nodes, was, marks }) {
   const v = newView({ el, inPanel, nodes, was });
+  v.marks = marks;
   // Each way in that can change the mode or the anchor without a scroll event of its own ends by publishing: a scroll,
   // the end, a reply in the frame you scrolled in (#341), a redraw from new state, and mounting. An item moved ends in
   // grew(), so it publishes there. A resize or a settle that moves the view does it by scrolling, and its scroll event
@@ -276,7 +279,11 @@ export function mountView({ el, inPanel, nodes, was }) {
   // frame) pulls the view up to the page’s new end. That isn’t you, but its scroll event can come after the page grew
   // back, and read as you scrolling up (#297). So note where the view is, if it’s at the new end: a wheel turn moves it
   // before its scroll event too, and only that one leaves it above the end. At most once a frame (changed()).
-  v.changes = new MutationObserver((records) => changed(v, records));
+  v.changes = new MutationObserver((records) => {
+    changed(v, records);
+    // What’s held was drawn anew: it’s found and put back in this task, before anything is pressed or painted (#2217).
+    if (lost(v)) follow(v);
+  });
   v.changes.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
   publish(v);
   register(el, jumpable(v));
@@ -288,7 +295,7 @@ export function mountView({ el, inPanel, nodes, was }) {
     redrawn: () => redrawn(v, followed),
     release: () => release(v),
     setJump: (/** @type {(n: number) => void} */ fn) => (v.jump = fn),
-    moved: (/** @type {string} */ id, /** @type {string} */ stubId) => moved(v, id, stubId),
+    moved: (/** @type {string} */ id, /** @type {string} */ stubId, /** @type {HTMLElement | null} */ review) => moved(v, id, stubId, review),
     /** Where you were reading, to keep through a rebuild; null while following. */
     keep() {
       if (v.stuck || !el.isConnected) return null;

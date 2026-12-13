@@ -157,6 +157,7 @@ Each is one line: the decision, why, and where its detail is.
 | [live-progress.md](architecture/live-progress.md) | Live-only progress: the live frame, commit points, the buffer and what a restart keeps |
 | [sandbox.md](architecture/sandbox.md) | Sandboxed pages that load nothing |
 | [diagram-legibility.md](architecture/diagram-legibility.md) | The checks on a reply, and the pipeline that brings their findings to the agent |
+| [reading-place.md](architecture/reading-place.md) | What the person is reading stays where it is (#2217): one owner of the place for each box that scrolls, holding one element with a note of what it is, so it’s found again once its review is drawn anew |
 | [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background into the review’s own folder, served at most 2 MiB a range, played while they copy, and commented on by time, frame, region and line |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |
 | [people.md](architecture/people.md) | Who is asking, a person’s record and profile, and what agents are told of them |
