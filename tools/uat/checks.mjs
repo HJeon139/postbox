@@ -10,6 +10,7 @@ import { POSTBOX_OUTPUT_CHECKS } from './checks-postbox.mjs';
 import { withRemote } from './checks-remote.mjs';
 import { VIEW_CHECKS } from './checks-view.mjs';
 import { CHECKS as ROOM_CHECKS, runChecks as runRoomChecks } from './room-checks.mjs';
+import { AWAY_CHECKS } from './room-checks-away.mjs';
 
 export * from './room-checks.mjs';
 
@@ -26,7 +27,7 @@ export const runChecks = (facts, { only = null, checks = CHECKS } = {}) => runRo
  * The checks whose findings a step can read before they’ve settled: a quiet stretch still going on has no length or
  * “moved by” yet, and the timed step may not have passed (tools/uat/room-checks-idle.mjs).
  */
-const SETTLES_LAST = new Set(['idle-work-waiting', 'quiet-stretches', 'after-ceremony', 'story-sizes']);
+const SETTLES_LAST = new Set(['idle-work-waiting', 'quiet-stretches', 'after-ceremony', 'story-sizes', ...AWAY_CHECKS.map((c) => c.id)]);
 
 /**
  * Removes the check findings that say a check couldn’t vouch for the run (unverified rows), and those of a check that

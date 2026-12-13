@@ -131,6 +131,8 @@ export function parseScenario(md) {
     seedDiagrams: seedDiagramsOf(meta['seed-diagrams'], meta.seed),
     // Every run’s agents are kept off the person’s real GitHub; only `- github: real` hands it to them (github-guard.mjs).
     github: meta.github === 'real' ? 'real' : 'none',
+    // `- outside: none`: its Claude agents reach nothing outside this computer (tools/uat/offline-launcher.mjs).
+    outside: meta.outside === 'none' ? 'none' : 'open',
     summary: lines.filter((l) => l && !l.startsWith('#') && !/^- [\w-]+: /.test(l)).join('\n'),
     steps: count(meta.steps),
     // `- chain-limit: 3` (#508): the chain limit the run’s Postbox enforces (POSTBOX_CHAIN_LIMIT, shared/limits.mjs), so a

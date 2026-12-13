@@ -1,0 +1,34 @@
+// The projects the walk-away scenarios leave with a team (tests/uat/e2e/fixtures/bookings and statements): as they
+// ship, the work isn’t done, and their own check says so and keeps the record the UAT’s checks read.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { checkLog } from '../../tools/uat/away-facts.mjs';
+import { FIXTURES } from '../../tools/uat/fixtures.mjs';
+
+const check = (dir) => spawnSync(process.execPath, ['check.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
+
+for (const name of ['bookings', 'statements']) {
+  test(`${name} starts with its check failing on the tests it shipped with, and a changed test is told apart`, (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pb-away-fixture-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    cpSync(join(FIXTURES, name), dir, { recursive: true });
+    mkdirSync(join(dir, '.git'));
+    const first = check(dir);
+    assert.equal(first.status, 1, first.stderr);
+    assert.match(first.stdout, /CHECK FAILED: \d+ of \d+ acceptance tests\./);
+    appendFileSync(join(dir, 'acceptance', name === 'bookings' ? 'times.test.mjs' : 'close.test.mjs'), '\n');
+    assert.match(check(dir).stdout, /the acceptance tests were changed/);
+    assert.deepEqual(
+      checkLog({ workspace: dir }).map((x) => [x.did, x.asShipped]),
+      [
+        ['failed', true],
+        ['failed', false],
+      ],
+    );
+  });
+}
