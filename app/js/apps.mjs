@@ -8,6 +8,7 @@ import { openAppLink } from './app-links.mjs';
 import { live, nearBodies, relookSoon, setAppFrameTest } from './app-pointer.mjs';
 import { publishLater } from './app-publish.mjs';
 import { sendFromApp } from './app-send.mjs';
+import { saveState } from './app-state-save.mjs';
 import { checkNote, fixingNote, fixingPlaceholder } from './apps-check-status.mjs';
 import { api, client, placeIn } from './client.mjs';
 import { $$, ago, h, icon } from './dom.mjs';
@@ -256,15 +257,6 @@ setInterval(checkFocus, 100);
 function activated(e, rec) {
   checkFocus();
   return SNAPSHOTS && !stolen.has(rec.iframe) && e.userActivation?.isActive === true;
-}
-
-const pendingState = new Map();
-function saveState(appId, state) {
-  clearTimeout(pendingState.get(appId));
-  pendingState.set(
-    appId,
-    setTimeout(() => api(`/api/apps/${encodeURIComponent(appId)}/state`, { state }).catch(() => {}), 400),
-  );
 }
 
 function sizeFrame(rec) {
