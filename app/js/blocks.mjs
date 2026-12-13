@@ -100,7 +100,8 @@ async function submit(item, ctx, action, values, setError) {
   setError(null);
   const s = seen.get(item.id);
   const asked = s?.revision ?? item.revision ?? 1;
-  const d = drafts.get(item.id);
+  // Dismissing a review sends none of its draft: the words are the person’s still if its agent opens it again (#2217).
+  const d = item.block.type === 'review' && action === 'dismiss' ? null : drafts.get(item.id);
   const sent = markSent(d, asked);
   // Kept as sent, so a reload while it’s on its way knows what it took (#2215).
   const keep = () => item.block.type === 'review' && d && keepReviewDraft(item.id, asked, d);
@@ -111,7 +112,7 @@ async function submit(item, ctx, action, values, setError) {
     // on the newer one stays (#518). What this answer sent leaves it where that revision is drawn (reviewDraft).
     if ((seen.get(item.id)?.revision ?? 0) > asked) return;
     sentNow(drafts, item, sent);
-    forgetReviewDraft(item.id);
+    if (d) forgetReviewDraft(item.id);
     seen.delete(item.id);
   } catch (e) {
     if (e.code === 'answered') return; // answered already, by a double click or another tab: it redraws from that (#2003)

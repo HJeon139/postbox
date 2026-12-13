@@ -50,7 +50,11 @@ export async function review({ ev, clickAt, byText, typeInto }, key, { verdict =
     await clickAt(byText(ITEM(key), 'button', 'Add draft comment'), '“Add draft comment”');
   }
   await clickAt(byText(`${ITEM(key)}?.querySelector('[aria-label="Verdict"]')`, '[role=radio]', names[verdict]), `the verdict “${names[verdict]}”`);
-  await clickAt(byText(ITEM(key), 'button', 'Submit review'), '“Submit review”');
+  const submit = byText(ITEM(key), 'button', 'Submit review');
+  // Dimmed, it says why: the verdict stands already, so the press would do nothing (#2217).
+  const off = await ev(`(() => { const el = ${submit}; return el?.getAttribute('aria-disabled') === 'true' ? el.title : ''; })()`);
+  if (off) throw new Error(`Submit review is off: ${off}.`);
+  await clickAt(submit, '“Submit review”');
 }
 
 /**

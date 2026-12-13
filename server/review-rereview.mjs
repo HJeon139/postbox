@@ -8,6 +8,7 @@
 
 import { ADDRESSED, commentAt, hasLeft, OUTDATED, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
+import { sendOf, standing } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
@@ -204,7 +205,7 @@ export function settle(threads, handle, { verdict, resolve, reopen }) {
 
 /**
  * The agent was stopped before it heard a review, or a re-review: whoever sent it is told, as a mention’s sender is, and
- * it can be sent again (nothingNew, unasked). What it said is on the block. @param {any} rt @param {any} se  who was
+ * it can be sent again (taken, unasked). What it said is on the block. @param {any} rt @param {any} se  who was
  * stopped @param {any} e  the entry @param {string} how  what happened to it
  */
 export function reviewStopped(rt, se, e, how) {
@@ -223,20 +224,29 @@ export function reviewStopped(rt, se, e, how) {
 }
 
 /**
- * Why a review that says nothing new isn’t sent (#1975), as the person’s isn’t (blocks.mjs, refuseNothingNew): no
- * comment, nothing settled, and the reviewer’s verdict on this revision unchanged. A first approval is something new
- * (decision 10), and a first bare “comment” isn’t; nor is one its author wasn’t woken for, at the chain’s cap, sent yet.
- * null when it says something.
- * @param {any} it @param {string} handle @param {{ verdict?: string, says: boolean }} review
+ * The verdict a reviewer’s review is taken with, or why it isn’t sent (sendOf, shared/review-states.mjs), as the person’s
+ * is (blocks.mjs, reviewSend): one that changes nothing would wake its author for nothing (#1975). Two are taken though
+ * the verdict stands: an approval that resolves comments of the reviewer’s own, and one its author wasn’t woken for, at
+ * the chain’s cap, sent again. Request changes needs no words while a comment of the reviewer’s own is open.
+ * @param {any} it @param {string} handle
+ * @param {{ verdict?: string, says: boolean, resolved: string[], threads: any[] }} review  threads: the review’s, as it leaves them
+ * @returns {{ verdict?: string, message?: string }}
  */
-export function nothingNew(it, handle, { verdict, says }) {
-  if (says) return null;
-  const mine = (it.reviews ?? []).filter((r) => r.handle === handle);
-  if (mine.at(-1)?.unheard) return null;
-  const last = mine.filter((r) => r.verdict).at(-1);
-  const same = last ? last.verdict === verdict && last.revision === (it.revision ?? 1) : verdict === 'comment';
-  if (verdict !== undefined && !same) return null;
-  return `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. @${it.handle} wasn’t woken.`;
+export function taken(it, handle, { verdict, says, resolved, threads }) {
+  const last = (it.reviews ?? []).findLast((/** @type {any} */ r) => r.handle === handle);
+  if (last?.unheard) return { verdict };
+  const sent = sendOf(standing(it, handle), {
+    verdict,
+    says,
+    settles: verdict === 'approve' && resolved.length > 0,
+    asks: threads.some((t) => t.status === 'open' && startedBy(t, handle)),
+  });
+  if (!sent.nothing) return sent;
+  if (sent.nothing === 'words' && verdict === 'request_changes')
+    return { message: `Your review wasn’t sent: add a comment that says what to change. @${it.handle} wasn’t woken.` };
+  return {
+    message: `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. @${it.handle} wasn’t woken.`,
+  };
 }
 
 /** What review_block’s reply says it settled. @param {string[]} resolved @param {string[]} reopened */

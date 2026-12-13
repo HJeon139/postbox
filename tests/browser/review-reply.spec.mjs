@@ -72,7 +72,9 @@ test('#2215 Comment by default; a reply in an agent’s thread, then a second ro
   await expect.poll(() => heard.filter((e) => e.action === 'submit').length, { message: 'and the second' }).toBe(2);
   expect(heard.filter((e) => e.action === 'submit').at(-1).values.verdict).toBe('request_changes');
   expect(r.itemOf().revision ?? 1, 'no revision').toBe(1);
-  await expect(verdict.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict stands').toHaveAttribute('aria-checked', 'true');
+  await expect(verdict.getByRole('radio', { name: 'Request changes', exact: true }), 'the verdict stands').toHaveAccessibleDescription(
+    'You asked for changes to revision 1',
+  );
 });
 
 test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no one; Dismiss closes the review after a verdict', async ({ page }) => {
@@ -282,8 +284,9 @@ test('#2215 Submit pressed again while a send is on its way sends nothing more',
   const submit = r.block.getByRole('button', { name: 'Submit review', exact: true });
   await submit.click();
   await expect.poll(() => posts.length).toBe(1);
-  await submit.click();
-  await submit.click();
+  // It’s dimmed, and pressing it anyway does nothing.
+  await submit.click({ force: true });
+  await submit.click({ force: true });
   go();
   await expect(r.block.locator('.answered-note')).toBeVisible();
   expect(posts).toHaveLength(1);

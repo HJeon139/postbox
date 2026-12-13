@@ -25,13 +25,14 @@ test('the tester can answer a review, and is told to clear what waits on it befo
 });
 
 /** The review step’s helpers, noting what it pressed and typed, with the name each control was found by. */
-function hands({ older = false, closed = '' } = {}) {
+function hands({ older = false, closed = '', off = '' } = {}) {
   const did = [];
   return {
     did,
     d: {
       // An older revision has its way back, and no verdict.
       ev: async (expr) => {
+        if (expr.includes('aria-disabled')) return off;
         // A closed thread is its line alone: no Reply by its name, and an id to find it by once it’s open.
         if (expr.includes('button[data-reply]')) return !closed;
         if (expr.includes('button.rv-one')) return expr.includes('aria-expanded') || (expr.includes(closed) ? 'critic-1' : undefined);
@@ -54,6 +55,12 @@ test('a reply goes in the thread it names, with no line and no change of view', 
     'press the verdict “Comment”',
     'press “Submit review”',
   ]);
+});
+
+test('a verdict that stands already is said to change nothing, rather than pressed', async () => {
+  const { d, did } = hands({ off: 'You approved revision 2' });
+  await assert.rejects(review(d, 'it_a', { verdict: 'approve' }), /Submit review is off: You approved revision 2\./);
+  assert.ok(!did.includes('press “Submit review”'));
 });
 
 test('a thread named by its button’s whole name is the same thread, and a line comment beside it still opens Lines', async () => {

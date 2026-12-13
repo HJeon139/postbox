@@ -11,11 +11,15 @@ import { commentBox, placeKey, placeOf } from './review-comment-box.mjs';
 const states = new Map();
 /** Which thread is open for correction on the review with item id `id`, without creating state for an unedited review. @param {string} id */
 export const correctingIn = (id) => states.get(id)?.correcting ?? null;
+/** The threads with a correction typed and not sent on it, its box open or not. @param {string} id */
+export const correctionsIn = (id) => [correctingIn(id), ...(states.get(id)?.typed.keys() ?? [])];
 /** The correction state of the review with item id `id`, as commentBox keeps a box’s. @param {string} id */
 export function correctionOf(id) {
   if (!states.has(id))
     states.set(id, {
       correcting: null,
+      // What was typed in other threads’ boxes, by the thread, as another took each one’s place (#2217).
+      typed: new Map(),
       correctingText: '',
       correctingSelection: null,
       correctFocus: false,
@@ -33,12 +37,15 @@ export const lastMine = (t) => t.comments.findLastIndex((/** @type {any} */ c) =
 // An outdated thread’s place is on the revision its text went in (#2213), not the one on screen.
 const placeIn = (t, b) => `${placeOf(placeKey(t, b), b)}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`;
 
-/** Edit, on the person’s sent comment: its box opens with what they sent, in place of another correction’s. */
+/** Edit, on the person’s sent comment: its box opens with what they sent, or had typed there, in place of another correction’s. */
 export function correctButton(t, { b, itemId, rerender }) {
   const open = () => {
     const d = correctionOf(itemId);
+    const other = b.threads.find((/** @type {any} */ x) => x.id === d.correcting);
+    if (other && d.correctingText !== other.comments[lastMine(other)].text) d.typed.set(other.id, d.correctingText);
     d.correcting = t.id;
-    d.correctingText = t.comments[lastMine(t)].text;
+    d.correctingText = d.typed.get(t.id) ?? t.comments[lastMine(t)].text;
+    d.typed.delete(t.id);
     d.correctingSelection = null;
     d.correctFocus = true;
     d.correctError = null;
@@ -82,8 +89,6 @@ export function correctionBox(t, { b, itemId, rerender, correct }) {
   // The correction’s own update draws the thread again with it, and without the box. Only a refusal draws it here,
   // from this box, which is still on the page.
   const send = (/** @type {string} */ value) => {
-    // What was sent, unchanged, is no correction: the box closes as Cancel does, and nothing is sent.
-    if (value.trim() === t.comments[lastMine(t)].text) return close();
     d.correcting = null;
     correct(t.id, value).then(
       (/** @type {any} */ r) => {
@@ -103,6 +108,7 @@ export function correctionBox(t, { b, itemId, rerender, correct }) {
     fields: ['correctingText', 'correctingSelection'],
     text: typeof d.correctingText === 'string' ? d.correctingText : t.comments[lastMine(t)].text,
     quote: null,
+    was: t.comments[lastMine(t)].text,
     saveLabel: 'Send correction',
     hint: 'What you sent stays, with this after it.',
     onSave: send,
