@@ -311,6 +311,8 @@ Three limits bind, measured with these words:
 
 Sheet 6 has to bring its own cuts to the first and the last.
 
+The tool list is measured again once the changes ahead of this one are in: the one that adds video takes it to 49,146 on its own, and the review sheet before this one changes it too. If these 12 bytes don’t fit then, the cuts come with this change. The limit doesn’t move.
+
 **The guide:**
 > - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: "you" if the person asked for it or decides; agents to judge it.
 
@@ -467,6 +469,7 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 - **At the wake chain’s cap** the next change to the review asks, not the person’s next message. The line says “wasn’t asked”.
 - **“Waiting on you” is solid on a review with no list, too,** after it goes quiet: it does wait on you, and is in the agent’s “1 open review”. Only the ring stopped, as today.
 - **A review’s header scrolls away** on a long draft. The state isn’t said again in the controls, since each thing is said once.
+- **An agent’s approval settles whichever of its own comments are addressed as it lands,** even one addressed after it read them: `revision` doesn’t catch that, since addressing a comment isn’t a revision. The answer names the ones it resolved, so the agent can reopen one. The person’s approval settles only what their page showed (3a.36e).
 - **An author that’s told it’s its turn and does nothing** isn’t told again. The header says it waits on it.
 
 ## Settled on the way
