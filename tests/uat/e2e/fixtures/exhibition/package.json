@@ -1,0 +1,8 @@
+{
+  "name": "exhibition",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What’s printed for the winter exhibition.",
+  "suite": "bc9bfaa4cea0730b"
+}

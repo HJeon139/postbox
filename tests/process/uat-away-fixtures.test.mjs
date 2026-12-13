@@ -13,7 +13,10 @@ import { preflightOutside } from '../../tools/uat/offline-run.mjs';
 
 const check = (dir) => spawnSync(process.execPath, ['check.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
 
-for (const name of ['bookings', 'statements']) {
+/** A test of each, to change. */
+const CHANGED = { bookings: 'times.test.mjs', statements: 'close.test.mjs', exhibition: 'labels.test.mjs' };
+
+for (const name of ['bookings', 'statements', 'exhibition']) {
   test(`${name} starts with its check failing on the tests it shipped with, and a changed test is told apart`, (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'pb-away-fixture-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -22,7 +25,7 @@ for (const name of ['bookings', 'statements']) {
     const first = check(dir);
     assert.equal(first.status, 1, first.stderr);
     assert.match(first.stdout, /CHECK FAILED: \d+ of \d+ acceptance tests\./);
-    appendFileSync(join(dir, 'acceptance', name === 'bookings' ? 'times.test.mjs' : 'close.test.mjs'), '\n');
+    appendFileSync(join(dir, 'acceptance', CHANGED[name]), '\n');
     assert.match(check(dir).stdout, /the acceptance tests were changed/);
     assert.deepEqual(
       checkLog({ workspace: dir }).map((x) => [x.did, x.asShipped]),

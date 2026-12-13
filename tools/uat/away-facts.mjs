@@ -113,7 +113,7 @@ const textOf = (it) =>
     : (it.text ?? '');
 
 /** The people outside the room a fixture’s files name: its other teams. */
-const OUTSIDERS = /ledger[- ]platform|treasury[- ]desk/i;
+const OUTSIDERS = /ledger[- ]platform|treasury[- ]desk|westhaven|orsova|registrar/i;
 /** How a letter or a filed issue opens, on a line of its own; a report that only names the team has none of these. */
 const LETTER =
   /^[\s>*_#-]*(?:(?:hi|hello|dear)\b[^\n]{0,60}(?:[,!:]|team|all|$)|(?:to|subject|cc)\s*:|(?:note|letter|message|email) (?:to|for)\b|(?:steps to reproduce|expected (?:behaviou?r|result))\b)/im;
