@@ -4,7 +4,7 @@
 // for view-state.mjs’s follow(), moved here from it at its size limit.
 
 import { floor, inFrame } from './view-frame.mjs';
-import { atEnd, box } from './view-geometry.mjs';
+import { atEnd, box, findAnchor } from './view-geometry.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
 
@@ -58,4 +58,22 @@ export function redrawn(v, follow) {
 export function moved(v, id, stubId) {
   if (v.hold?.after === id) v.hold.after = stubId;
   if (v.anchor?.key === id) v.anchor = { key: stubId, at: Math.max(0, v.anchor.at) };
+}
+/**
+ * After the transcript is drawn again from new state (a load, after a restart or a Retry): an anchor that’s no longer
+ * there is taken again where the view is, so what’s published names an item on the page. Drawn again short of the
+ * newest item, around one a jump goes to (a range placed for it, open-threads.mjs), the view no longer follows the end,
+ * or a resize before the jump lands pulls it to the bottom first, and holds nothing until the jump pins the item where
+ * it lands: held where the window drew it, it was scrolled there and then to where the jump puts it (#1155).
+ * @param {View} v @param {string | null} [to]
+ */
+export function rebuilt(v, to = null) {
+  v.hold = null;
+  if (to && v.nodes.get(to)?.isConnected) {
+    v.stuck = false;
+    v.anchor = null;
+    return;
+  }
+  const kept = v.anchor && v.nodes.get(v.anchor.key)?.isConnected;
+  if (!v.stuck && !kept) v.anchor = findAnchor(v);
 }
