@@ -9,7 +9,7 @@ import { listProcesses } from './adapters/process-group.mjs';
 import { runAgentCommand } from './agent-commands.mjs';
 import { sendAppMessage } from './app-entries.mjs';
 import { Apps } from './app-service.mjs';
-import { askQuestions, questionBlocks } from './ask-question.mjs';
+import { askQuestions, questionBlocks, tellCutOffAnswers } from './ask-question.mjs';
 import { asksPort } from './asks-port.mjs';
 import { Assets } from './asset-service.mjs';
 import { act } from './blocks.mjs';
@@ -379,7 +379,9 @@ export class Runtime {
     armQuotaResets(this);
     // And a failed turn that waited to go again on its own goes when its wait ends (#1713).
     armAutoRetries(this);
-    // Then the inbox: a turn lost to the restart reopens what it took, and each agent with entries is woken.
+    // Then the inbox: a turn lost to the restart reopens what it took, with the answers its calls had, and each agent with
+    // entries is woken.
+    tellCutOffAnswers(this);
     this.delivery.start();
   }
 
