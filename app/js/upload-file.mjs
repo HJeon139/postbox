@@ -1,5 +1,7 @@
 // An attachment’s upload (POST /api/files), through XMLHttpRequest, which reports its progress (#870).
 
+import { onItsWay } from './requests.mjs';
+
 /** What the page says when an upload’s connection drops or stalls before it finishes (#2022). */
 const STOPPED = 'The upload stopped before it finished: the connection to Postbox dropped or stalled. Check your connection, then attach the file again.';
 
@@ -11,7 +13,10 @@ const STOPPED = 'The upload stopped before it finished: the connection to Postbo
  * #2031: a removed chip’s upload went on to its end, and the server kept the file).
  * @param {File} file @param {(sent: number, total: number) => void} [onProgress] @param {AbortSignal} [signal]
  */
-export async function uploadFile(file, onProgress = () => {}, signal = undefined) {
+export const uploadFile = (file, onProgress = () => {}, signal = undefined) => onItsWay(uploaded(file, onProgress, signal), Number.POSITIVE_INFINITY);
+
+/** @param {File} file @param {(sent: number, total: number) => void} onProgress @param {AbortSignal} [signal] */
+async function uploaded(file, onProgress, signal) {
   let r = await sendFile(file, onProgress, signal);
   if (r.status === 403 && r.data.code === 'token') {
     // Under the same signal, so a Remove while the token is fetched again ends here, as an AbortError.

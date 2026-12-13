@@ -14,6 +14,7 @@ import { goHome, lastIn, latestIn, remember } from './last-place.mjs';
 import { focusAddressed } from './needs-nav.mjs';
 import { notify } from './notify-toast.mjs';
 import { closeThread, loaded, whenLoaded } from './open-threads.mjs';
+import { loadsInstead } from './page-version.mjs';
 import './narrow-confirm.mjs';
 import { mountPane } from './pane.mjs';
 import { canonical } from './pane-route.mjs';
@@ -205,6 +206,8 @@ addEventListener('pb-pane', (e) => {
   const r = route();
   if (pane && current?.view === 'thread' && r.threadId === current.threadId) pane.set(r, /** @type {CustomEvent} */ (e).detail);
 });
+// view_app’s capture page is one picture of an app, and stays as it loaded.
+if (!CAPTURE) client.loadsInstead = loadsInstead;
 try {
   await load();
   applyTheme();
