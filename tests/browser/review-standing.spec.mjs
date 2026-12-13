@@ -4,7 +4,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, settled, synced } from './postbox.mjs';
+import { failOnPageErrors, settled } from './postbox.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
@@ -126,9 +126,10 @@ test('an older revision on screen says which the state is of, and an agent that 
   rt.stop(se('critic').id, { by: 'you' });
   await expect(stopped.line).toContainText('criticdidn’t review it when asked');
   rt.sessions.update(se('perf').id, { quota: { until: Date.now() + 1e7 } });
-  await synced(page, room.app);
-  await page.reload();
+  // With the review as it was: the line follows the agent’s session.
   await expect(stopped.line).toContainText('perfis out of quota');
+  rt.sessions.update(se('perf').id, { quota: null });
+  await expect(stopped.line).toContainText('perfhasn’t reviewed it yet');
 });
 
 test('two people: a request for changes is its own person’s, and the other reads their name', async ({ page }) => {

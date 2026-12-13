@@ -15,6 +15,9 @@ test('3a.3 a list that names itself, someone not here, or no one isn’t shown, 
     [['author'], /names you, and an author doesn’t approve its own review/],
     [['critc'], /names “critc”, who isn’t in this conversation/],
     [[], /names no one/],
+    ['you', /required is a list of up to 50 names, such as \["critic", "you"\]/],
+    [Array(51).fill('critic'), /a list of up to 50 names/],
+    [[{ handle: 'critic' }], /a list of up to 50 names/],
   ]) {
     const r = s.show({ required });
     assert.equal(r.ok, false);
@@ -73,7 +76,7 @@ test('3a.22 a verdict for a revision the reviewer didn’t read is refused whole
     ],
     [{}, /plan is at revision 2\. Send your review again with the revision you read; if that isn’t 2, read it first\./],
     [{ revision: 7 }, /so there’s no revision 7\. read_message gives its revision/],
-    [{ revision: '2' }, /so there’s no revision 2\./],
+    [{ revision: '2' }, /revision is a number, such as revision: 2\./],
   ]) {
     const r = critic(args);
     assert.equal(r.ok, false);

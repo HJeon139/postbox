@@ -64,6 +64,6 @@ export function listenInbox(rt) {
   // A review it was asked for and won’t give is found only now, once a newer ask has had its turn (#2221).
   bus.on('turn.exited', ({ turn }) => {
     delivery.wake(turn.sessionId);
-    checkAsks(rt, turn.sessionId, { stopped: true });
+    checkAsks(rt, turn.sessionId, { stopped: turn.stoppedBy === 'you' });
   });
 }

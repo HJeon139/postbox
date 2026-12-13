@@ -250,9 +250,9 @@ export function settle(threads, handle, { verdict, resolve, reopen }, content) {
 /**
  * The agent was stopped before it heard a review, or a re-review: whoever sent it is told, as a mention’s sender is, and
  * it can be sent again (taken, unasked). What it said is on the block. @param {any} rt @param {any} se  who was
- * stopped @param {any} e  the entry @param {string} how  what happened to it
+ * stopped @param {any} e  the entry @param {{ how: string, by?: string }} what  what happened to it, and who stopped it
  */
-export function reviewStopped(rt, se, e, how) {
+export function reviewStopped(rt, se, e, { how, by }) {
   const it = rt.store.pending.item(e.threadId, e.itemId);
   const sender = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
   if (!it || !sender) return;
@@ -260,7 +260,7 @@ export function reviewStopped(rt, se, e, how) {
   if (e.source === 'review' && e.message.event.action !== 'review')
     return how === 'stopped' ? rt.sessions.tell(se.id, noReviewSays(e.message.event)) : undefined;
   // An agent that left is asked no more; one the review requires is found as one that didn’t answer (#2221).
-  if (e.source === 'rereview' && isRequired(it, se.personaId)) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: true }) : undefined;
+  if (e.source === 'rereview' && isRequired(it, se.personaId)) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
   if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: owed(it, se.handle) });
   else rt.threads.patchItem(e.threadId, it.id, { reviews: unheardBy(it, sender.personaId) });
   const what = e.source === 'rereview' ? `was asked to re-review ${it.block.id}` : `heard your review of ${it.block.id}`;
@@ -290,6 +290,8 @@ export function taken(it, { handle, personaId }, { verdict, says, resolved, thre
     asks: own.some((t) => t.status === 'open'),
   });
   if (!sent.nothing) return sent;
+  if (sent.nothing === 'words' && verdict === 'comment')
+    return { message: `Your review wasn’t sent: “comment” needs a comment that says what’s open. ${it.handle} wasn’t woken.` };
   if (sent.nothing === 'words' && verdict === 'request_changes') return { message: SAY_WHAT(it.handle) };
   // Its comments addressed, a reviewer that still says no has only to say what’s missing, or its author hears nothing.
   const addressed = own.filter((t) => t.status === ADDRESSED).map((t) => t.id);

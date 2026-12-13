@@ -36,6 +36,7 @@ export const PENDING = {
     'releaseNeed',
     'releaseNeed',
     'dismissFailed',
+    'dismissFailed',
   ],
   // The project a session is attached into, maybe deleted behind a held commit (#119); the mirrored reply a terminal
   // line adds to, maybe held behind a commit; and the session attachClaudeSession just made, whose transcript mirror

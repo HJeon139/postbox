@@ -63,6 +63,8 @@ function recordsOf(item) {
   const by = new Map();
   /** @type {Map<string | null, Said>} */
   const people = new Map();
+  /** Each person’s threads, on every revision. @type {Map<string | null, string[]>} */
+  const threads = new Map();
   let objected = false;
   /** @type {string | null} */
   let next = null;
@@ -71,9 +73,11 @@ function recordsOf(item) {
     if (!r.person) continue;
     next = r.personId ?? next;
     addTo(people, next, r, now);
+    if (!threads.has(next)) threads.set(next, []);
+    threads.get(next)?.push(...r.threads);
     objected ||= r.verdict === CHANGES;
   }
-  if (people.size) by.set(PERSON, { ...by.get(PERSON), people, objected, ...together(people) });
+  if (people.size) by.set(PERSON, { ...by.get(PERSON), people, threads, objected, ...together(people) });
   return by;
 }
 
@@ -250,8 +254,7 @@ export function othersThreads(item, personId) {
   const you = recordsOf(item).get(PERSON);
   const mine = ownRecord(you, personId);
   const others = new Set([...(you?.people ?? [])].filter(([, e]) => e !== mine && e.stands === CHANGES).map(([id]) => id));
-  const theirs = (/** @type {any} */ r) => r.person && others.has(r.personId ?? null);
-  return new Set((item.reviews ?? []).filter(theirs).flatMap((/** @type {any} */ r) => r.threads));
+  return new Set([...(you?.threads ?? [])].flatMap(([id, ids]) => (others.has(id) ? ids : [])));
 }
 
 /**

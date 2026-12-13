@@ -3,7 +3,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PERSON } from '../shared/review-comments.mjs';
-import { awaitsOf, requiredOf, reviewersOf, reviewState, standing, standOf, turnOf, waitsOn, waitsOnPerson, withEntry } from '../shared/review-states.mjs';
+import {
+  awaitsOf,
+  othersThreads,
+  requiredOf,
+  reviewersOf,
+  reviewState,
+  standing,
+  standOf,
+  turnOf,
+  waitsOn,
+  waitsOnPerson,
+  withEntry,
+} from '../shared/review-states.mjs';
 
 const agent = (/** @type {string} */ who) => ({ handle: who, personaId: who });
 const person = (/** @type {string} */ personId) => ({ person: true, personId });
@@ -80,6 +92,15 @@ test('a request for changes from before people were named is of whoever speaks n
   const old = { person: true };
   const it = saying([PERSON], [[old, 'request_changes', ['you-1-1']]]);
   assert.equal(standing(it, PERSON, 'robin'), 'request_changes', 'the sender’s own, while it names nobody');
+  const robins = saying(
+    [PERSON],
+    [
+      [old, 'request_changes', ['you-1-1']],
+      [person('robin'), 'comment', ['you-1-2']],
+    ],
+  );
+  assert.deepEqual([...othersThreads(robins, 'sam')].sort(), ['you-1-1', 'you-1-2'], 'and its comments are theirs too, for another’s approval to leave');
+  assert.deepEqual([...othersThreads(robins, 'robin')], []);
   assert.equal(
     reviewState(
       saying(

@@ -5,8 +5,9 @@
 import { PERSON } from '/shared/review-comments.mjs';
 import { personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
 import { cantStart, namesOf } from '/shared/review-words.mjs';
-import { liveSessions, S } from './client.mjs';
+import { client, liveSessions, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
+import { WeakElements } from './held-weakly.mjs';
 import { meId } from './needs-mine.mjs';
 import { called } from './profile-tab.mjs';
 
@@ -100,12 +101,40 @@ function placeOf(item, r, due, you) {
     return `${you ? 'haven’t' : 'hasn’t'} reviewed ${r.revision === null ? 'it' : `revision ${now}`} yet`;
   }
   const said = SAID[r.verdict];
-  if (r.turn !== 'reviewer') return said;
-  return `${said}; ${asked || (r.verdict === 'request_changes' ? `${item.handle} answered` : 'its turn again')}`;
+  return r.turn === 'reviewer' && !item.closed ? `${said}; ${asked || `${item.handle} answered`}` : said;
 }
 
-/** The line under the header: each required reviewer and where they stand, then anyone else whose verdict stands. @param {any} item */
+/**
+ * The line under the header: each required reviewer and where they stand, then anyone else whose verdict stands. It’s
+ * drawn again as one of their sessions changes, as when an agent it waits on is out of quota or recovers: the block is
+ * drawn only as its item changes. @param {any} item
+ */
 export function standingLine(item) {
+  const el = h('div.rv-who', rowsOf(item));
+  lines.add(el);
+  itemOn.set(el, item);
+  return el;
+}
+
+/** The lines drawn, and the review each is of, held weakly (held-weakly.mjs). */
+const lines = new WeakElements();
+/** @type {WeakMap<HTMLElement, any>} */
+const itemOn = new WeakMap();
+const KEEP = 32;
+client.on((/** @type {any} */ ch) => {
+  if (ch.type !== 'session') return;
+  const who = S().sessions[ch.data.id]?.personaId;
+  if (lines.size > KEEP) for (const el of lines) if (!el.isConnected) lines.delete(el);
+  for (const el of lines) {
+    const item = itemOn.get(el);
+    if (!el.isConnected || !item?.required?.some((/** @type {any} */ r) => r.who === who)) continue;
+    const rows = rowsOf(item);
+    if (rows.map((r) => r.textContent).join() !== [...el.children].map((r) => r.textContent).join()) el.replaceChildren(...rows);
+  }
+});
+
+/** @param {any} item @returns {HTMLElement[]} */
+function rowsOf(item) {
   const { due, closed } = standOf(item);
   const rows = reviewersOf(item);
   const agents = rows.some((r) => r.required && r.who !== PERSON);
@@ -117,7 +146,7 @@ export function standingLine(item) {
     const says = last ? [h('b', 'You’re'), 'asked last'] : [h('b', name), placeOf(item, r, due, you)];
     return h('span.rv-who-is', { class: r.verdict ?? '' }, mark ? icon(mark, 'i-sm') : null, ...says, r.required ? null : '(not required)');
   };
-  return h('div.rv-who', rows.map(row));
+  return rows.map(row);
 }
 
 /**

@@ -72,15 +72,15 @@ function askPerson(apps, where, it, author) {
 }
 
 /**
- * Finds an agent’s asks that came to nothing: it still owes its word, with no ask waiting or in hand, and no retry of
- * its own to come. Each is marked, and its author told once. It reads the agent’s inbox, so nothing reads a room.
+ * Finds an agent’s asks that came to nothing: it still owes its word, with no ask waiting or in hand, and no retry or
+ * resume of its own to come. Each is marked, and its author told once. It reads the agent’s inbox, so nothing reads a room.
  * @param {any} rt @param {string} sessionId
  * @param {{ stopped?: boolean, told?: { itemId: string, revision?: number }[] }} [o]  stopped: the person ended it, and their Stop leaves the room
  *   stopped, so its author reads so at its next turn; told: the reviews whose author heard it already, of one revision or of any
  */
 export function checkAsks(rt, sessionId, { stopped = false, told = [] } = {}) {
   const se = rt.store.pending.session(sessionId);
-  if (!se || se.autoRetry || se.wakeRetry) return;
+  if (!se || se.autoRetry || se.wakeRetry || rt.remote.comesBack(sessionId)) return;
   const asks = rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.source === 'rereview');
   const live = new Set(asks.filter((/** @type {any} */ e) => e.state === 'waiting' || e.state === 'taken').map((/** @type {any} */ e) => e.itemId));
   for (const [itemId, where] of new Map(asks.map((/** @type {any} */ e) => [e.itemId, e.threadId]))) {

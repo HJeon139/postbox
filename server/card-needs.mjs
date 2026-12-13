@@ -247,8 +247,7 @@ export function blockNeeds(rt) {
 /**
  * It’s the person’s turn on a review that names its reviewers, or no longer is (#2221, review-turns.mjs, nextTurn). The
  * last approval can come while the author’s turn runs or long after it, so this is the one place that raises the need,
- * with its notice, and ends it. Neither changes the agent’s own recovery: one that failed keeps its state, and while it
- * waits to try again or for its quota, what’s left is only what waits until answered, so no failure starts to ring.
+ * with its notice, and ends it. Neither changes the agent’s own recovery: one that failed keeps its state.
  * @param {any} rt @param {{ se: any, item: any, threadId: string, theirs: boolean }} turn
  */
 function reviewNeed(rt, { se: caller, item, threadId, theirs }) {
@@ -258,8 +257,7 @@ function reviewNeed(rt, { se: caller, item, threadId, theirs }) {
     if (!need) return;
     offerNeed(rt, se, need, se.state === 'idle' ? 'needs' : se.state);
     rt.threads.notify('blocking', se, `@${se.handle} needs you`, need.text, need.threadId);
-  } else if (se.state !== 'failed' || !(se.autoRetry || se.quota || se.wakeRetry)) releaseNeed(rt, se, item.id);
-  else if (se.needs?.itemId === item.id) rt.sessions.update(se.id, { needs: lastingNeed(rt, se) });
+  } else releaseNeed(rt, se, item.id);
 }
 
 /**
@@ -316,10 +314,16 @@ export function releaseNeed(rt, caller, itemId, busy, { turnIds } = {}) {
   // new one, and a need or a state written behind a held commit is the one to release (#623).
   const se = caller && (rt.store.pending.session(caller.id) ?? rt.s.sessions[caller.id]);
   if (!se || se.needs?.itemId !== itemId) return;
+  // Waiting to try again, or for its quota, it keeps its state, and what’s left is only what waits until answered: a failure
+  // that asks nothing doesn’t start to ring because something else was answered (#442, #1713, #2221).
+  if (recovering(se) && se.needs.kind !== 'failed') return rt.sessions.update(se.id, { needs: lastingNeed(rt, se) });
   const released = rt.store.pending.item(se.needs.threadId ?? se.threadId, itemId);
   const need = nextNeed(rt, se, turnIds === undefined ? { released } : { released, turnIds });
   rt.sessions.update(se.id, { needs: need, state: rt.turns.has(se.id) ? (busy ?? se.state) : stateFor(need) });
 }
+
+/** Whether a failed agent goes again on its own: its provider’s or its wake’s retry, or its quota’s reset. @param {any} se */
+const recovering = (se) => se.state === 'failed' && Boolean(se.autoRetry || se.quota || se.wakeRetry);
 
 /** The session's state for a need it settles on, with no turn running: a failed turn shows Retry. @param {any} need */
 export function stateFor(need) {
@@ -359,7 +363,10 @@ export function dismissFailed(rt, threadId, itemId) {
   // Dismissed, it isn’t tried again on its own either (#1713).
   if (rt.store.pending.session(it.sessionId)?.autoRetry?.itemId === itemId) forgetWait(rt, it.sessionId);
   releaseNeed(rt, rt.s.sessions[it.sessionId], itemId);
-  // Not failed any more, it takes what waited for it, and a review it was asked for and won’t get to is told of (#2221).
+  // One that needed no one, as while it waited to try again, held no need to release: it isn’t failed any more either.
+  const se = rt.store.pending.session(it.sessionId);
+  if (se?.state === 'failed' && !se.autoRetry && !se.wakeRetry && se.needs?.kind !== 'failed') rt.sessions.update(se.id, { state: stateFor(se.needs) });
+  // So it takes what waited for it, and a review it was asked for and won’t get to is told of (#2221).
   rt.delivery.wake(it.sessionId);
   checkAsks(rt, it.sessionId);
   return { ok: true };

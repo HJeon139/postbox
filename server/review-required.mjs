@@ -5,7 +5,11 @@
 import { PERSON } from '../shared/review-comments.mjs';
 import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
+import { cutText } from '../shared/text-parts.mjs';
 import { nextTurn, tellAuthor } from './review-turns.mjs';
+
+/** The most names a list holds, as the catalog says it (shared/catalog.mjs). */
+const NAMES = 50;
 
 /**
  * The list out of a block an agent sends, before anything compares or stores the block.
@@ -27,15 +31,17 @@ export function namedReviewers(apps, author, names) {
     .pendingIn(apps.threads.conversationToWrite(author.threadId))
     .filter((/** @type {any} */ s) => !s.retiredFork && s.id !== author.id);
   const can = `It can name ${namesOf([...here.map((/** @type {any} */ s) => s.handle), '“you” for the person'])}.`;
-  if (!Array.isArray(names) || !names.length) return { message: `required names no one. ${can} Left out, it’s the person alone.` };
+  if (!Array.isArray(names) || names.length > NAMES || names.some((n) => typeof n !== 'string'))
+    return { message: `required is a list of up to ${NAMES} names, such as ["${here[0]?.handle ?? 'critic'}", "you"]. ${can}` };
+  if (!names.length) return { message: `required names no one. ${can} Left out, it’s the person alone.` };
   const found = new Map();
   for (const given of names) {
-    const name = String(given).trim().replace(/^@/, '').toLowerCase();
+    const name = given.trim().replace(/^@/, '').toLowerCase();
     const se = here.find((/** @type {any} */ s) => s.handle.toLowerCase() === name);
     if (name === PERSON) found.set(PERSON, { who: PERSON });
     else if (se) found.set(se.personaId, { who: se.personaId, handle: se.handle });
     else if (name === author.handle.toLowerCase()) return { message: `required names you, and an author doesn’t approve its own review. ${can}` };
-    else return { message: `required names “${String(given).slice(0, 60)}”, who isn’t in this conversation. ${can}` };
+    else return { message: `required names “${cutText(given, 60)}”, who isn’t in this conversation. ${can}` };
   }
   const you = found.get(PERSON);
   found.delete(PERSON);

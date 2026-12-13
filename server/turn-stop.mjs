@@ -82,6 +82,7 @@ export function stop(rt, sessionId, opts) {
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });
   const keep = jobs === 'keep' && !turn.remote ? jobsOf(rt, sessionId, turn) : [];
   turn.keepJobs = new Set(keep.map((j) => j.id));
+  turn.stoppedBy = by;
   turn.stopReason = stopReasonOf({ sendNow, by, kept: keep.length > 0 });
   // Postbox is going: its exit starts nothing, as once it’s closing (turnExited).
   if (by === 'shutdown') turn.shutdown = true;
@@ -117,7 +118,7 @@ export function stop(rt, sessionId, opts) {
     if (se) queue.rememberStoppedMessages(rt, sessionId, p.message);
   }
   // You stopped it: wakes queued for it go too, and their agents are told (#228). Send now keeps them (silent).
-  if (!silent && se) dropWakes(rt, se);
+  if (!silent && se) dropWakes(rt, se, 'stopped', by);
   return true;
 }
 

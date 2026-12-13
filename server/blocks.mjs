@@ -147,14 +147,14 @@ export function act(rt, threadId, itemId, action, values, revision, sender) {
     ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId, values?.shownVersion) } : {}),
     ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
   };
+  // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
+  if (it.block.type === 'review') sender?.keep();
   const next = it.block.type === 'review' ? nextTurn(rt.apps, threadId, { ...held, ...patch }) : null;
   if (locks) rt.threads.patchItem(threadId, itemId, { ...patch, ...next?.patch });
   // Named as the block is written: a title its agent changed in place, held behind a commit, names it (#2214).
   const written = rt.store.pending.item(threadId, itemId) ?? it;
   rt.threads.addItem(threadId, answerItem(written, r.voice, ev.values));
   settlePast(rt, written);
-  // Postbox knows who sent a review from now, so the others’ pages can name whose verdict it is (#2221).
-  if (next) sender?.keep();
   next?.ask();
   const se = rt.s.sessions[it.sessionId];
   releaseNeed(rt, se, itemId);

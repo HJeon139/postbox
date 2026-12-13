@@ -104,6 +104,7 @@ function staleReview(it, given) {
   const { id } = it.block;
   const now = it.revision ?? 1;
   if (given === now || (given === undefined && now === 1)) return null;
+  if (given !== undefined && !Number.isInteger(given)) return `Nothing was added: revision is a number, such as revision: ${now}.`;
   if (given === undefined)
     return `Nothing was added: ${id} is at revision ${now}. Send your review again with the revision you read; if that isn’t ${now}, read it first.`;
   if (typeof given === 'number' && given < now)

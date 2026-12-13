@@ -153,6 +153,39 @@ test('3a.25 the person’s Stop, or taking the ask out of the queue: the author 
   }
 });
 
+test('3a.24 a turn Postbox stopped, as one that hung on its host, wakes the author: nobody else would', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  s.rt.stop(s.se('critic').id, { by: 'hung', why: 'No output for 10 min.' });
+  await s.settle();
+  assert.deepEqual([s.told('no_review').length, notices(s)], [1, []]);
+  await s.done();
+});
+
+test('3a.24 a host turn that goes on by itself isn’t over: the author is told only if it never does', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  let back = true;
+  s.rt.remote.comesBack = () => back;
+  await s.end('critic', Object.assign(new Error('Interrupted.'), { remote: { state: 'interrupted' } }));
+  assert.deepEqual([s.told('no_review').length, s.item().asked[s.who('critic')]], [0, 'waits']);
+  back = false;
+  dismissFailed(s.rt, s.t.id, s.store.items(s.t.id).findLast((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').id);
+  await s.settle();
+  assert.equal(s.told('no_review').length, 1);
+  await s.done();
+});
+
+test('only the author is told to ask again: the next reviewer, and another reader, are told the fact alone', async () => {
+  const s = room({ required: ['critic', 'perf'] });
+  await s.settle();
+  await s.end('critic');
+  const r = await s.review('perf', 'approve');
+  assert.match(r.message, /critic didn’t review it when asked\.$/);
+  assert.match(s.update({ title: 'b.md' }).message, /critic didn’t review it when asked: @-mention it to ask again\./);
+  await s.done();
+});
+
 test('3a.26 at the chain’s cap nobody is asked: the author is told, and the next change asks', async () => {
   const s = room({ shown: false });
   s.rt.threads.patch(s.t.id, { hops: HOP_LIMIT });

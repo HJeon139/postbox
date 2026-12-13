@@ -29,7 +29,7 @@ export function standsText(store, it, to) {
   const on = waits === 'author' ? author : namesOf(rows.filter((r) => due.includes(r.who)).map(name));
   const said = ['request_changes', 'comment', 'approve'].flatMap((v) => (did(v).length ? [`${namesOf(did(v))} ${DID[v]}`] : []));
   const unread = rows.filter((r) => r.verdict === null && !due.includes(r.who)).map(name);
-  const stuck = rows.filter((r) => due.includes(r.who)).flatMap((r) => stuckSays(store, it, r));
+  const stuck = rows.filter((r) => due.includes(r.who)).flatMap((r) => stuckSays(store, it, r, to));
   return [
     `${state === 'rejected' ? 'It’s rejected, and waits' : 'It waits'} on ${on}${said.length ? `: ${said.join(', ')}` : ''}.`,
     unread.length ? `${namesOf(unread)} ${unread.length > 1 || unread[0] === 'you' ? 'haven’t' : 'hasn’t'} reviewed this revision yet.` : '',
@@ -53,10 +53,11 @@ function peopleAsOne(rows) {
   return rows.filter((r) => r.who !== PERSON || r === one);
 }
 
-/** Why an agent the review waits on may not answer. @param {any} store @param {any} it @param {any} r  its row @returns {string[]} */
-function stuckSays(store, it, r) {
+/** Why an agent the review waits on may not answer. @param {any} store @param {any} it @param {any} r  its row @param {string} [to] @returns {string[]} */
+function stuckSays(store, it, r, to) {
   if (r.who === PERSON) return [];
-  if (r.asked === 'unanswered') return [`${r.handle} didn’t review it when asked: @-mention it to ask again.`];
+  // Only its author is to ask again: each reader that did would wake it once more.
+  if (r.asked === 'unanswered') return [`${nameOf(r, to)} didn’t review it when asked${it.handle === to ? ': @-mention it to ask again' : ''}.`];
   const se = Object.values(store.pending.sessions()).find(
     (/** @type {any} */ s) => s.personaId === r.who && s.threadId === conversationOf(store, it) && !s.retiredFork,
   );

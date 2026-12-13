@@ -119,7 +119,7 @@ test('#2216 a re-review of a new revision starts its turn though the person sett
 test('#2216 a review that says nothing new is refused, and wakes no one; a first approval still wakes the author', async () => {
   const s = setup();
   const review = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
-  assert.match(review({ verdict: 'comment' }).message, /^Nothing new to send/, 'a bare comment says nothing');
+  assert.match(review({ verdict: 'comment' }).message, /“comment” needs a comment that says what’s open/, 'a bare comment says nothing');
   assert.match(review({ verdict: 'approve' }).message, /^Sent your review of @author’s plan \(revision 1\)\. @author hears it now/, 'not “Added 0 comments”');
   await s.settle();
   assert.equal(reviewsHeard(s), 1, 'decision 10: an approval wakes the author');

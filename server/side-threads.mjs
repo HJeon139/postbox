@@ -134,8 +134,9 @@ export function endChain(rt, threadId) {
  * The person stopped an agent, or removed it (#228): agents’ messages waiting for it are stopped, since a waiting
  * mention mustn’t undo a Stop, and each sender hears at its next turn that its message went unanswered.
  * @param {any} rt @param {any} se  the agent @param {string} [how]  what happened to it
+ * @param {string} [by]  who stopped it: after the person’s Stop, nobody is woken to hear it
  */
-export function dropWakes(rt, se, how = 'stopped') {
+export function dropWakes(rt, se, how = 'stopped', by = 'you') {
   dropHeld(rt, se, how);
   // Removed, it can't answer for its own card; stopped, it can, and the person still may (#693).
   if (how !== 'stopped') closeOwnCard(rt, se, how);
@@ -148,7 +149,7 @@ export function dropWakes(rt, se, how = 'stopped') {
     if (e.source === 'scheduled') dropScheduledWake(rt, e.message);
     // A summary request isn’t coming, as one held on a stopped turn wasn’t (#93): its panel’s button stops waiting.
     if (e.message?.summary) rt.clearSummaryPending(e.threadId);
-    if (e.message?.event?.from) reviewStopped(rt, se, e, how);
+    if (e.message?.event?.from) reviewStopped(rt, se, e, { how, by });
     const sender = e.source === 'mention' && e.from ? rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((x) => x.handle === e.from) : null;
     if (!sender || sender.retiredFork || sender.id === se.id) continue;
     const said = clip(rt.store.pending.item(e.threadId, e.itemId)?.text ?? '', 120);

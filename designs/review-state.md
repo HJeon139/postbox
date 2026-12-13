@@ -228,7 +228,7 @@ A reviewer that isn’t required reads its revision in the text too, since it ne
 
 > **An agent marked `waits`, which still owes its word, is lost when it has no ask waiting or in hand, and no retry of its own to come. It’s marked `unanswered`, and its author is told once.**
 
-It runs for one agent when its turn ends, fails or has been stopped, when the person takes an ask out of its queue or dismisses its failure, and for every agent at a start, once the inbox is back. It finds the reviews in the agent’s inbox, so nothing reads a room.
+It runs for one agent when its turn ends, fails or has been stopped, when the person takes an ask out of its queue or dismisses its failure, and for every agent at a start, once the inbox is back. It finds the reviews in the agent’s inbox, so nothing reads a room. A host turn that Postbox will resume or attach again by itself is a retry to come (`RemoteTurns.comesBack`); one that waits for a sign-in isn’t. Only the person’s own Stop is quiet: after one of Postbox’s, as when a host turn hangs, nobody else would wake the author.
 
 | How | Its author |
 |---|---|
@@ -249,7 +249,7 @@ A reviewer that still says no with nothing new is refused today (“your verdict
 A new kind of need, `review`, in `NEEDS_KINDS` and `RANK`, for a review with `required`. Needs that wait until answered are there already (a wake request, a mention), and moving on doesn’t clear them since they aren’t in `TURN_TIED`. So there’s no flag, and `needOf` makes it from the card, whatever turn it’s from.
 
 - **One place raises it and ends it:** `card-needs.mjs` hears `review.turn`. Theirs: it offers the need (`offerNeed`) and notifies (“@author needs you”, the review’s title). Not theirs: it releases it. A turn’s end doesn’t notify for this kind. `asked` holds that it’s been raised, so it’s once a turn of the person’s, after a restart too.
-- **It never changes an agent’s own recovery.** This is the first need raised while its agent isn’t running. Offered, an agent that’s idle shows as needing the person, and one that failed keeps its state, since its retry looks for that. Released while it waits to try again or for its quota, what’s left is only what waits until answered, so a failure that asks nothing doesn’t start to ring. `review.turn`’s listener does that, not `releaseNeed`, whose other callers want today’s.
+- **It never changes an agent’s own recovery.** This is the first need raised while its agent isn’t running. Offered, an agent that’s idle shows as needing the person, and one that failed keeps its state, since its retry looks for that. Released while it waits to try again or for its quota, what’s left is only what waits until answered, so a failure that asks nothing doesn’t start to ring. `releaseNeed` does that for every need, since a mention or a wake request now stays through such a failure too. Dismissing a failure that rang nobody makes the agent idle, so it takes what waited.
 - **It ranks with wake requests,** after what the last turn asks. A review that waits for days doesn’t hide a newer form.
 - **A need isn’t lost to a failure that asks nothing.** Where a turn clears the need (a new turn the person started, and a failure out of quota, trying again, or of a turn the harness started), it now becomes what still waits until answered (`nextNeed` with no turns) and not nothing. Today that drops a wake request too.
 - **⌃J** orders by when an item was posted, as for any card, so an old review that just became the person’s comes first.
@@ -481,7 +481,7 @@ On 13 December 2026, each following from what the owner had ruled, who was told 
 
 ## What the probe showed
 
-**On the code as built,** the same random rooms, against the same plain model: RESULTS
+**On the code as built,** the same random rooms, against the same plain model: 900 rooms of 41 steps, 37,800 checked states with each room’s first, 269 restarts, 3,744 asks and 3,495 sends by two people, none broken. The first run on it broke in 2 of 900: a turn that gave its verdict on one revision counted as an answer for the next, so when that ask was taken out of its queue, the author never heard. Broken on purpose, the built code fails the rooms too.
 
 **Before it was built,** a throwaway version of the server side, on the real Runtime with its store on disk, against a plain model of the rules, on 13 December 2026. Its code isn’t committed.
 
