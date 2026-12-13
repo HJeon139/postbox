@@ -3,8 +3,9 @@
 // a notice that wakes no one, and until it has, its updates keep the person’s status (unreadStatuses;
 // designs/review-experience.md, “The person takes part like any reviewer”, decision 7).
 
-import { hasLeft, personNext, threadsError } from '../shared/review-comments.mjs';
+import { OUTDATED, personNext, threadsError } from '../shared/review-comments.mjs';
 import { httpError, refuseRetired } from './helpers.mjs';
+import { reopened } from './review-reopen.mjs';
 
 /** The act a resolve or reopen is, as the page sends it: like a correction’s, it can’t be a block’s own action id. */
 export const STATUS = '@status';
@@ -25,10 +26,12 @@ export function setThreadStatus(rt, threadId, itemId, values) {
   const threads = it.block.threads ?? [];
   const thread = threads.find((t) => t.id === values?.threadId);
   if (!thread) throw httpError(404, 'That isn’t a thread on this review. Reload the page to see its threads as they are.');
-  if (hasLeft(thread)) throw httpError(409, 'That thread’s text is gone from the draft, so it stays as it is.');
+  if (thread.status === OUTDATED) throw httpError(409, 'That thread’s text is gone from the draft, so it stays as it is. Reply in it to open it again.');
   if (thread.status === status) return { ok: true, unchanged: true };
   refuseRetired(rt.s.sessions[it.sessionId]);
-  const next = threads.map((t) => (t === thread ? { ...t, status } : t));
+  // Resolved with its text gone, it opens as a reply opens it: back on its quote, or with its old text.
+  const set = status === 'open' ? reopened(thread, it.block.content) : { ...thread, status };
+  const next = threads.map((t) => (t === thread ? set : t));
   // A reopen past the open threads a review holds would refuse its agent’s every update.
   const full = [];
   threadsError(next, full, personNext(it.handle));

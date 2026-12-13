@@ -217,10 +217,11 @@ test('#2215 a status the person set, overtaken by their reply, stays overtaken t
   s.status('own-1', 'resolved');
   s.send([{ threadId: 'own-1', text: 'No, wait.' }]);
   assert.equal(s.update({}).ok, false, 'it reads the reply, and not yet that they had resolved it');
-  // Its author resolves its own thread, as the person first had, and opens it again: both are its to do.
-  const own1 = (/** @type {string} */ status) => s.threads().map((/** @type {any} */ t) => (t.id === 'own-1' ? { ...t, status } : t));
-  assert.equal(s.update({ threads: own1('resolved') }).ok, true);
-  const r = s.update({ threads: own1('open') });
+  // Its author resolves its own thread, as the person first had, and opens it again with a reply: both are its to do.
+  const own1 = (/** @type {any} */ change) => s.threads().map((/** @type {any} */ t) => (t.id === 'own-1' ? { ...t, ...change } : t));
+  assert.equal(s.update({ threads: own1({ status: 'resolved' }) }).ok, true);
+  const was = s.threads().find((/** @type {any} */ t) => t.id === 'own-1').comments;
+  const r = s.update({ threads: own1({ status: 'open', comments: [...was, { author: '@researcher', text: 'Not yet.' }] }) });
   assert.equal(s.threads().find((/** @type {any} */ t) => t.id === 'own-1').status, 'open', r.message);
   await s.release();
 });

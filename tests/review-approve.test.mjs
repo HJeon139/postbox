@@ -82,3 +82,34 @@ test('the author’s old copy never reopens its own settled comment', async () =
   assert.equal(s.thread('own-1').status, 'open', 'and a reply does');
   await s.settle();
 });
+
+test('a reviewer reopens its resolved comment whose text is gone, and its outdated one only by a reply', async () => {
+  const s = setup();
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  assert.equal(critic({ comments: [3, 5].map((line) => ({ line, text: 'Why?' })) }).ok, true);
+  await s.settle();
+  const [one, two] = s.item().block.threads.map((/** @type {any} */ t) => t.id);
+  assert.equal(critic({ resolve: [one] }).ok, true);
+  await s.settle();
+  s.update({ content: V1.replace('We index first.\n', '').replace('Last line.', 'The end.'), previous: V1 });
+  await s.settle();
+  assert.deepEqual([s.thread(one).status, s.thread(two).status], ['resolved', 'outdated']);
+  const r = critic({ reopen: [one] });
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual([s.thread(one).status, Boolean(s.thread(one).outdated)], ['open', true]);
+  assert.match(critic({ reopen: [two] }).message, /is outdated/);
+  await s.settle();
+});
+
+test('an approval that stands can be sent again while it has an addressed comment to resolve, and not once it has none', async () => {
+  const s = await addressed();
+  s.submit({ verdict: 'approve', comments: [] });
+  await s.settle();
+  s.update({ threads: s.item().block.threads.map((/** @type {any} */ t) => (t.id === 'you-1-3' ? { ...t, status: 'resolved' } : t)) });
+  await s.settle();
+  assert.equal(s.thread('you-1-3').status, 'addressed');
+  s.submit({ verdict: 'approve', comments: [] });
+  assert.equal(s.thread('you-1-3').status, 'resolved');
+  await s.settle();
+  assert.throws(() => s.submit({ verdict: 'approve', comments: [] }), /Nothing new to send/);
+});
