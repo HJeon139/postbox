@@ -2,7 +2,8 @@
 // message wakes the agents it @-mentions, and only them (#107); one that @-mentions no one goes to the next speaker,
 // and one that names an agent without its @ may not reach it (#134).
 
-import { clip, parseMentions, unaddressed } from '/shared/text.mjs';
+import { EVERY_AGENT } from '/shared/limits.mjs';
+import { allIsFree, clip, namesAll, parseMentions, unaddressed } from '/shared/text.mjs';
 import { mockMarker } from './agent-facts.mjs';
 import { handles } from './agent-markdown.mjs';
 import { S, sessionsOf } from './client.mjs';
@@ -29,11 +30,30 @@ export function nextSpeaker(threadId) {
   return se ? { handle: se.handle, agent: se, last: se === last } : null;
 }
 
+/** The agents @all names in a thread: those of its conversation, not retired (agentsHere, server/room-mentions.mjs). @param {string} threadId */
+export function agentsHere(threadId) {
+  const t = S().threads[threadId];
+  const here = sessionsOf(t?.kind === 'topic' || t?.kind === 'side' ? t.parentId : threadId).filter((x) => !x.retiredFork);
+  return here
+    .map((x) => S().personas[x.personaId])
+    .filter((p) => p && !p.retired)
+    .map((p) => p.handle);
+}
+
+/** Whom a draft wakes: the agents it names, each once, with @all as every agent here (#2261). */
+function wakesOf(threadId, draft) {
+  const named = parseMentions(draft, handles());
+  return namesAll(draft, handles()) ? [...new Set([...named, ...agentsHere(threadId)])] : named;
+}
+
 /** The agent a draft names without its @ (“critic: …”), when the message wouldn’t reach it: the UAT tester’s rule. */
 const named = (threadId, draft) => unaddressed(draft, handles(), { lastSpeaker: nextSpeaker(threadId)?.handle ?? null })[0] ?? null;
 
+/** Handles as the hint lists them. @param {string[]} hs */
+const listed = (hs) => hs.flatMap((x, i) => [i ? ', ' : '', h('b', x)]);
+
 /** What the address part of the hint depends on, so the composer repaints it only when that changes as you type. */
-export const addressSig = (threadId, draft) => JSON.stringify([parseMentions(draft, handles()), named(threadId, draft)]);
+export const addressSig = (threadId, draft) => JSON.stringify([wakesOf(threadId, draft), named(threadId, draft)]);
 
 /**
  * The hint’s first part. A draft that @-mentions agents: “Wakes critic, not researcher (last speaker)”, since the
@@ -45,17 +65,10 @@ export const addressSig = (threadId, draft) => JSON.stringify([parseMentions(dra
  */
 export function addressLine(threadId, draft, { room, addAt }) {
   const next = nextSpeaker(threadId);
-  const wakes = parseMentions(draft, handles());
+  const wakes = wakesOf(threadId, draft);
   if (wakes.length) {
     const not = next && !wakes.includes(next.handle) ? [', not ', h('b', next.handle), next.last ? ' (last speaker)' : ''] : [];
-    return [
-      h(
-        'span.wakes',
-        'Wakes ',
-        wakes.flatMap((x, i) => [i ? ', ' : '', h('b', x)]),
-        ...not,
-      ),
-    ];
+    return [h('span.wakes', 'Wakes ', listed(wakes), ...not)];
   }
   const name = named(threadId, draft);
   return [
@@ -91,6 +104,8 @@ export function hintMode(line, { offline, commands, slashTarget, resolved }) {
  */
 export function commandHint(r, threadId) {
   if (r?.missing === 'agent') {
+    const everyone = r.handle.toLowerCase() === EVERY_AGENT && allIsFree(handles()) ? agentsHere(threadId) : [];
+    if (everyone.length) return h('span', 'A command runs for one agent, so Enter sends this to ', listed(everyone), ' as a message');
     const next = nextSpeaker(threadId);
     return h('span', 'No agent ', h('b', `@${r.handle}`), ' here, so Enter sends this', next ? [' to ', h('b', next.handle)] : null, ' as a message');
   }

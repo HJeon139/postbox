@@ -925,6 +925,7 @@ html.store-down .sidepanel { padding-bottom: 44px; }
    the host hasn’t confirmed. Quiet: none of them is a control, so none is amber. */
 .stopped-tag.hung-note { height: auto; min-height: 18px; white-space: normal; }
 .went-back { align-self: flex-start; font-size: 11px; line-height: 14px; color: var(--dim); }
+.turn.me .went-back { align-self: flex-end; text-align: right; }
 .host-turns { display: flex; flex-direction: column; gap: 6px; }
 .host-turn { display: flex; align-items: flex-start; gap: 8px; color: var(--dim); }
 .host-turn b { color: var(--text); font-weight: 600; }

@@ -61,6 +61,7 @@ import { drawUntilPainted } from './view-skip.mjs';
 import { mountView } from './view-state.mjs';
 import { welcome } from './welcome.mjs';
 import { wentBackNote } from './went-back.mjs';
+import { wentToAllNote } from './went-to-all.mjs';
 import { createWindow } from './window.mjs';
 import { windowOn } from './window-flag.mjs';
 import { focusedItem, keepFocused } from './window-keep.mjs';
@@ -407,7 +408,7 @@ function renderItem(it, prev, ctx) {
           it.attachments?.length ? h('div.attachments', it.attachments.map(attChip)) : null,
         ),
         // Removed from every agent’s queue before one read it (#1404): it stays where it was said, marked.
-        it.removed ? h('span.stopped-tag', 'Removed before any agent read it') : null,
+        it.removed ? h('span.stopped-tag', 'Removed before any agent read it') : wentToAllNote(it),
       );
     }
     case 'agent': {
@@ -422,6 +423,7 @@ function renderItem(it, prev, ctx) {
         it.work ? workChip(it, ctx) : null,
         hostEnd(it, ctx.threadId),
         wentBackNote(it),
+        wentToAllNote(it),
         it.status === 'stopped' && !it.note ? stoppedTag(it) : null,
         it.processStopped && it.status !== 'stopped' ? processStoppedTag(it) : null,
         it.status === 'failed' && !failedOnHost(it) ? failedCallout(ctx.threadId, it, failureText(it.error)) : null,
@@ -502,6 +504,7 @@ function renderItem(it, prev, ctx) {
           ),
           h('div.md', { html: trusted(agentMarkdown(it, from)), dataset: { thread: from } }),
         ),
+        wentToAllNote(it),
       );
       const box = node.querySelector('.shared-card > .md');
       markTerms(box, from);
