@@ -2,11 +2,14 @@
 // designs/rooms-at-scale.md, “What the build must show”). Each measure is held on records small enough to read.
 
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { byHarness, copyWakes, crossed, doubledHandOffs, idleWakes, itemsOf, promptTokens, readsAfterWake } from '../tools/uat/inbox-measures.mjs';
+import { byHarness, copyWakes, crossed, doubledHandOffs, idleWakes, itemsOf, measure, promptTokens, readsAfterWake } from '../tools/uat/inbox-measures.mjs';
 import { across, harnessTable, table } from '../tools/uat/inbox-tables.mjs';
 import { takesOf, waitingElsewhere, wakesOf } from '../tools/uat/run-entries.mjs';
 import { agyTurn, toolName } from '../tools/uat/run-turns.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 const agent = (id, handle, at, text, more = {}) => ({ id, kind: 'agent', handle, at, text, turnId: `turn_${id}`, ...more });
 const person = (id, at, text) => ({ id, kind: 'user', at, text });
@@ -267,4 +270,19 @@ test('with the entries, a batch from two agents and a turn the person’s messag
   assert.equal(idleWakes(items, [{ turnId: 'turn_1', tools: [] }], wakes), 1);
   assert.equal(copyWakes(items, wakes), 0, 'one of the two entries is a real mention');
   assert.equal(copyWakes(items, new Map([['turn_1', ['it_1']]])), 1, 'an entry made from a copied line alone');
+});
+
+test('a run’s measures count the events written together on one line, as those on lines of their own', () => {
+  const said = agent('it_big0137', 'beta', 1, 'I reran the migration guide; item 137 of the release log.');
+  const copy = agent('it_2', 'alpha', 10, 'it_big0137: @beta: I reran the migration guide; item 137 of the release log.');
+  const woken = agent('it_3', 'beta', 20, 'Acknowledged.', { woke: { by: 'alpha' } });
+  const events = [said, copy, woken].map((item, i) => ({ seq: i + 1, type: 'item.add', data: { threadId: 'th_1', item } }));
+  const of = (/** @type {any[]} */ lines) => {
+    const dir = tempDir('pb-inbox-measures-');
+    mkdirSync(join(dir, 'data'));
+    writeFileSync(join(dir, 'data', 'events-1.jsonl'), lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
+    return measure(dir);
+  };
+  assert.equal(of(events).copyWakes, 1);
+  assert.deepEqual(of([events]), of(events));
 });

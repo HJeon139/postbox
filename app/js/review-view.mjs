@@ -1,6 +1,6 @@
-// How a review block is shown (#179): Preview or Lines, and full screen. A Markdown draft opens in Preview, since
-// reading comes before commenting, or in Lines when a revision’s changes are there to read. The person’s choice is
-// kept for that revision of the block, across reloads. Full screen is the review’s own box, fixed over the window, as
+// How a review block is shown (#179): Preview or Lines, and full screen. A Markdown draft opens in Preview, revised or
+// not, since reading comes before commenting; Changes is a press away. The person’s choice is kept for the block,
+// across reloads. Full screen is the review’s own box, fixed over the window, as
 // an app’s is (apps.mjs): Escape or the same button, now “Exit full screen”, closes it, and Tab stays inside.
 
 import { h, icon } from './dom.mjs';
@@ -15,34 +15,34 @@ export const revisionOf = (item, b) => item.answer?.revision ?? item.revision ??
 const FOCUSABLE = 'button, [href], input, select, textarea, summary, iframe, [tabindex]:not([tabindex="-1"])';
 
 /**
- * Preview or Lines. d keeps it while the page is open; the person’s choice is stored for the revision they made it on.
+ * Preview or Lines. d keeps it while the page is open; the person’s choice is stored, and holds on later revisions.
  * @param {any} item @param {any} b @param {any} d @param {boolean} hasDiff @returns {'preview' | 'lines'}
  */
 export function viewOf(item, b, d, hasDiff) {
-  // Opened at a revision with changes to read, it shows them; one that arrives later moves the person to no other view.
-  d.view ??= hasDiff ? 'diff' : 'plain';
-  if (b.format !== 'markdown') return 'lines';
-  const revision = revisionOf(item, b);
   // Once the page has drawn it, the view is the person’s: a revision that arrives keeps it (designs/review-experience.md,
   // “Revisions don’t move the person”); Changes shows what it changed.
-  if (d.mode) return d.mode;
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(KEY(item.id)) ?? 'null');
-  } catch {
-    // Storage that’s off or unreadable leaves the default.
-  }
-  const valid = saved?.mode === 'preview' || saved?.mode === 'lines' ? saved.mode : null;
-  // Opened at a revision with changes to read, it opens in Lines; at one without, in what the person chose last (#248).
-  d.mode = (saved?.revision === revision ? valid : null) ?? (hasDiff ? 'lines' : (valid ?? 'preview'));
-  return d.mode;
+  const mode = b.format !== 'markdown' ? 'lines' : (d.mode ??= savedMode(item.id) ?? 'preview');
+  // Opened in Lines at a revision with changes to read, it shows them. One opened in Preview has none on screen, so a
+  // figure pressed there opens Lines as they are.
+  d.view ??= hasDiff && mode === 'lines' ? 'diff' : 'plain';
+  return mode;
 }
 
-/** The person picks Preview or Lines. @param {any} item @param {any} b @param {any} d @param {'preview' | 'lines'} mode */
-export function setView(item, b, d, mode) {
+/** The view the person chose last for a review, or null. @param {string} id */
+function savedMode(id) {
+  try {
+    const mode = JSON.parse(localStorage.getItem(KEY(id)) ?? 'null')?.mode;
+    return mode === 'preview' || mode === 'lines' ? mode : null;
+  } catch {
+    return null; // storage that’s off or unreadable leaves the default
+  }
+}
+
+/** The person picks Preview or Lines. @param {any} item @param {any} d @param {'preview' | 'lines'} mode */
+export function setView(item, d, mode) {
   d.mode = mode;
   try {
-    localStorage.setItem(KEY(item.id), JSON.stringify({ mode, revision: revisionOf(item, b) }));
+    localStorage.setItem(KEY(item.id), JSON.stringify({ mode }));
   } catch {
     // Without storage, the choice holds until a reload.
   }

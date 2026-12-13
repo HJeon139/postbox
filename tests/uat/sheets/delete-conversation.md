@@ -11,6 +11,7 @@ Deleting must say what goes and what stays, once, before it happens. Delete is j
 ## Expected functionality
 
 - Lists what’s erased (messages, apps, threads, sessions) and what stays (personas, files), and says it can’t be undone. After the confirm it’s gone at once.
+- When its reviews’ files can’t be set aside first, nothing is deleted or stopped: a toast says so, why, and to check the data folder. Deleting an agent or a project says the same of it.
 - A long project folder wraps inside the confirm, even with no space or hyphen in it, rather than widening it past a narrow window (#1534).
 - When the confirm’s body doesn’t fit the window and scrolls, Tab reaches the body, and the arrow keys scroll it. When it fits, Tab goes from the close button to the buttons, with no extra stop (#1534; every dialog body does the same).
 

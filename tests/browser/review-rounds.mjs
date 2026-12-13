@@ -100,14 +100,19 @@ export async function roundsRoom(name) {
   const personas = ['author', ...REVIEWERS].map((handle) => arrange.persona(rt, handle) ?? rt.createPersona({ handle }));
   /**
    * @param {import('@playwright/test').Page} page @param {string} title
-   * @param {{ topic?: boolean, revisions?: number, settled?: boolean, content?: string }} [opts]  topic: show it in a
-   *   topic thread; revisions: drive it to that many before the page opens; settled: then the reviewers settle; content: a draft of the spec’s own, not driven in rounds
+   * @param {{ topic?: boolean, revisions?: number, settled?: boolean, content?: string, chosen?: boolean }} [opts]  topic: show it in a
+   *   topic thread; revisions: drive it to that many before the page opens; settled: then the reviewers settle; content: a draft of the spec’s own, not driven in rounds;
+   *   chosen: one past revision 1 is in Changes, as if the person chose that view before; false: in none they chose
    */
-  async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1) } = {}) {
+  async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1), chosen = revisions > 1 } = {}) {
     const thread = rt.createThread({ projectId, title, personaIds: personas.map((p) => p.id) });
     const r = await shownReview(app, thread, topic, content);
     r.to(revisions);
     if (settled) r.settle();
+    const key = `pb.review-view.${r.itemOf().id}`;
+    // Only in Postbox’s own page: a diagram’s sandboxed frame has no storage.
+    const choose = (/** @type {string} */ k) => void (location.protocol === 'http:' && top === self && (localStorage[k] ??= JSON.stringify({ mode: 'lines' })));
+    if (chosen) await page.addInitScript(choose, key);
     await page.goto(`${app.origin}/#/t/${thread.id}${topic ? `/side/${r.where}` : ''}`);
     await synced(page, app);
     const block = page.locator(`[data-block-item="${r.itemOf().id}"]`);

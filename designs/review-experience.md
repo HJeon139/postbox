@@ -177,7 +177,7 @@ sequenceDiagram
 ### Revisions don’t move the person
 
 - Only a change to the content (or its files, or, for an app review, the app it reviews, `appId`, or that app’s code) counts as a revision. A data-only update of the app keeps its code, so it isn’t one. Replies, resolves and reopens don’t. One count everywhere, written “revision N” in the header, the receipt and the bar.
-- When a revision lands, the view stays as the person left it (Preview stays Preview), and the draft keeps its scroll anchor: the paragraph at the top of the view stays there. The header’s revision button shows the new number, and nothing else announces it (the owner, 12 December 2026). Changes shows the diff from the first revision the person saw ([`intent.md`](intent.md), “Dynamic UI”), and opens at its first change.
+- A Markdown review opens in Preview, revised or not, until the person chooses another view (the owner, 13 December 2026). When a revision lands, the view stays as the person left it (Preview stays Preview), and the draft keeps its scroll anchor: the paragraph at the top of the view stays there. The header’s revision button shows the new number, and nothing else announces it (the owner, 12 December 2026). Changes shows the diff from the first revision the person saw ([`intent.md`](intent.md), “Dynamic UI”), and opens at its first change.
 - An open comment box survives a revision: it stays open with its text, caret and focus, on its quote if the quote is still there, or with a note that its text changed if not. So does the box of a correction, in its thread, on the line it was on, with the text it was about quoted over it.
 - Agents’ comments land without moving the box the person is in, or the paragraph or comment they’re reading.
 - The person’s own scroll is never held back or undone, by wheel, touch, keys or the scrollbar. An update that lands while they scroll keeps their place, with their scroll added on top (#2243). Full screen, the review is its own scroll box, and the browser drops a scroll with the box it was on, so an update changes what’s in the box and the box stays on the page.
@@ -196,7 +196,7 @@ The person can open any revision and read it with the comments made on it (the o
 
 **When a text can’t be written** (a full disk), the revision is refused and the agent is told what to do next, so no revision’s text is lost without a word. Revisions replaced before this were never kept, and an app review has no text, since its app keeps its own versions.
 
-**Erasing:** a thread’s folder goes with it, and only on evidence of it (`server/review-folders.mjs`). The folder is renamed `<thread id>.erased`, the thread is removed, and the folder goes once that is on the disk. A load or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the erase never reached the disk. Any other folder nothing names is kept, as a room’s asset is. A fresh start removes them all.
+**Erasing:** a thread’s folder goes with it, and only on evidence of it (`server/review-folders.mjs`). Before a delete stops or removes anything, the folder is renamed `<thread id>.erased`, and if it can’t be, the delete is refused with nothing changed. Then the thread is removed, and the folder goes once that is on the disk. A load or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the erase never reached the disk. Any other folder nothing names is kept, as a room’s asset is. A fresh start removes them all.
 
 ### Media
 

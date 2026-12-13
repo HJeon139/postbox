@@ -10,7 +10,7 @@ Feedback on long documents needs to be anchored to lines, batched, and followed 
 
 ## Expected functionality
 
-- A Markdown draft has **Preview** and **Lines** in its bar (#179). It opens in Preview, or in Lines when a revision’s changes are there to read. Once it’s on screen, the view is yours: a revision that arrives keeps it, and offers its changes instead. The choice is kept for that revision of the block, across a reload, and switches from the keyboard with focus kept on it.
+- A Markdown draft has **Preview** and **Lines** in its bar (#179). It opens in Preview, revised or not, and **Changes** shows what a revision changed. Once it’s on screen, the view is yours: a revision that arrives keeps it. The choice is kept for the block, across a reload, and switches from the keyboard with focus kept on it.
 - At wide widths, Preview’s paragraphs, list items and comment threads fill the review’s content width for detailed feedback; conversation messages keep their 72-character reading measure. Narrow layouts are unchanged (#486).
 - Preview draws the whole draft as a reply would: headings, lists, tables, Mermaid diagrams and math, in light and dark themes. Each thread and draft comment shows after the part of the draft it’s on.
 - In Preview, selecting text shows a **Comment** button beside the selection. Tab reaches it from the selection, and Enter opens its comment box; adding the comment (or Escape) puts focus back on the text, selected again. The comment quotes the text, which stays marked in Preview, and sits on its line in Lines. A diagram, display math or an image can’t be selected inside: a click on one opens Lines at its lines, with their comment box. A click on text stays in Preview.

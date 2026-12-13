@@ -1,14 +1,15 @@
 // What a review keeps on disk beside the event log (designs/review-experience.md, “Older revisions”): a folder a thread,
 // reviews/<thread id>/, 0700, its files 0600. An older revision’s text is the first thing there (review-revisions.mjs).
 //
-// A folder goes with its thread, and only on evidence of it: an erase renames it <thread id>.erased, removes the thread,
-// and removes the folder once that is on disk. A load or a Retry finishes one cut off between: the folder goes if its
-// thread is gone, and gets its name back if the erase never reached the disk. Any other folder nothing names is kept,
-// as a room’s asset is (server/asset-orphans.mjs).
+// A folder goes with its thread, and only on evidence of it: a delete renames it <thread id>.erased before it stops or
+// removes anything, and is refused when it can’t; then it removes the thread, and the folder once that is on disk. A load
+// or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the delete
+// never reached the disk. Any other folder nothing names is kept, as a room’s asset is (server/asset-orphans.mjs).
 
-import { closeSync, fsyncSync, mkdirSync, openSync, renameSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync } from 'node:fs';
 import { readdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { httpError } from './helpers.mjs';
 
 export const REVIEWS = 'reviews';
 const ERASED = '.erased';
@@ -37,43 +38,88 @@ export function syncFolder(folder) {
   }
 }
 
-/** Makes a thread’s review folder down to this one, and the names of those it made durable. @param {string} folder */
+/**
+ * Makes a thread’s review folder down to this one, and the names of those it made durable. One still set aside, since a
+ * delete stopped halfway and couldn’t put it back, gets its name back first: a second one beside it would keep either
+ * from ever being settled. @param {string} folder  a thread’s folder, or one in it
+ */
 export function madeFolder(folder) {
+  const thread = basename(dirname(folder)) === REVIEWS ? folder : dirname(folder);
+  if (!existsSync(thread) && existsSync(thread + ERASED)) renameSync(thread + ERASED, thread);
   const first = mkdirSync(folder, { recursive: true, mode: 0o700 });
   for (let at = folder; first && at.length >= first.length; at = join(at, '..')) syncFolder(join(at, '..'));
 }
 
 /**
- * Sets erased threads’ folders aside, before the threads are removed, and gives what removes them after: once the erase
- * is on disk. One that fails is finished at the next load or Retry (settleErased).
- * @param {any} store @param {string[]} threadIds @returns {() => Promise<void>}
+ * Deletes these threads, with their reviews’ folders set aside first: before anything is stopped or removed, so a delete
+ * that can’t take them is refused with nothing changed, and one that says it’s done leaves none behind. A delete that
+ * makes several, as a project’s does, sets every folder aside before the first; the ones inside it find none to set aside.
+ * @template T @param {any} store @param {string[]} threadIds  all it erases @param {string} what  what the person deletes, as the refusal names it
+ * @param {() => T} act  the delete, in one tick @returns {T}
  */
-export function setAside(store, threadIds) {
-  const aside = threadIds.flatMap((id) => {
-    const folder = store.dir && PLAIN.test(id) ? join(store.dir, REVIEWS, id) : null;
-    if (!folder) return [];
+export function withReviewsAside(store, threadIds, what, act) {
+  const aside = setAside(store, threadIds, what);
+  try {
+    return act();
+  } catch (e) {
+    // It stopped halfway: what’s still there keeps its reviews.
+    putBack(
+      store,
+      aside.filter((id) => store.pending.thread(id)),
+    );
+    throw e;
+  }
+}
+
+const folderOf = (/** @type {any} */ store, /** @type {string} */ threadId) => join(store.dir, REVIEWS, threadId);
+
+/** Sets aside the threads’ folders that are there, and gives those threads’ ids, or sets aside none and refuses. @param {any} store @param {string[]} threadIds @param {string} what */
+function setAside(store, threadIds, what) {
+  /** @type {string[]} */
+  const aside = [];
+  if (!store.dir) return aside;
+  try {
+    for (const id of threadIds.filter((x) => PLAIN.test(x)))
+      try {
+        renameSync(folderOf(store, id), folderOf(store, id) + ERASED);
+        aside.push(id);
+      } catch (e) {
+        if (/** @type {any} */ (e).code !== 'ENOENT') throw e; // it has none, as most threads don’t
+      }
+    // The new names are on disk before the delete is, which a store that’s closing would drop.
+    if (aside.length) syncFolder(join(store.dir, REVIEWS));
+    if (aside.length && (store.retiring || !store.writable)) throw store.cause;
+    return aside;
+  } catch (e) {
+    putBack(store, aside);
+    const { code, message } = /** @type {any} */ (e);
+    throw httpError(
+      503,
+      // Over a sheet its toast is one line until it’s pointed at (tests/uat/shell/toast.md), so the reason comes first.
+      `Review files can’t be set aside (${code ?? message}), so ${what} wasn’t deleted, and nothing changed. Check Postbox’s data folder, then try again.`,
+    );
+  }
+}
+
+/** Gives folders set aside their names back. One that can’t have it gets it at its next write, or at the next start. @param {any} store @param {string[]} threadIds */
+function putBack(store, threadIds) {
+  for (const id of threadIds)
     try {
-      renameSync(folder, folder + ERASED);
+      renameSync(folderOf(store, id) + ERASED, folderOf(store, id));
     } catch (e) {
-      // It has none, as most threads don’t.
-      if (/** @type {any} */ (e).code === 'ENOENT') return [];
-      console.error(`Postbox couldn’t set aside a deleted conversation’s reviews: ${/** @type {Error} */ (e).message}`);
-      return [folder]; // removed under its own name, once the erase is on disk
+      console.error(`Postbox couldn’t put a conversation’s review files back yet: ${/** @type {Error} */ (e).message}`);
     }
-    return [folder + ERASED];
-  });
-  // The new names are on disk before the erase is.
-  if (aside.length)
-    try {
-      syncFolder(join(store.dir, REVIEWS));
-    } catch (e) {
-      console.error(`Postbox couldn’t sync its reviews folder: ${/** @type {Error} */ (e).message}`);
-    }
-  return async () => {
-    if (!aside.length) return;
-    await store.flush();
-    await each(aside, (folder) => rm(folder, { recursive: true, force: true }));
-  };
+}
+
+/**
+ * Removes the folders set aside for threads just deleted, once that is on disk. One that fails is finished at the next
+ * load or Retry (settleErased). @param {any} store @param {string[]} threadIds
+ */
+export async function removeAside(store, threadIds) {
+  const aside = store.dir ? threadIds.filter((id) => PLAIN.test(id) && existsSync(folderOf(store, id) + ERASED)) : [];
+  if (!aside.length) return;
+  await store.flush();
+  await each(aside, (id) => rm(folderOf(store, id) + ERASED, { recursive: true, force: true }));
 }
 
 /** Does each, though one before it failed, then throws what failed, if any did. @param {string[]} names @param {(name: string) => Promise<void>} act */

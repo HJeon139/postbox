@@ -51,19 +51,6 @@ test('#2213 a deleted conversation’s texts go, and the same text in another st
   await store.close();
 });
 
-test('#2213 a deleted conversation’s texts go, though their folder can’t be renamed first', async (t) => {
-  const { store, rt, shown, left } = await rooms();
-  const a = shown('A');
-  const taken = join(store.dir, 'reviews', `${a.thread.id}.erased`);
-  await mkdir(taken);
-  await writeFile(join(taken, 'in the way'), 'x');
-  const said = t.mock.method(console, 'error', () => {});
-  rt.deleteThread(a.thread.id);
-  await left([`${a.thread.id}.erased`]);
-  assert.match(String(said.mock.calls[0]?.arguments[0]), /couldn’t set aside/);
-  await store.close();
-});
-
 test('#2213 a topic thread’s texts go with its conversation', async () => {
   const { store, rt, shown, left } = await rooms();
   const a = shown('A');

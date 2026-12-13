@@ -3,6 +3,7 @@
 // Moved out of server/runtime.mjs; Runtime keeps a method of the same name that delegates here.
 
 import { httpError } from './helpers.mjs';
+import { withReviewsAside } from './review-folders.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
 import { eraseThreads } from './thread-erase.mjs';
@@ -12,7 +13,7 @@ import { eraseThreads } from './thread-erase.mjs';
  * it covers (#320). Its callers refuse a topic or side thread first. Read pending, as a delete’s every lookup is: a
  * conversation started behind a held commit is deleted too, not refused as gone halfway through.
  */
-function conversationScope(rt, threadId) {
+export function conversationScope(rt, threadId) {
   const t = rt.threads.toWrite(threadId);
   const pending = (/** @type {string} */ id) => rt.store.pending.thread(id);
   return [t, ...Object.values(rt.store.pending.threads()).filter((x) => x.id !== t.id && rt.threads.lineage(x.id, pending).at(-1) === t.id)];
@@ -49,6 +50,34 @@ export function deleteSession(rt, sessionId, { keepConversation = false } = {}) 
   // refused, so a remove that raced another doesn’t erase what its dialog said would stay.
   if (t && keepConversation && !live.length)
     throw httpError(409, `@${se.handle} is the last agent here, so removing it would delete the conversation. To end it, delete the conversation.`);
+  return withReviewsAside(rt.store, erase ?? [], `@${se.handle}`, () => removeSession(rt, se, { t, others, erase }));
+}
+
+/**
+ * Deletes an agent’s every session, for its persona’s delete (#208), each as deleting it would. The conversations that
+ * go are those no other agent is left in. @param {any} rt @param {string} personaId @param {string} handle @returns {any[]}  the sessions
+ */
+export function deleteSessionsOf(rt, personaId, handle) {
+  const own = Object.values(rt.store.pending.sessions()).filter((se) => se.personaId === personaId);
+  const stays = (/** @type {any} */ id) => {
+    const se = rt.store.pending.session(id);
+    return se && se.personaId !== personaId && !se.retiredFork;
+  };
+  const threads = own.map((se) => rt.store.pending.thread(se.threadId)).filter((t) => t && !t.members.some(stays));
+  const erased = new Set(threads.flatMap((t) => erasedWith(rt, t)));
+  withReviewsAside(rt.store, [...erased], `@${handle}`, () => {
+    // Read again each time: deleting one can erase others, as its conversation goes with it, side threads too.
+    for (const { id } of own) if (rt.store.pending.session(id)) rt.deleteSession(id);
+  });
+  return own;
+}
+
+/**
+ * The delete itself, once nothing can refuse it. @param {any} rt @param {any} se
+ * @param {{ t: any, others: string[], erase: string[] | null }} from  its thread, the others in it, and the threads that go with it, if it was the last
+ */
+function removeSession(rt, se, { t, others, erase }) {
+  const sessionId = se.id;
   rt.stop(sessionId, { silent: true, by: 'you' });
   // A turn of one on a host, waiting to be attached again or to resume, is neither, as deleting a conversation does.
   rt.remote.cancel(sessionId);
@@ -79,17 +108,15 @@ export function deleteThread(rt, threadId) {
   // Every lookup first, pending, as deleteSession’s.
   const t = rt.threads.toWrite(threadId);
   if (t.kind === 'topic' || t.kind === 'side') throw httpError(409, 'Delete the conversation it belongs to instead.');
-  const scope = conversationScope(rt, threadId);
-  // A turn of one on a host, waiting to be attached again or to resume, is neither (#120).
-  for (const x of scope)
-    for (const se of rt.sessions.pendingIn(x.id)) {
-      rt.stop(se.id, { silent: true, by: 'you' });
-      rt.remote.cancel(se.id);
-    }
-  eraseThreads(
-    rt,
-    scope.map((x) => x.id),
-    'Its conversation was deleted.',
-  );
+  const ids = conversationScope(rt, threadId).map((x) => x.id);
+  withReviewsAside(rt.store, ids, 'this conversation', () => {
+    // A turn of one on a host, waiting to be attached again or to resume, is neither (#120).
+    for (const id of ids)
+      for (const se of rt.sessions.pendingIn(id)) {
+        rt.stop(se.id, { silent: true, by: 'you' });
+        rt.remote.cancel(se.id);
+      }
+    eraseThreads(rt, ids, 'Its conversation was deleted.');
+  });
   return { title: t.title };
 }

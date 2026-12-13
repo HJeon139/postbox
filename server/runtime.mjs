@@ -55,7 +55,7 @@ import { retireBackends } from './retired-backends.mjs';
 import { Running } from './running.mjs';
 import { armWake, cancelWakeSchedule, rearmWakes, scheduleWake } from './scheduled-wakes.mjs';
 import { sendMessage } from './send-message.mjs';
-import { deleteSession, deleteThread } from './session-lifecycle.mjs';
+import { deleteSession, deleteSessionsOf, deleteThread } from './session-lifecycle.mjs';
 import { Sessions } from './sessions.mjs';
 import { clearSummaryPending, shareText, shareToConversation, summarizeBack, summarizing } from './share-back.mjs';
 import { agentWake, bumpSideLink, resolveHop } from './side-threads.mjs';
@@ -667,12 +667,9 @@ export class Runtime {
    */
   deletePersona(id) {
     // Pending, the agent and its sessions: either may have been made behind a held commit.
-    if (!this.store.pending.persona(id)) throw httpError(404, 'That agent doesn’t exist.');
-    const own = Object.values(this.store.pending.sessions()).filter((se) => se.personaId === id);
-    for (const { id: sid } of own) {
-      // Read again each time: deleting one can erase others, as its conversation goes with it, side threads too.
-      if (this.store.pending.session(sid)) this.deleteSession(sid);
-    }
+    const persona = this.store.pending.persona(id);
+    if (!persona) throw httpError(404, 'That agent doesn’t exist.');
+    const own = deleteSessionsOf(this, id, persona.handle);
     // Its backends forget it once its stopped turns, and any process that outlived its turn, have exited (#1797, #1975).
     const exits = own.flatMap((se) => [this.running.afterExit(se.id), this.running.processExit(se.id)]);
     const removed = this.personas.remove(id, Promise.all(exits));

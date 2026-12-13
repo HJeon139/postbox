@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { Ledger } from '../server/ledger.mjs';
 import { Store } from '../server/store.mjs';
 import { workOverview } from '../server/work-overview.mjs';
+import { eventsOf } from '../shared/log-lines.mjs';
 import { summarize } from '../shared/work.mjs';
 import { keepEvent } from '../tools/uat/room-events.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -254,12 +255,14 @@ test('#2112: stored work.patch events carry no prior (same size as main) while l
   assert.equal(live[2].data.prior, null, 'live patch for a kind needing no prior carries prior: null');
   assert.equal(Object.hasOwn(keepEvent(ev.seq, 'work.patch', live[1].data)?.data ?? {}, 'prior'), false, 'keepEvent drops prior');
 
-  const lines = readFileSync(join(dir, seg.name), 'utf8').trim().split('\n');
-  const storedLine = lines.find((l) => l.includes(`"seq":${ev.seq}`) && l.includes('"work.patch"'));
-  assert.ok(storedLine, 'work.patch line written to disk');
-  const parsed = JSON.parse(storedLine);
+  const parsed = readFileSync(join(dir, seg.name), 'utf8')
+    .trim()
+    .split('\n')
+    .flatMap(eventsOf)
+    .find((e) => e.seq === ev.seq && e.type === 'work.patch');
+  assert.ok(parsed, 'work.patch line written to disk');
   assert.equal(Object.hasOwn(parsed.data, 'prior'), false, 'stored work.patch must not carry prior');
   const expectedOnMain = JSON.stringify({ seq: ev.seq, type: 'work.patch', data: { convId: 'th_1', id: 'wc_1', patch } });
-  assert.equal(storedLine.length, expectedOnMain.length, 'stored work.patch must be the exact same size as on main');
+  assert.equal(JSON.stringify(parsed).length, expectedOnMain.length, 'stored work.patch must be the exact same size as on main');
   assert.deepEqual(backlogPatch?.data, { convId: 'th_1', id: 'wc_1', patch });
 });

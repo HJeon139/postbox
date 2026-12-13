@@ -1,9 +1,9 @@
 // Postbox’s store: an append-only event log (JSON Lines) plus periodic snapshots, all reads served from memory
-// (designs/architecture/store.md, “The store”; #508’s storage design). emit() applies, numbers, appends and tells one event
-// at once; commit() writes several as ONE fsynced line and applies them only once the disk has them
-// (server/store-commit.mjs); both number through sequence(). A write that fails closes the store to commits until
-// Retry (server/store-retry.mjs) or a restart. Files: <dir>/snapshot.json, <dir>/events-<from>.jsonl (one event or one
-// commit per line, shared/log-lines.mjs; a new segment at each snapshot), <dir>/store.lock (server/store-lock.mjs).
+// (designs/architecture/store.md, “The store”; #508’s storage design). emit() applies, numbers and tells one event at
+// once, and what one run of code emits is appended as ONE line (server/store-run.mjs); commit() writes several as one fsynced line and
+// applies them only once the disk has them (server/store-commit.mjs); both number through sequence(). A write that fails closes the store to commits until
+// Retry (server/store-retry.mjs) or a restart. Files: <dir>/snapshot.json, <dir>/events-<from>.jsonl (one event, one run’s
+// or one commit’s per line, shared/log-lines.mjs; a new segment at each snapshot), <dir>/store.lock (server/store-lock.mjs).
 // Every file access goes through this.io (node:fs/promises unless a test gives one), so a test can fail one operation.
 
 import * as fs from 'node:fs/promises';
@@ -17,6 +17,7 @@ import { HeldLog, pendingReads } from './store-held.mjs';
 import { close, load } from './store-recover.mjs';
 import { applyOrHold, refuseReserved, rejectedError } from './store-reject.mjs';
 import { fail, reload } from './store-retry.mjs';
+import { sameRun } from './store-run.mjs';
 
 export { emptyState };
 
@@ -29,6 +30,7 @@ export const SNAPSHOT_EVERY = 5000; // events between snapshots
 export { newId }; // server/ids.mjs; its callers import it from here
 
 export class Store {
+  emitting = /** @type {object | null} */ (null); // the run of code emitting now (server/store-run.mjs)
   /** Holds the old values a snapshot needs while emits keep changing the live state. */
   snapshotView = /** @type {import('./store-snapshot-view.mjs').SnapshotView | null} */ (null);
   /** When the disk last finished one of the writer’s steps: close() gives up the bound after it, not before (#1314). */
@@ -207,23 +209,22 @@ export class Store {
     }
     if (this.waitingCommits || this.held || /** @type {any} */ (this).heldLive) {
       this.held++;
-      const job = { held: ev, json: JSON.stringify(ev) }; // as it is now: the caller may change its object later
+      const job = { held: ev, json: JSON.stringify(ev), run: sameRun(this) }; // as it is now: the caller may change its object later
       this.queue.push(job);
       this.heldLog.push(job);
-      this.pump();
       return ev;
     }
     this.sequence(ev);
     const { line, heard, error } = this.record(ev);
-    this.notify(heard);
+    // Queued before anyone hears it: what a listener emits has a later number, so its line comes after.
     if (!(this.writable || this.reconciling)) {
       if (!this.warned) console.error(`An event wasn’t written: ${this.cause?.message}`);
       this.warned = true;
     } else if (this.dir) {
-      this.queue.push({ line: `${line}\n`, seq: ev.seq });
+      this.queue.push({ line, seq: ev.seq, run: sameRun(this) });
       this.sinceSnapshot++;
-      this.pump();
     }
+    this.notify(heard);
     if (error) throw rejectedError(ev.seq, type, error);
     return ev;
   }
@@ -263,9 +264,10 @@ export class Store {
   }
 
   /** A job for the writer’s loop, resolved when it has run; rejected with the cause while writes are closed. @param {'flush' | 'snapshot'} kind */
-  job(kind) {
+  async job(kind) {
+    if (this.emitting) await null; // after the run of code that asked, so it doesn’t part what that emits
     // Refused once closed, and a snapshot once closing: its rename and pruning would outlive the lock (1a’s fix, #588).
-    if (!(this.writable || this.reconciling) || this.closed || (kind === 'snapshot' && this.closing)) return Promise.reject(this.cause);
+    if (!(this.writable || this.reconciling) || this.closed || (kind === 'snapshot' && this.closing)) throw this.cause;
     return new Promise((resolve, reject) => {
       this.queue.push({ [kind]: { resolve, reject } });
       this.pump();
