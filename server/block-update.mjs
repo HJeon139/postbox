@@ -73,16 +73,11 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
     const kept = keptErrors(apps, v.block);
     if (kept.length) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.join(' ')}` };
   }
-  // One that asks nothing new (inPlace) is written in place: an answered block stays so (#286, #901, #2214).
+  // One that asks nothing new (inPlace) is written in place: the block stays as it is, waiting, answered or closed.
   const { files, newFiles, skips } = reviewImages(apps, v.block, existing, given);
-  const stays = existing.answered && !newFiles ? keptAnswered(apps, where, existing, v.block, { now, reviews, skips, se }) : null;
-  if (stays) {
-    // The images are the ones it already holds (no newFiles), so their blobs stay.
-    if (given.files) given.held = true;
-    return { ...stays, message: stays.message + note };
-  }
-  const kept = ASKING.has(v.block.type) && !existing.answered && !newFiles ? keptWaiting(apps, { where, se }, existing, v.block, { now, skips }) : null;
+  const kept = newFiles ? null : keptAsItIs(apps, { where, se }, existing, v.block, { now, reviews, skips });
   if (kept) {
+    // The images are the ones it already holds (no newFiles), so their blobs stay.
     if (given.files) given.held = true;
     return { ...kept, message: kept.message + note };
   }
@@ -110,16 +105,6 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
   if (where === threadId()) endSegment();
   const moved = asked(apps, se, existing, patch, where, 'bringForward', { what: 'block', title: blockTitle(v.block) });
   return { ok: true, message: `Updated block ${v.block.id}${moved ? '; it asks again at the newest point in the conversation' : ''}.${note}` };
-}
-
-/**
- * Writes an update that isn’t a revision in place, and asks a reviewer whose thread it addresses to re-review (#2216).
- * @param {any} apps @param {any} author @param {string} where @param {any} existing @param {any} patch
- */
-function writeInPlace(apps, author, where, existing, patch) {
-  const again = rereview(apps, author, existing, patch, where);
-  apps.threads.patchItem(where, existing.id, { ...patch, ...pastWithout(existing, patch.block) });
-  again();
 }
 
 /**
@@ -170,7 +155,7 @@ function keptErrors(apps, block) {
  * without it. @param {any} block  the update @param {any} was  the block as it is
  */
 function keptPrevious(block, was) {
-  if (block.type !== 'review' || block.previous === was.previous) return block;
+  if (block.previous === was.previous) return block;
   const { previous: _p, ...rest } = block;
   return was.previous === undefined ? rest : { ...rest, previous: was.previous };
 }
@@ -181,9 +166,10 @@ const UNSEEN = new Set(['fallback', 'version']);
  * What makes a review’s next revision (#2214, designs/review-experience.md, “Revisions don’t move the person”): its
  * content, or for an app review the app it reviews. Its files count too, and a new code of an app review’s app, read
  * apart (reviewImages). Anything else (its threads, a reply, a resolve, a reopen or the agent’s own new thread, its
- * title, format, language or filename) is written in place: the person sees it at once and doesn’t answer it. Two
- * exceptions ask again as before: an update to a closed review, and an answered one sent back unchanged (#286). An
- * app review shown before #2214 has no code recorded, so its first revision records it.
+ * title, format, language or filename) is written in place, in every state of the review: only a revision clears a
+ * verdict or opens a closed one, so one sent back unchanged asks no one (the owner, 12 December 2026: “Yes, only
+ * changes”; #286 asked again). An app review shown before #2214 has no code recorded, so its first update records it as
+ * a revision.
  */
 const REVISES = new Set(['content', 'appId']);
 
@@ -198,41 +184,80 @@ function inPlace(block, was) {
 }
 
 /**
- * #593: an update to a block that asks and still waits, which changes nothing the person would answer (inPlace), is
- * written in place. A new revision would
- * refuse their answer as stale and mark “Changes since you looked” over an empty diff. A withdrawn or dismissed block
- * counts as answered, so an update to it asks again, as before.
- * Returns the tool’s reply, or null when the update asks again.
- * @param {any} apps @param {{ where: string, se: () => any }} at @param {any} existing @param {any} block
- * @param {{ now: number, skips: Record<string, any> }} given
+ * An update that asks nothing new (inPlace), written in place: the tool’s reply, or null when it asks again. A review is
+ * one path in every state (keptReview). Another block has two: one still waiting, and one answered.
+ * @param {any} apps @param {{ where: string, se: () => any }} at @param {any} existing @param {any} block  the update, checked
+ * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any> }} given
  */
-function keptWaiting(apps, { where, se }, existing, block, { now, skips }) {
+function keptAsItIs(apps, at, existing, block, given) {
   if (!inPlace(block, existing.block)) return null;
-  // Named by what’s written: the revision’s previous stays, whatever was sent.
-  const written = keptPrevious(block, existing.block);
-  const differ = [...changedKeys(written, existing.block), ...skipsNamed(skips)];
-  if (!differ.length) {
-    // Sent again as it is, it still asks a reviewer the chain’s cap kept from asking (#2216).
-    const asked = rereview(apps, se(), existing, { block: written }, where)().map((h) => ` @${h} is asked to re-review now.`);
-    return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.${asked.join('')}` };
-  }
-  writeInPlace(apps, se(), where, existing, { block: written, updatedAt: now, ...skips });
+  if (block.type === 'review') return keptReview(apps, at, existing, block, given);
+  if (existing.answered) return keptAnswered(apps, at, existing, block, given);
+  return ASKING.has(block.type) ? keptWaiting(apps, at, existing, block, given) : null;
+}
+
+/**
+ * An update to a review that changes none of its content, whatever state it’s in: what differs is written in place, with
+ * its revision, its answer, every verdict, the outcome and where it is kept. An open review asks a reviewer whose
+ * comment it addresses to re-review (#2216), and one a resend still owes; a closed one stays closed and asks no one.
+ * The reply says which, and what would ask again. Read before the write, which patches the item in place.
+ * @param {any} apps @param {{ where: string, se: () => any }} at @param {any} existing @param {any} sent  the update, checked
+ * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any> }} given  reviews: the comments of an
+ *   answer from before they were threads, made so (answerThreads), which would be made again if it weren’t kept
+ */
+function keptReview(apps, { where, se }, existing, sent, { now, reviews, skips }) {
+  const { outcome } = existing.block;
+  const block = { ...keptPrevious(sent, existing.block), ...(outcome === undefined ? {} : { outcome }) };
+  const wrote = [...changedKeys(block, existing.block), ...skipsNamed(skips)];
+  const { closed, answered } = existing;
+  const ask = closed ? () => [] : rereview(apps, se(), existing, { block }, where);
+  if (wrote.length) apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews, ...skips, ...pastWithout(existing, block) });
+  const asked = ask().map((h) => ` @${h} is asked to re-review now.`);
+  return { ok: true, message: `${keptText(block, wrote, { closed, answered })}${asked.join('')}` };
+}
+
+/**
+ * What the agent is told of an update that left its review as it was: what was written, where the review stands, and what
+ * would ask again. A cosmetic edit isn’t it, so it isn’t invited to make one.
+ * @param {any} block @param {string[]} wrote @param {{ closed: any, answered: boolean }} was
+ */
+function keptText(block, wrote, { closed, answered }) {
+  const did = wrote.length ? `Updated the ${wrote.join(', ')} of ${block.id};` : `Nothing in ${block.id} changed, so`;
+  const content = block.format === 'app' ? 'the app’s code' : 'its content';
+  if (closed)
+    return `${did} it’s still closed: ${closed.by === 'person' ? 'the person dismissed it' : 'you withdrew it'}, and nobody was asked. Only a real change to ${content} opens it again. Otherwise say it in a message, or show a new review with a new id.`;
+  if (answered)
+    return `${did} it stays answered, and every verdict on it stands. Only a real change to ${content} asks the person again. If you need them now, say it in a message.`;
+  return wrote.length
+    ? `${did} it still waits on the person as it was, since nothing they’d answer changed.`
+    : `${did} it still waits on the person as it was.`;
+}
+
+/**
+ * #593: an update to a block that asks and still waits, which changes only what the person never sees, is written in
+ * place. A new revision would refuse their answer as stale and mark “Changes since you looked” over an empty diff. A
+ * withdrawn or dismissed one counts as answered.
+ * @param {any} apps @param {{ where: string }} at @param {any} existing @param {any} block @param {{ now: number }} given
+ */
+function keptWaiting(apps, { where }, existing, block, { now }) {
+  const differ = changedKeys(block, existing.block);
+  if (!differ.length) return { ok: true, message: `Nothing in ${block.id} changed, so it still waits on the person as it was.` };
+  apps.threads.patchItem(where, existing.id, { block, updatedAt: now });
   return { ok: true, message: `Updated the ${differ.join(', ')} of ${block.id}; it still waits on the person as it was, since nothing they’d answer changed.` };
 }
+
 /**
- * An update to an answered block that asks nothing new (inPlace), written in place so it stays answered, with its
- * outcome (#286, #901, #2214); its reply names what was written, not what was sent. Returns the tool’s reply, or null
- * when the update asks again: one identical to the block, or that changes what the person would answer.
- * @param {any} apps @param {string} where @param {any} existing @param {any} sent  the update, checked
- * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any>, se: () => any }} at
+ * An update to an answered block that changes only what the person never sees, written in place so it stays answered,
+ * with its outcome (#286, #901). Returns the tool’s reply, or null when the update asks again: one identical to the
+ * block, or to a closed one.
+ * @param {any} apps @param {{ where: string }} at @param {any} existing @param {any} sent  the update, checked @param {{ now: number }} given
  */
-function keptAnswered(apps, where, existing, sent, { now, reviews, skips, se }) {
-  // Decided on what would be written, so one sent back unchanged asks again, though it left previous out (#286).
-  const block = { ...keptPrevious(sent, existing.block), outcome: existing.block.outcome };
+function keptAnswered(apps, { where }, existing, sent, { now }) {
+  const block = { ...sent, outcome: existing.block.outcome };
   // Read before the write, which patches the item in place.
-  const wrote = [...changedKeys(block, existing.block), ...skipsNamed(skips)];
-  if (!wrote.length || existing.closed || !inPlace(sent, existing.block)) return null;
-  writeInPlace(apps, se(), where, existing, { block, updatedAt: now, ...reviews, ...skips });
+  const wrote = changedKeys(block, existing.block);
+  if (!wrote.length || existing.closed) return null;
+  apps.threads.patchItem(where, existing.id, { block, updatedAt: now });
   return {
     ok: true,
     message: `Updated the ${wrote.join(', ')} of ${sent.id}; it stays answered, since nothing the person would answer changed. To ask again, change what it asks.`,

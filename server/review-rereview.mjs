@@ -28,7 +28,8 @@ const over = (before, after, was, now) =>
 /**
  * The Re-review entries a review’s update makes, one for each reviewer whose threads it is over (#2216): one it
  * addresses, revised or not, as the author resolving a reviewer’s comment asks that reviewer again; or, in a revision,
- * one whose text changed or went. As a function that sends them once the update is written, so each reads it. Read before
+ * one whose text changed or went. A revision that opens a closed review asks for every comment it leaves addressed:
+ * addressed while it was closed, or before, its reviewer wasn’t asked, or that went unread (dropSpent). As a function that sends them once the update is written, so each reads it. Read before
  * the write, which patches the item in place. The person’s threads make none: they read them when they look.
  * @param {any} apps @param {any} author  the session that revises @param {any} existing  the review as it is
  * @param {any} patch  the revision to write @param {string} where  the thread the review is in
@@ -47,7 +48,8 @@ export function rereview(apps, author, existing, patch, where) {
     if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle)) continue;
     // A finished one the author addresses again, with a reply, asks too; and so does one the chain’s cap kept from asking.
     const asks = (WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now);
-    if (asks || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1)))) handles.add(starter.slice(1));
+    if (asks || (t.status === ADDRESSED && existing.closed) || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1))))
+      handles.add(starter.slice(1));
   }
   // Read as written, as what decides a write reads (tests/store-held-guard.test.mjs).
   const members = apps.sessions.pendingIn(author.threadId);

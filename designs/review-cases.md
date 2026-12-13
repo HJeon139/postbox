@@ -34,7 +34,7 @@ Further rules, each a test of its own:
 - **The author’s own words change a status only as sent.** A reply sent with `open` on a thread someone else started reopens it; with `resolved`, it’s addressed and asks the starter.
 - **The author’s old copy never reopens a thread.** `open` sent on its own resolved thread with no new comment changes nothing. (Today it reopens.)
 - **A correction changes no status,** in every state. After the review closes, only the person can still correct, and only if they dismissed it (today).
-- **Closed is the review’s state, not its threads’.** While it’s closed, `review_block` is refused and no thread has buttons. Any `update_block` opens the review again, with its threads as they were (today).
+- **Closed is the review’s state, not its threads’.** While it’s closed, `review_block` is refused and no thread has buttons. An `update_block` opens the review again, with its threads as they were, only when its content changes (the owner, 12 December 2026); any other is written on it, closed.
 - **An agent that has left the room:** its review’s threads have no buttons (today).
 
 ## 1. The panel’s width (#2211)
@@ -105,7 +105,10 @@ Added on 12 December 2026, from the owner’s words: “Action buttons should on
 | 2a.12 | The review’s agent is removed | no comment, verdict or Submit; drafts stay on screen, and Dismiss works | Ruling |
 | 2a.13 | A reviewer names a thread in both `resolve` and `reopen` | it’s refused, and the thread named | Ruling |
 | 2a.14 | They dismiss a review with unsent comments, and its agent opens it again | the comments are drafts still, after a reload too | Ruling |
-| 2a.15 | Any action that changes nothing already: the same resolve, an unchanged correction, a second withdraw or dismiss, a double press | as today, nothing happens twice | Today |
+| 2a.15 | The author updates an answered review, and its content is as it was: sent back unchanged, a title, a reply, a thread’s status | it’s written in place; every verdict stands, nobody is asked but a reviewer whose comment it addresses, and the author is told so | Ruling (“Yes, only changes”) |
+| 2a.16 | The same on a dismissed or withdrawn review | it stays closed, and nobody is asked | Ruling |
+| 2a.17 | Its content, files or app’s code change, in any state | the next revision: everyone’s verdict waits again, a closed review opens, and a reviewer whose comment was addressed meanwhile is asked | Ruling; Today |
+| 2a.18 | Any action that changes nothing already: the same resolve, an unchanged correction, a second withdraw or dismiss, a double press | as today, nothing happens twice | Today |
 
 ## 3. What needs you, and Approve
 
