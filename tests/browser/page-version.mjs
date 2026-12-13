@@ -2,6 +2,7 @@
 
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { frameOf } from './app-pointer.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -66,6 +67,21 @@ export async function open(page, /** @type {{ blocks?: any[], replies?: number }
     block: page.locator('[data-block-item]').first(),
     item: () => app.store.items(t.id).find((i) => i.kind === 'block'),
   };
+}
+/**
+ * The room’s agent shows an app, up to when the person can use it. Before that the page checks it, which takes over 4 s
+ * however fast the computer is, so the wait for that is longer than an expect’s own 5 s.
+ * @param {import('@playwright/test').Page} page @param {Awaited<ReturnType<typeof open>>} r @param {string} title @param {string} code
+ */
+export async function showsApp(page, r, title, code) {
+  const id = `app-${r.t.id}`;
+  r.tools.show_app({ id, title, code, permissions: [] });
+  const check = () => app.rt.store.state.apps[id]?.check.status;
+  await expect.poll(check, { message: `${title} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
+  await synced(page, app);
+  const frame = frameOf(page, title);
+  await expect(frame).toHaveAttribute('data-sized', '1');
+  return frame;
 }
 export const mark = (/** @type {import('@playwright/test').Page} */ page) => page.evaluate(() => Object.assign(window, { before: true }));
 export const isOld = (/** @type {import('@playwright/test').Page} */ page) => page.evaluate(() => /** @type {any} */ (window).before === true);

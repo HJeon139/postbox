@@ -2,8 +2,8 @@
 // (designs/architecture/page-version.md, whose row each test names).
 
 import { expect, test } from '@playwright/test';
-import { clickApp, frameOf } from './app-pointer.mjs';
-import { app, CHOICE, FORM, holdsWhile, loads, mark, open, REVIEW, refuses, serve, starts, stays } from './page-version.mjs';
+import { clickApp } from './app-pointer.mjs';
+import { app, CHOICE, FORM, holdsWhile, loads, mark, open, REVIEW, refuses, serve, showsApp, starts, stays } from './page-version.mjs';
 import { synced } from './postbox.mjs';
 
 serve(test, 'page-version-holds');
@@ -118,9 +118,7 @@ const HOLDS = {
   },
   '11 the person in an agent’s app': {
     hold: async (page, r) => {
-      r.tools.show_app({ id: `app-${r.t.id}`, title: 'Notes', code: '<main><input aria-label="Note" /></main>', permissions: [] });
-      const frame = frameOf(page, 'Notes');
-      await expect(frame).toHaveAttribute('data-sized', '1');
+      const frame = await showsApp(page, r, 'Notes', '<main><input aria-label="Note" /></main>');
       await clickApp(page, 'Notes');
       await expect(frame).toBeFocused();
     },

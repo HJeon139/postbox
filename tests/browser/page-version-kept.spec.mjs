@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { app, holdsWhile, isOld, loads, mark, open, REVIEW, refuses, serve, starts } from './page-version.mjs';
+import { app, holdsWhile, isOld, loads, mark, open, REVIEW, refuses, serve, showsApp, starts } from './page-version.mjs';
 import { allowPageError, synced } from './postbox.mjs';
 
 serve(test, 'page-version-kept');
@@ -37,8 +37,6 @@ async function drafts(page, r, words) {
 const APP = '<main><button type="button" onclick="postbox.saveState({ n: 1 })">Count</button></main>';
 /** The person presses the app’s button, then goes back to the composer. @param {import('@playwright/test').Page} page */
 async function count(page) {
-  const frame = page.locator('#main iframe.app-iframe');
-  await expect(frame).toHaveAttribute('data-sized', '1');
   await page.frameLocator('#main iframe.app-iframe').getByRole('button').dispatchEvent('click');
   await page.locator('#composer-input').focus();
 }
@@ -151,7 +149,7 @@ holdsWhile(test, {
   },
   '27 an app’s state the server refused': {
     hold: async (page, r) => {
-      r.tools.show_app({ id: `saves-${r.t.id}`, title: 'Counts', code: APP, permissions: [] });
+      await showsApp(page, r, 'Counts', APP);
       await page.route('**/api/apps/*/state', (route) => route.fulfill({ status: 503, json: { error: 'Postbox can’t save now.' } }));
       allowPageError(page, /503/, { times: 9 });
       const refused = page.waitForResponse('**/api/apps/*/state');
