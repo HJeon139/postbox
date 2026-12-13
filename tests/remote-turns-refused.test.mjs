@@ -62,3 +62,28 @@ test('#612 a late call the host sends again is refused again, and leaves one not
   r.d.end(next);
   await settled(r);
 });
+
+test('#2217 an update from a host that leaves an answered review as it was is told to its agent, which would else wait for an answer', async () => {
+  const r = rig();
+  const turn = await running(r);
+  const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.' };
+  const call = (/** @type {string} */ id, /** @type {string} */ name, /** @type {any} */ b) => {
+    r.link.hear({ type: 'tool', turn, id, name, args: { block: b } });
+    return until(() => refusal(r, id), `${name}’s reply`);
+  };
+  const told = () => (r.se().context ?? []).filter((/** @type {string} */ c) => /update_block call/.test(c));
+  await call('show', 'show_block', block);
+  const item = () => r.store.items(r.t.id).find((i) => i.block?.id === 'plan');
+  await call('title', 'update_block', { ...block, title: 'plan-2.md' });
+  assert.deepEqual(told(), [], 'still waiting on the person, as it thinks');
+  r.rt.act(r.t.id, item().id, 'submit', { verdict: 'approve', comments: [] });
+  r.rt.threads.patchItem(r.t.id, item().id, { answer: { ...item().answer, read: true } });
+  await call('same', 'update_block', { ...block, title: 'plan-2.md' });
+  assert.equal(told().length, 1);
+  assert.match(told()[0], /^\[Postbox\] Your update_block call from the host went through: Nothing in plan changed, so it stays answered/);
+  r.d.end(turn);
+  // The person’s answer starts its next turn.
+  await until(() => [...r.d.turns.keys()].some((id) => id !== turn), 'the answer’s turn');
+  for (const id of [...r.d.turns.keys()]) if (id !== turn) r.d.end(id);
+  await settled(r);
+});

@@ -200,7 +200,8 @@ function keptAsItIs(apps, at, existing, block, given) {
  * An update to a review that changes none of its content, whatever state it’s in: what differs is written in place, with
  * its revision, its answer, every verdict, the outcome and where it is kept. An open review asks a reviewer whose
  * comment it addresses to re-review (#2216), and one a resend still owes; a closed one stays closed and asks no one.
- * The reply says which, and what would ask again. Read before the write, which patches the item in place.
+ * The reply says which, and what would ask again; asksNoOne, that the person isn’t asked, which a host’s agent isn’t
+ * there to read in the call (remote/turns-tools.mjs). Read before the write, which patches the item in place.
  * @param {any} apps @param {{ where: string, se: () => any }} at @param {any} existing @param {any} sent  the update, checked
  * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any> }} given  reviews: the comments of an
  *   answer from before they were threads, made so (answerThreads), which would be made again if it weren’t kept
@@ -213,7 +214,7 @@ function keptReview(apps, { where, se }, existing, sent, { now, reviews, skips }
   const ask = closed ? () => [] : rereview(apps, se(), existing, { block }, where);
   if (wrote.length) apps.threads.patchItem(where, existing.id, { block, updatedAt: now, ...reviews, ...skips, ...pastWithout(existing, block) });
   const asked = ask().map((h) => ` @${h} is asked to re-review now.`);
-  return { ok: true, message: `${keptText(block, wrote, { closed, answered })}${asked.join('')}` };
+  return { ok: true, message: `${keptText(block, wrote, { closed, answered })}${asked.join('')}`, asksNoOne: Boolean(closed || answered) };
 }
 
 /**
