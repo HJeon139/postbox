@@ -61,9 +61,9 @@ Two things changed, both in the text of a turn. Neither is a card, a limit or a 
 | Change | Where | What it’s for |
 |---|---|---|
 | **The team settles and solves things itself** (`CARRY_ON`) | With the room’s other agents, so only where there are others | Sign-offs, open choices, causes outside the room, and turns that end on what they’ll do next |
-| **What the person asked for, in their words** (`standing-ask.mjs`) | In each turn whose own request doesn’t say it: one a teammate started, or the person’s “carry on”. In a topic thread, what they asked there | Losing the plot. It comes fresh with each turn, so a compaction can’t drop it. The newest ask, up to 1,500 characters, with the id that reads the rest |
+| **What the person asked for, in their words** (`standing-ask.mjs`) | In each turn whose own request doesn’t say it: one a teammate started, or the person’s “carry on”. In a topic thread, what they asked there | Losing the plot. It comes fresh with each turn, so a compaction can’t drop it. The newest request to the agent and to the teammate who started the turn, up to 1,500 characters each, with the id that reads the rest |
 
-Together they add about 2,000 characters to a turn. The request is found through an index of the person’s messages (`shared/marked-items.mjs`), so its cost doesn’t grow with the room.
+With one request open they add about 2,000 characters to a turn. With several, the turn says whose each is and calls none of them everyone’s. The request is found through an index of the person’s messages (`shared/marked-items.mjs`), so its cost doesn’t grow with the room.
 
 Three sentences nearby belong to required reviewers ([#2221](https://github.com/HJeon139/postbox/issues/2221)) and weren’t touched: the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions.
 
@@ -104,7 +104,7 @@ These are small numbers, and the rooms are ones these words were written for. Th
 | Nothing restarts a room whose lead stopped with the work undone | One `otherteam` room in three that Luna led, before the sentence on it | The words held in 4 rooms. A room that can tell its work isn’t done is [#1746](https://github.com/HJeon139/postbox/issues/1746) |
 | A teammate’s turn that hangs keeps a finished room from settling | One `signups` room: everything written, and a GPT-6.2 Sol turn still running 20 minutes later | Not looked into |
 | An agent alone in a conversation isn’t told to solve a cause outside it | `CARRY_ON` comes with the room’s other agents, and no run had one agent | A run with one agent first, then a line in the guide, which has no room for one today |
-| Several open requests | The turn carries the newest one, and short messages after it. An older one still open isn’t there | A run that shows it matters first |
+| Several open requests, in a real room | A turn carries its agent’s own and its teammate’s, each with whom it’s to, or each agent’s when which one isn’t known. Tests hold it on the real runtime; no paid room had two open | A room that has |
 | No room on Kiro, and none that loses the request to a harness’s own compaction | `signups` starts agents with no memory of it | A long real room, or a compaction whose summary is read |
 
 How often the person has to step in for each change that lands, the count [#1613](https://github.com/HJeon139/postbox/issues/1613) asks for, is its own piece of work: these rooms give it requests to run on.
