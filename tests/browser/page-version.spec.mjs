@@ -135,9 +135,17 @@ test('17, 18 it stays while the server doesn’t answer as the new build, and lo
   let pages = 0;
   page.on('framenavigated', () => pages++);
   await page.route(/\/$/, (route) => (route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ status: 200, body: 'Sign in' })));
+  let asked = 0;
+  page.on('request', (q) => q.resourceType() !== 'document' && new URL(q.url()).pathname === '/' && asked++);
   const two = starts();
   await synced(page, app);
   await stays(page, 'a sign-in answers');
+  // Asked a few times at first, and then at most once a minute.
+  for (let i = 0; i < 20; i++) await page.clock.runFor(1_000);
+  const early = asked;
+  for (let i = 0; i < 60; i++) await page.clock.runFor(1_000);
+  expect(early).toBeGreaterThan(3);
+  expect(asked - early).toBeLessThanOrEqual(1);
   await page.unroute(/\/$/);
   await loads(page);
   const second = app.store.epoch;
