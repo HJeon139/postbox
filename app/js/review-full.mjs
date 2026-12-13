@@ -7,7 +7,8 @@ import { keepLive } from './md-enhance.mjs';
 import { copyAttributes, graft, keepOnPage } from './review-graft.mjs';
 import { standsIn } from './review-place.mjs';
 import { keepMarks } from './review-preview.mjs';
-import { fullIn } from './review-view.mjs';
+import { FULL_CLOSED, fullIn } from './review-view.mjs';
+import { jumpBack } from './view-jump.mjs';
 
 const FULL = '.rv-box.rv-full';
 
@@ -41,4 +42,24 @@ export function redrawnFull(old, next) {
   fullIn(box);
   back?.();
   return true;
+}
+
+/**
+ * A review full screen that an update moves to the end stays where it is until it closes: moved, its box would lose the
+ * person’s scroll. Then the page is built again, in order, around the review, which stays where it was on the screen,
+ * with focus on its button: what was above it can be thousands of pixels from its new place (#2243).
+ * @param {HTMLElement} el  the transcript @param {Map<string, HTMLElement>} nodes  its items, by id
+ * @param {{ isMoved: () => boolean, rebuild: (id: string) => void }} page
+ */
+export function backInPlace(el, nodes, { isMoved, rebuild }) {
+  el.addEventListener(FULL_CLOSED, (e) => {
+    if (!isMoved()) return;
+    const id = /** @type {HTMLElement} */ (e.target).dataset.blockItem ?? '';
+    const top = nodes.get(id)?.getBoundingClientRect().top ?? 0;
+    rebuild(id);
+    const review = nodes.get(id);
+    if (!review) return;
+    jumpBack(review, top);
+    /** @type {HTMLElement | null} */ (review.querySelector('.rv-full-btn'))?.focus({ preventScroll: true });
+  });
 }
