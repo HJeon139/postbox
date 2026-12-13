@@ -47,7 +47,12 @@ export function reviewBlock(apps, sessionId, args) {
   const settled = settle(commented, se.handle, asked);
   if ('message' in settled) return settled;
   const { threads, resolved, reopened } = settled;
-  const { verdict, message: stale } = taken(it, se.handle, { verdict: asked.verdict, says: added.length + resolved.length + reopened.length > 0, resolved });
+  const { verdict, message: stale } = taken(it, se.handle, {
+    verdict: asked.verdict,
+    says: added.length + resolved.length + reopened.length > 0,
+    resolved,
+    threads,
+  });
   if (stale) return no(stale);
   const block = { ...it.block, threads };
   // Built from checked parts, but checked again as a whole: a block on screen is always one the catalog takes.

@@ -227,17 +227,26 @@ export function reviewStopped(rt, se, e, how) {
  * The verdict a reviewer’s review is taken with, or why it isn’t sent (sendOf, shared/review-states.mjs), as the person’s
  * is (blocks.mjs, reviewSend): one that changes nothing would wake its author for nothing (#1975). Two are taken though
  * the verdict stands: an approval that resolves comments of the reviewer’s own, and one its author wasn’t woken for, at
- * the chain’s cap, sent again.
- * @param {any} it @param {string} handle @param {{ verdict?: string, says: boolean, resolved: string[] }} review
+ * the chain’s cap, sent again. Request changes needs no words while a comment of the reviewer’s own is open.
+ * @param {any} it @param {string} handle
+ * @param {{ verdict?: string, says: boolean, resolved: string[], threads: any[] }} review  threads: the review’s, as it leaves them
  * @returns {{ verdict?: string, message?: string }}
  */
-export function taken(it, handle, { verdict, says, resolved }) {
+export function taken(it, handle, { verdict, says, resolved, threads }) {
   const last = (it.reviews ?? []).findLast((/** @type {any} */ r) => r.handle === handle);
   if (last?.unheard) return { verdict };
-  const sent = sendOf(standing(it, handle), { verdict, says, settles: verdict === 'approve' && resolved.length > 0 });
+  const sent = sendOf(standing(it, handle), {
+    verdict,
+    says,
+    settles: verdict === 'approve' && resolved.length > 0,
+    asks: threads.some((t) => t.status === 'open' && startedBy(t, handle)),
+  });
   if (!sent.nothing) return sent;
-  const why = sent.nothing === 'stands' ? 'your verdict stands as it was' : 'a comment says what to change';
-  return { message: `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and ${why}. @${it.handle} wasn’t woken.` };
+  if (sent.nothing === 'words' && verdict === 'request_changes')
+    return { message: `Your review wasn’t sent: add a comment that says what to change. @${it.handle} wasn’t woken.` };
+  return {
+    message: `Nothing new to send on revision ${it.revision ?? 1}: no comment, no thread of yours changed, and your verdict stands as it was. @${it.handle} wasn’t woken.`,
+  };
 }
 
 /** What review_block’s reply says it settled. @param {string[]} resolved @param {string[]} reopened */

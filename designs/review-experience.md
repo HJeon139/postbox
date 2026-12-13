@@ -129,11 +129,11 @@ The owner, 12 December 2026 (#2217): “Action buttons should only be active if 
 stateDiagram-v2
   [*] --> Waiting: shown
   Waiting --> Approved: Approve
-  Waiting --> ChangesRequested: Request changes, with a comment
+  Waiting --> ChangesRequested: Request changes, with a comment or one open
   Waiting --> Commented: a comment
   Commented --> Approved: Approve
-  Commented --> ChangesRequested: Request changes, with a comment
-  Approved --> ChangesRequested: Request changes, with a comment
+  Commented --> ChangesRequested: Request changes, with a comment or one open
+  Approved --> ChangesRequested: Request changes, with a comment or one open
   ChangesRequested --> Approved: Approve
   Commented --> Waiting: the author asks again
   Approved --> Waiting: the author asks again
@@ -146,8 +146,8 @@ stateDiagram-v2
 ```
 
 - **Words always go.** A comment adds to the threads and replaces no verdict. One sent with the verdict that stands already is a comment.
-- **A send with neither words nor a new verdict is refused,** for the person and for `review_block`, and wakes no one. A reviewer’s approval is taken again in one case: when it resolves comments of its own that were addressed.
-- **The page offers only what would change something.** The verdict that stands is dimmed, and says so (“You approved revision 3”). Once a verdict is sent the choice goes back to Comment, and the controls say what stands. Submit is dimmed, with what’s missing, until there are words or a new Approve, and while a send is on its way. A comment box’s own button is dimmed while the box is empty, or as it was. Each stays in the tab order.
+- **A send with neither words nor a new verdict is refused,** for the person and for `review_block`, and wakes no one. A reviewer’s approval is taken again in one case: when it resolves comments of its own that were addressed. And its Request changes needs no words while a comment of its own is open, since that one says what to change: it commented first and asks now, or the author revised and left it open. The person’s always needs words.
+- **The page offers only what would change something.** The verdict that stands is dimmed, and says so (“You approved revision 3”). Once a verdict is sent the choice goes back to Comment, and the controls say what stands. Submit is dimmed, with what’s missing, until there are words or a new Approve, and while a send is on its way. The verdict shown as chosen is the one Submit would send, after a refusal too. A comment box’s own button is dimmed while the box is empty, or as it was. Each stays in the tab order.
 - **An agent removed from the conversation hears nothing,** so its review takes no comment and no verdict. It can still be dismissed.
 - **One place decides it,** `shared/review-states.mjs`, for the server and the page. The person’s verdicts are kept in the item’s `reviews`, beside the reviewers’.
 

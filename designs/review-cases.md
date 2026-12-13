@@ -83,9 +83,9 @@ Added on 12 December 2026, from the owner’s words: “Action buttons should on
 
 | State | Comment, with words | Comment, no words | Approve, with words | Approve, no words | Request changes, with words | Request changes, no words |
 |---|---|---|---|---|---|---|
-| **Waiting** | Commented | — | Approved | Approved | Changes requested | — |
-| **Commented** | Commented | — | Approved | Approved | Changes requested | — |
-| **Approved** | Approved | — | Approved, taken as a comment | —, but for a reviewer’s that resolves addressed comments of its own | Changes requested | — |
+| **Waiting** | Commented | — | Approved | Approved | Changes requested | —, but for a reviewer with a comment of its own open, from a revision before: Changes requested |
+| **Commented** | Commented | — | Approved | Approved | Changes requested | —, but for a reviewer with a comment of its own open: Changes requested |
+| **Approved** | Approved | — | Approved, taken as a comment | —, but for a reviewer’s that resolves addressed comments of its own | Changes requested | —, but for a reviewer with a comment of its own open: Changes requested |
 | **Changes requested** | Changes requested | — | Approved | Approved | Changes requested, taken as a comment | — |
 | **Closed** | refused | refused | refused | refused | refused | refused |
 
@@ -95,7 +95,7 @@ Added on 12 December 2026, from the owner’s words: “Action buttons should on
 | 2a.2 | The person sends a verdict | the choice is Comment again, and the controls say which verdict stands | Ruling |
 | 2a.3 | Nothing typed or drafted, and no new Approve chosen | Submit is dimmed, and says what’s missing | Ruling |
 | 2a.4 | They type the first word, or delete the last | Submit and the box’s own button follow at once, the block isn’t drawn again, and the caret stays | Ruling |
-| 2a.5 | A send is on its way | Submit is dimmed until it lands. Refused, its words are a draft and its verdict chosen again | Ruling |
+| 2a.5 | A send is on its way | Submit is dimmed until it lands. Refused, its words are a draft, its verdict chosen again and the reason shown, though the block was drawn again meanwhile. What’s shown as chosen is what Submit sends | Ruling |
 | 2a.6 | A second tab sends the verdict chosen here | the choice is Comment, and every draft stays | Ruling |
 | 2a.7 | A draft’s edit or a correction is empty, or as it was | its button is dimmed, and its key does nothing | Ruling |
 | 2a.8 | By keyboard | the arrow keys go between the verdicts, the dimmed one too, and choose none | New |

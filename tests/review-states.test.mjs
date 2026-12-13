@@ -41,19 +41,21 @@ const STATES = {
     stands: 'approve',
   },
 };
+/** A reviewer’s comment, sent with a word of it, is an open thread of its own, which says what to change. */
+const asks = (/** @type {string} */ name, /** @type {[string, any[]][]} */ by) => name === 'a reviewer' && by.some(([, comments]) => comments.length > 0);
 /** What each send does in each state: what stands after it and the verdict its author hears, or null when it’s refused. */
-const SENDS = (/** @type {string | null} */ stands) => [
+const SENDS = (/** @type {string | null} */ stands, /** @type {boolean} */ asked) => [
   { send: ['comment', WORDS], after: stands, heard: 'comment' },
   { send: ['comment', []], after: null },
   { send: ['approve', []], after: stands === 'approve' ? null : 'approve', heard: 'approve' },
   { send: ['approve', WORDS], after: 'approve', heard: stands === 'approve' ? 'comment' : 'approve' },
-  { send: ['request_changes', []], after: null },
+  { send: ['request_changes', []], ...(asked && stands !== 'request_changes' ? { after: 'request_changes', heard: 'request_changes' } : { after: null }) },
   { send: ['request_changes', WORDS], after: 'request_changes', heard: stands === 'request_changes' ? 'comment' : 'request_changes' },
 ];
 
 for (const [name, sender] of Object.entries(SENDERS))
   for (const [state, { by, stands }] of Object.entries(STATES))
-    for (const { send, after, heard } of SENDS(stands)) {
+    for (const { send, after, heard } of SENDS(stands, asks(name, by))) {
       const [verdict, comments] = /** @type {[string, any[]]} */ (send);
       const refused = heard === undefined || (verdict === 'approve' && !comments.length && stands === 'approve');
       test(`${name}, ${state}: ${verdict}${comments.length ? ' with words' : ' alone'} ${refused ? 'is refused and wakes no one' : `is sent, and ${after ?? 'no verdict'} stands`}`, async () => {
@@ -117,7 +119,37 @@ test('a reviewer’s approval that stands is taken again when it resolves commen
   assert.equal(critic({ verdict: 'approve' }).ok, true);
   assert.equal(s.item().block.threads[0].status, 'resolved');
   await s.settle();
+  const { values } = s.heard.filter((h) => h.handle === 'author' && h.message.event).at(-1)?.message.event ?? {};
+  assert.deepEqual([values.verdict, values.resolved], ['approve', [s.item().block.threads[0].id]], 'and its author hears an approval');
   assert.equal(critic({ verdict: 'approve' }).ok, false, 'and not once it has none to resolve');
+});
+
+test('a reviewer’s Request changes without words is taken while a comment of its own is open, on a new revision too, and else asks for one', async () => {
+  const s = setup();
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  // Another’s comment says nothing of what this one wants.
+  assert.equal(s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: WORDS }).ok, true);
+  const none = critic({ verdict: 'request_changes' });
+  assert.equal(none.ok, false);
+  assert.match(none.message, /comment that says what to change/);
+  assert.doesNotMatch(none.message, /Nothing new/);
+  assert.equal(critic({ verdict: 'request_changes', comments: [{ line: 4, text: 'Say how.' }] }).ok, true);
+  await s.settle();
+  // Revised, with its comment left open.
+  s.update({ content: `${V1}\nMore.`, previous: V1 });
+  await s.settle();
+  assert.equal(standing(s.item(), 'critic'), null);
+  assert.equal(critic({ verdict: 'request_changes' }).ok, true);
+  assert.equal(standing(s.item(), 'critic'), 'request_changes');
+  await s.settle();
+  // Addressed, it waits on this reviewer, and says nothing to the author.
+  s.update({
+    content: `${V1}\nMore still.`,
+    previous: `${V1}\nMore.`,
+    threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })),
+  });
+  await s.settle();
+  assert.equal(critic({ verdict: 'request_changes' }).ok, false);
 });
 
 test('a thread named in both resolve and reopen is refused, and named', async () => {
