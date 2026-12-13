@@ -89,6 +89,7 @@ for (const from of ['Preview', 'Lines', 'an older revision', 'full screen'])
       await r.block.locator('.rv-revision').click();
       await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
       await expect(r.block.getByRole('button', { name: 'Back to revision 2' })).toBeVisible();
+      await expect(r.block.locator('.block-foot button'), 'read-only: no verdict, no Submit and no Dismiss').toHaveCount(1);
     }
     await waiting(r).click();
     await menu(page)
@@ -103,9 +104,25 @@ for (const from of ['Preview', 'Lines', 'an older revision', 'full screen'])
     await expect(r.block.getByRole('button', { name: /^Back to revision/ })).toHaveCount(0);
   });
 
-for (const width of [1440, 375])
-  test(`3.6 the menu of 150 scrolls within its height, off its button (${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
+test('3.5 a comment longer than the window, picked in full screen, has its line in view', async ({ page }) => {
+  const r = await room.open(page, 'Longer than the window', { content: TEXT });
+  const text = 'A paragraph of it.\n\n'.repeat(80);
+  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: at(30), text }] }).ok).toBe(true);
+  await synced(page, room.app);
+  await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await waiting(r).click();
+  await menu(page).getByRole('menuitem').click();
+  await settled(page);
+  await expect(r.block.locator('.rv-one')).toBeFocused();
+  await expect(r.block.locator('.rv-one')).toBeInViewport();
+});
+
+for (const [width, height] of [
+  [1440, 900],
+  [375, 600],
+])
+  test(`3.6 the menu of 150 scrolls within its height, off its button (${width} × ${height} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
     const r = await room.open(page, `Many at ${width}`, { content: TEXT });
     for (let k = 0; k < 3; k++) {
       const comments = Array.from({ length: 50 }, (_, i) => ({ line: at(i + 1), text: `Comment ${k}-${i}. ${'Words. '.repeat(40)}` }));
@@ -119,7 +136,7 @@ for (const width of [1440, 375])
     if (!m || !b) throw new Error('The menu or its button has no box.');
     expect(m.y >= b.y + b.height || m.y + m.height <= b.y, `menu ${m.y}–${m.y + m.height}, button ${b.y}–${b.y + b.height}`).toBe(true);
     expect(m.y).toBeGreaterThanOrEqual(0);
-    expect(m.y + m.height).toBeLessThanOrEqual(900);
+    expect(m.y + m.height).toBeLessThanOrEqual(height);
     expect(await menu(page).evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
@@ -134,10 +151,34 @@ test('3.18, 3.19 Approve says what else it settles before it’s sent, and then 
   await expect(says).toHaveCount(0);
 });
 
+test('3.18, 3.20 a comment of theirs they reply in isn’t counted among those Approve resolves', async ({ page }) => {
+  const r = await asked(page, 'Approve, replying');
+  const bar = r.block.locator('.review-bar');
+  await viewRadio(r.block, 'Lines').click();
+  await r.block.getByRole('radio', { name: 'Approve' }).click();
+  await expect(bar).toContainText('Approve also resolves your 2 addressed comments');
+  // What they sent is open on the page.
+  await r.block.getByRole('button', { name: `Reply in your thread on line ${at(30)}` }).click();
+  await page.keyboard.type('One more thing.');
+  await page.keyboard.press('Control+Enter');
+  await expect(bar).toContainText('Approve also resolves your addressed comment');
+  await r.block.getByRole('button', { name: `Reply in your thread on line ${at(40)}` }).click();
+  await page.keyboard.type('And here.');
+  await expect(bar, 'as they type').not.toContainText('Approve also');
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(waiting(r)).toHaveText('2 open, 2 of yours addressed');
+});
+
 test('3.22 a closed review has no such button', async ({ page }) => {
   const r = await asked(page, 'Closed');
+  r.reviseTo(`${TEXT}\n\nThe end.`, TEXT);
+  await synced(page, room.app);
   await expect(waiting(r)).toBeVisible();
   await r.block.getByRole('button', { name: 'Dismiss' }).click();
   await expect(r.block.getByRole('button', { name: 'Submit review' })).toHaveCount(0);
   await expect(waiting(r)).toHaveCount(0);
+  await r.block.locator('.rv-revision').click();
+  await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
+  await expect(r.block.getByRole('button', { name: 'Back to revision 2' })).toBeVisible();
+  await expect(waiting(r), 'nor on an older revision').toHaveCount(0);
 });

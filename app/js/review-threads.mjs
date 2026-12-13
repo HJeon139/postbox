@@ -68,7 +68,7 @@ function threadOf(t, env) {
 }
 
 /** Where a thread is, as its line says it. @param {any} t @param {any} env */
-const whereOf = (t, { b }) =>
+export const whereOf = (t, { b }) =>
   typeof t.line === 'number' ? `line ${t.line}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}` : (t.anchor ?? placeOf(placeKey(t, b), b));
 
 /**

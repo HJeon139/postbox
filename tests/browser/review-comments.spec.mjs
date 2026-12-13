@@ -143,7 +143,8 @@ test('#133 another agent’s comments show on their lines with its name; the bar
     .filter({ hasText: 'A clearer title.' })
     .evaluate((x) => /** @type {HTMLElement | null} */ (x.previousElementSibling?.querySelector('.g-mark'))?.dataset.line);
   expect(first, 'its comment on line 1, under it').toBe('1');
-  await expect(block.locator('.review-bar .rv-said')).toHaveText('2 open · reader asked for changes to revision 2');
+  await expect(block.locator('.review-bar .rv-waiting')).toHaveText('2 open');
+  await expect(block.locator('.review-bar .rv-said')).toHaveText('reader asked for changes to revision 2');
   await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'it still waits on you').toBeVisible();
   // Its event is a turn the person didn’t start, so it leaves what @drafter needs from you as it was.
   expect(

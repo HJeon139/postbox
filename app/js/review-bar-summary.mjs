@@ -1,5 +1,4 @@
-// The review bar’s line of text: how many threads are open, the person’s drafts, and who said what of the draft as a
-// whole. Moved out of app/js/review-threads.mjs, which had reached its length limit.
+// The review bar’s line of text: the person’s drafts, and who said what of the draft as a whole. Moved out of app/js/review-threads.mjs, which had reached its length limit.
 
 import { plural } from './dom.mjs';
 import { stands } from './review-offers.mjs';
@@ -18,9 +17,7 @@ function verdictsOf(item) {
 
 /** @param {any} item @param {any} d  the review’s local answer @param {any[]} threads  those the draft shows */
 export function barText(item, d, threads) {
-  const open = threads.filter((t) => t.status === 'open').length;
   const said = [
-    open ? `${open} open` : '',
     d.comments.length ? plural(d.comments.length, 'draft comment') : '',
     ...verdictsOf(item),
     // Their last send says the verdict itself, beside this; a comment sent since doesn’t.

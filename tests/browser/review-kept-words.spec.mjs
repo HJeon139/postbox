@@ -1,6 +1,6 @@
 // What the reviews of one-line threads (#2259) left for this change (designs/review-cases.md, “What needs you, and
-// Approve”): words typed in one box as another opens, a long thread that grew while closed, a press an update lands in
-// the middle of, and math in an app review’s comments.
+// Approve”): a long thread that grew while closed, a press an update lands in the middle of, and math in an app review’s
+// comments. Words typed in a box are in review-box-words.spec.mjs.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
@@ -32,23 +32,6 @@ async function twoThreads(/** @type {import('@playwright/test').Page} */ page, /
   return { ...r, say };
 }
 
-test('words typed in one reply’s box are there again after Reply on another thread, or a comment on a line', async ({ page }) => {
-  const r = await twoThreads(page, 'Two replies');
-  for (const id of ['critic-1', 'critic-2']) await lineOf(r, id).click();
-  await replyIn(r, 'critic-1').click();
-  await page.keyboard.type('Half of one');
-  await replyIn(r, 'critic-2').click();
-  await page.keyboard.type('Half of two');
-  await replyIn(r, 'critic-1').click();
-  await expect(threadOf(r, 'critic-1').getByRole('textbox')).toHaveValue('Half of one');
-  await r.block.getByRole('button', { name: 'Comment on line 3' }).click();
-  await page.keyboard.type('Half of three');
-  await replyIn(r, 'critic-2').click();
-  await expect(threadOf(r, 'critic-2').getByRole('textbox')).toHaveValue('Half of two');
-  await r.block.getByRole('button', { name: 'Comment on line 3' }).click();
-  await expect(r.block.getByRole('textbox', { name: 'Comment on line 3' })).toHaveValue('Half of three');
-});
-
 test('a thread closed and grown meanwhile opens with its first and newest two, as one opened for the first time', async ({ page }) => {
   const r = await twoThreads(page, 'Grew while closed');
   await lineOf(r, 'critic-1').click();
@@ -60,22 +43,64 @@ test('a thread closed and grown meanwhile opens with its first and newest two, a
   await expect(threadOf(r, 'critic-1').getByRole('button', { name: 'Show 27 more replies' })).toBeVisible();
 });
 
-for (const press of ['a thread’s line', 'Reply'])
-  test(`a press on ${press} counts though an update lands before the button comes up`, async ({ page }) => {
-    const r = await twoThreads(page, `Pressed, ${press}`);
-    if (press === 'Reply') await lineOf(r, 'critic-1').click();
-    const target = press === 'Reply' ? replyIn(r, 'critic-1') : lineOf(r, 'critic-1');
-    await settled(page);
-    const box = await target.boundingBox();
-    if (!box) throw new Error('It has no box.');
-    await page.mouse.move(box.x + 12, box.y + box.height / 2);
-    await page.mouse.down();
-    r.say([{ threadId: 'critic-2', text: 'And another.' }]);
-    await synced(page, room.app);
-    await page.mouse.up();
-    if (press === 'Reply') await expect(threadOf(r, 'critic-1').getByRole('textbox')).toBeFocused();
-    else await expect(lineOf(r, 'critic-1')).toHaveAttribute('aria-expanded', 'true');
-  });
+for (const where of ['Preview', 'Lines', 'full screen', 'the panel'])
+  for (const lands of ['a comment', 'a revision that moves the review to the end'])
+    test(`a press on a thread’s line or Reply counts in ${where}, though ${lands} lands before the button comes up`, async ({ page }) => {
+      const text = 'One.\n\nTwo.\n\nThree.';
+      const r = await room.open(page, `Pressed, ${where}, ${lands}`, { content: text, topic: where === 'the panel' });
+      const say = (/** @type {any[]} */ comments) => expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+      say([1, 3].map((line) => ({ line, text: `Why ${line}?` })));
+      room.app.rt.threads.addItem(r.where, { kind: 'voice', text: 'Said since.' });
+      await synced(page, room.app);
+      if (where !== 'Preview') await viewRadio(r.block, 'Lines').click();
+      if (where === 'full screen') await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
+      const held = async (/** @type {any} */ target, /** @type {() => void} */ update) => {
+        await target.scrollIntoViewIfNeeded();
+        await settled(page);
+        const box = await target.boundingBox();
+        if (!box) throw new Error('It has no box.');
+        await page.mouse.move(box.x + 12, box.y + box.height / 2);
+        await page.mouse.down();
+        update();
+        await synced(page, room.app);
+        await page.mouse.up();
+      };
+      let was = text;
+      const update = () => {
+        if (lands === 'a comment') return say([{ threadId: 'critic-2', text: 'And another.' }]);
+        r.reviseTo(`${was}\n\nMore.`, was);
+        was = `${was}\n\nMore.`;
+      };
+      await held(lineOf(r, 'critic-1'), update);
+      await expect(lineOf(r, 'critic-1')).toHaveAttribute('aria-expanded', 'true');
+      await held(replyIn(r, 'critic-1'), update);
+      await expect(threadOf(r, 'critic-1').getByRole('textbox')).toBeFocused();
+    });
+
+test('a press taken back, by moving off before the button comes up, presses nothing though an update landed', async ({ page }) => {
+  const r = await twoThreads(page, 'Pressed, moved off');
+  await lineOf(r, 'critic-1').hover();
+  await page.mouse.down();
+  r.say([{ threadId: 'critic-2', text: 'And another.' }]);
+  await synced(page, room.app);
+  await lineOf(r, 'critic-2').hover();
+  await page.mouse.up();
+  await synced(page, room.app);
+  for (const id of ['critic-1', 'critic-2']) await expect(lineOf(r, id)).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a press on Resolve, settled by its starter before the button comes up, presses nothing', async ({ page }) => {
+  const r = await twoThreads(page, 'Pressed, Resolve');
+  await lineOf(r, 'critic-1').click();
+  const button = threadOf(r, 'critic-1').getByRole('button', { name: /^Resolve/ });
+  await button.hover();
+  await page.mouse.down();
+  expect(r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] }).ok).toBe(true);
+  await synced(page, room.app);
+  await page.mouse.up();
+  await synced(page, room.app);
+  expect(r.itemOf().block.threads[0].status).toBe('resolved');
+});
 
 test('math and diagrams are drawn in an app review’s comments, through an update too', async ({ page }) => {
   const r = await room.open(page, 'Math on an app', { content: 'One.' });
@@ -96,4 +121,15 @@ test('math and diagrams are drawn in an app review’s comments, through an upda
   say({ anchor: 'head', text: 'Another.' });
   await synced(page, room.app);
   await drawn();
+  // And on an older revision, whose comments are drawn without the app.
+  expect(r.tools('critic').review_block({ blockId: 'look-math', resolve: ['critic-1'] }).ok).toBe(true);
+  expect(author.show_app({ id: 'board-two', title: 'Board two', code: '<h1>Two</h1>' }).ok).toBe(true);
+  expect(author.update_block({ block: { ...look, appId: 'board-two' } }).ok).toBe(true);
+  await synced(page, room.app);
+  await block.locator('.rv-revision').click();
+  await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
+  const older = page.locator('.rv-bare');
+  if ((await older.locator('.rv-one').getAttribute('aria-expanded')) === 'false') await older.locator('.rv-one').click();
+  await expect(older.locator('.katex').first()).toBeVisible();
+  await expect(older.locator('figure.diagram iframe')).toHaveCount(1);
 });

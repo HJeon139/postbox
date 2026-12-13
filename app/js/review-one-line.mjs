@@ -59,7 +59,7 @@ export function unfold(itemId, id) {
 }
 
 /** A thread’s first words, on one line: of one that’s only code, the code’s first line. @param {any} t */
-function firstWords(t) {
+export function firstWords(t) {
   const text = t.comments[0].text.slice(0, 600);
   const code = () => text.split('\n').find((/** @type {string} */ line) => line.trim() && !/^\s*(`{3}|~{3})/.test(line));
   return (plainText(text) || code() || 'Code').replace(/\s+/g, ' ').trim();

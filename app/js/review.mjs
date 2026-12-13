@@ -78,7 +78,8 @@ export function renderReview(now, item, ctx, kit) {
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
   openSaid(item.id, b.threads ?? []);
-  const threads = past ? past.threads : inDraft(item, b, d, splitLines(b.content ?? '').length);
+  const drafted = inDraft(item, now, mine, splitLines(now.content ?? '').length);
+  const threads = past ? past.threads : drafted;
   const threadsAt = (key) => threads.filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
   const draftsAt = (key) => d.comments.filter((c) => (b.format === 'app' ? c.anchor === key : c.line === key));
   // correct: the person’s correction of a comment they sent (#858), which doesn’t answer the block again.
@@ -103,6 +104,19 @@ export function renderReview(now, item, ctx, kit) {
     itemId: item.id,
   };
   const threadBox = (key) => threadsFor(key, threadEnv);
+  const ended = () => {
+    const foot = reviewFoot(item, now, mine, {
+      done: Boolean(item.closed || item.deletedAgent),
+      past: past !== null,
+      over,
+      ctx,
+      kit,
+      threads: drafted,
+      rerender,
+    });
+    if (foot) box.append(foot);
+    return node;
+  };
 
   if (past && (past.text === null || b.format === 'app')) {
     const bare = h(
@@ -111,7 +125,7 @@ export function renderReview(now, item, ctx, kit) {
     );
     box.append(bare);
     queueMicrotask(() => enhanceMarkdown(bare));
-    return node;
+    return ended();
   }
   if (b.format === 'app') {
     const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox });
@@ -265,6 +279,5 @@ export function renderReview(now, item, ctx, kit) {
     queueMicrotask(() => enhanceMarkdown(doc));
   }
 
-  if (!past) box.append(reviewFoot(item, b, d, { done, ctx, kit, threads, rerender }));
-  return node;
+  return ended();
 }
