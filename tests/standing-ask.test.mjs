@@ -1,9 +1,12 @@
 // What the person asked for, in a turn a teammate started (server/standing-ask.mjs).
 
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { turnFacts } from '../server/adapters/guide.mjs';
 import { ASK_CHARS, askedFor, askedText } from '../server/standing-ask.mjs';
+import { settle, setup } from './side-threads-fixture.mjs';
 
 const ASK =
   'Please write the report of who has waited more than five days, longest first, without the paused customers, and tell me the three I should ring first and why.';
@@ -52,4 +55,26 @@ test('the turn’s facts say it stays the work, name whom it was to, and cut a l
   const long = askedText([{ id: 'it_9', text: 'y'.repeat(ASK_CHARS + 500), to: [] }]);
   assert.match(long, /To the room: y+… \(read_message \{ id: "it_9" \} has the rest\)/);
   assert.ok(long.length < ASK_CHARS + 600);
+});
+
+test('in a real room, the agent a teammate wakes is given what the person asked for, and the person’s own turn isn’t', async () => {
+  const { rt, adapter, t } = setup();
+  const given = [];
+  const note = (words) => async (/** @type {any} */ c) => {
+    given.push(c.asked.map((/** @type {any} */ m) => m.text));
+    await c.text(words);
+  };
+  adapter.next.push(note('@beta 118 times have no zone. Which first?'), note('The oldest.'));
+  rt.sendMessage(t.id, { text: `@alpha ${ASK}` });
+  await settle(rt);
+  assert.deepEqual(given.slice(0, 2), [[], [`@alpha ${ASK}`]]);
+});
+
+test('every backend’s turn is given it: each passes what its context holds to the turn’s facts', () => {
+  const adapters = join(import.meta.dirname, '..', 'server', 'adapters');
+  const calls = readdirSync(adapters).flatMap((file) =>
+    [...readFileSync(join(adapters, file), 'utf8').matchAll(/ = turnGuide\(message, (\{[^;]*\})\);/g)].map((m) => ({ file, passes: m[1] })),
+  );
+  assert.deepEqual(calls.map((c) => c.file).sort(), ['antigravity-cli.mjs', 'claude-admit.mjs', 'claude-code.mjs', 'codex.mjs', 'kiro-cli.mjs']);
+  for (const { file, passes } of calls) assert.match(passes, /\.\.\.ctx|asked: ctx\.asked/, file);
 });
