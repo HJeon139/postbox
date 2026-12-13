@@ -13,7 +13,8 @@ import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
 import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
-import { revisedFiles } from './review-files.mjs';
+import { notPlaced, tidySoon } from './review-copies.mjs';
+import { revisedFiles, sameFiles } from './review-files.mjs';
 import { revisedReview, withoutRecords } from './review-person.mjs';
 import { rereview } from './review-rereview.mjs';
 import { notKept, pastWith, pastWithout } from './review-revisions.mjs';
@@ -51,8 +52,8 @@ function priorAnswerOf(existing) {
  * endSegment(), so they come as parameters.
  */
 /**
- * @param {import('./review-files.mjs').GivenFiles} [given]  a review’s images, read for this
- *   update (#780); held is set once the item holds them, so keptIfShown keeps their blobs (#828)
+ * @param {import('./review-files.mjs').GivenFiles} [given]  a review’s files, read for this
+ *   update (#780); held is set once the item holds them, so keptIfShown keeps them (#828)
  */
 export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, endSegment }, given = {}) {
   const kind = updateKind(block);
@@ -75,10 +76,10 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
     if (kept.length) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.join(' ')}` };
   }
   // One that asks nothing new (inPlace) is written in place: the block stays as it is, waiting, answered or closed.
-  const { files, newFiles, skips } = reviewImages(apps, v.block, existing, given);
+  const { files, newFiles, skips, refused } = reviewFiles(apps, where, v.block, existing, given);
+  if (refused) return { ok: false, message: `The update wasn’t applied: ${refused}` };
   const kept = newFiles ? null : keptAsItIs(apps, { where, se }, existing, v.block, { now, reviews, skips });
   if (kept) {
-    // The images are the ones it already holds (no newFiles), so their blobs stay.
     if (given.files) given.held = true;
     return { ...kept, message: kept.message + note };
   }
@@ -125,23 +126,32 @@ function asked(apps, se, existing, patch, where, method, ...how) {
 }
 
 /**
- * What a review reads besides its text on an update: its images (#780), the update’s list or the last revision’s,
+ * What a review reads besides its text on an update: its files (#780, #2219), the update’s list or the last revision’s,
  * with what it replaces kept for the diff; or, for an app review, the code of the app it reviews, which the item
  * keeps (appCode, apps.mjs) since a new one is the next revision (#2214). newFiles: whether the person sees something new.
- * skips: what the update changes in the files the review was shown without (#2219), which alone is no revision.
+ * skips: what the update changes in the files the review was shown without (#2219), and in its records of the same
+ * files, which alone is no revision.
  * Not a review: nothing to keep.
- * @param {any} apps @param {any} block @param {any} existing @param {import('./review-files.mjs').GivenFiles} given
+ * @param {any} apps @param {string} where @param {any} block @param {any} existing @param {import('./review-files.mjs').GivenFiles} given
+ * @returns {{ files: any, newFiles: boolean, skips: Record<string, any>, refused?: string | null }}  refused: why its new files couldn’t be kept
  */
-function reviewImages(apps, block, existing, given) {
+function reviewFiles(apps, where, block, existing, given) {
   if (block.type !== 'review') return { files: null, newFiles: false, skips: {} };
+  // A draft that isn’t Markdown names no files, so it lists none as skipped.
+  const skips = skipsOf(existing, block.format === 'markdown' ? given.skipped : []);
   if (block.format === 'app') {
     const appCode = appCodeOf(apps, block.appId);
     // One shown before #2214 has no code recorded, so its first update asks again, as every update did then.
-    return { files: { appCode }, newFiles: appCode !== existing.appCode, skips: {} };
+    return { files: { appCode }, newFiles: appCode !== existing.appCode, skips };
   }
+  // One step with the write below: the copies are in place as the item names them, and taken back if it doesn’t (unstage).
+  const refused = given.files ? notPlaced(apps.store, where, existing.id, given) : null;
+  if (given.files) tidySoon(apps.store, where, existing.id);
   const files = revisedFiles(existing, given.files);
-  const skips = skipsOf(existing, given.skipped);
-  return { files: { ...files, ...skips }, skips, newFiles: JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []) };
+  const newFiles = !sameFiles(files.files, existing.files ?? []);
+  // A lost copy put back, or a record that says more than it did, isn’t a file the person hasn’t seen.
+  const again = !newFiles && (given.staged?.length || JSON.stringify(files.files) !== JSON.stringify(existing.files ?? []));
+  return { files: { ...files, ...skips }, skips: { ...skips, ...(again ? { files: files.files } : {}) }, newFiles, refused };
 }
 
 /** Why a review update, with the threads it keeps, can’t be written: the catalog’s reasons. @param {any} apps @param {any} block */
@@ -166,7 +176,7 @@ const UNSEEN = new Set(['fallback', 'version']);
 /**
  * What makes a review’s next revision (#2214, designs/review-experience.md, “Revisions don’t move the person”): its
  * content, or for an app review the app it reviews. Its files count too, and a new code of an app review’s app, read
- * apart (reviewImages). Anything else (its threads, a reply, a resolve, a reopen or the agent’s own new thread, its
+ * apart (reviewFiles). Anything else (its threads, a reply, a resolve, a reopen or the agent’s own new thread, its
  * title, format, language or filename) is written in place, in every state of the review: only a revision clears a
  * verdict or opens a closed one, so one sent back unchanged asks no one (the owner, 12 December 2026: “Yes, only
  * changes”; #286 asked again). An app review shown before #2214 has no code recorded, so its first update records it as
