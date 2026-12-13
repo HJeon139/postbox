@@ -145,7 +145,7 @@ Each is one line: the decision, why, and where its detail is.
 | [background-processes.md](architecture/background-processes.md) | Background work that outlives a turn: an agent with a job running takes messages right away, the job’s end wakes it, and the order the backends and hosts get that in (proposed, #1614) |
 | [front-end.md](architecture/front-end.md) | The page without a framework or build, the transcript window, and the right pane |
 | [page-version.md](architecture/page-version.md) | A page open through an update loads itself again for the new build, once nothing of the person’s would be lost |
-| [walk-away-uat.md](architecture/walk-away-uat.md) | Testing that a team finishes while the person is away: sign-offs another agent can give, problems whose cause is another team’s, and the no-network guard those runs have |
+| [walk-away-uat.md](architecture/walk-away-uat.md) | That a team finishes what the person asked for while they’re away: the rooms and checks that test it, the sandbox they run in, and what agents are told so they settle, solve and keep to the ask |
 | [adapters.md](architecture/adapters.md) | The four backends, the harness-event contract, the guide and the shared limits |
 | [agent-setup.md](architecture/agent-setup.md) | What a turn is given: setting sources, publishing tools, writes outside Postbox, MCP servers, skills, hooks, tools, model and effort |
 | [permissions.md](architecture/permissions.md) | Modes, permission cards, prompts bound to their calls, refusals, answers and the permissions panel |

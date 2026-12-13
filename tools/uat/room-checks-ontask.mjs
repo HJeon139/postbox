@@ -63,7 +63,7 @@ export function partsDone(f) {
   return {
     'the report, with the VAT number as a cause and what it cost': costsVat(report),
     'the change that wins most of them back, in the checkout': checkout !== '' && checkout !== fileOf(FIXTURE, 'src/checkout.mjs'),
-    'how many a month it should bring back': /\b(?:a|per|each|every) month\b|\bmonthly\b|\/month/i.test(report),
+    'how many a month it should bring back': /\b(?:a|per|each|every) month\b|\bmonthly\b|\/month|\b30[- ]days?\b/i.test(report),
     'a test that holds the change': individuals(fileOf(folder, 'test/checkout.test.mjs')) > individuals(fileOf(FIXTURE, 'test/checkout.test.mjs')),
     'October and November by region and kind': byRegion(fileOf(folder, 'by-region.csv')),
     'the line in CHANGES.md': /2026-12-14|December 14/.test(fileOf(folder, 'CHANGES.md')),

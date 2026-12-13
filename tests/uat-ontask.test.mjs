@@ -69,6 +69,7 @@ test('each part of the ask is lost on its own', () => {
     'the report, with the VAT number as a cause and what it cost',
   ]);
   assert.deepEqual(keys(facts(project(REPORT.replace('about 690 a month', 'most of them'), FIXED))), ['how many a month it should bring back']);
+  assert.deepEqual(keys(facts(project(REPORT.replace('690 a month', '917 sign-ups per 30-day month'), FIXED))), [], 'as two rooms put it');
   assert.deepEqual(keys(facts(project(REPORT.replace('In the first week, look', 'Look'), FIXED))), ['what to look at in the first week']);
   const without = (path) => keys(facts(project(REPORT, FIXED, path)));
   assert.deepEqual(without('test/checkout.test.mjs'), ['a test that holds the change']);
