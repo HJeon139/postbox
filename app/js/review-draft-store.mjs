@@ -64,6 +64,12 @@ function reindex(itemId, keeps) {
   localStorage.setItem(INDEX_KEY, JSON.stringify(ids));
 }
 
+/** Whether the browser has a review’s draft as it is now: it refuses when it’s full, and keeps KEPT_DRAFTS. @param {string} itemId @param {any} d  the draft */
+export function keptReview(itemId, d) {
+  const value = localStorage.getItem(storageKey(itemId));
+  return Boolean(value) && value === last.get(itemId) && JSON.parse(value ?? '{}').verdict === d.verdict;
+}
+
 /** Forgets a review’s kept draft, as a submit does. @param {string} itemId */
 export function forgetReviewDraft(itemId) {
   last.set(itemId, '');

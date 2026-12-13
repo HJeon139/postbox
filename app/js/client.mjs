@@ -37,6 +37,8 @@ export const client = {
   config: null,
   /** @type {((text: string) => Promise<boolean>) | null} asks whether a save may stop running work (narrow-confirm.mjs) */
   confirmNarrowing: null,
+  /** @type {((build: any, epoch: string) => Promise<boolean>) | null} whether the page loads itself again, for another build’s state (page-version.mjs) */
+  loadsInstead: null,
   seq: 0,
   epoch: '',
   // Whether the server can save changes, and why not (ST-3): { writable, cause: { code, message } | null, lost, warning,
@@ -66,6 +68,8 @@ export async function load() {
   const r = await fetch('/api/state', { cache: 'no-store' });
   if (!r.ok) throw new Error('Postbox’s server didn’t answer. Check that it’s running, then reload.');
   const { seq, epoch, state, config, store, headers, live, workRooms } = await r.json();
+  // Another build’s state, which this page’s code may not read: it loads itself again instead, if nothing holds it.
+  if (await client.loadsInstead?.(config?.build, epoch ?? '')) return new Promise(() => {});
   const next = ownState(state);
   await refill(next, epoch);
   client.state = next;

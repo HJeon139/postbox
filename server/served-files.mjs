@@ -115,23 +115,30 @@ async function openedFile(path) {
 }
 
 /** A served file's cache entry, made from the bytes just read and kept by path and modification time. */
-async function cachedEntry(path, mtime, data) {
+async function cachedEntry(path, mtime, data, key = path) {
   const type = TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
   const compressible = /^(text\/|application\/json|image\/svg)/.test(type) && data.length > 1024;
   const entry = { mtime, data, type, etag: `"${createHash('sha1').update(data).digest('base64url')}"`, gz: compressible ? gzipSync(data) : null };
-  staticCache.set(path, entry);
+  staticCache.set(key, entry);
   return entry;
 }
 
 // Static files carry an ETag, so a reload revalidates cheaply (304) instead of downloading everything,
 // and text is gzipped when the browser accepts it. Both are cached in memory by path and modification time.
 const staticCache = new Map();
-/** @param {import('node:http').ServerResponse} res @param {string} path @param {Record<string, string>} [headers] @param {import('node:http').IncomingMessage|null} [req] */
-export async function file(res, path, headers = {}, req = null) {
+/**
+ * @param {import('node:http').ServerResponse} res @param {string} path @param {Record<string, string>} [headers] @param {import('node:http').IncomingMessage|null} [req]
+ * @param {{ key: string, of: (data: Buffer) => Buffer }} [made]  what’s sent in place of the file’s bytes, made from them, and what tells it from another (page-html.mjs)
+ */
+export async function file(res, path, headers = {}, req = null, made = undefined) {
   const { fh, mtime } = await openedFile(path);
-  let entry = staticCache.get(path);
+  const key = made ? `${path}\n${made.key}` : path;
+  let entry = staticCache.get(key);
   try {
-    if (!entry || entry.mtime !== mtime) entry = await cachedEntry(path, mtime, await fh.readFile());
+    if (!entry || entry.mtime !== mtime) {
+      const data = await fh.readFile();
+      entry = await cachedEntry(path, mtime, made ? made.of(data) : data, key);
+    }
   } finally {
     await fh.close();
   }
