@@ -66,11 +66,11 @@ import { Threads } from './threads.mjs';
 import { settleToolAsks } from './tool-ask.mjs';
 import { startTopic } from './topic-open.mjs';
 import { listenTurnEnd } from './turn-end-listeners.mjs';
-import { entryLine } from './turn-input.mjs';
 import { armQuotaResets, quotaMoved } from './turn-quota.mjs';
 import { Turns } from './turn-service.mjs';
 import { dismissStopAsk, requestStop, stop, stopTurns } from './turn-stop.mjs';
 import { armAutoRetries } from './turn-transient.mjs';
+import { entrySize } from './turns.mjs';
 import { toolsFor } from './ui-tools.mjs';
 import { closeOrphanCards, heldFor, liftDecline } from './wake-cards.mjs';
 import { Work } from './work-service.mjs';
@@ -131,8 +131,7 @@ export class Runtime {
     // built as the inbox”). The chain cap stops a wake before it reaches the inbox (agentWake, #1623), so nothing it
     // holds is past the cap. An entry's size is its text until Turns gives it as turn-input.mjs's entryLine (step 3).
     // What an entry takes of a turn’s budget: its line as the turn gives it (turn-input.mjs), cut at its own ceiling.
-    const sizeOf = (/** @type {any} */ e) => entryLine(e, (id) => store.pending.item(e.threadId, id)?.text ?? null).length;
-    this.delivery = new Delivery({ store, bus: this.bus, running: this.running, chainHeld: () => false, sizeOf });
+    this.delivery = new Delivery({ store, bus: this.bus, running: this.running, chainHeld: () => false, sizeOf: entrySize(store) });
     // Turns: the one way a turn starts, each start one of its steps (server/turn-service.mjs), reaching waiting code
     // only through its asks port. A card that opens closes the turn’s reply segment, synchronously, before the card
     // offers its need, so the reply goes on below it (designs/architecture/services.md, “card.opened must be synchronous”).

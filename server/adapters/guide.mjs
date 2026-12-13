@@ -361,7 +361,10 @@ function formatBody(message, pathOf) {
         const what = a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`;
         return `- ${what}${where ? `: ${where}` : ''}`;
       });
-      return [message.text, files.length ? `Attached:\n${files.join('\n')}` : ''].filter(Boolean).join('\n\n') || '(The person sent an empty message.)';
+      return (
+        [`${message.text}${message.toAll ?? ''}`, files.length ? `Attached:\n${files.join('\n')}` : ''].filter(Boolean).join('\n\n') ||
+        '(The person sent an empty message.)'
+      );
     }
     case 'event':
       // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
@@ -370,7 +373,7 @@ function formatBody(message, pathOf) {
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).
-      return `[Postbox] ${message.from} wrote to you. Your reply posts here. This turn has other messages too, so your reply reaches ${message.from} only if you @-mention them.\n\n${message.text}`;
+      return `[Postbox] ${message.from} wrote to you. Your reply posts here. This turn has other messages too, so your reply reaches ${message.from} only if you @-mention them.\n\n${message.text}${message.toAll ?? ''}`;
     case 'wake':
       return `[Postbox] A wake-up you scheduled is due. Your note: ${message.note || '(none)'}`;
     case 'app-check':

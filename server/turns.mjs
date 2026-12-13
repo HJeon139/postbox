@@ -14,7 +14,7 @@ import { toEveryAgent } from './room-mentions.mjs';
 import { threadRefs } from './send-message.mjs';
 import { newId } from './store.mjs';
 import { blockEvents, combineMessages, plainMessage } from './turn-batch.mjs';
-import { turnInput } from './turn-input.mjs';
+import { entryLine, turnInput } from './turn-input.mjs';
 
 /**
  * Takes the agent’s waiting entries of one thread for a new turn, and starts it. The turn’s id is chosen first, so the
@@ -64,6 +64,15 @@ export function retryMarks(entries) {
   const retried = entries.filter((e) => Array.isArray(e.woken));
   return retried.length ? { retry: true, woken: [...new Set(retried.flatMap((e) => e.woken))] } : {};
 }
+
+/**
+ * The characters an entry takes of a turn’s budget, with the line that it went to every agent (Delivery’s sizeOf).
+ * @param {import('./store.mjs').Store} store @returns {(e: any) => number}
+ */
+export const entrySize = (store) => (e) => {
+  const item = e.itemId ? store.pending.item(e.threadId, e.itemId) : null;
+  return entryLine({ ...e, toAll: toEveryAgent(item) }, () => item?.text ?? null).length;
+};
 
 /** Sources a plain batch is made of: messages to read, and Postbox’s notices riding with them. */
 const PLAIN = new Set(['person', 'mention', 'notice']);
@@ -210,13 +219,14 @@ export function messageOf(rt, e) {
   // Nothing replaces a waiting entry: the sender’s newer posts there are named, as entryLine names them, without the
   // sender’s handle, which a copy of the entry would wake (#1370).
   const since = e.postedSince.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
-  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + toEveryAgent(it) + since, itemId: e.itemId, at: e.at, seq: e.seq };
+  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + since, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq };
 }
 
 /**
  * The person’s message as today’s deliver takes it: their item as it is now, so an edit made while it waited is what
  * the agent reads, with the threads it links to (threadRefs). One kept without an item, held when Postbox shut down,
- * is its own text.
+ * is its own text. That it went to every agent is beside their words, never in them: a permission check reads those as
+ * what the person asked for (write-intent.mjs, requestOf).
  * @param {any} rt @param {any} e
  */
 function personMessage(rt, e) {
@@ -226,7 +236,8 @@ function personMessage(rt, e) {
   const refs = threadRefs(rt, e.threadId, said);
   return {
     kind: 'user',
-    text: said + toEveryAgent(it),
+    text: said,
+    toAll: toEveryAgent(it),
     attachments: it?.attachments ?? [],
     itemId: e.itemId,
     at: e.at,

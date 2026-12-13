@@ -3,30 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HOP_LIMIT } from '../shared/limits.mjs';
+import { formatMessage } from '../server/adapters/guide.mjs';
 import * as arrange from './arrange.mjs';
+import { alphaSays, NOTE, room, woken } from './mention-all-fixture.mjs';
 import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 import { readOf } from './turn-parts.mjs';
-
-/** A room of alpha, beta and gamma. */
-function room() {
-  const f = setup();
-  const gamma = f.rt.ensureSession(f.t.id, f.c.id);
-  const turnsOf = (/** @type {any} */ se) => f.adapter.calls.filter((c) => c.sessionId === se.id);
-  const items = () => f.store.items(f.t.id);
-  return { ...f, gamma, turnsOf, items };
-}
-/** Who had a turn, in order. */
-const woken = (/** @type {any} */ f) => f.adapter.calls.map((/** @type {any} */ c) => c.handle);
-/** Alpha answers the person with `text`; then everyone’s turns run out. */
-async function alphaSays(/** @type {any} */ f, /** @type {string} */ text) {
-  f.adapter.next.push(async (/** @type {any} */ c) => c.text(text));
-  f.rt.sendMessage(f.t.id, { text: '@alpha go' });
-  await settle(f.rt);
-  return f.items().find((/** @type {any} */ x) => x.text === text);
-}
-const NOTE =
-  /\(This went to every agent here\. If it asks anything of you, answer for your part, even if only to say you have nothing\. If it only tells you something, react to (it_\w+) and end with no words\.\)/;
 
 test('the person’s @all wakes every agent in the room once, and the message keeps whom it went to', async () => {
   const f = room();
@@ -50,7 +31,7 @@ test('a message sent alone with Send now says so too, and a message to named age
   f.rt.sendMessage(f.t.id, { text: '@all stop and read this', sendNow: true });
   await settle(f.rt);
   assert.equal(f.adapter.calls.length, 3);
-  for (const call of f.adapter.calls) assert.match(call.message.text, NOTE);
+  for (const call of f.adapter.calls) assert.match(formatMessage(call.message), NOTE);
   f.adapter.calls.length = 0;
   f.rt.sendMessage(f.t.id, { text: '@alpha @beta @gamma hello' });
   await settle(f.rt);
@@ -206,59 +187,4 @@ test('in a room of no agents @all is refused as a message to no one', () => {
   const f = setup();
   const empty = f.rt.createThread({ projectId: 'p1', title: 'Empty', personaIds: [] });
   assert.throws(() => f.rt.sendMessage(empty.id, { text: '@all hello' }), { status: 409 });
-});
-
-/** Every agent busy, with the person’s message waiting for each of those it went to. */
-async function waiting(/** @type {string} */ text) {
-  const f = room();
-  const busy = [held(), held(), held()];
-  f.adapter.next.push(...busy.map((b) => b.step));
-  f.rt.sendMessage(f.t.id, { text: '@alpha @beta @gamma the long job' });
-  await sleep(5);
-  const { item } = f.rt.sendMessage(f.t.id, { text });
-  const entry = (/** @type {any} */ se) => arrange.waitingEntries(f.rt, se.id)[0];
-  const release = async () => {
-    for (const b of busy) b.release();
-    await settle(f.rt);
-  };
-  return { ...f, item, entry, release, now: () => f.store.item(f.t.id, item.id) };
-}
-
-test('an edit that keeps @all stays with the agents still waiting for it, one removed for left out', async () => {
-  const f = await waiting('@all read teh plan');
-  f.rt.cancelQueued(f.t.id, f.entry(f.gamma).id);
-  f.rt.editQueued(f.t.id, f.entry(f.alpha).id, '@all read the plan');
-  assert.equal(f.now().text, '@all read the plan');
-  assert.deepEqual([f.entry(f.alpha)?.itemId, f.entry(f.beta)?.itemId, f.entry(f.gamma)], [f.item.id, f.item.id, undefined]);
-  await f.release();
-});
-
-test('an edit from @all to one name leaves the rest out, and no longer says it went to everyone', async () => {
-  const f = await waiting('@all read the plan');
-  f.rt.editQueued(f.t.id, f.entry(f.alpha).id, '@alpha read the plan');
-  assert.equal(f.entry(f.beta), undefined);
-  f.adapter.calls.length = 0;
-  await f.release();
-  assert.ok(f.adapter.calls.some((/** @type {any} */ c) => /read the plan/.test(readOf(c))));
-  for (const c of f.adapter.calls) assert.doesNotMatch(readOf(c), /went to every agent/);
-});
-
-test('an edit can’t add @all to a message sent without it', async () => {
-  const f = await waiting('@alpha read the plan');
-  assert.throws(() => f.rt.editQueued(f.t.id, f.entry(f.alpha).id, '@all read the plan'), { status: 409, message: /who it’s for/ });
-  assert.equal(f.now().text, '@alpha read the plan');
-  await f.release();
-});
-
-test('at the chain’s cap an @all keeps only the agents it reached, and its writer hears of the others', async () => {
-  const f = room();
-  f.adapter.next.push(async (/** @type {any} */ c) => {
-    arrange.setThread(f.rt, f.t.id, { hops: HOP_LIMIT - 1 });
-    c.text('@all next step');
-  });
-  f.rt.sendMessage(f.t.id, { text: '@alpha go' });
-  await settle(f.rt);
-  const said = f.items().find((/** @type {any} */ x) => x.text === '@all next step');
-  assert.deepEqual(said.to, ['beta']);
-  assert.ok(f.store.state.sessions[f.alpha.id].context.some((/** @type {string} */ x) => /Your mention of @gamma woke no one/.test(x)));
 });

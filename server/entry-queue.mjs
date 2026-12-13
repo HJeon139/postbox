@@ -42,7 +42,7 @@ export function editEntry(rt, threadId, entryId, text) {
   const names = all ? [...new Set([...named(rt, said), ...to])] : named(rt, said);
   if ((all && !sentToAll) || names.some((h) => !to.has(h))) throw httpError(409, 'Remove it and send a new message to change who it’s for.');
   if (names.length) leaveOut(rt, e.itemId, names);
-  rt.threads.patchItem(e.threadId, e.itemId, { text: said, ...(sentToAll ? { toAll: all } : {}) });
+  rt.threads.patchItem(e.threadId, e.itemId, { text: said, ...(sentToAll ? { toAll: all || !names.length } : {}) });
 }
 
 /**
