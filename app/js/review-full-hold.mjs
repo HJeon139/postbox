@@ -51,7 +51,7 @@ function take(o) {
   const focus = within(box, document.activeElement);
   const used = focus && holdsFocus(focus) && shows(focus, sight) ? focus : null;
   const clicking = over && onItsWay(over);
-  if (o.pinned && o.held && !clicking && !(used && isField(used))) return;
+  if (o.pinned && o.held && shows(o.held.n, sight) && !clicking && !(used && isField(used))) return;
   o.pinned = false;
   if (clicking) return keep(o, over);
   if (used) return keep(o, used);
