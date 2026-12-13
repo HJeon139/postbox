@@ -6,6 +6,7 @@ import { codeSpanAt, longestRunFrom } from './code-spans.mjs';
 import { EVERY_AGENT } from './limits.mjs';
 import { ESCAPED } from './markdown-blocks.mjs';
 import { mathAt } from './math.mjs';
+import { cleanSaid } from './text-parts.mjs';
 import { isSafeUrl, LOCAL_HTTP, onPageOrigin } from './urls.mjs';
 
 const LABEL_MAX = 1000;
@@ -169,16 +170,19 @@ function bracket(s, i, ctx, closes) {
  * the text. One the review was shown without (#2219) says why in its place, after the alt text: its name may hold a
  * space, so the whole address is looked up too. Any other address is said in its place, with the alt text.
  * @param {string} alt @param {string} target  the address, and any title after it
- * @param {{ pageOrigin?: string, files?: Record<string, { url: string, width: number, height: number } | { why: string }> }} ctx
+ * @param {{ pageOrigin?: string, files?: Record<string, any> }} ctx  files: as reviewFileKeys gives them
  */
 function img(alt, target, ctx) {
   const src = target.split(/\s+/)[0];
   const files = ctx.files ?? {};
   const key = [target, src].find((k) => Object.hasOwn(files, k));
-  const file = key === undefined ? null : files[key];
+  const file = key === undefined ? skippedAt(target, files) : files[key];
   if (file && 'why' in file) return `<span class="md-img-failed">${alt ? `“${escapeHtml(alt)}”` : 'This file'} isn’t shown. ${escapeHtml(file.why)}</span>`;
-  if (file)
-    return `<img class="md-img" src="${escapeHtml(file.url)}" alt="${escapeHtml(alt)}" width="${Number(file.width) | 0}" height="${Number(file.height) | 0}" loading="lazy" referrerpolicy="no-referrer">`;
+  if (file?.video) return player(alt || file.name, file);
+  if (file) {
+    const moves = file.moves ? ` data-moves data-copy="${escapeHtml(file.copy)}" data-name="${escapeHtml(file.name)}"` : '';
+    return `<img class="md-img" src="${escapeHtml(file.url)}" alt="${escapeHtml(alt)}" width="${Number(file.width) | 0}" height="${Number(file.height) | 0}"${moves} loading="lazy" referrerpolicy="no-referrer">`;
+  }
   const local = LOCAL_HTTP.test(src);
   if (!isSafeUrl(src, { schemes: local ? ['http:'] : ['https:'] })) {
     const rule = ctx.files ? 'isn’t a full https address or a file attached to this block' : 'isn’t a full https address';
@@ -188,15 +192,44 @@ function img(alt, target, ctx) {
   return `<img class="md-img" src="${escapeHtml(at)}" alt="${escapeHtml(alt)}" loading="lazy" referrerpolicy="no-referrer">`;
 }
 
+/**
+ * A review’s video (#2219), in a box of one size. Its address waits in data-src until the page starts it, so a block drawn
+ * again loads nothing (app/js/md-video.mjs). @param {string} alt @param {{ url: string, name: string, copy: string }} file
+ */
+const player = (alt, { url, name, copy }) =>
+  `${PLAYER} data-copy="${escapeHtml(copy)}"><video class="md-video" controls preload="metadata" playsinline aria-label="${escapeHtml(alt)}" data-src="${escapeHtml(url)}" data-name="${escapeHtml(name)}"></video></span>`;
+const PLAYER = '<span class="md-player"';
+
+/**
+ * A file the review was shown without, by its address as its name is kept (cleanSaid): a macOS screenshot’s name has a
+ * character that only looks like a space, written as it is or percent-encoded (#2219). Only for saying why: a file the
+ * review has is named exactly. @param {string} target @param {Record<string, any>} files
+ */
+function skippedAt(target, files) {
+  let address = target;
+  try {
+    address = decodeURI(target);
+  } catch {
+    // A % that encodes nothing: as it’s written.
+  }
+  const key = cleanSaid(address, Number.POSITIVE_INFINITY);
+  return Object.hasOwn(files, key) && files[key].why ? files[key] : null;
+}
+
 function link(label, target, ctx) {
   // No glossary term inside a link’s text: it would be a term in a term, or in a link, each taking focus and a hover card.
   const text = inline(label, { ...ctx, citations: 0, inLink: true, glossaryRe: null });
+  // A video goes before its link, not in it, where a press on Play would open the link too (#2219). Text can’t hold the tag: it’s escaped.
+  if (text.includes(PLAYER)) return isSafeUrl(target) ? `${text}${anchor(target, escapeHtml(target))}` : text;
   const term = target.match(/^term:([A-Za-z0-9][A-Za-z0-9_.:-]{0,63})$/);
   if (term) return `<span class="term" tabindex="0" data-term="${escapeHtml(term[1])}">${text}</span>`;
-  if (isSafeUrl(target)) return `<a href="${escapeHtml(target)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  if (isSafeUrl(target)) return anchor(target, text);
   // An unsafe or relative link keeps its text and drops the address.
   return text;
 }
+
+/** @param {string} url @param {string} html */
+const anchor = (url, html) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
 
 /**
  * The runs of * in text that are code or math, as in 10**9 or 2*n, each replaced with `mark` repeated (#793): a run

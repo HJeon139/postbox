@@ -5,6 +5,7 @@
 import { REGION_ANCHOR } from '/shared/review-regions.mjs';
 import { mountApp } from './apps.mjs';
 import { h } from './dom.mjs';
+import { keepPlayers } from './md-video.mjs';
 import { startComment } from './review-draft.mjs';
 import { attachMarks, markControls, paintMarks, regionNote, versionOf } from './review-marks.mjs';
 import { regionsOf, renumberDraft } from './review-region-numbers.mjs';
@@ -46,7 +47,10 @@ export function rerenderAround(itemId, node, build) {
   }
   const slot = app ? n.querySelector('.app-review-wrap > .rv-app[data-kept]') : null;
   if (!app || !slot) {
-    cur.replaceWith(n);
+    // Both on the page at once, so what plays in the old one moves to the new (#2219).
+    cur.before(n);
+    keepPlayers(cur, n);
+    cur.remove();
     onPage.delete(itemId);
     return n;
   }

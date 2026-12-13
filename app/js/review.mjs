@@ -172,7 +172,7 @@ export function renderReview(now, item, ctx, kit) {
         ? null
         : (e) => {
             if (el && e.target.closest('.rv-u') !== el) return;
-            if (e.target.closest('a, button, textarea, input, summary, .term, .rv-thread') || getSelection()?.toString()) return;
+            if (e.target.closest('a, button, textarea, input, summary, .md-player, .term, .rv-thread') || getSelection()?.toString()) return;
             compose(u.key);
           };
     // A box opened on a selection in Preview shows under its first line here, so a change of view never closes it.

@@ -374,6 +374,17 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 /* A Markdown image (#218): no wider than its column. One that can’t load, or whose address isn’t one, says so instead. */
 .md img.md-img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
 .md-img-failed, .md .img-failed { display: inline-flex; font-size: 12px; color: var(--alert-ink); }
+/* A review’s video (#2219): a box as wide as the draft, up to 800 px, that never changes size, with the picture, or what’s said of it, inside. */
+.md-player { display: grid; position: relative; width: 100%; max-width: 800px; aspect-ratio: 16 / 9; max-height: 70vh; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
+td .md-player { width: 220px; }
+.md-player .md-video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+/* In a table its words can be taller than the box: they scroll, and over a player they leave its controls free. */
+.md-player > .img-failed { place-self: center; max-width: 100%; max-height: 100%; padding: 12px; overflow: auto; overflow-wrap: anywhere; }
+.md-player .md-over { position: absolute; inset: 0 0 auto; max-height: calc(100% - 56px); padding: 8px 12px; overflow: auto; overflow-wrap: anywhere; background: var(--panel); }
+/* A moving picture held still, for reduced motion: its first frame, and Play under it. */
+.md-still { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }
+.md-still > canvas { max-width: 100%; height: auto; border-radius: 6px; }
+.md-still > [hidden] { display: none; }
 .caret { display: inline-block; width: 7px; height: 15px; vertical-align: -2px; margin-left: 2px; background: var(--accent); border-radius: 1px; animation: pb-breathe 1s steps(2) infinite; }
 .shot .caret { animation: none; }
 

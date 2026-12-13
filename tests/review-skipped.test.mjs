@@ -234,3 +234,14 @@ test('#2219 another agent that reads the review reads which files were skipped, 
   const line = arrange.describeItem(f.rt, f.review('fig'), null, 2000, null);
   assert.match(line, /“clip\.zip”: It isn’t a PNG/);
 });
+
+test('#2219 a file named with a macOS screenshot’s narrow space keeps the path the draft names it by', async () => {
+  const f = await withFigures();
+  const path = 'figs/Shot at 8.04\u202fPM.png';
+  await writeFile(join(f.folder, path), png(4, 3));
+  await f.call('show_block', reviewBlock('fig', [{ path }], `![Shot](<${path}>)`));
+  assert.deepEqual(
+    f.review('fig').skipped.map((x) => [x.name, x.ref]),
+    [['Shot at 8.04 PM.png', 'figs/Shot at 8.04 PM.png']],
+  );
+});

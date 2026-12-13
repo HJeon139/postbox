@@ -45,9 +45,11 @@ export const isSkipCode = (code) => typeof code === 'string' && Object.hasOwn(WH
  */
 export function skippedFile({ name, path }, reason, content) {
   const ref = typeof path === 'string' ? cleanSaid(path, REVIEW_SKIPPED.ref) : '';
+  // As the page looks it up: a character that only looks like a space is one in both.
+  const draft = ref ? cleanSaid(content, Number.POSITIVE_INFINITY) : '';
   return {
     name: cleanSaid(name, REVIEW_SKIPPED.name),
-    ref: ref && spellings(ref).some((s) => content.includes(s)) ? ref : null,
+    ref: ref && spellings(ref).some((s) => draft.includes(s)) ? ref : null,
     why: cleanSaid(typeof reason === 'string' ? WHY[reason] : reason.why, REVIEW_SKIPPED.why),
   };
 }
