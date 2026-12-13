@@ -485,7 +485,7 @@ On 13 December 2026, each following from what the owner had ruled, who was told 
 
 ## What the probe showed
 
-**On the code as built,** the same random rooms, against the same plain model: 900 rooms of 41 steps, 37,800 checked states with each room’s first, 269 restarts, 3,744 asks and 3,495 sends by two people, none broken. The first run on it broke in 2 of 900: a turn that gave its verdict on one revision counted as an answer for the next, so when that ask was taken out of its queue, the author never heard. Broken on purpose, the built code fails the rooms too.
+**On the code as built,** the same random rooms, against the same plain model: 900 rooms of 41 steps, 37,800 checked states with each room’s first, 449 restarts, 4,087 asks and 3,258 sends by two people, none broken. In a quarter of them a reviewer is on a host, played by the tests’ fake daemon: 340 of its turns ended there, and 96 restarts came while one ran. 217 times a quota reset, and 54 asks that waited for it started. 18 accepted reviews lost their only reviewer, and stayed accepted. The first run on it broke in 2 of 900: a turn that gave its verdict on one revision counted as an answer for the next, so when that ask was taken out of its queue, the author never heard. Broken on purpose, the built code fails the rooms too.
 
 **Before it was built,** a throwaway version of the server side, on the real Runtime with its store on disk, against a plain model of the rules, on 13 December 2026. Its code isn’t committed.
 
