@@ -207,3 +207,19 @@ test('a reviewer’s approval stays in the controls after a comment of its own',
   await synced(page, room.app);
   await expect(r.block.locator('.rv-said')).toContainText('critic approved revision 1');
 });
+
+for (const view of ['Preview', 'Lines'])
+  test(`a review whose agent was removed offers no comment and no verdict in ${view}, keeps its drafts, and is dismissed`, async ({ page }) => {
+    const r = await shown(page, `Removed, ${view}`, [['comment', WORDS]]);
+    await r.type('A draft.');
+    await page.keyboard.press('Control+Enter');
+    room.app.rt.threads.patchItem(r.where, r.itemOf().id, { deletedAgent: true });
+    await synced(page, room.app);
+    await viewRadio(r.block, view).click();
+    await expect(submit(r.block)).toHaveCount(0);
+    await expect(r.block.getByRole('radiogroup', { name: 'Verdict' })).toHaveCount(0);
+    await expect(r.block.getByRole('button', { name: /^Comment on line/ })).toHaveCount(0);
+    await expect(r.block.locator('.status-tag.draft')).toHaveCount(1);
+    await r.block.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(r.block.locator('.closed-note')).toContainText('Dismissed by you');
+  });

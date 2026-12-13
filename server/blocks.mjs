@@ -87,6 +87,8 @@ function refuseStale(rt, threadId, it, revision) {
  * so a send held behind a commit counts. @param {any} rt @param {string} threadId @param {any} it @param {any} values
  */
 function reviewSend(rt, threadId, it, values) {
+  if (it.deletedAgent)
+    throw httpError(409, 'That agent isn’t in this conversation any more, so it can’t hear a review. Dismiss it, or say it in a message instead.');
   if (!VERDICTS.includes(values?.verdict)) return values;
   const stands = standing(rt.store.pending.item(threadId, it.id) ?? it, PERSON);
   const { verdict, nothing } = sendOf(stands, { verdict: values.verdict, says: Boolean(values.comments?.length) });

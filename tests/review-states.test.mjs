@@ -134,6 +134,17 @@ test('a thread named in both resolve and reopen is refused, and named', async ()
   assert.equal(s.heard.length, was);
 });
 
+test('a review whose agent was removed takes no comment or verdict, and is still dismissed', async () => {
+  const s = setup();
+  s.rt.threads.patchItem(s.t.id, s.item().id, { deletedAgent: true });
+  for (const comments of [[], WORDS])
+    assert.throws(() => s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments }), /isn’t in this conversation any more/);
+  assert.equal(s.item().answered, false);
+  s.rt.act(s.t.id, s.item().id, 'dismiss', {});
+  assert.equal(s.item().closed.by, 'person');
+  await s.settle();
+});
+
 test('2a.15 what changes nothing already: a repeated resolve or reopen, an unchanged correction, and anything on a closed review', async () => {
   const s = setup();
   const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
