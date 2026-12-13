@@ -56,6 +56,9 @@ for (const width of [375, 1440, 2560])
       const shorter = TEXT.split('\n').slice(0, 2).join('\n');
       r.reviseTo(shorter, TEXT);
       expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-3', text: 'It mattered.' }] }).ok).toBe(true);
+      // Its author reads that first: until it has, its update leaves the comment open (review-cases.md, 3.36).
+      const { delivery } = room.app.rt;
+      await expect.poll(() => delivery.ungiven(r.itemOf().sessionId).length, { message: 'the author read the reply' }).toBe(0);
       const threads = r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === 'critic-3' ? { ...t, status: 'resolved' } : t));
       const block = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: shorter, threads };
       expect(r.tools('author').update_block({ block }).ok).toBe(true);
