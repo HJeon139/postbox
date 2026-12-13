@@ -2,6 +2,26 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.29.0 (2026-12-13)
+
+### Features
+
+- **review:** the controls say what waits on the person, and go to it
+- **review:** the person’s Approve resolves their addressed comments
+- **review:** only changed content asks about a review again
+
+### Fixes
+
+- **review:** the menu of comments is named for what it lists
+- **review:** an author that sends its settled comment open is told only a reply opens it
+- **review:** a comment a reviewer opened again stays open through an update from an older copy
+- **review:** a settled comment is opened again by Reopen or a reply alone
+- **review:** math and diagrams are drawn in an app review’s comments
+- **review:** a press on a comment counts though an update lands before it ends
+- **review:** a thread that grew while closed opens folded as it is now
+- **review:** a dismissal says which version of the app was on screen
+- **remote:** an agent on a host hears that its update asked no one
+
 ## 5.28.0 (2026-12-13)
 
 ### Features

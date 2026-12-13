@@ -47,8 +47,12 @@ test('3 a page whose HTML is another build’s than its first state loads itself
   });
   let pages = 0;
   page.on('domcontentloaded', () => pages++);
-  await open(page);
-  expect(pages, 'it loaded itself before it drew').toBe(2);
+  // Whether the page had drawn the conversation when it went.
+  await page.addInitScript(() =>
+    addEventListener('pagehide', () => sessionStorage.setItem('drew', String(document.querySelector('#main[data-thread]') !== null))),
+  );
+  await open(page, { loaded: () => expect.poll(() => pages, { message: 'it loads itself' }).toBe(2) });
+  expect(await page.evaluate(() => sessionStorage.getItem('drew')), 'before it drew').toBe('false');
   for (let i = 0; i < 4; i++) await still(page);
   await synced(page, app);
   expect(pages, 'and not again').toBe(2);
