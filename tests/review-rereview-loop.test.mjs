@@ -144,7 +144,7 @@ test('#2216 a re-review still waiting keeps the chain’s count, as a waiting me
   });
   s.rt.toolsFor(s.critic.id).review_block(ask);
   // Failed, the reviewer waits for the person, so its re-review waits when the author’s turn, the last, ends.
-  s.rt.sessions.update(s.critic.id, { state: 'failed' });
+  s.rt.sessions.update(s.critic.id, { state: 'failed', needs: { kind: 'failed' } });
   await s.settle();
   assert.equal(waits(s), 1);
   assert.equal(s.rt.store.pending.thread(s.t.id).hops, 2, 'the review and the re-review');
@@ -195,7 +195,7 @@ test('#2216 what the cap stopped can be asked again after the person’s message
 
 test('#2216 a review that waits keeps the chain’s count, as a waiting mention does', async () => {
   const s = setup();
-  s.rt.sessions.update(s.author.id, { state: 'failed' });
+  s.rt.sessions.update(s.author.id, { state: 'failed', needs: { kind: 'failed' } });
   s.rt.toolsFor(s.critic.id).review_block(ask);
   s.rt.sendMessage(s.t.id, { text: '@perf hello' });
   arrange.setThread(s.rt, s.t.id, { hops: 1 });

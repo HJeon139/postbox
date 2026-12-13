@@ -59,8 +59,9 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
   // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
   // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
-  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs).
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !pastResume(se, it)) {
+  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs), nor one its
+  // quota refused, which needed no one (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
+  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it)) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
     return { kind: 'failed', itemId: it.id, text, ...where };
   }

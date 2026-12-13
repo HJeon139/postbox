@@ -12,7 +12,7 @@ import { Store } from '../server/store.mjs';
 /** Delivery over beta’s inbox, and a record of each entry.waiting. */
 function rig(state = 'idle') {
   const store = new Store(null);
-  store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state });
+  store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state, needs: state === 'failed' ? { kind: 'failed' } : null });
   const bus = new Bus();
   const woke = [];
   bus.on('entry.waiting', ({ sessionId }) => woke.push(sessionId));

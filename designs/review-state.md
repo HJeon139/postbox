@@ -401,7 +401,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.23 | Its turn ends with no verdict and no comment | its author is woken once. A verdict, a comment or a newer ask: not | Ruling | `checkAsks` | T |
 | 3a.23a | It only resolves its comments, with no verdict | the author hears that once, with whom it still waits on | New | `checkAsks` | T |
 | 3a.24 | Its turn fails | the same, but not while Postbox tries again, nor twice once its tries ran out | Ruling | `checkAsks` | T |
-| 3a.24a | It’s failed or out of quota when it’s asked, or while the ask waits | the line says so, and it reviews once it recovers; dismissing its failure is enough | New | `reviewersOf`, `dismissFailed` | T, B |
+| 3a.24a | It’s failed or out of quota when it’s asked, or while the ask waits | the line says so, and it reviews once it recovers, as at its quota’s reset, with nobody pressing anything; for a failure that needs the person, dismissing it is enough | New | `reviewersOf`, `dismissFailed` | T, B |
 | 3a.24b | Two restarts lose the ask | the author is told at the start | New | `checkAsks` | T |
 | 3a.24c | Its retry is called off, by another turn, a Stop or Dismiss | the author is told then | New | `checkAsks` | T |
 | 3a.25 | The person stops it, or takes the ask out of its queue, or stops it with a newer ask behind | the line says so; the author reads it at its next turn, and isn’t woken | Today | `checkAsks` | T |

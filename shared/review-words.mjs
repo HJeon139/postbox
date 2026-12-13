@@ -1,5 +1,7 @@
 // Words about a review’s reviewers that agents and the page both read (#2221, designs/review-state.md).
 
+import { failedForYou } from './needs.mjs';
+
 /**
  * “critic, perf and the person”; past `most`, “critic, perf and 2 others”. @param {string[]} names @param {number} [most]
  */
@@ -14,5 +16,5 @@ export function namesOf(names, most = names.length) {
  */
 export function cantStart(se, now = Date.now()) {
   if (se?.quota && !(typeof se.quota.until === 'number' && se.quota.until <= now)) return 'is out of quota';
-  return se?.state === 'failed' && !se.autoRetry && !se.wakeRetry ? 'can’t start: its last turn failed' : '';
+  return failedForYou(se) ? 'can’t start: its last turn failed' : '';
 }

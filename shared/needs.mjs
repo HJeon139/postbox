@@ -16,6 +16,13 @@ export const NEEDS_KINDS = ['block', 'failed', 'hop', 'mention', 'permission', '
 export const needsYouNow = (se, me) => !!se?.needs && NEEDS_KINDS.includes(se.needs.kind) && (!me || !se.needsFor?.length || se.needsFor.includes(me));
 
 /**
+ * Whether a failed agent waits for the person: its failure needs them, as Retry does. Out of quota, or waiting to try
+ * again by itself, it needs no one, so once its quota is back nothing holds what waits for it (#442, #2221).
+ * @param {any} se
+ */
+export const failedForYou = (se) => se?.state === 'failed' && se.needs?.kind === 'failed';
+
+/**
  * The thread an agent’s ask is in: the one its need names, which it does only when the ask is away from the agent’s own
  * thread (#121; awayFrom, server/sessions.mjs), else the agent’s own, wherever its turn runs now. A turn another agent
  * woke it for in a topic thread keeps the need, and read as where that turn runs, the jump to a card in the room went
