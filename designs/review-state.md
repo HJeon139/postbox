@@ -1,6 +1,6 @@
 # Who a review waits on, and its state
 
-**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Not built: it waits for sheet 3. Three independent reviewers attacked the low-level part twice, and a throwaway version of its server side ran on the real Runtime (“What the probe showed”). Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md) and lands after sheet 3 of [`review-cases.md`](review-cases.md), before sheet 6.
+**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Built on sheet 3 of [`review-cases.md`](review-cases.md), but for two parts: the rows of [`intent.md`](intent.md) wait for the owner’s answer on their words, and new code of the app under review becomes the review’s next revision in a pull request of its own (“Settled on the way”). Three independent reviewers attacked the low-level part twice. Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md), and comes before sheet 6.
 
 ## Why
 
@@ -187,7 +187,7 @@ due:
 
 ## Whose turn it is, and asking
 
-`server/review-turns.mjs`, new. `passTurn(apps, threadId, itemId) → string[]` is the one function that asks. It reads the review as written, works out who is due, and asks each who isn’t in `asked`. It returns the handles it asked, for the tool’s answer.
+`server/review-turns.mjs`. `nextTurn(apps, threadId, item, turn) → { patch, ask }` is the one function that asks. Given the review as a write will leave it, it works out who is due, and who of them isn’t in `asked`. `patch` goes into that write, and `ask()` then asks them and returns the agents’ handles, for the tool’s answer. One write for each change, so the page draws the review once: with `asked` in a second write, a revision lost the person’s place (`tests/browser/review-wheel-moved.spec.mjs`).
 
 ```mermaid
 flowchart LR
@@ -196,16 +196,16 @@ flowchart LR
   V["review_block"] --> P
   A["the person’s send (act)"] --> P
   L["an agent is removed"] --> P
-  P["passTurn"] --> D{"due, and not in asked"}
+  P["nextTurn"] --> D{"due, and not in asked"}
   D -- "an agent" --> E["Review asked: one entry in its inbox, counted in the wake chain"]
   D -- "the person" --> N["review.turn on the bus: theirs"]
   D -- "not the person" --> R["review.turn on the bus: not theirs"]
 ```
 
-1. `asked` becomes those in it who are still due, and whoever is asked now, in one write before any entry is sent.
+1. `asked` becomes those in it who are still due, and whoever is asked now, in the write that moved the turn, before any entry is sent.
 2. An agent at the wake chain’s cap isn’t put in `asked`, so the next call asks again. The author is told at its next turn, as today, and the line says “critic wasn’t asked”.
 3. An agent that can’t start a turn now, since its last one failed or it’s out of quota, is asked all the same. The ask waits in its inbox and starts once it recovers. The line and `standsText` say so, from its session, and nobody is woken for it: an author that revises five times would be woken five times for what it can’t help.
-4. A review with no `required` asks no agent. The person’s turn is today’s: the block becomes the running turn’s (`turnId`) and `block.asking` is raised.
+4. A review with no `required` asks no agent. The person’s turn is today’s: the block is of the author’s turn whose call moved it (`turnId`), and `block.asking` is raised.
 
 **Today’s re-review stays** for a reviewer that isn’t required (`rereview`, `server/review-rereview.mjs`). The two ask different things: that one, whether a comment is settled, as each is addressed or reworded; this one, for a verdict on the whole. One rule for both would change when an agent @-mentioned on a review with no list hears of its comments, which the approved design keeps as today. `rereview` leaves out the required, and so do `unasked` and `notYet`.
 
@@ -234,7 +234,7 @@ It runs for one agent when its turn ends, fails or has been stopped, when the pe
 |---|---|
 | anything but the next two | is woken, once, by a review entry with the action `no_review` |
 | the person’s Stop, or their taking it out of the queue | reads so at its next turn, as today for a stopped review. A Stop must leave the room stopped |
-| the turn reviewed this block without a verdict (it resolved a comment), or its provider’s tries ran out (`tellWaiting`) | was told by that already, so it isn’t again |
+| the turn reviewed this revision without a verdict (it resolved a comment), or its provider’s tries ran out (`tellWaiting`) | was told by that already, so it isn’t again |
 
 > [Postbox] perf didn’t review “plan” (revision 4) when asked. Its reply may say why, or hold its review: read it, then @-mention it to ask for its verdict with review_block, or withdraw the review and show one that doesn’t require it.
 
@@ -266,7 +266,7 @@ Found by `grep -rnE "ASKING|answered"` over `shared`, `server`, `app/js` and `to
 | `server/card-needs.mjs`, `needOf` | `waitsOnPerson`, for both kinds |
 | `server/turn-needs.mjs`, `open` and `waiting` | `waitsOnPerson` |
 | `server/restart-sweep.mjs`, `stillWaits` | `waitsOnPerson`, for both kinds |
-| `server/block-show.mjs`, `server/block-update.mjs` (`asked`) | `block.asking` for other blocks; `passTurn` for a review |
+| `server/block-show.mjs`, `server/block-update.mjs` (`asked`) | `block.asking` for other blocks; `nextTurn` for a review |
 | `server/block-update.mjs`, `keptText` and `asksNoOne` | where the review stands (`standsText`) |
 | `server/review-comments.mjs`, `addedText`; `server/turns.mjs`, `blockNow`, which gives `reviewedNote` (`server/adapters/guide.mjs`) its words | `standsText`, read as the turn starts |
 | `server/block-update.mjs`, the answer to a revision (“it asks again at the newest point”) | whom it asked |
@@ -286,7 +286,7 @@ These read `ASKING` or `answered` and mean something else, so they stay: `follow
 
 This replaces row 3.35 of [`review-cases.md`](review-cases.md), where an approval stood on the revision it read.
 
-`read_message` and `read_conversation` start a review with a line of their own: “Revision 4, rejected: critic asked for changes, perf approved, the person is asked last. It waits on author.”
+Wherever an agent reads a review, in `read_message`, `read_conversation` or what happened since its last turn, it starts with its revision and where it stands: “Revision 4. It’s rejected, and waits on author: critic asked for changes, perf approved.”
 
 ## Naming them
 
@@ -295,26 +295,24 @@ This replaces row 3.35 of [`review-cases.md`](review-cases.md), where an approva
 - `takeRequired(block) → { block, names }` takes `required` out of the block before anything compares or stores it.
 - `namedReviewers(apps, se, names) → { required } | { message }`. A name is read without its @ and in any case, and `you` is the person. Refused: “required names “critc”, who isn’t in this conversation. It can name critic, perf, and “you” for the person. The block wasn’t shown.” The author’s own name, or an empty list, says so in the same way.
 - `addRequired(existing, names)`: an update’s. The same names, or none, change nothing. Other names once there’s a list, or once the person has sent anything on it, on any revision, are left out and the answer says: “plan still requires critic and the person: a review’s list doesn’t change. To change it, withdraw this review and show a new one.” The rest of the update stands.
-- `leaveReviews(rt, conversationId, se)`, from `deleteSession` before it stops the agent, so nobody is told to ask it again: in every thread of the conversation, its own reviews are marked `deletedAgent`, and it comes off each other review’s list. An empty list requires the person. Then `passTurn`. If that leaves the review accepted, its author is woken to hear so, since no verdict will tell it.
+- `leaveReviews(rt, conversationId, se)`, from `deleteSession` before it stops the agent, so nobody is told to ask it again: in every thread of the conversation, its own reviews are marked `deletedAgent`, and it comes off each other review’s list. An empty list requires the person. Then `nextTurn`. If that leaves the review accepted, its author is woken to hear so, since no verdict will tell it.
 
 In the catalog `required` is a list of up to 50 names. A host’s daemon from before it refuses the field in the call, and its agent shows the review without it, which asks the person. It’s updated before its agent’s next turn.
 
 ## What agents read
 
-Three limits bind, measured with these words:
+Three limits bind, measured on `main` with the video change in, and with these words:
 
-| Limit | Held by | Today | With this |
+| Limit | Held by | Before | With this |
 |---|---|---|---|
-| the guide, 9,250 characters | `tests/guide.test.mjs` | 9,244 | 9,248 |
-| Antigravity’s rules file, 12,000 characters in the longest case | `tests/agent-worktree-folders.test.mjs` | 11,797 | 11,801 |
-| the tool list, 49,152 bytes | `tests/block-json-schema.test.mjs` | 49,123 | 49,135 |
+| the guide, 9,250 characters | `tests/guide.test.mjs` | 9,244 | 9,250 |
+| Antigravity’s rules file, 12,000 characters in the longest case | `tests/agent-worktree-folders.test.mjs` | 11,797 | 11,803 |
+| the tool list, 49,152 bytes | `tests/block-json-schema.test.mjs` | 49,056 | 49,068 |
 
-Sheet 6 has to bring its own cuts to the first and the last.
-
-The tool list is measured again once the changes ahead of this one are in: the one that adds video takes it to 49,146 on its own, and the review sheet before this one changes it too. If these 12 bytes don’t fit then, the cuts come with this change. The limit doesn’t move.
+Sheet 6 has to bring its own cuts to the first. No limit moved.
 
 **The guide:**
-> - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: "you" if the person asked for it or decides; agents to judge it.
+> - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; agents to judge it.
 
 - It replaces the sentence on `previous`, which is in `update_block`’s description.
 - “A write outside this conversation → first its draft in a review block **requiring "you"**, even when asked to create it; make the call once **they approve**”, or an agent could have another agent pass a pull request’s text.
@@ -341,7 +339,8 @@ The room in the tool list comes from words said twice there, and from `revision`
 - **Whose turn it is:** the author’s while any of them waits for an answer, but for one who approved with a comment open. Then, with requests standing, those who asked are asked again: the need names them (`for`, as a reply that names people does today), and the others read “Waiting on Robin”, not “Waiting on you”.
 - **Another person’s approval** is kept, and the line shows both: “Robin asked for changes · Sam approved”. It leaves the comments of a standing request as they are (`settledByApproval`).
 - **`standing(item, PERSON, personId)`** is that person’s own, for what their controls offer and what their send is taken as.
-- **An entry with no `personId`,** from before this or from a Postbox that knows no one by name, counts as the newest named person’s, or as the sender’s own where nobody is named. So nobody is locked out by a request that no one can clear.
+- **An entry with no `personId`,** from before this or from a Postbox that knows no one by name, is of whoever spoke next, or the sender’s own while nobody has. So nobody is locked out by a request that no one can clear, and whose it is never changes as others speak.
+- **Whoever sends a review is known from then on,** as a message’s sender is (`People.seen`), so the others’ pages have their name.
 - **If the one who asked is gone for good,** the author changes the text, or anyone dismisses the review.
 
 ## The page
@@ -349,7 +348,7 @@ The room in the tool list comes from words said twice there, and from `revision`
 `app/js/review-standing.mjs`, new: the tags, the line, and the name’s parts. It’s drawn by `review-head.mjs`, from `reviewState`, `waitsOn` and `reviewersOf`.
 
 - The block has `data-review` (`review`, `rejected`, `accepted`, `closed`) and `data-waits="you"`, and the border’s color comes from those. Rejected and waiting on the person, it’s red, with the solid tag. Full screen, the box carries the same border.
-- **No control in the header moves between states.** The title, the state and who it waits on are one group that shrinks, the title ending in “…”, and has a row of its own when the block is under 700 px wide, in a thread’s panel too. More than two names become “Waiting on critic, perf and 2 others”.
+- **No control in the header moves between states.** The title, the state and who it waits on are one group that shrinks, the title first, ending in “…”. The room it asks for is the same in every state, so a block too narrow for it beside the controls, as in a thread’s panel, gives it a row of its own whatever the window’s width. It’s a flex basis, not a container query: with one, Home in a 10,000-item room took 3 layouts and not 2 (`tests/browser/home-cost.spec.mjs`), and a revision moved the line the person was reading. More than two names become “Waiting on critic, perf and 2 others”.
 - `aria-labelledby` names the title, the state and who it waits on, full screen’s dialog too.
 - **What the line says of each:** “approved”, “asked for changes”, “commented”, “hasn’t reviewed it yet”, “hasn’t reviewed revision 4 yet”, “didn’t review it when asked”, “wasn’t asked”, and for one that can’t start, “is out of quota” or “can’t start: its last turn failed”. The person: “You’re asked last”, until it’s their turn. Once a request was answered without changing the text: “You asked for changes; author answered”, and the dimmed Request changes adds “Comment to say what’s still missing”. Anyone not required who gave a verdict ends in “(not required)”. Another person’s entry has their name (`personId`, `state.people`), in the dimmed verdict’s reason too.
 - The line wraps in a narrow window, and the draft’s place is held as for any update (sheet 4).
@@ -369,8 +368,8 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 
 | # | When | Then | From | Held by | Test |
 |---|---|---|---|---|---|
-| 3a.1 | A review is shown with no `required` | the person is required. It rings, goes quiet and is answered as today, and 3a.16 holds | Ruling | `requiredOf`, `passTurn` | N |
-| 3a.2 | It names @critic and @perf | both are asked at once, with no @-mention, and nothing needs the person | Ruling | `passTurn` | T, N |
+| 3a.1 | A review is shown with no `required` | the person is required. It rings, goes quiet and is answered as today, and 3a.16 holds | Ruling | `requiredOf`, `nextTurn` | N |
+| 3a.2 | It names @critic and @perf | both are asked at once, with no @-mention, and nothing needs the person | Ruling | `nextTurn` | T, N |
 | 3a.3 | It names itself, someone not here, or no one | it isn’t shown, and the answer says whom it can name | Ruling | `namedReviewers` | R |
 | 3a.4 | It writes “@Critic”, or “you” twice | as critic, and the person once | New | `namedReviewers` | R |
 | 3a.5 | An update leaves the list out, or sends it as it is | it stays, and nothing is said | Ruling | `addRequired` | R |
@@ -379,14 +378,14 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.8 | One of three approves | in review, and it waits on the other two | Ruling | `waitsOn` | S |
 | 3a.9 | One asks for changes, the others approve | rejected, and it waits on the author | Ruling | `reviewState` | S |
 | 3a.10 | A reviewer that isn’t required asks for changes | its author hears it, and the state is as it was | Ruling | `reviewState` | S |
-| 3a.11 | Every required agent approves, and `you` is required | it needs the person, once, with one notice, though the author’s turn runs or ended long ago | Ruling | `passTurn`, `blockNeeds` | N |
+| 3a.11 | Every required agent approves, and `you` is required | it needs the person, once, with one notice, though the author’s turn runs or ended long ago | Ruling | `nextTurn`, `reviewNeed` | N |
 | 3a.12 | The person writes something else, another agent works, Postbox restarts, the author fails out of quota | it still needs them | Ruling | `needOf`, `nextNeed` | N |
-| 3a.13 | They answer, the author revises it, or it closes | it doesn’t | Ruling | `blockNeeds` | N |
+| 3a.13 | They answer, the author revises it, or it closes | it doesn’t | Ruling | `reviewNeed` | N |
 | 3a.13a | A reviewer that approved asks for changes while it’s the person’s turn | it’s rejected, and doesn’t need them | New | `standOf` | N |
-| 3a.13b | The review’s need comes or goes while its author waits to try again, or for its quota | the retry still goes, and nothing else rings | New | `blockNeeds`, `releaseNeed` | N |
+| 3a.13b | The review’s need comes or goes while its author waits to try again, or for its quota | the retry still goes, and nothing else rings | New | `reviewNeed`, `releaseNeed` | N |
 | 3a.14 | The content changes after one asked for changes and two approved | the one is asked; once it approves, the two; then the person | Ruling | `dueNow` | T |
 | 3a.15 | The same, and one that approved had a comment it addressed | that one is asked first too | Ruling | `dueNow` | T |
-| 3a.16 | The author marks every comment in a request addressed, with the text as it was | whoever asked is asked again: the agent, or the person | Ruling | `answeredBy`, `passTurn` | T, N |
+| 3a.16 | The author marks every comment in a request addressed, with the text as it was | whoever asked is asked again: the agent, or the person | Ruling | `answeredBy`, `nextTurn` | T, N |
 | 3a.17 | It marks one of two, in one send or in two | nobody is asked | Ruling | `withEntry`, `answeredBy` | T |
 | 3a.17a | The author replies to a comment and leaves it open | nobody is asked, and the author was told how to hand it back | Ruling | `standsText` | T |
 | 3a.18 | A reviewer answers “not yet” in its addressed comment | it waits on the author, until its update answers there. A title or another comment doesn’t | New | `answeredBy` | T |
@@ -402,7 +401,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.24b | Two restarts lose the ask | the author is told at the start | New | `checkAsks` | T |
 | 3a.24c | Its retry is called off, by another turn, a Stop or Dismiss | the author is told then | New | `checkAsks` | T |
 | 3a.25 | The person stops it, or takes the ask out of its queue, or stops it with a newer ask behind | the line says so; the author reads it at its next turn, and isn’t woken | Today | `checkAsks` | T |
-| 3a.26 | The chain is at its cap | the author is told, and the next change asks | Today | `passTurn` | T |
+| 3a.26 | The chain is at its cap | the author is told, and the next change asks | Today | `nextTurn` | T |
 | 3a.27 | A required agent is removed, and others are left | it’s off the list, and whoever is next is asked | Ruling | `leaveReviews` | R |
 | 3a.28 | It was the only one | the person is required, and asked | Ruling | `leaveReviews` | R |
 | 3a.29 | Everyone left had approved | accepted, and the author is woken to hear it | New | `leaveReviews` | R |
@@ -418,7 +417,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.36c | The one who asked approves, after the other did | the person has approved | Ruling | `standOf` | S |
 | 3a.36d | Both asked, and one approves | it’s rejected still, and rings the other | Ruling | `standOf` | S, N |
 | 3a.36e | The author addresses another comment of the person’s, or adds words to one, just before their Approve lands | the approval is taken, and settles only what the page showed; that one stays addressed, and the controls count it | New (the review of sheet 3) | `settles`, `settledByApproval` | R, B |
-| 3a.37 | A write is held behind a commit while a reviewer is asked, an ask is lost, or the person’s need comes or goes | the same as once it lands | Today | reads of `pending` in `passTurn`, `checkAsks`, `blockNeeds` | T, N |
+| 3a.37 | A write is held behind a commit while a reviewer is asked, an ask is lost, or the person’s need comes or goes | the same as once it lands | Today | reads of `pending` in `nextTurn`, `checkAsks`, `reviewNeed` | T, N |
 | 3a.38 | A review from before this, answered ones from before #1143 too | its tags and line show; nobody is asked, and nothing rings. One that gains a list asks those on it, whatever they said before, if it’s their turn | Ruling | `standOf`, `addRequired` | N |
 | 3a.39 | Each state, at 1440 and 375 px, light, dark, full screen, in a panel | as the approved look, with a 40-character title and eight reviewers too; no control in the header moves between states | Ruling | `review-standing.mjs` | B |
 | 3a.40 | By screen reader and keyboard | the block’s name says the state and whom it waits on; nothing is announced, and the tab order is as it was | Ruling | `aria-labelledby` | B |
@@ -482,7 +481,9 @@ On 13 December 2026, each following from what the owner had ruled, who was told 
 
 ## What the probe showed
 
-A throwaway version of the server side, on the real Runtime with its store on disk, against a plain model of the rules, on 13 December 2026. Its code isn’t committed.
+**On the code as built,** the same random rooms, against the same plain model: RESULTS
+
+**Before it was built,** a throwaway version of the server side, on the real Runtime with its store on disk, against a plain model of the rules, on 13 December 2026. Its code isn’t committed.
 
 - **900 rooms of 41 checked steps, 36,900 in all, with one to four required agents and two people: none broke a rule.** The steps: shown, comment, approve, ask for changes, revise, address, reply, resolve or reopen, withdraw, dismiss, a turn that ends, fails, meets a provider’s error or runs out of quota, a retry, a failure dismissed, Stop, an ask taken out of the queue, a list given later, an agent removed, a restart (287 of them), and the person’s message. In 2,560 of the steps one person’s request stood beside the other’s approval.
 - **After each step:** the state is the model’s; whoever the model names has been asked once for that turn, and nobody else; the need rings whose request stands, or anyone; each agent it waits on has an ask waiting or in hand, or a retry to come, or its author has been told; “needs you” and “1 open review” are on exactly while it’s the person’s turn (a failed author’s own need shows first); and an ask never waits on an idle agent.
