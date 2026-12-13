@@ -34,11 +34,13 @@ function waits(it) {
  * test reads but `kind`, which no patch sets.
  * - reacted: an item with reactions.
  * - cards: a card that can still wait for the person.
+ * - said: a message the person wrote, not a command (server/standing-ask.mjs).
  * - running: a progress block with a step still running, which a turn's end marks stalled (stallSteps).
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
   cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen', ...REVIEW_KEYS] },
+  said: { test: (/** @type {any} */ it) => it?.kind === 'user' && Boolean(it.text?.trim()) && !it.text.startsWith('/'), keys: ['text'] },
   running: {
     test: (/** @type {any} */ it) =>
       it?.kind === 'block' && it.block?.type === 'progress' && (it.block.steps ?? []).some((/** @type {any} */ st) => st?.state === 'running'),
