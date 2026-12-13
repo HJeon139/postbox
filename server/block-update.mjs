@@ -8,6 +8,7 @@ import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mj
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { appCodeOf } from './apps.mjs';
+import { shownBy } from './block-changes.mjs';
 import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
@@ -299,17 +300,6 @@ function recordOutcome(apps, sessionId, block, { se, threadId }) {
     ok: true,
     message: `Recorded the outcome under the person’s answer to ${id}; it stays answered.${differ.length ? ` Your other changes (${differ.join(', ')}) weren’t applied: an answered block keeps the question the person answered. To ask again, update it without outcome.` : ''}`,
   };
-}
-
-/**
- * The newest valid block with this id that the session showed: in the thread the turn is in, else in the session’s
- * own, so a block it showed in the conversation can be updated from a turn in a side thread (#110).
- * @param {any} apps @param {string} sessionId @param {string} id @param {string} threadId  where the turn speaks @param {any} se
- */
-function shownBy(apps, sessionId, id, threadId, se) {
-  const mine = (t) => [...apps.store.pending.items(t)].reverse().find((x) => x.kind === 'block' && x.valid && x.block.id === id && x.sessionId === sessionId);
-  const where = mine(threadId) ? threadId : se.threadId;
-  return { where, existing: mine(where) };
 }
 
 /**
