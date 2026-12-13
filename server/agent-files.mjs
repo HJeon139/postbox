@@ -54,17 +54,46 @@ async function stillThere(opened, real, roots) {
 }
 
 /**
- * Reads a file an agent named for an app: a path in one of its folders (relative to its own), followed through
- * links, so a link can’t reach outside them. The file is opened once, checked again, and read from what was opened,
- * so a link swapped in meanwhile isn’t followed (#780). Larger than max bytes is refused before it’s read.
+ * A file an agent named, read whole (withAgentFile). Larger than max bytes is refused before it’s read.
+ * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {unknown} path @param {number} max @param {string} what  how the error names it
+ * @param {AgentFileHooks} [hooks]
+ */
+export const agentFile = (assets, sessionId, path, max, what, hooks = {}) =>
+  withAgentFile(
+    assets,
+    sessionId,
+    path,
+    max,
+    what,
+    async (fh) => {
+      const buf = await readCappedFrom(fh, max);
+      if (!buf) throw overLimit(path, what);
+      return buf;
+    },
+    hooks,
+  );
+
+/** @param {unknown} path @param {string} what */
+const overLimit = (path, what) => new AgentFileError(`${path} is over the limit for ${what}.`, 'over');
+
+/**
+ * For tests: each runs at its step (after the path’s check, after the open, before the read), so a test can swap a file there.
+ * @typedef {{ afterCheck?: () => unknown, afterOpen?: () => unknown, beforeRead?: () => unknown }} AgentFileHooks
+ */
+
+/**
+ * Opens a file an agent named: a path in one of its folders (relative to its own), followed through
+ * links, so a link can’t reach outside them. The file is opened once, checked again, and use is given what was opened,
+ * so a link swapped in meanwhile isn’t followed (#780). Larger than max bytes is refused first. It’s closed once use is done.
  * A hard link in the folders to a file outside them is read, as any file there is (#828): it has no path outside to
  * check, the agent runs as the same user and could copy that file in, and show_app’s files have always read one.
  * The boundary is the folders’ paths, not where a file’s bytes first came from.
+ * @template T
  * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {unknown} path @param {number} max @param {string} what  how the error names it
- * @param {{ afterCheck?: () => unknown, afterOpen?: () => unknown, beforeRead?: () => unknown }} [hooks]  for tests:
- *   each runs at its step (after the path’s check, after the open, before the read), so a test can swap a file there
+ * @param {(fh: import('node:fs/promises').FileHandle, stat: import('node:fs').BigIntStats) => Promise<T>} use @param {AgentFileHooks} [hooks]
+ * @returns {Promise<T>}
  */
-export async function agentFile(assets, sessionId, path, max, what, hooks = {}) {
+export async function withAgentFile(assets, sessionId, path, max, what, use, hooks = {}) {
   if (typeof path !== 'string' || !path.trim()) throw new AgentFileError(`${what} needs a path to a file in your folder.`, 'no-path');
   const folders = await assets.agentFolders(sessionId);
   if (!folders.length) throw new AgentFileError(`You have no folder to read ${what} from. Send it inline instead.`, 'no-folder');
@@ -87,13 +116,10 @@ export async function agentFile(assets, sessionId, path, max, what, hooks = {}) 
     await hooks.afterOpen?.();
     const st = await fh.stat({ bigint: true });
     if (!st.isFile()) throw new AgentFileError(`${path} isn’t a file (${what}).`, 'not-file');
-    const over = () => new AgentFileError(`${path} is over the limit for ${what}.`, 'over');
-    if (st.size > BigInt(max)) throw over();
+    if (st.size > BigInt(max)) throw overLimit(path, what);
     if (!(await stillThere(st, real, roots))) throw changed();
     await hooks.beforeRead?.();
-    const buf = await readCappedFrom(fh, max);
-    if (!buf) throw over();
-    return buf;
+    return await use(fh, st);
   } finally {
     await fh.close();
   }
