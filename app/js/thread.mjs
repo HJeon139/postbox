@@ -459,8 +459,9 @@ function renderItem(it, prev, ctx) {
       }
       // revision: the one the person answered (#123); a card’s or table’s action doesn’t say.
       const act = async (action, values, revision) => {
-        // An app review’s answer says which version of its app the page shows: the one it’s measured against (#2214).
-        const sent = it.block?.format === 'app' && action === 'submit' ? { ...values, shownVersion: versionOf(it.block, false) } : values;
+        // An app review’s answer, a dismissal too (#2217), says which version of its app the page shows: the one it’s
+        // measured against (#2214).
+        const sent = it.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(it.block, false) } : values;
         const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
         // A thread’s resolve or reopen keeps focus on the thread’s control (#2215); an answer hands it to the composer.
         if (action !== '@status') focusComposer();

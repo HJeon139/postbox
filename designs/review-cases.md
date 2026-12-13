@@ -1,6 +1,6 @@
 # Review comments: the case sheets for #2211 and #2217
 
-**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design, the first draft and the corrected plan. Sheets 2 and 3 are as the owner chose the review’s UI the same day: a revision menu in its header, read-only older revisions with the finished comments started on them, bordered buttons, and one row of controls with nothing below it. #2232 to #2234 built that. Sheet 1 is built too (#2251). Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-threads.md`](architecture/review-threads.md). Media has its own sheets, [`review-media-cases.md`](review-media-cases.md).
+**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design, the first draft and the corrected plan. Sheets 2 and 3 are as the owner chose the review’s UI the same day: a revision menu in its header, read-only older revisions with the finished comments started on them, bordered buttons, and one row of controls with nothing below it. #2232 to #2234 built that. Sheets 1 (#2251) and 2 (#2259) are built too. Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-threads.md`](architecture/review-threads.md). Media has its own sheets, [`review-media-cases.md`](review-media-cases.md).
 
 How to read a row: **From** says what decided it. *Ruling*: the owner. *Design*: one of the two docs. *Today*: how it works since stage 3 (#2232 to #2234), kept. *New*: filled in here. A row a test can’t hold as written is a defect in the sheet: fix it before the code. Whoever builds one reads [`intent.md`](intent.md) first and says in the pull request which of its rows the change follows or changes.
 
@@ -34,7 +34,7 @@ Further rules, each a test of its own:
 - **The author’s own words change a status only as sent.** A reply sent with `open` on a thread someone else started reopens it; with `resolved`, it’s addressed and asks the starter.
 - **The author’s old copy never reopens a thread.** `open` sent on its own resolved thread with no new comment changes nothing. (Today it reopens.)
 - **A correction changes no status,** in every state. After the review closes, only the person can still correct, and only if they dismissed it (today).
-- **Closed is the review’s state, not its threads’.** While it’s closed, `review_block` is refused and no thread has buttons. Any `update_block` opens the review again, with its threads as they were (today).
+- **Closed is the review’s state, not its threads’.** While it’s closed, `review_block` is refused and no thread has buttons. An `update_block` opens the review again, with its threads as they were, only when its content changes (the owner, 12 December 2026); any other is written on it, closed.
 - **An agent that has left the room:** its review’s threads have no buttons (today).
 
 ## 1. The panel’s width (#2211)
@@ -57,7 +57,7 @@ A thread is one line until it’s opened, in the draft and on an older revision.
 
 | # | When | Then | From |
 |---|---|---|---|
-| 2.1 | A review shows | each thread in the draft is one line at its text: a chevron, who started it, its status, its quote, its first words, and “3 replies”. In a window under 700 px the quote is left out, and is there once it’s opened | Ruling |
+| 2.1 | A review shows | each thread in the draft is one line at its text: a chevron, who started it, its status, its quote, its first words, and “3 replies”. In a window under 700 px the quote and “Its text changed” are left out, so its first words have room, and are there once it’s opened | Ruling; New (the tag) |
 | 2.2 | The person presses the line | the thread opens in place, under the line, with its buttons; pressed again, it closes | Ruling |
 | 2.3 | It has 1 to 3 comments, opened | all show | Design |
 | 2.4 | It has 4, or 50 | the first and the newest two, with “Show 1 more reply” or “Show 47 more replies” between | Design |
@@ -105,13 +105,16 @@ Added on 12 December 2026, from the owner’s words: “Action buttons should on
 | 2a.12 | The review’s agent is removed | no comment, verdict or Submit; drafts stay on screen, and Dismiss works | Ruling |
 | 2a.13 | A reviewer names a thread in both `resolve` and `reopen` | it’s refused, and the thread named | Ruling |
 | 2a.14 | They dismiss a review with unsent comments, and its agent opens it again | the comments are drafts still, after a reload too | Ruling |
-| 2a.15 | Any action that changes nothing already: the same resolve, an unchanged correction, a second withdraw or dismiss, a double press | as today, nothing happens twice | Today |
+| 2a.15 | The author updates an answered review, and its content is as it was: sent back unchanged, a title, a reply, a thread’s status | it’s written in place; every verdict stands, nobody is asked but a reviewer whose comment it addresses, and the author is told so | Ruling (“Yes, only changes”) |
+| 2a.16 | The same on a dismissed or withdrawn review | it stays closed, and nobody is asked | Ruling |
+| 2a.17 | Its content, files or app’s code change, in any state | the next revision: everyone’s verdict waits again, a closed review opens, and a reviewer whose comment was addressed meanwhile is asked | Ruling; Today |
+| 2a.18 | Any action that changes nothing already: the same resolve, an unchanged correction, a second withdraw or dismiss, a double press | as today, nothing happens twice | Today |
 
 ## 3. What needs you, and Approve
 
 Finished threads are read on their own revision: #2232 and the pull request under it built the menu, the older revision’s text, and the draft without them. This sheet adds the way from the controls to what waits on the person, where a reopened thread is, and what Approve settles.
 
-Server changes: Reopen on a resolved thread whose text is gone, the author’s old copy rule above, and the person’s Approve. Nothing new is stored on a thread.
+Server changes: Reopen, the person’s or its starter’s, on a resolved thread whose text is gone, the author’s old copy rule above, and the person’s Approve. Nothing new is stored on a thread.
 
 | # | When | Then | From |
 |---|---|---|---|
@@ -119,7 +122,7 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.2 | Neither | no button | New |
 | 3.3 | Others’ threads are addressed | they’re not counted there: their starters settle them | New |
 | 3.4 | The person presses it | the app’s menu, under “Open” and “Yours, addressed”: a row a thread, who and where, then its first words; the person’s own first | New |
-| 3.5 | They pick a row | that thread is opened, brought into view, with focus on its line; from another view or an older revision too | New |
+| 3.5 | They pick a row | that thread is opened, brought into view, with focus on its line; from another view or an older revision too, whose only control is this button | New |
 | 3.6 | 150 threads are open | the menu scrolls within its height, and never covers its button | New |
 | 3.7 | By keyboard | arrows, Enter and Escape, as every menu; Escape gives focus back to the button | Today |
 | 3.8 | The person presses Resolve | its tag, its buttons and the count change at once, and it stays where it is, open | New |
@@ -133,7 +136,7 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.16 | A reopened thread’s quote is in the draft exactly once | it’s on it | Design |
 | 3.17 | It isn’t | it’s on the line it had, or the last, tagged “Its text changed”, with its old text quoted; that line isn’t marked as having a comment on it | Ruling |
 | 3.18 | The person chooses Approve, with 4 of their threads addressed | the controls say “Approve also resolves your 4 addressed comments”, before they press Submit | New |
-| 3.19 | They approve | those are resolved; their open ones, and anyone else’s, aren’t | Ruling |
+| 3.19 | They approve | those are resolved; their open ones, and anyone else’s, aren’t. One addressed after it waits for its own Resolve, since an approval that stands isn’t sent again (2a.1) | Ruling |
 | 3.20 | They approve with comments in the same send | the new comments are open, and a thread of theirs they reply in stays addressed; 3.19 holds for the rest | New |
 | 3.21 | A reviewer approves | its own addressed threads are resolved | Today |
 | 3.22 | The review closes | no buttons and no 3.1; every thread stays where it was | New |
@@ -150,8 +153,12 @@ Server changes: Reopen on a resolved thread whose text is gone, the author’s o
 | 3.33 | A send is refused with a long reason, at 1440 px | the controls stay on one row | New (#2232) |
 | 3.34 | The person presses Send now twice, then Stop | a resolve that rode with the stopped message is still heard | New (#2234) |
 | 3.35 | A reviewer approves, and a revision landed since it last read the review | the approval stands on the revision it read, and it’s told of the newer one | New (#2234) |
-| 3.36 | A reviewer reopens its thread, and the author’s update comes from a copy read before | the thread stays open, and the answer says so | New (#2234) |
+| 3.36 | A reviewer reopens its thread, by name or by a reply, and the author’s update comes from a copy read before | the thread stays open, and both the review’s event and the answer to the update name it | New (#2234) |
 | 3.37 | A revision lands after a reviewer settled everything | it isn’t asked again for nothing | New (#2234) |
+| 3.38 | The person types in one box, then opens another: a reply in another thread, a comment on a line, or Edit on another comment they sent | built with 2a.11 | New (#2259) |
+| 3.39 | A thread they closed grows to 30 comments, and they open it | the first and the newest two, as one opened for the first time (2.3) | New (#2259) |
+| 3.40 | An update lands between pressing the mouse down on a thread’s line or button and letting it up, the pointer still there | the press counts, wherever the update put that button; not if the button is gone, as Resolve is once its starter resolved the thread | New (#2259) |
+| 3.41 | A comment on an app review has math or a diagram | it’s drawn, as in a draft’s comments | New (#2259) |
 
 ## 4. Your place inside a comment
 

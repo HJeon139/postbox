@@ -755,8 +755,10 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-more { padding: 4px 10px; border-bottom: 1px solid var(--line); }
 @media (max-width: 700px) {
   .rv-one { gap: 6px; padding-inline: 8px; }
-  .rv-one > .rv-quote { display: none; }
+  .rv-one > .rv-quote, .rv-one[aria-expanded="false"] > .status-tag + .status-tag { display: none; }
   .rv-one > b, .rv-one > .status-tag + .status-tag { min-width: 2em; }
+  /* Opened, its first words are under it: their place goes to who started it and the tag. */
+  .rv-one[aria-expanded="true"] > .rv-words { min-width: 0; }
 }
 .rv-thread .c { padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .rv-thread .c:last-child, .rv-thread .c:has(+ .rv-thread, + .rv-thread-actions) { border-bottom: 0; }
@@ -777,6 +779,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .status-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid var(--line); }
 .status-tag.ok { color: var(--good); } .status-tag.open { color: var(--accent); } .status-tag.draft { color: var(--dim); border-style: dashed; }
 .review-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rv-also:empty { display: none; }
 .rv-said { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 @media (max-width: 700px) { .rv-box .block-head .kind, .rv-when { display: none; } }
 /* A review takes the transcript’s width, past the reading column, while its agent’s name and work line keep to it

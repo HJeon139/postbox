@@ -181,7 +181,7 @@ const given = (rt, entries) => entries.map((e) => messageOf(rt, e));
 
 /**
  * Where a reviewed block stands when its review is delivered (#716): withdrawn or dismissed since, there’s no answer
- * to keep and any update asks again (block-update.mjs); answered, only a thread’s status change keeps the answer.
+ * to keep; answered, the answer stands until the content changes (block-update.mjs).
  * @param {any} it  the block’s item, or null
  */
 function blockNow(it) {

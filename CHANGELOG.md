@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.28.0 (2026-12-13)
+
+### Features
+
+- **page:** the page loads itself again when Postbox’s build changes
+- **review:** a revised review opens in Preview, as its first draft does
+
+### Fixes
+
+- **page:** a page doesn’t load itself over work the browser or the server didn’t keep
+- **page:** a page whose sign-in ran out asks for the new build once a minute, not each second
+- **blocks:** an answer that’s already a message isn’t told again at the next start
+- **page:** a restart leaves someone reading far from the end where they were
+- **blocks:** an answer to a question isn't lost when Postbox is killed before its call takes it
+- **review:** a picture pressed in Preview isn't stored as choosing Lines
+
 ## 5.27.1 (2026-12-13)
 
 ### Fixes

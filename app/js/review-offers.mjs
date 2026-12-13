@@ -2,7 +2,7 @@
 // offers”): a control works only when its press would change something. One that wouldn’t is dimmed and says why, as the
 // settings’ bars do (manage-list.mjs), and stays in the tab order.
 
-import { PERSON } from '/shared/review-comments.mjs';
+import { ADDRESSED, PERSON } from '/shared/review-comments.mjs';
 import { sendOf, standing } from '/shared/review-states.mjs';
 import { dim } from './dom.mjs';
 import { verdictDid } from './review-receipt.mjs';
@@ -26,27 +26,52 @@ export function submitOff(item, d) {
   return '';
 }
 
+/** Whether the person started a thread. @param {any} t */
+export const isMine = (t) => t.comments[0]?.author === PERSON;
+/** The person’s comments the review’s agent addressed, which only they settle. @param {any[]} threads */
+export const mineAddressed = (threads) => threads.filter((t) => t.status === ADDRESSED && isMine(t));
+
 /**
- * Keeps Submit and the verdicts as the draft changes without the block drawn again: as the person types (commentBox), and
- * as a send goes, lands or is refused, with why. All from the draft, so the verdict shown as chosen is the one Submit
- * would send. The draft calls the newest bar’s, and outlives the page it’s on, so it holds them weakly (#856).
- * @param {{ submit: HTMLElement, verdicts: HTMLElement, err: HTMLElement }} bar  verdicts: the radio group; err: where a
- *   refusal goes @param {any} item @param {any} d @param {(message: string | null) => Node | null} errLine  draws one
+ * What Approve settles besides, said before it’s sent: the person’s addressed comments, but for any they reply in as they
+ * approve (server/review-person.mjs, settledByApproval). Nothing with another verdict.
+ * @param {any} d  the review’s local answer @param {any[]} threads
  */
-export function watchDraft(bar, item, d, errLine) {
-  const refs = [bar.submit, bar.verdicts, bar.err].map((el) => new WeakRef(el));
-  d.refresh = () => {
+function approvalSays(d, threads) {
+  const replied = new Set(d.comments.map((/** @type {any} */ c) => c.threadId));
+  if (d.composingText?.trim()) replied.add(d.composing?.threadId);
+  const n = d.verdict === 'approve' ? mineAddressed(threads).filter((t) => !replied.has(t.id)).length : 0;
+  if (!n) return '';
+  return n === 1 ? 'Approve also resolves your addressed comment' : `Approve also resolves your ${n} addressed comments`;
+}
+
+/**
+ * Keeps the controls as the draft changes without the block drawn again: as the person types (commentBox), and as a send
+ * goes, lands or is refused, with why. All from the draft, so the verdict shown as chosen is the one Submit would send.
+ * The draft calls the newest bar’s, and outlives the page it’s on, so it holds them weakly (#856).
+ * @param {{ submit: HTMLElement, verdicts: HTMLElement, err: HTMLElement, note: HTMLElement }} bar  verdicts: the radio
+ *   group; err: where a refusal goes; note: what Approve resolves besides @param {any} item @param {any} d
+ * @param {{ threads: any[], errLine: (message: string | null) => Node | null }} env  threads: those the draft shows
+ */
+export function watchDraft({ submit, verdicts, err, note }, item, d, env) {
+  const refs = [submit, verdicts, err, note].map((el) => new WeakRef(el));
+  d.refresh = refreshed(refs, item, d, env);
+  d.refresh();
+}
+
+/** What draws them, holding none of them (watchDraft). @param {WeakRef<HTMLElement>[]} refs @param {any} item @param {any} d @param {any} env */
+const refreshed =
+  (refs, item, d, { threads, errLine }) =>
+  () => {
     // The verdict that stands can’t be chosen: another tab, or an answer that came late, may have sent it since.
     if (verdictOff(item, d.verdict)) d.verdict = 'comment';
-    const [submit, group, err] = refs.map((ref) => ref.deref());
+    const [submit, verdicts, err, note] = refs.map((ref) => ref.deref());
     if (submit) dim(submit, submitOff(item, d));
-    for (const radio of /** @type {HTMLElement[]} */ ([...(group?.children ?? [])])) {
+    for (const radio of /** @type {HTMLElement[]} */ ([...(verdicts?.children ?? [])])) {
       const verdict = radio.dataset.verdict ?? '';
       radio.setAttribute('aria-checked', String(d.verdict === verdict));
       dim(radio, verdictOff(item, verdict));
     }
     // Only as it changes: it’s an alert, which would be read out again with each key.
     if (err && err.textContent !== (d.error ?? '')) err.replaceChildren(errLine(d.error) ?? '');
+    if (note) note.textContent = approvalSays(d, threads);
   };
-  d.refresh();
-}

@@ -105,18 +105,18 @@ test('#2216 an outdated thread a reviewer’s reply reopened is in the draft, it
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
   const thread = r.block.locator('[data-thread="critic-1"]');
-  const said = r.block.locator('.rv-said');
+  const waiting = r.block.locator('.rv-waiting');
   await expect(thread.locator('.rv-old'), 'with the text it was on').toHaveText('Two, to be cut.');
   await expect(thread.locator('.status-tag')).toHaveText(['Open', 'Its text changed']);
-  await expect(said).toContainText('1 open');
+  await expect(waiting).toHaveText('1 open');
   await thread.getByRole('button', { name: /^Resolve / }).focus();
   await page.keyboard.press('Enter');
   await expect(thread.locator('.status-tag').first(), 'it stays where it was pressed').toHaveText('Resolved');
-  await expect(said).not.toContainText('open');
-  await expect(thread.getByRole('button', { name: /^Reply / }), 'its other controls gone, focus is on Reply').toBeFocused();
+  await expect(waiting).toHaveCount(0);
+  await expect(thread.getByRole('button', { name: /^Reopen / }), 'it can be opened again, as any resolved one').toBeFocused();
   // An approval with no comments names its reviewer.
   expect(r.tools('perf').review_block({ blockId: r.blockId, verdict: 'approve' }).ok).toBe(true);
-  await expect(said).toContainText('perf approved revision 2');
+  await expect(r.block.locator('.rv-said')).toContainText('perf approved revision 2');
   r.reviseTo('One.\nThree.\nFour.', 'One.\nThree.');
   await synced(page, room.app);
   await expect(thread, 'gone from the draft at the next revision').toHaveCount(0);

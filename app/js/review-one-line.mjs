@@ -12,7 +12,7 @@ const NEWEST = 2;
 
 /**
  * What the person has done with each thread on this page, by the review’s item and the thread: whether it’s open, and
- * how many of its comments are folded after the first, fixed as it was first opened.
+ * how many of its comments are folded after the first, fixed as it was opened.
  * @type {Map<string, Map<string, { open: boolean, folded?: number }>>}
  */
 const threads = new Map();
@@ -28,7 +28,10 @@ function stateOf(itemId, id) {
 export const isOpen = (itemId, id) => Boolean(threads.get(itemId)?.get(id)?.open);
 /** Opens a thread, or closes it. @param {string} itemId @param {string} id @param {boolean} [open] */
 export function setOpen(itemId, id, open = true) {
-  stateOf(itemId, id).open = open;
+  const state = stateOf(itemId, id);
+  // Opened again, it’s folded as it is now: it may have grown while it was closed.
+  if (open && !state.open) delete state.folded;
+  state.open = open;
 }
 
 /** How many of its comments each of a review’s threads had from the person, as last drawn. @type {Map<string, Map<string, number>>} */
@@ -56,7 +59,7 @@ export function unfold(itemId, id) {
 }
 
 /** A thread’s first words, on one line: of one that’s only code, the code’s first line. @param {any} t */
-function firstWords(t) {
+export function firstWords(t) {
   const text = t.comments[0].text.slice(0, 600);
   const code = () => text.split('\n').find((/** @type {string} */ line) => line.trim() && !/^\s*(`{3}|~{3})/.test(line));
   return (plainText(text) || code() || 'Code').replace(/\s+/g, ' ').trim();

@@ -13,7 +13,7 @@ import { places } from '../shared/review-follow.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
-import { finished, reopened, repliedIn } from './review-reopen.mjs';
+import { finished, openedAgain, reopened, repliedIn } from './review-reopen.mjs';
 import { notYet, settle, settledText, taken } from './review-rereview.mjs';
 import { settlePast } from './review-status.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
@@ -44,9 +44,10 @@ export function reviewBlock(apps, sessionId, args) {
   // A review stored before the author rule reads as its agent’s, as update_block reads it (#1208).
   const { threads: commented, added } = withComments(ownedAuthors(it).block, comments, se.handle);
   // Its own threads it settles at its re-review (#2216): an approval resolves those addressed, or it names them.
-  const settled = settle(commented, se.handle, asked);
+  const settled = settle(commented, se.handle, asked, it.block.content);
   if ('message' in settled) return settled;
-  const { threads, resolved, reopened } = settled;
+  const { threads, resolved } = settled;
+  const reopened = openedAgain(it.block.threads ?? [], threads, settled.reopened);
   const { verdict, message: stale } = taken(it, se.handle, {
     verdict: asked.verdict,
     says: added.length + resolved.length + reopened.length > 0,
@@ -161,7 +162,8 @@ export function keepReviewThreads(existing, block, also = []) {
 
 /**
  * A stored thread as its review’s agent’s update leaves it (designs/architecture/review-threads.md, “Reopening a finished
- * thread”). Its own is as it sends it. One someone else started it only addresses, for its starter or the person to
+ * thread”). Its own is as it sends it, but once
+ * settled only a reply opens it again. One someone else started it only addresses, for its starter or the person to
  * settle (#2216); once addressed or settled, only a reply from it opens it again, never a status, which a copy read
  * before sends back. One whose text went stays as it was then, until a reply reopens it.
  * @param {any} t  the thread, placed in the update’s text @param {any} before  as stored
@@ -173,7 +175,7 @@ function settledBy(t, before, { status, replied, own, content }) {
   if (hasLeft(t) && !reopens) return t;
   const done = status === 'resolved' || status === ADDRESSED;
   const back = reopens ? reopened(t, content) : t;
-  if (own) return { ...back, status: done ? 'resolved' : 'open' };
+  if (own) return { ...back, status: done || (before.status === 'resolved' && !replied) ? 'resolved' : 'open' };
   if (done && (reopens || before.status !== 'resolved')) return { ...back, status: ADDRESSED };
   return { ...back, status: replied ? 'open' : before.status };
 }

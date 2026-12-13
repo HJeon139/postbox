@@ -10,6 +10,7 @@ import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { keepReviewThreads } from './review-comments.mjs';
 import { repliedIn } from './review-reopen.mjs';
+import { keptReopens } from './review-status.mjs';
 
 /**
  * The block with the person’s comments added, each a thread of its own, or a reply in the thread it names; the
@@ -115,10 +116,20 @@ function strayReply(it, values) {
 }
 
 /**
+ * The threads the person’s Approve resolves (designs/review-experience.md, decision 1): theirs that the review’s agent
+ * addressed, but for any they reply in as they approve. @param {any} block @param {any} values  the answer’s @returns {string[]}
+ */
+export function settledByApproval(block, values) {
+  if (block.type !== 'review' || values?.verdict !== 'approve') return [];
+  const said = new Set((Array.isArray(values.comments) ? values.comments : []).map((c) => c.threadId));
+  return (block.threads ?? []).filter((t) => t.status === ADDRESSED && t.comments[0]?.author === PERSON && !said.has(t.id)).map((t) => t.id);
+}
+
+/**
  * What the person’s answer to a review writes beside it (#1143): the block with their comments as threads, and the
- * reviews that record them with its verdict (standing, shared/review-states.mjs), checked as a whole; and the event the
- * agent hears, each comment with its threadId. null when it isn’t a review. A reply in a thread it doesn’t have, or past the block’s bounds,
- * it’s refused, and nothing is written.
+ * reviews that record them with its verdict (standing, shared/review-states.mjs), checked as a whole, with what an
+ * approval resolves; and the event the agent hears, each comment with its threadId. null when it isn’t a review. A reply
+ * in a thread it doesn’t have, or past the block’s bounds, it’s refused, and nothing is written.
  * @param {any} apps @param {any} given  the review’s item @param {any} event  the answer’s, from buildEvent @param {number} revision
  */
 export function personAnswer(apps, given, event, revision) {
@@ -127,20 +138,24 @@ export function personAnswer(apps, given, event, revision) {
   const stray = strayReply(it, event.values);
   if (stray)
     throw httpError(422, `Your review wasn’t sent: it replies in thread “${stray.threadId}”, which this review doesn’t have. Reload the page and reply again.`);
-  const made = personReview(it, event.values, revision);
-  const { verdict } = event.values;
-  if (!made) return { patch: { reviews: [...(it.reviews ?? []), { person: true, verdict, revision, threads: [] }] }, event };
+  const resolved = settledByApproval(it.block, event.values);
+  const said = personReview(it, event.values, revision);
+  const alone = { person: true, verdict: event.values.verdict, revision, threads: [] };
+  if (!said && !resolved.length) return { patch: { reviews: [...(it.reviews ?? []), alone] }, event };
+  const made = said ?? { block: it.block, reviews: [...(it.reviews ?? []), alone], values: event.values };
+  const threads = made.block.threads.map((/** @type {any} */ t) => (resolved.includes(t.id) ? { ...t, status: 'resolved' } : t));
   // Past its bounds, said as what the person can do: resolve threads, or ask its agent to show a new block.
   const full = [];
-  threadsError(made.block.threads, full, personNext(it.handle));
+  threadsError(threads, full, personNext(it.handle));
   if (full.length) throw httpError(422, `Your review wasn’t sent, so it still waits on you. ${full.join(' ')}`);
-  const v = validateBlock(made.block, { imageOrigins: apps.config.imageOrigins });
+  const v = validateBlock({ ...made.block, threads }, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok)
     throw httpError(
       422,
       `Your review wasn’t sent: this block can’t hold its comments. ${v.errors.join(' ')} Ask @${it.handle} to show a new review block with the text so far, and comment there.`,
     );
-  return { patch: { block: v.block, reviews: made.reviews }, event: { ...event, values: made.values } };
+  const values = resolved.length ? { ...made.values, resolved } : made.values;
+  return { patch: { block: v.block, reviews: made.reviews }, event: { ...event, values } };
 }
 
 /**
@@ -194,24 +209,46 @@ function goneText(sent, kept) {
 }
 
 /**
+ * What the agent is told of its own resolved threads that it sent open with no reply: they stay resolved (settledBy,
+ * review-comments.mjs), and only a reply opens one. @param {any} existing  the review as it was @param {any} sent  the update
+ * @param {any} kept  the review it makes
+ */
+function ownSettled(existing, sent, kept) {
+  const resolved = (/** @type {any} */ block) =>
+    new Set(
+      (block.threads ?? []).filter((/** @type {any} */ t) => t.status === 'resolved' && startedBy(t, existing.handle)).map((/** @type {any} */ t) => t.id),
+    );
+  const [was, stays] = [resolved(existing.block), resolved(kept)];
+  const ids = (sent.threads ?? [])
+    .filter((/** @type {any} */ t) => t.status === 'open' && was.has(t.id) && stays.has(t.id))
+    .map((/** @type {any} */ t) => t.id);
+  if (!ids.length) return '';
+  return ids.length === 1
+    ? ` ${ids[0]} stays resolved: only a reply in it opens it again.`
+    : ` ${ids.join(', ')} stay resolved: only a reply in one opens it again.`;
+}
+
+/**
  * A review update’s threads (#133, #1143): an answer from before #1143 becomes threads first, the update’s comments
  * in any name but its agent’s are left out, and the threads it leaves out that others started stay. existing is the
  * item as the update reads it, reviews what to write beside it when that changed, and note what the agent is told
  * of comments left out. Not a review: the block as it is.
  * @param {any} found  the block item as it was @param {any} block  the update, validated
  * @param {Map<string, string | null>} [unread]  the statuses the person set that the agent hasn’t read (#2215)
+ * @param {Map<string, string>} [reopens]  the threads a reviewer opened again that it hasn’t read of, and who
  */
-export function revisedReview(found, block, unread = new Map()) {
+export function revisedReview(found, block, unread = new Map(), reopens = new Map()) {
   if (block.type !== 'review') return { existing: found, block, reviews: {}, note: '' };
   // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
   const existing = answerThreads(ownedAuthors(found));
   const own = ownComments(existing, block);
-  const kept = keptStatuses(own.block, keepReviewThreads(existing, readBack(existing, own.block), unread.keys()), unread, standing(existing, unread));
+  const theirs = keptReopens(keepReviewThreads(existing, readBack(existing, own.block), unread.keys()), reopens);
+  const kept = keptStatuses(own.block, theirs.block, unread, standing(existing, unread));
   return {
     existing,
     block: kept.block,
     reviews: existing === found ? {} : { reviews: existing.reviews },
-    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + kept.note,
+    note: droppedText(own.dropped, existing.handle) + goneText(block, kept.block) + ownSettled(existing, block, kept.block) + theirs.note + kept.note,
   };
 }
 

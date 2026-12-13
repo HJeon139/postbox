@@ -56,6 +56,9 @@ for (const width of [375, 1440, 2560])
       const shorter = TEXT.split('\n').slice(0, 2).join('\n');
       r.reviseTo(shorter, TEXT);
       expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-3', text: 'It mattered.' }] }).ok).toBe(true);
+      // Its author reads that first: until it has, its update leaves the comment open (review-cases.md, 3.36).
+      const { delivery } = room.app.rt;
+      await expect.poll(() => delivery.ungiven(r.itemOf().sessionId).length, { message: 'the author read the reply' }).toBe(0);
       const threads = r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === 'critic-3' ? { ...t, status: 'resolved' } : t));
       const block = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: shorter, threads };
       expect(r.tools('author').update_block({ block }).ok).toBe(true);
@@ -87,6 +90,26 @@ for (const width of [375, 1440, 2560])
         expect(f.words, 'with some of its words').toBeGreaterThan(30);
       }
     });
+
+test('2.1 under 700 px, a closed line leaves out “Its text changed”, which shows once it’s opened; wider, it’s on the line', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  const r = await withThreads(page, 'Changed, narrow');
+  const shorter = TEXT.split('\n').slice(1).join('\n');
+  r.reviseTo(shorter, TEXT);
+  replies(r, 1);
+  await synced(page, room.app);
+  const changed = lineOf(r, 'critic-1').getByText('Its text changed');
+  await expect(lineOf(r, 'critic-1').getByText('Open', { exact: true })).toBeVisible();
+  await expect(changed).toBeHidden();
+  await lineOf(r, 'critic-1').click();
+  await expect(changed).toBeVisible();
+  // Opened, no room is held for its first words, which are under it.
+  expect(await lineOf(r, 'critic-1').evaluate((el) => getComputedStyle(/** @type {Element} */ (el.querySelector('.rv-words'))).minWidth)).toBe('0px');
+  await lineOf(r, 'critic-1').click();
+  await expect(changed).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(changed).toBeVisible();
+});
 
 test('2.17 an app review’s threads, and a finished one on its older revision, are lines too', async ({ page }) => {
   const r = await withThreads(page, 'Older and app');
