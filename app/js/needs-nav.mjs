@@ -4,6 +4,7 @@
 // thread), waits for it to be drawn, then scrolls it into view, focuses it, and outlines it for a moment.
 
 import { conversationOf, needsOrder, whereNeeds } from '/shared/needs.mjs';
+import { answerControl } from './answer-control.mjs';
 import { client, itemIn, liveSessions } from './client.mjs';
 import { meId, needsMe } from './needs-mine.mjs';
 import { reach } from './open-threads.mjs';
@@ -105,12 +106,8 @@ async function landIn(itemId, thread, wanted, pressed) {
   // its frame) would read as the view having stopped short of the end, and be held there, the item under the composer (#410).
   const scroller = node.parentElement?.parentElement;
   (scroller?.matches('.sp-body') ? scroller : window).dispatchEvent(new Event('scroll'));
-  // What it asks, if it asks: never the reactions and actions under every message, where Enter would react to it (#168),
-  // nor a block’s Dismiss, in its header, where Enter would close what it asks.
-  const controls = [...node.querySelectorAll('button:not([disabled]), input, textarea, select')];
-  const control = controls.find((c) => !c.closest('.msg-actions, .dismiss'));
-  if (!control && !node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
-  if (acts === pressed) (control ?? node).focus({ preventScroll: true });
+  const control = answerControl(node);
+  if (acts === pressed) control.focus({ preventScroll: true });
   node.classList.remove('arrived');
   void node.offsetWidth;
   node.classList.add('arrived');

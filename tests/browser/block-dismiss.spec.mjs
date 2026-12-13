@@ -36,7 +36,13 @@ async function asked(page, title, /** @type {any} */ parts) {
   await synced(page, app);
   const item = () => rt.store.items(t.id).find((/** @type {any} */ i) => i.kind === 'block');
   const on = page.locator(`[data-block-item="${item().id}"]`);
-  return { on, item, dismiss: on.getByRole('button', { name: 'Dismiss', exact: true }), update: (to) => tools.update_block({ block: { ...block, ...to } }) };
+  return {
+    on,
+    item,
+    thread: t.id,
+    dismiss: on.getByRole('button', { name: 'Dismiss', exact: true }),
+    update: (to) => tools.update_block({ block: { ...block, ...to } }),
+  };
 }
 
 for (const width of [375, 1440])
@@ -98,3 +104,20 @@ test('leaving a review’s full screen from the corner lands on its own button, 
   await expect(on.locator('.block-head .err')).toHaveText('It wasn’t saved.');
   await expect(dismiss).toBeVisible();
 });
+
+/** What has focus when the person gets there: a choice’s option, a form’s field, a confirm’s button; never Dismiss. */
+const ANSWER = { choice: '.chip', form: '.block-body input', confirm: '.block-foot button' };
+
+for (const [kind, answer] of Object.entries(ANSWER)) {
+  test(`“Go to it”, where a ${kind} was before it was asked again, lands on its answer`, async ({ page }) => {
+    const { rt } = app;
+    const { on, item, update, thread } = await asked(page, `Asked again ${kind}`, KINDS[kind].block);
+    for (let i = 0; i < 3; i++) arrange.post(rt, thread, { kind: 'user', text: `Message ${i}.` });
+    expect(update({ title: 'Asked again' }).ok).toBe(true);
+    await synced(page, app);
+    await page.getByRole('button', { name: 'Go to it: Asked again' }).click();
+    await expect(on.locator(answer).first()).toBeFocused();
+    await expect(on.locator('.dismiss')).toBeVisible();
+    expect(item().closed).toBeFalsy();
+  });
+}

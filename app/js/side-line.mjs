@@ -1,6 +1,7 @@
 // The side-thread line in a conversation: who asked whom, the agent at work there, and how many messages it holds.
 
 import { whereNeeds } from '/shared/needs.mjs';
+import { answerControl } from './answer-control.mjs';
 import { client, liveSessions } from './client.mjs';
 import { h, icon, plural } from './dom.mjs';
 import { failedActions } from './failed-actions.mjs';
@@ -52,7 +53,7 @@ function goToCard(itemId, frames = 180, threadId = null) {
     return;
   }
   jumpTo(node);
-  (node.querySelector('button:not([disabled]), input, textarea, select') ?? node).focus({ preventScroll: true });
+  answerControl(node).focus({ preventScroll: true });
 }
 
 /**
