@@ -14,9 +14,11 @@ import { say, toast } from './ui.mjs';
  * What has left a composer and isn’t in its conversation yet (#2102): each shows as a row there from the press, so the
  * press is answered on the page in its own frame, however long the server takes. A message, or a `/` or `!` line.
  * `again` marks one on its way when Send now was pressed: if it fails, it’s tried again at once.
- * @type {{ threadId: string, text: string, attachments?: any[], sending: true, again: boolean }[]}
+ * @type {{ threadId: string, text: string, attachments?: any[], sending: true, again: boolean, line?: boolean }[]}
  */
 export const sending = [];
+/** Whether a `/` or `!` line is on its way: its words are in its row alone until it’s answered. */
+export const linesOnTheirWay = () => sending.some((row) => row.line);
 /** How long a sent message’s row waits for the message itself to reach the page, when the stream is late or held. */
 const SHOWN_MS = 10_000;
 
@@ -46,7 +48,7 @@ const onPage = (threadId, itemId) => !client.open.has(threadId) || !!itemIn(thre
  * what `run` does: whether it went. @param {string} threadId @param {string} text @param {() => Promise<boolean>} run
  */
 export async function handOff(threadId, text, run) {
-  const row = going(threadId, text);
+  const row = Object.assign(going(threadId, text), { line: true });
   try {
     return await run();
   } finally {

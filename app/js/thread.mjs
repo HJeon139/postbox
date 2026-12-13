@@ -34,6 +34,7 @@ import { agentMenu, agentsFor } from './mention-menu.mjs';
 import { messageActions } from './message-actions.mjs';
 import { closeThread, grow, loaded, more, openThread, refresh, toFirst, toLast } from './open-threads.mjs';
 import { handOff, outbox, outboxWait, pressSendNow, sending, sendMessage } from './outbox.mjs';
+import { placed, placeOf, placing } from './page-place.mjs';
 import { denialBlock, permissionBlock, toolAskBlock } from './permission-cards.mjs';
 import { openPermissions } from './permissions.mjs';
 import { pressing, still } from './press-still.mjs';
@@ -78,17 +79,13 @@ const workspaceLine = (se, here) =>
 
 // ── Transcript ──────────────────────────────────────────────────────────────────────────
 
-// Where a transcript was scrolled, kept while the view is rebuilt around it (opening or closing the panel), so a
-// rebuild doesn’t move you. Cleared once that rebuild has run.
-const kept = new Map();
-
 /** A live transcript for one thread. Returns { el, settle, scrollToEnd, setJump, destroy }. */
 export function mountTranscript(threadId, { inPanel = false } = {}) {
   const el = h('div.transcript', { id: inPanel ? null : 'main', tabindex: '-1', 'aria-label': 'Conversation', dataset: { thread: threadId } });
   const nodes = new Map();
   const pending = new Set();
   let raf = 0;
-  const was = kept.get(`${inPanel}:${threadId}`);
+  const was = placeOf(threadId, inPanel);
   // At the end of the transcript, one row per agent that’s thinking, calling tools or waiting on its background work
   // (#189): what it’s on right now, and a glimpse of its thinking. It goes while the agent writes, since the reply
   // itself shows then. It sits in the message column, like the messages (#83).
@@ -222,6 +219,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   openThread(threadId);
   all();
   const view = mountView({ el, inPanel, nodes, was });
+  placing(threadId, inPanel, view.keep);
   // The main pane skips items off screen, whose contents then leave the accessibility tree, so each says its place
   // (#1048, item-places.mjs).
   if (!inPanel) countItems(el);
@@ -386,11 +384,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       // Once its elements have left the page, its apps are let go (#930). Every view with apps, the side panel’s and
       // the pane’s too, destroys its transcript, so this one call covers them all.
       queueMicrotask(releaseApps);
-      if (where) {
-        const key = `${inPanel}:${threadId}`;
-        kept.set(key, where);
-        queueMicrotask(() => kept.delete(key));
-      }
+      placed(threadId, inPanel, where);
     },
   };
 }
@@ -1289,7 +1283,11 @@ export function mountComposer(threadId, { side = false } = {}) {
   });
 
   const quota = commands ? quotaLine(threadId, () => openSettings('connect')) : null;
-  const el = h('div.composer', h('div.col', status, asks, queue, menuBox, att, h('div.composer-box', plus, ta, action), hint, quota, file));
+  const el = h(
+    'div.composer',
+    { dataset: { draft: key } },
+    h('div.col', status, asks, queue, menuBox, att, h('div.composer-box', plus, ta, action), hint, quota, file),
+  );
 
   // Drop files: the main composer takes drops anywhere in the window. A side or topic composer takes drops on
   // its own panel (see dropZone below), and stops them there so the main composer doesn’t take them too.

@@ -6,6 +6,7 @@
 import { positionOf } from '/shared/item-index.mjs';
 import { client, reopen } from './client.mjs';
 import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail, replaceAsked } from './item-ranges.mjs';
+import { placedAt } from './page-place.mjs';
 import { windowOn } from './window-flag.mjs';
 import { PAGE } from './window-limits.mjs';
 import { forgetWork } from './work-cache.mjs';
@@ -101,7 +102,12 @@ export function openThread(threadId) {
   reopen();
   // With its first items, if the range doesn't start there, and those around its open asks: Home, ⌃J and an agent's
   // open-asks link are in place before any key or click can reach them.
-  void load(threadId, windowOn() ? `?limit=${PAGE}&head=${PAGE}&asks=${AROUND_ASK}` : '?limit=all', 'replace');
+  const rest = `head=${PAGE}&asks=${AROUND_ASK}`;
+  const latest = windowOn() ? `?limit=${PAGE}&${rest}` : '?limit=all';
+  // Around where the person was, when the page loaded itself (page-place.mjs). Gone since, it opens as it would.
+  const at = windowOn() ? placedAt(threadId) : null;
+  if (!at) return void load(threadId, latest, 'replace');
+  void load(threadId, `?around=${encodeURIComponent(at)}&limit=${PAGE}&${rest}`, 'replace').then((why) => why === 'gone' && load(threadId, latest, 'replace'));
 }
 
 /**
