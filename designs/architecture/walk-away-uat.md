@@ -61,7 +61,7 @@ Two things changed, both in the text of a turn. Neither is a card, a limit or a 
 | Change | Where | What it’s for |
 |---|---|---|
 | **The team settles and solves things itself** (`CARRY_ON`) | With the room’s other agents, so only where there are others | Sign-offs, open choices, causes outside the room, and turns that end on what they’ll do next |
-| **What the person asked for, in their words** (`standing-ask.mjs`) | In each turn whose own request doesn’t say it: one a teammate started, or the person’s “carry on” | Losing the plot. It comes fresh with each turn, so a compaction can’t drop it. The newest ask, up to 1,500 characters, with the id that reads the rest |
+| **What the person asked for, in their words** (`standing-ask.mjs`) | In each turn whose own request doesn’t say it: one a teammate started, or the person’s “carry on”. In a topic thread, what they asked there | Losing the plot. It comes fresh with each turn, so a compaction can’t drop it. The newest ask, up to 1,500 characters, with the id that reads the rest |
 
 Together they add about 2,000 characters to a turn. The request is found through an index of the person’s messages (`shared/marked-items.mjs`), so its cost doesn’t grow with the room.
 

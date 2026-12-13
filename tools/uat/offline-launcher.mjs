@@ -46,17 +46,6 @@ export const PROFILE = `(version 1)
 /** Codex’s connectors and its own browser run as the vendor’s, past the proxy’s hosts. @param {string[]} argv */
 export const withoutConnectors = (argv) => (argv[0] === 'app-server' ? [...argv, '-c', 'features.apps=false', '-c', 'features.computer_use=false'] : argv);
 
-/**
- * A lower limit for the harness’s own compaction, when the scenario sets one (`- compact-at:`): Claude Code’s by its
- * environment, Codex’s by its config. Antigravity’s can’t be set.
- * @param {string[]} argv @param {string|undefined} tokens
- * @returns {{ args: string[], env: Record<string, string> }}
- */
-export function compactAt(argv, tokens) {
-  if (!tokens) return { args: [], env: {} };
-  return { args: argv[0] === 'app-server' ? ['-c', `model_auto_compact_token_limit=${Number(tokens)}`] : [], env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: tokens } };
-}
-
 /** Whether the proxy connects a CONNECT request’s `host:port`. @param {string|undefined} target */
 export function allowed(target) {
   const [host, port] = String(target ?? '')
@@ -104,9 +93,8 @@ async function run() {
     if (log) appendFileSync(log, `${JSON.stringify({ at: Date.now(), refused: target })}\n`);
   });
   const { port } = /** @type {import('node:net').AddressInfo} */ (proxy.address());
-  const compact = compactAt(argv, process.env.POSTBOX_UAT_COMPACT_AT);
-  const args = ['-p', PROFILE, real, ...withoutConnectors(argv), ...compact.args];
-  const child = spawn('/usr/bin/sandbox-exec', args, { stdio: 'inherit', env: { ...proxyEnv(process.env, port), ...compact.env } });
+  const args = ['-p', PROFILE, real, ...withoutConnectors(argv)];
+  const child = spawn('/usr/bin/sandbox-exec', args, { stdio: 'inherit', env: proxyEnv(process.env, port) });
   // A signal to the group reaches the CLI directly, as in claude-launcher.mjs; one to this process alone is passed on.
   process.on('SIGINT', () => {});
   process.on('SIGTERM', () => child.kill('SIGTERM'));

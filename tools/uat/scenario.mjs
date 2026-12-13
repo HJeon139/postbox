@@ -134,11 +134,8 @@ export function parseScenario(md) {
     seedDiagrams: seedDiagramsOf(meta['seed-diagrams'], meta.seed),
     // Every run’s agents are kept off the person’s real GitHub; only `- github: real` hands it to them (github-guard.mjs).
     github: meta.github === 'real' ? 'real' : 'none',
-    // `- outside: none`: its Claude agents reach nothing outside this computer (tools/uat/offline-launcher.mjs).
+    // `- outside: none`: its agents reach nothing outside this computer (tools/uat/offline-launcher.mjs).
     outside: meta.outside === 'none' ? 'none' : 'open',
-    // `- compact-at: 75000`: with `- outside: none`, Claude Code and Codex compact a conversation past that many tokens,
-    // so a run reaches a compaction in the middle of a task (tools/uat/offline-launcher.mjs).
-    compactAt: count(meta['compact-at'], 1_000_000),
     summary: lines.filter((l) => l && !l.startsWith('#') && !/^- [\w-]+: /.test(l)).join('\n'),
     steps: count(meta.steps),
     // `- chain-limit: 3` (#508): the chain limit the run’s Postbox enforces (POSTBOX_CHAIN_LIMIT, shared/limits.mjs), so a
