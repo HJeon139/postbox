@@ -2,11 +2,29 @@
 
 Part of [the architecture](../architecture.md). A review block is a draft that agents and the person comment on, with recordings and pictures as evidence. This says how Postbox takes, keeps and plays those files, and how a comment points into them (#2219, #2220). Its boundaries are in [security-boundaries.md](security-boundaries.md), “A review’s media”.
 
-**Status.** Proposed, 12 December 2026. Nothing here is built. *Measured* means that day, on a Mac, in Chromium 156 and WebKit 27.2; Firefox wasn’t tested. The cases to test are in [review-media-cases.md](../review-media-cases.md).
+**Status.** Approved, 12 December 2026. Built: a bad file is skipped (1), and video and bigger GIFs (2), below in “Built so far”. The rest is proposed. *Measured* means that day, on a Mac, in Chromium 156 and WebKit 27.2; Firefox wasn’t tested. The cases to test are in [review-media-cases.md](../review-media-cases.md).
 
-## Today
+## Built so far
 
-A review takes up to 8 files (`LIMITS.appFiles`), each a PNG, JPEG, GIF or WebP of at most 5 MiB, 20 MiB together (`REVIEW_IMAGES`, `shared/limits.mjs`). One it can’t take refuses the whole review (`storeReviewFiles`, `server/review-files.mjs`) (#2219). The route, `/api/threads/:id/items/:itemId/files/:name`, sends a file whole. A remote host sends files inside the tool call (`server/remote/host/broker-files.mjs`).
+From an agent on this computer, a review takes up to 8 files (`LIMITS.appFiles`), each a PNG, JPEG, GIF, WebP, MP4, MOV, WebM or MKV of at most 100 MiB (`REVIEW_FILES`, `shared/limits.mjs`), with no limit on them together. From a remote host, pictures of at most 5 MiB, 20 MiB together, inside the tool call (`REVIEW_IMAGES`, `server/remote/host/broker-files.mjs`).
+
+```mermaid
+flowchart LR
+  A["blockFiles: is it the file the review has?"] -->|"same name, size and hash"| K["Kept, with nothing written"]
+  A -->|no| S["reviews/staged/: copied whole, hashed, synced"]
+  S --> P["place: renamed into item.files/, in the step that writes the item"]
+  K --> I["The item"]
+  P --> I
+  I --> T["tidy, once that’s on disk: copies the item no longer names go"]
+```
+
+- **The copy is made during the call** (`server/review-copies.mjs`). Until its item names it, it’s in `reviews/staged/`, which a start empties, so a crash leaves no file that’s shown and isn’t whole. Eight of 56 MB took 0.7 seconds (*measured*).
+- **`place` runs in the tick that writes the item,** beside a replaced text’s write: 22 ms at the median for eight files and the longest text, 50 at worst (*measured*), what [review-threads.md](review-threads.md) allows.
+- **A crash between the two** leaves a copy nothing names in the review’s folder. The review’s next update removes it, or the erase of its conversation.
+- **What the person has seen** is a file’s name, its path in the draft and its bytes. Only a change of those is a revision. A lost copy goes back under its own id, and is written in place.
+- **After the files are read,** the call asks again whether its turn still runs and the store is open: a Stop or an outage during a long copy refuses it.
+- **An older revision’s files:** an entry of `past` names them by name, path and SHA-256, only where the next one’s differ, as its title is kept.
+- **Six things here are simpler than the design below,** each until the pull request that needs the rest: no source record and no `state` (4), the check in `server/media-check.mjs` (5 moves it to `shared/`), the type checked once on the open file, whose size and times are compared before and after, up to 5 MiB of a file read at once to tell what it is, and replaced files kept by number alone, since eight of 100 MiB can’t pass 1 GiB (4).
 
 ## Decisions
 
@@ -31,7 +49,7 @@ flowchart LR
 
 ## The check
 
-`shared/media-check.mjs` decides what a file is from its bytes, never its name. It’s in `shared/` because a host’s install can’t carry the rest of `server/` (`hostFiles`, `server/remote/install-bundle.mjs`).
+`media-check.mjs` decides what a file is from its bytes, never its name. It goes to `shared/` with 5, because a host’s install can’t carry the rest of `server/` (`hostFiles`, `server/remote/install-bundle.mjs`).
 
 | Type | Known by | Drawn as |
 |---|---|---|
@@ -122,10 +140,12 @@ The route finds a file by its name and `?copy=<id>` on the item, never by a path
 
 ## On the page
 
-- **Video** uses the browser’s own controls and never starts by itself. Postbox adds a step of 1/30 second each way and “Comment on this frame”. Over 100 MiB, it loads nothing until it’s played.
-- **With reduced motion,** a GIF or an animated AVIF is a still with Play ([`intent.md`](../intent.md), “Reduced motion stops every animation”).
+- **Video** uses the browser’s own controls and never starts by itself. Its box never changes size, 16:9 and up to 800 px wide with the picture fitted inside, and any words about it are drawn in it: taking the video’s shape once it loaded moved Submit under a press, which was lost (*measured*). In a link, it goes before the link. Postbox adds a step of 1/30 second each way and “Comment on this frame”. Over 100 MiB, it loads nothing until it’s played.
+- **A file that can’t be shown** says whether Postbox no longer has it or the browser can’t play it, which a browser’s own error doesn’t tell, so the page asks the route for its first byte. One that failed before its metadata was in is tried once more. Chromium plays the sound of a video it can’t draw with no error, so one that’s 0 × 0 keeps its player, with words over it (*measured*).
+- **With reduced motion,** a GIF, an animated WebP, PNG or AVIF is a still with Play ([`intent.md`](../intent.md), “Reduced motion stops every animation”).
 - **A GIF** plays as the browser plays it until frame comments land. Then `ImageDecoder` ([WebCodecs](https://www.w3.org/TR/webcodecs/#imagedecoder-interface)) draws it on a canvas, with play, pause, a slider and steps. Without it, the GIF stays a plain image. The page sums the frames’ delays for a time, since WebKit’s decoder gives 0 (*measured*). A step back can take a second (*measured* at frame 180, 720p), so the old frame stays until the new one is ready.
-- **A player outlives a re-render.** Today a comment replaces the whole block (*measured*), which would stop a video. So the page moves each player, known by its copy and place in the draft, into the new block in the same task. Moved so, a video played on; in a later task, it stopped (*measured*).
+- **A player outlives a re-render.** Today a comment replaces the whole block (*measured*), which would stop a video. So the page moves each player, known by its copy and place in the draft, into the new block in the same task. Moved so, a video played on; in a later task, it stopped (*measured*). `moveBefore` keeps the browser’s own full screen too. WebKit has none, so Safari leaves its full screen, and plays on.
+- **Nothing loads as a block is drawn.** A player’s address waits in `data-src` until it’s known that none is there to move in, and the player comes near the screen, as a lazy picture does.
 
 ## Playing while it copies
 
@@ -172,7 +192,7 @@ media: {
 8. **Comments on a frame.**
 9. **A long text by its lines.**
 
-Four **can’t be reverted once released,** only fixed forward. An older Postbox would find files missing (2), copies that never end (4), host calls with no bytes in them (5), and marks it can’t read (7). 2, 4 and 7 change what a stored event means, so each raises `DATA_FORMAT` by one; 5 raises `PROTOCOL_VERSION`. 4 lands after comments move to the journal, whose queue it needs.
+Four **can’t be reverted once released,** only fixed forward. An older Postbox would find files missing (2), copies that never end (4), host calls with no bytes in them (5), and marks it can’t read (7). 2, 4 and 7 change what a stored event means, so each raises `DATA_FORMAT` by one (2 made it 3); 5 raises `PROTOCOL_VERSION`. 4 lands after comments move to the journal, whose queue it needs.
 
 ## Alternatives
 

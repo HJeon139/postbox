@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { rm, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import * as arrange from './arrange.mjs';
 import { fakeRequest } from './fake-http.mjs';
 import { png } from './review-files-fixture.mjs';
@@ -159,6 +160,14 @@ test('#2219 a copy is sent whole with no range, and at most 2 MiB of it to one, 
     assert.equal(r.headers['content-length'], String(to - from + 1));
     assert.deepEqual(r.bytes, bytes.subarray(from, to + 1));
   }
+});
+
+test('#2219 the page plays a video from Postbox’s own address alone, and an agent reads what a review takes, here and on a host', async () => {
+  const policy = String((await get('/')).headers['content-security-policy']);
+  assert.match(policy, /default-src 'self';/);
+  assert.doesNotMatch(policy, /media-src/, 'nothing widens it for media, here or hosted: one header serves both');
+  const show = TOOL_DEFS.find((d) => d.name === 'show_block')?.description ?? '';
+  assert.match(show, /PNG, JPEG, GIF, WebP, MP4, MOV, WebM or MKV, up to 100 MB each; from a remote host, pictures only, 5 MB each and about 12 MB together/);
 });
 
 test('#2219 a range past the end is a 416 with the file’s size; two, nonsense, or one of another file get the whole file', async () => {

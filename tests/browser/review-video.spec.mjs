@@ -108,6 +108,26 @@ test('#2219 a caption reworded in a diff moves the player to the new line, and r
   expect(await block.locator('.rv-line.del video').evaluate((v) => v.paused)).toBe(true);
 });
 
+test('#2219 a video the person plays goes on while they read far above it, and is there when they come back', async ({ page }) => {
+  const r = m.room('Read on');
+  for (let i = 0; i < 260; i++) m.app.rt.threads.addItem(r.t.id, { kind: 'user', text: `Message ${i}. ${'Words. '.repeat(20)}` });
+  await r.send('show_block', DRAFT, ['clip.mp4']);
+  const block = await r.open(page);
+  await play(block.locator('video'));
+  await through(page, async () => {
+    await page.mouse.move(600, 400);
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.wheel(0, -2000);
+          return page.getByText('Message 200.').isVisible();
+        },
+        { message: 'far above it' },
+      )
+      .toBe(true);
+  });
+});
+
 test('#2219 one video named twice is two players, each with its own time, also once the review is drawn again', async ({ page }) => {
   const r = m.room('Twice');
   await r.send('show_block', '![First](clip.mp4)\n\nBetween.\n\n![Second](clip.mp4)', ['clip.mp4']);

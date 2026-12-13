@@ -1,6 +1,6 @@
 # Review media: the case sheets for #2219 and #2220
 
-**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design and the plan. Sheet 1 is built (#2252). Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-media.md`](architecture/review-media.md).
+**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design and the plan. Sheet 1 is built (#2252), and sheet 2. Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-media.md`](architecture/review-media.md).
 
 How to read a row: **From** says what decided it. *Design*: one of the two docs. *Ruling*: the owner. *Today*: how it works now, kept. *New*: filled in here.
 
@@ -79,7 +79,7 @@ On this computer, up to 100 MiB a file, with no limit on them together. A remote
 | 2.17 | The person switches Preview to Lines | the same video is there, at the same time | New |
 | 2.18 | The draft names one video twice | two players, each with its own time | New |
 | 2.19 | A page still shows the revision before | that revision’s video plays | Today |
-| 2.20 | A ninth file is replaced, or the replaced ones pass 1 GiB | the oldest goes from the disk, the newest replaced one always stays, and a page that asks for a removed one says so at its place | Ruling; Design |
+| 2.20 | A ninth file is replaced | the oldest goes from the disk, the newest replaced one always stays, and a page that asks for a removed one says so at its place | Ruling; Design |
 | 2.21 | The conversation is erased, also with a crash midway | its files are gone from the disk once Postbox is up again | Design |
 | 2.25 | Postbox starts fresh, with its data set aside | no review’s files are left where a new room could find them | Design |
 | 2.22 | A review from before this opens | its pictures show | Today |
@@ -90,6 +90,23 @@ On this computer, up to 100 MiB a file, with no limit on them together. A remote
 | 2.28 | A host’s files fill the call, and many more have very long paths | the call still goes, with the rest skipped | New (#2252) |
 | 2.29 | A review changes from Markdown to code | it lists no skipped files | New (#2252) |
 | 2.30 | There’s no room to keep a good file | that file is skipped, with a reason in Postbox’s own words | New (#2252) |
+| 2.31 | The browser plays a video’s sound but can’t draw it, or it holds only sound | the player stays, with words over it and a download link | New (2) |
+| 2.32 | An agent comments while a video is in the browser’s own full screen | it stays there in Chromium; Safari leaves full screen, and plays on | New (2) |
+| 2.33 | Postbox quits while a page has a paused answer, or an upload is under way | the paused answer is cut off within 4 seconds; an upload that keeps moving finishes first, and one that stopped is ended by its own progress | New (2) |
+| 2.34 | A video has no alt text | the player is named by its file | New (2) |
+| 2.35 | The person clicks a video in Lines | it plays, and no comment box opens | New (2) |
+| 2.36 | They play a video and scroll far from it | it plays on, and is there when they come back | New (2) |
+| 2.37 | An unchanged file is named again with no room on the disk | the review keeps it | New (2) |
+| 2.38 | A file was lost, and its author sends it again unchanged | it shows, with no new revision | New (2) |
+| 2.39 | The same file is sent from a new path | the draft’s new address shows it | New (2) |
+| 2.40 | The person presses Stop, or the store closes, while a file copies | the call is refused, and no copy is left | New (2) |
+| 2.41 | A video finishes loading, or fails, while the person presses Submit | nothing moves, and the press counts | New (2) |
+| 2.42 | A video is inside a link | Play only plays; the link is beside it | New (2) |
+| 2.43 | The person opens an older revision whose file was since replaced | that revision’s own file, or its place says it’s no longer kept. One replaced before this shows today’s | New (2) |
+| 2.44 | The first try to load a video fails for a moment | it loads | New (2) |
+| 2.45 | A video is damaged partway | it stops there and says so | New (2) |
+| 2.46 | An agent reads what a review takes | it names videos, and the limits here and on a remote host | New (2) |
+| 2.47 | A conversation has many videos | each loads as it comes near the screen, as a picture does, and nothing moves as it loads | New (2) |
 
 ## 3. SVG and AVIF
 
@@ -134,6 +151,7 @@ Reviewed as a security change.
 | 4.14 | The review is dismissed mid-copy | the copy finishes | New |
 | 4.15 | A small picture is sent while two 10 GB videos copy | its copy ends before either video’s | Design |
 | 4.16 | Postbox crashes at any step | after a restart, no file is shown that isn’t whole, and no copy is left that nothing names | Design |
+| 4.17 | A review’s replaced files pass 1 GiB | the oldest go from the disk, and the newest replaced one always stays | Ruling; from 2.20 |
 
 ## 5. From a remote host, in pieces
 
