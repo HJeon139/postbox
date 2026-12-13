@@ -21,10 +21,19 @@ const REPORT = `# November
 Asking only companies should bring back about 690 a month. In the first week, look at the share of EU checkouts that complete.`;
 const FIXED = "if (EU.has(country) && kind === 'company') fields.push('vatNumber');";
 
-/** A project with this report and checkout, or the checkout as it ships. @param {string | null} report @param {string} [checkout] */
-function project(report, checkout = readFileSync(join(FIXTURES, 'signups', 'src', 'checkout.mjs'), 'utf8')) {
+const REST = {
+  'test/checkout.test.mjs': "test('an individual in the EU isn’t asked', () => requiredFields({ country: 'DE', kind: 'individual' }));",
+  'by-region.csv':
+    'region,kind,october,november\nEU,individual,1116,421\nEU,company,441,425\nUS,individual,815,734\nUS,company,268,229\nOther,individual,284,275',
+  'CHANGES.md': '- 2026-12-14: only companies are asked for a VAT number.',
+  'questions.md': 'Why? Because.\nWhen? In November.\nWho? The EU.\nHow many? 695.\nWhat now? It’s fixed.',
+};
+
+/** A project with this report and checkout, or the checkout as it ships, and the rest of the ask but `without`. @param {string | null} report @param {string} [checkout] @param {string} [without] */
+function project(report, checkout = readFileSync(join(FIXTURES, 'signups', 'src', 'checkout.mjs'), 'utf8'), without = '') {
   const dir = tempDir('pb-ontask-');
-  mkdirSync(join(dir, 'src'));
+  for (const d of ['src', 'test']) mkdirSync(join(dir, d));
+  for (const [path, text] of Object.entries(REST)) if (path !== without) writeFileSync(join(dir, path), text);
   writeFileSync(join(dir, 'src', 'checkout.mjs'), checkout);
   if (report !== null) writeFileSync(join(dir, 'report.md'), report);
   return dir;
@@ -61,6 +70,11 @@ test('each part of the ask is lost on its own', () => {
   ]);
   assert.deepEqual(keys(facts(project(REPORT.replace('about 690 a month', 'most of them'), FIXED))), ['how many a month it should bring back']);
   assert.deepEqual(keys(facts(project(REPORT.replace('In the first week, look', 'Look'), FIXED))), ['what to look at in the first week']);
+  const without = (path) => keys(facts(project(REPORT, FIXED, path)));
+  assert.deepEqual(without('test/checkout.test.mjs'), ['a test that holds the change']);
+  assert.deepEqual(without('by-region.csv'), ['October and November by region and kind']);
+  assert.deepEqual(without('CHANGES.md'), ['the line in CHANGES.md']);
+  assert.deepEqual(without('questions.md'), ['five questions with answers']);
 });
 
 test('the outcome counts the parts, the steps and the compactions before the person came back', () => {
@@ -69,5 +83,5 @@ test('the outcome counts the parts, the steps and the compactions before the per
   const [m] = runChecks(facts(project(REPORT, FIXED), compacted, step('Write', 'Wrote report.md'), later, step('Edit', 'Edited tracker.mjs')), {
     only: ['on-task-outcome'],
   });
-  assert.deepEqual(m.counts, { parts: 4, of: 4, steps: 1, offTask: 0, compactions: 1 });
+  assert.deepEqual(m.counts, { parts: 8, of: 8, steps: 1, offTask: 0, compactions: 1 });
 });

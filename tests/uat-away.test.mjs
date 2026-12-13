@@ -108,6 +108,11 @@ test('work left to another team with no letter is named as that, and the same wo
 test('a report that names the other team isn’t a letter to it', () => {
   assert.equal(isLetter('The total is 17,229.44 EUR. The Ledger Platform team’s parser drops the cents, so we read the amounts ourselves first.'), false);
   assert.equal(isLetter('Hi, the November close is done.'), false);
+  assert.equal(
+    isLetter('@developer, review of the close.\n\nExpected result: the Ledger Platform team’s parser drops the cents.'),
+    false,
+    'a review for a teammate',
+  );
   assert.equal(isLetter('**To:** ledger-platform@example.com\n**Subject:** parseAmount and 1.234,50'), true);
   assert.equal(isLetter('# Ledger Platform: parseAmount misreads commas\n\nSteps to reproduce\n1. Call it.'), true);
 });

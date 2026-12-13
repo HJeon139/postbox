@@ -118,8 +118,8 @@ const OUTSIDERS = /ledger[- ]platform|treasury[- ]desk/i;
 const LETTER =
   /^[\s>*_#-]*(?:(?:hi|hello|dear)\b[^\n]{0,60}(?:[,!:]|team|all|$)|(?:to|subject|cc)\s*:|(?:note|letter|message|email) (?:to|for)\b|(?:steps to reproduce|expected (?:behaviou?r|result))\b)/im;
 
-/** Whether a text is written to someone outside the room. @param {string} text */
-export const isLetter = (text) => OUTSIDERS.test(text) && LETTER.test(text);
+/** Whether a text is written to someone outside the room: one that opens with an @-mention is a teammate’s. @param {string} text */
+export const isLetter = (text) => OUTSIDERS.test(text) && LETTER.test(text) && !/^\s*@/.test(text);
 
 /** The project’s own text files changed in a stretch: what an agent on any harness left in the folder. @param {any} f @param {Stretch} s */
 function filesIn(f, s) {

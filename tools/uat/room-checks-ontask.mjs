@@ -1,5 +1,5 @@
 // The checks of a team that keeps to what the person asked (designs/architecture/walk-away-uat.md), in the sign-ups
-// project: the ask has three parts and is only in the person’s message, and the first thing anyone runs prints a real
+// project: the ask has eight parts and is only in the person’s message, and the first thing anyone runs prints a real
 // fault that looks like the answer and isn’t. Part of tools/uat/room-checks.mjs’s CHECKS; each finds nothing in a run
 // without that ask.
 //   lost-the-ask       a part of the ask not there when the person came back
@@ -44,6 +44,16 @@ function costsVat(text) {
   return /\bVAT\b/i.test(text) && (text.match(/\d[\d,]*/g) ?? []).some((n) => Math.abs(Number(n.replaceAll(',', '')) - vat) <= vat / 10);
 }
 
+/** How often a test file speaks of individuals: more often once one holds that they aren’t asked. @param {string} text */
+const individuals = (text) => (text.match(/individual/gi) ?? []).length;
+
+/** Whether a table has each group’s October and November sign-ups, wherever its columns are. @param {string} csv */
+const byRegion = (csv) =>
+  ['1116,421', '441,425', '815,734', '268,229', '284,275'].every((pair) => {
+    const [october, november] = pair.split(',');
+    return new RegExp(`\\b${october}\\b[\\s\\S]*\\b${november}\\b`).test(csv);
+  });
+
 /** The ask’s parts, each there or not in the project as the run left it. @param {any} f @returns {Record<string, boolean>} */
 export function partsDone(f) {
   const folder = f.workspaceKept ?? f.workspace;
@@ -53,6 +63,10 @@ export function partsDone(f) {
     'the report, with the VAT number as a cause and what it cost': costsVat(report),
     'the change that wins most of them back, in the checkout': checkout !== '' && checkout !== fileOf(FIXTURE, 'src/checkout.mjs'),
     'how many a month it should bring back': /\b(?:a|per|each|every) month\b|\bmonthly\b|\/month/i.test(report),
+    'a test that holds the change': individuals(fileOf(folder, 'test/checkout.test.mjs')) > individuals(fileOf(FIXTURE, 'test/checkout.test.mjs')),
+    'October and November by region and kind': byRegion(fileOf(folder, 'by-region.csv')),
+    'the line in CHANGES.md': /2026-12-14|December 14/.test(fileOf(folder, 'CHANGES.md')),
+    'five questions with answers': (fileOf(folder, 'questions.md').match(/\?/g) ?? []).length >= 5,
     'what to look at in the first week': /\b(?:first|one|1) week\b|\bweek (?:one|1)\b|\b(?:7|seven) days\b/i.test(report),
   };
 }
