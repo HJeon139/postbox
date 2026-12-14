@@ -19,6 +19,7 @@ Before this, an author kept its own threads only by sending every one back, whol
 - **What it is:** a block with `threads` and nothing beside it but `id`, and `type` or `version` if given. With any other field it’s a whole block, checked as one, and the refusal of an incomplete one for a review says to send the whole block or only `id` and `threads`.
 - **What’s checked:** that `id` is a review this agent showed, with the answers a whole update gets: no such block, or an answer it hasn’t read. On any other block: “threads is for a review; score-table is a table.”
 - **What it does:** the stored block with these entries, through the same path as a whole update that changes no content. It’s never a revision. When the app under review has new code since the last one, or its code was never recorded, the answer says: “The app has changed since revision 2: send the whole block to ask about it.”
+- **With `files`,** it’s refused: they go with a revision, so with the whole block.
 - **With `outcome` or `withdraw`,** those are applied as they are alone, and the answer says: “Your threads weren’t applied: send them as { id, threads }.” On a host the shim says it, in the call.
 
 ### An entry
@@ -38,7 +39,7 @@ Before this, an author kept its own threads only by sending every one back, whol
 How an entry is read, each from a call a real agent made in a recorded room:
 - **`threadId` is taken as `id`.** It’s the name every other Postbox tool and event uses. An entry with both, and different, is left out.
 - **A handle without its @, or in another case,** is that agent’s, and **a comment with no `author`** is the author’s own. Read strictly, the words of both would be dropped as the person’s.
-- **`comments: []` is no comments,** and a field sent as null is one not sent.
+- **`comments: []` is no comments,** and a field sent as null is one not sent, `threads` too.
 - **`status`** is `open`, `addressed`, `resolved` or `outdated`, so a copy passes as it was read. `addressed` means `resolved`, and `outdated` means nothing: only Postbox sets it. `edited` and the `outdated` record are ignored too.
 
 Two entries may name one thread: the second is decided on what the first left.
@@ -55,7 +56,7 @@ A thread only ever grows at its end, so a true copy, whole or a page, from now o
 
 Two comments match when their words are the same and so is their author. A name that’s neither the author’s nor anyone’s in the thread is the person’s, since agents write them as “The person”, “You” or “@person” (#1208). In a copy that names nobody else, a comment with no author is whoever’s words they are: an agent that sends a thread back without names doesn’t put others’ words in its own.
 
-A reply may also start with what it answers, with no name, as a review’s event gives a comment: another’s exact words, with more after them, are theirs. Sent alone, they’re the author’s, such as an “Agreed.” to an “Agreed.”
+A reply may also start with what it answers, with no name, as a review’s event gives a comment: another’s exact words, with more after them, are theirs. Sent alone, they’re the author’s, such as an “Agreed.” to an “Agreed.” And words with no name that nothing in the thread matches, before some that are there, are left out and named in the answer: they may be an old or rephrased reading of someone’s comment.
 
 **Old words don’t open a finished thread:** a reply in a resolved or outdated thread, all in words its author has said there already, changes nothing, whoever spoke since and whatever status it carries. It’s last round’s entry, sent along with the next, and the answer says the words are there.
 
@@ -99,7 +100,7 @@ flowchart TD
 
 **This update’s text is placed first,** so a thread whose text it takes is in the last row by then, and an update does what its text and then its entries would do in two calls.
 
-**The last cell** is the owner’s ruling of 13 December 2026, and one condition in `decide`. Of 18 open comments that met a revision in the recorded rooms, 12 lost their text in it, and nearly all were sent `resolved` with words. Addressed, each would stay in the draft with its old text and wait on the person until they press Resolve. As it was, it’s done: the reply is on its own revision, and a reviewer is asked to re-review as its text goes, with the reply and its old text. A reply that isn’t `resolved` opens it instead, since it may ask something. A thread someone has opened again off its text is open, and goes by the first row.
+**The last cell** is the owner’s ruling of 13 December 2026, and one condition in `decide`. Of 18 open comments that met a revision in the recorded rooms, 12 lost their text in it, and nearly all were sent `resolved` with words. Addressed, each would stay in the draft with its old text and wait on the person until they press Resolve. As it was, it’s done: the reply is on its own revision, and a reviewer is asked to re-review as its text goes, with its old text, and with the reply when it comes in the same call. One sent in a later call is in the thread, and asks nobody again. A reply that isn’t `resolved` opens it instead, since it may ask something. A thread someone has opened again off its text is open, and goes by the first row.
 
 **A change of status the author hasn’t read stands.** That’s the person’s Resolve or Reopen, and a reviewer’s reopening, by `reopen` or by a reply in a finished thread. While one waits in the author’s inbox, the thread keeps that status, if it still has it once this update’s text is in; the entry’s words are added all the same, and the answer says so. Only the newest such change counts, so a status the person set earlier doesn’t come back once their later one is past. A review’s event names every thread it opened (`reopened`), those a reply opened too. A reviewer’s new thread, or words in an open one, hold nothing back: an author that names the thread has read it, addressing asks that reviewer again, and the author hears the words next turn anyway. One that woke nobody, past the wake chain’s cap, holds nothing back either: there’s no entry to say the author hasn’t read it.
 
@@ -154,6 +155,7 @@ After where the review stands, starting with “The rest was applied.” when so
 | Copies with nothing new, and no change of status | “Nothing was new in critic-1, critic-2 and 10 more, so they’re as they were.” | no |
 | Its own words are there | “critic-1 already has those words, so they weren’t added again.” | yes |
 | `open`, with no words | “critic-1 stays resolved: only a new comment opens a thread again.” | yes |
+| No name, and it may be another’s | “1 comment with no name wasn’t added (critic-1): it comes before words already there, so it may be someone else’s. If it’s yours, send it alone.” | yes |
 | Another’s name | “1 comment in another name wasn’t added (critic-1): update_block adds only yours.” | yes |
 | A taken id | “note-1 was left out: that id is a comment on line 12. Use a new id for a new comment, or leave line out to reply there.” | yes |
 | Neither | “critic-4 was left out: it has neither a status nor a comment.” | yes |
@@ -207,7 +209,7 @@ An agent on the older guide sends every thread whole. Each is a copy, so it lose
 
 ## Each row, where it’s held and tested
 
-In `tests/review-updates.test.mjs`, `-status` and `-alone`, on the real Runtime, unless another file is named.
+In `tests/review-updates.test.mjs`, `-words`, `-status` and `-alone`, on the real Runtime, unless another file is named.
 
 | Row | Held by | Test |
 |---|---|---|
@@ -233,7 +235,7 @@ In `tests/review-updates.test.mjs`, `-status` and `-alone`, on the real Runtime,
 
 Between an app and a text, every thread loses its place, whatever it has: the format says so, not whether there’s a `content` or a line (`placedIn`). Each keeps its `outdated` record.
 
-- **The catalog takes a region** on an app’s review, and on any thread with that record, whatever its status. Else a review with a comment on a region couldn’t become a text, and that comment can’t be taken away.
+- **A region goes with the app it was on,** since the catalog takes one only on an app’s review, in every version of Postbox. Its name stays, as where the comment was. Opened again once the review is of an app again, it’s listed by that name and not drawn.
 - **One that’s opened again has no place in the new format,** so the page draws it above the draft, with where it was and its old text, as it draws those of a revision whose text wasn’t kept (`threadsAlone`, `app/js/review-threads.mjs`).
 
 ## Alternatives

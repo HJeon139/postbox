@@ -3,6 +3,7 @@
 /** What must always hold, and what it protects. */
 export const INVARIANTS = {
   'said once': 'a comment anyone said is on the review once: never lost, never doubled',
+  'nobody’s words change': 'a thread holds only what someone said, never an old or rephrased reading of it',
   'no thread goes': 'no update takes a comment thread away, its author’s own included',
   'threads make no revision': 'an update of threads alone is never a revision',
   'twice is once': 'the same update sent twice changes nothing and asks no one the second time',

@@ -219,7 +219,7 @@ Built. The agents’ contract, on today’s storage: [`architecture/review-updat
 | 6.13 | The same update is sent twice | nothing is added, opened or asked again | New |
 | 6.14 | Something is left out on a remote host | its agent is told at its next turn; of a wrong shape, in the call | New |
 | 6.15 | An update carries last round’s replies along with the next’s, in threads settled since | those stay as they are, whatever status the replies carry | New |
-| 6.16 | A name is “The person”, a bare handle, or missing; an id comes as `threadId`; `comments` is empty | it’s read as meant, and nobody’s words change hands | New |
+| 6.16 | A name is “The person”, a bare handle, or missing; an id comes as `threadId`; `comments` is empty | it’s read as meant, and nobody’s words change hands: words with no name that may be another’s are left out, and the answer says so | New |
 | 6.17 | A new comment is on a line past the end, on a quote that isn’t there, on half a selection, or under a region’s taken name | it’s left out, and the review still takes everyone else’s | New |
 | 6.18 | An id nobody has is sent `resolved`, or with no place | it’s left out as a mistyped one, not started as a comment | New |
 | 6.19 | A thread is full, or the review is | only the entry that doesn’t fit is left out; one that resolves makes room for the next | New |

@@ -49,6 +49,15 @@ const SAYS = [
     },
   },
   {
+    why: 'unsure',
+    host: true,
+    says: (ids, _many, told) => {
+      const n = told.reduce((sum, t) => sum + t.n, 0);
+      const what = n === 1 ? `1 comment with no name wasn’t added (${ids}): it comes` : `${n} comments with no name weren’t added (${ids}): each comes`;
+      return `${what} before words already there, so it may be someone else’s. If it’s yours, send it alone.`;
+    },
+  },
+  {
     why: 'done',
     host: false,
     says: (ids, many) =>

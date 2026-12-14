@@ -30,7 +30,7 @@ export function updateKind(block) {
 export function takeEntries(block) {
   if (block?.type !== 'review' && updateKind(block) !== 'threads') return { block, ...checkedEntries(undefined) };
   const { threads, ...rest } = block;
-  return { block: rest, ...checkedEntries(threads) };
+  return { block: rest, ...checkedEntries(threads ?? undefined) };
 }
 
 /** Why an update was refused: the catalog’s reasons, with the shape meant, and the way to change threads alone. @param {string[]} errors @param {any} block */
@@ -46,7 +46,7 @@ export const THREADS_APART = 'Your threads weren’t applied: send them as { id,
  */
 export function hostLeftOut(block) {
   const kind = updateKind(block);
-  if (kind === 'withdraw' || kind === 'outcome') return /** @type {any} */ (block).threads === undefined ? '' : THREADS_APART;
+  if (kind === 'withdraw' || kind === 'outcome') return /** @type {any} */ (block).threads == null ? '' : THREADS_APART;
   const { wrong } = takeEntries(block);
   return wrong.length ? `${leftOutText(wrong)} The rest was sent.` : '';
 }

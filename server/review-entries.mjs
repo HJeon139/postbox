@@ -44,23 +44,28 @@ function named(comments, said, { own, same }) {
  * second “Done.” is new once someone has spoken since the first.
  * @param {Sent[]} comments @param {Said[]} said  the thread’s @param {{ own: string, same: (c: Sent, s: Said) => boolean }} by
  *   own: the author’s @handle; same: whether two have the same words
- * @returns {{ words: string[], others: number, copy: boolean }}  words: the author’s new ones; others: how many in another
- *   name the thread never had; copy: whether it’s the thread sent back
+ * @returns {{ words: string[], others: number, unsure: number, copy: boolean }}  words: the author’s new ones; others: how
+ *   many in another name the thread never had; unsure: how many with no name that nothing there matches, before one that
+ *   does: an old or rephrased reading of someone’s comment, as likely as the author’s own; copy: whether it’s the thread sent back
  */
 export function newWords(comments, said, { own, same }) {
   const sent = named(comments, said, { own, same });
   const matches = (/** @type {Sent} */ c, /** @type {Said} */ s) => same(c, s) && (c.author === undefined || c.author === s.author);
   const copy = sent.some((c) => c.author !== undefined && c.author !== own) || (sent.length > 0 && said.length > 0 && matches(sent[0], said[0]));
   let from = copy ? 0 : said.findLastIndex((s) => s.author !== own) + 1;
+  const there = (/** @type {Sent} */ c) => said.some((s) => same(c, s));
+  const lastThere = comments.findLastIndex(there);
   let others = 0;
+  let unsure = 0;
   const words = [];
-  for (const c of sent) {
-    const at = said.findIndex((s, i) => i >= from && matches(c, s));
+  for (const [i, c] of sent.entries()) {
+    const at = said.findIndex((s, k) => k >= from && matches(c, s));
     if (at >= 0) from = at + 1;
+    else if (comments[i].author === undefined && i < lastThere && !there(c)) unsure++;
     else if (c.author === own || c.author === undefined) words.push(c.text);
-    else if (!said.some((s) => same(c, s))) others++;
+    else if (!there(c)) others++;
   }
-  return { words, others, copy };
+  return { words, others, unsure, copy };
 }
 
 /**
@@ -82,7 +87,7 @@ export function decide(entry, thread, { own, same, unread, fits }) {
   if (blank) return { left: 'it has neither a status nor a comment.' };
   const { status: was, said, gone } = thread;
   const finished = was === 'resolved' || gone;
-  const { words: made, others, copy } = newWords(comments, said, { own, same });
+  const { words: made, others, unsure, copy } = newWords(comments, said, { own, same });
   // A new comment under a taken id: nobody starts one already resolved, so one sent so is about the thread there is.
   if (thread.elsewhere && made.length > 0 && made.length === comments.length && !copy && !HANDLED.has(asks ?? '')) return { left: { taken: true } };
   // Last round’s reply, sent along with the next: its author’s own old words don’t open a finished thread.
@@ -95,9 +100,14 @@ export function decide(entry, thread, { own, same, unread, fits }) {
   const status = stands ? was : next;
   const full = fits(words, status);
   if (full) return { left: full };
-  const why = stands && (next !== was || (asks === 'open' && was === 'resolved')) ? 'unread' : whyAsIs(entry, thread, { replied, next, copy });
-  const told = why ? [{ why, status, ...(why === 'unread' ? { by: unread?.by } : {}) }] : [];
-  return { words, status, opens: finished && status === 'open' && was !== 'open', told: others ? [...told, { why: 'others', n: others }] : told };
+  const why =
+    stands && (next !== was || (asks === 'open' && was === 'resolved')) ? 'unread' : whyAsIs(entry, thread, { replied, next, copy, unsure: unsure > 0 });
+  const told = [
+    ...(why ? [{ why, status, ...(why === 'unread' ? { by: unread?.by } : {}) }] : []),
+    ...(others ? [{ why: 'others', n: others }] : []),
+    ...(unsure ? [{ why: 'unsure', n: unsure }] : []),
+  ];
+  return { words, status, opens: finished && status === 'open' && was !== 'open', told };
 }
 
 /**
@@ -116,11 +126,13 @@ function nextStatus({ status: was, gone, starter }, { asks, replied, own }) {
 
 /**
  * What the author is told where an entry did less than it may have meant, or nothing.
- * @param {Entry} entry @param {View} thread @param {{ replied: boolean, next: string, copy: boolean }} did
+ * @param {Entry} entry @param {View} thread @param {{ replied: boolean, next: string, copy: boolean, unsure: boolean }} did
  */
-function whyAsIs({ status: asks, comments }, { status: was, gone }, { replied, next, copy }) {
+function whyAsIs({ status: asks, comments }, { status: was, gone }, { replied, next, copy, unsure }) {
   const handled = HANDLED.has(asks ?? '');
   if (replied) return handled && gone ? 'done' : null;
+  // What was left out is said for itself.
+  if (unsure) return null;
   if (comments.length && !copy) return next === was ? 'said' : 'moved';
   if (next !== was) return null;
   if (handled && was === OUTDATED) return 'gone';

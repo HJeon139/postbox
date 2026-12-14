@@ -29,6 +29,8 @@ export function authorUpdates(room) {
   const note = { id: `own-${room.n}`, status: room.pick(['open', 'resolved']), line: 1, comments: [{ author: '@author', text }] };
   if (how === 'notes') threads.push(note);
   if (how === 'leaves out') threads = threads.filter(() => room.chance(50));
+  const bare = whole && how !== 'rewords its own' && room.chance(40);
+  if (bare) withoutNames(room, threads, (how === 'replies' || how === 'answers') && !stale ? target : null);
   const unread = [...room.said].filter(([, c]) => c.by === 'you' && !c.heard).map(([words]) => words);
   const { revision } = room.item();
   const alone = !whole && !['rewords', 'adds a line', 'renames'].includes(how) && room.chance(60);
@@ -43,7 +45,7 @@ export function authorUpdates(room) {
   };
   const r = room.tools('author').update_block({ block });
   room.tell(
-    `@author ${how}${whole ? '' : ', only what changes'}${stale ? ', from a copy it read before' : ''}${target ? ` (${target.id})` : ''}: ${r.message.slice(0, 110)}`,
+    `@author ${how}${whole ? '' : ', only what changes'}${bare ? ', with no names' : ''}${stale ? ', from a copy it read before' : ''}${target ? ` (${target.id})` : ''}: ${r.message.slice(0, 110)}`,
   );
   // A refusal gives it the person's answer, whole.
   room.hears(r.message);
@@ -53,11 +55,28 @@ export function authorUpdates(room) {
   if (alone && room.item().revision !== revision) room.breaks('threads make no revision', JSON.stringify(threads));
   if ((how === 'replies' || how === 'answers') && target)
     room.says('author', { threadId: target.id, text, status: status ?? (whole ? target.status : undefined) }, before);
-  // Nobody starts a comment already resolved: one sent so is left out.
-  if (how === 'notes' && note.status === 'open') room.says('author', { text }, before);
-  if (how === 'rewords its own' && own) room.says('author', { threadId: own.id, text, status: own.status }, before);
+  if (added(room, { how, note, own })) room.says('author', how === 'notes' ? { text } : { threadId: own.id, text, status: own.status }, before);
   room.newer(before, (id) => room.set.get(id)?.heard !== false);
   if (how !== 'rewords its own' && room.chance(30)) sendsAgain(room, block);
+}
+/**
+ * Whether a note, or a reworded comment of its own, is there: nobody starts a comment already resolved, and words alone
+ * on another line than the comment's are a new comment under a taken id. @param {any} room @param {any} sent
+ */
+function added(room, { how, note, own }) {
+  if (how === 'notes') return note.status === 'open';
+  if (how !== 'rewords its own' || !own) return false;
+  const now = room.threads().find((/** @type {any} */ t) => t.id === own.id);
+  return own.comments.length > 1 || own.status === 'resolved' || now.line === own.line;
+}
+
+/**
+ * Copies with no names, as the tool's schema has them. answered: the one the author answers, whose first words it may
+ * rephrase, where all of it is still there to tell them by. @param {any} room @param {any[]} threads @param {any} answered
+ */
+function withoutNames(room, threads, answered) {
+  if (answered?.comments.length > 2 && room.chance(50)) answered.comments[0].text = `rephrased: ${answered.comments[0].text}`;
+  for (const t of threads) t.comments = t.comments.map((/** @type {any} */ c) => ({ text: c.text }));
 }
 /** The author makes its last call once more, as after an answer it didn't get: nothing is left to do. @param {any} room @param {any} block */
 function sendsAgain(room, block) {

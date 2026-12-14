@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PERSON } from '../shared/review-comments.mjs';
+import { base } from './review-rereview-fixture.mjs';
 import { LINES, on, room, says } from './review-updates-fixture.mjs';
 
 const own = (/** @type {string} */ text) => says('@author', text);
@@ -52,44 +53,6 @@ test('6.3 the same with one new comment adds that one, last, also from a copy re
   }
 });
 
-test('6.4 “Done.” is added once someone has spoken since the last “Done.”, and before that it’s the same call again', () => {
-  const s = room([on('a', { more: [own('Done.')] }), on('b', { more: [own('Done.'), critic('Not yet.')] })]);
-  const said = s.short(['a', 'b'].map((id) => ({ id, comments: [{ text: 'Done.' }] })));
-  assert.deepEqual(s.words('a'), ['@critic Why?', '@author Done.']);
-  assert.deepEqual(s.words('b'), ['@critic Why?', '@author Done.', '@critic Not yet.', '@author Done.']);
-  assert.match(said, /a already has those words, so they weren’t added again\./);
-  // In a copy too: its first “Done.” is the one there, and its second is new.
-  const more = [own('Done.'), critic('Not yet.')];
-  const c = room([on('c', { more })]);
-  c.short([{ id: 'c', comments: [critic('Why?'), ...more, own('Done.')] }]);
-  assert.deepEqual(c.thread('c').comments, [critic('Why?'), ...more, own('Done.')]);
-});
-
-test('6.5 one of its comments sent with a word changed is added as new, and the old one stays', () => {
-  const more = [own('First.'), critic('No.'), own('Second.')];
-  for (const i of [1, 3]) {
-    const s = room([on('a', { more })]);
-    const copy = structuredClone(s.thread('a').comments);
-    copy[i].text = 'Reworded.';
-    s.short([{ id: 'a', comments: copy }]);
-    assert.deepEqual(s.thread('a').comments, [critic('Why?'), ...more, own('Reworded.')]);
-  }
-});
-
-test('6.6 words in another’s name are left out, in a reply, a copy and a new comment, and the answer says so', () => {
-  for (const author of ['you', 'The person', '@perf', '@critic']) {
-    const s = room([on('a'), on('b')]);
-    const said = s.short([
-      { id: 'a', comments: [{ text: 'Mine.' }, { author, text: 'Ship it.' }] },
-      { id: 'b', comments: [critic('Why?'), { author, text: 'Ship it.' }] },
-      { id: 'c', line: 3, comments: [{ author, text: 'Ship it.' }] },
-    ]);
-    assert.deepEqual([s.words('a'), s.words('b'), s.thread('c')], [['@critic Why?', '@author Mine.'], ['@critic Why?'], undefined], author);
-    assert.match(said, /2 comments in another name weren’t added \(a and b\): update_block adds only yours\./);
-    assert.match(said, /c was left out: its words are in another name/);
-  }
-});
-
 test('6.7 a new comment under a taken id is left out, and isn’t a reply there, unless it’s sent resolved', () => {
   const s = room([on('a'), on('b', { by: '@author', status: 'resolved' })]);
   const entry = (/** @type {string} */ id, /** @type {any} */ with_) => ({ id, line: 7, comments: [{ text: 'Is this right?' }], ...with_ });
@@ -101,6 +64,21 @@ test('6.7 a new comment under a taken id is left out, and isn’t a reply there,
   s.short([entry('a', { status: 'resolved', comments: [{ text: 'Done.' }] })]);
   assert.deepEqual(s.words('a'), ['@critic Why?', '@author Is this right?', '@author And this?', '@author Done.']);
   assert.equal(s.thread('a').line, 2);
+});
+
+test('6.7 another quote on the same line is another place, and an entry that repeats a word of the thread’s is about it', () => {
+  const quoted = (/** @type {number} */ from, /** @type {number} */ to) => ({
+    line: 2,
+    col: from,
+    endLine: 2,
+    endCol: to,
+    quote: LINES[1].slice(from - 1, to),
+  });
+  const s = room([{ ...on('a', { more: [own('ok')] }), ...quoted(1, 4) }]);
+  assert.match(s.short([{ id: 'a', ...quoted(6, 6), comments: [{ text: 'And this?' }] }]), /a was left out: that id is a comment on line 2/);
+  s.short([{ id: 'a', ...quoted(1, 4), comments: [{ text: 'Same place.' }] }]);
+  s.short([{ id: 'a', line: 7, comments: [{ text: 'Same place.' }, { text: 'One more.' }] }]);
+  assert.deepEqual(s.words('a'), ['@critic Why?', '@author ok', '@author Same place.', '@author One more.']);
 });
 
 test('6.7 a reply to a comment this update’s text moves goes by its line before or after', () => {
@@ -152,51 +130,6 @@ test('6.15 last round’s reply, sent along with the next, doesn’t open a comm
   assert.equal(s.words('a').length, 4, 'on an open one, it’s an answer to what was said since');
 });
 
-test('6.16 a bare handle, another case, “The person”, no name, threadId and no comments are each read as meant', () => {
-  const thread = on('a', { by: PERSON, more: [critic('Agreed.'), own('Noted.')] });
-  for (const names of [
-    ['The person', 'critic', 'Author'],
-    ['You', '@Critic', undefined],
-    [undefined, undefined, undefined],
-    ['@person', 'CRITIC', '@author'],
-  ]) {
-    const s = room([thread]);
-    const copy = thread.comments.map((c, i) => ({ text: c.text, ...(names[i] ? { author: names[i] } : {}) }));
-    const said = s.short([{ threadId: 'a', comments: [...copy, { text: 'New.' }] }]);
-    assert.deepEqual(s.thread('a').comments, [...thread.comments, own('New.')], names.join());
-    assert.doesNotMatch(said, /another name/);
-  }
-  const s = room([thread]);
-  s.short([{ threadId: 'a', id: 'a', status: 'resolved', comments: [] }]);
-  assert.equal(s.thread('a').status, 'addressed');
-  assert.match(s.short([{ threadId: 'a', id: 'b', status: 'resolved' }]), /b was left out: its id and its threadId differ\./);
-});
-
-test('6.16 in a copy that names someone else, a comment with no name is its author’s own, though another said the same', () => {
-  const s = room([on('a', { more: [critic('Agreed.')] })]);
-  s.short([{ id: 'a', comments: [critic('Why?'), { text: 'Agreed.' }] }]);
-  assert.deepEqual(s.words('a'), ['@critic Why?', '@critic Agreed.', '@author Agreed.']);
-});
-
-test('6.16 another’s words with no name, sent before the answer to them, stay theirs; sent alone, they’re the author’s', () => {
-  const more = [own('Done.'), critic('Still wrong.')];
-  const s = room([on('a', { more }), on('b', { more })]);
-  s.short([
-    { id: 'a', status: 'resolved', comments: [{ text: 'Still wrong.' }, { text: 'Fixed.' }] },
-    { id: 'b', comments: [{ text: 'Still wrong.' }] },
-  ]);
-  assert.deepEqual(s.thread('a').comments, [critic('Why?'), ...more, own('Fixed.')]);
-  assert.deepEqual(s.thread('b').comments, [critic('Why?'), ...more, own('Still wrong.')]);
-});
-
-test('6.16 a field sent as null is one not sent', () => {
-  const s = room([on('a')]);
-  s.short([{ id: null, threadId: 'a', status: null, line: null, comments: [{ text: 'Hm.', author: null }] }]);
-  assert.deepEqual(s.words('a'), ['@critic Why?', '@author Hm.']);
-  s.short([{ id: 'a', status: 'resolved', comments: null }]);
-  assert.equal(s.thread('a').status, 'addressed');
-});
-
 test('6.17 a new comment whose place isn’t in the draft is left out, and the review still takes everyone else’s', async () => {
   const s = room([on('a')]);
   const note = (/** @type {string} */ id, /** @type {any} */ place) => ({ id, comments: [{ text: 'Hm.' }], ...place });
@@ -215,6 +148,23 @@ test('6.17 a new comment whose place isn’t in the draft is left out, and the r
   const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: 2, comments: [{ line: 9, text: 'And this?' }] });
   assert.equal(r.ok, true, r.message);
   await s.settle();
+});
+
+test('6.17 a new comment under a region’s taken name is left out, and the rest of the update stands', () => {
+  const s = room([]);
+  const tools = s.rt.toolsFor(s.author.id);
+  assert.equal(tools.show_app({ id: 'app-1', title: 'One', code: '<p>1</p>', permissions: [] }).ok, true);
+  const { content: _c, ...rest } = /** @type {any} */ (base);
+  assert.equal(tools.show_block({ block: { ...rest, id: 'look', format: 'app', appId: 'app-1' } }).ok, true);
+  const region = { x: 1, y: 1, w: 9, h: 9, width: 100, height: 100, version: 1 };
+  const mark = (/** @type {string} */ id, /** @type {any} */ at) => ({ id, anchor: 'region 1', region: { ...region, ...at }, comments: [{ text: 'Dark.' }] });
+  const r = s.call({ id: 'look', threads: [mark('one', {}), mark('two', { x: 50 }), { id: 'one', comments: [{ text: 'And small.' }] }] });
+  assert.match(r.message, /two was left out: region 1 is another comment’s region; give this one the next number\./);
+  const look = s.rt.store.items(s.t.id).find((/** @type {any} */ i) => i.block?.id === 'look');
+  assert.deepEqual(
+    look.block.threads.map((/** @type {any} */ t) => [t.id, t.comments.length]),
+    [['one', 2]],
+  );
 });
 
 test('6.18 an id nobody has, sent resolved or with no place, is a mistyped one, not a new comment', () => {

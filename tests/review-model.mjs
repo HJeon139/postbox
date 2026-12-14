@@ -107,7 +107,7 @@ class Play extends ModelRoom {
     const any = this.threads().length ? this.pick(this.threads()) : null;
     const verdict = this.pick(['comment', 'approve', 'request_changes']);
     const text = this.words1('you');
-    const how = this.pick(['sets', 'sets', 'comments', 'comments', 'replies', 'decides', 'writes', 'stops', 'sends now']);
+    const how = this.pick(['sets', 'sets', 'comments', 'comments', 'replies', 'corrects', 'decides', 'writes', 'stops', 'sends now']);
     const submit = (/** @type {any[]} */ comments) => {
       this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1);
       if (comments[0]) this.says('you', comments[0], before);
@@ -120,6 +120,7 @@ class Play extends ModelRoom {
       if (how === 'sets' && any) this.personSets(any.id, status);
       if (how === 'comments') submit([{ line: 1 + this.r(this.lines().length), text }]);
       if (how === 'replies' && any) submit([{ threadId: any.id, text }]);
+      if (how === 'corrects') this.personCorrects(text, before);
       if (how === 'decides') submit([]);
       if (how === 'writes') this.rt.sendMessage(this.t.id, { text: `@${this.pick(HANDLES)} go on` });
       if (how === 'stops') this.personStops(this.pick(HANDLES));
@@ -129,6 +130,15 @@ class Play extends ModelRoom {
       if (!(/** @type {any} */ (e.status ?? /** @type {any} */ (e).statusCode))) throw e;
       this.tell(`  refused: ${/** @type {Error} */ (e).message.slice(0, 70)}`);
     }
+  }
+  /** The last comment of theirs in a thread, said again in other words, after it. @param {string} text @param {Map<string, string>} before */
+  personCorrects(text, before) {
+    const t = this.threads().find((/** @type {any} */ x) => x.comments.some((/** @type {any} */ c) => c.author === 'you'));
+    if (!t) return;
+    this.rt.act(this.t.id, this.item().id, '@correct', { threadId: t.id, text });
+    // Its event gives the words apart from a review’s comments, so it isn’t counted as heard.
+    this.says('you', { text }, before);
+    Object.assign(this.said.get(text) ?? {}, { heard: 1, told: true });
   }
   personSets(/** @type {string} */ id, /** @type {string} */ status) {
     const r = this.rt.act(this.t.id, this.item().id, '@status', { threadId: id, status });
@@ -176,6 +186,7 @@ class Play extends ModelRoom {
     const times = new Map();
     for (const t of threads) for (const c of t.comments) times.set(c.text, (times.get(c.text) ?? 0) + 1);
     for (const words of this.said.keys()) if (times.get(words) !== 1) this.breaks('said once', `${words} is there ${times.get(words) ?? 0} times`);
+    for (const [words] of times) if (!this.said.has(words)) this.breaks('nobody’s words change', words);
     for (const id of this.words.keys()) if (!threads.some((/** @type {any} */ t) => t.id === id)) this.breaks('no thread goes', id);
     const lines = this.lines();
     for (const t of threads) {

@@ -320,7 +320,7 @@ function recordOutcome(apps, sessionId, block, { se, threadId }) {
   const { id: _id, outcome, revision: _revision, ...sent } = block;
   const changed = Object.keys(sent).filter((k) => JSON.stringify(sent[k]) !== JSON.stringify(existing.block[k]));
   const differ = changed.filter((k) => k !== 'threads');
-  const apart = changed.includes('threads') ? ` ${THREADS_APART}` : '';
+  const apart = changed.includes('threads') && sent.threads !== null ? ` ${THREADS_APART}` : '';
   // Not a new revision: the draft the person answered is unchanged, and an answered block can’t be answered again.
   apps.threads.patchItem(where, existing.id, { block: { ...owned, outcome }, updatedAt: Date.now() });
   return {
@@ -362,7 +362,7 @@ function withdraw(apps, sessionId, block, { se, threadId }) {
   apps.bus.emit('block.withdrawn', { se: s, itemId: existing.id });
   return {
     ok: true,
-    message: `Withdrew block ${id}. The person sees it closed, with your reason, and it no longer waits on them.${block.threads === undefined ? '' : ` ${THREADS_APART}`}`,
+    message: `Withdrew block ${id}. The person sees it closed, with your reason, and it no longer waits on them.${block.threads == null ? '' : ` ${THREADS_APART}`}`,
   };
 }
 
