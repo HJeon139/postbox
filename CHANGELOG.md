@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.38.0 (2026-12-14)
+
+### Features
+
+- **review:** a review takes an SVG and an AVIF
+
+### Fixes
+
+- **review:** an SVG that repeats itself past a limit is skipped
+
 ## 5.37.1 (2026-12-14)
 
 ### Fixes
