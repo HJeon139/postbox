@@ -117,6 +117,8 @@ for (const [what, key] of [
   });
 
 test('a draft canceled at the end, with nothing below it: the comment read there stays where it is as replies come above it', async ({ page }) => {
+  // Slowed, the page is drawn shorter, without the box, before the replies come.
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
   const r = await review(page, 'Canceled at the end');
   expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 117, text: 'And this?' }] }).ok).toBe(true);
   await drawnNow(page, room);
