@@ -155,6 +155,7 @@ export async function start({
   await seed(rt, { dataDir, backend: firstReal, demo });
   // Each pass over what’s stored apart (startup-pass.mjs): one a stored record stops is logged, and Postbox starts.
   startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
+  startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
@@ -394,7 +395,8 @@ export async function start({
     // Projects: making one, its push repository, its folder and deleting one (server/project-routes.mjs).
     const projectsDid = await projectsRoute(rt, path, req.method, body, url.searchParams, config.hosted);
     if (projectsDid) return send(res, projectsDid.status, projectsDid.body);
-    if (path === '/api/files' && req.method === 'POST') return send(res, 201, await upload(req, { blobs, store }));
+    if (path === '/api/files' && req.method === 'POST') return send(res, 201, await upload(req, { blobs, store, uploads: rt.uploads, by: person.id }));
+    if ((m = path.match(/^\/api\/uploads\/([^/]+)\/stop$/)) && req.method === 'POST') return send(res, 200, rt.uploads.stopped(m[1], person.id));
     if (await storedFileRoute(store, blobs, path, req.method, res)) return;
     if ((m = path.match(/^\/api\/apps\/([^/]+)\/(check|event|note|state|query|open|publish|animating)$/)) && req.method === 'POST') {
       const id = decodePath(m[1]);

@@ -12,6 +12,9 @@ import { extensionOf } from './attachment-extension.mjs';
 import { httpError } from './helpers.mjs';
 import { shownName, storedName, uploadName } from './upload-name.mjs';
 
+/** The id a page gives an upload (#2064): “up_” and 16 to 64 letters, digits, “_” or “-”. */
+export const UPLOAD_ID = /^up_[A-Za-z0-9_-]{16,64}$/;
+
 /**
  * The attachments to store and deliver, each with only what Postbox knows of it. A file attachment whose upload is known
  * has that upload’s name (cleaned, if it was stored raw), type and size; one whose upload isn’t (removed while the
@@ -24,8 +27,37 @@ import { shownName, storedName, uploadName } from './upload-name.mjs';
  */
 export function sentAttachments(assets, list) {
   if (!Array.isArray(list) || !list.every((a) => a !== null && typeof a === 'object')) throw httpError(422, 'attachments is a list of files, each an object.');
-  return list.map((a) => (a.kind === 'project-file' ? projectFile(a) : upload(assets, a)));
+  return list.map((a) => {
+    if (a.kind === 'project-file') return projectFile(a);
+    return a.fileId === undefined && a.uploadId !== undefined ? arriving(a) : upload(assets, a);
+  });
 }
+
+/**
+ * A file still uploading as the message is sent (#2064), by the id its upload carries: its name, cleaned as an upload’s
+ * is, with the type and size the page read from it, until the upload settles it (server/arriving-uploads.mjs).
+ * @param {any} a
+ */
+function arriving(a) {
+  if (typeof a.uploadId !== 'string' || !UPLOAD_ID.test(a.uploadId))
+    throw httpError(422, 'An attachment still uploading is sent with the id of its upload, and this one’s isn’t one. Attach the file again.');
+  const type = typeof a.type === 'string' && a.type ? { type: a.type.slice(0, 100) } : {};
+  const size = Number.isSafeInteger(a.size) && a.size >= 0 ? { size: a.size } : {};
+  return { kind: 'file', uploadId: a.uploadId, name: uploadName(String(a.name ?? '')), ...type, ...size, upload: 'arriving' };
+}
+
+/**
+ * What follows an attachment’s name for an agent while its upload hasn’t landed (#2064): that it’s still on its way, or
+ * that it didn’t arrive, and why. Nothing for a file that’s there. @param {any} a
+ */
+export function uploadNote(a) {
+  if (a?.upload === 'arriving') return ' (still uploading)';
+  if (a?.upload === 'failed') return ` (didn’t arrive: ${a.error ?? 'its upload failed.'})`;
+  return '';
+}
+
+/** A stored upload as a message carries it: its id, and its name (cleaned, if stored raw), type and size. @param {any} f  as s.files has it */
+export const storedAttachment = (f) => ({ kind: 'file', fileId: f.id, name: storedName(f.name), type: f.type, size: f.size });
 
 /** @param {any} a */
 function projectFile(a) {
@@ -42,10 +74,7 @@ function projectFile(a) {
 /** @param {import('./asset-service.mjs').Assets} assets @param {any} a */
 function upload(assets, a) {
   const files = assets.store.state.files;
-  if (Object.hasOwn(files, a.fileId)) {
-    const f = files[a.fileId];
-    return { kind: 'file', fileId: f.id, name: storedName(f.name), type: f.type, size: f.size };
-  }
+  if (Object.hasOwn(files, a.fileId)) return storedAttachment(files[a.fileId]);
   return { kind: 'file', fileId: a.fileId, name: uploadName(String(a.name ?? '')) };
 }
 

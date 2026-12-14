@@ -6,8 +6,8 @@
 // Only what the composer already holds is kept: a file’s id, name, size and type, or a project file’s path.
 
 /**
- * @typedef {{ kind: 'file', name: string, size?: number, type?: string, fileId?: string, uploading?: boolean, percent?: number }
- *   | { kind: 'project-file', path: string }} DraftAttachment
+ * @typedef {{ kind: 'file', name: string, size?: number, type?: string, fileId?: string, uploading?: boolean, percent?: number,
+ *   uploadId?: string } | { kind: 'project-file', path: string }} DraftAttachment
  */
 
 /** The most files one kept draft holds in localStorage, so a draft can’t fill it. */

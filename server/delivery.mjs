@@ -10,11 +10,14 @@
 // - a take is stored when the turn starts, so a restart knows what the turn held, and a lost turn’s entries reopen
 //   once, as a resend (#466);
 // - entry.waiting is raised only for an agent that can start a turn now: not busy in Running, its session not failed,
-//   not held at the chain cap, and with a waiting entry that isn’t a notice.
+//   not held at the chain cap, and with a waiting entry that isn’t a notice;
+// - an entry whose message has a file still uploading is neither woken for nor taken until the file arrives or fails
+//   (#2064, server/arriving-uploads.mjs), whose end wakes its agent.
 //
 // Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
+import { waitsForFile } from './arriving-uploads.mjs';
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
@@ -169,9 +172,9 @@ export class Delivery {
     return this.waiting(sessionId).some((e) => this.canStart(e, se));
   }
 
-  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one the chain cap holds, or another’s turn still works on. @param {Entry} e @param {any} se  the agent’s session */
+  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one whose file still uploads, the chain cap holds, or another’s turn still works on. @param {Entry} e @param {any} se  the agent’s session */
   canStart(e, se) {
-    return !this.chainHeld(e) && !this.after.holds(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
+    return !waitsForFile(this.store, e) && !this.chainHeld(e) && !this.after.holds(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
   }
 
   /** A turn is over, however it ended: the agents whose entries waited for it (StartsAfter) may start. @param {{ id: string }} turn */
@@ -210,7 +213,10 @@ export class Delivery {
    * @returns {Taken[]}
    */
   take(sessionId, turnId, budget = Number.POSITIVE_INFINITY, threadId = undefined) {
-    const waiting = this.waiting(sessionId).filter((e) => threadId === undefined || e.threadId === threadId || e.source === 'notice');
+    // An entry whose file is still uploading isn’t taken, as a lead or with one, until it arrives (#2064).
+    const waiting = this.waiting(sessionId).filter(
+      (e) => (threadId === undefined || e.threadId === threadId || e.source === 'notice') && !waitsForFile(this.store, e),
+    );
     const se = this.store.pending.session(sessionId) ?? {};
     const lead = waiting.find((e) => this.canStart(e, se)) ?? waiting.find((e) => e.source !== 'notice');
     if (!lead) return [];
@@ -322,7 +328,7 @@ export class Delivery {
    */
   takeOne(sessionId, entryId, turnId) {
     const waiting = this.waiting(sessionId);
-    const e = waiting.find((x) => x.id === entryId);
+    const e = waiting.find((x) => x.id === entryId && !waitsForFile(this.store, x));
     if (!e) return [];
     const taken = [e, ...(e.message?.slash ? [] : waiting.filter((x) => x.source === 'notice'))];
     for (const x of taken) this.patch(x, { state: 'taken', takenBy: turnId });
