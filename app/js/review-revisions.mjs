@@ -59,7 +59,8 @@ export function inDraft(item, b, d, last) {
   // A thread its agent deleted, with the person’s unsent reply in it.
   const gone = [...writing].filter((id) => !threads.some((/** @type {any} */ t) => t.id === id));
   return [
-    ...shown.map((/** @type {any} */ t) => (t.outdated && typeof t.line === 'number' ? { ...t, line: Math.min(t.line, last) } : t)),
+    // In an app’s review a line is only where a comment was, before its format changed.
+    ...shown.map((/** @type {any} */ t) => (t.outdated && typeof t.line === 'number' && b.format !== 'app' ? { ...t, line: Math.min(t.line, last) } : t)),
     ...gone.map((id) => ({ id, status: OUTDATED, line: last, anchor: 'the whole app', comments: [] })),
   ];
 }

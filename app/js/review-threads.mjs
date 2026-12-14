@@ -29,8 +29,24 @@ export function threadBox(key, env) {
   return parts;
 }
 
-/** A thread of a revision whose text isn’t here to show it on, with where it was and what it was on. @param {any} t @param {any} env */
-export const threadAlone = (t, env) => threadOf(t, { ...env, alone: true });
+/**
+ * Whether a thread has a place in a review of this format: a part of an app, or a line of a text. One opened again after
+ * its review changed format has none (#2217). @param {any} b @param {any} t
+ */
+export const hasPlace = (b, t) => (b.format === 'app' ? t.anchor : t.line) !== undefined;
+
+/**
+ * Threads with no text here to show them on, each with where it was and what it was on: above the draft, those with no
+ * place in it; and of a revision whose text wasn’t kept, all of them. @param {any[]} threads @param {any} env
+ */
+export function threadsAlone(threads, env) {
+  const box = h(
+    'div.rv-bare',
+    threads.map((t) => threadOf(t, { ...env, alone: true })),
+  );
+  queueMicrotask(() => enhanceMarkdown(box));
+  return box;
+}
 
 /**
  * A thread the agent keeps on the block: one line, and opened, who said what under it. The person’s last comment in it
@@ -131,9 +147,9 @@ function commentsOf(t, env, { correcting, unfoldIn }) {
   return [all[0], more, all.slice(1)];
 }
 
-/** The line a thread was on, where the text on screen no longer has it. @param {any} t @param {any} env */
+/** The line a thread was on, where the text on screen no longer has it. An app’s part has none: its name is where it was. @param {any} t @param {any} env */
 function oldText(t, env) {
-  if (!t.outdated || (env.past && !env.alone)) return null;
+  if (!t.outdated || typeof t.line !== 'number' || (env.past && !env.alone)) return null;
   return h('blockquote.rv-old', t.outdated.excerpt.split('\n')[t.outdated.row ?? 0]);
 }
 
