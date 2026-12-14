@@ -27,7 +27,7 @@ export function holdFull(box) {
 }
 
 /** What shows, between the header and the controls, which stick to the box’s edges. @param {HTMLElement} box */
-const sightIn = (box) => ({
+export const sightIn = (box) => ({
   top: box.querySelector(':scope > .block-head')?.getBoundingClientRect().bottom ?? 0,
   bottom: box.querySelector(':scope > .review-bar')?.getBoundingClientRect().top ?? innerHeight,
 });
