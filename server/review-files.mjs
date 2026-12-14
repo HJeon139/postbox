@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
+import { updateKind } from '../shared/block-updates.mjs';
 import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
 import { AgentFileError, FILE_NAME, withAgentFile } from './agent-files.mjs';
@@ -195,13 +196,14 @@ function openSource(fh, st) {
  */
 export async function blockFiles(assets, sessionId, name, args, { threadId, opens = fromFolders(assets, sessionId) } = {}) {
   if (!carriesBlockFiles(name, args)) return { args };
-  const block = args.block;
-  // A withdraw or an outcome applies no revision, so files it carried would be kept with nothing to show them.
-  if (Object.hasOwn(block, 'withdraw') || Object.hasOwn(block, 'outcome'))
-    throw new AgentFileError('A review’s files go with a revision, not with a withdraw or an outcome. Send it without files.');
-  if (block.type !== 'review')
+  const { files: wanted, ...rest } = args.block;
+  // None of these makes a revision, so files with one would be kept with nothing to show them, or dropped without a word.
+  if (Object.hasOwn(rest, 'withdraw') || Object.hasOwn(rest, 'outcome') || (name === 'update_block' && updateKind(rest) === 'threads'))
+    throw new AgentFileError(
+      'A review’s files go with a revision, not with a withdraw, an outcome or threads alone. Send the whole block with them, or this without files.',
+    );
+  if (rest.type !== 'review')
     throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
-  const { files: wanted, ...rest } = block;
   const at = name === 'update_block' ? shownAt(assets, sessionId, String(rest.id ?? ''), threadId) : null;
   return { args: { ...args, block: rest }, ...(await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at })) };
 }

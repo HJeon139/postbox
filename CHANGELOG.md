@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.34.0 (2026-12-14)
+
+### Features
+
+- **hosts:** a host’s settings say which CLIs its login shell found, and why one wasn’t read
+
+### Fixes
+
+- **hosts:** a login shell that couldn’t start reads as a sentence
+
 ## 5.33.1 (2026-12-14)
 
 ### Fixes

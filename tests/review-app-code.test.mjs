@@ -73,6 +73,26 @@ test('every open review of the app is revised, another agent’s too, and each k
   await s.done();
 });
 
+test('another app’s open review beside it keeps its revision, its verdicts and whom it asked', async () => {
+  const s = await appRoom();
+  s.ok(s.tools('author').show_app({ id: 'two', title: 'Two', code: code('other'), permissions: [] }));
+  s.ok(s.tools('author').show_block({ block: { ...REVIEW, id: 'second', appId: 'two', required: ['critic', 'perf'] } }));
+  const second = () => s.store.items(s.t.id).find((/** @type {any} */ i) => i.block?.id === 'second');
+  s.ok(s.tools('perf').review_block({ blockId: 'second', revision: 1, verdict: 'approve' }));
+  await s.settle();
+  const was = structuredClone(second());
+  const asks = () => s.rt.delivery.inbox(s.se('critic').id).filter((/** @type {any} */ e) => e.source === 'rereview' && e.itemId === second().id).length;
+  assert.equal(asks(), 1);
+  const r = s.app({ code: code('v2') });
+  assert.equal(s.rev(), 2);
+  assert.doesNotMatch(r.message, /second/);
+  const { revision, reviews, asked, appCode, block } = second();
+  assert.deepEqual([revision, reviews, asked, appCode, block], [was.revision, was.reviews, was.asked, was.appCode, was.block]);
+  await s.end('author');
+  await s.done();
+  assert.equal(asks(), 1, 'critic isn’t asked of it again');
+});
+
 test('the app and its review stay together at the newest point, with no line for each version', async () => {
   const s = await appRoom();
   for (const v of ['v2', 'v3']) s.app({ code: code(v) });

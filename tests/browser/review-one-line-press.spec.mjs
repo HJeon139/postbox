@@ -5,6 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import { writeAsset } from '../../server/assets.mjs';
+import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { roundsRoom } from './review-rounds.mjs';
@@ -167,12 +168,12 @@ test('a comment that’s only code has the code’s first line as its words', as
   await expect(r.block.locator('.rv-one .rv-words')).toHaveText(['const a_b = `x`;', 'Code', 'ls __x__', 'See:']);
 });
 
-test('2.7 words its agent rewrites under a selection aren’t selected in their new reading', async ({ page }) => {
+test('2.7 words that change under a selection aren’t selected in their new reading', async ({ page }) => {
   const r = await room.open(page, 'Rewritten', { content: 'One.\nTwo.' });
-  const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.' };
+  // No update changes what a comment says (#2217), so the store is given it.
   const says = (/** @type {string} */ text) => {
     const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: '@author', text }] }];
-    expect(r.tools('author').update_block({ block: { ...base, threads } }).ok).toBe(true);
+    arrange.setItem(room.app.rt, r.where, r.itemOf().id, { block: { ...r.itemOf().block, threads } });
     return synced(page, room.app);
   };
   await says('It costs ten.');

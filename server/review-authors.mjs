@@ -1,6 +1,6 @@
 // Who wrote a review thread’s comments, as the rule since #1143 reads them: the person, or an agent’s @handle.
 
-import { author, PERSON } from '../shared/review-comments.mjs';
+import { author } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 
 /** Whether a comment’s author fits the rule: the person, or an agent’s @handle. @param {any} c */
@@ -24,23 +24,6 @@ export function ownedAuthors(it) {
   const own = `@${it.handle}`;
   const owned = threads.map((t) => ({ ...t, comments: t.comments.map((c) => (fits(c) ? c : { ...c, author: own })) }));
   return { ...it, block: { ...it.block, threads: owned } };
-}
-
-/**
- * A review update as its agent sent it, its authors read before the catalog checks the block (#1208). An agent sends
- * back the person’s comments as it read them, by “The person” (read_message) or “You” (earlier), or with a name the
- * rule doesn’t take. Each such comment reads as the person’s, so ownComments keeps it only where it is a comment the
- * person wrote in that thread, and leaves out any other, which it counts for the agent’s reply. A thread keeps what
- * it held, so its status still changes. Nothing becomes the person’s that wasn’t: only stored comments come back.
- * @param {any} block  the update, unchecked
- */
-export function echoedAuthors(block) {
-  if (block?.type !== 'review' || !Array.isArray(block.threads)) return block;
-  const threads = block.threads.map((t) => {
-    if (!Array.isArray(t?.comments)) return t;
-    return { ...t, comments: t.comments.map((c) => (fits(c) ? c : { ...c, author: PERSON })) };
-  });
-  return { ...block, threads };
 }
 
 /** The longest author a refusal quotes back. */

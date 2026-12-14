@@ -155,8 +155,8 @@ test('#2216 an author turn that only replies, without revising or addressing, wa
   assert.equal(s.rereviews('critic').length, 0);
 });
 
-test('#2216 a reviewer that answers “not yet” in its addressed thread, with no reopen, is asked again at the author’s next update', async () => {
-  for (const next of ['sends it resolved', 'adds a section', 'replies', 'renames it']) {
+test('#2216 a reviewer that answers “not yet” in its addressed thread, with no reopen, is asked again once the author answers there or revises', async () => {
+  for (const next of ['adds a section', 'replies', 'sends it resolved, then replies', 'renames it, then replies']) {
     const s = setup();
     const review = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
     review({ verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
@@ -169,11 +169,14 @@ test('#2216 a reviewer that answers “not yet” in its addressed thread, with 
     await s.settle();
     assert.equal(s.thread('critic-1').status, 'addressed', 'a reply leaves it addressed');
     const { content } = s.item().block;
-    if (next === 'sends it resolved') s.update({ threads: resolved() });
+    // With nothing said there, it isn’t an answer.
+    if (next.startsWith('sends it resolved')) s.update({ threads: resolved() });
     if (next === 'adds a section') s.update({ content: `${content}\n\nWhy first: it is cheap.`, previous: content, threads: resolved() });
-    if (next === 'replies')
+    if (next.startsWith('renames it')) s.update({ title: 'plan-2.md', threads: resolved() });
+    await s.settle();
+    if (next !== 'adds a section') assert.equal(s.rereviews('critic').length, 1, next);
+    if (next.endsWith('replies'))
       s.update({ threads: resolved().map((/** @type {any} */ th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'It says so now.' }] })) });
-    if (next === 'renames it') s.update({ title: 'plan-2.md', threads: resolved() });
     await s.settle();
     assert.equal(s.rereviews('critic').length, 2, next);
     assert.match(formatMessage(s.rereviews('critic')[1].message), /critic-1/);

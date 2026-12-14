@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepReviewThreads } from '../server/review-comments.mjs';
 import { renderMarkdown } from '../shared/markdown.mjs';
 import { stripTags } from '../shared/markdown-inline.mjs';
 import { anchorOf, commentAt, commentErrors, quoteOf, toSource, toText } from '../shared/review-comments.mjs';
@@ -171,24 +170,3 @@ test('#179: what the agent reads: line, columns and the quote', () => {
 
 // Review of #255’s fix: a reviewer who only replied in the person’s thread doesn’t lock it; their words stay. Since
 // #1143 the person’s thread follows its text as a reviewer’s does, and the agent adds only its own comments.
-test('#133: in the person’s thread a reviewer replied in, the agent adds its own comments, but keeps every word and the place', () => {
-  const c1 = {
-    id: 'c1',
-    line: 1,
-    status: 'open',
-    comments: [
-      { author: 'You', text: 'Too long.' },
-      { author: '@critic', text: 'Agreed.' },
-    ],
-  };
-  const existing = { handle: 'researcher', reviews: [{ handle: 'critic', threads: ['c1'] }], block: { content: 'a\nb', threads: [c1] } };
-  const sent = [
-    { author: 'You', text: 'Too long.' },
-    { author: '@critic', text: 'Ship it.' },
-    { author: 'You', text: 'Cut it.' },
-    { author: '@researcher', text: 'Cut.' },
-  ];
-  const out = keepReviewThreads(existing, { content: 'a\nb', threads: [{ ...c1, line: 2, status: 'resolved', comments: sent }] });
-  // The person started it, so the agent’s resolve makes it addressed (#2216).
-  assert.deepEqual(out.threads, [{ ...c1, status: 'addressed', comments: [...c1.comments, sent[3]] }]);
-});

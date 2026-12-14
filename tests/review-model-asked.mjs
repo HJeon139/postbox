@@ -9,14 +9,22 @@ export function timesAsked({ rt, ids }) {
   return new Map(HANDLES.map((h) => [`@${h}`, times(h)]));
 }
 
-/** After an update of the author's. @param {any} room @param {Map<string, string>} before  each thread's status @param {Map<string, number>} asked  timesAsked before it */
-export function checkAsked(room, before, asked) {
+/**
+ * After an update of the author's. A starter's word in its addressed thread is answered by the author's there, or by a revision.
+ * @param {any} room @param {{ statuses: Map<string, string>, said: Map<string, number>, revision: number, asked: Map<string, number>, block: string, owed: boolean }} before
+ *   said: how many comments each thread had; asked: timesAsked; owed: whether a wake that didn't go is still to be sent
+ */
+export function checkAsked(room, { statuses, said, revision, asked, block, owed }) {
   const now = timesAsked(room);
+  const changed = JSON.stringify(room.item().block) !== block;
+  if (!changed && !owed && HANDLES.some((h) => now.get(`@${h}`) !== asked.get(`@${h}`)))
+    room.breaks('no empty turn', 'asked by an update that changed nothing');
   for (const t of room.threads()) {
     const starter = t.comments[0].author;
-    const due = t.status === 'addressed' && starter !== PERSON && (before.get(t.id) !== 'addressed' || room.spokeIn.has(t.id));
+    const answered = t.comments.length > (said.get(t.id) ?? 0) || room.item().revision !== revision;
+    const due = t.status === 'addressed' && starter !== PERSON && (statuses.get(t.id) !== 'addressed' || (room.spokeIn.has(t.id) && answered));
     if (due && now.get(starter) === asked.get(starter) && !room.item().unasked?.includes(starter.slice(1)))
       room.breaks('addressed is asked', `${starter}, for ${t.id}`);
-    room.spokeIn.delete(t.id);
+    if (answered || t.status !== 'addressed') room.spokeIn.delete(t.id);
   }
 }

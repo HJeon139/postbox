@@ -110,8 +110,7 @@ Built in stage 3, before the journal, which changes nothing of it: each replaced
 - **A reply opens a finished thread,** and so does the person’s Reopen, or a reviewer’s on one it started, on a resolved one. A line comment is back on its line if every revision after `on` kept that line, by their `kept` runs. A quote goes where the draft has it exactly once, else on its line if that was kept and still has it. Otherwise it opens on the line it had, shown on the last one if the draft is shorter now (the line stored is never cut to fit, or the next reopening would count from the wrong one), tagged “Its text changed” with its old text quoted, so it’s never on other text without a sign. Over 12,000 random rooms this put line comments where placing them at each revision would, 180,470 of 180,470. It tagged 13% of quotes as changed that placing at each revision would have kept on their words, nearly all short ones that repeat; none landed on other text without the tag.
 - **An Approve settles** the addressed threads its sender started, the person’s as a reviewer’s.
 - **Closed is the review’s state, not its threads’.** Closing writes nothing to the journal. `update_block` opens the review again, with its threads as they were, when its content changes; any other is written on it, closed.
-- **Echoes.** An entry whose first comment is the thread’s first is that thread sent back. Its texts are counted against the thread’s, by hash, and only what’s left over is new. So a thread sent back whole, or as a page showed it, adds nothing. Any other entry is all new words. An echo’s `open` never opens a finished thread.
-- **An entry in `update_block`** is `{ id, status?, comments? }` for a thread there is; with neither, it’s left out. An echo’s place is ignored. Any other entry may repeat the thread’s place or leave it out; with another place it’s left out, saying to use a new id. An echo of a deleted thread changes nothing.
+- **An entry in `update_block`** is `{ id, status?, comments? }`, and what it does is [`review-updates.md`](review-updates.md)’s, built on today’s storage: which of its words are new, the status it leaves, and when it’s left out. A thread sent back whole, or as a page showed it, adds nothing. Here its words are compared by hash. A copy of a deleted thread changes nothing.
 
 ### Deleting a thread
 
@@ -158,7 +157,7 @@ The prototype ran 1,400 random rooms on the real store, with failed and half-wri
 
 ## Existing rooms
 
-A review moves on its first write, or in a background pass, one at a time. The queue reads it as `revisedReview` does (`server/review-person.mjs`), with comments kept only in an old answer. It writes the journal, then one `item.patch` that adds `review` and `reviewers`, replaces `block` whole without its threads, and sets `reviews` and `unasked` to `null`: a key set to `undefined` isn’t in the event log’s JSON, so a restart would bring it back. Readers look for `review` first, so one that runs while the event is held reads the old shape, whole, or the new. Until then readers build the first page from the old shape. A moved thread’s `on` is the current revision, or its `outdated.revision`. It’s filed under the revision `item.past` has it under.
+A review moves on its first write, or in a background pass, one at a time. The queue reads it as `reviewUpdate` does (`server/review-update.mjs`), with comments kept only in an old answer. It writes the journal, then one `item.patch` that adds `review` and `reviewers`, replaces `block` whole without its threads, and sets `reviews` and `unasked` to `null`: a key set to `undefined` isn’t in the event log’s JSON, so a restart would bring it back. Readers look for `review` first, so one that runs while the event is held reads the old shape, whole, or the new. Until then readers build the first page from the old shape. A moved thread’s `on` is the current revision, or its `outdated.revision`. It’s filed under the revision `item.past` has it under.
 
 `DATA_FORMAT` goes up by one, by hand, since a stored `item.patch` means something new (`server/store-format.mjs`). An older Postbox then refuses the folder, naming the version to run. A fresh start removes `reviews` too (`server/store-recover.mjs`).
 
@@ -166,7 +165,7 @@ A review moves on its first write, or in a background pass, one at a time. The q
 
 The journal and the index stay on the laptop. On the host, `show_block` and `update_block` are queued while the laptop is away, and `review_block` asks (`TOOL_ROUTES`, `shared/remote-protocol-constants.mjs`), as today. The host’s snapshot has each review’s first page. Past it, a read needs the link, and says so.
 
-The host checks an update with its own catalog (`hostUpdateRefusal`, `shared/block-updates.mjs`), so an older daemon would refuse `delete`. `PROTOCOL_VERSION` goes up by one with each of the two contract changes below, and a host is updated before its agent’s next turn.
+The host checks an update with its own catalog (`hostUpdateRefusal`, `shared/block-updates.mjs`), so an older daemon would refuse `delete`. An update that sends changes left `PROTOCOL_VERSION` as it was ([`review-updates.md`](review-updates.md), “Remote hosts”): a host is updated by its version before its agent’s next turn, and a higher protocol cuts off the turns running at the upgrade. Deleting decides for itself, knowing that.
 
 ## The order it’s built in
 

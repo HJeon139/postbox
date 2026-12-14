@@ -4,17 +4,51 @@
 
 import { notShown, withShape } from './block-examples.mjs';
 import { validateSent } from './review-content.mjs';
+import { checkedEntries, leftOutText } from './review-entries.mjs';
+
+/** What a block that changes only a review’s threads may hold beside them. */
+const SHORT = new Set(['id', 'type', 'version', 'threads']);
 
 /**
  * What an update_block does, in the order Postbox applies it (#854): withdraws the block, records an outcome on it,
- * or replaces it with a whole block, which validateBlock checks. Postbox and a host’s daemon and shim read it alike.
+ * changes only a review’s threads (#2217), or replaces it with a whole block, which validateBlock checks. Postbox and a
+ * host’s daemon and shim read it alike.
  * @param {unknown} block  the update as the agent sent it
- * @returns {'withdraw' | 'outcome' | 'block'}
+ * @returns {'withdraw' | 'outcome' | 'threads' | 'block'}
  */
 export function updateKind(block) {
   if (block === null || typeof block !== 'object') return 'block';
   if (Object.hasOwn(block, 'withdraw')) return 'withdraw';
-  return typeof (/** @type {{ outcome?: unknown }} */ (block).outcome) === 'string' ? 'outcome' : 'block';
+  if (typeof (/** @type {{ outcome?: unknown }} */ (block).outcome) === 'string') return 'outcome';
+  return Object.hasOwn(block, 'threads') && Object.keys(block).every((k) => SHORT.has(k)) ? 'threads' : 'block';
+}
+
+/**
+ * An update without the changes to its review’s threads, which aren’t the catalog’s to check, and those changes, each
+ * one’s shape checked (review-entries.mjs). Any other block as it is. @param {any} block  the update as the agent sent it
+ */
+export function takeEntries(block) {
+  if (block?.type !== 'review' && updateKind(block) !== 'threads') return { block, ...checkedEntries(undefined) };
+  const { threads, ...rest } = block;
+  return { block: rest, ...checkedEntries(threads ?? undefined) };
+}
+
+/** Why an update was refused: the catalog’s reasons, with the shape meant, and the way to change threads alone. @param {string[]} errors @param {any} block */
+export const updateRefused = (errors, block) =>
+  `The update was invalid and wasn’t applied: ${withShape(errors, block)}${block?.threads === undefined ? '' : ' Send the whole block, or to change only its comments, { id, threads } alone.'}`;
+
+/** What the agent is told of threads sent with an outcome or a withdrawal, which changes nothing else. */
+export const THREADS_APART = 'Your threads weren’t applied: send them as { id, threads }.';
+
+/**
+ * What of an update_block a host can say at once wasn’t applied, though the rest is sent on: its agent reads “sent”
+ * before Postbox sees the call. '' when there’s nothing. @param {unknown} block  the update as the agent sent it
+ */
+export function hostLeftOut(block) {
+  const kind = updateKind(block);
+  if (kind === 'withdraw' || kind === 'outcome') return /** @type {any} */ (block).threads == null ? '' : THREADS_APART;
+  const { wrong } = takeEntries(block);
+  return wrong.length ? `${leftOutText(wrong)} The rest was sent.` : '';
 }
 
 /**
@@ -25,8 +59,8 @@ export function updateKind(block) {
  */
 export function hostUpdateRefusal(block) {
   if (updateKind(block) !== 'block') return null;
-  const v = validateSent(block, { origins: 'later' });
-  return v.ok ? null : `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}`;
+  const v = validateSent(takeEntries(block).block, { origins: 'later' });
+  return v.ok ? null : updateRefused(v.errors, block);
 }
 
 /**

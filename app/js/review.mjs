@@ -24,7 +24,7 @@ import { focusQuote, renderPreview } from './review-preview.mjs';
 import { comparedWith, inDraft, viewed } from './review-revisions.mjs';
 import { keepSelection } from './review-selection.mjs';
 import { withDelimiter } from './review-table.mjs';
-import { threadAlone, threadBox as threadsFor } from './review-threads.mjs';
+import { hasPlace, threadsAlone, threadBox as threadsFor } from './review-threads.mjs';
 import { viewOf } from './review-view.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
@@ -118,15 +118,10 @@ export function renderReview(now, item, ctx, kit) {
     return node;
   };
 
-  if (past && (past.text === null || b.format === 'app')) {
-    const bare = h(
-      'div.rv-bare',
-      threads.map((t) => threadAlone(t, threadEnv)),
-    );
-    box.append(bare);
-    queueMicrotask(() => enhanceMarkdown(bare));
-    return ended();
-  }
+  const unread = past !== null && (past.text === null || b.format === 'app');
+  const alone = unread ? threads : threads.filter((t) => !hasPlace(b, t));
+  if (alone.length || unread) box.append(threadsAlone(alone, threadEnv));
+  if (unread) return ended();
   if (b.format === 'app') {
     const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox });
     const pins = app.querySelector('.rv-pins');

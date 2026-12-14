@@ -46,14 +46,21 @@ test('#2216 an author’s status alone never reopens what its starter or the per
   await s.settle();
 });
 
-test('#2216 a reply to a thread whose text the same update takes leaves it outdated, and one resolved then reopens', async () => {
+test('6.10 a reply to a thread whose text the same update takes opens it, sent resolved or not, unless it’s sent resolved to one that’s done', async () => {
   const s = await reviewed();
   s.critic({ resolve: ['critic-1'] });
   await s.settle();
   const threads = s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'Reworded.' }] }));
   s.update({ content: V1.replace('We index first.', 'We index last.').replace('Last line.', 'The end.'), previous: V1, threads });
-  assert.deepEqual([s.thread('critic-1').status, s.thread('perf-2').status], ['addressed', 'outdated']);
-  assert.ok(s.thread('critic-1').outdated);
+  // critic-1 is sent as it is, resolved, so with its text gone it’s done; perf-2, sent open, asks something.
+  assert.deepEqual([s.thread('critic-1').status, s.thread('perf-2').status], ['resolved', 'open']);
+  assert.deepEqual(
+    [s.thread('critic-1'), s.thread('perf-2')].map((t) => [Boolean(t.outdated), t.comments.at(-1).text]),
+    [
+      [true, 'Reworded.'],
+      [true, 'Reworded.'],
+    ],
+  );
   await s.settle();
 });
 

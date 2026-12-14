@@ -253,8 +253,6 @@ export function reviewersOf(item) {
 
 /** The verdicts said of one revision, in the order given: what the revision menu shows. @param {any} item @param {number} revision */
 export const verdictsOn = (item, revision) => (item.reviews ?? []).filter((/** @type {any} */ r) => r.revision === revision && decides(r));
-/** The threads a reviewer spoke in, which an update can’t drop. @param {any} item @returns {string[]} */
-export const spokenIn = (item) => (item.reviews ?? []).flatMap((/** @type {any} */ r) => r.threads);
 /** The threads of other people’s requests that stand, which one person’s approval leaves as they are. @param {any} item @param {string | null} [personId] */
 export function othersThreads(item, personId) {
   const you = recordsOf(item).get(PERSON);
