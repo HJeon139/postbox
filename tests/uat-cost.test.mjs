@@ -10,8 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { codexTokens, uncosted } from '../tools/uat/cost.mjs';
+import { savedTester } from '../tools/uat/recheck.mjs';
 import { writeReport } from '../tools/uat/report.mjs';
 import { reportFacts, runRecord } from '../tools/uat/runs.mjs';
+import { summarize, tokensPerStep } from '../tools/uat/stats.mjs';
 import { createTester } from '../tools/uat/tester.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('fixtures/uat/longresearch-results.json', import.meta.url), 'utf8'));
@@ -64,30 +66,60 @@ test('a run’s record names the harnesses whose cost isn’t in the agents’ d
   });
   assert.equal(r.cost.agents, round(spent));
   assert.deepEqual(r.cost, { agents: 1.94, tester: r.cost.tester, kiroCredits: null, noCostFrom: ['Codex', 'Antigravity'] });
+  // What the report’s usage line gives, beside the dollars: the fixture’s Claude Code results have no token counts.
+  assert.deepEqual(r.tokens, { agents: 1_015, tester: null });
 });
 
-test('the report’s usage line says what the agents spent', async (t) => {
+/** A Claude Code turn’s stream, ending in a result with its own token counts, as a resumed session’s each have. */
+const claudeTurn = (handle, [input, output, read, wrote]) => ({
+  handle,
+  events: [
+    { type: 'assistant' },
+    {
+      type: 'result',
+      session_id: 's1',
+      usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: read, cache_creation_input_tokens: wrote },
+    },
+  ],
+});
+const claudeTurns = [claudeTurn('researcher', [8, 4_557, 172_747, 22_366]), claudeTurn('researcher', [6, 3_569, 168_189, 7_399])];
+const agyStreams = [{ handle: 'developer', events: [{ event: 'step_update', step_update: { step_type: 'agent_response', usage: { total_tokens: 83_713 } } }] }];
+const kiroStreams = [
+  {
+    handle: 'critic',
+    events: [{ data: { update: { _meta: { kiro: { kind: 'turn_completion', promptTurnSummaries: [{ unit: 'credit', usage: 0.15 }] } } } } }],
+  },
+];
+
+/** The usage line a run’s report gives. */
+async function usageOf(t, facts, tester) {
   const dir = mkdtempSync(join(tmpdir(), 'uat-cost-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const facts = { streams, kiroStreams: [], agyStreams: [], state: null, probes: {}, samples: [], agentModels: '@researcher claude-opus-5-5' };
   const quiet = t.mock.method(console, 'log', () => {});
-  await writeReport({
-    dir,
-    scenario: { title: 'Long research' },
-    issues: [],
-    findings: [],
-    timeline: [],
-    started: 0,
-    tester: { spent: 0.3 },
-    facts,
-    logLines: [],
-  });
+  const all = { streams: [], kiroStreams: [], agyStreams: [], state: null, probes: {}, samples: [], ...facts };
+  await writeReport({ dir, scenario: { title: 'Usage' }, issues: [], findings: [], timeline: [], started: 0, tester, facts: all, logLines: [] });
   quiet.mock.restore();
-  assert.match(readFileSync(join(dir, 'report.md'), 'utf8'), /Usage: agents \$1\.94, tester \$0\.30\./);
+  const saved = JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8'));
+  assert.deepEqual(savedTester(saved), { tokens: null, ...tester }, 'a recheck reads them back');
+  return /Usage: .*/.exec(readFileSync(join(dir, 'report.md'), 'utf8'))?.[0];
+}
+
+test('the report’s usage line gives tokens, each turn’s own added up, and no dollars', async (t) => {
+  assert.equal(await usageOf(t, { streams: claudeTurns }, { spent: 0.3, tokens: 84_200 }), 'Usage: agents 379 k tokens, tester 84 k tokens.');
 });
 
-// A run with agents on Codex, Kiro or Antigravity: only Claude Code reports dollars, so “agents $0.01” read as what
-// all four cost (the inbox measurement of 16 November, #1399’s report).
+test('with other harnesses, the line adds their tokens and says each one’s, and Kiro’s credits beside them', async (t) => {
+  assert.equal(
+    await usageOf(t, { streams: claudeTurns, codexStreams, agyStreams, kiroStreams }, { spent: 0.3, tokens: 1_240_000 }),
+    'Usage: agents 464 k tokens (Claude Code 379 k, Codex 1 k, Antigravity 84 k) and 0.15 Kiro credits, tester 1.2 M tokens.',
+  );
+  assert.equal(await usageOf(t, { kiroStreams }, { spent: 0.3, tokens: 900 }), 'Usage: agents 0.15 Kiro credits, tester 900 tokens.');
+});
+
+test('a run whose turns reported no tokens says so, rather than 0', async (t) => {
+  assert.equal(await usageOf(t, { streams }, { spent: 0.3 }), 'Usage: agents no tokens recorded, tester no tokens recorded.');
+});
+
 const usage = (thread, input, output) => ({
   method: 'thread/tokenUsage/updated',
   params: { threadId: thread, tokenUsage: { total: { inputTokens: input, outputTokens: output } } },
@@ -110,17 +142,6 @@ test('the harnesses a run used that report no cost are named, and a run on Claud
   assert.deepEqual(uncosted({ streams, kiroStreams: [], agyStreams: [] }), []);
 });
 
-test('the report’s usage line says the agents’ dollars are Claude Code’s alone when other harnesses ran', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'uat-cost-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const facts = { streams, codexStreams, kiroStreams: [], agyStreams: [], state: null, probes: {}, samples: [], agentModels: '@researcher claude-opus-5-5' };
-  const quiet = t.mock.method(console, 'log', () => {});
-  await writeReport({ dir, scenario: { title: 'Mixed' }, issues: [], findings: [], timeline: [], started: 0, tester: { spent: 0.3 }, facts, logLines: [] });
-  quiet.mock.restore();
-  const line = readFileSync(join(dir, 'report.md'), 'utf8');
-  assert.ok(line.includes('Usage: agents $1.94 on Claude Code alone (Codex reports no cost: 1,015 Codex tokens), tester $0.30.'), line.slice(0, 400));
-});
-
 test('a report’s length and cost are read back whatever its usage line holds', () => {
   const run = 'Run on 2026-11-16 01:03, 6 min, 14 steps.';
   const read = (/** @type {string} */ usageLine) => {
@@ -141,6 +162,26 @@ test('a report’s length and cost are read back whatever its usage line holds',
     [14, 1.31, 4.7, 0.17],
   );
   assert.deepEqual(read('Usage: agents $28.59, tester $1.50.'), [14, 28.59, null, 1.5]);
+  // In tokens, as now: its steps still read, and no dollars.
+  assert.deepEqual(read('Usage: agents 379 k tokens, tester 84 k tokens.'), [14, null, null, null]);
+});
+
+test('tokens per step are the agents’ and the tester’s over a run’s steps, of the runs that recorded them', () => {
+  const runs = [
+    { run: 'a', steps: 10, tokens: { agents: 900_000, tester: 100_000 } },
+    { run: 'b', steps: 5, tokens: { agents: 6_000_000, tester: null } },
+    { run: 'c', steps: 4, tokens: { agents: 1_600_000, tester: 0 } },
+    { run: 'before', steps: 4, tokens: null },
+  ];
+  assert.deepEqual(tokensPerStep(runs), { runs: 3, median: 400_000, min: { run: 'a', tokens: 100_000 }, max: { run: 'b', tokens: 1_200_000 } });
+  assert.match(
+    summarize(
+      'Used',
+      runs.map((r) => ({ ...r, findings: [] })),
+    ).join('\n'),
+    /Tokens per step \(agents and tester\): median 400 k, from 100 k \(a\) to 1\.2 M \(b\), over 3 runs\./,
+  );
+  assert.equal(tokensPerStep([runs[3]]), null);
 });
 
 /** A fake claude CLI for the tester: each step answers with the session’s running total, as a resumed session does. */
@@ -156,7 +197,14 @@ function fakeClaude(totals) {
           const answer = { assessment: 'ok', findings: [], action: { type: 'wait', seconds: 5 } };
           child.stdout.emit(
             'data',
-            JSON.stringify({ type: 'result', is_error: false, session_id: 'tester-session', total_cost_usd: total, structured_output: answer }),
+            JSON.stringify({
+              type: 'result',
+              is_error: false,
+              session_id: 'tester-session',
+              total_cost_usd: total,
+              usage: { input_tokens: 10, output_tokens: 200 },
+              structured_output: answer,
+            }),
           );
           child.emit('close', 0);
         }),
@@ -180,6 +228,7 @@ test('the tester’s spend is its session’s running total, and its next step�
   const tester = createTester({ cwd: home, model: 'claude-sonnet-5-5', budgetUsd: 1, log: () => {}, run: claude.run });
   for (let i = 0; i < 3; i++) await tester.step('Step', 'System');
   assert.equal(tester.spent, 0.18, 'not 0.05 + 0.11 + 0.18');
+  assert.equal(tester.tokens, 630, 'each step’s own, added up');
   const cap = (args) => Number(args[args.indexOf('--max-budget-usd') + 1]);
   assert.deepEqual(claude.calls.map(cap), [1, 0.95, 0.89]);
 });

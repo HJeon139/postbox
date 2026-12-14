@@ -5,8 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { budgetNote } from './budget.mjs';
-import { agyTokens, kiroCredits, waitingOnYou } from './checks.mjs';
-import { agentsSpent, codexTokens, dollarStreams, uncosted } from './cost.mjs';
+import { waitingOnYou } from './checks.mjs';
 import { githubSection } from './github-attempts.mjs';
 import { pictureSection } from './picture-choice.mjs';
 import { backendName } from './room-unverified.mjs';
@@ -14,34 +13,19 @@ import { boundNote } from './run-bound.mjs';
 import { writeJsonAtomic } from './runs.mjs';
 import { firstPictureSection } from './side-by-side.mjs';
 import { timingLine } from './timing.mjs';
+import { tokensLine } from './tokens.mjs';
 import { cell as esc } from './trigger-facts.mjs';
 import { coverageSection } from './triggers.mjs';
 import { mergePeopleVerdicts } from './verdicts.mjs';
 import { visualSection } from './visual-judge.mjs';
 
-/** “A”, “A and B” or “A, B and C”. */
-const listOf = (/** @type {string[]} */ names) => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-
 /**
- * What the run spent, by whom, and what the agents ran on: the report’s first paragraph ends with it. With a run budget
+ * What the run used, by whom, and what the agents ran on: the report’s first paragraph ends with it. With a run budget
  * (facts.budget, a summary from tools/uat/budget.mjs), it also says the cap, and whether the run stopped at it.
- * @param {any} facts  @param {{ spent: number }} tester
+ * @param {any} facts  @param {{ tokens?: number|null }} tester
  */
 function usageLine(facts, tester) {
-  const agentCost = agentsSpent(dollarStreams(facts));
-  // Only Claude Code reports dollars. What the others report is listed in its place: Codex and
-  // Antigravity tokens (#143), Kiro credits. The line says so, or “agents $0.01” reads as what agents on four harnesses cost.
-  const others = uncosted(facts);
-  const reported = [
-    [codexTokens(facts.codexStreams ?? []), 'Codex tokens'],
-    [kiroCredits(facts.kiroStreams ?? []), 'Kiro credits'],
-    [agyTokens(facts.agyStreams ?? []), 'Antigravity tokens'],
-  ]
-    .filter(([n]) => n)
-    .map(([n, unit]) => `${unit === 'Kiro credits' ? Number(n).toFixed(2) : Number(n).toLocaleString('en-US')} ${unit}`);
-  const told = reported.length ? `: ${reported.join(', ')}` : '';
-  const alone = others.length ? ` on Claude Code alone (${listOf(others)} ${others.length === 1 ? 'reports' : 'report'} no cost${told})` : '';
-  return `Usage: agents $${agentCost.toFixed(2)}${alone}, tester $${tester.spent.toFixed(2)}.${budgetNote(facts.budget)}${boundNote(facts.bound)}${timingLine(facts.timing)}${facts.agentModels ? ` Agents: ${facts.agentModels}.` : ''}`;
+  return `${tokensLine(facts, tester)}${budgetNote(facts.budget)}${boundNote(facts.bound)}${timingLine(facts.timing)}${facts.agentModels ? ` Agents: ${facts.agentModels}.` : ''}`;
 }
 
 /** A new finding: not a known issue, not the harness’s own, and not a check that said it couldn’t check. */
@@ -145,6 +129,7 @@ export async function writeReport({ dir, scenario, issues, findings, timeline, s
     scenario: scenario.title,
     started,
     testerSpent: tester.spent,
+    testerTokens: tester.tokens ?? null,
     findings,
     timeline,
     probes: facts.probes,

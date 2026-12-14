@@ -11,6 +11,7 @@
 // - The yield by step k is the sum of those rates up to k, as a share of the sum up to step 20, with a bootstrap over
 //   runs (2,000 resamples) for its 95% interval.
 
+import { formatTokens } from '../../shared/work.mjs';
 import { verdictOf } from './verdicts.mjs';
 
 /** What a finding is, for the curves: product, agent, runner, or null for a measurement. @param {any} f */
@@ -137,16 +138,16 @@ export function precision(runs) {
 }
 
 /**
- * What a step cost, per run: the agents’ and the tester’s dollars over its steps. Runs without costs are left out.
- * @param {{ run: string, steps: number, cost: { agents: number|null, tester: number|null } }[]} runs
+ * What a step used, per run: the agents’ and the tester’s tokens over its steps. Runs that recorded none are left out.
+ * @param {{ run: string, steps: number, tokens?: { agents: number|null, tester: number|null }|null }[]} runs
  */
-export function costPerStep(runs) {
+export function tokensPerStep(runs) {
   const per = runs
-    .filter((r) => r.steps > 0 && (Number.isFinite(r.cost?.agents) || Number.isFinite(r.cost?.tester)))
-    .map((r) => ({ run: r.run, usd: ((r.cost.agents ?? 0) + (r.cost.tester ?? 0)) / r.steps }))
-    .sort((a, b) => a.usd - b.usd);
+    .filter((r) => r.steps > 0 && (Number.isFinite(r.tokens?.agents) || Number.isFinite(r.tokens?.tester)))
+    .map((r) => ({ run: r.run, tokens: ((r.tokens?.agents ?? 0) + (r.tokens?.tester ?? 0)) / r.steps }))
+    .sort((a, b) => a.tokens - b.tokens);
   if (!per.length) return null;
-  return { runs: per.length, median: per[Math.floor(per.length / 2)].usd, min: per[0], max: per.at(-1) };
+  return { runs: per.length, median: per[Math.floor(per.length / 2)].tokens, min: per[0], max: per[per.length - 1] };
 }
 
 /**
@@ -234,7 +235,6 @@ export function recurrenceTable(rows) {
 export const THIN = { runs: 5, atNorm: 3, reviewed: 10, ciWidth: 0.3 };
 
 const pct = (x) => `${Math.round(x * 100)}%`;
-const usd = (x) => `$${x.toFixed(2)}`;
 const BUCKETS = [
   [1, 5],
   [6, 10],
@@ -290,11 +290,11 @@ export function summarize(title, runs, { resamples = 2000 } = {}) {
     .flatMap((r) => (r.findings ?? []).filter((f) => verdictOf(f) === 'confirmed' && Number.isInteger(f.step)).map((f) => f.step))
     .sort((a, b) => a - b);
   if (confirmedAt.length) lines.push(`    Confirmed findings were first seen at steps ${confirmedAt.join(', ')}.`);
-  const cost = costPerStep(runs);
+  const used = tokensPerStep(runs);
   lines.push(
-    cost
-      ? `  Cost per step (agents and tester): median ${usd(cost.median)}, from ${usd(cost.min.usd)} (${cost.min.run}) to ${usd(cost.max.usd)} (${cost.max.run}), over ${cost.runs} runs.`
-      : '  Cost per step: no run recorded its cost.',
+    used
+      ? `  Tokens per step (agents and tester): median ${formatTokens(used.median)}, from ${formatTokens(used.min.tokens)} (${used.min.run}) to ${formatTokens(used.max.tokens)} (${used.max.run}), over ${used.runs} runs.`
+      : '  Tokens per step: no run recorded its tokens.',
   );
   const cov = triggerCoverage(runs);
   if (runs.some((r) => r.kind === 'targeted'))
