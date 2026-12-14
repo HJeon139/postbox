@@ -26,7 +26,7 @@ import { keptIfShown } from './review-files.mjs';
 import { AgentFileError } from './runtime.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
 import { withUrgent } from './subagent-end.mjs';
-import { closedTo, READ_TOOLS } from './tool-gate.mjs';
+import { closedTo, READ_TOOLS, unsaved } from './tool-gate.mjs';
 import { viewApp } from './view-app/view-app.mjs';
 
 // The tools live in shared/mcp-tools.mjs, which the host’s shim serves too (#120); this keeps their old import working.
@@ -93,9 +93,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
         const late = () => refusedNow(rt, sessionId, turnToken, name);
         const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
         noteAnswer(rt.turns.get(sessionId) ?? null, name, r);
-        // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
-        const text = withUrgent(rt, sessionId, r.results ? JSON.stringify(r.results) : r.message, turn);
-        return reply({ content: contentOf(text, r), isError: r.ok === false && !r.waiting });
+        return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
         if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
         return reply({ content: [{ type: 'text', text: e.userMessage ?? e.message }], isError: true });
@@ -163,6 +161,19 @@ function ownTools(rt, sessionId, turn) {
     view_app: (a) => viewApp(rt, sessionId, a, viewContext(rt, sessionId, turn)),
     ...rt.assets.tools(sessionId, turn),
   };
+}
+
+/**
+ * A tool’s answer as its agent reads it, once what the call wrote is on disk (tool-gate.mjs, unsaved).
+ * @param {any} rt @param {string} sessionId @param {{ name: string, r: any, turn: any }} did  turn: the one that made the call
+ */
+async function answerOf(rt, sessionId, { name, r, turn }) {
+  const refused = r.ok === false && !r.waiting;
+  const lost = refused ? null : await unsaved(rt, name);
+  if (lost) return { content: [{ type: 'text', text: lost }], isError: true };
+  // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
+  const text = withUrgent(rt, sessionId, r.results ? JSON.stringify(r.results) : r.message, turn);
+  return { content: contentOf(text, r), isError: refused };
 }
 
 /** A tool’s reply as MCP content: its text, and the picture view_app took, for a backend that sees images (#95). */
