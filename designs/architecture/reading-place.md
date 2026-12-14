@@ -137,7 +137,7 @@ Measured on a first version and on v5.26.0, which had the review’s own hold, f
 
 A wheel turn lays nothing out, in any of them.
 
-It’s put back in the same task, not once a frame. Waiting for the frame would save layouts in a burst, but until then the page stands where the person never saw it: a press lands on something else, a page that got shorter clamps the view, and a tab that isn’t shown has no frames.
+It’s put back in the same task, not once a frame. That goes for a diagram or a video too, which stays on the page as its block is drawn anew around it: the browser hears a turn of the wheel before it hears of new sizes, so a turn in that frame would take the place anew from where the page stood. Waiting for the frame would save layouts in a burst, but until then the page stands where the person never saw it: a press lands on something else, a page that got shorter clamps the view, and a tab that isn’t shown has no frames.
 
 The note is found in the lines of the one review drawn again, as drawing it is. Nothing is read per message, thread, comment or revision of the history.
 

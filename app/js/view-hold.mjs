@@ -191,8 +191,14 @@ export function keep(v, el) {
   heard(v, s);
   if (shows(el, inSight(v))) v.hold = { ...holdOf(v, s, { node: el, item }), near: true };
 }
-/** Whether what’s held was drawn anew and isn’t found again yet. @param {View} v */
-export const lost = (v) => !!v.hold?.note && !v.hold.node.isConnected;
+/**
+ * Whether what’s held, or what it was in, was drawn anew and isn’t found again yet: a diagram or a video is moved into
+ * its block drawn anew, so it’s on the page throughout. @param {View} v
+ */
+export function lost(v) {
+  const h = v.hold;
+  return !!h?.note && [h.node, ...h.note.parts.map((/** @type {{ el: Element }} */ p) => p.el)].some((n) => !n.isConnected);
+}
 /** Room between the view’s top and a line that comes there, its thread gone. */
 const GAP = 8;
 /**
@@ -200,6 +206,10 @@ const GAP = 8;
  * there, its item’s top holds. @param {View} v @param {Element} s @param {Hold} h @param {HTMLElement} item
  */
 function refind(v, s, h, item) {
+  if (h.node.isConnected) {
+    h.found = true;
+    return;
+  }
   const block = item.querySelector('[data-block-item]');
   const found = block && v.marks.find(h.note, block);
   if (!found || found.el.closest('.rv-full')) {

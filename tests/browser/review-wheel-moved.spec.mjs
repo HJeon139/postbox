@@ -116,6 +116,38 @@ for (const [where, view] of SHARED.slice(0, 1)) {
   });
 }
 
+// The browser hears a turn before it hears of new sizes. A diagram isn’t drawn anew but moved into its block drawn anew,
+// so what’s held there was on the page throughout, and its block went to the end around it.
+for (const [does, followed] of /** @type {const} */ ([
+  ['moves to the end', true],
+  ['is drawn anew where it is', false],
+]))
+  test(`with the mouse on its diagram, a turn of the wheel in the frame a review ${does} leaves what’s read where the turn put it`, async ({ page }) => {
+    const r = await openScrolled(page, room, `On the diagram, ${does}`, 'in the conversation', 'Preview', { drawn: true, followed });
+    const diagram = r.block.getByTitle('Diagram');
+    await diagram.evaluate((n) => scrollBy(0, n.getBoundingClientRect().top - 300));
+    await settled(page);
+    const at = await /** @type {any} */ (await diagram.boundingBox());
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await settled(page);
+    const frame = await diagram.elementHandle();
+    const top = () => /** @type {any} */ (frame).evaluate((/** @type {Element} */ n) => n.getBoundingClientRect().top);
+    const was = await top();
+    // The turn, once the review is on the page anew and before the next frame.
+    await page.evaluate((id) => {
+      const block = () => document.querySelector(`[data-block-item="${id}"]`);
+      const old = block();
+      const seen = new MutationObserver(() => {
+        if (!block() || block() === old) return;
+        seen.disconnect();
+        scrollBy(0, -20);
+      });
+      seen.observe(/** @type {Node} */ (document.querySelector('.transcript')), { childList: true, subtree: true });
+    }, r.itemOf().id);
+    await replied(page, r);
+    expect(Math.abs((await top()) - was - 20), 'how far the diagram is from where the turn put it, in px').toBeLessThan(2);
+  });
+
 for (const [where, view] of SHARED.slice(0, 1))
   test(`${where}, in ${view}, a review that moves to the end leaves the person at the line they read in the one after it`, async ({ page }) => {
     const r = await openScrolled(page, room, `After, ${where}, ${view}`, where, view, { drawn: true, followed: true });
