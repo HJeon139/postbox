@@ -33,18 +33,23 @@ for (const [where, view] of SHARED)
     await expect(r.said(0), 'the thread left').toHaveCount(0);
   });
 
-// Bold words and code are found by their place in the paragraph, so one put in before them is at that place now.
-for (const mark of ['**', '`'])
-  test(`a word in ${mark} read in a long paragraph stays where it is as a revision puts another in before it`, async ({ page }) => {
+// Bold words and code are found by their place in the paragraph, and a link by its column, so one put in before it is
+// there now.
+for (const [kind, mark, end] of [
+  ['bold', '**', '**'],
+  ['code', '`', '`'],
+  ['a link', '[', '](https://example.com)'],
+])
+  test(`a word in ${kind} read in a long paragraph stays where it is as a revision puts another in before it`, async ({ page }) => {
     const more = 'and then some more of it to read, with a reason for each '.repeat(6);
-    const word = (/** @type {string} */ w) => `${mark}${w}${mark}`;
+    const word = (/** @type {string} */ w) => `${mark}${w}${end}`;
     const draft = (/** @type {string} */ start) =>
       [
         ...Array.from({ length: 12 }, (_v, i) => `Before ${i}.`),
         `${start}${['first', 'second', 'third'].map((w) => `${word(w)} ${more}`).join('')}`,
         ...Array.from({ length: 40 }, (_v, i) => `After ${i}.`),
       ].join('\n\n');
-    const r = await room.open(page, `A word in ${mark}`, { content: draft('') });
+    const r = await room.open(page, `A word in ${kind}`, { content: draft('') });
     const third = r.block.getByText('third', { exact: true });
     await toMiddle(third);
     const box = /** @type {{ x: number, y: number }} */ (await third.boundingBox());
