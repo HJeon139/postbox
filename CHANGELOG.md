@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.41.0 (2026-12-14)
+
+### Features
+
+- **models:** “Try it” beside the Model field finds out whether a model runs
+
+### Fixes
+
+- **models:** a try’s result follows the help, and a fresh failure gives its reason alone
+- **models:** a model’s “when” is its last answer’s, not its first since a failure
+
 ## 5.40.2 (2026-12-14)
 
 ### Fixes
