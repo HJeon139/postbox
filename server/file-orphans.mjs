@@ -49,7 +49,7 @@ async function counted(store, warn, pass) {
       if (!process.listenerCount(signal)) process.kill(process.pid, signal); // as it would have ended with no listener
     }
   };
-  const SIGNALS = /** @type {const} */ (['SIGINT', 'SIGTERM']);
+  const SIGNALS = /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP']);
   for (const s of SIGNALS) process.on(s, stopped);
   try {
     await pass();
@@ -89,7 +89,7 @@ async function candidatesOf(released, blobs) {
     const see = (/** @type {string} */ text) => {
       for (const m of text.matchAll(/"sha256":"([0-9a-f]{64})"/g)) inside.add(m[1]);
     };
-    const read = await readText(blobs.pathOf(sha), sha, see).then(
+    const read = await readText(blobs.pathOf(sha), { sha256: sha }, see).then(
       () => true,
       (e) => e.code === 'ENOENT', // deleted at a load that stopped before it recorded it, after what it names
     );

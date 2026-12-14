@@ -10,8 +10,9 @@
 // <worktree>.removing: a pass that finds that file checks what’s left against the record, and finishes.
 
 import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { lstat, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { runGit } from '../ledger-git.mjs';
 import { folderName } from './agent-own-folder.mjs';
 import { WHOLE_TIMEOUT_MS, worktreesRootFor } from './agent-worktree.mjs';
@@ -94,7 +95,7 @@ const linesOf = (r) => r.stdout.split('\n').filter(Boolean);
 
 /**
  * Why the commits of a worktree may not be safe without it, or null: it isn’t on the branch Postbox made for this agent,
- * which keeps them, something is half done there, or its own log names a commit that no branch, tag or branch’s log has.
+ * which keeps them, something is half done there, or its own refs or log name a commit that no branch, tag or branch’s log has.
  * @param {Run} git @param {string} record @param {(branch: string) => boolean} made  whether it’s the branch Postbox made
  */
 async function commitsKept(git, record, made) {
@@ -104,6 +105,9 @@ async function commitsKept(git, record, made) {
   for (const name of ['sequencer', 'NOTES_MERGE_WORKTREE', 'reftable']) if (await exists(join(record, name))) return `git keeps ${name} in its record`;
   const branch = (await git(['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim();
   if (!made(branch)) return `it’s on ${branch || 'a commit'}, not on the branch Postbox made for it`;
+  // These refs are the worktree’s alone, and go with its record.
+  const refs = await git(['for-each-ref', 'refs/worktree', 'refs/bisect', 'refs/rewritten']);
+  if (refs.code !== 0 || refs.stdout) return 'it has refs of its own';
   const [own, branches] = [await git(['rev-list', '--walk-reflogs', 'HEAD']), await git(['rev-list', '--walk-reflogs', '--branches'])];
   if (own.code !== 0 || branches.code !== 0) return 'git couldn’t read its log';
   const held = new Set(linesOf(branches));
@@ -140,6 +144,8 @@ async function remove(dir, { git, workRoot, made, may, saved }) {
   const marked = (await readFile(mark, 'utf8').catch(() => '')) || null; // empty, after a power cut: no mark
   const there = await lstat(dir).catch((e) => (e.code === 'ENOENT' ? null : Promise.reject(e)));
   if (there && !there.isDirectory()) return 'it isn’t a folder';
+  // A worktree’s .git is a file. A folder is a repository someone made where a removal was cut off.
+  if ((await lstat(join(dir, '.git')).catch(() => null))?.isDirectory()) return 'it holds a repository of its own';
   const pointer = marked ?? gitPointer(await readFile(join(dir, '.git'), 'utf8'), 'gitdir: ');
   const record = pointer && resolve(dir, pointer);
   const common = record && gitPointer(await readFile(join(record, 'commondir'), 'utf8').catch(() => ''));
@@ -174,8 +180,28 @@ async function remove(dir, { git, workRoot, made, may, saved }) {
 
 /** A worktree Postbox made, by its folder and the ids in its path. @typedef {{ dir: string, project: string, persona: string }} Made */
 
-/** Whether a worktree’s persona and project both exist now. @param {import('../store.mjs').Store} store @param {Made} w */
-const inUse = (store, { project, persona }) => known(store, 'project', project) && known(store, 'persona', persona);
+/** A path as it’s written, and with its links followed when something is there. @param {string} path */
+function formsOf(path) {
+  try {
+    return [resolve(path), realpathSync(path)];
+  } catch {
+    return [resolve(path)];
+  }
+}
+
+/**
+ * Whether a worktree is in use: its persona and project both exist, or it was made the folder of a project, an agent or
+ * a conversation that does, to go on with its work. @param {import('../store.mjs').Store} store @param {Made} w
+ */
+function inUse(store, { dir, project, persona }) {
+  if (known(store, 'project', project) && known(store, 'persona', persona)) return true;
+  const { projects, personas, sessions } = store.state;
+  const here = formsOf(dir).map((d) => d + sep);
+  const uses = (/** @type {unknown} */ folder) => typeof folder === 'string' && formsOf(folder).some((f) => here.some((d) => `${f}${sep}`.startsWith(d)));
+  return [projects, personas, sessions].some((records) =>
+    Object.values(records).some((r) => [r.folder, ...(r.addDirs ?? []), ...(r.readDirs ?? [])].some(uses)),
+  );
+}
 
 /** The worktrees under `<data>/worktrees` whose persona or project doesn’t exist now. @param {import('../store.mjs').Store} store @param {string} workRoot @returns {Promise<Made[]>} */
 export async function deletedWorktrees(store, workRoot) {

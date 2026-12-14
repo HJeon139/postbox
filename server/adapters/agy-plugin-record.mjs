@@ -18,12 +18,14 @@
 // the closed pipe; a start in that window removes the plugin from under it, whose MCP URL is already dead.
 
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { POSTBOX_SERVER } from './setup.mjs';
 
 /** Where the plugin goes in the agent’s folder. */
 export const PLUGIN_DIR = join('.agents', 'plugins', POSTBOX_SERVER);
+/** All that Postbox writes in it (agyPlugin, agy-plugin.mjs). */
+const PLUGIN_FILES = new Set(['plugin.json', 'mcp_config.json', 'hooks.json', 'rules', join('rules', 'AGENTS.md')]);
 
 const FILE = 'agy-plugins.json';
 /** The record, beside the work root. @param {string} root  the work root */
@@ -128,7 +130,7 @@ async function stillOurs(note) {
 /** Whether a folder is a plugin this work root’s Postbox wrote and noted, unchanged since. @param {string} root @param {string} dir */
 export async function isOurPlugin(root, dir) {
   const note = (await noted(root)).find((n) => n.dir === resolve(dir));
-  return Boolean(note && (await stillOurs(note)));
+  return Boolean(note && (await stillOurs(note)) && (await readdir(dir, { recursive: true })).every((name) => PLUGIN_FILES.has(name)));
 }
 
 /**

@@ -13,11 +13,11 @@ The warning as the disk fills that #2230 also asks for, and any count of what wo
 
 ## Agents’ worktrees
 
-An Antigravity agent’s worktree is `<data>/worktrees/<project id>/<persona id>-<repo>/`, on a branch of its own in your repository ([backends.md](../backends.md), “The Antigravity CLI”). While its agent and its project both exist, Postbox never opens it here, however merged its branch is.
+An Antigravity agent’s worktree is `<data>/worktrees/<project id>/<persona id>-<repo>/`, on a branch of its own in your repository ([backends.md](../backends.md), “The Antigravity CLI”). While its agent and its project both exist, Postbox never opens it here, however merged its branch is. Nor while a project, an agent or a conversation that exists has its folder in it, as when its work is gone on with there.
 
 ```mermaid
 flowchart TD
-    A[A worktree] --> B{Do its agent and its project both exist?}
+    A[A worktree] --> B{Do its agent and its project both exist, or does anyone else use the folder?}
     B -->|yes| K[Never opened]
     B -->|no| C{On the branch Postbox made, unlocked, nothing half done?}
     C -->|no| L[Kept, and the log says why]
@@ -30,9 +30,9 @@ flowchart TD
     G -->|done| H[The branch stays]
 ```
 
-- **Commits aren’t lost with the folder,** since every branch stays in your repository, merged or not. A branch is a few bytes, and git’s own test before it deletes one compares it with where it was pushed, not with your work. So only a worktree on the branch Postbox made for that agent goes, and not one whose own log names a commit no branch, tag or branch’s log has.
+- **Commits aren’t lost with the folder,** since every branch stays in your repository, merged or not. A branch is a few bytes, and git’s own test before it deletes one compares it with where it was pushed, not with your work. So only a worktree on the branch Postbox made for that agent goes, and not one whose own log names a commit no branch, tag or branch’s log has, or that has refs of its own (`refs/worktree`, `refs/bisect`, `refs/rewritten`).
 - **Half-done work keeps it:** a merge, rebase, `git am`, cherry-pick, revert or bisect can hold changes that are only in git’s record of the worktree, which goes with it. So can an autostash, the rest of a range of picks and a `git notes merge`. Where the repository keeps its refs in a reftable, Postbox can’t tell, so the worktree stays.
-- **A file git ignores keeps it,** such as a `.env` or a local database: git would delete it without a word. Two kinds don’t. One is a `node_modules` folder, or a link of that name, at any depth. The other is the plugin Postbox writes for a turn, while it’s the one Postbox noted.
+- **A file git ignores keeps it,** such as a `.env` or a local database: git would delete it without a word. Two kinds don’t. One is a `node_modules` folder, or a link of that name, at any depth. The other is the plugin Postbox writes for a turn, while it’s the one Postbox noted and nothing else is beside it.
 - **A repository inside it keeps it,** at any depth, installed packages included, and so do submodules. Git says nothing of one in a folder it tracks or ignores.
 - **What git can’t answer keeps it:** a repository that moved, a file git was told not to look at (`--skip-worktree`), files a filter such as Git LFS changes as they’re committed, a command that fails.
 - **No link is followed** to a project’s folder or a worktree.
@@ -65,20 +65,21 @@ sequenceDiagram
 
 - **A delete costs the same however long the conversation is.** `file.erase` moves its lists aside in the state as they are, and the server then reads them in parts (`server/erased-files.mjs`), and drops them. What a Postbox that stops first didn’t read, its next start does. No page gets either state key.
 - **Only a start deletes,** since a delete while Postbox runs could race a write of the same bytes. A start with nothing released reads nothing extra.
-- **The recount** (`server/file-recount.mjs`) reads the whole state as text, so a hash, a blob’s path or an upload’s id counts wherever it is: a message in another conversation, a queue, a wake, an app’s code. It also reads the files Postbox keeps whose text can name one: archived turns, requests kept for host turns, live apps’ data files, rooms’ assets, reviews’ older texts, files and comments, and agents’ memory on this computer. If one can’t be read, nothing is deleted at that start, and a link among them counts as one that can’t: Postbox doesn’t follow it. An app’s data file that’s already gone names nothing. Nor does text in UTF-16, which is taken for a file that isn’t text.
+- **The recount** (`server/file-recount.mjs`) reads the whole state as text, so a hash, a blob’s path or an upload’s id counts wherever it is: a message in another conversation, a queue, a wake, an app’s code. It also reads the files Postbox keeps whose text can name one: archived turns, requests kept for host turns, live apps’ data files, rooms’ assets, reviews’ older texts, files and comments, and agents’ memory on this computer. If one is damaged or can’t be read, nothing is deleted at that start, and a link among them counts as one that can’t: Postbox doesn’t follow it. An app’s data file that’s already gone names nothing. Nor does an app’s data file or an asset that isn’t text at its start, such as an image, or any text in UTF-16.
 - **An archived turn goes after the copies it names,** and only once they’re settled, since nothing else says which they were.
 - **An upload never sent keeps its file,** however old, though a deleted conversation had the same bytes. One the conversation did send stays until it’s 7 days old, since its message may be back in a draft, which only the browser knows of.
 - **A full disk doesn’t stop it.** Nothing has to be written before the files go. The log is only synced, so a power cut can’t bring back a conversation whose files are gone. If what was deleted can’t be recorded, the next start does that, and Postbox opens its log for writing again.
-- **It can’t keep Postbox from opening for good.** A failure is said, and Postbox opens. It keeps only the names it looks for, reads files a piece at a time, and takes about 100,000 files a start. If the process still ends partway, the mark it left, `clearing-files`, counts it. After three, each start leaves this alone until you delete the mark or a new version runs. Stopping Postbox with Ctrl-C doesn’t count. Only a disk too full for that mark goes without it.
+- **It can’t keep Postbox from opening for good.** A failure is said, and Postbox opens. It keeps only the names it looks for, reads files a piece at a time, and takes about 100,000 files a start. Long runs of hex are its slowest reading, about a tenth of a second a megabyte. If the process still ends partway, the mark it left, `clearing-files`, counts it. After three, each start leaves this alone until you delete the mark or a new version runs. Stopping Postbox, or closing its terminal, doesn’t count. Only a disk too full for that mark goes without it.
 - **`DATA_FORMAT` is 4:** an older Postbox can’t replay these events, so it refuses the folder.
 
 **Left alone:**
 
 - What conversations deleted before this version left, and uploads never sent. Nothing recorded says they’re unneeded, and absence isn’t evidence, as for assets.
 - What an app deleted on its own, a finished host turn and narration stored.
+- The same bytes uploaded again after they were deleted once, when a page still names the first upload: they stay, which costs space alone.
 - Agents’ own folders, a host’s memory folders and the CLIs’ own history aren’t read. A path to an attachment they kept stops working once its conversation is deleted.
 
-**A backup** needs the event log and `blobs/` from the same moment. An older log put back beside a newer `blobs/` can name files deleted since.
+**A backup** needs the event log and `blobs/` from the same moment. An older log put back beside a newer `blobs/` can name files deleted since. So can a log with a segment moved aside, as Postbox advises for one it can’t read: what only that segment named is no longer counted.
 
 ## A log that lost a record
 

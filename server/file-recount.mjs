@@ -23,15 +23,16 @@ export async function each(all, act) {
 }
 
 /**
- * Reads a file’s text to `see`, a chunk at a time. One whose start isn’t text, such as an image, names nothing, so it’s
- * left there. With a hash, throws when the bytes aren’t the ones it names.
- * @param {string} path @param {string | null} sha256 @param {(text: string) => void} see
+ * Reads a file’s text to `see`, a chunk at a time. With a hash, throws when the bytes aren’t the ones it names. One
+ * that may be an image names nothing when its start isn’t text, so it’s left there. Any other is read whole, since a
+ * power cut can leave zeros in it.
+ * @param {string} path @param {{ sha256: string | null, image?: boolean }} o @param {(text: string) => void} see
  */
-export async function readText(path, sha256, see) {
+export async function readText(path, { sha256, image = false }, see) {
   const hash = createHash('sha256');
   let tail = '';
   for await (const chunk of createReadStream(path, { highWaterMark: 1 << 20 })) {
-    if (!tail && chunk.subarray(0, 8192).includes(0)) return;
+    if (image && !tail && chunk.subarray(0, 8192).includes(0)) return;
     hash.update(chunk);
     const text = tail + chunk.toString('latin1'); // what’s looked for is ASCII
     see(text);
@@ -63,7 +64,7 @@ async function* filesUnder(dir) {
  */
 function strike(text, looked, uploads) {
   if (!looked.size) return;
-  for (const [run] of text.matchAll(/[0-9a-f/]{64,}/g))
+  for (const [run] of text.replace(/%2f/gi, '/').matchAll(/[0-9a-f/]{64,}/g))
     for (let i = 0; i + 64 <= run.length; i++) {
       looked.delete(run.slice(i, i + 64));
       if (run[i + 2] === '/') looked.delete(run.slice(i, i + 2) + run.slice(i + 3, i + 65));
@@ -78,27 +79,31 @@ function strike(text, looked, uploads) {
  */
 export async function recount({ state, dir }, blobs, looked, uploads) {
   const data = /** @type {string} */ (dir);
-  /** Each file to read, by path, with its hash when a record names it. @type {Map<string, string | null>} */ const documents = new Map();
-  for (const folder of ['assets', 'reviews', 'memory']) for await (const path of filesUnder(join(data, folder))) documents.set(path, null);
+  /** Each file to read, by path, with its hash when a record names it. @type {Map<string, { sha256: string | null, image?: boolean }>} */ const documents =
+    new Map();
+  for (const folder of ['assets', 'reviews', 'memory'])
+    for await (const path of filesUnder(join(data, folder))) documents.set(path, { sha256: null, image: folder === 'assets' });
   for (const record of records(state)) {
     const text = JSON.stringify(record) ?? '';
     strike(text, looked, uploads);
     const named = [...text.matchAll(/"(?:archived":|messageRef":\{"sha256":)"([0-9a-f]{64})"/g)].map((m) => m[1]);
     if (record?.kind === 'turn-archive') named.push(record.sha256);
-    for (const sha of named) documents.set(blobs.pathOf(sha), sha);
+    for (const sha256 of named) documents.set(blobs.pathOf(sha256), { sha256 });
   }
   // An app’s data file that’s gone names nothing, and stops no clearing (one that’s there and can’t be read does).
   /** @type {Set<string>} */ const mayBeGone = new Set();
   for (const app of Object.values(state.apps))
     for (const f of (app.versions ?? []).flatMap((/** @type {any} */ v) => v.files ?? [])) {
       const path = blobs.pathOf(f.sha256);
-      if (!documents.has(path)) mayBeGone.add(path);
-      documents.set(path, f.sha256);
+      if (documents.has(path)) continue;
+      mayBeGone.add(path);
+      documents.set(path, { sha256: f.sha256, image: true });
     }
   for (const asset of Object.values(state.assets))
-    for (const v of asset.versions) if (v.sha256 && !v.pruned) documents.set(join(data, 'assets', v.sha256.slice(0, 2), v.sha256.slice(2)), v.sha256);
-  await each(documents, async ([path, sha]) => {
+    for (const v of asset.versions)
+      if (v.sha256 && !v.pruned) documents.set(join(data, 'assets', v.sha256.slice(0, 2), v.sha256.slice(2)), { sha256: v.sha256, image: true });
+  await each(documents, async ([path, how]) => {
     if (!looked.size) return;
-    await readText(path, sha, (text) => strike(text, looked, uploads)).catch((e) => (e.code === 'ENOENT' && mayBeGone.has(path) ? null : Promise.reject(e)));
+    await readText(path, how, (text) => strike(text, looked, uploads)).catch((e) => (e.code === 'ENOENT' && mayBeGone.has(path) ? null : Promise.reject(e)));
   });
 }

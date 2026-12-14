@@ -151,7 +151,6 @@ test('#2230 a commit only the worktree’s own log names keeps it, and one that 
   git(r.dir, ['checkout', '-q', '--detach']);
   await r.commit('left.txt', 'left behind\n');
   const left = git(r.dir, ['rev-parse', 'HEAD']).trim();
-  git(r.dir, ['update-ref', 'refs/worktree/keep', left]); // a ref of the worktree’s own, which goes with it
   git(r.dir, ['checkout', '-q', r.branch]);
   await keeps(r, /a commit was made there that no branch has/);
   git(r.p.folder, ['tag', 'saved', left]);
