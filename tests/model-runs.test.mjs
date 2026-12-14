@@ -11,6 +11,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { withQuota, withTransient } from '../server/harness-failure.mjs';
 import { ModelLists, modelListsIn } from '../server/model-lists.mjs';
 import { ModelRuns } from '../server/model-runs.mjs';
+import { ranDefault } from '../shared/model-ran.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const PERSONAS = {
@@ -72,19 +73,47 @@ test('a failure that isn’t about the model says nothing of it: a step taken, w
   assert.equal(runs.of('claude-code', 'ho_1')['us.opus-new'].ended, 'failed');
 });
 
-test('an answer after an answer writes nothing, an answer after a failure replaces it, and the mock is never kept', () => {
+test('the mock is never kept, and an answer after a failure replaces it', () => {
   const { file, runs, ended, failed } = setup();
   ended('mock');
   assert.equal(existsSync(file), false, 'the mock runs no model');
-  ended('here');
-  const first = readFileSync(file, 'utf8');
-  ended('here');
-  ended('here');
-  assert.equal(readFileSync(file, 'utf8'), first, 'a room that runs all day writes once');
   failed('here');
   assert.equal(runs.of('claude-code')['claude-sonnet-4-6'].ended, 'failed');
   ended('here');
-  assert.deepEqual(runs.of('claude-code')['claude-sonnet-4-6'], { ended: 'answered', at: 1002 });
+  assert.deepEqual(runs.of('claude-code')['claude-sonnet-4-6'], { ended: 'answered', at: 1001 });
+});
+
+test('a model’s time is its last answer’s, not its first since a failure, so the one that answered last is the one in use', () => {
+  const file = join(tempDir('pb-model-runs-'), 'model-runs.json');
+  let t = 0;
+  const runs = new ModelRuns({ file, now: () => t });
+  const day = 24 * 60 * 60_000;
+  runs.record('codex', 'in-use', 'answered');
+  t = day;
+  runs.record('codex', 'tried-once', 'answered');
+  t = 3 * day;
+  runs.record('codex', 'in-use', 'answered');
+  assert.equal(runs.of('codex')['in-use'].at, 3 * day);
+  assert.equal(ranDefault(runs.of('codex')), 'in-use', 'not the one tried once, two days before');
+});
+
+test('an answer after an answer is written at most once a minute, and what’s left as Postbox closes', () => {
+  const file = join(tempDir('pb-model-runs-'), 'model-runs.json');
+  let t = 1000;
+  const runs = new ModelRuns({ file, now: () => t });
+  const written = () => JSON.parse(readFileSync(file, 'utf8')).codex['m-1'].at;
+  runs.record('codex', 'm-1', 'answered');
+  t += 59_999;
+  runs.record('codex', 'm-1', 'answered');
+  assert.equal(written(), 1000, 'a room that runs all day doesn’t write at each turn’s end');
+  assert.equal(runs.of('codex')['m-1'].at, 60_999, 'the field has the new time all the same');
+  t += 1;
+  runs.record('codex', 'm-1', 'answered');
+  assert.equal(written(), 61_000);
+  t += 5;
+  runs.record('codex', 'm-1', 'answered');
+  runs.close();
+  assert.equal(written(), 61_005, 'the next start reads the last time');
 });
 
 test('a deleted host’s records go at the next write, a model id that isn’t one is never kept, and a closed Postbox keeps nothing', () => {
@@ -120,7 +149,7 @@ test('a list of models is answered with what was kept for it, and is as it was w
     fresh: true,
     ran: { 'm-2': { ended: 'failed', at: 7, why: 'not offered to this sign-in' } },
   });
-  lists.close();
+  await lists.close();
   lists.runs.record('kiro-cli', 'm-1', 'answered');
   assert.equal('m-1' in lists.runs.of('kiro-cli'), false, 'closing the lists closes the record');
 });
@@ -163,6 +192,6 @@ test('the lists a hosted Postbox starts with answer without a failed model’s r
     lists.runs.record('kiro-cli', 'm-1', 'failed', why);
     const { at, ...kept } = (await lists.list('kiro-cli')).ran?.['m-1'] ?? {};
     assert.deepEqual(kept, expected, `reasons: ${reasons}`);
-    lists.close();
+    await lists.close();
   }
 });

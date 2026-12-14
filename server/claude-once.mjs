@@ -13,7 +13,7 @@ const MAX_OUT = 1_000_000;
  * The whole system prompt of the call, in place of Claude Code’s own, which is a coding agent’s: the message says what
  * to answer. One line rather than none, so the CLI can’t read it as unset.
  */
-const SYSTEM = 'Answer the message exactly as it asks.';
+export const SYSTEM = 'Answer the message exactly as it asks.';
 
 /**
  * The CLI’s arguments for one answer. `--output-format json --verbose` prints the run’s messages as one JSON list: its

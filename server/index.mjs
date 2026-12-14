@@ -345,10 +345,10 @@ export async function start({
     if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'DELETE') return send(res, 200, rt.deleteThread(m[1]));
     if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'PATCH') return send(res, 200, rt.threads.rename(m[1], body?.title));
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/messages$/)) && req.method === 'POST') return send(res, 201, rt.sendMessage(m[1], body, who.sender(person)));
-    // A backend’s models, asked of its harness when a model field opens, here or on body.hostId’s host
-    // (server/model-lists.mjs). A POST, so the page’s token gates the process it starts.
-    if ((m = path.match(/^\/api\/backends\/([^/]+)\/models$/)) && req.method === 'POST')
-      return send(res, 200, await models.list(decodePath(m[1]), body?.hostId ?? null));
+    // A backend’s models, asked of its harness when a model field opens, here or on body.hostId’s host, or one tried with
+    // a short turn (server/model-lists.mjs). A POST, so the page’s token gates the process it starts.
+    if ((m = path.match(/^\/api\/backends\/([^/]+)\/(models|try)$/)) && req.method === 'POST')
+      return send(res, 200, await models.answer(m[2], decodePath(m[1]), body));
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/view$/)) && req.method === 'POST') {
       rt.view(m[1], person.id);
       viewOf(rt).noteWindow(body);
@@ -451,7 +451,7 @@ export async function start({
 
   async function close() {
     agyQuota.stop(); // agy’s /usage, asked as Postbox started, stops with it (#1494)
-    models.close(); // a list a harness gives after this keeps nothing in the data folder (#1530)
+    const tried = models.close(); // a list a harness gives after this keeps nothing in the data folder (#1530)
     stopStreams();
     for (const r of streams) r.destroy();
     stopTimers(rt);
@@ -459,7 +459,7 @@ export async function start({
     // `!` commands run in their own process groups, so they’d outlive Postbox: SIGINT, then SIGKILL (#67). So do the
     // agents’ CLIs, and the background jobs Postbox kept running (#126, #129).
     await rt.work.stopAll();
-    await rt.stopTurns();
+    await Promise.all([rt.stopTurns(), tried]);
     stopTimers(rt); // what a turn ending as it stopped started
     // After the turns, whose Stop goes to their hosts over these links (#120).
     await stopHosts(hosts, stopWake);
