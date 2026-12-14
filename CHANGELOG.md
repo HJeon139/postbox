@@ -2,6 +2,23 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.31.0 (2026-12-14)
+
+### Features
+
+- **page:** a review says where it stands, and whom it waits on
+- **reviews:** a review names who must approve it, and waits on them in turn
+
+### Fixes
+
+- **reviews:** an accepted review stays accepted when its only reviewer is removed
+- **remote:** a host turn that goes on after a restart settles what it took
+- **reviews:** an author is woken for what’s still true, and a turn’s end reads only open asks
+- **delivery:** once its quota is back, an agent starts whatever waited for it
+- **page:** a review’s controls stay in one row, whatever the fonts
+- **page:** a review’s header keeps its buttons together beside Dismiss
+- **reviews:** an agent’s failure, a host’s stop and a late name in a review’s turns
+
 ## 5.30.0 (2026-12-13)
 
 ### Features
