@@ -10,6 +10,24 @@ import { plainMessage } from './turn-batch.mjs';
  */
 export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
 
+/**
+ * What a turn takes with a lead given a turn of its own (alone), in order: the lead, then the person’s sends on its block
+ * that wait right after it, which take one turn together (#2215), each still its own entry, with nothing else that
+ * arrived between them passed over; and Postbox’s notices, which ride it, as any turn. A reviewer’s re-reviews all read
+ * the block as it is now, so one turn takes every one, whatever came between (#1975).
+ * @param {any} lead @param {any[]} waiting  the agent’s waiting entries, oldest first, the lead among them
+ */
+export function takenWithAlone(lead, waiting) {
+  const same = [];
+  for (const e of waiting.slice(waiting.indexOf(lead) + 1)) {
+    if (sameBlockAnswer(lead, e)) same.push(e);
+    else if (e.source !== 'notice' && lead.source !== 'rereview') break;
+  }
+  // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
+  const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');
+  return [lead, ...same, ...notes];
+}
+
 /** The sources whose entries on one block one turn takes together (sameBlockAnswer). */
 const BY_BLOCK = new Set(['answer', 'rereview']);
 /**
