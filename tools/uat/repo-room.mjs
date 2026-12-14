@@ -51,6 +51,7 @@ export function seedRepo(workspace, issue, root = ROOT, read = readIssue) {
   writeFileSync(join(workspace, 'ISSUE.md'), issueText(read(issue)));
   git(workspace, ['fetch', '-q', '--no-tags', root, 'refs/remotes/origin/main']);
   git(workspace, ['checkout', '-q', '-B', 'main', 'FETCH_HEAD']);
+  git(workspace, ['update-ref', 'refs/remotes/origin/main', 'FETCH_HEAD']); // what the project’s lints compare a change with
   const packages = join(dirname(workspace), 'node_modules');
   cpSync(join(root, 'node_modules'), packages, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
   symlinkSync(packages, join(workspace, 'node_modules'));

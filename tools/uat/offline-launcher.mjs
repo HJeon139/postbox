@@ -34,11 +34,16 @@ export const VENDOR_HOSTS = new Set([
   'www.googleapis.com', // who Antigravity’s sign-in is
 ]);
 
-/** The sandbox’s rules: everything as usual, but nothing leaves this computer or goes round the sandbox. */
+/**
+ * The sandbox’s rules: everything as usual, but nothing leaves this computer or goes round the sandbox. The Unix
+ * sockets are those Postbox’s own tests make in a temp folder (a room on this repository runs them), and no others: the
+ * person’s other Claude sessions and their SSH agent listen on some too.
+ */
 export const PROFILE = `(version 1)
 (allow default)
 (deny network-outbound)
 (allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote unix-socket (regex #"^/private/(tmp|var/folders/[^/]+/[^/]+/T)/pb")))
 (deny appleevent-send)
 (deny lsopen)
 (deny process-exec* (literal "/bin/launchctl") (literal "/usr/bin/crontab") (literal "/usr/bin/at") (literal "/usr/bin/batch") (literal "/usr/sbin/sendmail") (literal "/usr/bin/mail"))`;
