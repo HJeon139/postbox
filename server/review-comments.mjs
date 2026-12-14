@@ -7,13 +7,12 @@
 // agent resolves it instead. One whose text is gone is outdated, never moved onto other text (#2213).
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, OUTDATED, quoteOf, startedBy, VERDICTS } from '../shared/review-comments.mjs';
-import { excerptOf, splitLines } from '../shared/review-diff.mjs';
-import { places } from '../shared/review-follow.mjs';
+import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
 import { isRequired, spokenIn, withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
+import { placedIn, placeError } from './review-place.mjs';
 import { finished, openedAgain, reopened, repliedIn } from './review-reopen.mjs';
 import { notYet, SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
 import { standsText } from './review-stands.mjs';
@@ -166,7 +165,7 @@ function tellAuthor(apps, sessionId, { it, where, from, event }) {
  * outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t drop one, or change what
  * anyone said in it: a thread a reviewer or the person took part in that it sends back keeps its stored comments, takes
  * its status, and gains the update’s new comments after them, except any in another name; and Postbox alone places it
- * (placer), whoever started it, since a copy read before has a line that is another by now. So the caller validates the
+ * (placedIn), whoever started it, since a copy read before has a line that is another by now. So the caller validates the
  * result: kept threads can take it past the catalog’s limits.
  * @param {any} existing  the block item as it was @param {any} block  the update, validated
  * @param {Iterable<string>} [also]  other threads the update can’t drop: those the person set a status on, unread (#2215)
@@ -175,7 +174,7 @@ export function keepReviewThreads(existing, block, also = []) {
   const theirs = new Set([...spokenIn(existing), ...also]);
   const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   if (!stored.size) return block;
-  const placed = placer(existing, block);
+  const placed = placedIn(existing, block);
   // Only in its agent’s name: ownComments told it of any other (#1143).
   const own = (c) => c.author === `@${existing.handle}`;
   const key = (c) => JSON.stringify([c.author, c.text]);
@@ -223,38 +222,6 @@ function settledBy(t, before, { status, replied, own, content }) {
   if (done && (reopens || before.status !== 'resolved')) return { ...back, status: ADDRESSED };
   return { ...back, status: replied ? 'open' : before.status };
 }
-
-/**
- * Where the update puts each stored thread: on its text in the new one (follow), or outdated. Unchanged text moves none.
- * A review that changes format has nothing of what its threads were on: an app’s parts, or a text’s lines.
- * @param {any} existing @param {any} block @returns {(t: any) => any}
- */
-function placer(existing, block) {
-  const from = existing.block.content;
-  const revision = existing.revision ?? 1;
-  if (from === block.content) return (t) => t;
-  if (typeof from !== 'string') return (t) => (typeof t.line === 'number' ? t : goneAt(t, { revision, excerpt: t.anchor ?? '', row: 0 }));
-  const { at } = typeof block.content === 'string' ? places(from, block.content) : { at: () => null };
-  const was = splitLines(from);
-  return (t) => follow(t, { at, was, revision });
-}
-
-/**
- * A thread moved from one text to the next (#2213), to the place a draft there goes to (places, review-follow.mjs). One
- * whose text is gone is outdated: it keeps its place on the revision it was on, with an excerpt of the text there, and
- * is never moved onto other text. Once outdated, it stays where it was.
- * @param {any} t @param {{ at: (t: any) => any, was: string[], revision: number }} texts  where the revision puts a
- *   comment, the old text’s lines, and its revision
- */
-function follow(t, { at, was, revision }) {
-  if (typeof t.line !== 'number' || t.outdated) return t;
-  const place = at(t);
-  if (place) return { ...t, ...place };
-  return goneAt(t, { revision, ...excerptOf(was, t.line, t.endLine ?? t.line) });
-}
-
-/** A thread whose text is gone, with the record of it: outdated, unless it was settled. Once so, it stays. @param {any} t @param {any} outdated */
-const goneAt = (t, outdated) => (t.outdated ? t : { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated });
 
 const no = (message) => ({ ok: false, message });
 
@@ -319,27 +286,4 @@ function find(apps, se, key) {
   if (all.length > 1)
     return no(`More than one review block is called “${key}”: ${all.map(({ it }) => `@${it.handle}’s is ${it.id}`).join(', ')}. Name one by that id.`);
   return all[0];
-}
-
-/**
- * Why a comment doesn’t fit this block: a line it doesn’t have, a quote that isn’t the text there, an app review
- * without an anchor, a region on a review that isn’t of an app, or a thread it doesn’t have.
- * @param {any} b @param {any} c @param {number} i
- */
-function placeError(b, c, i) {
-  if (!c || typeof c !== 'object') return [];
-  if (c.threadId !== undefined) return (b.threads ?? []).some((t) => t.id === c.threadId) ? [] : [`comments[${i}]: there’s no thread ${c.threadId} on it.`];
-  if (b.format === 'app') return c.anchor === undefined ? [`comments[${i}]: an app review’s comment names a part of the app as anchor.`] : [];
-  if (c.region !== undefined) return [`comments[${i}]: only a comment on an app marks a region; a ${b.format} review’s comment is on a line.`];
-  const lines = splitLines(b.content);
-  if (c.line === undefined) return [`comments[${i}]: a ${b.format} review’s comment is on a line.`];
-  if (c.line > lines.length || (c.endLine ?? c.line) > lines.length) return [`comments[${i}]: the draft has ${lines.length} lines.`];
-  if (c.quote === undefined) return [];
-  const long = (n) => (lines[n - 1] ?? '').length;
-  if (c.col > long(c.line) || c.endCol > long(c.endLine))
-    return [`comments[${i}]: line ${c.col > long(c.line) ? c.line : c.endLine} has ${long(c.col > long(c.line) ? c.line : c.endLine)} characters.`];
-  const there = quoteOf(lines, c);
-  return there === c.quote
-    ? []
-    : [`comments[${i}]: its quote isn’t the text at those columns, which is “${cutText(there, 120)}”. Send the text as it is there.`];
 }
