@@ -68,4 +68,9 @@ for (const { width, use } of SIZES)
       await expect.soft(c.locator('.ho-problem')).toHaveCount(0);
       await audit(page, 'a login shell that wasn’t read');
     });
+
+    test('#474 a reason that ends in the system’s own words still ends as a sentence', async ({ page }) => {
+      const c = await connected(page, { harnesses: [], loginPath: { ok: false, why: '/bin/zsh couldn’t start: spawn /bin/zsh ENOENT' } });
+      await expect(c.getByText('spawn /bin/zsh ENOENT. The daemon looked on its own PATH')).toBeVisible();
+    });
   });

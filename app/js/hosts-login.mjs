@@ -13,8 +13,9 @@ import { h } from './dom.mjs';
 export const foundViaLogin = (x) => !!x.path && x.looked?.at(-1) === x.path && (x.fromLogin ?? 0) >= x.looked.length;
 
 /**
- * The line under a host’s found programs when its login shell’s PATH wasn’t used, with the daemon’s reason, which is a
- * sentence (login-path.mjs). It’s plain text and no warning: the daemon went on to its own PATH.
+ * The line under a host’s found programs when its login shell’s PATH wasn’t used, with the daemon’s reason: a sentence,
+ * but for a shell that couldn’t start, which ends in the system’s own words (login-path.mjs). It’s plain text and no
+ * warning: the daemon went on to its own PATH.
  * @param {{ loginPath?: { ok: boolean, why?: string } }} w  the host’s welcome
  */
 export const loginLookupView = ({ loginPath }) =>
@@ -22,6 +23,6 @@ export const loginLookupView = ({ loginPath }) =>
     ? h(
         'p.small.dim',
         { style: { margin: 0 } },
-        `Your login shell’s PATH wasn’t used: ${loginPath.why} The daemon looked on its own PATH and in the usual install folders instead.`,
+        `Your login shell’s PATH wasn’t used: ${loginPath.why?.replace(/[^.]$/, '$&.')} The daemon looked on its own PATH and in the usual install folders instead.`,
       )
     : null;
