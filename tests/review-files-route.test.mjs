@@ -3,7 +3,7 @@
 // another site can’t embed it. Anything else is a 404 that doesn’t say whether the item exists.
 
 import assert from 'node:assert/strict';
-import { rm, truncate, writeFile } from 'node:fs/promises';
+import { readFile, rm, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
@@ -162,12 +162,45 @@ test('#2219 a copy is sent whole with no range, and at most 2 MiB of it to one, 
   }
 });
 
+test('#2219 an SVG’s address downloads it, whole or a range, kept from script and from other sites; any other picture’s shows it', async () => {
+  const { rt } = app;
+  const { t } = await reviewWithImage();
+  const [se] = arrange.sessionsIn(rt, t.id);
+  rt.store.emit('project', { ...rt.store.state.projects.p1, folder: dir });
+  await writeFile(join(dir, 'a.svg'), '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"><script>x()</script></svg>');
+  await writeFile(join(dir, 'a.avif'), await readFile(new URL('fixtures/avif/still.avif', import.meta.url)));
+  const files = [{ path: join(dir, 'a.svg') }, { path: join(dir, 'a.avif') }];
+  const block = { id: 'drawn', type: 'review', version: 1, format: 'markdown', content: 'x', fallback: 'x', files };
+  const { args, ...given } = await arrange.blockFiles(rt, se.id, 'show_block', { block });
+  assert.equal(rt.toolsFor(se.id).show_block(args, given).ok, true);
+  await rt.store.flush();
+  const it = rt.store.items(t.id).find((i) => i.block?.id === 'drawn');
+  const ask = ({ name, copy }, headers) =>
+    fakeRequest(app.handle, { host: `127.0.0.1:${PORT}`, path: `/api/threads/${t.id}/items/${it.id}/files/${name}?copy=${copy}`, headers });
+  for (const [file, type, how] of [
+    [it.files[0], 'image/svg+xml', 'attachment'],
+    [it.files[1], 'image/avif', 'inline'],
+  ])
+    for (const headers of [{}, { range: 'bytes=0-9' }]) {
+      const r = await ask(file, headers);
+      assert.equal(r.status, headers.range ? 206 : 200);
+      assert.equal(r.headers['content-type'], type);
+      assert.equal(r.headers['content-disposition'], `${how}; filename="${file.name}"`);
+      assert.equal(r.headers['content-security-policy'], "sandbox; default-src 'none'");
+      assert.equal(r.headers['x-content-type-options'], 'nosniff');
+      assert.equal(r.headers['cross-origin-resource-policy'], 'same-origin');
+    }
+});
+
 test('#2219 the page plays a video from Postbox’s own address alone, and an agent reads what a review takes, here and on a host', async () => {
   const policy = String((await get('/')).headers['content-security-policy']);
   assert.match(policy, /default-src 'self';/);
   assert.doesNotMatch(policy, /media-src/, 'nothing widens it for media, here or hosted: one header serves both');
   const show = TOOL_DEFS.find((d) => d.name === 'show_block')?.description ?? '';
-  assert.match(show, /PNG, JPEG, GIF, WebP, MP4, MOV, WebM or MKV, up to 100 MB each; from a remote host, pictures only, 5 MB each and about 12 MB together/);
+  assert.match(
+    show,
+    /PNG, JPEG, GIF, WebP, AVIF, SVG, MP4, MOV, WebM or MKV, up to 100 MB each; from a remote host, pictures only, 5 MB each and about 12 MB together/,
+  );
 });
 
 test('#2219 a range past the end is a 416 with the file’s size; two, nonsense, or one of another file get the whole file', async () => {

@@ -43,7 +43,7 @@ const jpeg = (segments) =>
     Buffer.from([0, 0xff, 0xd9]),
   ]);
 const head = (buf) => mediaInfo(buf.subarray(0, HEAD_BYTES), buf.length);
-const NEITHER = /^It isn’t a PNG, JPEG, GIF or WebP picture, or an MP4, MOV, WebM or MKV video \(Postbox checks its bytes, not its name\)\.$/;
+const NEITHER = /^It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG picture, or an MP4, MOV, WebM or MKV video \(Postbox checks its bytes, not its name\)\.$/;
 
 test('#2219 a video is known by its container: MP4, QuickTime, WebM and Matroska', () => {
   assert.deepEqual(head(ftyp('isom', 'isom', 'iso2', 'avc1', 'mp41')), { type: 'video/mp4' });
@@ -55,21 +55,13 @@ test('#2219 a video is known by its container: MP4, QuickTime, WebM and Matroska
   assert.deepEqual(head(ebml('matroska', [0x42, 0x86, 0x81, 1])), { type: 'video/x-matroska' });
 });
 
-test('#2219 another file in the same containers is no video: HEIC, AVIF, sound alone by its brand, and an unknown one', () => {
-  for (const other of [
-    ftyp('heic', 'mif1', 'heic'),
-    ftyp('avif', 'mif1', 'iso8'),
-    ftyp('avis', 'msf1', 'iso8'),
-    ftyp('M4A ', 'isom', 'iso2'),
-    ftyp('zzzz'),
-    ebml('webmish'),
-    ebml('other'),
-  ])
+test('#2219 another file in the same containers is neither: HEIC, sound alone by its brand, and an unknown one', () => {
+  for (const other of [ftyp('heic', 'mif1', 'heic'), ftyp('M4A ', 'isom', 'iso2'), ftyp('zzzz'), ebml('webmish'), ebml('other')])
     assert.throws(() => head(other), { code: 'not-media', message: NEITHER });
 });
 
-test('#2219 a ZIP, an SVG, HTML and an empty file are neither, naming what a review takes', () => {
-  for (const s of ['PK\x03\x04', '<svg xmlns="http://www.w3.org/2000/svg"/>', '<!doctype html>', '', 'ftyp', '\x1a\x45\xdf\xa3'])
+test('#2219 a ZIP, a PDF, HTML and an empty file are neither, naming what a review takes', () => {
+  for (const s of ['PK\x03\x04', '%PDF-1.7', '<!doctype html>', '', 'ftyp', '\x1a\x45\xdf\xa3'])
     assert.throws(() => head(ascii(s)), { code: 'not-media', message: NEITHER });
 });
 

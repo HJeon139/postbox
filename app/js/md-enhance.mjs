@@ -4,6 +4,7 @@
 import { MIN_TEXT_PX } from '/shared/diagram-lint.mjs';
 import { api } from './client.mjs';
 import { h } from './dom.mjs';
+import { sayUndrawn } from './md-images.mjs';
 import { holdStill } from './md-still.mjs';
 import { keepPlayers, loadPlayers } from './md-video.mjs';
 import { linkRoomRefs } from './room-links.mjs';
@@ -34,6 +35,7 @@ function dropGoneDiagrams() {
 
 export function enhanceMarkdown(root) {
   dropGoneDiagrams();
+  sayUndrawn(root);
   loadPlayers(root);
   holdStill(root);
   for (const fig of root.querySelectorAll('figure.md-mermaid:not(.done)')) drawDiagram(fig);

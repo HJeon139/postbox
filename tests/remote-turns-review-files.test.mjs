@@ -40,16 +40,19 @@ test('#780 a host’s base64 review file is stored as a local one is: type, dime
   );
 });
 
-test('#780 a host’s SVG, or HTML named .png, is never stored: it’s skipped, naming the four types', async () => {
+test('#2219 a host’s SVG is taken as a picture, and HTML named .svg or .png is skipped, naming what a review takes', async () => {
   const f = await setup();
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
-  for (const [name, body] of [
-    ['a.svg', svg],
-    ['b.png', '<html><script>x()</script></html>'],
-  ]) {
-    const r = await fromHost(f, 'show_block', reviewBlock(`x-${name}`, [{ name, path: `figs/${name}`, base64: b64(body) }]));
+  const send = (name, body) => fromHost(f, 'show_block', reviewBlock(`x-${name}`, [{ name, path: `figs/${name}`, base64: b64(body) }]));
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>';
+  assert.equal((await send('a.svg', svg)).text, 'Shown block x-a.svg.');
+  assert.deepEqual(
+    f.review('x-a.svg').files.map(({ type, width, height }) => [type, width, height]),
+    [['image/svg+xml', 4, 3]],
+  );
+  for (const name of ['b.svg', 'b.png']) {
+    const r = await send(name, `<html><script>x()</script>${svg}</html>`);
     assert.equal(r.ok, true, name);
-    assert.match(r.text, /Skipped .*PNG, JPEG, GIF or WebP/, name);
+    assert.match(r.text, /Skipped .*PNG, JPEG, GIF, WebP, AVIF or SVG/, name);
     assert.deepEqual(f.review(`x-${name}`).files, [], name);
   }
 });

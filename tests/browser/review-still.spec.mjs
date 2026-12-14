@@ -214,6 +214,9 @@ test('#2219 with reduced motion, focus stays on a still’s button when new byte
   await r.send('update_block', '![The run](mine.gif)', ['mine.gif']);
   await synced(page, m.app);
   await expect(block.getByRole('button', { name: 'Play The run' })).toBeFocused();
-  await block.locator('.md-still img').evaluate((img) => img.dispatchEvent(new Event('error')));
+  await block.locator('.md-still img').evaluate((img) => {
+    img.dataset.again = ''; // it was asked for once more already
+    img.dispatchEvent(new Event('error'));
+  });
   await expect(block.locator('.img-failed')).toBeFocused();
 });
