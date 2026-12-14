@@ -74,3 +74,46 @@ const add = setInterval(() => {
   await expect.poll(whole).toBe(0);
   expect(await settledHeight(block)).toBeGreaterThan(2900);
 });
+
+test('a page with a hero and a list that gains rows holds still, scrolls inside its frame, and a mark there names what’s under it', async ({ page }) => {
+  const bands = Array.from({ length: 12 }, (_v, i) => `<section id="band-${i}" style="height:200px">Band ${i}</section>`).join('');
+  const { block, answer } = await room.review(
+    page,
+    {},
+    `<header style="height:100vh">Hero</header>${bands}<div id="rows"></div>
+<script>setInterval(() => document.getElementById('rows').append(Object.assign(document.createElement('p'), { textContent: 'Row' })), 700);</script>`,
+  );
+  expect(await settledHeight(block)).toBe(await capOf(page));
+  const frame = block.locator('iframe.app-iframe');
+  const app = block.frameLocator('iframe.app-iframe');
+  await test.step('its frame isn’t sized again as four more rows come in', async () => {
+    const sizes = await frame.evaluateHandle((f) => {
+      const seen = [];
+      new MutationObserver(() => seen.push(/** @type {HTMLElement} */ (f).style.height)).observe(f, { attributes: true, attributeFilter: ['style'] });
+      return seen;
+    });
+    const rows = await app.locator('#rows p').count();
+    await expect.poll(() => app.locator('#rows p').count()).toBeGreaterThan(rows + 3);
+    expect(await sizes.jsonValue()).toEqual([]);
+  });
+  await test.step('the wheel scrolls it', async () => {
+    await frame.scrollIntoViewIfNeeded();
+    const box = await frame.boundingBox();
+    if (!box) throw new Error('The app’s frame has no box.');
+    await page.mouse.move(box.x + box.width / 2, Math.max(box.y, 0) + 300);
+    await expect(frame).toHaveClass(/live/);
+    await page.mouse.wheel(0, 1200);
+    await expect.poll(() => app.locator('html').evaluate(() => scrollY)).toBe(1200);
+  });
+  await test.step('the agent gets the band under the mark, not what was there before the scroll', async () => {
+    await block.getByRole('button', { name: 'Mark a part of the app' }).click();
+    await drag(page, block, [0.2, 0.4], [0.4, 0.45]);
+    const id = await app.locator('html').evaluate(() => document.elementFromPoint(innerWidth * 0.3, innerHeight * 0.425)?.id);
+    expect(id).toMatch(/^band-\d+$/);
+    await block.getByRole('textbox', { name: /^Comment on region/ }).fill('This band');
+    await page.keyboard.press('Control+Enter');
+    await block.getByRole('button', { name: 'Submit review', exact: true }).click();
+    await expect.poll(() => answer()?.length).toBe(1);
+    expect(JSON.stringify(answer()[0])).toContain(id);
+  });
+});

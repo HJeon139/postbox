@@ -125,10 +125,10 @@
     }
   }
 
-  // What’s under a region the person marked in a review, in px of the page (#856): the named parts it overlaps, and the
+  // What’s under a region the person marked in a review, in px of its frame as scrolled now (#856): the named parts it overlaps, and the
   // innermost element at its center. The page cuts and checks the answer (shared/review-regions.mjs, underOf).
   function probe(m) {
-    const [x, y] = [m.x - scrollX, m.y - scrollY];
+    const { x, y } = m;
     const over = (r) => r.left <= x + m.w && x <= r.right && r.top <= y + m.h && y <= r.bottom;
     const parts = namedParts().filter((k) => anchorMap[k].isConnected && over(anchorMap[k].getBoundingClientRect()));
     const hit = document.elementFromPoint(x + m.w / 2, y + m.h / 2);
