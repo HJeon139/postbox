@@ -4,6 +4,7 @@
 // host’s welcome lists it.
 
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
+import { forgetAsk } from '../person-mentions.mjs';
 import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
@@ -173,10 +174,14 @@ export async function reattach(rts, sessionId) {
   if (!listed && !moved && !unregistered && r.started === false && startAgain(rts, sessionId, r)) return;
   if (!listed || moved || unregistered) return giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregistered });
   // Running, ended or interrupted, it’s replayed from the start, so the reply is whole: what came before is replaced.
+  // The page doesn’t draw a replaced reply, so it asks no one, and the need goes to what else waits (#2294).
   for (const threadId of rt.threads.conversationThreads(now.threadId))
     for (const it of rt.store.pending.items(threadId))
-      if (it.kind === 'agent' && it.turnId && it.turnId === r.rtTurn && it.status !== 'replaced')
-        rt.threads.patchItem(threadId, it.id, { status: 'replaced', text: '' });
+      if (it.kind === 'agent' && it.turnId && it.turnId === r.rtTurn && it.status !== 'replaced') {
+        rt.threads.patchItem(threadId, it.id, { status: 'replaced', text: '', asks: null });
+        forgetAsk(rt, sessionId, it.id);
+        rt.turnService.asks.releaseNeed(now, it.id);
+      }
   rt.sessions.update(sessionId, { state: 'think', currentStep: `Reconnecting to ${rt.s.hosts?.[r.hostId]?.name ?? 'the host'}` });
   const go = continuing(rt, now, { kind: 'notice', text: '', attach: r.turn });
   rt.turnService.resume(sessionId, go.message, go.opts);

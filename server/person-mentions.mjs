@@ -55,6 +55,9 @@ function keep(rt, /** @type {string} */ sessionId, /** @type {string[]} */ witho
   if (next.length || was.length) rt.sessions.update(sessionId, { asked: next.length ? next : undefined });
 }
 
+/** A reply that’s gone from the page asks no one any more. @param {any} rt @param {string} sessionId @param {string} itemId */
+export const forgetAsk = (rt, sessionId, itemId) => keep(rt, sessionId, [itemId]);
+
 /**
  * Marks a turn’s reply with the people it asks, as it becomes final. Only the turn’s last reply asks: “I will tell
  * @you when done.” followed by more work is narration, so a later reply of the same turn takes the mark off the one
