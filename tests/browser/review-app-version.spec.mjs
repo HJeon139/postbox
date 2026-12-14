@@ -1,6 +1,6 @@
 // #2214: an app review's answer is measured against the version of the app the person's page showed. The person
-// picks v1 from the app's version menu after the agent shipped v2, and approves: that approval is of v1, so a title-only
-// update after it is a revision of the review, and asks again.
+// picks v1 from the app's version menu after the agent shipped v2, which is the review's revision 2 (#2221), and approves:
+// that approval is of v1, so a title-only update after it is a revision of the review, and asks again.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -52,7 +52,7 @@ test('#2214 an approval of v1, picked from the version menu after v2 shipped, as
   await expect.poll(() => item().answer?.read, { message: 'the agent read the approval' }).toBe(true);
   const said = tools.update_block({ block: { ...review, title: 'The tally, renamed' } });
   expect(said.ok, said.message).toBe(true);
-  expect(item().revision, 'the approval was of v1, so v2 asks again').toBe(2);
+  expect(item().revision, 'the approval was of v1, so v2 asks again').toBe(3);
   expect(item().answered).toBe(false);
 });
 
@@ -63,5 +63,42 @@ test('#2217 a dismissal of v1, with v2 out, is of v1 too: the author’s update 
   await expect.poll(() => item().answer?.read, { message: 'the agent read the dismissal' }).toBe(true);
   expect(tools.update_block({ block: review }).ok).toBe(true);
   expect(item().closed, 'v2 is new to the person').toBe(null);
-  expect(item().revision).toBe(2);
+  expect(item().revision).toBe(3);
+});
+
+test('#2221 new code of an accepted app puts its review in review again on the page, in its place, and an approval accepts it', async ({ page }) => {
+  const { rt, store } = app;
+  const personaIds = [arrange.persona(rt, 'researcher').id, (arrange.persona(rt, 'critic') ?? rt.createPersona({ handle: 'critic' })).id];
+  const thread = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: 'New code', personaIds });
+  const tools = rt.toolsFor(arrange.agentIn(rt, thread.id, 'researcher').id);
+  const show = {
+    id: 'rv-new',
+    type: 'review',
+    version: 1,
+    title: 'The gauge',
+    fallback: 'Review the app',
+    format: 'app',
+    appId: 'gauge',
+    required: ['critic'],
+  };
+  tools.show_app({ id: 'gauge', title: 'Gauge', code: '<main><p>One</p></main>' });
+  expect(tools.show_block({ block: show }).ok).toBe(true);
+  const approve = (/** @type {number} */ revision) => {
+    const said = rt.toolsFor(arrange.agentIn(rt, thread.id, 'critic').id).review_block({ blockId: 'rv-new', revision, verdict: 'approve' });
+    expect(said.ok, said.message).toBe(true);
+  };
+  approve(1);
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  const item = store.items(thread.id).find((i) => i.block?.id === 'rv-new');
+  const block = page.locator(`#main [data-key="${item.id}"]`);
+  await expect(block.locator('.rv-state')).toHaveText('Accepted');
+
+  tools.update_app({ id: 'gauge', code: '<main><p>Two</p></main>' });
+  await expect(block.locator('.rv-state')).toHaveText('In review');
+  await expect(block.locator('.rv-who'), 'its approval was of the code before').not.toContainText('approved');
+  await expect(block.locator('.rv-revision')).toContainText('2');
+  await expect(page.locator('#main .moved'), 'neither left a line behind').toHaveCount(0);
+  approve(2);
+  await expect(block.locator('.rv-state')).toHaveText('Accepted');
 });

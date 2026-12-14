@@ -96,7 +96,7 @@ test('#2214 another agent’s review_block behind a held commit keeps the author
   );
 });
 
-test('#2214 an app review answered on the version its page showed is measured against that, though a newer one is held', async () => {
+test('#2221 an app review answered on the version its page showed is refused, though the newer one is held', async () => {
   const h = await heldStore();
   const f = await setup(async () => {}, h.store);
   const tools = f.rt.toolsFor(f.se.id);
@@ -110,13 +110,11 @@ test('#2214 an app review answered on the version its page showed is measured ag
   await h.atSync;
   // v2 lands behind the held commit; the person approves the v1 their page still shows.
   assert.equal(tools.update_app({ id: 'one', code: '<p>v2</p>' }).ok, true);
-  f.rt.act(f.t.id, it().id, 'submit', { verdict: 'approve', comments: [], shownVersion: 1 }, 1);
+  const approve = () => f.rt.act(f.t.id, it().id, 'submit', { verdict: 'approve', comments: [], shownVersion: 1 }, 1);
+  assert.throws(approve, /This changed while you were answering/);
   h.release();
   await commit;
   await h.store.flush();
-  it().answer.read = true;
-  const r = tools.update_block({ block: { ...app, title: 'Renamed' } });
-  assert.equal(r.ok, true, r.message);
   assert.equal(it().revision, 2, 'the approval was of v1, so v2 asks again');
   assert.equal(it().answered, false);
   await h.store.close();

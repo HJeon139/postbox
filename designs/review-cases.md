@@ -107,7 +107,7 @@ Added on 12 December 2026, from the owner’s words: “Action buttons should on
 | 2a.14 | They dismiss a review with unsent comments, and its agent opens it again | the comments are drafts still, after a reload too | Ruling |
 | 2a.15 | The author updates an answered review, and its content is as it was: sent back unchanged, a title, a reply, a thread’s status | it’s written in place; every verdict stands, nobody is asked but a reviewer whose comment it addresses, and the author is told so | Ruling (“Yes, only changes”) |
 | 2a.16 | The same on a dismissed or withdrawn review | it stays closed, and nobody is asked | Ruling |
-| 2a.17 | Its content, files or app’s code change, in any state | the next revision: everyone’s verdict waits again, a closed review opens, and a reviewer whose comment was addressed meanwhile is asked | Ruling; Today |
+| 2a.17 | Its content, files or app’s code change, in any state | the next revision: everyone’s verdict waits again, a closed review opens, and a reviewer whose comment was addressed meanwhile is asked. For an app’s new code, an open review at once, and a closed one at its author’s next update | Ruling; Today |
 | 2a.18 | Any action that changes nothing already: the same resolve, an unchanged correction, a second withdraw or dismiss, a double press | as today, nothing happens twice | Today |
 
 ## 3. What needs you, and Approve

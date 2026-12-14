@@ -16,7 +16,7 @@
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
 import { alone, onReview, sameBlockAnswer } from './entry-groups.mjs';
-import { startsTurn } from './entry-starts.mjs';
+import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
 import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
@@ -74,6 +74,8 @@ export class Delivery {
     this.sizeOf = sizeOf;
     /** @type {Map<string, Set<string>>} the person’s entries each failed agent holds for the person (failedWith) */
     this.heldByFailure = new Map();
+    /** The entries that wait for another agent’s turn to end (send’s `after`) */
+    this.after = new StartsAfter(running);
     /** @type {Map<string, any>} what an entry carries in memory only, by its id (send’s `carry`) */
     this.carried = new Map();
     /** @type {((sessionId: string) => boolean) | null} whether a run clock holds the agent, once run clocks are on (server/run-clock-install.mjs) */
@@ -91,10 +93,11 @@ export class Delivery {
    *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
    * `carry` is a message kept in memory for the turn that takes the entry, and never stored: what an app sent, which
    * stays out of the public inbox (#1425). A restart loses it, as it lost a message held for a busy agent before.
-   * @param {{ wake?: boolean, carry?: any }} [opts]
+   * `after` is a turn still at work on what the entry is about: no turn starts from it until that one ends (StartsAfter).
+   * @param {{ wake?: boolean, carry?: any, after?: any }} [opts]
    * @returns {Entry}
    */
-  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about }, { wake = true, carry = undefined } = {}) {
+  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about }, { wake = true, carry, after } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`An entry’s source is one of ${SOURCES.join(', ')}, not “${source}”.`);
     if ((itemId === undefined) === (text === undefined)) throw new Error('An entry has an item or its own text, and not both.');
     const se = this.store.pending.session(sessionId);
@@ -125,6 +128,7 @@ export class Delivery {
     };
     this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
+    if (after) this.after.hold(entry, after);
     if (wake) this.wake(sessionId);
     return entry;
   }
@@ -165,9 +169,14 @@ export class Delivery {
     return this.waiting(sessionId).some((e) => this.canStart(e, se));
   }
 
-  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one the chain cap holds. @param {Entry} e @param {any} se  the agent’s session */
+  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one the chain cap holds, or another’s turn still works on. @param {Entry} e @param {any} se  the agent’s session */
   canStart(e, se) {
-    return !this.chainHeld(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
+    return !this.chainHeld(e) && !this.after.holds(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
+  }
+
+  /** A turn is over, however it ended: the agents whose entries waited for it (StartsAfter) may start. @param {{ id: string }} turn */
+  turnOver(turn) {
+    for (const sessionId of this.after.over(turn)) this.wake(sessionId);
   }
 
   /**

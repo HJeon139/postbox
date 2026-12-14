@@ -118,7 +118,7 @@ export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, en
  * @param {{ turn: any, now: number, files: any, reviews: Record<string, any>, required?: any[] }} given  required: the reviewers it names, for a review that named none
  * @returns {Record<string, any>}
  */
-function revisionOf(apps, where, existing, block, { turn, now, files, reviews, required }) {
+export function revisionOf(apps, where, existing, block, { turn, now, files, reviews, required }) {
   /** @type {Record<string, any>} */
   const patch = { block, answered: false, answer: null, closed: null, revision: (existing.revision ?? 1) + 1, updatedAt: now, ...files, ...reviews };
   Object.assign(patch, priorAnswerOf(existing));
@@ -154,13 +154,14 @@ function askedAgain(apps, where, itemId, moved) {
  * Writes an update with the threads' `method` (patchItem, or bringForward with its `how`), and when it asks again for
  * the running turn, offers it as that turn's need from now, as a block the turn just showed is (#1748, card-needs.mjs
  * offerShown): the agent read the answer mid-turn and asks something new. Returns what the write returned.
- * @param {any} apps @param {{ se: () => any, turn: any }} by @param {any} existing @param {any} patch @param {string} where
+ * @param {any} apps @param {{ se: () => any, turn: any, after?: any }} by  after: a turn still changing what’s
+ *   reviewed, whose end the agents’ asks wait for @param {any} existing @param {any} patch @param {string} where
  * @param {'patchItem' | 'bringForward'} method @param {any[]} how
  */
-function asked(apps, { se, turn }, existing, patch, where, method, ...how) {
+export function asked(apps, { se, turn, after }, existing, patch, where, method, ...how) {
   // A revision over a reviewer’s threads asks it to re-review (#2216), once the revision is written.
-  const again = rereview(apps, se(), { ...existing, required: patch.required ?? existing.required }, patch, where);
-  const next = patch.block.type === 'review' ? nextTurn(apps, where, { ...existing, ...patch }, turn) : null;
+  const again = rereview(apps, se(), { ...existing, required: patch.required ?? existing.required }, patch, where, { after });
+  const next = patch.block.type === 'review' ? nextTurn(apps, where, { ...existing, ...patch }, turn, { after }) : null;
   const done = apps.threads[method](where, existing.id, ...how, { ...patch, ...next?.patch });
   again();
   if (next) next.ask();

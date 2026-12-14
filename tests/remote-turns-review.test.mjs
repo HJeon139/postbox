@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dismissFailed } from '../server/card-needs.mjs';
 import * as arrange from './arrange.mjs';
-import { rig, settled, starts, startUp, until } from './remote-turns-helpers.mjs';
+import { rig, running, settled, sleep, starts, startUp, until } from './remote-turns-helpers.mjs';
 
 const REVIEW = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.', required: ['coder'] };
 const reads = (/** @type {any} */ r, /** @type {string} */ turn) => r.d.received.filter((/** @type {any} */ m) => m.type === 'read' && m.turn === turn).length;
@@ -103,4 +103,27 @@ test('3a.24 a reviewer moved off its host while Postbox was away can’t be atta
   await until(() => told(got) > 0, 'the author to hear');
   await settled(r);
   assert.deepEqual([told(got), asked(r), ask(r).state], [1, 'unanswered', 'delivered']);
+});
+
+test('an author on a host sends two versions of its app: the review is revised at once, and its reviewer is asked once, as the turn ends', async () => {
+  const r = rig();
+  const { got } = author(r);
+  const turn = await running(r);
+  const call = async (/** @type {string} */ name, /** @type {any} */ args) => {
+    const id = r.d.tool(turn, name, args);
+    await until(() => r.d.received.some((/** @type {any} */ m) => m.id === id && m.type !== 'read'), `${name}’s answer`);
+  };
+  const app = (/** @type {string} */ v) => ({ id: 'one', title: 'One', code: `<p>${v}</p>` });
+  await call('show_app', app('v1'));
+  await call('show_block', { block: { ...REVIEW, format: 'app', content: undefined, appId: 'one', required: ['lead'] } });
+  const asks = () => got.filter((m) => m.event?.action === 'rereview').map((m) => m.event.revision);
+  await until(() => asks().length === 1, 'the first ask');
+  await until(() => r.rt.running.all().length === 1, 'its turn to end');
+  for (const v of ['v2', 'v3']) await call('update_app', app(v));
+  assert.equal(review(r).revision, 3);
+  assert.equal(asks().length, 1, 'the author still works on it');
+  r.d.end(turn);
+  await until(() => asks().length > 1, 'the ask as the turn ends');
+  await sleep(20);
+  assert.deepEqual(asks(), [1, 3]);
 });

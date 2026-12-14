@@ -116,6 +116,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   turnItems: (threadId: string, turnId: string) => Entry[],
  *   cards: (threadId: string) => Entry[],
  *   running: (threadId: string) => Entry[],
+ *   appReviews: (threadId: string) => Entry[],
  *   inboxEntry: (sessionId: string, id: string) => Entry | undefined,
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   workQuery: (convId: string) => ReturnType<typeof workQuery>,
@@ -144,12 +145,13 @@ export function pendingReads(store) {
   const reads = /** @type {any} */ ({});
   for (const list of /** @type {PendingList[]} */ (Object.keys(LISTS))) reads[list] = (/** @type {string} */ key) => pendingList(store, list, key);
   reads.item = (/** @type {string} */ threadId, /** @type {string} */ id) => pendingEntry(store, 'items', threadId, id);
-  // A turn's own items, the cards that may wait for the person and the progress blocks still running, through their indexes on the view's own entries,
+  // A turn's own items, the cards that may wait for the person, the progress blocks still running and the open reviews of apps, through their indexes on the view's own entries,
   // as `item` reads one (#2113, designs/508/2113-open-cards.md).
   const items = (/** @type {string} */ threadId) => listView(store, 'items', threadId)?.entries ?? store.state.items?.[threadId] ?? [];
   reads.turnItems = (/** @type {string} */ threadId, /** @type {string} */ turnId) => turnItemsOf(items(threadId), turnId);
   reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
   reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
+  reads.appReviews = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'appReviews');
   reads.inboxEntry = (/** @type {string} */ sessionId, /** @type {string} */ id) => pendingEntry(store, 'inbox', sessionId, id);
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.workQuery = (/** @type {string} */ convId) => workQuery(listView(store, 'work', convId)?.entries ?? store.state.work?.[convId] ?? []);
