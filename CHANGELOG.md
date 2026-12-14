@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.40.0 (2026-12-14)
+
+### Features
+
+- **review:** a review’s comments are in a file of their own
+
+### Fixes
+
+- **review:** a review with one comment says so in the singular
+- **review:** an unread notice is past once its comment has finished, named or not
+- **review:** a comment that isn’t here yet says so, and what a damaged file lost is told
+- **review:** a call that waited for another isn’t made once its turn was stopped
+- **review:** one person’s approval leaves another’s comment that was opened again
+- **review:** a first change that’s a revision is in the journal, whatever has finished
+- **store:** a folder that can’t say it holds a newer format isn’t opened
+
 ## 5.39.0 (2026-12-14)
 
 ### Features
