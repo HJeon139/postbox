@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { excludePlugin, writeAgyPlugin } from '../../server/adapters/agy-plugin.mjs';
 import { PLUGIN_DIR } from '../../server/adapters/agy-plugin-record.mjs';
@@ -32,6 +32,21 @@ test('#2230 a worktree that a project, an agent or a conversation still uses sta
     const r = await room(t, await project(`used-${name}`));
     if (name === 'link') await symlink(r.dir, link);
     use(r);
+    await r.pass();
+    assert.ok(existsSync(join(r.dir, 'README.md')), name);
+  }
+});
+
+test('#2230 a folder in use counts however its case is typed, where the disk ignores case', async (t) => {
+  const probe = tempDir('pb-Case-');
+  if (!existsSync(probe.replace('pb-Case-', 'pb-case-'))) return t.skip('this disk tells case apart');
+  const typed = (/** @type {string} */ dir) => join(dirname(dir), basename(dir).toUpperCase());
+  for (const [name, folder] of /** @type {const} */ ([
+    ['there', (d) => typed(d)],
+    ['not made yet', (d) => join(typed(d), 'Docs', 'new')],
+  ])) {
+    const r = await room(t, await project(`case-${name.length}`));
+    r.store.emit('project', { id: 'pr_2', name: 'Next', folder: folder(r.dir) });
     await r.pass();
     assert.ok(existsSync(join(r.dir, 'README.md')), name);
   }

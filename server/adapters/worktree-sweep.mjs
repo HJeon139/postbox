@@ -180,12 +180,17 @@ async function remove(dir, { git, workRoot, made, may, saved }) {
 
 /** A worktree Postbox made, by its folder and the ids in its path. @typedef {{ dir: string, project: string, persona: string }} Made */
 
-/** A path as it’s written, and with its links followed when something is there. @param {string} path */
+/**
+ * A path as it’s written, and as the disk has it: its links followed, and its case the disk’s own, since a disk can take
+ * either. What isn’t there yet is under the nearest folder that is. @param {string} path @returns {string[]}
+ */
 function formsOf(path) {
+  const written = resolve(path);
   try {
-    return [resolve(path), realpathSync(path)];
+    return [written, realpathSync.native(written)];
   } catch {
-    return [resolve(path)];
+    const above = dirname(written);
+    return above === written ? [written] : [written, join(/** @type {string} */ (formsOf(above).at(-1)), basename(written))];
   }
 }
 
