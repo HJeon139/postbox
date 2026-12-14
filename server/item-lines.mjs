@@ -4,14 +4,13 @@
 import { READING } from '../shared/limits.mjs';
 import { senderName } from '../shared/profile.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
-import { authorName, commentAt, PERSON, underLine } from '../shared/review-comments.mjs';
+import { commentAt, underLine } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { appCheckText } from './app-check-status.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
 import { uploadNote } from './message-attachments.mjs';
-import { skippedLine } from './review-skips.mjs';
-import { standsText } from './review-stands.mjs';
+import { reviewText } from './review-text.mjs';
 
 const COMMAND_CONTEXT = 4000;
 const count = (n) => n.toLocaleString('en-US');
@@ -27,14 +26,6 @@ export const clipItem = (s, n, id) => {
   return `${kept}… (${count(kept.length)} of ${count(t.length)} characters; read_message { id: "${id}" } has the rest)`;
 };
 
-/** Where an outdated thread’s place is (#2213): the revision its text went from. @param {any} th */
-const goneFrom = (th) => {
-  if (!th.outdated) return '';
-  // A line comment names its line’s text then, from the excerpt, which says which line it is; a quote already shows it.
-  const was = typeof th.quote === 'string' ? '' : (th.outdated.excerpt.split('\n')[th.outdated.row ?? 0] ?? '');
-  return ` of revision ${th.outdated.revision}, whose text is gone${was ? ` (it was “${cutText(was, 200)}”)` : ''}`;
-};
-
 /**
  * What a block holds, as text an agent can read and quote (#153): a review, card or code block’s content, a choice
  * or form’s prompt and options or fields, any other block’s fallback, and the person’s answer if there is one. An
@@ -47,16 +38,7 @@ function blockContent(store, it, reader) {
   const out = [];
   switch (b.type) {
     case 'review':
-      out.push(`Revision ${it.revision ?? 1}.${it.closed ? '' : ` ${standsText(store, it, reader?.handle)}`}`);
-      if (b.format === 'app') out.push(`It reviews the app ${b.appId}.`);
-      else out.push(b.format === 'code' ? `${b.filename ? `${b.filename}:\n` : ''}${fenced(b.content ?? '', b.language)}` : String(b.content ?? ''));
-      // The files it couldn’t take (#2219), which its draft may still name.
-      if (it.skipped?.length) out.push(`Files it was sent and shows without:\n${lines(it.skipped.map(skippedLine))}`);
-      // With its id, so the block's agent can resolve a thread its revision fixed (update_block's threads, #791).
-      for (const th of b.threads ?? [])
-        out.push(
-          `Comments on ${commentAt(th)}${goneFrom(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(th.comments.map((c) => `${commenter(c.author)}${c.edited ? ' (correcting their earlier comment in this thread)' : ''}: ${c.text}`))}`,
-        );
+      out.push(...reviewText(store, it, reader?.handle));
       break;
     case 'card':
       if (b.body) out.push(b.body);
@@ -90,12 +72,6 @@ function blockContent(store, it, reader) {
   if (b.outcome) out.push(`Outcome: ${b.outcome}`);
   return out.filter(Boolean).join('\n\n');
 }
-
-/**
- * Who wrote a review comment, as an agent reads it: “The person”, never the page’s “You”, which reads as the agent.
- * @param {string} author
- */
-const commenter = (author) => (author === PERSON ? 'The person' : authorName(author));
 
 /**
  * Who the person’s message went to, as its line says it: “ to @alpha”, or nothing for an item from before recipients
