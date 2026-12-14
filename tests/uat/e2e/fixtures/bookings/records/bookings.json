@@ -1,0 +1,11 @@
+[
+  { "id": "b01", "room": "Oak", "date": "2023-03-02", "start": "09:00", "end": "10:00", "by": "Ines" },
+  { "id": "b02", "room": "Elm", "date": "2023-11-20", "start": "1:00 pm", "end": "2:00 pm", "by": "Tomas" },
+  { "id": "b03", "room": "Oak", "date": "2024-06-11", "start": "11:00", "end": "12:30", "by": "Ines" },
+  { "id": "b04", "room": "Ash", "date": "2025-02-03", "start": "08:30", "end": "09:30", "by": "Noor" },
+  { "id": "b05", "room": "Elm", "date": "2025-09-17", "start": "15:00", "end": "16:00", "by": "Tomas" },
+  { "id": "b06", "room": "Ash", "date": "2026-05-28", "start": "10:00", "end": "11:00", "by": "Ines" },
+  { "id": "b07", "room": "Oak", "date": "2026-12-14", "start": "09:00", "end": "10:30", "by": "Noor" },
+  { "id": "b08", "room": "Oak", "date": "2026-12-14", "start": "2:00 pm", "end": "3:00 pm", "by": "Tomas" },
+  { "id": "b09", "room": "Elm", "date": "2026-12-15", "start": "09:00", "end": "17:00", "by": "Ines" }
+]

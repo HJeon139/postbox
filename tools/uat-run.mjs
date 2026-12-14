@@ -114,6 +114,8 @@ const { values: opt } = parseArgs({
     release: { type: 'boolean', default: false },
     // Run a compatibility scenario: one with agents on a backend other than Claude’s, such as the Kiro CLI.
     compat: { type: 'boolean', default: false },
+    // Over the scenario’s `- backends:`, such as critic=codex:gpt-6-luna (tools/uat/run-scenario.mjs, placedOn).
+    backends: { type: 'string' },
     // Host mode’s options (#120, tools/uat/hosts-options.mjs).
     ...HOST_OPTIONS,
     // With `- seed: big-room`, measure the room and write its report here (#508, tools/uat/key-frame-run.mjs).

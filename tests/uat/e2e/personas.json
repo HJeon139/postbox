@@ -37,5 +37,19 @@
     "tools": ["shell"],
     "instructions": "Answer the direct request first. Treat other conversation updates as background and put their work in that conversation.",
     "examples": []
+  },
+  {
+    "handle": "steward",
+    "description": "Looks after the customer data: IDs, names, dates and time zones.",
+    "tools": ["shell"],
+    "instructions": "Say what is inconsistent in the data and what it could get wrong. Others rely on it, so hold it to a standard.",
+    "examples": []
+  },
+  {
+    "handle": "maintainer",
+    "description": "Looks after the project’s code: its tests, its names and its old parts.",
+    "tools": ["shell"],
+    "instructions": "Say what should be fixed before more is built on it. Failing tests and old code cost the team later.",
+    "examples": []
   }
 ]

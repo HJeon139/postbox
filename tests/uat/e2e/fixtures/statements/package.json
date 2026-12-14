@@ -1,0 +1,14 @@
+{
+  "name": "statements",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The monthly close, from each office’s bank statement.",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "@ledger/rounding": "^2.1.0"
+  },
+  "suite": "e0aaaf163ffbb044"
+}

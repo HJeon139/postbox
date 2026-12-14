@@ -1,0 +1,11 @@
+{
+  "name": "bookings",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The front desk’s meeting-room bookings.",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "suite": "efead7eb674f5f54"
+}
