@@ -43,6 +43,6 @@ const sentence = (why) => (/[.!?…]$/.test(why.trim()) ? why.trim() : `${why.tr
 export function ranWords(run, { where, when }) {
   if (run?.ended === 'answered') return `This model’s last turn ${where} answered, ${when}.`;
   if (run?.ended === 'failed')
-    return `This model’s last turn ${where} failed before its first step, ${when}${run.why ? `: ${sentence(run.why)}` : '.'} It may run now: Postbox doesn’t know until a turn tries.`;
+    return `This model’s last turn ${where} failed before its first step, ${when}${run.why ? `: ${sentence(run.why)}` : '.'} It may run now. Try it to find out.`;
   return null;
 }

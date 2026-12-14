@@ -3,13 +3,14 @@
 // server/model-lists.mjs): this computer’s, or, for an agent that runs on a host, the host’s (#1304). Whatever the
 // person types goes to the harness as its --model. A harness lists the models it knows, not the ones this sign-in may
 // run, so the suggestions are ordered by how each one’s last turn there ended, and the field says so for the model in
-// it (#1977, shared/model-ran.mjs).
+// it (#1977, shared/model-ran.mjs). Beside the field, Try it finds out with one short turn (model-try.mjs).
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
 import { client } from './client.mjs';
 import { ago, h, icon } from './dom.mjs';
+import { tryButton, tryHelpLine, tryWords } from './model-try.mjs';
 import { ask } from './requests.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
@@ -19,10 +20,12 @@ export const modelsFor = (backend) => capsOf(backend).models ?? (capsOf(backend)
 
 /** Where the suggestions come from: the backend here, or on the host the agent runs on (st.remote). */
 const sourceOf = (st) => (st.remote ? `${st.backend}@${st.remote}` : st.backend);
+/** Where a model would run, as the field’s words say it. */
+const whereOf = (st) => (st.remote ? `on ${client.state.hosts?.[st.remote]?.name ?? 'the host'}` : 'here');
 /** The models to suggest: the host’s for an agent that runs on one, else this computer’s. */
 const suggested = (st) => byRan(st.remote ? (st.modelLists?.[sourceOf(st)]?.models ?? []) : modelsFor(st.backend), ranOf(st));
-/** How each model’s last turn ended there, as the list’s answer gave it; nothing until it has answered. */
-const ranOf = (st) => st.modelLists?.[sourceOf(st)]?.ran ?? null;
+/** How each model’s last turn ended there, as the last answer about it gave it: the list’s, or a try’s. */
+const ranOf = (st) => st.ran?.[sourceOf(st)] ?? null;
 
 /**
  * Asks the backend’s harness for its models, here or on the agent’s host, once per source while the sheet is open,
@@ -41,7 +44,8 @@ function askModels(st, paint) {
   ask(`/api/backends/${encodeURIComponent(backend)}/models`, { hostId }).then(
     (r) => {
       const models = Array.isArray(r?.models) ? r.models : [];
-      st.modelLists[source] = { models, fresh: r?.fresh === true, why: r?.why ?? null, ran: r?.ran ?? null };
+      st.modelLists[source] = { models, fresh: r?.fresh === true, why: r?.why ?? null };
+      if (r?.ran) (st.ran ??= {})[source] = r.ran;
       const caps = client.config.backends?.[backend];
       if (!hostId && caps && models.length) caps.models = models;
       pickModel(st);
@@ -64,8 +68,9 @@ function pickModel(st) {
   const list = st.modelLists?.[sourceOf(st)];
   if (!st.modelDefaulted || !list) return;
   const was = st.model;
-  const ranHere = ranDefault(list.ran);
-  if (ranHere && list.ran[st.model]?.ended !== 'answered') st.model = ranHere;
+  const ran = ranOf(st);
+  const ranHere = ranDefault(ran);
+  if (ranHere && ran[st.model]?.ended !== 'answered') st.model = ranHere;
   else if (!ranHere && list.models.length && !list.models.includes(st.model)) st.model = modelDefault(st.backend, client.config, list.models);
   if (st.model !== was) st.effort = effortNamedBy(st.backend, st.model) ?? st.effort;
 }
@@ -147,6 +152,39 @@ function markOf(st, m, ran) {
 }
 
 /**
+ * What the line under the field says of the model in it: its try’s, else what its last turn there did, else nothing.
+ * @param {any} st
+ */
+function modelLine(st) {
+  const where = whereOf(st);
+  const run = ranOf(st)?.[st.model];
+  return tryWords(st, { source: sourceOf(st), where }) ?? ranWords(run, { where, when: run ? ago(run.at) : '' }) ?? '';
+}
+
+/** Each suggestion a turn has tried says so beside its name, so the groups are told apart by more than their place. @param {any} st */
+const options = (st) => suggested(st).map((m) => h('option', { value: m, label: markOf(st, m, ranOf(st)) }));
+
+/** The sheet’s state each field was last drawn from, by its ids’ prefix. @type {Map<string, any>} */
+const shown = new Map();
+
+/**
+ * Writes what a try changed, in place: a repaint would take the caret from a field they are typing in, and the press’s
+ * button from under the pointer. From the first press the line keeps room for a reason, so its answer moves nothing
+ * below it. @param {any} st @param {string} idp
+ */
+function showTry(st, idp) {
+  if (shown.get(idp) !== st) return; // another agent’s field is there now
+  const line = document.getElementById(`${idp}-m-ran`);
+  const button = document.getElementById(`${idp}-m-try`);
+  if (!line || !button) return; // the sheet closed
+  line.classList.add('tried');
+  line.textContent = modelLine(st);
+  button.setAttribute('aria-disabled', String(Boolean(st.trying)));
+  button.setAttribute('aria-busy', String(Boolean(st.trying)));
+  document.getElementById(`${idp}-models`)?.replaceChildren(...options(st));
+}
+
+/**
  * The field for st.model. idp prefixes element ids.
  * @param {any} st @param {() => void} paint @param {{ idp: string }} opts
  */
@@ -155,46 +193,44 @@ export function modelField(st, paint, { idp }) {
   pickModel(st);
   const help = listHelp(st);
   const real = capsOf(st.backend).local || st.remote;
-  const ran = ranOf(st);
-  const where = st.remote ? `on ${client.state.hosts?.[st.remote]?.name ?? 'the host'}` : 'here';
-  const said = (/** @type {string} */ model) => ranWords(ran?.[model], { where, when: ran?.[model] ? ago(ran[model].at) : '' }) ?? '';
+  const where = whereOf(st);
+  shown.set(idp, st);
   return h(
     'div.field',
     h('label.label', { for: `${idp}-m` }, 'Model'),
-    h('input.input.mono', {
-      id: `${idp}-m`,
-      value: st.model,
-      list: `${idp}-models`,
-      // How many lists this sheet has asked for and not yet heard: 0 once every answer is in, whatever it held.
-      'data-models-asking': Object.values(st.modelLists ?? {}).filter((l) => l === null).length,
-      spellcheck: 'false',
-      'aria-describedby': [help.shown ? `${idp}-m-help` : null, ran ? `${idp}-m-ran` : null].filter(Boolean).join(' ') || null,
-      oninput: (e) => {
-        st.model = e.target.value.trim();
-        st.modelDefaulted = false;
-        // Written in place: a repaint would take the caret from the field they are typing in.
-        const line = document.getElementById(`${idp}-m-ran`);
-        if (line) line.textContent = said(st.model);
-      },
-      // A model that names its effort runs at it, so Effort follows (the Gemini room UAT: Medium beside
-      // gemini-3.8-flash-high read as a contradiction).
-      onchange: () => {
-        const named = effortNamedBy(st.backend, st.model);
-        if (named && named !== st.effort) {
-          st.effort = named;
-          paint();
-        }
-      },
-    }),
     h(
-      'datalist',
-      { id: `${idp}-models` },
-      // Each suggestion a turn has tried says so beside its name, so the groups are told apart by more than their place.
-      suggested(st).map((m) => h('option', { value: m, label: markOf(st, m, ran) })),
+      'div.input-action',
+      h('input.input.mono', {
+        id: `${idp}-m`,
+        value: st.model,
+        list: `${idp}-models`,
+        // How many lists this sheet has asked for and not yet heard: 0 once every answer is in, whatever it held.
+        'data-models-asking': Object.values(st.modelLists ?? {}).filter((l) => l === null).length,
+        spellcheck: 'false',
+        'aria-describedby': [help.shown ? `${idp}-m-help` : null, real ? `${idp}-m-ran` : null].filter(Boolean).join(' ') || null,
+        oninput: (e) => {
+          st.model = e.target.value.trim();
+          st.modelDefaulted = false;
+          // Written in place: a repaint would take the caret from the field they are typing in.
+          const line = document.getElementById(`${idp}-m-ran`);
+          if (line) line.textContent = modelLine(st);
+        },
+        // A model that names its effort runs at it, so Effort follows (the Gemini room UAT: Medium beside
+        // gemini-3.8-flash-high read as a contradiction).
+        onchange: () => {
+          const named = effortNamedBy(st.backend, st.model);
+          if (named && named !== st.effort) {
+            st.effort = named;
+            paint();
+          }
+        },
+      }),
+      real ? tryButton(st, { idp }, { source: sourceOf(st), where }, () => showTry(st, idp)) : null,
     ),
-    // Only once a turn there has said something, and then with its line kept whether the model in the field has a
-    // record or not, so typing moves nothing below it.
-    ran ? h('span.help.ran-line', { id: `${idp}-m-ran`, 'data-model-ran': '' }, said(st.model)) : null,
+    h('datalist', { id: `${idp}-models` }, options(st)),
+    // Its line kept whether the model in the field has a record or not, so typing moves nothing below it.
+    real ? h(`span.help.ran-line${st.tried ? '.tried' : ''}`, { id: `${idp}-m-ran`, 'data-model-ran': '', role: 'status' }, modelLine(st)) : null,
+    real ? tryHelpLine(st, { idp }, where) : null,
     real ? helpSlot(help, idp) : null,
     // Codex picks its own model for `auto`: it isn’t one of Claude’s.
     st.backend === 'codex' ? h('span.help', 'auto is Codex’s default: the model your Codex configuration picks.') : null,

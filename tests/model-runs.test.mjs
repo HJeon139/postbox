@@ -149,7 +149,7 @@ test('a list of models is answered with what was kept for it, and is as it was w
     fresh: true,
     ran: { 'm-2': { ended: 'failed', at: 7, why: 'not offered to this sign-in' } },
   });
-  lists.close();
+  await lists.close();
   lists.runs.record('kiro-cli', 'm-1', 'answered');
   assert.equal('m-1' in lists.runs.of('kiro-cli'), false, 'closing the lists closes the record');
 });
@@ -192,6 +192,6 @@ test('the lists a hosted Postbox starts with answer without a failed model’s r
     lists.runs.record('kiro-cli', 'm-1', 'failed', why);
     const { at, ...kept } = (await lists.list('kiro-cli')).ran?.['m-1'] ?? {};
     assert.deepEqual(kept, expected, `reasons: ${reasons}`);
-    lists.close();
+    await lists.close();
   }
 });

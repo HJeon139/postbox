@@ -4,12 +4,16 @@
 import { join } from 'node:path';
 import { quotaKeyOf } from '../shared/quota-key.mjs';
 import { sweepAgyPlugins } from './adapters/agy-plugin-record.mjs';
+import { tryAgy } from './adapters/agy-try.mjs';
 import { agyUsage, usageProbe } from './adapters/agy-usage.mjs';
 import { AntigravityCliAdapter, agyVersion, findAgy } from './adapters/antigravity-cli.mjs';
 import { ClaudeCodeAdapter, claudeVersion, findClaude } from './adapters/claude-code.mjs';
+import { tryClaude } from './adapters/claude-try.mjs';
 import { CodexAdapter, codexVersion, findCodex } from './adapters/codex.mjs';
+import { tryCodex } from './adapters/codex-try.mjs';
 import { sweepKiroAgents } from './adapters/kiro-agent-files.mjs';
 import { findKiro, KiroCliAdapter, kiroVersion } from './adapters/kiro-cli.mjs';
+import { tryKiro } from './adapters/kiro-try.mjs';
 import { recordQuotaOf, reportedAt } from './quota-usage.mjs';
 
 /**
@@ -22,6 +26,15 @@ export const PROBES = {
   agy: () => agyVersion(findAgy()),
   codex: () => codexVersion(findCodex()),
 };
+
+/**
+ * An adapter that can try a model with one short turn, for the Model field’s “Try it” (#1977, server/model-try.mjs).
+ * Given here, since each try reads its stream with the adapter module’s own mapper.
+ * @template A @param {A} adapter
+ * @param {(adapter: any, model: string, on: import('./adapters/try-run.mjs').TryOn) => Promise<void>} tries
+ */
+const withTry = (adapter, tries) =>
+  Object.assign(/** @type {any} */ (adapter), { tryModel: (/** @type {string} */ model, /** @type {any} */ on) => tries(adapter, model, on) });
 
 /**
  * Registers the real backends with the adapters, moved from server/index.mjs’s start, which passes what it read.
@@ -41,17 +54,17 @@ export async function registerBackends(adapters, { dataDir, demo, probes }) {
   // An Antigravity turn’s plugin that a killed Postbox left in an agent’s folder goes first, before any turn (#314).
   if (real) await sweepAgyPlugins(workRoot);
   const claude = real ? await look.claude() : null;
-  if (real) adapters.register(new ClaudeCodeAdapter({ workRoot }), { here: !!claude });
+  if (real) adapters.register(withTry(new ClaudeCodeAdapter({ workRoot }), tryClaude), { here: !!claude });
   // An Isolated Kiro persona runs with a Kiro home of Postbox’s own (#117), next to the workspaces.
   const kiro = real ? await look.kiro() : null;
-  if (real) adapters.register(new KiroCliAdapter({ workRoot, isolatedHome: join(dataDir, 'kiro-home') }), { here: !!kiro });
+  if (real) adapters.register(withTry(new KiroCliAdapter({ workRoot, isolatedHome: join(dataDir, 'kiro-home') }), tryKiro), { here: !!kiro });
   // The Antigravity CLI brings Gemini models (#143). It always runs with your own agy setup: see its adapter.
   const agy = real ? await look.agy() : null;
   // Its quota comes from asking agy’s /usage alongside a turn (#1466).
   const usage = usageProbe((signal) => agyUsage(findAgy(), { signal }));
-  if (agy) adapters.register(new AntigravityCliAdapter({ workRoot, version: agy, usage }));
+  if (agy) adapters.register(withTry(new AntigravityCliAdapter({ workRoot, version: agy, usage }), tryAgy));
   const codex = real ? await look.codex() : null;
-  if (real) adapters.register(new CodexAdapter({ workRoot }), { here: !!codex });
+  if (real) adapters.register(withTry(new CodexAdapter({ workRoot }), tryCodex), { here: !!codex });
   return { real, claude, kiro, agy, codex, usage };
 }
 

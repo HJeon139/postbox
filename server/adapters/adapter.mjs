@@ -68,6 +68,8 @@
 //   capabilities.models: [ids]        the models it offers, the last its harness listed, suggested in the model field;
 //                                     listModels() asks the harness again (server/model-lists.mjs), and one that can
 //                                     run on a host takes listModels(listed), listed giving what the host’s CLI lists
+//                                     tryModel(model, on) runs one short turn with a model, for the model field’s “Try it”,
+//                                     rejecting with why it failed (try-run.mjs; server/backends.mjs gives it)
 //   capabilities.tools: 'none'        it can’t turn a tool off for one agent, so the Tools help says so (#143)
 //   capabilities.isolation: false     it always loads your own setup, so the sheet has no Isolated switch (#143)
 //   capabilities.images: true         its agent sees an image in a tool’s result, so view_app sends the picture itself;

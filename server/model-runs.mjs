@@ -15,7 +15,7 @@ import { modelOf } from './adapters/setup.mjs';
 import { failureClass } from './harness-failure.mjs';
 
 /** The most of a harness’s own words kept with a model its turn failed on. */
-const WHY_MAX = 300;
+export const WHY_MAX = 300;
 /** How often, at most, an answer after an answer is written: only its time is new, and the file is written whole. */
 const AGAIN_MS = 60_000;
 
@@ -28,14 +28,19 @@ const AGAIN_MS = 60_000;
 const ownSteps = (/** @type {any} */ turn) => (turn.steps ?? []).filter((/** @type {any} */ s) => !s.who && s.kind !== 'thought' && s.kind !== 'said').length;
 
 /**
- * Whether a failed turn says something about its model: it failed before the agent took a step or said a word, and
- * not for a reason that is the network’s, the quota’s or a provider’s passing failure, each of which Postbox already
- * names and acts on (server/harness-failure.mjs), nor the host’s (Sign-in needed, Interrupted: `err.remote`,
- * server/remote/turns-end.mjs), which says nothing of the model that ran there.
+ * Whether an error is the network’s, the quota’s or a provider’s passing failure, each of which Postbox already names
+ * and acts on (server/harness-failure.mjs), or the host’s (Sign-in needed, Interrupted: `err.remote`,
+ * server/remote/turns-end.mjs): none says anything of the model that ran. @param {any} err
+ */
+export const saysNothingOfItsModel = (err) => Boolean(err?.remote || failureClass(err));
+
+/**
+ * Whether a failed turn says something about its model: it failed before the agent took a step or said a word, and not
+ * for a reason that says nothing of it.
  * @param {any} turn @param {{ lost?: boolean, resends?: boolean }} how
  */
 const failedAtItsModel = (turn, { lost, resends }) =>
-  !lost && !resends && !turn.endErr?.remote && !failureClass(turn.endErr) && ownSteps(turn) === 0 && !String(turn.said ?? '').trim();
+  !lost && !resends && !saysNothingOfItsModel(turn.endErr) && ownSteps(turn) === 0 && !String(turn.said ?? '').trim();
 
 export class ModelRuns {
   /**
