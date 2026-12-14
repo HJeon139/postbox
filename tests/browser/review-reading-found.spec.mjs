@@ -3,8 +3,9 @@
 // that left, and a paragraph of a comment whose words changed isn’t the one at its place now.
 
 import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
 import { failOnPageErrors } from './postbox.mjs';
-import { drawnNow, finish, openAll, openReading, pointOn, SHARED, staysThrough, toMiddle, update } from './review-reading.mjs';
+import { drawnNow, finish, openAll, openReading, pointOn, SHARED, scrollTo, staysThrough, toMiddle, update, withReplies } from './review-reading.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -52,3 +53,19 @@ for (const [where, view] of SHARED)
     await staysThrough(room, comment, 'the comment', () => says('One more.', 'Short.', long, 'The last one.'));
     await expect(comment).toContainText('One more.');
   });
+
+// The messages after a long review aren’t drawn while only its start is in sight (view-skip.mjs): nothing beside what’s
+// read is about to move it.
+test('a comment read near the top of a long review, with messages after it, stays where it is as replies come above it', async ({ page }) => {
+  const r = await openReading(page, room, 'Read near the top', 'in the conversation', 'Lines', { replies: 0 });
+  for (let i = 0; i < 4; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `After it, ${i}. ${'words '.repeat(60)}` });
+  await drawnNow(page, room);
+  const [above, read] = r.itemOf().block.threads;
+  await scrollTo(r.block, 80);
+  const comment = r.block.locator(`[data-said="${read.id}:0"]`);
+  await expect(comment).toBeInViewport();
+  await pointOn(comment);
+  await staysThrough(room, comment, 'the comment', () =>
+    update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === above.id ? withReplies(t, 2) : t)) }),
+  );
+});
