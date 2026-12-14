@@ -145,7 +145,9 @@ export function resume(rts, sessionId) {
     const name = rt.s.hosts?.[hostId]?.name ?? 'its host';
     return { ok: false, message: `@${se.handle}’s last turn on ${name} hasn’t confirmed it stopped. Resume once it has.` };
   }
-  updateRemote(rts, sessionId, { resume: { ...r.resume, auto: false }, autoResumes: 0 });
+  // An agent on this computer now starts an ordinary turn here (continuing), and no host turn takes the Resume, so it’s
+  // used up now: left, it would ask for the person again once this turn ended (#2294).
+  updateRemote(rts, sessionId, hostId ? { resume: { ...r.resume, auto: false }, autoResumes: 0 } : { state: 'done', resume: null });
   const go = continuing(rt, remoteOf(rts, sessionId), { kind: 'notice', text: 'The person asked you to resume. Carry on where you left off.' });
   rt.turnService.resume(sessionId, go.message, go.opts);
   return { ok: true };

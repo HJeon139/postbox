@@ -172,6 +172,36 @@ test('#2294 a turn lost in a topic thread, then gone from its host, needs the pe
   assert.deepEqual([failedCards(r), r.broken], [[], []]);
 });
 
+test('#2294 a turn lost on a host its agent left, then resumed here by the person, leaves no need once it ends', async () => {
+  const r = watched();
+  const turn = await STARTS['another agent woke'](r);
+  await lose(r);
+  r.store.emit('persona', { ...r.rt.persona(r.se().personaId), backend: 'mock', remote: null });
+  await backWithout(r, turn);
+  await until(() => r.se().remoteTurn.state === 'interrupted', 'Interrupted');
+  assert.equal(need(r)?.itemId, failedCards(r)[0].id);
+  arrange.withAdapter(r.rt, { name: 'mock', deliver: async (_se, _message, /** @type {any} */ ctx) => void (await ctx.text('Done here.')) });
+  r.rt.resumeRemote(r.se().id);
+  await settled(r);
+  assert.deepEqual([need(r), r.se().state, r.broken], [null, 'idle', []]);
+});
+
+test('#2294 a Resume on another host is still taken by the next turn there, which says why the last one stopped', async () => {
+  const r = watched();
+  const turn = await STARTS['another agent woke'](r);
+  await lose(r);
+  const other = r.rt.addHost({ name: 'other.example.com' });
+  r.store.emit('persona', { ...r.rt.persona(r.se().personaId), remote: { hostId: other.id } });
+  await backWithout(r, turn);
+  await until(() => r.se().remoteTurn.state === 'interrupted', 'Interrupted');
+  r.rt.resumeRemote(r.se().id);
+  const again = await resumed(r);
+  assert.match(messageOf(starts(r.d)[1]), /was interrupted before it finished/);
+  r.d.end(again);
+  await settled(r);
+  assert.deepEqual([need(r), r.broken], [null, []]);
+});
+
 test('#2294 a sign-in’s card is the need until the person resumes, and not once the resumed turn starts', async () => {
   const r = watched({ daemon: { lines: signInLines() } });
   const turn = await STARTS['another agent woke'](r);

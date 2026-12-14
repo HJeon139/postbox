@@ -21,10 +21,10 @@ const RESUMED = new Set(['interrupted', 'signin']);
 
 /**
  * Whether a host turn's Interrupted or Sign-in card can't be resumed any more: a later turn of the agent has started
- * there, or the agent left the host, so Resume is gone (app/js/thread-host.mjs, canResume) and it would be a need with
+ * there, or it was resumed elsewhere, so Resume is gone (app/js/thread-host.mjs, canResume) and it would be a need with
  * nothing to act on (#2087). It stays in the room as a record. @param {any} se @param {any} it
  */
-const pastResume = (se, it) => RESUMED.has(it.remote?.state) && se.remoteTurn?.rtTurn !== it.turnId;
+const pastResume = (se, it) => RESUMED.has(it.remote?.state) && (se.remoteTurn?.rtTurn !== it.turnId || !se.remoteTurn.resume);
 
 /** Whether such a card has no Resume for now: the agent is at work, so it isn't the need until the turn ends (#2294). */
 const noResumeNow = (/** @type {any} */ rt, /** @type {any} */ se, /** @type {any} */ it) =>
