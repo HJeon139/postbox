@@ -828,17 +828,15 @@ async function criticRevise(ev, a, _mem) {
   await a.tool('edit schema.md', 500);
   const comments = ev.values.comments ?? [];
   if (ev.blockId === 'schema-review') {
-    const threads = comments.map((c, i) => {
+    const threads = comments.map((c) => {
       const resolvable = !/k1|tune|bm25|parameter/i.test(c.text);
       // The person’s comment is a thread on the block already (#1143): its threadId names it, and the revision
-      // sends back only the reply, which keepReviewThreads adds after what the person said.
+      // sends only the reply, which goes after what the person said (review-update.mjs).
       return {
-        id: c.threadId ?? `c${i + 1}`,
-        line: c.line ?? 1,
+        id: c.threadId,
         status: resolvable ? 'resolved' : 'open',
         comments: [
           {
-            author: '@critic',
             text: resolvable
               ? /overlap|sentence/i.test(c.text)
                 ? 'Done: 64 tokens of overlap, split on sentence boundaries.'

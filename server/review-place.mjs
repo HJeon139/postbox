@@ -1,9 +1,10 @@
 // Where a review’s comments are: whether a new one’s place is in the draft, and where a revision leaves a stored one
 // (#2213, designs/review-experience.md, “Older revisions”).
 
-import { OUTDATED, quoteOf } from '../shared/review-comments.mjs';
+import { ANCHOR, commentErrors, OUTDATED, quoteOf } from '../shared/review-comments.mjs';
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
+import { regionClashes, sameRegion } from '../shared/review-regions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 
 /**
@@ -60,3 +61,37 @@ function follow(t, { at, was, revision }) {
 
 /** A thread whose text is gone, with the record of it: outdated, unless it was settled. Once so, it stays. @param {any} t @param {any} outdated */
 const goneAt = (t, outdated) => (t.outdated ? t : { ...t, status: t.status === 'resolved' ? t.status : OUTDATED, outdated });
+
+/** A place in a text. An app’s is a part, by its anchor, and a region of it. */
+const LINES = Object.keys(ANCHOR);
+
+/** The fields of a place that a review of this format has: a part of an app, or lines of a text. @param {any} block @param {Record<string, any>} place */
+export function placeFor(block, place) {
+  // A region on a text is kept, so placeError says what’s wrong with it.
+  const other = block.format === 'app' ? LINES : ['anchor'];
+  return Object.fromEntries(Object.entries(place).filter(([k]) => !other.includes(k)));
+}
+
+/**
+ * Whether an entry’s place is another than a thread’s: its line or part, and its quote or region where both have one.
+ * An entry with no place of the review’s kind names none. @param {any} block @param {Record<string, any>} place @param {any} t
+ */
+export function isElsewhere({ format }, place, t) {
+  if (format !== 'app') return place.line !== undefined && (place.line !== t.line || Boolean(place.quote && t.quote && place.quote !== t.quote));
+  if (place.anchor === undefined) return false;
+  return place.anchor !== t.anchor || Boolean(place.region && !(t.region && sameRegion(place.region, t.region)));
+}
+
+/**
+ * Why a new comment can’t go where an author’s entry says, or null: what a reviewer’s is checked for, and a region’s name
+ * that another thread has. @param {any} block  the review as the update leaves it @param {Record<string, any>} place
+ * @param {any[]} threads  those on it
+ */
+export function newPlaceError(block, place, threads) {
+  const c = /** @type {Record<string, any>} */ ({ ...place, text: 'x' });
+  // With no place of the review’s kind, what it lacks is the review’s to say.
+  const shape = c.line === undefined && c.anchor === undefined ? [] : commentErrors(c, 'comments[0]');
+  const [why] = [...shape, ...placeError(block, c, 0)];
+  if (why) return why.replace(/^comments\[0\]: /, '');
+  return place.region && regionClashes([...threads, place]).length ? `${place.anchor} is another comment’s region; give this one the next number.` : null;
+}

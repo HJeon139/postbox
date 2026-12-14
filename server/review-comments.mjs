@@ -2,18 +2,17 @@
 // person’s review uses (shared/review-comments.mjs). Each comment becomes an open thread on the draft, with the agent’s
 // handle as its author, where the person’s comments go. The block’s agent hears them as an event, so it can revise and
 // resolve them; a waiting block still waits on the person, who decides, while an answered review takes comments without
-// reopening it and a closed one refuses (#716). A revision that leaves one of those threads out keeps
-// it, following its line or quote into the new text, so a reviewer’s comment never vanishes from the draft: the block’s
-// agent resolves it instead. One whose text is gone is outdated, never moved onto other text (#2213).
+// reopening it and a closed one refuses (#716). The block’s agent
+// answers and resolves them with update_block (review-update.mjs), and can’t take one away.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
-import { isRequired, spokenIn, withEntry } from '../shared/review-states.mjs';
+import { commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
+import { isRequired, withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
-import { placedIn, placeError } from './review-place.mjs';
-import { finished, openedAgain, reopened, repliedIn } from './review-reopen.mjs';
+import { placeError } from './review-place.mjs';
+import { openedAgain, repliedIn } from './review-reopen.mjs';
 import { notYet, SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
 import { standsText } from './review-stands.mjs';
 import { settlePast } from './review-status.mjs';
@@ -158,69 +157,6 @@ function tellAuthor(apps, sessionId, { it, where, from, event }) {
     heard = `@${it.handle} didn’t hear them: ${e.message}`;
   }
   return heard;
-}
-
-/**
- * A review update keeps the threads review_block added that it leaves out, each following its text into the new one, or
- * outdated when it’s gone (#2213). The block’s agent resolves a reviewer’s thread; it can’t drop one, or change what
- * anyone said in it: a thread a reviewer or the person took part in that it sends back keeps its stored comments, takes
- * its status, and gains the update’s new comments after them, except any in another name; and Postbox alone places it
- * (placedIn), whoever started it, since a copy read before has a line that is another by now. So the caller validates the
- * result: kept threads can take it past the catalog’s limits.
- * @param {any} existing  the block item as it was @param {any} block  the update, validated
- * @param {Iterable<string>} [also]  other threads the update can’t drop: those the person set a status on, unread (#2215)
- */
-export function keepReviewThreads(existing, block, also = []) {
-  const theirs = new Set([...spokenIn(existing), ...also]);
-  const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
-  if (!stored.size) return block;
-  const placed = placedIn(existing, block);
-  // Only in its agent’s name: ownComments told it of any other (#1143).
-  const own = (c) => c.author === `@${existing.handle}`;
-  const key = (c) => JSON.stringify([c.author, c.text]);
-  const sent = (block.threads ?? []).map((t) => {
-    const before = stored.get(t.id);
-    if (!before) return t;
-    // Its agent’s alone: its words and status are its own.
-    if (!theirs.has(t.id)) {
-      const replied = t.comments.length > before.comments.length;
-      return { ...settledBy(placed(before), before, { status: t.status, replied, own: true, content: block.content }), comments: t.comments };
-    }
-    const said = new Map();
-    for (const c of before.comments) said.set(key(c), (said.get(key(c)) ?? 0) + 1);
-    const added = t.comments.filter((c) => {
-      const n = said.get(key(c)) ?? 0;
-      if (n) said.set(key(c), n - 1);
-      return !n && own(c);
-    });
-    return {
-      ...settledBy(placed(before), before, { status: t.status, replied: added.length > 0, own: own(before.comments[0]), content: block.content }),
-      comments: [...before.comments, ...added],
-    };
-  });
-  const ids = new Set(sent.map((t) => t.id));
-  const left = [...stored.values()].filter((t) => theirs.has(t.id) && !ids.has(t.id)).map(placed);
-  return { ...block, threads: [...sent, ...left] };
-}
-
-/**
- * A stored thread as its review’s agent’s update leaves it (designs/architecture/review-threads.md, “Reopening a finished
- * thread”). Its own is as it sends it, but once
- * settled only a reply opens it again. One someone else started it only addresses, for its starter or the person to
- * settle (#2216); once addressed or settled, only a reply from it opens it again, never a status, which a copy read
- * before sends back. One whose text went stays as it was then, until a reply reopens it.
- * @param {any} t  the thread, placed in the update’s text @param {any} before  as stored
- * @param {{ status: string, replied: boolean, own: boolean, content: string | undefined }} sent  what the update says of it;
- *   own: whether the agent started it
- */
-function settledBy(t, before, { status, replied, own, content }) {
-  const reopens = replied && finished(before);
-  if (hasLeft(t) && !reopens) return t;
-  const done = status === 'resolved' || status === ADDRESSED;
-  const back = reopens ? reopened(t, content) : t;
-  if (own) return { ...back, status: done || (before.status === 'resolved' && !replied) ? 'resolved' : 'open' };
-  if (done && (reopens || before.status !== 'resolved')) return { ...back, status: ADDRESSED };
-  return { ...back, status: replied ? 'open' : before.status };
 }
 
 const no = (message) => ({ ok: false, message });

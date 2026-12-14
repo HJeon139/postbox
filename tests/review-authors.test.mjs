@@ -148,7 +148,8 @@ test('#1208 a comment sent as the person’s that they never wrote is left out, 
   assert.equal(r.ok, true, r.message);
   const personSaid = s.item().block.threads.flatMap((t) => t.comments.filter((c) => c.author === 'you').map((c) => c.text));
   assert.deepEqual(personSaid, ['Shorter.'], 'only what the person wrote');
-  assert.match(r.message, /2 comments in another name weren’t added/);
+  assert.match(r.message, /new was left out: its words are in another name, and update_block adds only yours\./);
+  assert.match(r.message, /1 comment in another name wasn’t added \(you-1-1\)/);
 });
 
 test('#1208 a review stored before the author rule takes its agent’s update that echoes the old author', () => {
@@ -202,14 +203,13 @@ test('#1208 its own stored comment echoed under a name the rule doesn’t take, 
   );
 });
 
-test('#1208 a stored comment echoed twice comes back once, and the second echo is counted as not added', () => {
+test('#1208 a stored comment echoed twice is there once, under its own name', () => {
   const s = shown();
   const own = { id: 'r1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Check the date.' }] };
   assert.equal(s.author.update_block({ block: { ...draft, threads: [own] } }).ok, true);
   const echo = { author: 'you', text: 'Check the date.' };
   const r = s.author.update_block({ block: { ...draft, threads: [{ ...own, comments: [echo, echo, { author: '@researcher', text: 'Checked.' }] }] } });
   assert.equal(r.ok, true, r.message);
-  assert.match(r.message, /1 comment in another name wasn’t added/);
   assert.deepEqual(
     s.item().block.threads[0].comments.map((c) => [c.author, c.text]),
     [

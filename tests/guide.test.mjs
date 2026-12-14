@@ -61,10 +61,12 @@ test('#673 agents are no longer told to choose a choice block’s display', () =
   assert.doesNotMatch(readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /display\?:/);
 });
 
-test('the guide tells agents to report results, and to update an answered block only to ask again (#94)', () => {
+test('the guide tells agents to report results (#94), and the call that answers a review’s comments (#2217)', () => {
   const g = guideText();
   assert.match(g, /Report what you did in your reply, or with update_block on the answered block with outcome set/);
-  assert.match(g, /Update an answered block without outcome only to ask again/);
+  // Not that an update without an outcome asks again: one that answers a review’s comments doesn’t.
+  assert.doesNotMatch(g, /Update an answered block without outcome/);
+  assert.match(g, /Answer comments with update_block \{ id, threads \} alone\./);
 });
 
 test('what agents read about the app check says narrow and wide windows, not phones (#75)', () => {

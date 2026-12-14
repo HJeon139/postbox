@@ -69,26 +69,39 @@ export const personNext = (handle) => ({
   fresh: `ask @${handle} to show a new review block with the text so far, and comment there.`,
 });
 
+/** How much of its bounds a review’s threads take: how many, how many open, and their comments’ text in UTF-8. One pass. @param {any[]} threads */
+export function tallyOf(threads) {
+  const tally = { threads: threads.length, open: 0, bytes: 0 };
+  for (const t of threads) {
+    if (t?.status === 'open') tally.open++;
+    tally.bytes += wordsBytes((Array.isArray(t?.comments) ? t.comments : []).map((/** @type {any} */ c) => c?.text));
+  }
+  return tally;
+}
+/** @param {unknown[]} texts */
+export const wordsBytes = (texts) => texts.reduce((/** @type {number} */ n, text) => n + (typeof text === 'string' ? ENCODER.encode(text).length : 0), 0);
+
 /**
- * Adds to errs why a review’s threads are past their bounds (#1143): more than REVIEW_THREADS_OPEN open (only open
- * ones count, so resolving one frees its place), more than REVIEW_THREADS_MAX in all, or more than
- * REVIEW_THREADS_BYTES of comment text in UTF-8. One pass over its comments. next says what to do: the agent’s by
- * default, or personNext for the person, who can resolve a thread (#2215) but not show a block.
+ * Why a review’s threads are past their bounds (#1143): more than REVIEW_THREADS_OPEN open (only open ones count, so
+ * resolving one frees its place), more than REVIEW_THREADS_MAX in all, or more than REVIEW_THREADS_BYTES of comment text.
+ * next says what to do: the agent’s by default, or personNext for the person, who can resolve a thread (#2215) but not show a block.
+ * @param {{ threads: number, open: number, bytes: number }} tally @param {{ open: string, fresh: string }} [next] @returns {string[]}
+ */
+export function boundsErrors({ threads, open, bytes }, next = AGENT_NEXT) {
+  if (threads > REVIEW_THREADS_MAX) return [`A review holds up to ${REVIEW_THREADS_MAX.toLocaleString('en-US')} threads, open and resolved: ${next.fresh}`];
+  return [
+    ...(bytes > REVIEW_THREADS_BYTES ? [`A review’s threads hold up to ${REVIEW_THREADS_BYTES / 1024 / 1024} MB of comment text: ${next.fresh}`] : []),
+    ...(open > REVIEW_THREADS_OPEN ? [`A review has up to ${REVIEW_THREADS_OPEN} open threads: ${next.open}`] : []),
+  ];
+}
+
+/**
+ * Adds to errs why a review’s threads are past their bounds (boundsErrors).
  * @param {unknown} threads  a review’s threads, checked as a list by the catalog @param {string[]} errs
  * @param {{ open: string, fresh: string }} [next]
  */
-export function threadsError(threads, errs, next = AGENT_NEXT) {
-  if (!Array.isArray(threads)) return;
-  if (threads.length > REVIEW_THREADS_MAX)
-    return errs.push(`A review holds up to ${REVIEW_THREADS_MAX.toLocaleString('en-US')} threads, open and resolved: ${next.fresh}`);
-  let open = 0;
-  let bytes = 0;
-  for (const t of threads) {
-    if (t?.status === 'open') open++;
-    for (const c of Array.isArray(t?.comments) ? t.comments : []) if (typeof c?.text === 'string') bytes += ENCODER.encode(c.text).length;
-  }
-  if (bytes > REVIEW_THREADS_BYTES) errs.push(`A review’s threads hold up to ${REVIEW_THREADS_BYTES / 1024 / 1024} MB of comment text: ${next.fresh}`);
-  if (open > REVIEW_THREADS_OPEN) errs.push(`A review has up to ${REVIEW_THREADS_OPEN} open threads: ${next.open}`);
+export function threadsError(threads, errs, next) {
+  if (Array.isArray(threads)) errs.push(...boundsErrors(tallyOf(threads), next));
 }
 
 /**

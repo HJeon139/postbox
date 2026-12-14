@@ -7,7 +7,10 @@
 // and anyOf is the one every backend’s model API takes (checked for Claude Code and Codex in #1319).
 
 import { CATALOG, COMMON, COMMON_REQUIRED, SCHEMAS } from './catalog.mjs';
-import { objectJson } from './schema.mjs';
+import { REVIEW_THREADS_MAX } from './limits.mjs';
+import { OUTDATED } from './review-comments.mjs';
+import { ENTRY } from './review-entries.mjs';
+import { jsonOf, objectJson } from './schema.mjs';
 
 const TYPES = Object.keys(CATALOG);
 
@@ -56,16 +59,42 @@ export function shownBlock(files) {
 }
 
 /**
- * update_block’s block: a whole block, or { id, outcome } or { id, withdraw }, which server/blocks.mjs reads by
- * shared/block-updates.mjs’s updateKind. @param {Record<string, any>} files  the JSON Schema of a review’s files
+ * A change to one of a review’s threads (review-entries.mjs), as the model reads it. Left out is what’s taken and not
+ * needed: the author, always the agent itself, what only Postbox writes, and threadId, another name for id. A region’s
+ * fields are in review_block’s description.
+ */
+function entrySchema() {
+  const { threadId: _t, outdated: _o, region: _r, comments, status, ...rest } = jsonOf(ENTRY).properties;
+  const { text } = comments.items.properties;
+  return {
+    type: 'object',
+    properties: {
+      ...rest,
+      region: { type: 'object' },
+      status: { ...status, enum: status.enum.filter((/** @type {string} */ s) => s !== OUTDATED) },
+      comments: { type: 'array', items: { type: 'object', properties: { text }, required: ['text'] } },
+    },
+    required: ['id'],
+  };
+}
+
+/** A review’s update, whose threads are entries too: the short form beside it says their fields. @param {Record<string, any>} json */
+const withEntries = (json) =>
+  json.properties.threads ? { ...json, properties: { ...json.properties, threads: { type: 'array', items: { type: 'object' } } } } : json;
+
+/**
+ * update_block’s block: a whole block, or { id, threads }, { id, outcome } or { id, withdraw }, which server/blocks.mjs
+ * reads by shared/block-updates.mjs’s updateKind. @param {Record<string, any>} files  the JSON Schema of a review’s files
  */
 export function updatedBlock(files) {
   const { id, outcome } = typeSchema('choice').properties;
+  const threads = { type: 'array', items: entrySchema(), maxItems: REVIEW_THREADS_MAX };
   return {
     type: 'object',
-    description: `${DESCRIPTION} Or { id, outcome } to report a result under the person’s answer, or { id, withdraw } to close it.`,
+    description: DESCRIPTION,
     anyOf: [
-      ...TYPES.map((t) => forReview(typeSchema(t), files)),
+      ...TYPES.map((t) => withEntries(forReview(typeSchema(t), files))),
+      { type: 'object', properties: { id, threads }, required: ['id', 'threads'] },
       { type: 'object', properties: { id, outcome }, required: ['id', 'outcome'] },
       { type: 'object', properties: { id, withdraw: outcome }, required: ['id', 'withdraw'] },
     ],

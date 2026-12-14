@@ -140,7 +140,7 @@ test('#858 a correction past the review’s 2 MB of comment text says what the p
   const s = await answered();
   arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
   const big = 'x'.repeat(4000);
-  const full = (id, n) => ({ id, status: 'resolved', line: 1, comments: Array.from({ length: n }, () => ({ author: '@researcher', text: big })) });
+  const full = (id, n) => ({ id, status: 'open', line: 1, comments: Array.from({ length: n }, () => ({ author: '@researcher', text: big })) });
   const threads = [...s.item().block.threads, ...Array.from({ length: 10 }, (_, i) => full(`a${i}`, 50)), full('b', 24)];
   assert.equal(s.rt.toolsFor(s.se.id).update_block({ block: { ...draft, content: `${DRAFT}\n`, threads } }).ok, true);
   assert.throws(

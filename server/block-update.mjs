@@ -2,8 +2,7 @@
 // read (answerDelivered, #123); update_block’s refusal over one it hasn’t is in server/block-unread.mjs. Moved out of
 // server/blocks.mjs, which keeps the person’s answer (act).
 
-import { withShape } from '../shared/block-examples.mjs';
-import { changedKeys, updateKind } from '../shared/block-updates.mjs';
+import { changedKeys, THREADS_APART, takeEntries, updateKind, updateRefused } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
@@ -13,18 +12,19 @@ import { shownBy } from './block-changes.mjs';
 import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { clip, echoedId } from './helpers.mjs';
 import { stampSteps } from './progress-steps.mjs';
-import { echoedAuthors, ownedAuthors } from './review-authors.mjs';
+import { ownedAuthors } from './review-authors.mjs';
 import { notPlaced, tidySoon } from './review-copies.mjs';
 import { revisedFiles, sameFiles } from './review-files.mjs';
 import { keptReview } from './review-kept.mjs';
-import { revisedReview, withoutRecords } from './review-person.mjs';
 import { addRequired, takeRequired } from './review-required.mjs';
 import { rereview } from './review-rereview.mjs';
 import { notKept, pastWith } from './review-revisions.mjs';
 import { skipsOf } from './review-skips.mjs';
 import { standsText } from './review-stands.mjs';
-import { unreadReopens, unreadStatuses } from './review-status.mjs';
+import { unreadOn } from './review-status.mjs';
+import { toldText } from './review-told.mjs';
 import { nextTurn } from './review-turns.mjs';
+import { reviewUpdate } from './review-update.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -54,62 +54,80 @@ function priorAnswerOf(existing) {
 
 /**
  * update_block { block }, for the session’s turn. Its closure in Runtime.toolsFor read turn, se(), threadId() and
- * endSegment(), so they come as parameters.
- */
-/**
+ * endSegment(), so they come as parameters. left: what a host’s agent must still hear, which read “sent” before this.
+ * @param {any} apps @param {string} sessionId @param {{ block: any }} args @param {any} at
  * @param {import('./review-files.mjs').GivenFiles} [given]  a review’s files, read for this
  *   update (#780); held is set once the item holds them, so keptIfShown keeps them (#828)
+ * @returns {{ ok: boolean, message: string, asksNoOne?: boolean, left?: string }}
  */
-export function updateBlock(apps, sessionId, { block }, { turn, se, threadId, endSegment }, given = {}) {
+export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   const kind = updateKind(block);
-  if (kind === 'withdraw') return withdraw(apps, sessionId, block, { se, threadId });
-  if (kind === 'outcome') return recordOutcome(apps, sessionId, block, { se, threadId });
+  if (kind === 'withdraw') return withdraw(apps, sessionId, block, at);
+  if (kind === 'outcome') return recordOutcome(apps, sessionId, block, at);
   const { block: sent, names } = takeRequired(block);
-  const v = validateSent(withoutRecords(echoedAuthors(sent)), { imageOrigins: apps.config.imageOrigins });
-  if (!v.ok) return { ok: false, message: `The update was invalid and wasn’t applied: ${withShape(v.errors, block)}` };
-  const { where, existing: found } = shownBy(apps, sessionId, v.block.id, threadId(), se());
-  if (!found) return notShown(apps, sessionId, v.block.id);
-  if (found.block.type !== v.block.type) return { ok: false, message: 'An update can’t change a block’s type.' };
-  const now = Date.now();
+  const { block: whole, entries, wrong } = takeEntries(sent);
+  const v = kind === 'threads' ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
+  if (v && !v.ok) return { ok: false, message: updateRefused(v.errors, block) };
+  const { threadId, se } = at;
+  const id = String(whole.id ?? '');
+  const { where, existing: found } = shownBy(apps, sessionId, id, threadId(), se());
+  if (!found) return notShown(apps, sessionId, id);
+  const { type } = found.block;
+  if (kind === 'threads' && type !== 'review')
+    return { ok: false, message: `threads is for a review; ${id} is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}.` };
+  if (whole.type !== undefined && type !== whole.type) return { ok: false, message: 'An update can’t change a block’s type.' };
   // Any other update asks again, so it reopens a block you already answered. Not over an answer the agent hasn’t
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
+  if (type !== 'review') return written(apps, { ...at, where }, found, v?.block, { given, reviews: {} });
   const list = addRequired(apps, se(), found, names);
   if (list.message) return { ok: false, message: `${list.message} The update wasn’t applied.` };
-  // The person’s and other agents’ threads stay on a review, and its agent comments only as itself (#133, #1143).
-  const {
-    existing,
-    reviews,
-    note: told,
-    ...revised
-  } = revisedReview(found, v.block, unreadStatuses(apps, sessionId, found), unreadReopens(apps, sessionId, found));
-  const note = told + (list.note ?? '');
-  v.block = revised.block;
-  if (v.block.type === 'review') {
-    const kept = keptErrors(apps, v.block);
-    if (kept.length) return { ok: false, message: `The update wasn’t applied: with the reviewers’ threads it leaves out, which stay, ${kept.join(' ')}` };
-  }
+  const alone = kind === 'threads';
+  const { threads: _t, ...asItIs } = found.block;
+  const { existing, block: next, reviews, told } = reviewUpdate(found, v?.block ?? asItIs, entries, unreadOn(apps, sessionId, found));
+  const errors = keptErrors(apps, next);
+  if (errors.length) return { ok: false, message: `The update wasn’t applied: ${errors.join(' ')}` };
+  const { wrote, ...done } = written(apps, { ...at, where }, existing, next, { given, reviews, required: list.required, alone });
+  if (!done.ok) return done;
+  const { note, left } = toldText(told, wrong, wrote);
+  const app = alone && existing.block.format === 'app' && appCodeOf(apps, existing.block.appId) !== existing.appCode ? newCodeText(existing) : '';
+  return { ...done, message: `${done.message}${note}${app}${list.note ?? ''}`, ...(left || app ? { left: `${left}${app}`.trim() } : {}) };
+}
+
+/** What an agent that changed only threads is told when the app under review has new code: that asks no one about it. @param {any} it */
+const newCodeText = (it) => ` The app has changed since revision ${it.revision ?? 1}: send the whole block to ask about it.`;
+
+/**
+ * An update as it’s written: in place when it asks nothing new, or else as the next revision.
+ * @param {any} apps @param {any} at  updateBlock’s, with where: the thread the block is in @param {any} existing
+ * @param {any} block  the update, checked
+ * @param {{ given: import('./review-files.mjs').GivenFiles, reviews: Record<string, any>, required?: any[], alone?: boolean }} with_
+ *   alone: it changes only a review’s threads, so it’s never a revision
+ * @returns {{ ok: boolean, message: string, wrote?: boolean, asksNoOne?: boolean }}  wrote: false when it changed nothing
+ */
+function written(apps, { where, se, turn, threadId, endSegment }, existing, block, { given, reviews, required, alone = false }) {
+  const now = Date.now();
   // One that asks nothing new (inPlace) is written in place: the block stays as it is, waiting, answered or closed.
-  const { files, newFiles, skips, refused } = reviewFiles(apps, where, v.block, existing, given);
+  const { files, newFiles, skips, refused } = alone ? NO_FILES : reviewFiles(apps, where, block, existing, given);
   if (refused) return { ok: false, message: `The update wasn’t applied: ${refused}` };
-  const kept = newFiles ? null : keptAsItIs(apps, { where, se, turn }, existing, v.block, { now, reviews, skips, required: list.required });
+  const kept = newFiles ? null : keptAsItIs(apps, { where, se, turn }, existing, block, { now, reviews, skips, required });
   if (kept) {
     if (given.files) given.held = true;
-    return { ...kept, message: kept.message + note };
+    return kept;
   }
-  const patch = revisionOf(apps, where, existing, v.block, { turn, now, files, reviews, required: list.required });
-  if ('ok' in patch) return patch;
+  const patch = revisionOf(apps, where, existing, block, { turn, now, files, reviews, required });
+  if ('ok' in patch) return /** @type {any} */ (patch);
   // Both ways below write the patch, and with it the images, onto the item (#828).
   if (given.files) given.held = true;
-  if (!followsConversation(v.block)) {
+  if (!followsConversation(block)) {
     asked(apps, { se, turn }, existing, patch, where, 'patchItem');
-    return { ok: true, message: `Updated block ${v.block.id}.${note}` };
+    return { ok: true, message: `Updated block ${block.id}.` };
   }
   // It asks again, so it comes to the newest point, where the person will look for it (#92). Text the turn writes
   // next goes after it, when it’s in the turn’s own thread.
   if (where === threadId()) endSegment();
-  const moved = asked(apps, { se, turn }, existing, patch, where, 'bringForward', { what: 'block', title: blockTitle(v.block) });
-  return { ok: true, message: `${askedAgain(apps, where, existing.id, moved)}${note}` };
+  const moved = asked(apps, { se, turn }, existing, patch, where, 'bringForward', { what: 'block', title: blockTitle(block) });
+  return { ok: true, message: askedAgain(apps, where, existing.id, moved) };
 }
 
 /**
@@ -169,6 +187,9 @@ export function asked(apps, { se, turn, after }, existing, patch, where, method,
   return done;
 }
 
+/** What an update with nothing to read besides its block has. @type {{ files: any, newFiles: boolean, skips: Record<string, any>, refused?: string | null }} */
+const NO_FILES = { files: null, newFiles: false, skips: {} };
+
 /**
  * What a review reads besides its text on an update: its files (#780, #2219), the update’s list or the last revision’s,
  * with what it replaces kept for the diff; or, for an app review, the code of the app it reviews, which the item
@@ -180,7 +201,7 @@ export function asked(apps, { se, turn, after }, existing, patch, where, method,
  * @returns {{ files: any, newFiles: boolean, skips: Record<string, any>, refused?: string | null }}  refused: why its new files couldn’t be kept
  */
 function reviewFiles(apps, where, block, existing, given) {
-  if (block.type !== 'review') return { files: null, newFiles: false, skips: {} };
+  if (block.type !== 'review') return NO_FILES;
   // A draft that isn’t Markdown names no files, so it lists none as skipped.
   const skips = skipsOf(existing, block.format === 'markdown' ? given.skipped : []);
   if (block.format === 'app') {
@@ -198,7 +219,7 @@ function reviewFiles(apps, where, block, existing, given) {
   return { files: { ...files, ...skips }, skips: { ...skips, ...(again ? { files: files.files } : {}) }, newFiles, refused };
 }
 
-/** Why a review update, with the threads it keeps, can’t be written: the catalog’s reasons. @param {any} apps @param {any} block */
+/** Why a review, as its update leaves it, can’t be written: the catalog’s reasons. @param {any} apps @param {any} block */
 function keptErrors(apps, block) {
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   return v.ok ? [] : v.errors;
@@ -297,12 +318,14 @@ function recordOutcome(apps, sessionId, block, { se, threadId }) {
   // “Deleted.” could land under a Cancel.
   if (existing.answer?.read === false) return unreadAnswer(apps, sessionId, where, existing, true);
   const { id: _id, outcome, revision: _revision, ...sent } = block;
-  const differ = Object.keys(sent).filter((k) => JSON.stringify(sent[k]) !== JSON.stringify(existing.block[k]));
+  const changed = Object.keys(sent).filter((k) => JSON.stringify(sent[k]) !== JSON.stringify(existing.block[k]));
+  const differ = changed.filter((k) => k !== 'threads');
+  const apart = changed.includes('threads') ? ` ${THREADS_APART}` : '';
   // Not a new revision: the draft the person answered is unchanged, and an answered block can’t be answered again.
   apps.threads.patchItem(where, existing.id, { block: { ...owned, outcome }, updatedAt: Date.now() });
   return {
     ok: true,
-    message: `Recorded the outcome ${existing.answer ? `under the person’s answer to ${id}; it stays answered` : `on ${id}; it stays accepted`}.${differ.length ? ` Your other changes (${differ.join(', ')}) weren’t applied: an answered block keeps the question the person answered. To ask again, update it without outcome.` : ''}`,
+    message: `Recorded the outcome ${existing.answer ? `under the person’s answer to ${id}; it stays answered` : `on ${id}; it stays accepted`}.${differ.length ? ` Your other changes (${differ.join(', ')}) weren’t applied: an answered block keeps the question the person answered. To ask again, update it without outcome.` : ''}${apart}`,
   };
 }
 
@@ -337,7 +360,10 @@ function withdraw(apps, sessionId, block, { se, threadId }) {
   apps.threads.patchItem(where, existing.id, { answered: true, closed: { by: 'agent', handle: s.handle, reason, at: Date.now() } });
   // It no longer waits on the person, so its agent doesn’t need them for it (card-needs.mjs listens).
   apps.bus.emit('block.withdrawn', { se: s, itemId: existing.id });
-  return { ok: true, message: `Withdrew block ${id}. The person sees it closed, with your reason, and it no longer waits on them.` };
+  return {
+    ok: true,
+    message: `Withdrew block ${id}. The person sees it closed, with your reason, and it no longer waits on them.${block.threads === undefined ? '' : ` ${THREADS_APART}`}`,
+  };
 }
 
 /** How an agent’s history tells a closed block (#106): who closed it, and why. @param {any} it */

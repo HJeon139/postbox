@@ -64,19 +64,6 @@ function keepText(store, threadId, item) {
   return hashOf(item.block.content);
 }
 
-/**
- * A review’s `past` as an update leaves it, naming none of the threads the update drops: an author may use a dropped
- * id again, for a new thread. Nothing when it names none of those. @param {any} item @param {any} block  as it will be
- * @returns {{ past?: PastRevision[] }}
- */
-export function pastWithout(item, block) {
-  const ids = new Set((block.threads ?? []).map((/** @type {any} */ t) => t.id));
-  /** @type {PastRevision[]} */
-  const past = item.past ?? [];
-  if (past.every((p) => p.threads.every((t) => ids.has(t.id)))) return {};
-  return { past: past.map((p) => ({ ...p, threads: p.threads.filter((t) => ids.has(t.id)) })) };
-}
-
 /** What an entry of `past` keeps of its revision’s files, where the next one’s differ. @param {any} item @param {{ files?: any[], skipped?: any[] }} next */
 function filesOf({ files = [], skipped = [] }, next) {
   if (sameFiles(files, next.files ?? []) && JSON.stringify(skipped) === JSON.stringify(next.skipped ?? [])) return {};
@@ -112,7 +99,7 @@ export function pastWith(store, threadId, item, block, next = item) {
     ...filesOf(item, next),
     threads,
   };
-  return pastWithout({ past: [...past, entry] }, block).past ?? [...past, entry];
+  return [...past, entry];
 }
 
 /**

@@ -161,11 +161,11 @@ test('#2216 an author’s turn led by the person’s answer doesn’t take an ag
   await s.settle();
 });
 
-test('#2216 the author’s reply in an outdated thread reopens it too: left open, or addressed when sent resolved', async () => {
+test('#2216 the author’s reply in an outdated thread reopens it, unless it’s sent resolved: then it’s done, with the reply in it', async () => {
   for (const [sent, then] of [
     ['outdated', 'open'],
     ['open', 'open'],
-    ['resolved', 'addressed'],
+    ['resolved', 'outdated'],
   ]) {
     const s = await reviewed();
     s.update({ content: V2, previous: V1 });
@@ -181,18 +181,21 @@ test('#2216 the author’s reply in an outdated thread reopens it too: left open
     });
     assert.equal(s.thread('critic-1').status, then, sent);
     assert.deepEqual(s.thread('critic-1').outdated, gone.outdated);
-    assert.doesNotMatch(r.message, /is outdated/);
+    assert.equal(s.thread('critic-1').comments.at(-1).text, 'It is last now.');
+    assert.equal(/The text of critic-1 is gone from the draft, so it’s done, with your reply in it\./.test(r.message), then === 'outdated');
     await s.settle();
-    assert.equal(s.rereviews('critic').length, asked + (then === 'addressed' ? 1 : 0), 'addressed, it asks its starter');
+    assert.equal(s.rereviews('critic').length, asked, 'its starter was asked as its text went, and isn’t again');
   }
 });
 
 test('#2216 a thread its author started is never addressed, which would wait on no one: sent so, it’s resolved', async () => {
   const s = await reviewed();
   const own = { id: 'own-1', status: 'addressed', line: 4, comments: [{ author: '@author', text: 'Note.' }] };
-  s.update({ threads: [...s.item().block.threads, own] });
-  assert.equal(s.thread('own-1').status, 'resolved', 'new');
-  s.mark('open');
+  // Nobody starts a comment already done, so it’s started open.
+  assert.match(s.update({ threads: [own] }).message, /own-1 was left out/);
+  s.update({ threads: [{ ...own, status: 'open' }] });
+  s.mark('addressed');
+  assert.equal(s.thread('own-1').status, 'resolved', 'its own');
   assert.equal(s.critic({ comments: [{ threadId: 'own-1', text: 'Why?' }] }).ok, true);
   s.mark('addressed');
   assert.equal(s.thread('own-1').status, 'resolved', 'one a reviewer replied in');

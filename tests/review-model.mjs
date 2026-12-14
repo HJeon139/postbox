@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { sendEntryNow } from '../server/entry-queue.mjs';
 import * as arrange from './arrange.mjs';
-import { checkAsked, timesAsked } from './review-model-asked.mjs';
+import { authorUpdates } from './review-model-author.mjs';
 import { told } from './review-model-invariants.mjs';
 import { HANDLES, ModelRoom } from './review-model-room.mjs';
 
@@ -75,7 +75,7 @@ class Play extends ModelRoom {
   /** @param {string} handle */
   act(handle) {
     if (this.item().closed) return;
-    if (handle === 'author') this.copy && this.authorUpdates();
+    if (handle === 'author') this.copy && authorUpdates(this);
     else this.reviewerReviews(handle);
     this.check();
   }
@@ -92,50 +92,13 @@ class Play extends ModelRoom {
     const args = /** @type {any} */ (
       this.pick(any ? [...asks, { comments: [{ threadId: any, text }] }, { resolve: [own] }, { reopen: [own] }, { resolve: [any] }] : asks)
     );
-    const r = this.tools(handle).review_block({ blockId: 'plan', ...args });
+    const r = this.tools(handle).review_block({ blockId: 'plan', revision: this.item().revision, ...args });
     this.tell(`@${handle} reviews ${JSON.stringify(args)}${r.ok ? '' : `: refused, ${r.message.slice(0, 70)}`}`);
     if (!r.ok) return;
     if (args.comments) this.says(handle, args.comments[0], before);
     const replied = args.comments?.[0].threadId;
     if (before.get(replied) === 'addressed' && mine.some((/** @type {any} */ t) => t.id === replied)) this.spokeIn.add(replied);
     this.newer(before);
-  }
-
-  authorUpdates() {
-    const before = new Map(this.threads().map((/** @type {any} */ t) => [t.id, t.status]));
-    const stale = this.chance(50);
-    let threads = structuredClone(stale ? this.copy : this.threads()) ?? [];
-    const text = this.words1('author');
-    const lines = this.lines();
-    const how = this.pick(['addresses', 'replies', 'rewords', 'adds a line', 'sends back', 'rewords its own', 'notes', 'leaves out', 'renames']);
-    const target = threads.length ? this.pick(threads) : null;
-    if (how === 'addresses') threads = threads.map((/** @type {any} */ t) => (this.chance(60) ? { ...t, status: 'resolved' } : t));
-    if (how === 'replies' && target) target.comments.push({ author: '@author', text });
-    if (how === 'rewords') lines[this.r(lines.length)] = this.words1('line');
-    const own = threads.find((/** @type {any} */ t) => t.comments[0].author === '@author');
-    if (how === 'rewords its own' && own) own.comments[0].text = text;
-    if (how === 'adds a line') lines.splice(this.r(lines.length), 0, this.words1('line'));
-    if (how === 'notes') threads.push({ id: `own-${this.n}`, status: this.pick(['open', 'resolved']), line: 1, comments: [{ author: '@author', text }] });
-    if (how === 'leaves out') threads = threads.filter(() => this.chance(50));
-    const unread = [...this.said].filter(([, c]) => c.by === 'you' && !c.heard).map(([words]) => words);
-    const revision = this.item().revision;
-    const block = this.block({ content: lines.join('\n'), threads, ...(how === 'renames' ? { title: text } : {}) });
-    const asked = timesAsked(this);
-    const r = this.tools('author').update_block({ block });
-    this.tell(
-      `@author ${how}${stale ? ', from a copy it read before' : ''}${how === 'replies' && target ? ` in ${target.id}` : ''}: ${r.message.slice(0, 110)}`,
-    );
-    // A refusal gives it the person's answer, whole.
-    this.hears(r.message);
-    if (!r.ok) return;
-    checkAsked(this, before, asked);
-    if (unread.length && this.item().revision !== revision) this.breaks('nothing unread revised over', unread.join(', '));
-    this.forgetsItsOwn(threads);
-    if (how === 'replies' && target && this.threads().some((/** @type {any} */ t) => t.id === target.id))
-      this.says('author', { threadId: target.id, text }, before);
-    if (how === 'notes') this.says('author', { text }, before);
-    if (how === 'rewords its own' && own) this.says('author', { threadId: own.id, text }, before);
-    this.newer(before, (id) => this.set.get(id)?.heard !== false);
   }
 
   async personActs() {
@@ -198,25 +161,14 @@ class Play extends ModelRoom {
     const kept = by === 'author' && this.set.get(t.id)?.heard === false;
     const opened = t.status === 'open' || (by === 'author' && t.status === 'addressed');
     const own = by === 'author' && t.comments[0].author === '@author';
-    if (c.threadId !== undefined && (was === 'resolved' || was === 'outdated') && !opened && !kept && !own)
+    // Its text gone, one the author answers as resolved is done, with the answer in it (the owner, 13 December 2026).
+    const done = by === 'author' && c.status === 'resolved' && Boolean(t.outdated);
+    if (c.threadId !== undefined && (was === 'resolved' || was === 'outdated') && !opened && !kept && !own && !done)
       this.breaks('a reply reopens', `${by} in ${t.id}: ${was} → ${t.status}`);
   }
   /** Whoever just acted is newer than a status the person set, where they changed it. @param {Map<string, string>} before @param {(id: string) => boolean} [may] */
   newer(before, may = () => true) {
     for (const t of this.threads()) if (before.get(t.id) !== t.status && this.set.get(t.id)?.status !== t.status && may(t.id)) this.set.delete(t.id);
-  }
-  /** Its own threads, that no one else spoke in or set, are the author's to drop. @param {any[]} sent */
-  forgetsItsOwn(sent) {
-    const kept = new Set([...sent, ...this.threads()].flatMap((t) => t.comments.map((/** @type {any} */ c) => c.text)));
-    for (const [words, c] of this.said) if (c.by === 'author' && !kept.has(words) && !this.inOthers(words)) this.said.delete(words);
-    for (const [id, s] of this.set) if (s.heard && !this.threads().some((/** @type {any} */ t) => t.id === id)) this.set.delete(id);
-  }
-  /** Whether the author said it in a thread someone else spoke in, as it was read last. @param {string} words */
-  inOthers(words) {
-    return (this.last ?? []).some(
-      (/** @type {any} */ t) =>
-        t.comments.some((/** @type {any} */ c) => c.text === words) && t.comments.some((/** @type {any} */ c) => c.author !== '@author'),
-    );
   }
 
   check() {
@@ -224,8 +176,7 @@ class Play extends ModelRoom {
     const times = new Map();
     for (const t of threads) for (const c of t.comments) times.set(c.text, (times.get(c.text) ?? 0) + 1);
     for (const words of this.said.keys()) if (times.get(words) !== 1) this.breaks('said once', `${words} is there ${times.get(words) ?? 0} times`);
-    // One its author dropped is a new thread if it comes back, from a copy read before.
-    for (const id of this.words.keys()) if (!threads.some((/** @type {any} */ t) => t.id === id)) this.words.delete(id);
+    for (const id of this.words.keys()) if (!threads.some((/** @type {any} */ t) => t.id === id)) this.breaks('no thread goes', id);
     const lines = this.lines();
     for (const t of threads) {
       const on = this.words.get(t.id);
@@ -234,7 +185,6 @@ class Play extends ModelRoom {
       if (s && !s.heard && t.status !== s.status && !t.outdated) this.breaks('their status stands', `${t.id}: set ${s.status}, now ${t.status}`);
     }
     for (const [id, s] of this.set) if (!s.heard && !threads.some((/** @type {any} */ t) => t.id === id)) this.breaks('their status stands', `${id} is gone`);
-    this.last = structuredClone(threads);
   }
 
   // ── The play ──

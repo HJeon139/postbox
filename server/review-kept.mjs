@@ -6,7 +6,6 @@ import { changedKeys } from '../shared/block-updates.mjs';
 import { answeredBy, verdictsOn, waitsOn } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { rereview } from './review-rereview.mjs';
-import { pastWithout } from './review-revisions.mjs';
 import { skipsNamed } from './review-skips.mjs';
 import { standsText } from './review-stands.mjs';
 import { nextTurn } from './review-turns.mjs';
@@ -26,8 +25,9 @@ function keptPrevious(block, was) {
  * An update to a review that changes none of its content, whatever state it’s in: what differs is written in place, with
  * its revision, its answer, every verdict, the outcome and where it is kept. On an open review it can answer a reviewer’s
  * comments, which gives that reviewer its turn back (#2221), and it asks one that isn’t required to re-review (#2216); a
- * closed one stays closed and asks no one. The reply says where the review stands; asksNoOne, that no one is asked, which
- * a host’s agent isn’t there to read in the call (remote/turns-tools.mjs). Read before the write, which patches the item in place.
+ * closed one stays closed and asks no one. The reply says where the review stands; wrote, whether it changed anything;
+ * asksNoOne, that no one is asked, which a host’s agent isn’t there to read in the call (remote/turns-tools.mjs). Read
+ * before the write, which patches the item in place.
  * @param {any} apps @param {{ where: string, se: () => any, turn: any }} at @param {any} existing @param {any} sent  the update, checked
  * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any>, required?: any[] }} given  reviews: the
  *   comments of an answer from before they were threads, made so (answerThreads), which would be made again if it weren’t
@@ -41,7 +41,7 @@ export function keptReview(apps, { where, se, turn }, existing, sent, { now, rev
   const answered = open ? answeredBy(existing, block.threads ?? []) : null;
   const ask = open ? rereview(apps, se(), { ...existing, required: required ?? existing.required }, { block }, where) : () => [];
   const answers = {
-    ...(wrote.length ? { block, updatedAt: now, ...reviews, ...skips, ...pastWithout(existing, block) } : {}),
+    ...(wrote.length ? { block, updatedAt: now, ...reviews, ...skips } : {}),
     ...(answered ? { reviews: answered } : {}),
     ...(required ? { required, asked: {} } : {}),
   };
@@ -51,7 +51,7 @@ export function keptReview(apps, { where, se, turn }, existing, sent, { now, rev
   const asked = [...ask(), ...(next?.ask() ?? [])];
   const it = apps.store.pending.item(where, existing.id);
   const asksNoOne = !asked.length && ['author', null].includes(waitsOn(it));
-  return { ok: true, message: keptText(apps.store, it, wrote) + askedText(asked), asksNoOne };
+  return { ok: true, message: keptText(apps.store, it, wrote) + askedText(asked), wrote: wrote.length > 0, asksNoOne };
 }
 
 /** Who the update asked again, beside where its review stands. @param {string[]} handles */

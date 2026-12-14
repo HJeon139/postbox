@@ -1,6 +1,8 @@
 // What the host’s shim (shim.mjs, #120) says to the harness on stdout, one JSON-RPC message per line, and the words
 // in it: the answer to initialize, a queued tool’s text, and how long a wait was. It logs only to stderr.
 
+import { hostLeftOut } from '../../../shared/block-updates.mjs';
+
 /** The same answer to initialize as the laptop’s server/mcp.mjs; tests/integration/remote-shim.test.mjs compares them. */
 const PROTOCOL = '2025-06-18';
 export const INITIALIZE = {
@@ -24,8 +26,9 @@ export const respond = (id, result) => send({ jsonrpc: '2.0', id, result });
 export const fail = (id, code, text) => send({ jsonrpc: '2.0', id, error: { code, message: text } });
 export const textResult = (text, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
 
-/** What a queued tool returns once the daemon has taken it, after the host’s own checks (#827). */
-export const queuedText = (name, args) => `${sentText(name, args)} If Postbox refuses it, you’ll hear why at your next turn.`;
+/** What a queued tool returns once the daemon has taken it, after the host’s own checks (#827), with what of an update they left out. */
+export const queuedText = (name, args) =>
+  `${[sentText(name, args), name === 'update_block' ? hostLeftOut(args.block) : ''].filter(Boolean).join(' ')} If Postbox refuses it, you’ll hear why at your next turn.`;
 
 /** That the call was sent, never how the laptop took it, which the shim can’t know. */
 function sentText(name, args) {

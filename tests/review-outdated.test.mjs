@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { keepReviewThreads } from '../server/review-comments.mjs';
+import { placedIn } from '../server/review-place.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
@@ -55,6 +55,8 @@ function item(content, threads, revision = 3) {
   };
 }
 const said = [{ author: '@critic', text: 'Why?' }];
+/** An item’s threads as a revision to this text places them. @param {any} was @param {string} content */
+const placed = (was, content) => was.block.threads.map(placedIn(was, { ...was.block, content }));
 
 test('#2213 a thread whose quote is gone is outdated, with its quote, its revision and an excerpt, on no other text', () => {
   const was = ['# Plan', '', 'One.', 'Two.', 'The width is fixed.', 'Four.', 'Five.', 'Six.', 'Also width here.'].join('\n');
@@ -62,7 +64,7 @@ test('#2213 a thread whose quote is gone is outdated, with its quote, its revisi
   const quoted = { id: 'critic-1', status: 'open', line: 5, col: 5, endLine: 5, endCol: 9, quote: 'width', comments: said };
   // “width” is still there once, on line 8 now, 3 lines away: a quote found once follows it, so pick a longer one.
   const gone = { ...quoted, id: 'critic-2', col: 5, endCol: 19, quote: 'width is fixed.' };
-  const out = keepReviewThreads(item(was, [gone]), { content: now, threads: [] });
+  const out = { threads: placed(item(was, [gone]), now) };
   const [t] = out.threads;
   assert.equal(t.status, 'outdated');
   assert.deepEqual(
@@ -79,7 +81,7 @@ test('#2213 a line comment on a changed line is outdated; one on a line moved al
   const was = ['# Plan', '', 'Keep me.', 'Change me.', 'Move me.', 'End.'].join('\n');
   const now = ['# Plan', '', 'Keep me.', 'Changed.', 'End.', ...filler(30), 'Move me.'].join('\n');
   const at = (id, line, status = 'open') => ({ id, status, line, comments: said });
-  const out = keepReviewThreads(item(was, [at('a', 3), at('b', 4), at('c', 5), at('d', 4, 'resolved')]), { content: now, threads: [] });
+  const out = { threads: placed(item(was, [at('a', 3), at('b', 4), at('c', 5), at('d', 4, 'resolved')]), now) };
   const by = Object.fromEntries(out.threads.map((t) => [t.id, t]));
   assert.equal(by.a.line, 3);
   assert.equal(by.b.status, 'outdated');
@@ -94,19 +96,19 @@ test('#2213 a line comment on a changed line is outdated; one on a line moved al
   );
 });
 
-test('#2213 an outdated thread is never placed again, and the author can’t reopen it', () => {
+test('#2213 an outdated thread is never placed again', () => {
   const was = ['a', 'Gone soon.', 'b'].join('\n');
   const v2 = ['a', 'b'].join('\n');
-  const first = keepReviewThreads(item(was, [{ id: 'x', status: 'open', line: 2, comments: said }]), { content: v2, threads: [] });
+  const first = { threads: placed(item(was, [{ id: 'x', status: 'open', line: 2, comments: said }]), v2) };
   const v3 = ['a', 'Gone soon.', 'b'].join('\n');
-  const again = keepReviewThreads(item(v2, first.threads, 4), { content: v3, threads: [{ ...first.threads[0], status: 'open' }] });
-  assert.deepEqual(again.threads[0], first.threads[0], 'it stays as it was outdated, on revision 3');
+  const [again] = placed(item(v2, first.threads, 4), v3);
+  assert.deepEqual(again, first.threads[0], 'it stays as it was outdated, on revision 3');
 });
 
 test('#2213 an excerpt is cut to 1,000 characters', () => {
   const long = 'w'.repeat(900);
   const was = [long, long, 'The quoted line.', long, long].join('\n');
-  const out = keepReviewThreads(item(was, [{ id: 'x', status: 'open', line: 3, comments: said }]), { content: 'Other.', threads: [] });
+  const out = { threads: placed(item(was, [{ id: 'x', status: 'open', line: 3, comments: said }]), 'Other.') };
   assert.ok(out.threads[0].outdated.excerpt.length <= EXCERPT_MAX);
   assert.equal(EXCERPT_MAX, 1000);
   assert.match(out.threads[0].outdated.excerpt, /The quoted line\./, 'and keeps the thread’s own line');
@@ -162,19 +164,6 @@ test('#2213 an agent that sends threads back with the status it read, outdated, 
   assert.equal(kept.outdated, undefined);
 });
 
-test('#2213 a reviewer’s thread the author sends back, as its text goes, is outdated, whatever status it sends', () => {
-  const was = ['a', 'Gone soon.', 'b'].join('\n');
-  const t = { id: 'x', status: 'open', line: 2, comments: said };
-  for (const sent of ['open', 'resolved']) {
-    const out = keepReviewThreads(item(was, [t]), {
-      content: 'a\nb',
-      threads: [{ ...t, status: sent, comments: [...said, { author: '@author', text: 'Fixed.' }] }],
-    });
-    assert.equal(out.threads[0].status, 'outdated', sent);
-    assert.equal(out.threads[0].comments.at(-1).text, 'Fixed.');
-  }
-});
-
 test('#2213 an excerpt’s edges never split a character, and stay within 1,000 characters', () => {
   const wide = '😀'.repeat(600);
   const x = excerptOf([wide, wide, 'Short.', wide, wide], 3, 3).excerpt;
@@ -194,7 +183,7 @@ test('#2213 an excerpt’s guards: its own lines past 1,000 characters are cut a
 // The owner’s ruling of 11 December 2026 on #2232 (decision 9): a line comment follows only when the diff keeps its
 // line, in place or moved with a block around it, never by a match of its text alone.
 const lineThread = (id, line) => ({ id, status: 'open', line, comments: said });
-const placedLine = (was, now, line) => keepReviewThreads(item(was.join('\n'), [lineThread('x', line)]), { content: now.join('\n'), threads: [] }).threads[0];
+const placedLine = (was, now, line) => placed(item(was.join('\n'), [lineThread('x', line)]), now.join('\n'))[0];
 
 test('#2213 a comment on function a’s closing brace goes outdated when a is deleted, not onto b’s', () => {
   const was = ['function a() {', '  return 1;', '}', 'function b() {', '  return null;', '}'];

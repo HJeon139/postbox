@@ -3,7 +3,7 @@
 // (review-true-lines.mjs): both sides agree, and a comment is on its own line's words, never on another's like them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepReviewThreads } from '../server/review-comments.mjs';
+import { placedIn } from '../server/review-place.mjs';
 import { diffLines } from '../shared/line-diff.mjs';
 import { quoteOf } from '../shared/review-comments.mjs';
 import { followLines, keptLines } from '../shared/review-follow.mjs';
@@ -13,8 +13,7 @@ import { commentsOn, random, revised, textOf, trueAt } from './review-true-lines
 function bothPlaces(/** @type {string[]} */ was, /** @type {string[]} */ now, cs) {
   const [from, to] = [was.join('\n'), now.join('\n')];
   const threads = cs.map((c, i) => ({ id: `critic-${i}`, status: 'open', ...c, comments: [{ author: '@critic', text: 'x' }] }));
-  const existing = { handle: 'author', revision: 1, reviews: [{ threads: threads.map((t) => t.id) }], block: { content: from, threads } };
-  const sent = keepReviewThreads(existing, { content: to }).threads;
+  const sent = threads.map(placedIn({ revision: 1, block: { content: from } }, { content: to }));
   const place = (/** @type {any} */ c) => [c.line, c.col, c.endLine, c.endCol];
   return {
     server: sent.map((/** @type {any} */ t) => (t.outdated ? null : place(t))),
