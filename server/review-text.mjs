@@ -70,5 +70,6 @@ function restOfReview({ id, block, review }) {
   const here = review.first.reduce((/** @type {number} */ n, /** @type {any} */ t) => n + t.said.length, 0);
   if (here === comments) return lost.trim();
   const threads = open + addressed + resolved + outdated;
-  return `It has ${count(comments)} comments in ${count(threads)} ${threads === 1 ? 'thread' : 'threads'}; read_message { id: "${id}" } has them all while Postbox is connected.${lost}`;
+  const all = `${count(comments)} ${comments === 1 ? 'comment' : 'comments'} in ${count(threads)} ${threads === 1 ? 'thread' : 'threads'}`;
+  return `It has ${all}; read_message { id: "${id}" } has ${comments === 1 ? 'it' : 'them all'} while Postbox is connected.${lost}`;
 }
