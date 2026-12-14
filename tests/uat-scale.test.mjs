@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import { keepEvent } from '../tools/uat/history.mjs';
 import { readRun, readRuns, reportFacts, runRecord, runsRoot, streamModel, writeJsonAtomic } from '../tools/uat/runs.mjs';
 import { DEFAULT_STEPS, isTargeted, PHASE_STEPS, parseScenario, phaseCap, stepCap } from '../tools/uat/scenario.mjs';
-import { costPerStep, curve, precision, rateOver, report, summarize, triggerCoverage, yieldShare } from '../tools/uat/stats.mjs';
+import { curve, precision, rateOver, report, summarize, triggerCoverage, yieldShare } from '../tools/uat/stats.mjs';
 import { SCHEMA, systemPrompt, VERIFY_SCHEMA } from '../tools/uat/tester.mjs';
 import { coverageSection, GRACE, jobTimeline, phaseGoals, TRIGGERS, triggersFired, unknownTriggers } from '../tools/uat/triggers.mjs';
 import { findFinding, mergePeopleVerdicts, normalVerdict, presetVerdicts, setVerdict, VERDICTS, verdictOf } from '../tools/uat/verdicts.mjs';
@@ -369,6 +369,7 @@ describe('run folders that outlive worktrees', () => {
       startPhase: 1,
       minutes: 26,
       cost: { agents: 2.25, tester: 1.5, kiroCredits: null },
+      tokens: { agents: null, tester: null },
       coverage: [],
     });
     assert.deepEqual(reportFacts('Run on 2026-10-23 04:30, 26 min, 15 steps. Usage: agents $28.59, tester $1.50.'), {
@@ -607,9 +608,6 @@ describe('uat-stats refits the scale from archived runs', () => {
     assert.equal(at15.hi, 1);
     // Seeded: the same runs give the same interval.
     assert.deepEqual(yieldShare(RUNS, { resamples: 300 }), yieldShare(RUNS, { resamples: 300 }));
-    const cost = /** @type {any} */ (costPerStep(RUNS));
-    assert.equal(cost.min.usd.toFixed(2), '0.06');
-    assert.equal(cost.max.usd.toFixed(2), '5.79');
   });
 
   test('precision is the share of findings by verdict, and says when too few were reviewed', () => {
@@ -621,7 +619,7 @@ describe('uat-stats refits the scale from archived runs', () => {
     assert.match(lines, /Too thin to conclude anything: 1 run/);
     assert.match(lines, /too few runs reached step 20 \(0\)/);
     assert.match(lines, /Precision: too few reviewed \(1 of 1/);
-    assert.match(lines, /no run recorded its cost/);
+    assert.match(lines, /no run recorded its tokens/);
   });
 
   test('coverage per trigger, for targeted runs; and runs are split by kind and by the agents’ model', () => {

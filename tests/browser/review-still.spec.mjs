@@ -62,12 +62,22 @@ const middle = (canvas) =>
   canvas.evaluate((/** @type {HTMLCanvasElement} */ c) => [
     .../** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).getImageData(c.width / 2, c.height / 2, 1, 1).data,
   ]);
-/** The colors a spot of the screen has over half a second. @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} el */
+const shot = async (/** @type {import('@playwright/test').Locator} */ el) => (await el.screenshot({ animations: 'allow' })).toString('base64');
+/** How many pictures a spot of the screen shows over 700 ms: 1 for what’s still. @param {import('@playwright/test').Page} _page @param {import('@playwright/test').Locator} el */
 async function onScreen(_page, el) {
   const seen = new Set();
   const until = Date.now() + 700;
-  while (Date.now() < until) seen.add((await el.screenshot({ animations: 'allow' })).toString('base64'));
+  while (Date.now() < until) seen.add(await shot(el));
   return seen.size;
+}
+/**
+ * Waits until a spot of the screen has shown two pictures. Over a set time, each screenshot could fall on the same color
+ * of a GIF that plays: four did on CI, 160 to 260 ms apart, with a GIF that repeats each 200. So each wait here differs.
+ * @param {import('@playwright/test').Locator} el
+ */
+async function plays(el) {
+  const seen = new Set();
+  await expect.poll(async () => seen.add(await shot(el)).size, { message: 'it plays', intervals: [10, 40, 70, 100, 130] }).toBeGreaterThan(1);
 }
 const DRAFT = '![The run](run.gif)\n\nAfter it.\n\n![A still](still.png)';
 
@@ -79,7 +89,7 @@ test('#2219 a 12 MB GIF shows, and plays as the browser plays it', async ({ page
   const img = block.getByRole('img', { name: 'The run' });
   await expect.poll(() => img.evaluate((i) => i.naturalWidth)).toBe(80);
   await expect(block.getByRole('button', { name: /Play/ })).toHaveCount(0);
-  expect(await onScreen(page, img)).toBeGreaterThan(1);
+  await plays(img);
 });
 
 test('#2219 with reduced motion, a GIF is a still of its first frame that Play starts and Stop ends, in Preview and Lines; a picture that doesn’t move has no button', async ({
@@ -101,7 +111,7 @@ test('#2219 with reduced motion, a GIF is a still of its first frame that Play s
     const img = block.locator('.md-still img');
     await expect(img).toBeVisible();
     expect(await img.boundingBox(), 'nothing moves').toEqual(before);
-    expect(await onScreen(page, img)).toBeGreaterThan(1);
+    await plays(img);
     const stop = block.getByRole('button', { name: 'Stop The run' });
     await expect(stop).toBeFocused();
     await page.keyboard.press('Enter');

@@ -245,17 +245,12 @@ export class RunBudget {
 }
 
 /**
- * The report’s sentence on the budget, from a summary(), or nothing for a run without one.
+ * The report’s sentence on the budget, from a summary(), or nothing for a run without one. The cap is in dollars, as
+ * Claude Code’s own limit is, so this is too. What each spent of it is in run.json.
  * @param {ReturnType<RunBudget['summary']> | null | undefined} b
  */
 export function budgetNote(b) {
   if (!b) return '';
-  const n = b.spent.unreported?.turns ?? 0;
-  const parts = [
-    ...Object.entries(b.spent.byAgent ?? {}).map(([h, usdOf]) => `@${h} ${usd(usdOf)}`),
-    ...(n ? [`${usd(b.spent.unreported.usd)} estimated for ${n === 1 ? 'a turn' : `${n} turns`} stopped before reporting`] : []),
-  ];
-  const spentBy = `agents ${usd(b.spent.agents)}${parts.length ? ` (${parts.join(', ')})` : ''}, tester ${usd(b.spent.tester)}, verifier ${usd(b.spent.verifier)}`;
   const when = b.stopped?.during ? `while step ${b.stopped.step}’s turns ran` : `before step ${b.stopped?.step}`;
-  return ` Budget: ${usd(b.cap)} (--max-cost), of which it spent ${usd(b.spent.total)}: ${spentBy}.${b.stopped ? ` **It stopped at its budget** ${when}: ${b.stopped.why}` : ''}`;
+  return ` Budget: ${usd(b.spent.total)} of ${usd(b.cap)} (--max-cost).${b.stopped ? ` **It stopped at its budget** ${when}: ${b.stopped.why}` : ''}`;
 }
