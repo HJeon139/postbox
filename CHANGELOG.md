@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.40.1 (2026-12-14)
+
+### Fixes
+
+- **needs:** the next start repairs a need left on a replaced reply
+- **remote:** a replayed turn keeps the question it asked as the need
+- **remote:** a replayed host turn’s need leaves the reply it replaced
+
 ## 5.40.0 (2026-12-14)
 
 ### Features
