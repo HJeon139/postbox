@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.32.0 (2026-12-14)
+
+### Features
+
+- **agents:** a turn a teammate started carries what the person asked for
+
+### Fixes
+
+- **agents:** a turn carries its agent’s request and its teammate’s, never another’s as everyone’s
+- **agents:** in a topic thread, what the person asked there is what its turns carry
+- **agents:** a turn the person’s “carry on” starts carries what they asked for too
+- **agents:** an agent in a room does the next step rather than end its turn on saying it
+- **agents:** a team settles sign-offs itself, and solves a cause outside the room
+
 ## 5.31.0 (2026-12-14)
 
 ### Features
