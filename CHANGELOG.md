@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.37.1 (2026-12-14)
+
+### Fixes
+
+- **store:** an agent hears its change went through only once it’s on disk
+
 ## 5.37.0 (2026-12-14)
 
 ### Features
