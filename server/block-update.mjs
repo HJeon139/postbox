@@ -94,8 +94,13 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   return { ...done, message: `${done.message}${note}${app}${list.note ?? ''}`, ...(left || app ? { left: `${left}${app}`.trim() } : {}) };
 }
 
-/** What an agent that changed only threads is told when the app under review has new code: that asks no one about it. @param {any} it */
-const newCodeText = (it) => ` The app has changed since revision ${it.revision ?? 1}: send the whole block to ask about it.`;
+/**
+ * What an agent that changed only threads is told when its review isn’t on the app’s code as it is. An open review is,
+ * since new code is its next revision (app-review.mjs), but not one that’s closed, or in another conversation than the
+ * app, nor one from before its code was recorded (#2214), which may be. @param {any} it
+ */
+const newCodeText = (it) =>
+  ` The app ${it.appCode === undefined ? 'may have' : 'has'} changed since revision ${it.revision ?? 1}: send the whole block to ask about it.`;
 
 /**
  * An update as it’s written: in place when it asks nothing new, or else as the next revision.

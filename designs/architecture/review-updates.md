@@ -18,7 +18,7 @@ Before this, an author kept its own threads only by sending every one back, whol
 
 - **What it is:** a block with `threads` and nothing beside it but `id`, and `type` or `version` if given. With any other field it’s a whole block, checked as one, and the refusal of an incomplete one for a review says to send the whole block or only `id` and `threads`.
 - **What’s checked:** that `id` is a review this agent showed, with the answers a whole update gets: no such block, or an answer it hasn’t read. On any other block: “threads is for a review; score-table is a table.”
-- **What it does:** the stored block with these entries, through the same path as a whole update that changes no content. It’s never a revision. When the app under review has new code since the last one, or its code was never recorded, the answer says: “The app has changed since revision 2: send the whole block to ask about it.”
+- **What it does:** the stored block with these entries, through the same path as a whole update that changes no content. It’s never a revision. An open review has its app’s new code as its next revision at once ([`review-state.md`](../review-state.md)), but not one that’s closed or in another conversation than the app. There the answer says: “The app has changed since revision 2: send the whole block to ask about it.” One from before its code was recorded says it “may have changed”.
 - **With `files`,** it’s refused: they go with a revision, so with the whole block.
 - **With `outcome` or `withdraw`,** those are applied as they are alone, and the answer says: “Your threads weren’t applied: send them as { id, threads }.” On a host the shim says it, in the call.
 

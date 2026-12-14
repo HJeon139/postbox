@@ -79,19 +79,55 @@ test('threads sent with an outcome or a withdrawal aren’t applied, and the ans
   assert.equal(s.thread('a').status, 'open');
 });
 
-test('6.26 threads alone after the reviewed app’s code changed make no revision, and the answer says how to ask about the code', async () => {
+/** A review of an app its author shows, and the app’s new code. @param {(s: any, tools: any) => void} [before]  what comes before that code */
+async function ofApp(before = () => {}) {
   const s = room([]);
   const tools = s.rt.toolsFor(s.author.id);
   assert.equal(tools.show_app({ id: 'app-1', title: 'One', code: '<p>1</p>', permissions: [] }).ok, true);
   const { content: _c, ...rest } = /** @type {any} */ (base);
-  assert.equal(tools.show_block({ block: { ...rest, id: 'look', format: 'app', appId: 'app-1' } }).ok, true);
+  const block = { ...rest, id: 'look', format: 'app', appId: 'app-1' };
+  assert.equal(tools.show_block({ block }).ok, true);
   const look = () => s.rt.store.items(s.t.id).find((/** @type {any} */ i) => i.block?.id === 'look');
-  const note = { id: 'n', anchor: 'title', comments: [{ text: 'Big enough?' }] };
-  assert.doesNotMatch(s.call({ id: 'look', threads: [note] }).message, /The app has changed/);
+  assert.equal(s.call({ id: 'look', threads: [{ id: 'n', anchor: 'title', comments: [{ text: 'Big enough?' }] }] }).ok, true);
+  before({ ...s, look }, tools);
   assert.equal(tools.update_app({ id: 'app-1', code: '<p>2</p>' }).ok, true);
+  return { ...s, look, block };
+}
+const CHANGED = /The app has changed since revision 1: send the whole block to ask about it\./;
+
+test('6.26 an open review is always on its app’s newest code, so threads alone say nothing of it, and make no revision', async () => {
+  const s = await ofApp();
+  assert.equal(s.look().revision, 2, 'the new code was its next revision');
   const said = s.call({ id: 'look', threads: [{ id: 'n', status: 'resolved' }] });
-  assert.match(said.message, /The app has changed since revision 1: send the whole block to ask about it\./);
-  assert.deepEqual([look().revision ?? 1, look().block.threads[0].status], [1, 'resolved']);
+  assert.doesNotMatch(said.message, /The app (has|may have) changed/);
+  assert.deepEqual([s.look().revision, s.look().block.threads[0].status], [2, 'resolved']);
+  await s.settle();
+});
+
+test('6.26 threads alone on a closed review whose app has new code say how to ask about it, and leave it closed', async () => {
+  const s = await ofApp((_s, tools) => assert.equal(tools.update_block({ block: { id: 'look', withdraw: 'Not yet.' } }).ok, true));
+  assert.match(s.call({ id: 'look', threads: [{ id: 'n', status: 'resolved' }] }).message, CHANGED);
+  assert.deepEqual([s.look().revision ?? 1, Boolean(s.look().closed)], [1, true]);
+  await s.settle();
+});
+
+test('6.26 a review in another conversation than its app isn’t revised with it, so threads alone there say so', async () => {
+  const s = await ofApp();
+  const far = s.rt.createThread({ projectId: 'p1', title: 'Far', personaIds: [s.author.personaId] });
+  const [there] = s.rt.sessions.pendingIn(far.id);
+  const tools = s.rt.toolsFor(there.id);
+  assert.equal(tools.show_block({ block: { ...s.block, id: 'far' } }).ok, true);
+  assert.equal(s.rt.toolsFor(s.author.id).update_app({ id: 'app-1', code: '<p>3</p>' }).ok, true);
+  assert.match(tools.update_block({ block: { id: 'far', threads: [{ id: 'n', anchor: 'title', comments: [{ text: 'Hm.' }] }] } }).message, CHANGED);
+  await s.settle();
+});
+
+test('6.26 a review from before its app’s code was recorded says it may have changed', async () => {
+  const s = await ofApp();
+  arrange.setItem(s.rt, s.t.id, s.look().id, { appCode: undefined });
+  const said = s.call({ id: 'look', threads: [{ id: 'n', status: 'resolved' }] });
+  assert.match(said.message, /The app may have changed since revision 2: send the whole block to ask about it\./);
+  assert.equal(s.look().revision, 2);
   await s.settle();
 });
 

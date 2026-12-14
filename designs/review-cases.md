@@ -229,7 +229,7 @@ Built. The agents’ contract, on today’s storage: [`architecture/review-updat
 | 6.23 | An update is `{ id, threads }` alone | its entries are applied in place, whatever the review’s state, and it’s never a revision | Ruling |
 | 6.24 | An app review with a marked region becomes a text, or a text an app | it’s a revision, every comment is outdated, and the review takes comments | New |
 | 6.25 | A comment is opened again after its review changed format | it’s drawn above the draft, with where it was and its old text | New |
-| 6.26 | `{ id, threads }` comes after the app under review changed | no revision, and the answer says to send the whole block to ask about the new code | New |
+| 6.26 | `{ id, threads }` comes to a review that isn’t on its app’s newest code: one that’s closed, or in another conversation than the app, or from before its code was recorded | no revision, and the answer says to send the whole block to ask about the new code. Any other open review had that code as its next revision already | New |
 
 ## 7. Comments move to the journal
 
