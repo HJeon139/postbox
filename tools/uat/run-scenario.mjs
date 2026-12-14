@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { hostMode } from './hosts-options.mjs';
 import { tagRepo } from './hosts-stage.mjs';
 import { phasesOf, selectPhases } from './phases.mjs';
+import { onIssue } from './repo-room.mjs';
 import { backendsOf, compatBackends, parseScenario, releaseGate } from './scenario.mjs';
 import { unknownTriggers } from './triggers.mjs';
 
@@ -34,7 +35,7 @@ export function runScenario(opt, root) {
   const scenarioFile = existsSync(opt.scenario) ? opt.scenario : join(root, 'tests', 'uat', 'e2e', 'scenarios', `${opt.scenario}.md`);
   const name = opt.scenario.replace(/^.*\//, '').replace(/\.md$/, '');
   // Host mode (#120): agents on other machines over ssh (--host), Claude Code only (tools/uat/hosts-options.mjs).
-  const parsed = placedOn(parseScenario(readFileSync(scenarioFile, 'utf8')), opt.backends);
+  const parsed = onIssue(placedOn(parseScenario(readFileSync(scenarioFile, 'utf8')), opt.backends), opt.issue);
   const phases = phasesOf(opt, parsed.phases.length);
   const { hosts, placement, scenario } = hostMode(opt, name, selectPhases(parsed, phases), tagRepo(root));
   const other = compatBackends(scenario);
