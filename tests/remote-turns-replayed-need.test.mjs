@@ -86,6 +86,20 @@ for (const [who, begin] of Object.entries(STARTS)) {
     await settled(r);
   });
 
+  test(`#2294 a question a turn ${who} asked before its link was lost is the need again, during the replay and after it`, async () => {
+    const r = rig();
+    const turn = await begin(r);
+    r.d.tool(turn, 'show_block', { block: QUESTION });
+    await until(() => items(r).some((/** @type {any} */ i) => i.kind === 'block'), 'the question');
+    const asked = items(r).find((/** @type {any} */ i) => i.kind === 'block').id;
+    await lose(r);
+    await back(r, turn);
+    assert.equal(need(r)?.itemId, asked);
+    r.d.end(turn);
+    await settled(r);
+    assert.deepEqual([need(r)?.itemId, r.se().state], [asked, 'needs']);
+  });
+
   test(`#2294 a reply of a turn ${who} that named the person asks them no more once it’s replaced, and the replay’s own does`, async () => {
     const all = fixtureLines().map((l) => l.replaceAll('"I ran ', '"@robin I ran '));
     const end = all.findIndex((l) => JSON.parse(l).type === 'result');

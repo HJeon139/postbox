@@ -85,7 +85,7 @@ export function deliver(rt, sessionId, message, { summarizeTo = null, threadId =
     folder: hostId ? null : workFolder(adapter, persona, project),
     projectFolder: project?.folder ?? null,
   });
-  atWork(rt, se, turn);
+  atWork(rt, se, turn, { attached: typeof message.attach === 'string' });
   runTurn(rt, se, turn, rt.runClock ? clockTurn(rt, se.id, turn.id, message) : message, { adapter, persona, hostId });
 }
 
