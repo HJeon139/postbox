@@ -170,7 +170,7 @@ test('#2215 the author’s update can’t silently undo a resolve it hasn’t re
   assert.equal(r.ok, true, r.message);
   assert.equal(item().block.threads[0].status, 'resolved', 'the person’s resolve stays');
   assert.equal(item().block.threads[0].comments.at(-1).text, 'Looking.', 'and the reply is written');
-  assert.match(r.message, /The person set critic-1 \(resolved\), which you haven’t read yet/);
+  assert.match(r.message, /The person resolved critic-1, which you haven’t read yet, so it stays resolved/);
 });
 
 test('#2215 a resolve or reopen is refused, saying why, on a thread or review it can’t change', async () => {

@@ -111,8 +111,8 @@ test('lint-copy: what agents read says “conversation” for one, too (#75)', (
   const said = 'Show a block in the thread.';
   assert.equal(copyJs(`const d = '${said}';`, 'server/mcp.mjs').length, 1);
   assert.equal(copyJs(`const d = '${said.replace('thread', 'conversation')}';`, 'server/mcp.mjs').length, 0);
-  // The guide is one long template: a finding points at its own line, and a review’s “threads?” field is a name.
-  const guide = 'const g = `## Blocks\n- review: content, previous?, threads?, language?\nThis thread belongs to the project.`;';
+  // The guide is one long template: a finding points at its own line, and a review’s “threads?” or “{ id, threads }” is a field’s name.
+  const guide = 'const g = `## Blocks\n- review: content, previous?, threads?, language?, or { id, threads }\nThis thread belongs to the project.`;';
   assert.deepEqual(
     copyJs(guide, 'server/adapters/guide.mjs').map((f) => f.line),
     [3],

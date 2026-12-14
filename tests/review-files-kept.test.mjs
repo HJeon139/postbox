@@ -54,3 +54,18 @@ test('#828 a shown review, an update that asks again, and one that changes only 
   const [now] = f.review('fig').files;
   assert.deepEqual(await copyOf(f, 'fig', now), png(5, 3));
 });
+
+test('#2217 files sent with changes to a review’s comments alone are refused, not dropped, and nothing is applied', async () => {
+  const f = await setup();
+  await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
+  await writeFile(join(f.folder, 'figs/more.png'), png(5, 3));
+  assert.equal((await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]))).isError, false);
+  const threads = [{ id: 'n', line: 1, comments: [{ text: 'Hm.' }] }];
+  for (const type of [{ type: 'review' }, {}, { type: 'review', version: 1 }]) {
+    const r = await f.call('update_block', { block: { id: 'fig', ...type, files: [{ path: 'figs/today.png' }, { path: 'figs/more.png' }], threads } });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /A review’s files go with a revision, not with a withdraw, an outcome or threads alone\. Send the whole block/);
+  }
+  assert.equal(f.review('fig').block.threads, undefined);
+  assert.equal((await copiesIn(f)).length, 1, 'and none of them is kept');
+});

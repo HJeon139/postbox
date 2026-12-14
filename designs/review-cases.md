@@ -23,16 +23,16 @@ Each lands, passes and reverts alone, with two exceptions said in their pull req
 | State | Shown in | Anyone replies | You: Resolve | You: Reopen | Author sends `resolved` | Starter (a reviewer) resolves | Starter reopens | Your or the starter’s Approve | A revision removes its text |
 |---|---|---|---|---|---|---|---|---|---|
 | **Open** | draft | stays open | resolved | no button | addressed; its own: resolved | resolved | no change | no change | outdated |
-| **Addressed** | draft | stays addressed; the author’s, sent `open`: open. After its starter’s reply, the author’s next update asks the starter again | resolved | open | no change | resolved | open | resolved, for what that person or agent started | outdated |
+| **Addressed** | draft | stays addressed; the author’s, sent `open`: open. After its starter’s reply, the author’s next word there, or a revision, asks the starter again | resolved | open | no change | resolved | open | resolved, for what that person or agent started | outdated |
 | **Resolved** | its revision; the draft while that’s the one on screen | open, at its text; the author’s, sent `resolved`: addressed, or resolved on its own | no button | open, at its text | no change | no change | open | no change | stays resolved |
-| **Resolved, its text gone** | its revision | open, with its old text; the author’s, sent `resolved`: addressed, or resolved on its own | no button | open, with its old text | no change | no change | open, with its old text | no change | no change |
-| **Outdated** | its revision | open, with its old text; the author’s, sent `resolved`: addressed, or resolved on its own | no button | no button | stays, and the author is told | refused: reply to reopen | refused: reply to reopen | no change | no change |
+| **Resolved, its text gone** | its revision | open, with its old text; the author’s, sent `resolved`: as it was, with the reply in it (*Ruling*, 13 December 2026) | no button | open, with its old text | no change | no change | open, with its old text | no change | no change |
+| **Outdated** | its revision | open, with its old text; the author’s, sent `resolved`: as it was, with the reply in it (*Ruling*, 13 December 2026) | no button | no button | stays, and the author is told | refused: reply to reopen | refused: reply to reopen | no change | no change |
 | **Open or addressed again, its text gone** | draft, on the line it had, with its old text | stays as it is | resolved | addressed only: open | as open | resolved | as addressed | as addressed | no change |
 | **Deleted** (from 8) | its revision, one line | refused, a correction too | no button | no button | refused | refused | refused | no change | no change |
 
 Further rules, each a test of its own:
 - **The author’s own words change a status only as sent.** A reply sent with `open` on a thread someone else started reopens it; with `resolved`, it’s addressed and asks the starter.
-- **The author’s old copy never reopens a thread.** `open` sent on its own resolved thread with no new comment changes nothing. (Today it reopens.)
+- **The author’s old copy never reopens a thread.** `open` sent on its own resolved thread with no new comment changes nothing.
 - **A correction changes no status,** in every state. After the review closes, only the person can still correct, and only if they dismissed it (today).
 - **Closed is the review’s state, not its threads’.** While it’s closed, `review_block` is refused and no thread has buttons. An `update_block` opens the review again, with its threads as they were, only when its content changes (the owner, 12 December 2026); any other is written on it, closed.
 - **An agent that has left the room:** its review’s threads have no buttons (today).
@@ -200,22 +200,36 @@ The module that keeps a review’s comments in one file, with no caller. [`archi
 
 ## 6. An update sends changes
 
-The agents’ contract, on today’s storage. An entry the author’s update can’t apply is left out and said in the answer, and the rest of the update stands.
+Built. The agents’ contract, on today’s storage: [`architecture/review-updates.md`](architecture/review-updates.md). An entry the author’s update can’t apply is left out and said in the answer, and the rest of the update stands. Tests are in `tests/review-updates*.test.mjs`, each named for its row.
 
 | # | When | Then | From |
 |---|---|---|---|
 | 6.1 | The author’s update leaves a thread out | unchanged, its own included | Design |
 | 6.2 | It sends a thread back whole, or as a page showed it (the first comment and the newest two), in any state | nothing is added, moved or reopened, and the answer says so | New |
 | 6.3 | The same, plus one new comment; also from a copy read before others replied | only that comment is added, last | Design |
-| 6.4 | It sends only `["Done."]`, and the thread already has a “Done.” | added: it doesn’t start with the thread’s first comment, so it’s a reply | Design |
+| 6.4 | It sends only “Done.”, and the thread already has one of its own | added once someone else has spoken since; before that it’s the same call again, and the answer says the words are there | Design |
 | 6.5 | It sends one of its comments with a word changed | added as new; the old one stays | Today |
 | 6.6 | It sends words under another’s name | left out, and the answer says so | Today |
-| 6.7 | It uses a taken id with another place | that entry is left out: use a new id, or reply without a place | New |
+| 6.7 | It uses a taken id with another place | that entry is left out: use a new id, or reply without a place. Not one sent `resolved`, which is never a new comment | New |
 | 6.8 | It names a thread with neither a status nor a comment | that entry is left out, and the answer says so | New |
-| 6.9 | It sends a status over one the person set and it hasn’t read | the person’s stays, and the answer says so | Today |
+| 6.9 | It sends a status over one the person set, or a reviewer’s reopening, that it hasn’t read | that one stays, with the author’s words added, and the answer says so. Only the newest such change counts | Today |
 | 6.10 | An update revises and replies at once | the text first, then the threads on the new text | Design |
 | 6.11 | An agent on the older guide sends every thread whole | 6.2 and 6.3 | Design |
-| 6.12 | A host’s daemon is older | it’s updated before its agent’s next turn | Design |
+| 6.12 | A host’s daemon is older | it’s updated before its agent’s next turn, by its version. A turn still running on the older one sends threads whole, and nothing is lost | Design |
+| 6.13 | The same update is sent twice | nothing is added, opened or asked again | New |
+| 6.14 | Something is left out on a remote host | its agent is told at its next turn; of a wrong shape, in the call | New |
+| 6.15 | An update carries last round’s replies along with the next’s, in threads settled since | those stay as they are, whatever status the replies carry | New |
+| 6.16 | A name is “The person”, a bare handle, or missing; an id comes as `threadId`; `comments` is empty | it’s read as meant, and nobody’s words change hands: words with no name that may be another’s are left out, and the answer says so | New |
+| 6.17 | A new comment is on a line past the end, on a quote that isn’t there, on half a selection, or under a region’s taken name | it’s left out, and the review still takes everyone else’s | New |
+| 6.18 | An id nobody has is sent `resolved`, or with no place | it’s left out as a mistyped one, not started as a comment | New |
+| 6.19 | A thread is full, or the review is | only the entry that doesn’t fit is left out; one that resolves makes room for the next | New |
+| 6.20 | Two entries name one thread | the second is decided on what the first left | New |
+| 6.21 | An entry has no id, isn’t an object, or `threads` isn’t a list | it’s named by its position, and the rest applies | New |
+| 6.22 | Entries come to a closed review | written in place, it stays closed, and nobody is asked | Ruling |
+| 6.23 | An update is `{ id, threads }` alone | its entries are applied in place, whatever the review’s state, and it’s never a revision | Ruling |
+| 6.24 | An app review with a marked region becomes a text, or a text an app | it’s a revision, every comment is outdated, and the review takes comments | New |
+| 6.25 | A comment is opened again after its review changed format | it’s drawn above the draft, with where it was and its old text | New |
+| 6.26 | `{ id, threads }` comes to a review that isn’t on its app’s newest code: one that’s closed, or in another conversation than the app, or from before its code was recorded | no revision, and the answer says to send the whole block to ask about the new code. Any other open review had that code as its next revision already | New |
 
 ## 7. Comments move to the journal
 

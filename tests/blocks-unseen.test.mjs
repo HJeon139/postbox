@@ -46,7 +46,7 @@ test('#593 resolving a thread on a waiting review shows the resolve in place, wi
 test('#593 a new fallback on a waiting block is written in place, with no new revision', async () => {
   const s = await shown();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft({ fallback: 'The draft issue, v2' }) }));
-  assert.equal(r.message, `Updated the fallback of ${review.id}; it waits on the person.`);
+  assert.match(r.message, new RegExp(`^Updated the fallback of ${review.id}; it waits on the person\\.`));
   assert.equal(s.now().revision ?? 1, 1);
   assert.equal(s.now().block.fallback, 'The draft issue, v2');
 });

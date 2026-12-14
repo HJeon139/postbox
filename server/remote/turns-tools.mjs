@@ -71,7 +71,10 @@ export async function onTool(rts, hostId, m) {
   // it at its next turn instead; and so does an update of a review that asked the person nothing, whose answer it
   // would wait for (#2217).
   if (queued && (!r.ok || r.asksNoOne))
-    rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host ${r.ok ? 'went' : 'didn’t go'} through: ${cutText(text, 1000)}`);
+    rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host ${r.ok ? 'went' : 'didn’t go'} through: ${cutText(text, 2000)}`);
+  // What an update left out, whose agent read “sent” (designs/architecture/review-updates.md, “What the author is told”).
+  else if (queued && r.left)
+    rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host went through, but not all of it: ${cutText(r.left, 2000)}`);
   send(link, 'reply', { turn: m.turn, id: m.id, ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.') });
 }
 
@@ -91,7 +94,7 @@ function refuseEnded(rts, link, se, m) {
   rts.rt.delivery.send({ sessionId: se.id, threadId: se.threadId, source: 'notice', text, retryId }, { wake: false });
 }
 
-/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean }>} */
+/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, left?: string }>} */
 async function applyTool(rts, live, m) {
   // The asset tools are their own module’s, beside the runtime’s tools and recorded as they are, as server/mcp.mjs
   // adds them; they take text only here, since a path names a file on the host.
@@ -112,7 +115,12 @@ async function applyTool(rts, live, m) {
     const late = () => (live.rt.closed ? STOPPED_TEXT : closedTo(rts.rt, m.name));
     const r = await keptIfShown(app, (given) => (late() ? { ok: false, message: late() } : tools[m.name](app.args, given)));
     noteAnswer(live.rt, m.name, r);
-    return { ok: !(r.ok === false && !r.waiting), asksNoOne: r.asksNoOne === true, text: r.results ? JSON.stringify(r.results) : String(r.message ?? '') };
+    return {
+      ok: !(r.ok === false && !r.waiting),
+      asksNoOne: r.asksNoOne === true,
+      left: r.left,
+      text: r.results ? JSON.stringify(r.results) : String(r.message ?? ''),
+    };
   } catch (e) {
     return { ok: false, text: String(e.userMessage ?? e.message) };
   }

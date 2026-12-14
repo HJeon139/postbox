@@ -179,14 +179,14 @@ export function guideText(limits = LIMITS) {
 Use the forms below whether or not the person asked for a block:
 - Options to pick from → a choice, not a numbered list; prose weighing options still ends with a choice of what to do next. If options make different things, start each description with what the person gets (“You get the chat”), and list each in the fallback.
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
-- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; agents to judge it.
+- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked to approve it, or decides; agents to judge it.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
 - A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Move it on with update_block as items finish, and close every step as done or failed before your turn ends; one left running shows as stalled. Give each parallel subagent its own step.
 - A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
 
-The Postbox tools return at once: the answer arrives later as a new message. So ask, end your turn, and continue when it comes. A choice, form or confirm turns read-only once answered; a review stays open. Report what you did in your reply, or with update_block on the answered block with outcome set (Markdown, up to ${n('outcome')} characters): it shows under the answer, and the block stays answered. Update an answered block without outcome only to ask again.
+The Postbox tools return at once: the answer arrives later as a new message. So ask, end your turn, and continue when it comes. A choice, form or confirm turns read-only once answered; a review stays open. Report what you did in your reply, or with update_block on the answered block with outcome set (Markdown, up to ${n('outcome')} characters): it shows under the answer, and the block stays answered.
 
 ## Blocks
 
@@ -194,7 +194,7 @@ Every block has id (letters, digits, - _ . :; one block per id in a conversation
 - choice: options [{ id, label, description? (up to ${n('optionDescription')} characters, shown under the label) }] (1–${n('choiceOptions')}), prompt?, multiple?, max?, other?: { label, placeholder? }, submitLabel?, outcome?. Answer: "choose", { selected: [ids], other? }.
 - form: fields (up to ${n('formFields')}) [{ id, label (≤ ${n('fieldLabel')} characters), kind: "text" | "longtext" | "number" | "select" | "toggle" | "date", required?, placeholder?, help?, min?, max?, step?, maxLength?, options? [{ id, label, description? }] (select only, up to ${n('selectOptions')}), default? }], prompt?, submitLabel?, outcome?. Answer: "submit", { [fieldId]: value }.
 - confirm: statement, confirmLabel (the action, such as “Delete 23 frames”), cancelLabel?, outcome?. Answer: "confirm" or "cancel".
-- review: format "markdown" | "code" | "app", content (up to ${n('longText')} characters) or appId (parts: postbox.anchors({ name: el })), previous?, threads?, language?, filename?, outcome?. Answer: "submit", { verdict: "comment" | "approve" | "request_changes", comments: [{ line? | anchor?, text }] }.
+- review: format "markdown" | "code" | "app", content (up to ${n('longText')} characters) or appId (parts: postbox.anchors({ name: el })), previous?, language?, filename?, outcome?. Answer: "submit", { verdict: "comment" | "approve" | "request_changes", comments: [{ line? | anchor?, text }] }. Answer comments with update_block { id, threads } alone.
 - progress: steps (up to ${n('progressSteps')}) [{ id, label, state: "pending" | "running" | "done" | "failed", detail?, progress?: { done, total, unit? }, percent?: 0–100, eta? }].
 - table: columns (up to ${n('tableColumns')}) [{ id, label, kind?: "text" | "number", sortable? }], rows (up to ${n('tableRows')}) [{ id, cells: { [columnId]: value } }], rowAction?: { id, label }. Answer: the rowAction id, { rowId }.
 - card: body? (up to ${n('cardBody')} characters), facts? (up to ${n('cardFacts')}) [{ label, value }], actions? (up to ${n('cardActions')}) [{ id, label }]. Answer: the action id.
@@ -258,6 +258,11 @@ Plain English, sentence case, American spelling, curly quotes and apostrophes (�
 const isReview = (event) =>
   !event.sent && (typeof event.from === 'string' || typeof event.values?.verdict === 'string') && Array.isArray(event.values?.comments);
 
+/** The call that answers a review’s comments, with the review’s own id (#2217). @param {any} event */
+const answerWith = (event) =>
+  // lint-allow thread: a review block’s field of that name.
+  `Once you’ve handled one, send update_block { id: "${event.blockId}", threads: [{ id, status: "resolved", comments: [{ text }] }] }, saying what you did, or put threads in your revision.`;
+
 /**
  * What the block’s agent does about another agent’s review (#133), and where the review stands as its turn starts
  * (#2221, review-stands.mjs). A revision asks its reviewers again; a reply or a resolve in its threads clears no verdict
@@ -267,7 +272,7 @@ const isReview = (event) =>
 function reviewedNote(event) {
   const where = 'Each comment is on the block now, by its threadId.';
   if (event.closed) return `${where} This block is closed, so it no longer asks anyone: only an update_block that changes its content asks again.`;
-  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until ${event.from} settles it, and ${event.from} is asked again. Only changed content clears a verdict. ${event.stands ?? ''}`.trim();
+  return `${where} ${answerWith(event)} It shows as addressed until ${event.from} settles it, and ${event.from} is asked again. Only changed content clears a verdict. ${event.stands ?? ''}`.trim();
 }
 
 /**
@@ -366,7 +371,7 @@ function eventBody(event, last = true) {
     event.from ? reviewedNote(event) : '',
     // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
     last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
-      ? `Each comment is on the block now, by its threadId: once you’ve handled one, keep it in update_block’s threads? with status: "resolved". Up to ${REVIEW_THREADS_OPEN} can be open at once.`
+      ? `Each comment is on the block now, by its threadId. ${answerWith(event)} Up to ${REVIEW_THREADS_OPEN} can be open at once.`
       : '',
     // Where a review that names its reviewers stands after the person’s (#2221).
     last && !event.from ? (event.stands ?? '') : '',

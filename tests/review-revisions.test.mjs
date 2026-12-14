@@ -93,34 +93,6 @@ test('#2213 a thread is filed once, under the revision it was started on, where 
   await store.close();
 });
 
-test('#2213 an id its author drops and uses again is filed as the new thread it is, and past names no thread that’s gone', async () => {
-  const { store, rt, open } = await room();
-  const r = open('Plan');
-  const mine = (/** @type {number} */ line, /** @type {string} */ text) => [{ id: 't1', line, status: 'open', comments: [{ author: '@researcher', text }] }];
-  const places = () => r.item().past.map((/** @type {any} */ p) => p.threads);
-  r.revise({ threads: mine(1, 'First.') });
-  r.revise({ content: TEXTS[1] });
-  assert.deepEqual(places(), [[{ id: 't1', line: 1 }]]);
-  // Dropped with no revision, and used again with none.
-  r.revise({ threads: [] });
-  assert.deepEqual(places(), [[]]);
-  r.revise({ threads: mine(3, 'Second.') });
-  r.revise({ content: TEXTS[2] });
-  assert.deepEqual(places(), [[], [{ id: 't1', line: 3 }]]);
-  // Dropped by a revision.
-  r.revise({ content: TEXTS[0], threads: [] });
-  assert.deepEqual(places(), [[], [], []]);
-  // Dropped while the review is answered, and stays so.
-  r.revise({ threads: mine(1, 'Third.') });
-  r.revise({ content: TEXTS[1] });
-  assert.equal(places().at(-1).length, 1);
-  arrange.setItem(rt, r.thread.id, r.item().id, { answered: true, answer: { action: 'submit', values: { verdict: 'comment' }, revision: 5, read: true } });
-  r.revise({ threads: [] });
-  assert.equal(r.item().answered, true);
-  assert.deepEqual(places().at(-1), []);
-  await store.close();
-});
-
 test('#2213 a revision is kept with when it came, whatever changed in it since, and what its text was', async () => {
   const { store, rt, open } = await room();
   const r = open('Plan');

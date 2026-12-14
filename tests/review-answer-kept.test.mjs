@@ -86,36 +86,6 @@ test('#2215 a status the person set stands only until something newer changes it
   }
 });
 
-test('#2215 a thread the person just reopened isn’t dropped by an update that hasn’t read it', async () => {
-  const s = await room();
-  const own = { id: 'own-1', status: 'resolved', line: 4, comments: [{ author: '@researcher', text: 'Note.' }] };
-  assert.equal(s.update({ threads: [...s.threads(), own] }).ok, true);
-  await s.busy();
-  s.status('own-1', 'open');
-  const r = s.update({ threads: s.threads().filter((/** @type {any} */ t) => t.id !== 'own-1') });
-  assert.equal(r.ok, true, r.message);
-  assert.equal(s.threads().find((/** @type {any} */ t) => t.id === 'own-1')?.status, 'open');
-  assert.match(r.message, /The person set own-1 \(reopened\), which you haven’t read yet/);
-  await s.release();
-  // Once it has, with its next turn, the thread is its own to drop.
-  s.rt.sendMessage(s.t.id, { text: '@researcher carry on' });
-  await s.settle();
-  assert.equal(s.update({ threads: s.threads().filter((/** @type {any} */ t) => t.id !== 'own-1') }).ok, true);
-  assert.equal(s.threads().length, 1);
-});
-
-test('#2215 nor is one whose text a revision took meanwhile', async () => {
-  const s = await room();
-  const own = { id: 'own-1', status: 'resolved', line: 4, comments: [{ author: '@researcher', text: 'Note.' }] };
-  assert.equal(s.update({ threads: [...s.threads(), own] }).ok, true);
-  await s.busy();
-  s.status('own-1', 'open');
-  assert.equal(s.update({ content: '# Plan\n\nWe index first.' }).ok, true);
-  assert.equal(s.update({ title: 'Renamed', threads: s.threads().filter((/** @type {any} */ t) => t.id !== 'own-1') }).ok, true);
-  assert.equal(s.threads().find((/** @type {any} */ t) => t.id === 'own-1')?.status, 'outdated');
-  await s.release();
-});
-
 test('#2215 an answer taken by a turn that hasn’t started leaves the answer unread in the turn before it', async () => {
   const s = await room();
   await s.busy();
@@ -190,7 +160,7 @@ test('#2215 a resolve or reopen taken by a turn that hasn’t started, as Send n
     ['resolved', 'open'],
     r.message,
   );
-  assert.match(r.message, /critic-2 \(reopened\).*which you haven’t read yet/);
+  assert.match(r.message, /The person reopened critic-2, which you haven’t read yet/);
   // Past once the person replies, as for one that waits.
   s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
   assert.equal(s.rt.delivery.inbox(s.mine.id).find((/** @type {any} */ e) => e.id === notice.id).about.past, true);

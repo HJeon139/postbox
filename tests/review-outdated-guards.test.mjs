@@ -47,12 +47,12 @@ test('#2213 an outdated record an agent sends is never stored, on either tool: a
   }
 });
 
-test('#2213 a thread stored outdated without its record, as by hand, is open again once its agent sends it back', () => {
+test('#2213 a thread stored outdated without its record, as by hand, is open again once its agent replies', () => {
   const { rt, t, mine, item } = room();
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
   const bare = { id: 'x', status: 'outdated', line: 1, comments: [{ author: '@researcher', text: 'Hm.' }] };
   arrange.setItem(rt, t.id, item().id, { block: { ...item().block, threads: [bare] } });
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', threads: [bare] } });
+  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', threads: [{ id: 'x', comments: [{ text: 'Still.' }] }] } });
   assert.equal(r.ok, true, r.message);
   assert.equal(item().block.threads[0].status, 'open');
 });
@@ -128,10 +128,13 @@ test('#2213 an author that rewords a thread only it has spoken in doesn’t move
     const says = (/** @type {string} */ text) => ({ ...first, comments: [{ author: '@researcher', text }] });
     const at = (/** @type {any} */ t) => [t.line, t.quote, t.comments[0].text];
     const now = 'New.\nOne.\nTwo.\nThree.';
-    assert.deepEqual(at(revise(now, says('Keep this?'))), [3, first.quote, 'Keep this?'], 'reworded on a copy with its old line');
+    const words = () => read().comments.map((/** @type {any} */ c) => c.text);
+    assert.deepEqual(at(revise(now, says('Keep this?'))), [3, first.quote, 'Keep?'], 'reworded on a copy with its old line');
+    assert.deepEqual(words(), ['Keep?', 'Keep this?'], 'what it said stays, and the new words follow');
     assert.deepEqual(at(revise(`${now}\nFour.`, first)), [3, first.quote, 'Keep?'], 'and its first wording sent again');
-    // Nor where it names another line: to comment there, its author deletes it and starts another.
+    // Nor where it names another line: to comment there, its author starts one under a new id.
     assert.equal(revise(`${now}\nFour.\nFive.`, { id: 'own-1', status: 'open', line: 1, comments: [{ author: '@researcher', text: 'This one.' }] }).line, 3);
+    assert.deepEqual(words(), ['Keep?', 'Keep this?']);
   }
 });
 
@@ -221,8 +224,8 @@ test('#2213 an agent reads an outdated quote by its quote, and a correction on i
 
 test('#2213 the advertised schema leaves the outdated status out: an agent sends back what it read', () => {
   const update = TOOL_DEFS.find((d) => d.name === 'update_block').inputSchema.properties.block;
-  const review = (update.anyOf ?? []).find((s) => s.properties?.type?.enum?.[0] === 'review') ?? update;
-  const status = review.properties.threads.items.properties.status;
+  const short = update.anyOf.find((/** @type {any} */ s) => s.required.join() === 'id,threads');
+  const { status } = short.properties.threads.items.properties;
   assert.equal(status.enum.includes('outdated'), false);
   assert.ok(status.enum.includes('open'));
 });
@@ -246,12 +249,4 @@ test('#2213 an agent reads the line its outdated comment was on, though a long l
   assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why?' }] }).ok, true);
   assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...block, content: 'Below.' } }).ok, true);
   assert.match(rt.toolsFor(theirs.id).read_message({ id: 'plan' }).message, /whose text is gone \(it was “The line\.”\)/);
-});
-
-test('#2213 an author’s own thread no one replied in goes when an update leaves it out', () => {
-  const { rt, mine, item } = room();
-  const own = { id: 'own-1', status: 'open', line: 2, comments: [{ author: '@researcher', text: 'Keep?' }] };
-  assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, threads: [own] } }).ok, true);
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.` } }).ok, true);
-  assert.deepEqual(item().block.threads ?? [], []);
 });

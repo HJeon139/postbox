@@ -84,7 +84,7 @@ for (const [who, author] of [
       item().block.threads.map((t) => t.id),
       ['m1'],
     );
-    assert.match(r.message, /comment.* only as @critic/);
+    assert.match(r.message, /f1 was left out: its words are in another name, and update_block adds only yours/);
   });
 }
 
@@ -94,7 +94,7 @@ test('#1143: update_block can’t add a comment as the person to a thread that e
   const r = update({ ...draft, revision: 2, threads: [{ ...th, comments: [...th.comments, { author: 'you', text: 'Never mind.' }] }] });
   assert.equal(r.ok, true, r.message);
   assert.deepEqual(item().block.threads[0].comments, [{ author: 'you', text: 'Cut it.' }]);
-  assert.match(r.message, /only as @critic/);
+  assert.match(r.message, /1 comment in another name wasn’t added \(you-1-1\): update_block adds only yours/);
 });
 
 test('#1143: a second answer after a revision makes threads whose ids don’t collide with the first’s', async () => {
@@ -123,8 +123,8 @@ test('#1143: only open threads count toward 200, so a review with 200 resolved a
   assert.equal(item().revision, 2);
   const many = Array.from({ length: 201 }, (_, i) => ({ ...open, id: `o${i}` }));
   const over = update({ ...draft, revision: 3, threads: many });
-  assert.equal(over.ok, false);
-  assert.match(over.message, /200 open threads/);
+  assert.match(over.message, /o200 was left out: a review has up to 200 open threads/);
+  assert.equal(item().block.threads.filter((/** @type {any} */ t) => t.status === 'open').length, 200);
 });
 
 /** Own threads holding exactly `bytes` of comment text in UTF-8, the last comment in two-byte letters. */
@@ -140,7 +140,7 @@ function weighing(bytes) {
       comments.push({ author: '@critic', text });
       left -= n;
     }
-    threads.push({ id: `w${i}`, status: 'resolved', line: 1, comments });
+    threads.push({ id: `w${i}`, status: 'open', line: 1, comments });
   }
   return threads;
 }
@@ -150,16 +150,20 @@ test('#1143: shared/limits.mjs bounds a review’s threads at 1,000 and their co
   assert.equal(limits.REVIEW_THREADS_MAX, 1000);
 });
 
-test('#1143: a revision whose threads hold more than 2 MB of comment text is refused, saying to show a new review; one at 2 MB is taken', async () => {
+test('#1143: a comment past 2 MB of comment text is left out, saying to show a new review; one that reaches 2 MB is taken', async () => {
   const { update, item } = await shown();
   const at = update({ ...draft, revision: 2, threads: weighing(REVIEW_THREADS_BYTES) });
   assert.equal(at.ok, true, at.message);
   const held = JSON.stringify(item().block.threads);
-  const over = update({ ...draft, revision: 3, threads: weighing(REVIEW_THREADS_BYTES + 2) });
-  assert.equal(over.ok, false);
-  assert.match(over.message, /2 MB.*show a new review block/);
-  // A threads-only update is written in place (#2214), so the refused one leaves the threads as they were.
-  assert.equal(JSON.stringify(item().block.threads), held, 'the refused update wrote nothing');
+  assert.equal(
+    item()
+      .block.threads.flatMap((/** @type {any} */ t) => t.comments)
+      .reduce((/** @type {number} */ n, /** @type {any} */ c) => n + Buffer.byteLength(c.text), 0),
+    REVIEW_THREADS_BYTES,
+  );
+  const over = update({ ...draft, revision: 3, threads: [{ id: 'one-more', line: 1, comments: [{ text: 'x' }] }] });
+  assert.match(over.message, /one-more was left out: a review’s threads hold up to 2 MB of comment text: show a new review block/);
+  assert.equal(JSON.stringify(item().block.threads), held, 'and nothing was written');
 });
 
 test('#1143: a submit that would take the threads past 2 MB is refused, telling the person, and leaves the review waiting', async () => {
@@ -230,7 +234,7 @@ test('#1143: the agent hears to resolve the person’s threads with update_block
 test('#1143: only the person’s review event carries their resolve line; another agent’s keeps its own', () => {
   const values = { verdict: 'comment', comments: [{ line: 1, text: 'x', threadId: 't1' }] };
   const theirs = formatMessage({ kind: 'event', event: { from: 'critic', blockId: 'plan', action: 'review', values } });
-  assert.match(theirs, /keep each one in the block’s threads\? with status “resolved”/);
+  assert.match(theirs, /send update_block \{ id: "plan", threads: \[\{ id, status: "resolved", comments: \[\{ text \}\] \}\] \}/);
   assert.doesNotMatch(theirs, /Up to \d+ can be open at once/);
   const dismissed = formatMessage({ kind: 'event', event: { blockId: 'plan', action: 'dismiss', values: {} } });
   assert.doesNotMatch(dismissed, /resolve/);

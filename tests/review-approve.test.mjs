@@ -100,10 +100,11 @@ test('the author’s old copy never reopens its own settled comment', async () =
   s.update({ threads: stale.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
   assert.equal(s.thread('own-1').status, 'resolved');
   // By its status alone nothing opens it, and the reply says what does, so the agent doesn’t think it worked.
-  const why = /own-1 stays resolved: only a reply in it opens it again/;
-  assert.match(s.update({ threads: stale }).message, why);
-  assert.match(s.update({ title: 'Renamed', threads: stale }).message, why);
+  const why = /own-1 stays resolved: only a new comment opens a thread again/;
+  assert.match(s.update({ threads: stale }).message, /^Nothing in plan changed/);
   assert.equal(s.thread('own-1').status, 'resolved', 'sent open, as it was read before');
+  assert.match(s.update({ threads: [{ id: 'own-1', status: 'open' }] }).message, why);
+  assert.equal(s.thread('own-1').status, 'resolved', 'or asked for by its status alone');
   assert.doesNotMatch(s.update({ title: 'Again', threads: s.item().block.threads }).message, why, 'sent as it is');
   s.update({ threads: stale.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text: 'Still unsure.' }] })) });
   assert.equal(s.thread('own-1').status, 'open', 'and a reply does');
@@ -192,7 +193,7 @@ for (const how of ['by name', 'by a reply'])
     for (const status of ['addressed', 'resolved']) {
       const r = s.update({ title: `From a copy, ${status}`, threads: copy.map((/** @type {any} */ t) => ({ ...t, status })) });
       assert.equal(s.thread(id).status, 'open', status);
-      assert.match(r.message, new RegExp(`@critic reopened ${id}, which you haven’t read yet, so it stays open`));
+      assert.match(r.message, new RegExp(`critic reopened ${id}, which you haven’t read yet, so it stays open`));
     }
     assert.equal(s.rereviews('critic').length, asked, 'and its reviewer isn’t asked again');
     // An update that leaves it open changes nothing there, so there’s nothing to say of it.
