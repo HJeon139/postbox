@@ -48,10 +48,11 @@ function closedHome() {
   const root = join(main, '.claude', 'worktrees', 'runner');
   for (const dir of ['.githooks', 'node_modules/dep', 'a-new-folder', 'uat-runs/r1', 'uat-runs/r0', '.claude/worktrees/runner/server'])
     mkdirSync(join(main, dir), { recursive: true });
-  mkdirSync(join(home, '.claude', 'projects', 'p', 'memory'), { recursive: true });
+  for (const dir of ['.claude/projects/p/memory', '.claude/shell-snapshots', '.codex/packages', '.gemini/antigravity-cli/bin'])
+    mkdirSync(join(home, dir), { recursive: true });
   for (const file of ['.githooks/pre-commit', 'package.json', 'AGENTS.md', 'uat-runs/r0/fix.diff', '.claude/worktrees/runner/server/a.mjs'])
     writeFileSync(join(main, file), 'as it was');
-  const rules = closedTo(run, { root, home, list: `worktree ${main}\nworktree ${root}\n` });
+  const rules = closedTo(run, ['claude-code', 'codex', 'antigravity-cli'], { root, home, list: `worktree ${main}\nworktree ${root}\n` });
   const sh = (cmd) =>
     spawnSync('/usr/bin/sandbox-exec', ['-p', `(version 1)(allow default)\n${rules}`, '/bin/sh', '-c', cmd], { encoding: 'utf8' }).status === 0;
   return { home, main, run, root, sh };
@@ -71,11 +72,37 @@ test('in the real sandbox, a room’s agents write nothing outside their run but
     'uat-runs/r0/x',
     '.claude/worktrees/runner/server/a.mjs',
   ];
-  const own = ['.zshrc', '.gitconfig', '.ssh', '.config', '.npm', '.claude/settings.json', '.claude/projects/p/memory/a.md', '.claudeXjson.x', 'Library'];
-  for (const path of [...checkout.map((p) => join(main, p)), ...own.map((p) => join(home, p))]) assert.equal(sh(`echo changed > '${path}'`), false, path);
+  const own = [
+    '.zshrc',
+    '.gitconfig',
+    '.ssh',
+    '.npm',
+    'Library',
+    '.claude.json',
+    '.claude/settings.json',
+    '.claude/anything-new',
+    '.claude/shell-snapshots/x.sh',
+  ];
+  const cli = [
+    '.claude/projects/p/memory/a.md',
+    '.claude/projects/p/s.jsonl',
+    '.codex/config.toml',
+    '.codex/packages/x',
+    '.gemini/config',
+    '.gemini/antigravity-cli/bin/x',
+  ];
+  for (const path of [...checkout.map((p) => join(main, p)), ...[...own, ...cli].map((p) => join(home, p))])
+    assert.equal(sh(`echo changed > '${path}'`), false, path);
   assert.equal(readFileSync(join(main, '.githooks', 'pre-commit'), 'utf8'), 'as it was');
-  assert.ok(sh(`echo x > '${home}/.claude/projects/p/s.jsonl'`), 'a CLI keeps its sessions');
-  assert.ok(sh(`echo x > '${home}/.claude.json.lock' && echo x > '${home}/.claude.json'`), 'and its sign-in');
+  const session = '.claude/projects/-x-postbox-uat-workspace-Ab1-workspace';
+  for (const path of [
+    `${session}/s.jsonl`,
+    '.codex/state_5.sqlite-wal',
+    '.codex/auth.json',
+    '.codex/sessions/s.jsonl',
+    '.gemini/antigravity-cli/conversations/c',
+  ])
+    assert.ok(sh(`mkdir -p "$(dirname '${home}/${path}')" && echo x > '${home}/${path}'`), `a CLI keeps ${path}`);
 });
 
 test('in the real sandbox, a room’s agents read no checkout or other run, and use their own run’s folder', MAC, () => {

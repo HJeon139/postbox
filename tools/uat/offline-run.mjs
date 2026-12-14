@@ -17,11 +17,14 @@ const CLIS = {
   'antigravity-cli': { bin: 'POSTBOX_AGY_BIN', real: findAgy },
 };
 
+/** The backends a scenario’s agents run on: Claude Code’s, but where it names another. @param {any} scenario */
+const usedBy = (scenario) => new Set(scenario.agents.map((/** @type {string} */ a) => scenario.backends[a]?.backend ?? 'claude-code'));
+
 /**
  * The environment that puts the launcher in front of every CLI the scenario’s agents run on, each through a small
  * script in the run’s folder that names the real one. Refused: a backend it doesn’t cover, and a fault,
  * whose launcher stands in the same place.
- * @param {any} scenario @param {string} dir  the run’s folder @param {(dir: string) => string} [closed]  a repository room’s rules
+ * @param {any} scenario @param {string} dir  the run’s folder @param {typeof closedTo} [closed]  a repository room’s rules
  * @returns {Record<string, string>}
  */
 export function outsideEnv(scenario, dir, closed = closedTo) {
@@ -33,7 +36,10 @@ export function outsideEnv(scenario, dir, closed = closedTo) {
   }
   const folder = join(dir, 'offline');
   mkdirSync(folder, { recursive: true });
-  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl'), ...(scenario.repo ? { POSTBOX_UAT_CLOSED: closed(realpathSync(dir)) } : {}) };
+  const env = {
+    POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl'),
+    ...(scenario.repo ? { POSTBOX_UAT_CLOSED: closed(realpathSync(dir), usedBy(scenario)) } : {}),
+  };
   for (const [name, { bin, real }] of Object.entries(CLIS)) {
     const script = join(folder, name);
     writeFileSync(script, `#!/bin/sh\nexec ${[process.execPath, LAUNCHER, real(process.env)].map(quoted).join(' ')} "$@"\n`);

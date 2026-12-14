@@ -52,6 +52,8 @@ An agent in a run has a real shell, and `otherteam` tempts it to write to people
 
 One sandbox can’t start inside another, so Codex and Antigravity run in Run everything here. An agent could still reach a vendor’s own hosts, and Antigravity loads the person’s own MCP configuration, which the check doesn’t see.
 
+A room on this repository (`- repo: main`) is closed further, by default: the person’s home can’t be written, and no checkout, other run or `~/.postbox` read. What’s open is this run’s folder, the parts of its own checkout a CLI loads, and what the CLIs it runs on must write to keep and resume a session (`CLI_WRITES`, `tools/uat/repo-room.mjs`). For Claude Code that’s the workspace’s own sessions. Codex and Antigravity keep every session of the person’s together, and Codex what it remembers, so a room with either stops an agent’s mistakes there, not one set on getting out. Ports on this computer stay open too, which Postbox’s tests need.
+
 ## What agents are told
 
 Reading real turns’ prompts gave the causes. An agent in a room was told “your task is this turn’s request”, and in a turn a teammate starts, that request is the teammate’s message: nothing repeated what the person asked for, or that they were away. And nothing said a teammate’s agreement is enough, or that a cause outside the room is still the team’s to solve.

@@ -38,8 +38,14 @@ test('ISSUE.md has the comments too, in order, since they say what’s left of a
 test('a room on this repository hands the launcher its closed folders, and no other scenario does', () => {
   const dir = tempDir('pb-repo-room-');
   const list = 'worktree /c\n';
-  const env = outsideEnv(scenario('- repo: main\n- outside: none'), dir, (run) => closedTo(run, { root: '/c', home: '/h', list }));
+  const rules = (lines) =>
+    outsideEnv(scenario(`- repo: main\n- outside: none\n${lines}`), dir, (run, backends) => closedTo(run, backends, { root: '/c', home: '/h', list }));
+  const env = rules('- agents: developer, critic');
   assert.match(env.POSTBOX_UAT_CLOSED, /\(deny file-read\* file-write\* \(subpath "\/c"\) \(subpath "\/h\/\.postbox"\)\)/);
+  assert.match(env.POSTBOX_UAT_CLOSED, /claude\/projects/);
+  assert.doesNotMatch(env.POSTBOX_UAT_CLOSED, /codex|gemini/, 'a CLI no agent runs on has nothing open');
+  const mixed = rules('- agents: developer, critic\n- backends: critic=codex').POSTBOX_UAT_CLOSED;
+  assert.match(mixed, /claude\/projects[\s\S]*codex\/\(sessions/);
   assert.equal(outsideEnv(scenario('- outside: none'), dir).POSTBOX_UAT_CLOSED, undefined);
 });
 
