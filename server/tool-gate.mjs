@@ -2,6 +2,7 @@
 // written, a tool that would write is refused with the cause, and a tool that only reads answers. server/mcp.mjs calls
 // it for a local turn's tools and server/remote/turns-tools.mjs for a host's, so no path reaches a write tool around it
 // (#637: a host's call had no gate, and its writes changed memory the next load didn't have).
+// The same two wait here until what a call wrote is on disk before its agent hears that it went through (unsaved).
 
 /**
  * The tools that read and never write, the asset reads (#516) among them. Every rule about “a tool that only reads” is
@@ -33,3 +34,43 @@ export const postboxTool = (name) => /^mcp__postbox__(.+)$/.exec(String(name ?? 
  * @param {any} rt @param {string} name @returns {string | null}
  */
 export const closedTo = (rt, name) => (!rt.store.writable && !READ_TOOLS.has(name) ? rt.store.cause.message : null);
+
+/** Each store’s sync under way, and the one that starts when it ends. @type {WeakMap<any, { now: Promise<void> | null, next: Promise<void> | null }>} */
+const SYNCS = new WeakMap();
+
+/** Whether everything written so far is on disk already, with nothing waiting to be. @param {any} store */
+const isSynced = (store) => store.savedThrough >= store.state.seq && !store.held && !store.waitingCommits;
+
+/**
+ * Everything written so far, on disk. Calls that come while a sync is under way share the next one, so a call waits for
+ * two at most, however many agents call at once. @param {any} store @returns {Promise<void>}
+ */
+function synced(store) {
+  const syncs = SYNCS.get(store) ?? { now: null, next: null };
+  SYNCS.set(store, syncs);
+  const start = () => {
+    syncs.next = null;
+    const now = store.flush();
+    syncs.now = now;
+    return now;
+  };
+  const next = syncs.next ?? (syncs.now ?? Promise.resolve()).then(start, start); // whoever waited for one that failed hears it
+  syncs.next = next;
+  return next;
+}
+
+/**
+ * Waits until what a call wrote is on disk, and gives what its agent is told when that fails, or null. Told as memory
+ * changed, the agent was sure of a change that Retry, which loads what the disk has, no longer had. One that
+ * wrote nothing, as a read, waits for nothing. @param {any} rt @param {string} name @returns {Promise<string | null>}
+ */
+export async function unsaved(rt, name) {
+  if (READ_TOOLS.has(name) || isSynced(rt.store)) return null;
+  try {
+    await synced(rt.store);
+    return null;
+  } catch (e) {
+    const why = /** @type {Error | null} */ (e)?.message ?? 'Postbox is closing.';
+    return `Postbox couldn’t make sure this call’s change was saved, so check that it’s there before you count on it. ${why}`;
+  }
+}

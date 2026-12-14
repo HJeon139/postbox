@@ -7,12 +7,15 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { keptReplies, remoteOf } from '../server/remote/turns-shared.mjs';
 import { askStop, stopConfirmed } from '../server/remote/turns-stops.mjs';
 import { heldRig, remoteTurn } from './remote-turns-held-fixture.mjs';
 import { running, settled, starts, until } from './remote-turns-helpers.mjs';
 
 /** The replies the link sent for one call. @param {any} r @param {string} id */
 const repliesTo = (r, id) => r.link.sent.filter((m) => m.type === 'reply' && m.id === id);
+/** How many replies the session keeps as written, held ones included. None is sent before it’s on disk (tool-gate.mjs, unsaved). @param {any} r */
+const kept = (r) => keptReplies(remoteOf(r.rt.remote, r.se().id)).length;
 
 test('two calls’ replies recorded behind one held commit are both kept, so a repeat of the first isn’t applied again (#623, #439)', async () => {
   const r = await heldRig();
@@ -20,10 +23,12 @@ test('two calls’ replies recorded behind one held commit are both kept, so a r
   const mine = r.store.items(r.t.id).find((i) => i.kind === 'user');
   const release = await r.hold();
   const first = r.d.tool(turn, 'react', { id: mine.id, emoji: '✅' });
-  await until(() => r.d.replies.length === 1, 'the first reply');
+  await until(() => kept(r) === 1, 'the first reply to be kept');
   r.d.tool(turn, 'define_term', { term: 'held', definition: 'behind a commit' });
-  await until(() => r.d.replies.length === 2, 'the second reply');
+  await until(() => kept(r) === 2, 'the second reply to be kept');
+  assert.equal(r.d.replies.length, 0, 'neither is sent before it’s on disk');
   await release();
+  await until(() => r.d.replies.length === 2, 'both replies');
   // The daemon sends the first again after a hello: its kept reply answers it, and react isn’t applied a second time,
   // which would take the reaction back.
   r.link.hear({ type: 'tool', turn, id: first, name: 'react', args: { id: mine.id, emoji: '✅' } });
@@ -41,10 +46,10 @@ test('a call repeated while its reply is held behind a commit gets the kept repl
   const release = await r.hold();
   const args = { in_minutes: 15, note: 'Check the run.' };
   const id = r.d.tool(turn, 'schedule_wake', args);
-  await until(() => r.d.replies.length === 1, 'the reply');
+  await until(() => kept(r) === 1, 'the reply to be kept');
   r.link.hear({ type: 'tool', turn, id, name: 'schedule_wake', args });
-  await until(() => repliesTo(r, id).length === 2, 'the repeat’s reply');
   await release();
+  await until(() => repliesTo(r, id).length === 2, 'the reply, and the repeat’s');
   assert.equal(repliesTo(r, id)[1].text, repliesTo(r, id)[0].text, 'the same answer');
   assert.equal(Object.keys(r.store.state.schedules ?? {}).length, 1, 'one wake scheduled, not a second for the repeat');
   r.d.end(turn);
@@ -58,7 +63,7 @@ test('a stop’s entry asked behind a held commit is kept when the turn’s next
   const release = await r.hold();
   askStop(r.rt.remote, r.se().id, r.host.id, 'host-turn-old', { send: false });
   r.d.tool(turn, 'define_term', { term: 'held', definition: 'behind a commit' });
-  await until(() => r.d.replies.length === 1, 'the reply');
+  await until(() => kept(r) === 1, 'the reply to be kept');
   await release();
   assert.deepEqual(
     (remoteTurn(r).stopping ?? []).map((x) => x.turn),
