@@ -112,6 +112,9 @@ export function stop(rt, sessionId, opts) {
   // A message from another agent, waiting behind the turn, goes with it: it hears at its next turn what it said.
   rt.clearSummaryPending(turn.threadId);
   for (const p of turn.pending) {
+    // One built from inbox entries (Send now’s) gives them back, since it never started: each waits for the next turn, or
+    // is stopped with the agent’s others below (dropWakes). A shutdown’s stay taken, for the restart to reopen.
+    if (by !== 'shutdown' && p.message.fromEntries && rt.delivery.untake(sessionId, p.message.turnId) > 0) continue;
     if (p.summarizeTo && p.threadId) rt.clearSummaryPending(p.threadId);
     // A shutdown leaves it due, for the restart to bring back (rearmWakes), as it does a scheduled turn of its own.
     if (by !== 'shutdown') dropScheduledWake(rt, p.message);
