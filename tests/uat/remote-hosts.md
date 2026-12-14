@@ -162,10 +162,12 @@ Use the Claude Code persona in **Ask me**, placed on the host. Remove is the las
 - **Steps:** as 3.3, with `/tmp/pbx-uat-drop`. When the card appears, turn off this computer’s network for 2 minutes. Press **Allow** while it’s off. Turn the network back on.
 - **You should see:** after about 45 seconds the agent reads Reconnecting, then, once the network is back, Connected again on its own. The card keeps your answer, and the command runs once the host is back (`ls /tmp/pbx-uat-drop`). The reply goes on with no line twice.
 - **If not:** the terminal here (the reconnect attempts), `daemon.log` on the host (each attach, and the prompt sent again after hello).
+- **Then make the link give up, on a turn another agent woke** (#2294). With a second agent on this computer in the conversation, ask it to have the one on the host run 3.8’s command and end by asking you, in a choice block, whether to run it again. Partway through, on the host, `chmod a-x ~/.postbox-remote/*/server/remote/host/host`, then here, end Postbox’s ssh to the host (`pgrep -fl 'ssh .*host.example.com'` lists it; `kill` its PID). A dropped network alone only reconnects: the link gives up on a failure Postbox doesn’t retry. The agent reads Lost, and needs you. Then `chmod u+x` the same path on the host, and press **Reconnect** on its card in Settings › Hosts.
+- **You should see:** the reply streams in again from the start, and the lost one is gone. While it works, the agent doesn’t need you for the lost reply: the top bar’s “Next that needs you” doesn’t count it. Once the choice block shows, it does, and goes to the block.
 
 **3.8 Postbox restarts mid-turn**
 - **Steps:** ask: “Use the Bash tool to run exactly: for i in 1 2 3 4 5 6; do echo $i; sleep 10; done. Then summarize.” Allow it. Partway through, quit Postbox (Ctrl-C) and start it again without `--fresh`.
-- **You should see:** the turn goes on on the host while Postbox is down (`out.jsonl` grows). After the restart, the reply streams in again from the start, replacing the partial one, and ends once, with each step once.
+- **You should see:** the turn goes on on the host while Postbox is down (`out.jsonl` grows). After the restart, the reply streams in again from the start, replacing the partial one, and ends once, with each step once. The agent needs you for nothing but its open cards: a permission card, or a question it asked before the restart, still counts and is where “Next that needs you” goes (#2294).
 
 **3.9 Interrupted, and resuming on its own**
 - **Steps:** as 3.8, but partway through kill the turn’s whole process group on the host: `kill -KILL -- -$pid`.

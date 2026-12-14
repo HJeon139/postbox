@@ -2,8 +2,10 @@
 // needs you” button or an agent’s needs-you ring, and records where focus landed (facts.probes.jumps). Part of
 // tools/uat/room-checks.mjs’s CHECKS, kept apart to keep that file to its size.
 
-import { conversationOf, needsOrder, whereNeeds } from '../../shared/needs.mjs';
+import { replacedReply } from '../../shared/marked-items.mjs';
+import { conversationOf, needsOrder, needsYouNow, whereNeeds } from '../../shared/needs.mjs';
 import { escapeRegExp } from '../../shared/regex.mjs';
+import { placeOf } from './room-events.mjs';
 
 const PLACES = {
   next: 'the “Next that needs you” button',
@@ -47,7 +49,55 @@ function expected(j, prev) {
   return prev?.from === 'next' ? null : (needing[0] ?? null);
 }
 
+/**
+ * Each need an agent kept though there was nothing to go to (#2294): the item it names isn’t anywhere, or is a reply its
+ * replay replaced, which the page doesn’t draw. Read from the run’s events, so a need that was stuck only while a turn
+ * ran is found after it cleared. Postbox lets go of a need in the write right after its reply is replaced, so a need is
+ * stuck once the session’s next event still names that item, or none came. O(the events).
+ * @param {any} f  the run’s facts: events, in order, and state
+ */
+function needsNothing(f) {
+  const kinds = new Map(); // each item as the events so far left it: its kind and status
+  const known = new Set(Object.values(f.state?.items ?? {}).flatMap((list) => list.map((/** @type {any} */ it) => it.id)));
+  const lostEvents = (f.gaps ?? []).some((/** @type {any} */ g) => g.lost !== 'live');
+  const sessions = new Map(); // each session’s latest event
+  const doubted = new Map(); // each session’s need that named such an item when last looked at
+  const out = new Map();
+  const why = (/** @type {string} */ id) => {
+    const it = kinds.get(id);
+    if (replacedReply(it)) return 'a reply its replay replaced, which the page doesn’t draw';
+    return it || known.has(id) || lostEvents ? null : 'an item that isn’t in any conversation';
+  };
+  const doubt = (/** @type {any} */ se) => {
+    const reason = needsYouNow(se) ? why(se.needs.itemId) : null;
+    if (reason) doubted.set(se.id, { se, reason });
+    else doubted.delete(se.id);
+  };
+  const stuck = (/** @type {any} */ { se, reason }) => out.set(`${se.id}:${se.needs.itemId}`, { se, reason });
+  for (const { type, data } of [...(f.events ?? [])].sort((a, b) => placeOf(a) - placeOf(b))) {
+    if (type === 'item.add') kinds.set(data.item.id, { kind: data.item.kind, status: data.item.status });
+    else if (type === 'item.patch' || type === 'item.move') {
+      const it = kinds.get(data.id);
+      if (!it || !Object.hasOwn(data.patch ?? {}, 'status')) continue;
+      it.status = data.patch.status;
+      for (const se of sessions.values()) if (se.needs?.itemId === data.id) doubt(se);
+    } else if (type === 'session') {
+      const before = doubted.get(data.id);
+      sessions.set(data.id, data);
+      doubt(data);
+      if (before && before.se.needs.itemId === data.needs?.itemId && doubted.has(data.id)) stuck(doubted.get(data.id));
+    }
+  }
+  for (const left of doubted.values()) stuck(left);
+  return [...out].map(([key, { se, reason }]) => ({
+    key: `needs-nothing:${key}`,
+    title: `@${se.handle} needed you for something that wasn’t there`,
+    evidence: `Its ${se.needs.kind} need named ${se.needs.itemId}, ${reason}, while it was “${se.state}”${se.updatedAt ? ` at ${new Date(se.updatedAt).toISOString()}` : ''}.`,
+  }));
+}
+
 export const NEEDS_CHECKS = [
+  { id: 'needs-nothing', inputs: ['events', 'state'], issue: 2294, run: needsNothing },
   {
     id: 'needs-jump-missed',
     inputs: ['probes'],

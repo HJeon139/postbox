@@ -25,6 +25,7 @@ export const PENDING = {
     'threadsOf',
     'keptBlock',
     'keptTurns',
+    'needAtStart',
     'nextNeed',
     'offerNeed',
     'offerShown',
