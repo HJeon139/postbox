@@ -66,6 +66,7 @@ const DIRECT = {
   'app-publish.mjs': ['publishApp', 'readApp'], // the page’s publish, an HTTP answer, and read_app, a read tool (#1478)
   'apps.mjs': ['checked', 'appEvent', 'appState', 'appQuery', 'appFile', 'appOf'], // HTTP answers to the page about an app, and appOf for read_message and the host snapshot (#516's S1): a read tool and what it sends
   'file-recount.mjs': ['recount'], // at load, when nothing is held: the live apps’ data files (#2230)
+  'review-on-disk.mjs': ['(top)'], // the same recount, at load: each review’s journal, older texts and copies (#2230)
   'item-lines.mjs': ['describeItem', 'describeItem'], // a read tool’s app line
   'ledger-git.mjs': ['gitState'], // the Work view’s git state: an answer to the page
   'ledger-answers.mjs': ['published'], // the Work view’s diff and output, answers to the page
