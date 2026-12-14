@@ -37,6 +37,9 @@ export const SCRIPTS = {
   // found no Postbox there before the run, so what’s there is the run’s own. Stops it, then removes it.
   removeStaged: `pkill -KILL -u "$(id -u)" -f '${ONE}/[^ ]*/host'; rm -rf -- "$HOME/.postbox-remote"; if [ -e "$HOME/.postbox-remote" ]; then exit 1; fi; echo removed`,
   killDaemon: `pkill -KILL -u "$(id -u)" -f '${ONE}/[^ ]*/host[.]mjs serve'; s=$?; if [ "$s" -eq 0 ]; then echo killed; elif [ "$s" -eq 1 ]; then echo none; else exit "$s"; fi`,
+  // #2294: the launcher ssh runs on the host can’t be run, and can again; the daemon and the turns there go on.
+  launcherOff: `chmod a-x "$HOME"/.postbox-remote/*/server/remote/host/host`,
+  launcherOn: `chmod u+x "$HOME"/.postbox-remote/*/server/remote/host/host`,
   // #872: the newest turn still running (a runner.json with no exit.json beside it), and SIGSTOP to its runner, so it
   // goes silent with its process still there; only while runner.json’s PID still runs that turn’s runner. Prints
   // the turn and “stopped <pid>”, or “none” with no such runner.
