@@ -1,5 +1,6 @@
 // The transcript’s view (#508’s design, “Browser”): following the newest message, or reading at an anchor, a message
-// and how far down the view it starts. Only your own scrolling changes which; every change in size re-applies it.
+// and how far down the view it starts. Only your own scrolling changes which, or opening or typing in a field in it,
+// which stops following (view-bind.mjs); every change in size re-applies it.
 // It owns that state for one transcript, holds the anchor through changes in size (#88, #297, #341), and publishes what
 // it is on the transcript as data-view-* (publish, view-publish.mjs). Moved from thread.mjs’s mountTranscript (#531).
 

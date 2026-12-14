@@ -120,11 +120,11 @@ function pointerOver(v) {
 /**
  * Takes the element to hold, where it is now: called once the view has held its place, so nothing has moved since
  * the last frame drew; or, following, as the pointer presses (view-bind.mjs), wherever what it pressed is by then
- * (#1653). Reading, by the rule (readAt); not at the end, where a window grown taller clamps the view short of the
- * place its anchor keeps to go back to (#837), nor while a reply in sight is laid out at an estimate, which moves
- * what’s around it as it draws (#1257): once it draws, the view holds its place again and takes the hold then
- * (holdAnchor). A jump’s target (view-jump.mjs) stays held while it’s in sight, until the person scrolls, aims a click
- * or types.
+ * (#1653). Reading, by the rule (readAt); not at the end, unless they type there, where a window grown taller clamps the
+ * view short of the place its anchor keeps to go back to (#837), nor while a reply in sight is laid out at an estimate,
+ * which moves what’s around it as it draws (#1257): once it draws, the view holds its place again and takes the hold
+ * then (holdAnchor). A jump’s target (view-jump.mjs) stays held while it’s in sight, until the person scrolls, aims a
+ * click or types.
  * Following, only where a click would land: a control the pointer moved onto, or anything under a click started; a
  * reply at its estimate stops neither (#1632).
  * @param {View} v
@@ -140,7 +140,8 @@ export function takeHold(v) {
   v.pinned = false;
   v.hold = null;
   if (!s || v.dead || !v.el.isConnected) return;
-  const reading = !v.stuck && v.anchor && !atEnd(s);
+  const typing = !!focused && isField(focused);
+  const reading = !v.stuck && v.anchor && (typing || !atEnd(s));
   if (!v.stuck && !reading) return;
   const node = reading ? readAt(v, s, pointed, focused) : pointed;
   if (reading && was && !(node && v.el.contains(node))) return stillHeld(v, s, was);
@@ -149,8 +150,8 @@ export function takeHold(v) {
   if (!node || !item || node.closest('.rv-full')) return;
   // Following, only a click on its way holds: a press, or a control the pointer moved onto. It holds even beside a
   // reply at its estimate: without a hold the view follows the end out from under the pointer, and what that reply
-  // moves as it draws is what the hold puts back (#1632). Reading, not beside one (#1257).
-  if (v.stuck ? !onItsWay(node) : settling(v, item)) return;
+  // moves as it draws is what the hold puts back (#1632). Reading, not beside one (#1257), but for where they type.
+  if (v.stuck ? !onItsWay(node) : !typing && settling(v, item)) return;
   // Not one that isn’t laid out in its item, as an app full screen, fixed over the page: a scroll doesn’t move it.
   const r = node.getBoundingClientRect();
   const ir = itemBox(v, item);
