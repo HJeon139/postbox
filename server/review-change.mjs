@@ -50,8 +50,9 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
       ...(block ? [keptLine(revision + 1, content, block.content)] : []),
       ...linesBetween(before, threads, { revision: revision + (block ? 1 : 0), content: (block ?? item.block).content }),
     ];
-    // A review with no thread has nothing to move: it stays inline until one starts.
-    const inline = !item.review && !before.length && !threads.length;
+    // A review with no thread has nothing to move: it stays inline until one starts. The rule gets no finished one it
+    // didn’t name, so the index says whether there is any.
+    const inline = !item.review && !index.threads.size && !threads.length;
     return {
       lines: inline ? [] : lines,
       revision: revision + (block ? 1 : 0),

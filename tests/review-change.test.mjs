@@ -214,3 +214,23 @@ test('an app that changes while its closed review is opened on it: the review is
   await s.done();
   await s.store.close();
 });
+
+test('7.50 the first revision of a review whose comments have all finished: each is still about the text it was on, and says that went', async () => {
+  // As an older Postbox kept it, before the pass has reached it.
+  const s = await room();
+  const threads = [{ id: 'critic-1', status: 'resolved', line: 3, comments: [{ author: '@critic', text: 'Why index first?' }] }];
+  const was = s.store.item(s.t.id, s.item().id);
+  arrange.setItem(s.rt, s.t.id, was.id, { block: { ...was.block, threads } });
+  const content = was.block.content.replace('We index first.', 'We do nothing first.');
+  const r = await s
+    .tools('author')
+    .update_block({ block: { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content } });
+  assert.equal(r.ok, true, r.message);
+  const gone = { line: 3, outdated: { revision: 1, row: 2, excerpt: '# Plan\n\nWe index first.\nThen we cache.\nLast line.' } };
+  const now = () => s.item().block.threads.map((/** @type {any} */ { status, line, outdated }) => ({ status, line, outdated }));
+  assert.deepEqual(now(), [{ status: 'resolved', ...gone }]);
+  await s.rt.act(s.t.id, was.id, '@status', { threadId: 'critic-1', status: 'open' });
+  assert.deepEqual(now(), [{ status: 'open', ...gone }], 'opened again');
+  await s.done();
+  await s.store.close();
+});
