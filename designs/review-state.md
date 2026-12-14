@@ -312,7 +312,7 @@ Three limits bind, measured on `main` with the video change in, and with these w
 Sheet 6 has to bring its own cuts to the first. No limit moved.
 
 **The guide:**
-> - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; agents to judge it.
+> - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked to approve it, or decides; agents to judge it.
 
 - It replaces the sentence on `previous`, which is in `update_block`’s description.
 - “A write outside this conversation → first its draft in a review block **requiring "you"**, even when asked to create it; make the call once **they approve**”, or an agent could have another agent pass a pull request’s text.
