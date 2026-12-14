@@ -2,11 +2,11 @@
 
 Part of [the architecture](../architecture.md). A review block is a draft that agents and the person comment on, with recordings and pictures as evidence. This says how Postbox takes, keeps and plays those files, and how a comment points into them (#2219, #2220). Its boundaries are in [security-boundaries.md](security-boundaries.md), “A review’s media”.
 
-**Status.** Approved, 12 December 2026. Built: a bad file is skipped (1), and video and bigger GIFs (2), below in “Built so far”. The rest is proposed. *Measured* means that day, on a Mac, in Chromium 156 and WebKit 27.2; Firefox wasn’t tested. The cases to test are in [review-media-cases.md](../review-media-cases.md).
+**Status.** Approved, 12 December 2026. Built: a bad file is skipped (1), video and bigger GIFs (2), and SVG and AVIF (3), below in “Built so far”. The rest is proposed. *Measured* means that day, on a Mac, in Chromium 156 and WebKit 27.2; Firefox wasn’t tested. The cases to test are in [review-media-cases.md](../review-media-cases.md).
 
 ## Built so far
 
-From an agent on this computer, a review takes up to 8 files (`LIMITS.appFiles`), each a PNG, JPEG, GIF, WebP, MP4, MOV, WebM or MKV of at most 100 MiB (`REVIEW_FILES`, `shared/limits.mjs`), with no limit on them together. From a remote host, pictures of at most 5 MiB, 20 MiB together, inside the tool call (`REVIEW_IMAGES`, `server/remote/host/broker-files.mjs`).
+From an agent on this computer, a review takes up to 8 files (`LIMITS.appFiles`), each a PNG, JPEG, GIF, WebP, AVIF, SVG, MP4, MOV, WebM or MKV of at most 100 MiB (`REVIEW_FILES`, `shared/limits.mjs`), with no limit on them together. From a remote host, pictures of at most 5 MiB, 20 MiB together, inside the tool call (`REVIEW_IMAGES`, `server/remote/host/broker-files.mjs`).
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,11 @@ flowchart LR
 - **What the person has seen** is a file’s name, its path in the draft and its bytes. Only a change of those is a revision. A lost copy goes back under its own id, and is written in place.
 - **After the files are read,** the call asks again whether its turn still runs and the store is open: a Stop or an outage during a long copy refuses it.
 - **An older revision’s files:** an entry of `past` names them by name, path and SHA-256, only where the next one’s differ, as its title is kept.
+- **An SVG’s text is read to its first element** (`server/svg-check.mjs`), and its size is the one it’s drawn at: its own, or its viewBox’s, made at least 300 px long, as one with units of its own can be 1 × 1. With neither, it’s 300 × 150, as browsers draw it. At most 8,192 px on a side, in its shape, since its size costs the browser nothing.
+- **The check reads an SVG as a browser does,** or an entity gets past it: a comment ends after `<!-->`, not in it, and an XML line can name only an encoding whose ASCII is ASCII. WebKit read one in ISO-2022-JP otherwise (*measured*).
+- **An SVG is drawn on white in both themes:** most have black lines and no background, which the dark theme hid (*measured*).
+- **An AVIF’s size is the largest its header gives** (`server/avif-check.mjs`), turned on its side if it says so, and each is held to a picture’s limits. A header that lies is little risk: one that said 8 × 8 for 16,000 × 16,000 was drawn at 8 × 8, in 0.4 seconds at most (*measured*).
+- **A large SVG holds up the page while it’s read:** 20 MiB of shapes for 0.9 seconds in Chromium and 1.4 in WebKit, 50 MiB for 2.4 and 3.8 (*measured*). Pull request 4, which takes any size, has to decide what a larger one does.
 - **Six things here are simpler than the design below,** each until the pull request that needs the rest: no source record and no `state` (4), the check in `server/media-check.mjs` (5 moves it to `shared/`), the type checked once on the open file, whose size and times are compared before and after, up to 5 MiB of a file read at once to tell what it is, and replaced files kept by number alone, since eight of 100 MiB can’t pass 1 GiB (4).
 
 ## Decisions
@@ -57,7 +62,7 @@ flowchart LR
 | MP4, QuickTime | an ISO media file: `ftyp` first, with a video brand ([ISO 14496-12](https://www.iso.org/standard/83102.html)) | a video |
 | WebM, Matroska | an EBML header naming `webm` or `matroska` ([RFC 8794](https://www.rfc-editor.org/rfc/rfc8794)) | a video |
 | AVIF | an ISO media file with an `avif` or `avis` brand ([AVIF](https://aomediacodec.github.io/av1-avif/)) | a picture |
-| SVG | UTF-8 whose first element is `svg` in the SVG namespace, with no DOCTYPE that defines entities | a picture, through `<img>` only |
+| SVG | UTF-8 whose first element is `svg` in the SVG namespace, with no part in [ ] in its DOCTYPE, where entities are defined | a picture, through `<img>` only |
 | Text | UTF-8 with no NUL byte, once nothing above claims it | numbered lines |
 
 - **It reads 64 KiB,** and knows the file’s true length. It reads a picture on, up to 5 MiB, until its size is found: today’s check, given only 64 KiB, refused a WebP and a JPEG it takes whole (*measured*).
@@ -173,7 +178,7 @@ media: {
 
 - **Where it sits:** on the line of the draft that names the file, the nearest if several do. While the review has a file of that name, rewording its caption keeps the comment, which the line rule alone would outdate (`places`, `shared/review-follow.mjs`; *measured*).
 - **When it’s outdated:** when the review no longer has a file of that name; when a new copy is ready and its SHA-256 differs from the last ready one’s; or when the copy it was made on fails or is canceled. Until then it stays open. Each reviewer it outdates comments of gets one Re-review entry.
-- **An SVG’s size** is its width and height in px, or else its viewBox’s. Browsers disagree on the second kind (267 × 150 and 266 × 150, *measured*), so theirs isn’t used. One with neither takes no mark.
+- **An SVG’s size** is its width and height in px, or else its viewBox’s, as it’s drawn (“Built so far”). Browsers disagree on the second kind (267 × 150 and 266 × 150, *measured*), so theirs isn’t used. One with neither is 300 × 150 in both.
 - **Agents** hear “clip.mp4 at 0:10.400, box at 640, 360, 200 × 120 px”, and mark with `review_block`.
 
 **Regions on a diagram** (#2220) need a sheet of their own, later: a diagram isn’t a file, and its units are its drawing’s.
