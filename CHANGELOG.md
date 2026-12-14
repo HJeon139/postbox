@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.36.0 (2026-12-14)
+
+### Features
+
+- **uat:** a room whose team takes an issue of ours from the backlog
+
+### Fixes
+
+- **uat:** a room on this repository opens what its agents need, and nothing else
+- **turns:** a Stop keeps the person’s message waiting behind the turn it stops
+- **uat:** a room on this repository can run all of its tests
+- **uat:** the sandbox lets Postbox’s own tests use their sockets, and its lints compare with main
+
 ## 5.35.0 (2026-12-14)
 
 ### Features
