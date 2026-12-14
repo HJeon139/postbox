@@ -45,7 +45,9 @@ test('6.24 an app review with a marked region becomes a text and back, and takes
   s.update(s.text);
   assert.deepEqual(statuses(), ['outdated', 'outdated', 'resolved']);
   assert.ok(s.item().block.threads.every((/** @type {any} */ t) => t.outdated?.revision === 1));
-  // Opened again, it’s on a region still, in a review of a text.
+  // The region goes, so the review is one any Postbox takes; its name and the record of it stay.
+  const [was] = s.item().block.threads;
+  assert.deepEqual([was.region, was.anchor, was.outdated.excerpt], [undefined, 'region 1', 'region 1']);
   s.critic({
     comments: [
       { threadId: s.item().block.threads[0].id, text: 'Still too dark.' },
@@ -71,13 +73,4 @@ test('6.24 a comment with both a part and a line goes outdated by the format, no
   s.update(s.text);
   assert.ok(s.item().block.threads.every((/** @type {any} */ t) => t.outdated));
   await s.settle();
-});
-
-test('a region is only on an app’s review, or on a comment left from one', async () => {
-  const { validateBlock } = await import('../shared/catalog.mjs');
-  const thread = { id: 'a', status: 'open', anchor: 'region 1', region: REGION, comments: [{ author: '@critic', text: 'x' }] };
-  const review = (/** @type {any} */ t) => validateBlock({ ...base, content: TEXT, threads: [t] }).ok;
-  assert.equal(review(thread), false);
-  for (const status of ['open', 'addressed', 'resolved', 'outdated'])
-    assert.equal(review({ ...thread, status, outdated: { revision: 1, excerpt: 'region 1' } }), true, status);
 });

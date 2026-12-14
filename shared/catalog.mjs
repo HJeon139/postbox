@@ -254,8 +254,7 @@ export const SCHEMAS = {
       for (const [i, t] of (b.threads ?? []).entries()) {
         const why = anchorError(t) ?? regionError(t);
         if (why) errs.push(`threads[${i}]: ${why}`);
-        // One left from when the review was of an app keeps its region, and the record of where it was (#2217).
-        if (t.region !== undefined && b.format !== 'app' && !t.outdated) errs.push(`threads[${i}]: only an app review’s thread is on a region.`);
+        if (t.region !== undefined && b.format !== 'app') errs.push(`threads[${i}]: only an app review’s thread is on a region.`);
         // Edited marks only the person’s correction, which Postbox writes (#858): an agent’s comment never carries it.
         const marked = (t.comments ?? []).findIndex((c) => c.edited && c.author !== PERSON);
         if (marked >= 0) errs.push(`threads[${i}].comments[${marked}]: only the person’s correction is marked edited; leave edited out.`);

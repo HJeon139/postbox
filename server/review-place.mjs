@@ -42,7 +42,9 @@ export function placedIn(existing, block) {
   if (isApp(existing.block) !== isApp(block)) {
     const lines = splitLines(from);
     const part = (/** @type {any} */ t) => ({ excerpt: t.anchor ?? '', row: 0 });
-    return (t) => goneAt(t, { revision, ...(isApp(block) && typeof t.line === 'number' ? excerptOf(lines, t.line, t.endLine ?? t.line) : part(t)) });
+    // A region goes with the app it was on: the catalog takes one only there. Its name stays, as the thread’s anchor.
+    return ({ region: _r, ...t }) =>
+      goneAt(t, { revision, ...(isApp(block) && typeof t.line === 'number' ? excerptOf(lines, t.line, t.endLine ?? t.line) : part(t)) });
   }
   if (isApp(block) || from === block.content) return (t) => t;
   const { at } = places(from, block.content);
