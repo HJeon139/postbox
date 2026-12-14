@@ -7,13 +7,13 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
-import { isRequired, withEntry } from '../shared/review-states.mjs';
+import { withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { placeError } from './review-place.mjs';
 import { openedAgain, repliedIn } from './review-reopen.mjs';
-import { notYet, SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
+import { SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
 import { standsText } from './review-stands.mjs';
 import { settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
@@ -67,9 +67,8 @@ export function reviewBlock(apps, sessionId, args) {
   // With nothing left for its author to answer, it would wait on no one: only a word says what to change (#2221).
   const left = threads.filter((t) => t.status !== 'resolved' && reviews.at(-1).awaits.includes(t.id));
   if (verdict === 'request_changes' && !left.length) return no(SAY_WHAT(it.handle));
-  const owed = isRequired(it, se.personaId) ? {} : notYet(it, threads, se.handle, comments);
   const values = { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) };
-  return record(apps, se, { it, where, patch: { block: v.block, reviews, ...owed }, values });
+  return record(apps, se, { it, where, patch: { block: v.block, reviews }, values });
 }
 
 /**

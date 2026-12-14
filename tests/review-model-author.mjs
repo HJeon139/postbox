@@ -33,7 +33,14 @@ export function authorUpdates(room) {
   const { revision } = room.item();
   const alone = !whole && !['rewords', 'adds a line', 'renames'].includes(how) && room.chance(60);
   const block = alone ? { id: 'plan', threads } : room.block({ content: lines.join('\n'), threads, ...(how === 'renames' ? { title: text } : {}) });
-  const asked = timesAsked(room);
+  const was = {
+    statuses: before,
+    said: new Map(room.threads().map((/** @type {any} */ t) => [t.id, t.comments.length])),
+    revision,
+    asked: timesAsked(room),
+    block: JSON.stringify(room.item().block),
+    owed: Boolean(room.item().unasked?.length),
+  };
   const r = room.tools('author').update_block({ block });
   room.tell(
     `@author ${how}${whole ? '' : ', only what changes'}${stale ? ', from a copy it read before' : ''}${target ? ` (${target.id})` : ''}: ${r.message.slice(0, 110)}`,
@@ -41,7 +48,7 @@ export function authorUpdates(room) {
   // A refusal gives it the person's answer, whole.
   room.hears(r.message);
   if (!r.ok) return;
-  checkAsked(room, before, asked);
+  checkAsked(room, was);
   if (unread.length && room.item().revision !== revision) room.breaks('nothing unread revised over', unread.join(', '));
   if (alone && room.item().revision !== revision) room.breaks('threads make no revision', JSON.stringify(threads));
   if ((how === 'replies' || how === 'answers') && target)

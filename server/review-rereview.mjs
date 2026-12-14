@@ -9,7 +9,7 @@
 
 import { ADDRESSED, commentAt, OUTDATED, PERSON, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
-import { isRequired, lastByHandle, lastOf, owes, requiredOf, sendOf, standing, unheardBy } from '../shared/review-states.mjs';
+import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, sendOf, standing, unheardBy } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
@@ -28,6 +28,19 @@ const linesOf = (lines, t) => (typeof t.line === 'number' ? lines.slice(t.line -
  */
 const over = (before, after, was, now) =>
   (after.status === ADDRESSED && before.status !== ADDRESSED) || Boolean(after.outdated && !before.outdated) || linesOf(was, before) !== linesOf(now, after);
+
+/**
+ * Whether an update answers a reviewer’s “not yet”, said in its own addressed thread, which stays addressed: with a word
+ * of the author’s there, or a revision, as a required one is answered (answeredBy, shared/review-states.mjs). No other
+ * update does, so nothing but an answer asks it again.
+ * @param {any} existing @param {any} patch @param {any} before @param {any} after  the thread, as it was and will be
+ */
+function answersNotYet(existing, patch, before, after) {
+  if (before.status !== ADDRESSED || after.status !== ADDRESSED) return false;
+  const handle = before.comments[0].author.slice(1);
+  if (!awaitsOf(existing, lastByHandle(existing, handle)?.personaId ?? handle).includes(before.id)) return false;
+  return after.comments.length > before.comments.length || patch.revision !== undefined;
+}
 
 /**
  * The Re-review entries a review’s update makes, one for each reviewer whose threads it is over (#2216): one it
@@ -53,7 +66,7 @@ export function rereview(apps, author, existing, patch, where, { after } = {}) {
     const starter = b?.comments[0]?.author;
     if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle) || required.has(starter.slice(1))) continue;
     // A finished one the author addresses again, with a reply, asks too; and so does one the chain’s cap kept from asking.
-    const asks = (WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now);
+    const asks = ((WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now)) || answersNotYet(existing, patch, b, t);
     if (asks || (t.status === ADDRESSED && existing.closed) || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1))))
       handles.add(starter.slice(1));
   }
@@ -129,19 +142,8 @@ export function dropSpent(delivery, sessionId) {
   }
 }
 
-/** The reviewers the author’s next update asks, with this one: a wake that didn’t go, or a word since. @param {any} it @param {string} handle */
+/** The reviewers the author’s next update asks, with this one, whose wake didn’t go. @param {any} it @param {string} handle */
 const owed = (it, handle) => [...new Set([...(it.unasked ?? []), handle])];
-
-/**
- * What a review leaves owed: a reviewer that answers in its own addressed thread, as “not yet” without naming reopen,
- * leaves it addressed, and is asked again at the author’s next update, though nothing turns addressed then.
- * @param {any} it  the review as it was @param {any[]} threads  as the review leaves them @param {string} handle
- * @param {any[]} comments  what it said @returns {{ unasked?: string[] }}
- */
-export function notYet(it, threads, handle, comments) {
-  const said = new Set(comments.map((c) => c.threadId));
-  return threads.some((t) => said.has(t.id) && t.status === ADDRESSED && startedBy(t, handle)) ? { unasked: owed(it, handle) } : {};
-}
 
 /**
  * A Re-review entry as its turn is given it: read from the block as it is now, so however many wait, the reviewer

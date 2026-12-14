@@ -221,6 +221,50 @@ test('an update that says nothing new, in either form, clears no verdict and ask
   }
 });
 
+/** critic’s two comments, the first addressed, and then “Not yet.” from it there. */
+async function notYet() {
+  const s = room([]);
+  const critic = (/** @type {any} */ args) => {
+    const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
+    assert.equal(r.ok, true, r.message);
+  };
+  critic({ comments: [3, 4].map((line) => ({ line, text: `Why ${line}?` })) });
+  await s.settle();
+  const [a, b] = s.threads().map((/** @type {any} */ t) => t.id);
+  s.short([{ id: a, status: 'resolved', comments: [{ text: 'Done.' }] }]);
+  await s.settle();
+  critic({ comments: [{ threadId: a, text: 'Not yet.' }] });
+  await s.settle();
+  const asked = () => s.rereviews('critic').length;
+  assert.equal(asked(), 1);
+  return { ...s, a, b, asked };
+}
+
+test('a reviewer that said “not yet” is asked again once the author answers there, not at any update before', async () => {
+  const s = await notYet();
+  for (const entries of [
+    [],
+    [{ id: 'nope', status: 'resolved' }],
+    s.threads(),
+    [{ id: s.a, status: 'resolved' }],
+    [{ id: s.b, comments: [{ text: 'Looking.' }] }],
+  ]) {
+    s.short(entries);
+    await s.settle();
+    assert.equal(s.asked(), 1, JSON.stringify(entries));
+  }
+  s.short([{ id: s.a, status: 'resolved', comments: [{ text: 'Fixed there too.' }] }]);
+  await s.settle();
+  assert.equal(s.asked(), 2);
+});
+
+test('a reviewer that said “not yet” is asked again by a revision too, wherever it changes the text', async () => {
+  const s = await notYet();
+  s.send({ content: `${LINES.join('\n')}\nMore.` });
+  await s.settle();
+  assert.equal(s.asked(), 2);
+});
+
 test('an update that changes nothing keeps the person’s comments on a review answered before they were threads', async () => {
   const s = room([on('critic-1', { status: 'resolved' })]);
   const entry = { handle: 'critic', personaId: s.critic.personaId, verdict: 'comment', revision: 2, threads: ['critic-1'], at: 1 };
