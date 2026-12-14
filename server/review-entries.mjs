@@ -20,8 +20,9 @@ const plain = (name) => name.trim().replace(/^@/, '').toLowerCase();
 /**
  * The comments sent, each by its author in the thread. A name nobody there has is the person’s, since agents write them
  * as “The person” or “You” (#1208). One with no name is the author’s own; but in a copy that names nobody else, it’s
- * whoever said it, and has none. Nor is it the author’s where it has another’s words and more follows it: that’s what the
- * author answers, sent along with the answer, as events give a comment’s words with no name.
+ * whoever said it, and has none. Nor is it the author’s where it has another’s exact words and more follows
+ * it, or other comments do with no names either: that’s what the author answers, as events give a comment’s words with no
+ * name, or the thread sent back.
  * @param {Sent[]} comments @param {Said[]} said @param {{ own: string, same: (c: Sent, s: Said) => boolean }} by
  * @returns {Sent[]}
  */
@@ -30,10 +31,12 @@ function named(comments, said, { own, same }) {
   const read = comments.map(({ author, text }) => (author === undefined ? { text } : { author: names.get(plain(author)) ?? PERSON, text }));
   const [first] = read;
   const copies = first && said.length > 0 && same(first, said[0]) && (first.author === undefined || first.author === said[0].author);
-  if (copies && read.every((c) => c.author === undefined || c.author === own)) return read;
+  const namesNobody = read.every((c) => c.author === undefined || c.author === own);
+  if (copies && namesNobody) return read;
   return read.map((c, i) => {
     if (c.author !== undefined) return c;
-    const theirs = i < read.length - 1 ? said.findLast((s) => s.author !== own && same(c, s)) : undefined;
+    const quotes = i < read.length - 1 || (namesNobody && read.length > 1);
+    const theirs = quotes ? said.findLast((s) => s.author !== own && same(c, s)) : undefined;
     return { ...c, author: theirs?.author ?? own };
   });
 }

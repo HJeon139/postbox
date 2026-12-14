@@ -111,6 +111,16 @@ test('6.16 unnamed words nobody has there, before some that are, may be another�
   assert.equal(s.words('a').at(-1), '@author Old words.', 'sent alone, it’s the author’s');
 });
 
+test('6.16 another’s exact words with no name are theirs wherever they are among others, the last of a copy too', () => {
+  const thread = on('a', { by: PERSON, more: [own('ok'), critic('Hm.')] });
+  const s = room([thread]);
+  const said = s.short([{ id: 'a', comments: [{ text: 'An older reading.' }, { text: 'ok' }, { text: 'Hm.' }] }]);
+  assert.deepEqual(s.thread('a'), thread);
+  assert.match(said, /^Nothing in plan changed.*1 comment with no name wasn’t added \(a\)/);
+  s.short([{ id: 'a', comments: [{ text: 'Hm.' }] }]);
+  assert.deepEqual(s.words('a').at(-1), '@author Hm.', 'alone, they’re the author’s');
+});
+
 test('6.16 a field sent as null is one not sent', () => {
   const s = room([on('a')]);
   s.short([{ id: null, threadId: 'a', status: null, line: null, comments: [{ text: 'Hm.', author: null }] }]);

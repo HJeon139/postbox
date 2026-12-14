@@ -56,7 +56,7 @@ A thread only ever grows at its end, so a true copy, whole or a page, from now o
 
 Two comments match when their words are the same and so is their author. A name that’s neither the author’s nor anyone’s in the thread is the person’s, since agents write them as “The person”, “You” or “@person” (#1208). In a copy that names nobody else, a comment with no author is whoever’s words they are: an agent that sends a thread back without names doesn’t put others’ words in its own.
 
-A reply may also start with what it answers, with no name, as a review’s event gives a comment: another’s exact words, with more after them, are theirs. Sent alone, they’re the author’s, such as an “Agreed.” to an “Agreed.” And words with no name that nothing in the thread matches, before some that are there, are left out and named in the answer: they may be an old or rephrased reading of someone’s comment.
+A reply may also start with what it answers, with no name, as a review’s event gives a comment: another’s exact words, with more after them, are theirs. So are they anywhere in an entry of several comments that names nobody. Sent alone, they’re the author’s, such as an “Agreed.” to an “Agreed.” And words with no name that nothing in the thread matches, before some that are there, are left out and named in the answer: they may be an old or rephrased reading of someone’s comment.
 
 **Old words don’t open a finished thread:** a reply in a resolved or outdated thread, all in words its author has said there already, changes nothing, whoever spoke since and whatever status it carries. It’s last round’s entry, sent along with the next, and the answer says the words are there.
 
