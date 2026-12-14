@@ -97,6 +97,28 @@ test('#1709 a bisect, or a cherry-pick or revert resolved but not committed, kee
   }
 });
 
+test('#2230 a squash merge that set the agent’s changes aside keeps the work uncommitted: only git’s own commit puts them back', async () => {
+  const w = await wrote('squashed');
+  git(w.dir, ['add', '-A']);
+  git(w.dir, ['commit', '-q', '-m', 'work']);
+  await writeFile(join(w.p.folder, 'README.md'), 'theirs\n');
+  git(w.p.folder, ['commit', '-q', '-a', '-m', 'theirs']);
+  await writeFile(join(w.dir, 'README.md'), 'ours\n');
+  git(w.dir, ['commit', '-q', '-a', '-m', 'ours']);
+  const [file] = git(w.dir, ['diff', '--name-only', 'HEAD~2', 'HEAD~1']).split('\n');
+  await writeFile(join(w.dir, file), 'set aside\n');
+  assert.throws(() => git(w.dir, ['merge', '-q', '--squash', '--autostash', 'main']), /./);
+  await writeFile(join(w.dir, 'README.md'), 'both\n');
+  git(w.dir, ['add', 'README.md']);
+  const head = git(w.dir, ['rev-parse', 'HEAD']);
+  assert.equal(await w.commit(), false);
+  assert.match(w.logs.at(-1) ?? '', /a merge is in progress/);
+  assert.equal(git(w.dir, ['rev-parse', 'HEAD']), head);
+  git(w.dir, ['commit', '-q', '-m', 'squashed']);
+  assert.match(git(w.dir, ['status', '--porcelain']), new RegExp(`^ M ${file}`), 'git’s commit put them back'); // lint-allow regex: the fixture’s own file name
+  assert.equal(await w.commit(), true, 'and the next turn’s end commits them');
+});
+
 /**
  * A cherry-pick or a revert that stopped on a conflict, which the agent resolved and staged but didn’t commit: no
  * conflict left in the status, only git’s file for the operation. @param {string} dir @param {'cherry-pick' | 'revert'} op

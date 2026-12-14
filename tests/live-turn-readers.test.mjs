@@ -166,6 +166,8 @@ const KINDS = {
       'end:this.turns.get',
       'executionOf:this.executions.get',
       'exit:this.turns.get',
+      'exitsOfDeleted:this.executions.keys',
+      'exitsOfDeleted:this.processExit',
       'midTurn:this.executions.has',
       'midTurn:this.turns.has',
       'openExecution:this.executions.has',

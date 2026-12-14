@@ -61,6 +61,7 @@ import { promptsFileFor } from './turn-prompt.mjs';
 import { upload } from './upload.mjs';
 import { startViewApp } from './view-app/view-app.mjs';
 import { viewOf } from './view-app/view-of.mjs';
+import { startWorktreeCleanup } from './worktree-cleanup.mjs';
 
 /** The routes that stop an agent’s turn, a background job or a `!` command: allowed while the store is closed, as Stop must be. */
 const STOP_ROUTE = /^\/api\/(sessions\/[^/]+\/(stop|jobs\/[^/]+\/stop)|threads\/[^/]+\/shell\/[^/]+\/stop)$/;
@@ -165,6 +166,10 @@ export async function start({
   startupPass('expiring the commands', () => rt.work.expireStale());
   startupPass('expiring the background jobs', () => rt.expireStaleJobs());
   startupPass('watching the mirrored sessions again', () => rt.rearmMirrors());
+  // The worktrees of deleted agents and projects that hold nothing to lose (#2230); in the background.
+  const worktrees = startWorktreeCleanup(store, join(dataDir, 'workspaces'), {
+    exits: () => rt.running.exitsOfDeleted((id) => Boolean(store.pending.session(id))),
+  });
   const agyQuota = askAgyQuota(rt, usage, agy); // its bar before its agent’s first turn (#1494), not waited on
   // Turns that went on on their hosts are attached again, each host’s status is kept for the page, and the hosts
   // reconnect when this computer wakes (#120).
@@ -450,6 +455,7 @@ export async function start({
   }
 
   async function close() {
+    await worktrees.stop(); // its git too, so the next Postbox to open the folder doesn’t meet it there (#2230)
     agyQuota.stop(); // agy’s /usage, asked as Postbox started, stops with it (#1494)
     models.close(); // a list a harness gives after this keeps nothing in the data folder (#1530)
     stopStreams();

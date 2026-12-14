@@ -93,7 +93,7 @@ test('every key of the state is either public or private, never both and never n
   for (const k of PUBLIC_STATE_KEYS) assert.equal(PRIVATE_STATE_KEYS.includes(k), false, k);
   assert.equal(PUBLIC_STATE_KEYS.length, 25); // with people (#558), and hostStops (#1796)
   assert.deepEqual(LAZY_STATE_KEYS, ['clocks']);
-  assert.deepEqual(PRIVATE_STATE_KEYS, ['published', 'appNotes']);
+  assert.deepEqual(PRIVATE_STATE_KEYS, ['published', 'appNotes', 'incomplete']);
 });
 
 test('the public state keeps the public keys, as the store’s own values, and drops any other key', () => {

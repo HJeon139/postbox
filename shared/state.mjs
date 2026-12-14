@@ -67,6 +67,7 @@ export function emptyState() {
     // What each app sent its agent without the person’s click (#1488, shared/app-notes.mjs): { id: the app’s id, notes,
     // dropped }. Private, as published is: only the agent’s read_app reads them.
     appNotes: map(),
+    incomplete: false, // whether the log ever lost or rejected an event: then nothing is cleared on this state’s word (#2230)
   };
 }
 
@@ -138,7 +139,7 @@ export const PUBLIC_STATE_KEYS = Object.freeze([
 export const LAZY_STATE_KEYS = Object.freeze(['clocks']);
 // What apps published for their agents (#1478): read only by read_app, so no page is sent a copy of each publish.
 // And the notes apps sent them without a click (#1488), read only by read_app too.
-export const PRIVATE_STATE_KEYS = Object.freeze(['published', 'appNotes']);
+export const PRIVATE_STATE_KEYS = Object.freeze(['published', 'appNotes', 'incomplete']);
 
 /** The names the event stream gives its own frames (server/live-streams.mjs). None is ever an event type. */
 export const STREAM = Object.freeze({ cursor: 'cursor', status: 'status', epoch: 'epoch', resync: 'resync', header: 'header', live: 'live' });

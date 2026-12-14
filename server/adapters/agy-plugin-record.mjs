@@ -125,6 +125,12 @@ async function stillOurs(note) {
   );
 }
 
+/** Whether a folder is a plugin this work root’s Postbox wrote and noted, unchanged since. @param {string} root @param {string} dir */
+export async function isOurPlugin(root, dir) {
+  const note = (await noted(root)).find((n) => n.dir === resolve(dir));
+  return Boolean(note && (await stillOurs(note)));
+}
+
 /**
  * Removes every plugin still noted, as Postbox starts, that is still the one its turn wrote. Only a path that ends in
  * the plugin’s own folder is removed, so a record edited by hand can’t point the removal elsewhere. A plugin that
