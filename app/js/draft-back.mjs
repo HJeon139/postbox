@@ -3,6 +3,7 @@
 
 import { client } from './client.mjs';
 import { draftAttachments } from './draft-attachments.mjs';
+import { asItIsNow } from './uploads-going.mjs';
 
 /** Where a thread’s draft text is kept, as its composer keeps it (thread.mjs, mountComposer). @param {string} threadId */
 export const draftKey = (threadId) => `pb-draft-${threadId}`;
@@ -14,16 +15,21 @@ export const ahead = (text, since) => (since.trim() ? `${text}\n${since}` : text
  * Puts a message back in its thread’s draft, with its files. The thread’s composer, when one is mounted, takes the text
  * (it hears `draft`); otherwise it’s kept where the composer reads it when it mounts.
  * @param {string} threadId @param {string} text @param {import('./draft-attachments.mjs').DraftAttachment[]} [attachments]
+ * @returns {string[]} the names of the files that couldn’t come back: their uploads ended without them
  */
 export function putBack(threadId, text, attachments = []) {
   const files = draftAttachments(threadId);
-  for (const a of attachments) files.add(a);
+  // A file still uploading comes back as its upload is now, so its chip goes on with it (#2064).
+  const now = attachments.map(asItIsNow);
+  for (const a of now) if (a) files.add(a);
+  const gone = attachments.filter((_, i) => !now[i]).map((a) => /** @type {any} */ (a).name);
   const change = { type: 'draft', data: { threadId, text, taken: false } };
   client.emit(change);
-  if (change.data.taken) return;
+  if (change.data.taken) return gone;
   try {
     localStorage.setItem(draftKey(threadId), ahead(text, localStorage.getItem(draftKey(threadId)) ?? ''));
   } catch {
     // No storage, and no composer on the page for it: the toast that said it didn’t send is all there is.
   }
+  return gone;
 }

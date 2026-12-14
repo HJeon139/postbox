@@ -4,6 +4,8 @@
 // named with its thread, and a turn that starts while it waits names it in its prompt too (#734). The lookup reads the
 // agent’s own entries, so it costs O(messages waiting for this agent), whatever the size of the room.
 
+import { waitsForFile } from './arriving-uploads.mjs';
+
 const PERSON = 'the person';
 
 /** At most this many notes on one result; the rest are counted, so the tool’s own result stays near the top. */
@@ -38,7 +40,8 @@ function waitingFor(rt, sessionId, threadId) {
   return (
     rt.delivery
       .waiting(sessionId)
-      .filter((/** @type {any} */ e) => e.from)
+      // One whose file is still uploading reaches the agent later than these notes say, and has its own (stillArriving).
+      .filter((/** @type {any} */ e) => e.from && !waitsForFile(rt.store, e))
       // The person’s own is named without its item, which is posted when it’s sent (#1404), so the note never points
       // at a message they may still remove (AT-6).
       .map((/** @type {any} */ e) => ({

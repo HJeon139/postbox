@@ -18,13 +18,41 @@ const NO_ROOM = () =>
     'There isn’t room on Postbox’s disk for this file: it keeps 1 GB free. Free some space, or ask whoever runs this Postbox to, then attach it again.',
   );
 
+const NOT_STORED = 'Postbox couldn’t store the file. Attach the file again.';
+
 /**
  * POST /api/files: the person’s upload, streamed into the blob store, and its metadata emitted as a file.
  * It takes as long as it needs while it moves: httpServer closes one whose body stops moving (BODY_PROGRESS, #2022).
+ * One sent with an `x-upload-id` may be named by a message sent before it ends (#2064): `uploads` is told when it begins
+ * and how it ends, which settles it there.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {{ blobs: import('./blobs.mjs').Blobs, store: any, statfs?: import('./disk-room.mjs').Statfs,
+ *   uploads?: import('./arriving-uploads.mjs').ArrivingUploads, by?: string }} ctx  by: whose request it is
+ */
+export async function upload(req, { blobs, store, statfs, uploads, by }) {
+  // One whose id isn’t its own to settle is stored as any upload is, and changes no message.
+  const id = String(req.headers['x-upload-id'] ?? '');
+  const named = uploads?.begin(id, by) ? uploads : undefined;
+  try {
+    const f = await stored(req, { blobs, store, statfs });
+    // Its record can’t be read while a commit it came behind is under way, and an agent woken then starts without the
+    // file (#2064). If it can’t be saved, Retry settles it.
+    if (named) await store.flush().catch(() => {});
+    named?.landed(id, f);
+    return { id: f.id, name: f.name, size: f.size, type: f.type, sha256: f.sha256 };
+  } catch (e) {
+    // A refusal’s words are for the person; any other error’s are the server’s own, which the route logs.
+    named?.failed(id, /** @type {any} */ (e).userMessage ?? NOT_STORED);
+    throw e;
+  }
+}
+
+/**
+ * The upload’s body, streamed into the blob store, and its record emitted as a file.
  * @param {import('node:http').IncomingMessage} req
  * @param {{ blobs: import('./blobs.mjs').Blobs, store: any, statfs?: import('./disk-room.mjs').Statfs }} ctx
  */
-export async function upload(req, { blobs, store, statfs }) {
+async function stored(req, { blobs, store, statfs }) {
   const name = uploadName(decodePath(String(req.headers['x-filename'] ?? 'file')));
   const declared = Number(req.headers['content-length']) || 0;
   const check = roomCheck(blobs.dir, declared, NO_ROOM, statfs);
@@ -55,5 +83,5 @@ export async function upload(req, { blobs, store, statfs }) {
     at: Date.now(),
   };
   store.emit('file', f);
-  return { id, name, size, type: f.type, sha256 };
+  return f;
 }

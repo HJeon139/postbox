@@ -7,6 +7,7 @@
 import { isRequired } from '../shared/review-states.mjs';
 import { namesAll, parseMentions } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { waitsForFile } from './arriving-uploads.mjs';
 import { clip, httpError } from './helpers.mjs';
 import { stopForSendNow } from './message-queue.mjs';
 import { checkAsks } from './review-turns.mjs';
@@ -120,6 +121,9 @@ export function sendEntryNow(rt, threadId, entryId) {
   const se = holderOf(rt, threadId, entryId);
   // A turn its run clock holds would only be held in memory, with the entry already taken (#1526).
   if (rt.runClock) refuseWhileHeld(rt, se.id, 'send-now-queued');
+  // Before the agent is stopped: a message whose file is still on its way can’t be given yet (#2064).
+  const held = rt.delivery.waiting(se.id).find((/** @type {any} */ x) => x.id === entryId);
+  if (held && waitsForFile(rt.store, held)) throw httpError(409, 'This message’s file is still uploading. It goes to the agent once the file arrives.');
   stopForSendNow(rt, se.id);
   const e = rt.delivery.waiting(se.id).find((/** @type {any} */ x) => x.id === entryId);
   if (!e || !rt.turnService.takeAlone(e)) throw httpError(404, 'That queued message was already sent or removed.');

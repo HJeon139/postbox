@@ -18,7 +18,7 @@ import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
 import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal } from './composer-to.mjs';
-import { chipNote, removeChip, uploadFiles } from './composer-uploads.mjs';
+import { chipNote, removeChip, sentAttachment, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
 import { draftAttachments } from './draft-attachments.mjs';
 import { ahead, draftKey, putBack } from './draft-back.mjs';
@@ -1085,10 +1085,6 @@ export function mountComposer(threadId, { side = false } = {}) {
    */
   function submit(sendNow = false) {
     const text = ta.value.trim();
-    if (attachments.some((a) => a.uploading)) {
-      toast({ title: 'Still uploading', text: 'Send once the files finish uploading.' });
-      return;
-    }
     if (!text && !attachments.length) return;
     const command = !attachments.length || resolved(text)?.refused ? commandFor(text) : null;
     if (command && !command.server) {
@@ -1106,7 +1102,7 @@ export function mountComposer(threadId, { side = false } = {}) {
       });
       return;
     }
-    const files = attachments.map(({ uploading, ...a }) => a);
+    const files = attachments.map(sentAttachment);
     draft.clear();
     clear();
     void sendMessage(threadId, text, files, { sendNow });

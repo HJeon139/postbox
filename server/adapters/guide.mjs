@@ -6,6 +6,7 @@ import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/l
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
+import { uploadNote } from '../message-attachments.mjs';
 import { rereviewText } from '../review-rereview.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
@@ -338,7 +339,7 @@ function formatInput(message, pathOf) {
   const lint = typeof message.lint === 'string' && message.lint ? message.lint : '';
   const files = (message.attachments ?? []).map((/** @type {any} */ a) => {
     const where = pathOf(a);
-    return `- ${a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`}${where ? `: ${where}` : ''}`;
+    return `- ${a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`}${where ? `: ${where}` : ''}${uploadNote(a)}`;
   });
   return [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : '', lint, ...(message.context ?? [])].filter(Boolean).join('\n\n');
 }
@@ -389,7 +390,7 @@ function formatBody(message, pathOf) {
       const files = (message.attachments ?? []).map((a) => {
         const where = pathOf(a);
         const what = a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`;
-        return `- ${what}${where ? `: ${where}` : ''}`;
+        return `- ${what}${where ? `: ${where}` : ''}${uploadNote(a)}`;
       });
       return (
         [`${message.text}${message.toAll ?? ''}`, files.length ? `Attached:\n${files.join('\n')}` : ''].filter(Boolean).join('\n\n') ||
