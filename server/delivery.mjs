@@ -15,7 +15,7 @@
 // Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
-import { alone, onReview, sameBlockAnswer } from './entry-groups.mjs';
+import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
 import { dropSpent } from './review-rereview.mjs';
@@ -217,17 +217,7 @@ export class Delivery {
     if (alone(lead)) {
       // A turn that already has its message (threadId) takes none: this one waits for a turn of its own.
       if (threadId !== undefined) return [];
-      // The person’s sends on one block that wait right after it take one turn together (#2215), each still its own
-      // entry, and nothing else that arrived between them is passed over; Postbox’s notices ride it, as any turn.
-      // A reviewer’s re-reviews all read the block as it is now, so one turn takes every one, whatever came between (#1975).
-      const same = [];
-      for (const e of waiting.slice(waiting.indexOf(lead) + 1)) {
-        if (sameBlockAnswer(lead, e)) same.push(e);
-        else if (e.source !== 'notice' && lead.source !== 'rereview') break;
-      }
-      // A slash command is its whole prompt (adapters/guide.mjs, formatMessage), so notices wait for the next turn.
-      const notes = lead.message?.slash ? [] : waiting.filter((e) => e.source === 'notice');
-      const taken = [lead, ...same, ...notes];
+      const taken = takenWithAlone(lead, waiting);
       for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
       return taken.map((e) => asTaken(this.store, e, turnId));
     }
