@@ -5,17 +5,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { nextNeed } from '../server/card-needs.mjs';
+import * as arrange from './arrange.mjs';
 import { restarted, rig, settled, starts, startUp, until } from './remote-turns-helpers.mjs';
 
 test('#2087 an Interrupted card the host has no record of stops being the need once the next turn there ends', async () => {
   const { store, d } = restarted({ welcome: 'missing' });
   const r = rig({ store, d });
+  /** @type {any[]} the needs the session is given, in order */
+  const needs = [];
+  arrange.onSessionUpdate(r.rt, (_id, patch) => void (Object.hasOwn(patch, 'needs') && needs.push(patch.needs)));
   startUp(r);
   await until(() => r.store.items(r.t.id).some((i) => i.kind === 'agent' && i.status === 'failed'), 'Interrupted');
   const failed = r.store.items(r.t.id).find((i) => i.kind === 'agent' && i.status === 'failed');
   assert.match(failed.error, /the host has no record of it/);
-  // While it's the agent's latest turn there, it is the need: Resume works.
-  assert.equal(r.se().needs?.itemId, failed.id);
+  // While it's the agent's latest turn there and nothing runs, it is the need: Resume works.
+  assert.equal(needs.find(Boolean)?.itemId, failed.id);
   // The next turn there (Postbox's own resume, as in the 3 Dec room) starts and ends normally.
   await until(() => starts(d).length === 1, 'the next turn');
   d.end(starts(d)[0].turn);

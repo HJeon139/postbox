@@ -1,5 +1,6 @@
 // Which messages in a transcript name their speaker: a line with the agent’s ring, its handle and the time.
 
+import { replacedReply } from '/shared/marked-items.mjs';
 import { recordMoved } from './activity-paint.mjs';
 import { busy, client, itemsOf } from './client.mjs';
 
@@ -8,7 +9,7 @@ import { busy, client, itemsOf } from './client.mjs';
  * after a restart), or a finished turn’s first part with only steps, whose record shows with its words below. Such a
  * reply has no speaker line, so the next part of its turn names the speaker (#1654). @param {any} it @param {string} threadId
  */
-export const drawsNothing = (it, threadId) => it.kind === 'agent' && (it.status === 'replaced' || recordMoved(it, threadId));
+export const drawsNothing = (it, threadId) => replacedReply(it) || (it.kind === 'agent' && recordMoved(it, threadId));
 
 /**
  * The id of the person a message is from when that is someone else this Postbox knows (#1742), else nothing: your own

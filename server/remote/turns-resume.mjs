@@ -3,7 +3,9 @@
 // needed only once the host’s signInCheck passes, and a turn Postbox restarted during is attached again once the
 // host’s welcome lists it.
 
+import { replacedReply } from '../../shared/marked-items.mjs';
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
+import { forgetAsk } from '../person-mentions.mjs';
 import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
@@ -143,10 +145,23 @@ export function resume(rts, sessionId) {
     const name = rt.s.hosts?.[hostId]?.name ?? 'its host';
     return { ok: false, message: `@${se.handle}’s last turn on ${name} hasn’t confirmed it stopped. Resume once it has.` };
   }
-  updateRemote(rts, sessionId, { resume: { ...r.resume, auto: false }, autoResumes: 0 });
+  // An agent on this computer now starts an ordinary turn here (continuing), and no host turn takes the Resume, so it’s
+  // used up now: left, it would ask for the person again once this turn ended (#2294).
+  updateRemote(rts, sessionId, hostId ? { resume: { ...r.resume, auto: false }, autoResumes: 0 } : { state: 'done', resume: null });
   const go = continuing(rt, remoteOf(rts, sessionId), { kind: 'notice', text: 'The person asked you to resume. Carry on where you left off.' });
   rt.turnService.resume(sessionId, go.message, go.opts);
   return { ok: true };
+}
+
+/**
+ * A reply its replay replaces, the one place that marks one: the page doesn’t draw it (replacedReply), so whatever named
+ * it lets go at once. The need goes to what else waits, and it asks no person any more (#2294).
+ * @param {any} rt @param {any} se @param {string} threadId @param {string} itemId
+ */
+function replaceReply(rt, se, threadId, itemId) {
+  rt.threads.patchItem(threadId, itemId, { status: 'replaced', text: '', asks: null });
+  rt.turnService.asks.releaseNeed(se, itemId);
+  forgetAsk(rt, se.id, itemId);
 }
 
 /** @param {RemoteTurns} rts @param {string} sessionId */
@@ -175,8 +190,7 @@ export async function reattach(rts, sessionId) {
   // Running, ended or interrupted, it’s replayed from the start, so the reply is whole: what came before is replaced.
   for (const threadId of rt.threads.conversationThreads(now.threadId))
     for (const it of rt.store.pending.items(threadId))
-      if (it.kind === 'agent' && it.turnId && it.turnId === r.rtTurn && it.status !== 'replaced')
-        rt.threads.patchItem(threadId, it.id, { status: 'replaced', text: '' });
+      if (it.kind === 'agent' && it.turnId && it.turnId === r.rtTurn && !replacedReply(it)) replaceReply(rt, now, threadId, it.id);
   rt.sessions.update(sessionId, { state: 'think', currentStep: `Reconnecting to ${rt.s.hosts?.[r.hostId]?.name ?? 'the host'}` });
   const go = continuing(rt, now, { kind: 'notice', text: '', attach: r.turn });
   rt.turnService.resume(sessionId, go.message, go.opts);
@@ -254,6 +268,17 @@ function whyNotAttached(handle, persona, { listed, moved }) {
 }
 
 /**
+ * The failed reply a turn left when its link gave up, which says now that the turn was interrupted. A second card for the
+ * same turn left the first counting as a need once the resumed turn had ended well (#2294).
+ * @param {any} rt @param {any} se @returns {{ threadId: string, itemId: string } | null}
+ */
+function lostReply(rt, se) {
+  const { rtTurn, threadId = se.threadId } = se.remoteTurn;
+  const it = rt.store.pending.turnItems(threadId, rtTurn).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.status === 'failed');
+  return it ? { threadId, itemId: it.id } : null;
+}
+
+/**
  * A turn that was on a host and is gone: Interrupted, and resumed once the host is back, unless `unkilled` says its
  * process there may still run, so it waits for the person (resume.unkilled, as turns-end.mjs keeps it for #872).
  * @param {RemoteTurns} rts @param {string} sessionId @param {string} why @param {{ unkilled?: boolean, noBackend?: boolean }} [o]
@@ -264,17 +289,21 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   if (!se?.remoteTurn) return;
   const name = rt.s.hosts?.[se.remoteTurn.hostId]?.name ?? 'its host';
   const message = `Interrupted on ${name}: ${why}.`;
-  const it = rt.threads.addItem(se.threadId, {
-    kind: 'agent',
-    sessionId,
-    personaId: se.personaId,
-    handle: se.handle,
-    turnId: se.remoteTurn.rtTurn ?? null,
-    text: '',
-    status: 'failed',
-    error: message,
-    remote: { state: 'interrupted', hostId: se.remoteTurn.hostId },
-  });
+  const shows = { status: 'failed', error: message, remote: { state: 'interrupted', hostId: se.remoteTurn.hostId } };
+  const lost = lostReply(rt, se);
+  if (lost) rt.threads.patchItem(lost.threadId, lost.itemId, { ...shows, dismissed: false });
+  const { threadId, itemId } = lost ?? {
+    threadId: se.threadId,
+    itemId: rt.threads.addItem(se.threadId, {
+      kind: 'agent',
+      sessionId,
+      personaId: se.personaId,
+      handle: se.handle,
+      turnId: se.remoteTurn.rtTurn ?? null,
+      text: '',
+      ...shows,
+    }).id,
+  };
   /** @type {{ why: string, at: number, unkilled?: boolean, noBackend?: boolean }} */
   const resume = { why: 'interrupted', at: rts.now() };
   if (unkilled) resume.unkilled = true;
@@ -285,7 +314,7 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   forgetWait(rt, sessionId);
   rt.sessions.update(sessionId, {
     state: 'failed',
-    needs: { kind: 'failed', itemId: it.id, text: message },
+    needs: { kind: 'failed', itemId, text: message, ...rt.sessions.awayFrom(se, threadId) },
     // The interrupted turn is the last turn (card-needs.mjs turnsOf), when the host named it, and its Retry counts even
     // if you had stopped it there (#1928, stoppedNeed). Defensive: a turn you stop leaves the host's states (stopped()
     // in turns-end.mjs), so no known path brings it here, but if one does, its Retry isn't kept quiet.

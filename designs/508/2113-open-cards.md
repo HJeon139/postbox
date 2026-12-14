@@ -32,7 +32,7 @@ The median turn is 10.7–11.2 ms, so these are about two thirds of it. The prof
 - **Positions never shift** (`712b-item-index.md`, “What’s true today”), as the turn index relies on too.
 - **`needOf` returns a need only for these items** (`card-needs.mjs:34–68`):
   - an item of kind `hop`, `permission`, `block`, `toolask` or `viewask`;
-  - an agent’s reply (`kind: 'agent'`) that failed (`status: 'failed'`) or asks people (`asks`).
+  - an agent’s reply (`kind: 'agent'`) that failed (`status: 'failed'`) or asks people (`asks`), unless a replay replaced it (`status: 'replaced'`, #2294).
 
   Everything else, which is most of a room (the person’s messages, replies that didn’t fail and ask no one, system lines, stubs), returns null whatever the session, its turns or `keep`. Call the items in the list above **cards**.
 - **A kind is set when an item is added** and no patch changes it: no `item.patch` in `server/` sets `kind`.
@@ -45,7 +45,7 @@ In `shared/`, beside the item index and under its rules: a `WeakMap` keyed by th
 
 - **One module for the indexes of items that pass a test,** `shared/marked-items.mjs`: each index is named, with the test an item passes and the patch keys that can make it pass.
   - `reacted`: has reactions; keys `reactions`. It replaces #2142’s `shared/reacted-items.mjs`, which is the same code for one test.
-  - `cards`: a card that can still wait: a wake request, permission, tool request or view request while its status is open; a block that asks (an `ASKING` type, or AskUserQuestion’s, which `server/ask-question.mjs` always adds with `question: true`) until answered; an agent’s reply that failed and wasn’t dismissed, or that asks people who haven’t all read it (an empty `asks` still asks: the room’s last person). Its keys are every field the test reads but `kind`: `status`, `answered`, `block`, `question`, `dismissed`, `asks` and `asksSeen`. Apps, progress blocks and answered cards aren’t in it.
+  - `cards`: a card that can still wait: a wake request, permission, tool request or view request while its status is open; a block that asks (an `ASKING` type, or AskUserQuestion’s, which `server/ask-question.mjs` always adds with `question: true`) until answered; an agent’s reply that failed and wasn’t dismissed, or that asks people who haven’t all read it (an empty `asks` still asks: the room’s last person), unless a replay replaced it (#2294). Its keys are every field the test reads but `kind`: `status`, `answered`, `block`, `question`, `dismissed`, `asks` and `asksSeen`. Apps, progress blocks and answered cards aren’t in it.
 - **`markedItemsOf(list, name)`**: the items that pass the test now, in list order. The positions are a sorted array (`shared/sorted-positions.mjs`); the lazy build appends, and a patch inserts or drops its position by binary search. The array of items is kept until the index changes, so a turn’s several reads of one thread build it once.
 - **`firstMarked(list, name, pick)`**: the first that passes and `pick`, stopping there, as a `find` over the list did.
 - **`notePatched(list, p, patch)`** marks the position again in each index whose keys the patch sets: in if its item passes now, out if not. A move’s stub marks its position again too (`noteReplaced`). So the index is exact without a check on read; a card that opens again (an asking block its agent updates, `answered: false`, `block-update.mjs`) comes back by the patch that opens it, which sets one of the keys. `askAgain` patches only an open card’s `turnId`, so its card never left.

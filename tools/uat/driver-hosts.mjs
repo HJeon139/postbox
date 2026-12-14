@@ -92,6 +92,15 @@ export const keepUpdated = (kit, id) =>
     `fetch(${js(`/api/hosts/${encodeURIComponent(id)}/keep-updated`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: true }) }).then(async (r) => r.ok && (await r.json()).keepUpdated === true, () => false)`,
   );
 
+/**
+ * Asks a host to connect, through the page’s own request with its token, as Reconnect on its card does. Resolves once
+ * Postbox answered, whether or not it connected: the host’s status says which. @param {any} kit @param {string} id
+ */
+export const reconnect = (kit, id) =>
+  kit.ev(
+    `fetch(${js(`/api/hosts/${encodeURIComponent(id)}/retry`)}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ takeover: false }) }).then((r) => r.ok, () => false)`,
+  );
+
 /** Sets one setting’s field in the open editor, by the kind of control it is. @param {any} kit */
 async function setField(kit, id, key, value) {
   const cid = `#ho-${id}-${key.replace('.', '-')}`;
