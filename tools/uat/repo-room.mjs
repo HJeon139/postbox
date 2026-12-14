@@ -59,10 +59,7 @@ export function seedRepo(workspace, issue, root = ROOT, read = readIssue) {
 }
 
 /** What Postbox’s own tests need and a sandbox refuses: ps, which macOS runs with its owner’s rights, and a name’s lookup. */
-const FOR_OUR_TESTS = [
-  '(allow process-exec (literal "/bin/ps") (with no-sandbox))',
-  '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
-];
+const FOR_OUR_TESTS = ['(allow process-exec (literal "/bin/ps") (with no-sandbox))', '(allow network-outbound (literal "/private/var/run/mDNSResponder"))'];
 
 /**
  * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds. The checkout the run
