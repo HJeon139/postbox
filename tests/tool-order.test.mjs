@@ -33,6 +33,28 @@ test('an update and then a withdrawal, or an outcome, sent at once: both are mad
   await s.store.close();
 });
 
+test('a Stop while an agent’s update is stored: the withdrawal it sent after that isn’t made either', async () => {
+  const s = room({ store: await onDisk() });
+  await s.you('comment', [{ line: 3, text: 'Why first?' }]);
+  await s.settle();
+  s.rt.sendMessage(s.t.id, { text: '@author go on' });
+  await s.settle();
+  const author = s.tools('author');
+  const calls = [
+    author.update_block({ block: { id: 'plan', threads: [{ id: 'you-1-1', status: 'resolved' }] } }),
+    author.update_block({ block: { id: 'plan', withdraw: 'Not needed.' } }),
+    author.show_block({ block: { id: 'new', type: 'card', version: 1, fallback: 'New', body: 'New.' } }),
+  ];
+  s.rt.stop(s.se('author').id, { by: 'you' });
+  assert.deepEqual(
+    (await Promise.all(calls)).map((r) => [r.ok, r.message]),
+    calls.map(() => [false, 'Nothing was changed: the person stopped this turn.']),
+  );
+  assert.deepEqual([s.item().closed, s.item().block.threads[0].status], [undefined, 'open']);
+  await s.done();
+  await s.store.close();
+});
+
 test('new code of an app under review and then its retirement, sent at once: it’s retired, on its new version', async () => {
   const s = await appRoom({ required: ['critic'] }, { store: await onDisk() });
   await s.end('author');

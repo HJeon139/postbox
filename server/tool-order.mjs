@@ -3,6 +3,8 @@
 // made before the update it follows, which then opened the review again. Two calls come so at once from a host, whose
 // agent hears “sent” as each is queued, and from a backend that calls tools side by side.
 
+import { isStopped, TURN_STOPPED } from './review-change.mjs';
+
 /** The tools that change a block or an app, or read one to change it. */
 const ORDERED = ['show_block', 'update_block', 'review_block', 'show_app', 'update_app', 'retire_app'];
 
@@ -11,10 +13,10 @@ const UNDER_WAY = new WeakMap();
 
 /**
  * The tools with those in order: one called while another of the agent’s is under way starts once that ends, however it
- * does. With none under way it’s called at once, and answers at once if the tool does.
- * @param {any} apps @param {string} sessionId @param {Record<string, Function>} tools
+ * does, unless its turn was stopped meanwhile. With none under way it’s called at once, and answers at once if the tool
+ * does. @param {any} apps @param {string} sessionId @param {Record<string, Function>} tools @param {any} [turn]  the one they’re called in
  */
-export function orderedTools(apps, sessionId, tools) {
+export function orderedTools(apps, sessionId, tools, turn) {
   const last = UNDER_WAY.get(apps) ?? new Map();
   UNDER_WAY.set(apps, last);
   // A tool that calls another through `this` reaches the bare one, which waits for nothing.
@@ -22,7 +24,8 @@ export function orderedTools(apps, sessionId, tools) {
   for (const name of ORDERED)
     tools[name] = (/** @type {any[]} */ ...args) => {
       const before = last.get(sessionId);
-      const done = before ? before.then(() => raw[name].apply(raw, args)) : raw[name].apply(raw, args);
+      const call = () => raw[name].apply(raw, args);
+      const done = before ? before.then(() => (isStopped(turn) ? { ok: false, message: TURN_STOPPED } : call())) : call();
       if (typeof done?.then !== 'function') return done;
       const ended = done.then(
         () => {},

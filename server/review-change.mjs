@@ -11,6 +11,8 @@ import { linesBetween, restOf, workingThreads } from './review-working.mjs';
 
 /** What a call hears whose turn was stopped while its review was being stored. */
 export const TURN_STOPPED = 'Nothing was changed: the person stopped this turn.';
+/** Whether a turn was stopped, so that nothing it sent may land. A host’s call is let in: its agent heard “sent”. @param {any} turn */
+export const isStopped = (turn) => Boolean(turn?.abort?.signal.aborted && !turn.remote);
 
 /**
  * What a rule decides: what to answer with nothing written (says), or the threads as they’d be, with write(), which

@@ -5,7 +5,7 @@ import { validateBlock } from '../shared/catalog.mjs';
 import { appCodeOf } from './apps.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
-import { changeReview, TURN_STOPPED } from './review-change.mjs';
+import { changeReview, isStopped, TURN_STOPPED } from './review-change.mjs';
 import { addRequired } from './review-required.mjs';
 import { unreadOn } from './review-status.mjs';
 import { toldText } from './review-told.mjs';
@@ -23,7 +23,7 @@ import { withWords } from './review-working.mjs';
 export function updateReview(apps, sessionId, itemId, at, { block, alone, entries, wrong, names, given }) {
   const { where, se, turn } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
-  const may = () => (turn?.abort?.signal.aborted && !turn.remote ? { ok: false, message: TURN_STOPPED } : null);
+  const may = () => (isStopped(turn) ? { ok: false, message: TURN_STOPPED } : null);
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
     if (it.answered && it.answer?.read === false) return { says: unreadAnswer(apps, sessionId, where, it) };
     const list = addRequired(apps, se(), it, names);
