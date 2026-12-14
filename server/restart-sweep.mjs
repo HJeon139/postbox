@@ -1,5 +1,6 @@
 // What a restart does with the turns that were running when the server stopped (server/index.mjs).
 
+import { replacedReply } from '../shared/marked-items.mjs';
 import { waitsOnPerson } from '../shared/review-states.mjs';
 import { liveDetail } from '../shared/step-fold.mjs';
 import { fixEnded } from './apps.mjs';
@@ -109,9 +110,6 @@ export function stopStreaming(rt) {
 }
 
 const RUNNING = ['think', 'gen', 'tool', 'stopping'];
-
-/** Whether an item is a reply its replay replaced (server/remote/turns-resume.mjs), which the page doesn’t draw. @param {any} it */
-const replacedReply = (it) => it?.kind === 'agent' && it.status === 'replaced';
 
 /**
  * A replaced reply asks no one. A Postbox from before #2294 left its mark of asking the person, which made it the need

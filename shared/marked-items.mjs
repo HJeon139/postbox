@@ -11,6 +11,12 @@ import { dropSorted, placeSorted } from './sorted-positions.mjs';
 
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
 
+/**
+ * Whether an item is a reply its replay replaced (server/remote/turns-resume.mjs): the page draws nothing for it
+ * (app/js/speaker-line.mjs, drawsNothing), so it never waits for the person and no need may name it (#2294). @param {any} it
+ */
+export const replacedReply = (it) => it?.kind === 'agent' && it.status === 'replaced';
+
 /** The cards that wait while their status is open (server/card-needs.mjs, needOf). */
 const OPEN_KINDS = new Set(['hop', 'permission', 'toolask', 'viewask']);
 
@@ -18,14 +24,15 @@ const OPEN_KINDS = new Set(['hop', 'permission', 'toolask', 'viewask']);
  * Whether an item is a card that can still wait for the person: needOf can make a need of it, for some session and
  * turns (designs/508/2113-open-cards.md). A wake request, permission, tool request or view request while open; a block
  * that asks (an asking type, or AskUserQuestion's `question`) until answered; an agent's reply that failed and wasn't
- * dismissed, or that asks people who haven't all read it. An empty `asks` still asks, the room's last person (needFor).
- * It reads only fields that are its index's keys, so a patch that opens a card again marks it again.
+ * dismissed, or that asks people who haven't all read it, unless a replay replaced it. An empty `asks` still asks, the
+ * room's last person (needFor). It reads only fields that are its index's keys, so a patch that opens a card again
+ * marks it again.
  * @param {any} it
  */
 function waits(it) {
   if (OPEN_KINDS.has(it?.kind)) return it.status === 'open';
   if (it?.kind === 'block') return waitsOnPerson(it) || (!it.answered && it.question === true);
-  if (it?.kind !== 'agent') return false;
+  if (it?.kind !== 'agent' || replacedReply(it)) return false;
   return (it.status === 'failed' && !it.dismissed) || (Boolean(it.asks) && !it.asksSeen);
 }
 
