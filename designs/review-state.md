@@ -163,7 +163,7 @@ The only file that reads or writes inside `item.reviews`, for the server and the
 | `lastOf(item, who)`, `awaitsOf(item, who)` | the newest entry on any revision; what its author still has to answer. Sheet 6 reads the second |
 | `reviewersOf(item) → { who, handle?, personId?, verdict, revision, required }[]` | the line under the header: the required in their order, then anyone else whose verdict stands |
 | `withEntry(item, entry, resolved)`, `answeredBy(item, threads)`, `unheardBy(item, who)` | the writes, each the item’s patch |
-| `spokenIn(item)`, `verdictsOn(item, revision)` | the two reads left: the threads an author can’t drop, and the revision menu’s verdicts |
+| `verdictsOn(item, revision)` | the read left: the revision menu’s verdicts |
 | `REVIEW_KEYS` | the item’s fields its answers depend on, which `marked-items` watches |
 
 ```js
@@ -309,7 +309,7 @@ Three limits bind, measured on `main` with the video change in, and with these w
 | Antigravity’s rules file, 12,000 characters in the longest case | `tests/agent-worktree-folders.test.mjs` | 11,797 | 11,803 |
 | the tool list, 49,152 bytes | `tests/block-json-schema.test.mjs` | 49,056 | 49,068 |
 
-Sheet 6 has to bring its own cuts to the first. No limit moved.
+No limit moved. Sheet 6 brought its own cuts ([`architecture/review-updates.md`](architecture/review-updates.md), “What agents read”).
 
 **The guide:**
 > - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked to approve it, or decides; agents to judge it.
