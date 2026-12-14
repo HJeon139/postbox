@@ -4,12 +4,14 @@
 export const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
-/** Whether the event’s target takes keys itself, so they don’t scroll the page. @param {EventTarget | null} target */
-const takesKeys = (target) => target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+/** What takes a key itself, so it doesn’t scroll the page: a field, and a button that Space presses. @param {KeyboardEvent} e */
+const takesKey = ({ target, key }) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.closest(key === ' ' ? 'input, textarea, select, button' : 'input, textarea, select') !== null);
 
 /** Whether this input can scroll the page. @param {Event} e */
 export function canScroll(e) {
   if (e.type === 'pointerdown') return e.target === document.documentElement;
-  if (e.type === 'keydown') return SCROLL_KEYS.has(/** @type {KeyboardEvent} */ (e).key) && !takesKeys(e.target);
+  if (e.type === 'keydown') return SCROLL_KEYS.has(/** @type {KeyboardEvent} */ (e).key) && !takesKey(/** @type {KeyboardEvent} */ (e));
   return true;
 }

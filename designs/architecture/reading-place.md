@@ -14,7 +14,7 @@ Each box that scrolls has one owner of the place, and the owner holds one elemen
 4. what’s under the mouse;
 5. what’s at the middle of the view.
 
-With something over the page, as a sheet, what was held still is, while it’s in sight. While the conversation follows its end, only 1 holds, and otherwise the end does, until the person opens a field in it or types in one, by mouse or key: that stops following, so 2 holds and the messages that arrive don’t take the field away. They go back to the end themself. The message box isn’t in the conversation, so writing there goes on following.
+With something over the page, as a sheet, what was held still is, while it’s in sight. While the conversation follows its end, only 1 holds, and otherwise the end does, until the person opens a field in it or types in one, by mouse or key: that stops following, so 2 holds and the messages that arrive don’t take the field away. Once they’ve sent what they typed (a form, a review, or the answer on a permission card), the view follows the end again, so they see what the agent says to it, unless they’ve scrolled since, or weren’t following it when the field opened. A draft they save or cancel sends nothing and moves nothing: the view stays with what they read until they send it, or go to the end themself. The message box isn’t in the conversation, so writing there goes on following.
 
 The rule is in `app/js/reading-rule.mjs`. What the person did last wins in 2, since focus stays shown where a key left it: a reply sent by key leaves it on its thread’s Reply, and they then point at a comment above and read on there. Held first whatever came after, as it was at first, the button took that comment 110 to 146 px away with the next two replies. The keyboard’s focus on a control doesn’t end 3, though typing does: a link followed by Enter keeps its focus.
 
@@ -150,7 +150,7 @@ The note is found in the lines of the one review drawn again, as drawing it is. 
 - **A field that opens** shows whole, with its buttons, where there’s room for it: clear of the message box in the conversation and the panel, and of the review’s header and its controls full screen, by where those are then (`focus-clear.mjs`). The browser counts what they cover as in view.
 - **Full screen** has an owner of its own from opening to closing, which stops once its box leaves the page. It holds a jump’s target as the conversation does. The conversation’s owner never takes an element inside it. “In sight” is between its header and its controls, which stick to the edges and are never held. The person’s own redraws keep the box, as an agent’s do: replaced, the view went to the top, 3,825 to 6,588 px away. A video in it plays on (`keepLive`, [`review-media.md`](review-media.md)).
 - **The person’s own redraw** holds the control they used, so a choice of view or revision by keyboard doesn’t move its own header away. A thread opened holds its line, “Show more” the comment before it.
-- **Late diagrams, math and images** change a size, and the owner puts the element back. A message taller than the view is held beside a neighbor the browser hasn’t drawn, since none of that neighbor is in sight.
+- **Late diagrams, math and images** change a size, and the owner puts the element back. A message that reaches past an edge of the view is held though the browser hasn’t drawn its neighbor there, since none of that neighbor is in sight.
 - **The conversation’s paging** moves the view by what it put above (`carryView`), apart from the place and the person’s unheard scroll.
 - **A review that moves to the end** takes the person along if it’s across the middle of the view or they’re typing in it, as [`../review-experience.md`](../review-experience.md) has it. That goes by what’s held, since the focus leaves with the old block. A mouse resting on it doesn’t. At the end there can be no room below to put it back where it was, so it’s as near as there is. Where the newest message isn’t on the page, its line that says it moved holds the place.
 
@@ -188,6 +188,7 @@ If the person clicks or types before that, what they see stays where it is: from
 | 4.9 to 4.11, 4.15 to 4.20 | the rule, `keepUsed`, `jumpBack`, `outdated` | `review-reading-acts.spec.mjs`; and in `review-reading-controls.spec.mjs`, a control found as itself among others that read the same |
 | 4.15, by key and then by mouse | `holdsFocus` | `review-reading-last.spec.mjs` |
 | 4.23 | `readsField`, `focus-clear.mjs` | `review-fields.spec.mjs`: each way a field opens, in each place |
+| 4.24 | `readsField`, `answered` in `view-state.mjs` | `review-fields-sent.spec.mjs`: a form, a review and drafts; `permission-cards.spec.mjs` |
 | 4.12, 4.13 | `side-open.mjs`, then the panel’s owner | `review-topic-open.spec.mjs`, with the diagram held back |
 | 4.14 | `keepRoom` | `review-shorter-at-end.spec.mjs`: a review that loses under half the view’s 900 px, and one that loses more |
 | Cost | `noteOf`, `findMark` | `review-reading-cost.spec.mjs`: layouts an update and a wheel turn at 60 and 3,000 lines, and a note that isn’t found while an agent streams |

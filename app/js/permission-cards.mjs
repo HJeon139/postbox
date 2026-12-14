@@ -51,7 +51,7 @@ export function permissionBlock(it, ctx) {
   const open = it.status === 'open';
   const act = (action, values = {}) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values })
-      .then(focusComposer)
+      .then(ctx.answered)
       .catch((e) => {
         // A repeat (a double click, another tab) is answered already, and the card redraws from that (#2003).
         if (e.code === 'answered') return;

@@ -115,7 +115,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const hostTurns = hostTurnsList(threadId);
 
   const draw = (it, prev) => {
-    const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => redrawForPerson(it.id) };
+    const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => redrawForPerson(it.id), answered };
     const node = renderItem(it, prev, ctx);
     messageActions(node, it, ctx);
     node.dataset.key = it.id;
@@ -153,6 +153,11 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // An item that now draws nothing, or something again, moves the speaker line to or from the one after it (#1654),
     // in place where it can, so an app there keeps its frame.
     if (old && old.hidden !== n.hidden && list[i + 1]) speakerLine(list, i + 1);
+  };
+  /** The person answered something here: focus goes to the message box, and the view back to its end if a field stopped that. */
+  const answered = () => {
+    focusComposer();
+    view.answered();
   };
   /** The person asked for it, in the item: what they used there stays where it is (view-jump.mjs). */
   const redrawForPerson = (/** @type {string} */ id) => {
@@ -468,7 +473,7 @@ function renderItem(it, prev, ctx) {
         const sent = it.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(it.block, false) } : values;
         const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
         // A thread’s resolve or reopen keeps focus on the thread’s control (#2215); an answer hands it to the composer.
-        if (action !== '@status') focusComposer();
+        if (action !== '@status') ctx.answered();
         return r;
       };
       return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { ...ctx, act }), it.work ? workChip(it, ctx) : null);

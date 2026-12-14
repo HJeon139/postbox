@@ -16,6 +16,8 @@ export function newView({ el, inPanel, nodes, was }) {
     nodes,
     unseen: was?.unseen ?? 0,
     stuck: !was,
+    // Whether a field they opened or typed in is what stopped the view following, with no scroll of theirs since.
+    back: false,
     anchor: was?.anchor ?? null,
     pinned: false,
     smoothing: false,
