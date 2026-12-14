@@ -32,15 +32,20 @@ export function placeError(b, c, i) {
 
 /**
  * Where the update puts each stored thread: on its text in the new one (follow), or outdated. Unchanged text moves none.
- * A review that changes format has nothing of what its threads were on: an app’s parts, or a text’s lines.
+ * A review that changes format has nothing of what its threads were on, an app’s parts or a text’s lines, so each is outdated.
  * @param {any} existing @param {any} block @returns {(t: any) => any}
  */
 export function placedIn(existing, block) {
   const from = existing.block.content;
   const revision = existing.revision ?? 1;
-  if (from === block.content) return (t) => t;
-  if (typeof from !== 'string') return (t) => (typeof t.line === 'number' ? t : goneAt(t, { revision, excerpt: t.anchor ?? '', row: 0 }));
-  const { at } = typeof block.content === 'string' ? places(from, block.content) : { at: () => null };
+  const isApp = (/** @type {any} */ b) => b.format === 'app';
+  if (isApp(existing.block) !== isApp(block)) {
+    const lines = splitLines(from);
+    const part = (/** @type {any} */ t) => ({ excerpt: t.anchor ?? '', row: 0 });
+    return (t) => goneAt(t, { revision, ...(isApp(block) && typeof t.line === 'number' ? excerptOf(lines, t.line, t.endLine ?? t.line) : part(t)) });
+  }
+  if (isApp(block) || from === block.content) return (t) => t;
+  const { at } = places(from, block.content);
   const was = splitLines(from);
   return (t) => follow(t, { at, was, revision });
 }
