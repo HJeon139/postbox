@@ -195,12 +195,12 @@ function formsOf(path) {
  */
 function inUse(store, { dir, project, persona }) {
   if (known(store, 'project', project) && known(store, 'persona', persona)) return true;
-  const { projects, personas, sessions } = store.state;
   const here = formsOf(dir).map((d) => d + sep);
   const uses = (/** @type {unknown} */ folder) => typeof folder === 'string' && formsOf(folder).some((f) => here.some((d) => `${f}${sep}`.startsWith(d)));
-  return [projects, personas, sessions].some((records) =>
-    Object.values(records).some((r) => [r.folder, ...(r.addDirs ?? []), ...(r.readDirs ?? [])].some(uses)),
-  );
+  // As written, so a folder given behind a commit still under way counts.
+  const agents = Object.keys(store.state.personas).map((id) => store.pending.persona(id) ?? {});
+  const records = [...Object.values(store.pending.projects()), ...agents, ...Object.values(store.pending.sessions())];
+  return records.some((r) => [r.folder, ...(r.addDirs ?? []), ...(r.readDirs ?? [])].some(uses));
 }
 
 /** The worktrees under `<data>/worktrees` whose persona or project doesn’t exist now. @param {import('../store.mjs').Store} store @param {string} workRoot @returns {Promise<Made[]>} */
