@@ -8,6 +8,7 @@ import { ago, fill, h, icon } from './dom.mjs';
 import { loginCommand, signInOf } from './host-signins.mjs';
 import { confirmInstall, confirmTakeover } from './hosts-confirm.mjs';
 import { openEditor } from './hosts-editor.mjs';
+import { foundViaLogin, loginLookupView } from './hosts-login.mjs';
 import { command, commandsIn, withCode } from './hosts-parts.mjs';
 import { updateShown } from './keep-updated.mjs';
 import { keepFocus, say, toast } from './ui.mjs';
@@ -216,13 +217,14 @@ const welcomeView = (host, w) => {
         'dd',
         { style: { overflowWrap: 'anywhere' } },
         x?.path
-          ? `${x.version ?? 'Version unknown'} at ${x.path}${SIGN_IN_WORDS[signIn ?? ''] ?? ''}`
+          ? `${x.version ?? 'Version unknown'} at ${x.path}${foundViaLogin(x) ? ', found through your login shell' : ''}${SIGN_IN_WORDS[signIn ?? ''] ?? ''}`
           : `Not found${x?.looked?.length ? `. The daemon looked in ${x.looked.join(', ')}` : ''}. Install it there, or set its path in this host’s settings.`,
       ),
     );
   }
   return [
     h('dl.facts.ho-found', { 'aria-label': `What Postbox found on ${host.name}` }, facts),
+    loginLookupView(w),
     signedOut.map(([name, label]) => signedOutView(host, name, label)),
     (w.problems ?? []).map((/** @type {{ code: string, message: string }} */ p) => problemView(host, p)),
   ];
