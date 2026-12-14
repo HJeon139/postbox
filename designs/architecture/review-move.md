@@ -132,7 +132,7 @@ The pass after start (`server/review-pass.mjs`) does only this, for one review a
 
 - A thread opens by itself for the person’s own words in an event, never because a load brought them in.
 - While anything is missing, the count of what waits comes from `counts` and `waits`, Edit isn’t offered in a thread whose comments aren’t all here, and no thread counts as deleted. A thread whose first comment isn’t here says “Loading comments” for whose it is and its words, and an Edit box open in one keeps what was typed. What Approve says it resolves is what the page shows, which is all it sends. After Postbox reads its data again, no words are kept but those of a thread being written in, since another comment may have an unsaved one’s number.
-- While the person follows the end, the review holds no place of its own: the conversation keeps the view there, and a place held too took the person’s next turn of the wheel back.
+- What the person reads stays where it is as the rest comes in, by the rule every redraw follows ([`reading-place.md`](reading-place.md)), and one who follows the end still does.
 - A failure says “The rest of the comments didn’t load”, why, and has “Try again”. A review that lost lines says how many, on the page and in `read_message`, from the file as it’s read.
 
 `GET /api/threads/:id/items/:itemId/review` answers with every thread, in the order they were started, and `{ size, lost, revision, epoch }`, through `publicReview` in `server/public-state.mjs`. Every miss is the same 404 ([security-boundaries.md](security-boundaries.md), “What reaches the browser”).
