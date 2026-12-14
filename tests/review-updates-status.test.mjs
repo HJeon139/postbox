@@ -154,6 +154,15 @@ test('6.9 what the person set is past once a reviewer’s reply changed it, thou
   await s.done();
 });
 
+test('6.9 an unread status the thread no longer has holds nothing: this update’s text took the comment the person reopened', async () => {
+  const s = await working([on('a', { status: 'resolved' })]);
+  s.sets('open');
+  const said = s.send({ content: LINES.toSpliced(1, 1).join('\n'), threads: [{ id: 'a', comments: [{ text: 'Cut.' }] }] });
+  assert.equal(s.thread('a').status, 'open', 'the author’s reply opens it');
+  assert.doesNotMatch(said, /which you haven’t read yet/);
+  await s.done();
+});
+
 test('6.9 a reviewer’s new comment, or its words in an open one, hold nothing back', async () => {
   const s = await working([on('a')]);
   s.critic({
