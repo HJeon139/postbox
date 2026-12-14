@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.33.1 (2026-12-14)
+
+### Fixes
+
+- **reviews:** an app’s new code looks for its reviews in its own conversation alone
+- **reviews:** new code of an app under review is the review’s next revision at once
+
 ## 5.33.0 (2026-12-14)
 
 ### Features
