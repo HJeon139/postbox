@@ -2,6 +2,25 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.39.0 (2026-12-14)
+
+### Features
+
+- **review:** what a person reads in a review stays where it is while agents work on it
+
+### Fixes
+
+- **review:** with the mouse on a diagram, a wheel turn as the review is drawn anew keeps the place
+- **review:** in a line a revision changed, what's read goes by the line's start
+- **review:** after a comment box closes at the end, what's read there stays
+- **review:** once the person sends what they typed, the view follows again
+- **review:** what's read near an end of a long review is held
+- **review:** a field that opens below the window is scrolled clear of the message box too
+- **review:** a field opened or typed in at the end of the conversation stays in sight
+- **review:** full screen, a field opens clear of the header and the controls
+- **review:** what a jump went to holds the view only while it's in sight
+- **review:** the last thing a person did says where they read, the mouse or a key
+
 ## 5.38.0 (2026-12-14)
 
 ### Features
