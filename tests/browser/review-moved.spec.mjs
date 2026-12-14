@@ -1,9 +1,10 @@
-// A review with more comments than its item has (#2217, designs/review-cases.md, rows 7.13 and 7.26 to 7.48): it draws
+// A review with more comments than its item has (#2217, designs/review-cases.md, rows 7.13, 7.26 to 7.48, 7.51 and 7.52): it draws
 // the newest at once, asks for the rest only when the person looks at something that isn’t there, and says so while it
 // waits, or when it can’t. Each change after that is drawn from its event alone.
 
 import { expect, test } from '@playwright/test';
-import { allowPageError, failOnPageErrors, settled, synced } from './postbox.mjs';
+import { fail, reload } from '../../server/store-retry.mjs';
+import { allowPageError, allowServerLog, failOnPageErrors, settled, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { again, lineOf, lines, many, say, threadOf, wholeReviews } from './review-moved.mjs';
 import { roundsRoom } from './review-rounds.mjs';
@@ -232,4 +233,62 @@ test('the person’s own comments open no thread as the rest comes in, and anoth
     await expect(at.locator(`[data-block-item="${r.itemOf().id}"] .rv-waiting`)).toHaveText('32 open');
   }
   await tab.close();
+});
+
+test('7.51 a finished comment from an older revision is opened again by a reply: its line says it’s loading, then whose it is and its words', async ({
+  page,
+}) => {
+  const r = await room.open(page, 'Back in the draft', { content: lines(40) });
+  // One more open than the first page has, once it’s back, and it’s the oldest.
+  await many(r, 21);
+  await say(r, { resolve: ['critic-1'] });
+  await r.reviseTo(`${lines(40)}\nMore.`, lines(40));
+  const rest = await wholeReviews(page);
+  const letGo = rest.hold();
+  await again(r, page, room.app);
+  await expect(ones(r)).toHaveCount(20);
+  expect(rest.asked()).toBe(0);
+  await say(r, { reopen: ['critic-1'], comments: [{ threadId: 'critic-1', text: 'Not yet.' }] });
+  await synced(page, room.app);
+  await expect(lineOf(r, 'critic-1')).toContainText('Loading comments');
+  await expect(lineOf(r, 'critic-1')).not.toContainText('Code');
+  await waiting(r).click();
+  await expect(page.getByRole('menuitem').filter({ hasText: 'Loading comments' })).toContainText('line 1');
+  await page.keyboard.press('Escape');
+  letGo();
+  await expect(lineOf(r, 'critic-1')).toContainText('critic');
+  await expect(lineOf(r, 'critic-1')).toContainText('Point 0.');
+  expect(rest.asked(), 'asked for once, unprompted').toBe(1);
+});
+
+test('7.52 Retry while an Edit box is open on a comment that’s no longer here: the review is drawn, the box has what was typed, and Try again brings the rest', async ({
+  page,
+}) => {
+  const r = await room.open(page, 'Editing through a Retry', { content: lines(40) });
+  await many(r, 1);
+  await room.app.rt.act(r.thread.id, r.itemOf().id, 'submit', { verdict: 'comment', comments: [{ threadId: 'critic-1', text: 'Mine.' }] }, 1);
+  const id = 'critic-1';
+  await synced(page, room.app);
+  await threadOf(r, id)
+    .getByRole('button', { name: /^Edit your sent comment/ })
+    .click();
+  const box = r.block.getByRole('textbox', { name: /^Edit your sent comment/ });
+  await box.fill('Mine, and why.');
+  for (const text of ['One.', 'Two.', 'Three.']) await say(r, { comments: [{ threadId: id, text }] });
+  await synced(page, room.app);
+  const rest = await wholeReviews(page);
+  const works = rest.fail(UNREAD);
+  allowPageError(page, /status of 503/, { times: 1 });
+  allowServerLog(/can’t write its event log \(EIO\)/);
+  await room.app.store.flush();
+  fail(room.app.store, Object.assign(new Error('gone'), { code: 'EIO' }));
+  await reload(room.app.store);
+  await synced(page, room.app);
+  await expect(r.block.getByRole('alert').filter({ hasText: 'didn’t load' })).toContainText(UNREAD);
+  await expect(box).toHaveValue('Mine, and why.');
+  works();
+  await r.block.getByRole('button', { name: 'Try again' }).click();
+  await expect(r.block.locator('.rv-rest')).toHaveCount(0);
+  await r.block.getByRole('button', { name: 'Send correction' }).click();
+  await expect.poll(() => r.itemOf().block.threads[0].comments.at(-1)).toMatchObject({ author: 'you', text: 'Mine, and why.', edited: true });
 });

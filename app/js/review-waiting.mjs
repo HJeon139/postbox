@@ -8,7 +8,7 @@ import { isMine, mineAddressed } from './review-offers.mjs';
 import { firstWords, setOpen } from './review-one-line.mjs';
 import { backToThread } from './review-revisions.mjs';
 import { whereOf } from './review-threads.mjs';
-import { countsOf } from './review-whole.mjs';
+import { countsOf, standIn } from './review-whole.mjs';
 import { openMenu } from './ui.mjs';
 
 /** Goes to a thread in the draft: opened, in view, with focus on its line. @param {any} item @param {any} ctx @param {string} id */
@@ -45,8 +45,8 @@ export function waitingButton(item, b, threads, ctx) {
   const n = countsOf(item) ?? { open: open.length, mine: addressed.length };
   if (!n.open && !n.mine) return null;
   const row = (/** @type {any} */ t) => ({
-    label: `${authorName(t.comments[0].author).replace(/^@/, '')} · ${whereOf(t, { b })}`,
-    desc: firstWords(t),
+    label: t.comments[0].missing ? whereOf(t, { b }) : `${authorName(t.comments[0].author).replace(/^@/, '')} · ${whereOf(t, { b })}`,
+    desc: t.comments[0].missing ? standIn(item) : firstWords(t),
     run: () => goTo(item, ctx, t.id),
   });
   const list = (/** @type {string} */ heading, /** @type {any[]} */ of) => (of.length ? [{ heading }, ...of.map(row)] : []);

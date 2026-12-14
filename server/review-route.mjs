@@ -19,6 +19,7 @@ export async function servedReview({ store, apps: { reviews } }, threadId, itemI
       const threads = await allThreads(reviews, book);
       return {
         size: book.index.size,
+        lost: book.index.lost,
         revision: book.item.revision ?? 1,
         threads: threads.map(({ thread, now }) => ({ ...wireThread(thread), ...now })),
       };

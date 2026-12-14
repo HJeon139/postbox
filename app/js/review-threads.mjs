@@ -66,7 +66,14 @@ function threadOf(t, env) {
   // Held open once, it stays open when what held it is gone.
   if (held) setOpen(itemId, t.id);
   const open = isOpen(itemId, t.id);
-  const at = { open, held, place: whereOf(t, env), alone: Boolean(env.alone), status: statusTag(t, env) };
+  const at = {
+    open,
+    held,
+    place: whereOf(t, env),
+    alone: Boolean(env.alone),
+    status: statusTag(t, env),
+    unread: t.comments[0]?.missing ? standIn(env.item) : null,
+  };
   const node = h(
     'div.rv-thread',
     { class: t.status === 'resolved' ? 'resolved' : '', 'data-thread': t.id },

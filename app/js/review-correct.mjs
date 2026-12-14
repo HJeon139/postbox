@@ -33,6 +33,9 @@ export function correctionOf(id) {
 /** The place in a thread of the person’s last comment, the one a correction replaces; -1 when there’s none. @param {any} t */
 export const lastMine = (t) => t.comments.findLastIndex((/** @type {any} */ c) => c.author === PERSON);
 
+/** What the person sent last in a thread, or nothing while that isn’t here (review-whole.mjs). @param {any} t */
+const sentIn = (t) => t.comments[lastMine(t)]?.text ?? '';
+
 /** Where a thread is, as its correction’s box and button name it. @param {any} t @param {any} b */
 // An outdated thread’s place is on the revision its text went in (#2213), not the one on screen.
 const placeIn = (t, b) => `${placeOf(placeKey(t, b), b)}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`;
@@ -42,9 +45,9 @@ export function correctButton(t, { b, itemId, rerender }) {
   const open = () => {
     const d = correctionOf(itemId);
     const other = b.threads.find((/** @type {any} */ x) => x.id === d.correcting);
-    if (other && d.correctingText !== other.comments[lastMine(other)].text) d.typed.set(other.id, d.correctingText);
+    if (other && d.correctingText !== sentIn(other)) d.typed.set(other.id, d.correctingText);
     d.correcting = t.id;
-    d.correctingText = d.typed.get(t.id) ?? t.comments[lastMine(t)].text;
+    d.correctingText = d.typed.get(t.id) ?? sentIn(t);
     d.typed.delete(t.id);
     d.correctingSelection = null;
     d.correctFocus = true;
@@ -106,9 +109,9 @@ export function correctionBox(t, { b, itemId, rerender, correct }) {
     mark: 'data-correcting',
     opened: 'correctFocus',
     fields: ['correctingText', 'correctingSelection'],
-    text: typeof d.correctingText === 'string' ? d.correctingText : t.comments[lastMine(t)].text,
+    text: typeof d.correctingText === 'string' ? d.correctingText : sentIn(t),
     quote: null,
-    was: t.comments[lastMine(t)].text,
+    was: sentIn(t),
     saveLabel: 'Send correction',
     hint: 'What you sent stays, with this after it.',
     onSave: send,

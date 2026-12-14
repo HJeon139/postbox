@@ -12,13 +12,14 @@ import { h } from './dom.mjs';
  * thread here is on an older revision’s text. heard: events’ threads, until it’s drawn. said: the threads the person said
  * something in since they were last asked for; writing: those they write in. next: an answer newer than the item.
  * @typedef {{ size: number, epoch: string, revision: number, whole: boolean, behind: boolean, threads: Map<string, any>, heard: any[],
- *   said: Set<string>, writing: Set<string>, asking: boolean, failed: string, next: any, page: any, inline: any, drawn: any }} Hand
+ *   lost: number, said: Set<string>, writing: Set<string>, asking: boolean, failed: string, next: any, page: any, inline: any, drawn: any }} Hand
  */
 /** @type {Map<string, Hand>} */
 const hands = new Map();
 /** @param {any} item @returns {Hand} */
 const empty = (item) => ({
   size: -1,
+  lost: 0,
   epoch: client.epoch,
   revision: item.revision ?? 1,
   whole: false,
@@ -124,7 +125,7 @@ function caughtUp(hand, item) {
 function otherHistory(hand, review) {
   const known = new Set(review.first.map((/** @type {any} */ t) => t.id));
   const threads = new Map([...hand.threads].filter(([id]) => hand.writing.has(id) && !known.has(id)));
-  Object.assign(hand, { epoch: client.epoch, size: -1, next: null, heard: [], threads });
+  Object.assign(hand, { epoch: client.epoch, size: -1, lost: 0, next: null, heard: [], threads });
 }
 
 /**
@@ -179,7 +180,9 @@ export function restNote(item, { threads, past, isApp, threadId }) {
   if (!hand || (hand.whole && !hand.behind)) return null;
   if (hand.failed) return failedNote(item, threadId, hand.failed);
   const inDraft = threads.filter((t) => ['open', 'addressed'].includes(t.status) || t.started === (item.revision ?? 1)).length;
-  const lacks = hand.behind || past || isApp || item.review.counts.draft > inDraft || [...hand.writing].some((id) => !hand.threads.has(id));
+  // One that came back to the draft may have only what was just said in it.
+  const begun = threads.every((t) => !t.comments[0]?.missing);
+  const lacks = hand.behind || !begun || past || isApp || item.review.counts.draft > inDraft || [...hand.writing].some((id) => !hand.threads.has(id));
   if (!lacks) return null;
   queueMicrotask(() => askWhole(item, threadId));
   return h('p.small.dim.rv-rest', { role: 'status' }, 'Loading comments');
@@ -199,7 +202,7 @@ export const standIn = (item) => (handOf(item)?.failed ? 'These comments didn’
 
 /** What a review’s journal lost, or nothing. @param {any} item */
 export function lostNote(item) {
-  const n = item.review?.lost;
+  const n = Math.max(item.review?.lost ?? 0, handOf(item)?.lost ?? 0);
   if (!n) return null;
   return h(
     'p.small.dim.rv-rest',
@@ -222,7 +225,8 @@ export async function askWhole(item, threadId, again = false) {
     const got = await r.json().catch(() => null);
     if (!r.ok) throw new Error(got?.error ?? 'Postbox didn’t answer.');
     // Older than what was heard since: those events are still here. Newer than the item: it waits for that event.
-    if (got.epoch === epoch) hand.next = { size: got.size, revision: got.revision, threads: new Map(got.threads.map((/** @type {any} */ t) => [t.id, t])) };
+    if (got.epoch === epoch)
+      hand.next = { size: got.size, lost: got.lost, revision: got.revision, threads: new Map(got.threads.map((/** @type {any} */ t) => [t.id, t])) };
   } catch (e) {
     hand.failed = e instanceof TypeError ? 'Postbox didn’t answer.' : /** @type {Error} */ (e).message;
   }

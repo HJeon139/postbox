@@ -74,10 +74,11 @@ export function firstWords(t) {
 /**
  * The line: a button that opens the thread under it, or closes it. Its name is what it shows, with where the thread is.
  * @param {any} t
- * @param {{ open: boolean, held: boolean, place: string, alone: boolean, status: any, toggle: () => void }} at
- *   held: it has something of the person’s in it, so it stays open; place: where it is; alone: with no text to be under
+ * @param {{ open: boolean, held: boolean, place: string, alone: boolean, status: any, unread: string | null, toggle: () => void }} at
+ *   held: it has something of the person’s in it, so it stays open; place: where it is; alone: with no text to be under;
+ *   unread: what stands for who started it and their words, while those aren’t here
  */
-export function threadLine(t, { open, held, place, alone, status, toggle }) {
+export function threadLine(t, { open, held, place, alone, status, unread, toggle }) {
   const replies = t.comments.length - 1;
   return h(
     'button.rv-one',
@@ -90,12 +91,12 @@ export function threadLine(t, { open, held, place, alone, status, toggle }) {
       onclick: () => held || toggle(),
     },
     icon('right', 'i-sm'),
-    h('b', authorName(t.comments[0].author).replace(/^@/, ''), h('span.sr-only', alone ? ' ' : ` on ${place} `)),
+    h('b', unread ? '' : authorName(t.comments[0].author).replace(/^@/, ''), h('span.sr-only', alone ? ' ' : ` on ${place} `)),
     alone ? h('span', place) : null,
     status,
     // Opened, the whole of both is right under it.
     open || typeof t.quote !== 'string' ? null : h('q.rv-quote', t.quote),
-    h('span.rv-words', open ? '' : firstWords(t)),
+    h('span.rv-words', unread ?? (open ? '' : firstWords(t))),
     replies ? h('span.dim.rv-count', plural(replies, 'reply', 'replies')) : null,
   );
 }

@@ -15,7 +15,10 @@ const PIECE = 100;
 export const wholeReview = (reviews, threadId, itemId) =>
   reviews.read(threadId, itemId, async (book) => {
     const threads = await allThreads(reviews, book);
-    return { ...book.item, block: { ...book.item.block, threads: threads.map(({ now }) => now) } };
+    const { item, index } = book;
+    // Damaged since its last change, its item doesn’t say so yet.
+    const review = item.review && { ...item.review, lost: index.lost };
+    return { ...item, ...(review ? { review } : {}), block: { ...item.block, threads: threads.map(({ now }) => now) } };
   });
 
 /**

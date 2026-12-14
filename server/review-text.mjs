@@ -61,11 +61,12 @@ function saidIn(th) {
  * on a host gets with Postbox connected. @param {any} it  a review’s item
  */
 function restOfReview({ id, block, review }) {
-  if (block.threads || !review?.counts.comments) return '';
+  if (!review) return '';
   const { comments, open, addressed, resolved, outdated } = review.counts;
   const lost = review.lost
     ? ` ${count(review.lost)} ${review.lost === 1 ? 'entry' : 'entries'} of its comments couldn’t be read: their file was damaged or cut short.`
     : '';
+  if (block.threads || !comments) return lost.trim();
   const here = review.first.reduce((/** @type {number} */ n, /** @type {any} */ t) => n + t.said.length, 0);
   if (here === comments) return lost.trim();
   const threads = open + addressed + resolved + outdated;

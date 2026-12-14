@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import { test } from 'node:test';
+import { servedReview } from '../server/review-route.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
-import { room as requiredRoom } from './review-required-fixture.mjs';
+import { heldTurns, room as requiredRoom } from './review-required-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A room on disk whose review’s files answer to faults.open, called with each one’s path. @param {any} [faults] */
@@ -254,4 +255,23 @@ test('3a.36a one person’s approval leaves another’s comment that was resolve
   assert.equal(s.item().block.threads.find((/** @type {any} */ t) => t.id === 'you-1-1').status, 'addressed');
   await s.done();
   await s.store.close();
+});
+
+test('#2217 a journal damaged since its last change: whoever reads the review whole is told how much is lost', async () => {
+  const s = await room();
+  for (const text of ['One.', 'Two.', 'Three.'])
+    assert.equal((await s.tools('critic').review_block({ blockId: 'plan', comments: [{ line: 3, text }] })).ok, true);
+  await s.store.flush();
+  const { id } = s.item();
+  await s.done();
+  await s.store.close();
+  const path = `${s.dir}/reviews/${s.t.id}/${id}.jsonl`;
+  await fs.writeFile(path, (await fs.readFile(path, 'utf8')).replace('Two.', 'Tow.'));
+  const store = await new Store(s.dir).load();
+  const { rt: now } = heldTurns(store);
+  const critic = arrange.agentIn(now, s.t.id, 'critic');
+  const { message } = await now.toolsFor(critic.id).read_message({ id });
+  assert.match(message, /Three\.\n\n1 entry of its comments couldn’t be read: their file was damaged or cut short\.$/);
+  assert.equal((await servedReview(now, s.t.id, id))?.lost, 1);
+  await store.close();
 });
