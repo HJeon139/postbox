@@ -104,6 +104,8 @@ test('a video the person plays goes on through their own change in the review, a
   await viewRadio(block, 'Lines').click();
   const video = block.locator('video');
   await play(video);
+  // With room below it for the box they open, which otherwise scrolls until it shows whole.
+  await scrollTo(video, 120);
   await away(page);
   const was = await topOf(video);
   const player = await video.elementHandle();
