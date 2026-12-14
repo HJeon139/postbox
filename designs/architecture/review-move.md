@@ -75,7 +75,7 @@ It’s the next revision of each open review of the app, in the same write as th
 
 ### A finished thread, named
 
-No revision moves a finished thread. When a rule names one, it’s given where its text is now: on its line if every revision since kept that, on its quote where the draft has it once, or off its text with the old one quoted (`threadNow`, from `reopen` in `server/review-moves.mjs`). The rules, `read_message` and the page’s route read it alike. An inline review followed it at each revision instead, which differs for a quote the draft has twice: that’s off its text here.
+No revision moves a finished thread. When a rule names one, it’s given where its text is now: on its line if every revision since kept that, on its quote where the draft has it once, or off its text with the old one quoted (`threadNow`, from `reopen` in `server/review-moves.mjs`). The rules, `read_message` and the page’s route read it alike. An inline review followed it at each revision instead, which differs in three ways. A quote the draft has twice is off its text here. Text that went and came back while the thread was finished has it on its text again. And one whose text is gone names the revision it finished on, with its line there, not the last that had the text.
 
 ### The move
 
@@ -170,7 +170,7 @@ A change costs nothing for the room’s length or the finished threads but for o
 
 - **Killed anywhere** (`tests/review-move-kill.test.mjs`, rows 7.2 to 7.4): a room on the code as released, whose old review moves and then takes one of each kind of change. Before and after every write and sync of the log and the journal it’s opened as a kill there leaves it, and as a power cut does. Each time the review is as one act left it, with that act’s wakes and no others, and takes the next comment. Leaving out the sync, writing the wake in another run, or leaving the threads in the item each fails it.
 - **The same before and after** (`tests/review-move.test.mjs`): 40 random old reviews, one of 700 threads, read back equal once moved, and after a restart.
-- **The rules** (`tests/review-model.test.mjs`): 60 random rooms of the author, two reviewers, the person, held commits and restarts keep all 14 of a review’s invariants, and so did 600 more by hand. The tests of every rule from before the move run as they were, on moved reviews.
+- **The rules** (`tests/review-model.test.mjs`): 60 random rooms of the author, two reviewers, the person, held commits and restarts keep all 14 of a review’s invariants, and so did 1,400 more by hand. Another 600 played the same acts on the code before the move and here: they differ only as “A finished thread, named” says, and in which of two agents’ turns, started at once, begins first. The tests of every rule from before the move run as they were, on moved reviews.
 - **The page’s copy** (`tests/review-page.test.mjs`): 25 random rooms where it hears events, misses some, loads the state again, and gets whole reviews late. At every event what it has is what the server had then.
 - **The page** (`tests/browser/review-moved.spec.mjs`, `review-move.spec.mjs`), and every review spec from before, on moved reviews.
 
