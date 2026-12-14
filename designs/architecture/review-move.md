@@ -1,6 +1,6 @@
 # Comments move to the journal: the low-level design (sheet 7, #2217)
 
-Part of [the architecture](../architecture.md): how a review’s comments went from its item to its journal, and how every change and read of them works since. The decision is [`review-threads.md`](review-threads.md); the rows it answers are 7.1 to 7.48 of [`review-cases.md`](../review-cases.md).
+Part of [the architecture](../architecture.md): how a review’s comments went from its item to its journal, and how every change and read of them works since. The decision is [`review-threads.md`](review-threads.md); the rows it answers are 7.1 to 7.49 of [`review-cases.md`](../review-cases.md).
 
 **Status:** built, 13 December 2026. The plan was approved on 12 December 2026, and checked again once required reviewers, video and an author’s update that sends only changes were in. “What changed from the plan” says where what was built differs, and why.
 
@@ -83,7 +83,7 @@ No revision moves a finished thread. When a rule names one, it’s given where i
 
 Inside step 2: the item is read as its rules read it, an old answer’s comments as threads and an old name as its agent’s (`inlineReview`). `linesOf` (`server/review-convert.mjs`) gives each thread its first comment with the place and revision it was started on, its other comments, and what its place and status became. A crash before the event leaves the inline shape whole; after it, nothing inline is back.
 
-The pass after start (`server/review-pass.mjs`) does only this, for one review at a time. It keeps no index of what it moved, so a room of any size costs it one review’s memory. One that can’t be moved is said in the log and stays as it is until its next change. Postbox stopping ends it after the review it’s on.
+The pass after start (`server/review-pass.mjs`) does only this, for one review at a time. It leaves one whose comments are only in an old answer, which reads right as it is and moves with its next change. It keeps no index of what it moved, so a room of any size costs it one review’s memory. One that can’t be moved is said in the log and stays as it is until its next change. Postbox stopping ends it after the review it’s on.
 
 ## Modules
 
@@ -189,4 +189,4 @@ A change costs nothing for the room’s length or the finished threads but for o
 
 The page loads itself again when Postbox’s build changes ([`page-version.md`](page-version.md)), and that had to be in a release of its own first, so that tabs open at this upgrade have it: it was first released in v5.28.0. A tab opened before that shows moved reviews with no comments until it’s loaded by hand; nothing is lost on the server.
 
-`DATA_FORMAT` is 4: an older Postbox refuses the folder, naming the version to run. So this can’t be reverted once released.
+`DATA_FORMAT` is 4: an older Postbox refuses the folder, naming the version to run. So this can’t be reverted once released. A folder that can’t be made to say 4 isn’t opened, and nothing moves: the older Postbox would open it, show moved reviews with no comments, and what the person wrote there would be lost at the next start of this one ([`store.md`](store.md), “Which data format it holds”).

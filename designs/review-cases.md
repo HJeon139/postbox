@@ -295,6 +295,7 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 7.46 | An agent’s review is taken, and the chain’s cap stops its wake | it’s kept as unheard, and can be sent again | Design |
 | 7.47 | They follow the end of the conversation, and the rest of a review’s comments come in | it still follows the end, and their next turn of the wheel moves the view by its own amount | Design |
 | 7.48 | “Show 47 more replies” is pressed before they’re here | focus goes to “Loading comments”, then to the first of them as they come | Design |
+| 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | Design |
 
 **Accepted:** a short quote that appears more than once can reopen with its old text, where today it would find its words again.
 

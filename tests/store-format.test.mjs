@@ -159,14 +159,37 @@ test('#683 a record cut off by a crash, or naming no format, is read as none, wi
   }
 });
 
-test('#683 a record that can’t be written is a warning, not a failed start', async () => {
+/** A disk that takes everything but the format’s record. */
+const full = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+const noRecord = {
+  ...fs,
+  open: (/** @type {string} */ p, /** @type {any[]} */ ...rest) => (p.includes(FORMAT_FILE) ? Promise.reject(full) : fs.open(p, ...rest)),
+};
+
+test('#683 a new version that can’t be recorded is a warning, not a failed start, while the format stays', async () => {
   const dir = await written();
-  recordAs(dir, `${JSON.stringify({ version: '0.1.0' })}\n`);
-  const full = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
-  const io = { ...fs, open: (/** @type {string} */ p, ...rest) => (p.includes(FORMAT_FILE) ? Promise.reject(full) : fs.open(p, ...rest)) };
-  const { state, warned } = await loaded(dir, { io });
+  recordAs(dir, `${JSON.stringify({ format: DATA_FORMAT, version: '0.1.0' })}\n`);
+  const { state, warned } = await loaded(dir, { io: noRecord });
   assert.equal(state.threads.th_1?.title, 'Kept');
   assert.ok(warned.some((l) => l.includes('couldn’t record its data format') && l.includes('no space left on device')));
+});
+
+test('7.49 a folder that would still say an older format, or none, isn’t opened: an older Postbox could open it later and lose what’s written now', async () => {
+  for (const was of [`${JSON.stringify({ format: DATA_FORMAT - 1, version: '0.1.0' })}\n`, `${JSON.stringify({ version: '0.1.0' })}\n`, '{"form', null]) {
+    const dir = await written();
+    if (was === null) await fs.rm(join(dir, FORMAT_FILE));
+    else recordAs(dir, was);
+    const before = filesOf(dir);
+    await assert.rejects(loaded(dir, { io: noRecord }), (e) => {
+      assert.equal(/** @type {any} */ (e).code, 'FORMAT_NOT_RECORDED');
+      assert.match(e.message, /^Postbox didn’t start: .*no space left on device.* Free some space, .* then start Postbox again\.$/);
+      return true;
+    });
+    assert.deepEqual(filesOf(dir), before, 'nothing changed, and no lock left');
+    const { state } = await loaded(dir);
+    assert.equal(state.threads.th_1?.title, 'Kept', 'it opens once the record can be written');
+    assert.equal(record(dir), OURS);
+  }
 });
 
 test('#683 a load removes the record’s temporary file a crash left behind', async () => {
@@ -196,9 +219,8 @@ test('#683 Postbox’s start refuses the same folder before it makes its media f
   assert.deepEqual(filesOf(dir), before, 'no media folder, no lock');
 });
 
-test('#683 the command prints the refusal alone, with no stack, and exits 1', async () => {
-  const dir = await written();
-  recordAs(dir, NEWER);
+/** The one line the command prints as it exits 1 for this folder. @param {string} dir @param {any} [options] */
+async function commandSays(dir, options) {
   const { main } = await import('../bin/postbox.mjs');
   const said = mock.method(console, 'error', () => {});
   const exit = mock.method(process, 'exit', (/** @type {number} */ code) => {
@@ -206,16 +228,29 @@ test('#683 the command prints the refusal alone, with no stack, and exits 1', as
   });
   try {
     await assert.rejects(
-      main(['--port', '4599', '--data', dir], (/** @type {any} */ o) => new Store(o.dataDir).load()),
+      main(['--port', '4599', '--data', dir], (/** @type {any} */ o) => new Store(o.dataDir, options).load()),
       /^Error: exit 1$/,
     );
     assert.equal(said.mock.calls.length, 1);
-    assert.match(String(said.mock.calls[0].arguments[0]), /^This data folder was last opened by Postbox 99\.0\.0, .* left the folder as it was\.$/);
+    return String(said.mock.calls[0].arguments[0]);
   } finally {
     exit.mock.restore();
     said.mock.restore();
     process.removeAllListeners('unhandledRejection');
   }
+}
+
+test('#683 the command prints the refusal alone, with no stack, and exits 1', async () => {
+  const dir = await written();
+  recordAs(dir, NEWER);
+  assert.match(await commandSays(dir), /^This data folder was last opened by Postbox 99\.0\.0, .* left the folder as it was\.$/);
+});
+
+test('7.49 the command prints a start refused for its record alone too', async () => {
+  const dir = await written();
+  recordAs(dir, `${JSON.stringify({ format: DATA_FORMAT - 1, version: '0.1.0' })}\n`);
+  const said = await commandSays(dir, { io: noRecord });
+  assert.match(said, /^Postbox didn’t start: .* then start Postbox again\.$/);
 });
 
 test('#683 a load that finds its own record leaves it as it is, with no write', async () => {
