@@ -58,6 +58,12 @@ export function seedRepo(workspace, issue, root = ROOT, read = readIssue) {
   appendFileSync(join(workspace, '.git', 'info', 'exclude'), '/node_modules\n/ISSUE.md\n');
 }
 
+/** What Postbox’s own tests need and a sandbox refuses: ps, which macOS runs with its owner’s rights, and a name’s lookup. */
+const FOR_OUR_TESTS = [
+  '(allow process-exec (literal "/bin/ps") (with no-sandbox))',
+  '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
+];
+
 /**
  * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds. The checkout the run
  * is from can be read, since an agent’s CLI loads Postbox’s skills from it, and not written. Every other checkout and
@@ -72,6 +78,7 @@ export function closedTo(root = ROOT, home = homedir(), list = git(root, ['workt
   const rule = (/** @type {string} */ verb, /** @type {string} */ what, /** @type {string[]} */ paths) =>
     `(${verb} ${what} ${paths.map((p) => `(subpath ${JSON.stringify(p)})`).join(' ')})`;
   return [
+    ...FOR_OUR_TESTS,
     rule('deny', 'file-read* file-write*', [...inMain, ...others, join(home, '.postbox')]),
     rule(
       'allow',

@@ -32,7 +32,7 @@ test('ISSUE.md has the comments too, in order, since they say what’s left of a
 });
 
 test('its agents can read the run’s own checkout, and neither read nor write another or the person’s Postbox', () => {
-  const [deny, allow] = closedTo('/c/run', '/home', 'worktree /c\nHEAD 1\n\nworktree /c/run\nHEAD 2\n\nworktree /other\nHEAD 3\n').split('\n');
+  const [deny, allow] = closedTo('/c/run', '/home', 'worktree /c\nHEAD 1\n\nworktree /c/run\nHEAD 2\n\nworktree /other\nHEAD 3\n').split('\n').slice(-2);
   for (const path of ['/c/.git', '/c/server', '/c/run', '/other', '/home/.postbox']) assert.ok(deny.includes(`(subpath "${path}")`), path);
   assert.match(deny, /^\(deny file-read\* file-write\* /);
   assert.match(allow, /^\(allow file-read\* \(subpath "\/c\/run\/app"\)/);
