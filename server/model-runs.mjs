@@ -16,6 +16,8 @@ import { failureClass } from './harness-failure.mjs';
 
 /** The most of a harness’s own words kept with a model its turn failed on. */
 const WHY_MAX = 300;
+/** How often, at most, an answer after an answer is written: only its time is new, and the file is written whole. */
+const AGAIN_MS = 60_000;
 
 /**
  * How a model’s last turn ended: it answered, or it failed before its first step, with what the harness said.
@@ -51,9 +53,14 @@ export class ModelRuns {
     this.closed = false;
     /** @type {Record<string, Record<string, ModelRun>> | null} what the file holds, read once and then kept here */
     this.kept = null;
+    /** When the file was last written, and whether what’s kept here is newer than it. */
+    this.wroteAt = Number.NEGATIVE_INFINITY;
+    this.newer = false;
   }
 
+  /** Postbox is closing: the times not yet written go in now, and nothing is kept after. */
   close() {
+    if (this.newer && !this.closed) this.#keep(this.#kept());
     this.closed = true;
   }
 
@@ -80,8 +87,9 @@ export class ModelRuns {
   }
 
   /**
-   * Keeps how a model’s turn ended. An answer after an answer changes nothing, so a room that runs all day writes
-   * once; a failure is kept each time, with when, since the person reads how old it is.
+   * Keeps how a model’s turn ended, and when, since the person reads how old it is and Postbox picks the model that
+   * answered last. An answer after an answer changes only its time, so a room that runs all day writes that at most
+   * once every AGAIN_MS, and as Postbox closes; anything else is written at once.
    * @param {string} key  a backend’s name, or `backend@hostId` @param {string} model
    * @param {'answered' | 'failed'} ended @param {unknown} [why]  the harness’s own words for a failure
    */
@@ -89,13 +97,21 @@ export class ModelRuns {
     if (this.closed || !isModelId(model)) return;
     const kept = this.#kept();
     const of = { ...(Object.hasOwn(kept, key) ? kept[key] : {}) };
-    if (ended === 'answered' && of[model]?.ended === 'answered') return;
-    of[model] = { ended, at: this.now(), ...(ended === 'failed' && why ? { why: cutText(String(why), WHY_MAX) } : {}) };
+    const at = this.now();
+    const again = ended === 'answered' && of[model]?.ended === 'answered';
+    of[model] = { ended, at, ...(ended === 'failed' && why ? { why: cutText(String(why), WHY_MAX) } : {}) };
     // The newest MAX_MODELS: a model nobody has run in a long while is a suggestion like any other again.
     const newest = Object.entries(of)
       .sort(([, a], [, b]) => b.at - a.at)
       .slice(0, MAX_MODELS);
-    this.#keep({ ...kept, [key]: Object.fromEntries(newest) });
+    const next = { ...kept, [key]: Object.fromEntries(newest) };
+    if (again && at - this.wroteAt < AGAIN_MS) {
+      this.kept = next;
+      this.newer = true;
+      return;
+    }
+    this.wroteAt = at;
+    this.#keep(next);
   }
 
   /**
@@ -117,6 +133,7 @@ export class ModelRuns {
       const hosts = this.hostIds?.();
       if (hosts) for (const k of Object.keys(kept)) if (k.includes('@') && !hosts.includes(k.slice(k.indexOf('@') + 1))) delete kept[k];
       this.kept = kept;
+      this.newer = false;
       const tmp = `${this.file}.${process.pid}.tmp`;
       writeFileSync(tmp, `${JSON.stringify(kept)}\n`);
       renameSync(tmp, this.file);
