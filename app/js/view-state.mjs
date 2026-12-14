@@ -62,6 +62,7 @@ function holdAnchor(v) {
 /** @param {View} v @param {boolean} [smooth] */
 function scrollToEnd(v, smooth = false) {
   v.stuck = true;
+  v.back = false;
   v.pinned = false;
   v.hold = null;
   const s = box(v);
@@ -295,6 +296,8 @@ export function mountView({ el, inPanel, nodes, was, marks }) {
     rebuilt: thenPublish((/** @type {string | null} */ to = null) => rebuilt(v, to)),
     redrawn: () => redrawn(v, followed),
     release: () => release(v),
+    /** They’ve sent what they typed, or pressed: the view goes back to following, if a field in it is what stopped that. */
+    answered: thenPublish(() => v.back && scrollToEnd(v)),
     setJump: (/** @type {(n: number) => void} */ fn) => (v.jump = fn),
     moved: (/** @type {string} */ id, /** @type {string} */ stubId, /** @type {HTMLElement | null} */ review) => moved(v, id, stubId, review),
     /** Where you were reading, to keep through a rebuild; null while following. */
