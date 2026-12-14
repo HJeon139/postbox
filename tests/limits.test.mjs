@@ -90,6 +90,8 @@ function runKit(init) {
   });
   ctx.window = ctx;
   vm.createContext(ctx);
+  // The height module the kit calls, inlined before it.
+  vm.runInContext(readFileSync(new URL('../app/kit/size.js', import.meta.url), 'utf8'), ctx);
   vm.runInContext(readFileSync(new URL('../app/kit/kit.js', import.meta.url), 'utf8'), ctx);
   vm.runInContext(readFileSync(new URL('../app/kit/send.js', import.meta.url), 'utf8'), ctx);
   return { postbox: ctx.postbox, events: () => posted.filter((m) => m.type === 'event') };

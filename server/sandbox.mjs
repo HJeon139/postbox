@@ -163,6 +163,7 @@ export function sandboxPage({ origin, ancestor, app, version, theme, check }) {
 <title>${esc(app.title)}</title>
 ${css()}
 <script>${inline('kit/drawn.js', '</script')}</script>
+<script>${inline('kit/size.js', '</script')}</script>
 <script>${inline('kit/mermaid-style.js', '</script')}</script>
 <script data-init="${esc(JSON.stringify(init))}">${inline('kit/kit.js', '</script')}</script>
 <script>${inline('kit/graph-cycles.js', '</script')}</script>
