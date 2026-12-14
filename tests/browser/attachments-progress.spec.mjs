@@ -77,6 +77,12 @@ test('#870 a large upload shows how much has gone, then the file’s size once i
   expect(kept, 'a finished upload keeps no progress in the saved draft').not.toContain('percent');
 });
 
+/**
+ * The page says which conversation is open once it’s drawn, after it has heard every event: with the token made stale
+ * before that’s answered, it’s refused too. @param {import('@playwright/test').Page} page
+ */
+const viewed = (page) => page.waitForResponse((r) => r.url().endsWith('/view'));
+
 test('#870 an upload with a stale page token gets a fresh one and goes through, as the API’s writes do', async ({ page, context }) => {
   const { rt } = app;
   const t = rt.createThread({
@@ -84,8 +90,10 @@ test('#870 an upload with a stale page token gets a fresh one and goes through, 
     title: 'Stale token',
     personaIds: [arrange.persona(rt, 'librarian').id],
   });
+  const told = viewed(page);
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
+  await told;
   // The token a page held before Postbox restarted with a new one.
   const cookie = (await context.cookies()).find((c) => c.name.startsWith('pb_token_'));
   expect(cookie, 'the page holds a token').toBeTruthy();
@@ -180,8 +188,10 @@ test('#870 removing a chip while its stale token is fetched again sends nothing 
     title: 'Removed at refresh',
     personaIds: [arrange.persona(rt, 'librarian').id],
   });
+  const told = viewed(page);
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
+  await told;
   const cookie = (await context.cookies()).find((c) => c.name.startsWith('pb_token_'));
   await context.addCookies([{ .../** @type {any} */ (cookie), value: 'stale' }]);
   allowPageError(page, /status of 403/);
