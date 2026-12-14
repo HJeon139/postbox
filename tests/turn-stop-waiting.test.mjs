@@ -4,7 +4,9 @@
 // (designs/architecture/services.md, “The end of a turn”).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
+import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { Runtime } from '../server/runtime.mjs';
+import { held, ScriptedAdapter, settle, setup, sleep } from './side-threads-fixture.mjs';
 
 const NOTICE = '[Postbox] The person resolved critic-1 on your review “plan” (revision 1).';
 
@@ -76,4 +78,33 @@ test('an agent’s message sent now is stopped with the turn it waits behind, as
   f.rt.sendMessage(f.t.id, { text: '@beta carry on' });
   await settle(f.rt);
   assert.equal(f.noticed(), 1);
+});
+
+test('a shutdown leaves what waits taken, and the restart gives the message and the notice once', async () => {
+  const f = await twoSentNow(fromPerson);
+  const stopping = f.rt.stopTurns({ graceMs: 1000 });
+  f.busy.release();
+  await stopping;
+  const waited = () => f.rt.delivery.inbox(f.beta.id).filter((/** @type {any} */ e) => e.id === f.two || e.source === 'notice');
+  assert.deepEqual(
+    waited().map((/** @type {any} */ e) => e.state),
+    ['taken', 'taken'],
+    'no one gives them back, or starts a turn from them, as Postbox goes',
+  );
+  assert.deepEqual(f.asked(), ['@beta start', '@beta change of plan']);
+  // Postbox starts again over the same store.
+  const adapter = new ScriptedAdapter();
+  const config = { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 };
+  const rt = new Runtime({ store: f.store, adapters: new AdapterRegistry().register(adapter), config });
+  adapter.rt = rt;
+  rt.drainAll();
+  await settle(rt);
+  const given = adapter.calls.filter((/** @type {any} */ c) => c.sessionId === f.beta.id);
+  const parts = given.flatMap((/** @type {any} */ c) => c.parts.map((/** @type {any} */ m) => m.text));
+  assert.equal(parts.filter((/** @type {string} */ text) => text === '@beta and one thing more').length, 1);
+  assert.equal(given.filter((/** @type {any} */ c) => JSON.stringify(c.message).includes('The person resolved critic-1')).length, 1);
+  assert.deepEqual(
+    waited().map((/** @type {any} */ e) => e.state),
+    ['delivered', 'delivered'],
+  );
 });
