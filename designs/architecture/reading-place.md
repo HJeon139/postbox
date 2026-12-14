@@ -104,7 +104,7 @@ Outside a review nothing is noted, so a plain message, a choice or a form drawn 
 A note goes only by what marks one thing, never by words two things can share:
 
 1. a comment, the person’s own draft comment, a thread’s line or its row of buttons (`data-part`), a comment box with its buttons, a line a diff shows removed, by the number it had, or the review’s controls: the innermost of them. A thread, and what has no mark of its own in it, go by the thread’s line;
-2. a run of the draft, by its line and column, followed into the revised text (`followLines`). An element that holds a line’s runs, as a heading’s empty end, is on that line, and so are a line’s number and the Comment button beside a selection.
+2. a run of the draft, by its line and column, followed into the revised text (`followLines`). In a line the revision changed, its column can be another run’s now, so it’s the line’s start that’s followed, with what’s held as far below it as it was. An element that holds a line’s runs, as a heading’s empty end, is on that line, and so are a line’s number and the Comment button beside a selection.
 
 A control’s name isn’t one of them, though it was tried: “Reply in critic’s thread on line 89” is another thread’s once the lines move, and two draft comments on a line have the same Delete. The view then went to the other one, with it under the mouse.
 

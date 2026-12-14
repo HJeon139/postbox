@@ -23,8 +23,8 @@ const BLOCK = '[data-block-item]';
 
 /**
  * One thing noted: its element; how much lower than what’s held it starts; and how it’s found again: by a selector, or
- * as a run of the draft. at: what’s held, when this is what it’s in.
- * @typedef {{ el: HTMLElement, by: number, at?: Element, sel?: string, run?: boolean }} Part
+ * as a run of the draft. at: what’s held, when this is what it’s in. kept: only where the revision kept its line.
+ * @typedef {{ el: HTMLElement, by: number, at?: Element, sel?: string, run?: boolean, kept?: boolean }} Part
  */
 /**
  * What’s held, noted: the text its review was drawn from, what it’s in, the innermost first, the nearest of what was in
@@ -106,7 +106,10 @@ export function noteOf(el, sight) {
   const keyed = keyedOf(el);
   const run = runOf(el);
   if (keyed) note.parts.push({ ...around(keyed.el), sel: keyed.sel });
-  if (run) note.parts.push({ ...around(run), run: true });
+  // In a line that changed, its column can be another’s now: it goes by the line’s start.
+  const start = run && /** @type {HTMLElement} */ (run.dataset.sl ? block.querySelector(`.rv-preview .md ${selector(run, 'data-sl')}`) : run);
+  if (run && start !== run) note.parts.push({ ...around(run), run: true, kept: true });
+  if (start) note.parts.push({ ...around(start), run: true });
   const beside = el.closest('.rv-thread') ?? (run ? null : el.closest('.rv-line'));
   if (!beside) return note;
   note.on = runBeside(beside, true);
@@ -117,7 +120,8 @@ export function noteOf(el, sight) {
 }
 
 /**
- * What’s beside el in its thread, or on its line: the comment before it, the run its thread is on, and the run after.
+ * What’s beside el in its thread, or on its line: the comment before it, the run its thread is on, and the run after,
+ * each only where the revision kept its line.
  * @param {Element} el @param {Element} beside  its thread or line @param {HTMLElement | null} on @returns {Omit<Part, 'by'>[]}
  */
 function besideIt(el, beside, on) {
@@ -125,8 +129,8 @@ function besideIt(el, beside, on) {
   const after = runBeside(beside, false);
   return [
     ...(said ? [{ el: said, sel: selector(said, said.matches('[data-said]') ? 'data-said' : 'data-drafted') }] : []),
-    ...(on ? [{ el: on, run: true }] : []),
-    ...(after ? [{ el: after, run: true }] : []),
+    ...(on ? [{ el: on, run: true, kept: true }] : []),
+    ...(after ? [{ el: after, run: true, kept: true }] : []),
   ];
 }
 
@@ -187,20 +191,12 @@ function runFinder(note, block) {
  */
 export function findMark(note, block) {
   const run = runFinder(note, block);
-  const now = (/** @type {Part} */ p, /** @type {boolean} */ kept) => {
-    return p.run ? run(p.el, kept) : block.querySelector(p.sel ?? '');
-  };
-  // What it’s in goes with its line, changed or not; what’s beside it only where the revision kept the line.
-  for (const [parts, kept] of /** @type {[Part[], boolean][]} */ ([
-    [note.parts, false],
-    [note.near, true],
-  ]))
-    for (const p of parts) {
-      const n = now(p, kept);
-      if (!n) continue;
-      const same = sameSpot(p, n);
-      return same ? { el: same, by: 0 } : { el: n, by: p.by };
-    }
+  for (const p of [...note.parts, ...note.near]) {
+    const n = p.run ? run(p.el, p.kept) : block.querySelector(p.sel ?? '');
+    if (!n) continue;
+    const same = sameSpot(p, n);
+    return same ? { el: same, by: 0 } : { el: n, by: p.by };
+  }
   const on = note.on && run(note.on);
   return on ? { el: on, by: 0, top: true } : null;
 }
