@@ -47,7 +47,7 @@ function* tokens(css) {
     const [whole, word, opens] = found;
     const started = at;
     at = PIECE.lastIndex;
-    if (/^(?:\/\*|<!--|-->)/.test(whole)) continue;
+    if (whole.startsWith('/*') || whole === '<!--' || whole === '-->') continue;
     if (word === undefined) {
       if (/^["']/.test(whole)) yield { is: 'string', text: unescaped(whole.slice(1).replace(/["']$/, '')), at: started };
       else yield { is: /^[ \t\r\n\f]/.test(whole) ? 'space' : 'mark', text: whole, at: started };

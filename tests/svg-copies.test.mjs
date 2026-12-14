@@ -113,7 +113,7 @@ test('#2219 what’s inherited is counted for each element inside, and a rule fo
   taken(svg(`${hundred}<g clip-path="url(#p)">${paths}</g>`), 'clip-path is the group’s alone');
   refused(svg(`${hundred}<style>path{clip-path:inherit}</style><g clip-path="url(#p)">${paths}</g>`), REPEATS, 'unless a style says it’s inherited');
   for (const reaches of ['path', '*', ':not(.a)', '[d]', 'svg|path', 'g path', 'g>path', '.b,path', '#c path', ':is(.a,path)']) {
-    refused(svg(`${hundred}<style>${reaches.replace('>', '&gt;')}{stroke:url(#p)}</style><g>${paths}</g>`), REPEATS, reaches);
+    refused(svg(`${hundred}<style>${reaches.replaceAll('>', '&gt;')}{stroke:url(#p)}</style><g>${paths}</g>`), REPEATS, reaches);
   }
   for (const reaches of ['.a', '#a', 'line', 'path.a', 'path .a:hover', '.a::before'])
     taken(svg(`${hundred}<style>${reaches}{stroke:url(#p)}</style><g>${paths}</g>`), reaches);
