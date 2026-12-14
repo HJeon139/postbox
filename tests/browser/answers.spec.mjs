@@ -10,6 +10,7 @@
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -65,7 +66,7 @@ async function conversation(page, title, ask, id) {
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   rt.sendMessage(thread.id, { text: ask });
-  const itemOf = () => rt.store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === id);
+  const itemOf = () => reviewIn(rt, thread.id, id);
   // With no id, the test shows its own.
   if (id === null) return { block: page.locator('#main [data-block-item]').last(), tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
   await expect.poll(() => !!itemOf(), { message: 'the block' }).toBe(true);
@@ -90,7 +91,7 @@ test('#123 a review that changed while you commented: its revision shows as it c
     await button(block, 'Add draft comment').click();
     await expect(block.locator('.status-tag.draft')).toBeVisible();
     await button(block, 'Submit review').focus();
-    tools.update_block({ block: review(V2) });
+    await tools.update_block({ block: review(V2) });
     await expect(block.locator('.g-mark[data-line="6"]'), 'revision 2 on screen').toBeAttached();
   });
   const view = (/** @type {string} */ name) => block.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name, exact: true });
@@ -108,7 +109,7 @@ test('#123 a review that changed while you commented: its revision shows as it c
     if (process.env.SHOTS) await block.screenshot({ path: join(process.env.SHOTS, 'review-changed.png') });
   });
   await test.step('revision 3 arrives: the block shows it, and the diff still runs from revision 1', async () => {
-    tools.update_block({ block: review(V3) });
+    await tools.update_block({ block: review(V3) });
     await expect(block.locator('.g-mark[data-line="7"]'), 'revision 3 on screen').toBeAttached();
     await expect(block.locator('.app-note')).toHaveText('Changes since revision 1');
     await expect(block.locator('.rv-line.add', { hasText: 'Seen on 22 October.' }), 'revision 2’s line is still marked').toHaveCount(1);
@@ -128,7 +129,7 @@ test('#123 a choice that changed while you picked: the notice shows as it change
   const { itemOf, block, events, tools } = await conversation(page, 'Choice changes', 'choice', 'pick');
   const claims = block.locator('.chip[data-n="2"]');
   await claims.click();
-  tools.update_block({ block: choice('Load which first? The claims are ready now.') });
+  await tools.update_block({ block: choice('Load which first? The claims are ready now.') });
   await expect(block, 'revision 2 of the choice').toContainText('ready now');
   await expect(block.locator('.stale-note')).toHaveText('Changed since you first saw it');
   await expect(claims, 'your pick is kept').toHaveAttribute('aria-checked', 'true');
@@ -168,7 +169,7 @@ for (const width of [375, 1440, 2560])
       // Changed, and as tall as it was: what moves is the notice’s doing.
       const [key, to] =
         type === 'form' ? ['fields', [{ id: 'name', kind: 'text', label: 'Title' }]] : [type === 'choice' ? 'prompt' : 'statement', 'Which one.'];
-      expect(tools.update_block({ block: { ...shown, [key]: to } }).ok).toBe(true);
+      expect((await tools.update_block({ block: { ...shown, [key]: to } })).ok).toBe(true);
       await synced(page, app);
       const notice = block.locator('.stale-note');
       await expect(notice).toBeVisible();

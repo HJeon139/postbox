@@ -25,7 +25,7 @@ test('#858 an edit keeps its text, caret and focus when another agent comments',
   const box = await open('on five');
   await box.fill('five, being edited');
   for (let i = 0; i < 7; i++) await box.press('ArrowLeft');
-  const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'Another review.' }] });
+  const reviewed = await rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'Another review.' }] });
   expect(reviewed.ok, reviewed.message).toBe(true);
   await synced(page, room.app);
   await expect(box, 'its text').toHaveValue('five, being edited');
@@ -52,7 +52,7 @@ test('#858 a repaint leaves focus in the message box when the person moved there
   const message = page.locator('#composer-input');
   await message.click();
   await expect(message).toBeFocused();
-  const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'Another review.' }] });
+  const reviewed = await rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'Another review.' }] });
   expect(reviewed.ok, reviewed.message).toBe(true);
   await synced(page, room.app);
   await expect(page.locator('.rv-thread', { hasText: 'Another review.' })).toBeVisible();
@@ -68,7 +68,7 @@ test('#858 a repaint leaves focus in the message box when the person moved there
   await block.getByRole('textbox', { name: 'Comment on line 3' }).fill('half a thought');
   const message = page.locator('#composer-input');
   await message.click();
-  const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'Another review.' }] });
+  const reviewed = await rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'Another review.' }] });
   expect(reviewed.ok, reviewed.message).toBe(true);
   await synced(page, room.app);
   await expect(block.locator('.rv-thread', { hasText: 'Another review.' })).toBeVisible();
@@ -93,7 +93,7 @@ test('#858 one review’s repaint leaves focus in another review’s comment box
   const typing = second.getByRole('textbox', { name: 'Comment on line 3' });
   await typing.fill('in the second');
   await expect(block.getByRole('textbox', { name: 'Comment on line 3' }), 'the first review’s box is still open').toBeVisible();
-  const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'On the first.' }] });
+  const reviewed = await rt.toolsFor(sessionOf('reader').id).review_block({ blockId, verdict: 'comment', comments: [{ line: 4, text: 'On the first.' }] });
   expect(reviewed.ok, reviewed.message).toBe(true);
   await synced(page, room.app);
   await expect(block.locator('.rv-thread', { hasText: 'On the first.' })).toBeVisible();
@@ -117,7 +117,7 @@ test('#858 a new comment’s text set aside for an edit follows its line when th
   await block.getByRole('textbox', { name: 'Comment on line 7' }).fill('half a thought');
   await open('on three');
   const drafter = sessionOf('drafter');
-  const revised = rt.toolsFor(drafter.id).update_block({ block: { ...review(drafter.threadId), content: `New first line.\n${DRAFT}`, previous: DRAFT } });
+  const revised = await rt.toolsFor(drafter.id).update_block({ block: { ...review(drafter.threadId), content: `New first line.\n${DRAFT}`, previous: DRAFT } });
   expect(revised.ok, revised.message).toBe(true);
   await synced(page, room.app);
   await block.getByRole('textbox', { name: /^Edit your comment on / }).press('Escape');

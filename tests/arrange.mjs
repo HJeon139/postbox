@@ -11,6 +11,7 @@ import { armClock, clockAction } from '../server/run-clock.mjs';
 import { fireScheduledWake } from '../server/scheduled-wakes.mjs';
 import { viewApp as viewAppOf } from '../server/view-app/view-app.mjs';
 import { viewOf } from '../server/view-app/view-of.mjs';
+import { reviewItem } from './review-item.mjs';
 
 export * from './arrange-fakes.mjs';
 export * from './arrange-work.mjs';
@@ -55,8 +56,15 @@ export const offerCommands = (rt, sessionId, list) => rt.sessions.recordCommands
 /** Adds an item to a thread, as if an agent, the person or the server had posted it, and returns it. @param {Runtime} rt @param {string} threadId @param {object} item */
 export const post = (rt, threadId, item) => rt.threads.addItem(threadId, item);
 
-/** Changes an item in place. @param {Runtime} rt @param {string} threadId @param {string} itemId @param {object} patch */
-export const setItem = (rt, threadId, itemId, patch) => rt.threads.patchItem(threadId, itemId, patch);
+/**
+ * Changes an item in place. A review whose threads are in its journal is inline again first, with those threads or the
+ * patch’s, as a review from before the journal is. @param {Runtime} rt @param {string} threadId @param {string} itemId @param {any} patch
+ */
+export function setItem(rt, threadId, itemId, patch) {
+  const it = rt.store.pending.item(threadId, itemId);
+  const { block, past } = it?.review ? reviewItem(rt, threadId, it) : {};
+  rt.threads.patchItem(threadId, itemId, it?.review ? { block, ...(past ? { past } : {}), review: null, ...patch } : patch);
+}
 
 /** Writes a thread’s record as given: a new side or topic thread, or one with fields changed. @param {Runtime} rt @param {object} thread */
 export const putThread = (rt, thread) => rt.threads.put(thread);

@@ -25,8 +25,8 @@ const replyIn = (/** @type {any} */ r, /** @type {string} */ id) => threadOf(r, 
 async function twoThreads(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ title) {
   const r = await room.open(page, title, { content: 'One.\nTwo.\nThree.' });
   const comments = [1, 2].map((line) => ({ line, text: `Why ${line}?` }));
-  const say = (/** @type {any[]} */ said) => expect(r.tools('critic').review_block({ blockId: r.blockId, comments: said }).ok).toBe(true);
-  say(comments);
+  const say = async (/** @type {any[]} */ said) => expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: said })).ok).toBe(true);
+  await say(comments);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   return { ...r, say };
@@ -36,7 +36,7 @@ test('a thread closed and grown meanwhile opens with its first and newest two, a
   const r = await twoThreads(page, 'Grew while closed');
   await lineOf(r, 'critic-1').click();
   await lineOf(r, 'critic-1').click();
-  for (let i = 1; i <= 29; i++) r.say([{ threadId: 'critic-1', text: `Reply ${i}.` }]);
+  for (let i = 1; i <= 29; i++) await r.say([{ threadId: 'critic-1', text: `Reply ${i}.` }]);
   await synced(page, room.app);
   await lineOf(r, 'critic-1').click();
   await expect(threadOf(r, 'critic-1').locator('.c')).toHaveCount(3);
@@ -48,8 +48,8 @@ for (const where of ['Preview', 'Lines', 'full screen', 'the panel'])
     test(`a press on a thread’s line or Reply counts in ${where}, though ${lands} lands before the button comes up`, async ({ page }) => {
       const text = 'One.\n\nTwo.\n\nThree.';
       const r = await room.open(page, `Pressed, ${where}, ${lands}`, { content: text, topic: where === 'the panel' });
-      const say = (/** @type {any[]} */ comments) => expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
-      say([1, 3].map((line) => ({ line, text: `Why ${line}?` })));
+      const say = async (/** @type {any[]} */ comments) => expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
+      await say([1, 3].map((line) => ({ line, text: `Why ${line}?` })));
       room.app.rt.threads.addItem(r.where, { kind: 'voice', text: 'Said since.' });
       await synced(page, room.app);
       if (where !== 'Preview') await viewRadio(r.block, 'Lines').click();
@@ -61,14 +61,14 @@ for (const where of ['Preview', 'Lines', 'full screen', 'the panel'])
         if (!box) throw new Error('It has no box.');
         await page.mouse.move(box.x + 12, box.y + box.height / 2);
         await page.mouse.down();
-        update();
+        await update();
         await synced(page, room.app);
         await page.mouse.up();
       };
       let was = text;
-      const update = () => {
-        if (lands === 'a comment') return say([{ threadId: 'critic-2', text: 'And another.' }]);
-        r.reviseTo(`${was}\n\nMore.`, was);
+      const update = async () => {
+        if (lands === 'a comment') return await say([{ threadId: 'critic-2', text: 'And another.' }]);
+        await r.reviseTo(`${was}\n\nMore.`, was);
         was = `${was}\n\nMore.`;
       };
       await held(lineOf(r, 'critic-1'), update);
@@ -81,7 +81,7 @@ test('a press taken back, by moving off before the button comes up, presses noth
   const r = await twoThreads(page, 'Pressed, moved off');
   await lineOf(r, 'critic-1').hover();
   await page.mouse.down();
-  r.say([{ threadId: 'critic-2', text: 'And another.' }]);
+  await r.say([{ threadId: 'critic-2', text: 'And another.' }]);
   await synced(page, room.app);
   await lineOf(r, 'critic-2').hover();
   await page.mouse.up();
@@ -95,7 +95,7 @@ test('a press on Resolve, settled by its starter before the button comes up, pre
   const button = threadOf(r, 'critic-1').getByRole('button', { name: /^Resolve/ });
   await button.hover();
   await page.mouse.down();
-  expect(r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] })).ok).toBe(true);
   await synced(page, room.app);
   await page.mouse.up();
   await synced(page, room.app);
@@ -108,8 +108,8 @@ test('math and diagrams are drawn in an app review’s comments, through an upda
   expect(author.show_app({ id: 'board-math', title: 'Board', code: '<h1>One</h1>' }).ok).toBe(true);
   const look = { id: 'look-math', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board-math' };
   expect(author.show_block({ block: look }).ok).toBe(true);
-  const say = (/** @type {any} */ c) => expect(r.tools('critic').review_block({ blockId: 'look-math', comments: [c] }).ok).toBe(true);
-  say({ anchor: 'head', text: 'It costs $x^2$.\n\n```mermaid\ngraph TD\n  A-->B\n```' });
+  const say = async (/** @type {any} */ c) => expect((await r.tools('critic').review_block({ blockId: 'look-math', comments: [c] })).ok).toBe(true);
+  await say({ anchor: 'head', text: 'It costs $x^2$.\n\n```mermaid\ngraph TD\n  A-->B\n```' });
   await synced(page, room.app);
   const block = page.locator('[data-block-item]', { has: page.locator('iframe.app-iframe') });
   await block.locator('.rv-one').click();
@@ -118,13 +118,13 @@ test('math and diagrams are drawn in an app review’s comments, through an upda
     await expect(block.locator('.rv-thread figure.diagram iframe')).toHaveCount(1);
   };
   await drawn();
-  say({ anchor: 'head', text: 'Another.' });
+  await say({ anchor: 'head', text: 'Another.' });
   await synced(page, room.app);
   await drawn();
   // And on an older revision, whose comments are drawn without the app.
-  expect(r.tools('critic').review_block({ blockId: 'look-math', resolve: ['critic-1'] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: 'look-math', resolve: ['critic-1'] })).ok).toBe(true);
   expect(author.show_app({ id: 'board-two', title: 'Board two', code: '<h1>Two</h1>' }).ok).toBe(true);
-  expect(author.update_block({ block: { ...look, appId: 'board-two' } }).ok).toBe(true);
+  expect((await author.update_block({ block: { ...look, appId: 'board-two' } })).ok).toBe(true);
   await synced(page, room.app);
   await block.locator('.rv-revision').click();
   await page.getByRole('menuitem', { name: /^Revision 1/ }).click();

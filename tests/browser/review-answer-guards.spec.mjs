@@ -3,6 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -21,7 +22,7 @@ function room(title) {
   const { rt, store } = app;
   const projectId = Object.values(store.state.projects)[0].id;
   const thread = rt.createThread({ projectId, title, personaIds: [arrange.persona(rt, 'researcher').id] });
-  const itemOf = (/** @type {string} */ id) => store.items(thread.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === id);
+  const itemOf = (/** @type {string} */ id) => reviewIn(rt, thread.id, id);
   return { thread, itemOf, tools: rt.toolsFor(arrange.agentIn(rt, thread.id).id) };
 }
 
@@ -30,7 +31,7 @@ test('#2215 after a reload, an answered review says its verdict stands, starts a
   const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nTwo.' };
   expect(tools.show_block({ block }).ok).toBe(true);
   const { id } = itemOf('plan');
-  app.rt.act(thread.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 2, text: 'Already sent.' }] }, 1);
+  await app.rt.act(thread.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 2, text: 'Already sent.' }] }, 1);
   // As a reload before the page drew the send leaves it: the sent comment is still in the kept draft, beside a new one.
   await page.addInitScript(
     ([key, kept]) => localStorage.setItem(key, kept),
@@ -75,7 +76,7 @@ test('#2215 a review’s app stays loaded far off screen, after a verdict too', 
   // Another app right under it, so it leaves the screen after the review does.
   expect(tools.show_app({ id: 'under', title: 'Under', code: '<main><p>Two</p></main>' }).ok).toBe(true);
   await passed('under');
-  app.rt.act(thread.id, itemOf('rv-far').id, 'submit', { verdict: 'approve', comments: [], shownVersion: 1 }, 1);
+  await app.rt.act(thread.id, itemOf('rv-far').id, 'submit', { verdict: 'approve', comments: [], shownVersion: 1 }, 1);
   await synced(page, app);
   const review = page.locator('.rv-box');
   await expect(review.locator('iframe.app-iframe'), 'the review’s app to load').toHaveAttribute('data-sized', '1');
@@ -110,12 +111,12 @@ test('#2215 a reload while a send is on its way loses nothing: a draft again, an
     });
     await review.getByRole('button', { name: 'Submit review', exact: true }).click();
     await expect.poll(() => posted).toBeTruthy();
-    if (!lands) expect(tools.update_block({ block: { ...block, title: 'renamed.md' } }).ok).toBe(true);
+    if (!lands) expect((await tools.update_block({ block: { ...block, title: 'renamed.md' } })).ok).toBe(true);
     await synced(page, app);
     // The page is left with the request on its way, and the send lands after, or never does: the page hears of neither.
     await page.goto('about:blank');
     await page.unroute('**/act');
-    if (lands) app.rt.act(thread.id, id, 'submit', posted, 1);
+    if (lands) await app.rt.act(thread.id, id, 'submit', posted, 1);
     await page.goto(`${app.origin}/#/t/${thread.id}`);
     await synced(page, app);
     await review.getByRole('radio', { name: 'Lines' }).click();
@@ -141,7 +142,7 @@ test('#2215 a send the server refused is a draft again after a reload, though an
   await review.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect(review.getByText('Not now.')).toBeVisible();
   await page.goto('about:blank');
-  app.rt.act(thread.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await app.rt.act(thread.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await page.unroute('**/act');
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
@@ -208,7 +209,7 @@ test('#2215 a new revision starts at Comment after an approval, on an open page 
     await expect.poll(() => itemOf('plan').answer?.read).toBe(true);
   };
   const revise = async (/** @type {string} */ content) => {
-    expect(tools.update_block({ block: { ...block, content } }).ok).toBe(true);
+    expect((await tools.update_block({ block: { ...block, content } })).ok).toBe(true);
     await synced(page, app);
   };
   await approve();

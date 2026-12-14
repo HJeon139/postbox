@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { toggleReaction } from '../server/reactions.mjs';
 import { correctComment } from '../server/review-correct.mjs';
 import { shareToConversation } from '../server/share-back.mjs';
+import { reviewItem } from './review-item.mjs';
 import { heldStore, setup } from './stop-reply-fixture.mjs';
 
 async function withHeldCommit(seed, act) {
@@ -23,7 +24,7 @@ async function withHeldCommit(seed, act) {
     await commit;
     await h.store.flush();
   }
-  return f.rt.store.item(f.t.id, it.id);
+  return reviewItem(f.rt, f.t.id, f.rt.store.item(f.t.id, it.id));
 }
 
 test('#2067: toggling the same emoji twice behind a held commit ends in its original state', async () => {
@@ -71,9 +72,9 @@ test('#2067: two review comment corrections behind a held commit both apply in o
           threads: [{ id: 'th-1', status: 'open', line: 1, comments: [{ author: 'you', text: 'original' }] }],
         },
       }),
-    (f, it) => {
-      correctComment(f.rt, f.t.id, it.id, { threadId: 'th-1', text: 'first fix' });
-      correctComment(f.rt, f.t.id, it.id, { threadId: 'th-1', text: 'second fix' });
+    async (f, it) => {
+      await correctComment(f.rt, f.t.id, it.id, { threadId: 'th-1', text: 'first fix' });
+      await correctComment(f.rt, f.t.id, it.id, { threadId: 'th-1', text: 'second fix' });
     },
   );
   assert.deepEqual(

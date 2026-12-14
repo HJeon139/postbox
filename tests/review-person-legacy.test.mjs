@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as arrange from './arrange.mjs';
 import { settle, setup, turn } from './blocks-fixture.mjs';
+import { reviewItem } from './review-item.mjs';
 
 const DRAFT = ['# Plan', '', 'We: the quoted text, then more.', 'Last line.'].join('\n');
 const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: DRAFT };
@@ -14,7 +15,12 @@ async function shown() {
   const s = setup();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.show_block({ block: draft }), '@critic draft it');
   assert.equal(r.ok, true, r.message);
-  const item = () => s.store.items(s.t.id).find((i) => i.kind === 'block');
+  const item = () =>
+    reviewItem(
+      s.rt,
+      s.t.id,
+      s.store.items(s.t.id).find((i) => i.kind === 'block'),
+    );
   const update = (b) => s.rt.toolsFor(item().sessionId).update_block({ block: b });
   return { ...s, item, update };
 }
@@ -39,7 +45,7 @@ async function legacy() {
 
 test('#1143: a review stored with an author outside the rule still takes the person’s submit, its comment named for its agent', async () => {
   const s = await legacy();
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'And this.' }] }, 1);
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'And this.' }] }, 1);
   await settle(s.rt);
   const authors = s.item().block.threads.flatMap((t) => t.comments.map((c) => c.author));
   assert.deepEqual(authors, ['@critic', '@critic', 'you'], 'the old “You” was its agent’s words, so it reads as its agent’s');
@@ -59,7 +65,7 @@ test('#1143: a review stored with an author outside the rule can still be revise
       ],
     },
   ];
-  const r = s.update({ ...draft, content: `${DRAFT}\nMore.`, threads });
+  const r = await s.update({ ...draft, content: `${DRAFT}\nMore.`, threads });
   assert.equal(r.ok, true, r.message);
   assert.deepEqual(
     s.item().block.threads.map((t) => [t.status, t.comments.map((c) => c.author)]),
@@ -69,7 +75,7 @@ test('#1143: a review stored with an author outside the rule can still be revise
 
 test('#1143: an old answered review with an author outside the rule still takes its agent’s outcome', async () => {
   const s = await legacy();
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(s.rt);
   // Its agent reads the answer in a turn, then reports what came of it.
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: { id: 'plan', outcome: 'Filed as #1.' } }), '@critic report it');

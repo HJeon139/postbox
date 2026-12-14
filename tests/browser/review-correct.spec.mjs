@@ -90,7 +90,7 @@ test('#858 Send correction is dimmed with the text as it was, Cancel closes the 
   expect(corrections(blockId), 'the agent heard nothing').toEqual([]);
   // Once the agent withdraws the review, no Edit is offered on the thread.
   await room.idle();
-  room.app.rt.toolsFor(sessionOf('drafter').id).update_block({ block: { id: blockId, withdraw: 'Superseded by the new plan.' } });
+  await room.app.rt.toolsFor(sessionOf('drafter').id).update_block({ block: { id: blockId, withdraw: 'Superseded by the new plan.' } });
   await expect(block.getByRole('button', { name: /^Edit your sent comment/ })).toHaveCount(0);
 });
 

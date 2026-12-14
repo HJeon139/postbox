@@ -37,7 +37,7 @@ async function stepping(page, r, above, step, most) {
   const until = Date.now() + WAIT;
   let steps = 0;
   for (; steps < 2; steps++) await step();
-  expect(reply(r, above), `threads above line ${above}`).toBeGreaterThan(0);
+  expect(await reply(r, above), `threads above line ${above}`).toBeGreaterThan(0);
   while ((await replied.count()) === 0 && steps < most - 3 && Date.now() < until) {
     await step();
     await nextFrame(page);
@@ -92,7 +92,7 @@ async function gesture({ page, r, above, was, at, more = '' }) {
     },
     { key, top: before.at[key] },
   );
-  expect(reply(r, above, more), `threads above line ${above}`).toBeGreaterThan(0);
+  expect(await reply(r, above, more), `threads above line ${above}`).toBeGreaterThan(0);
   let over = false;
   const done = going.then(() => (over = true));
   await expect(r.block.getByText('Noted, thanks.'), 'the reply').not.toHaveCount(0);

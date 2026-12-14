@@ -66,7 +66,7 @@ function room() {
 test('#1686 an id or block id nobody has is quoted whole in the refusal: react and review_block', async () => {
   const r = room();
   whole(r.rt.toolsFor(r.se.id).react({ id: across(80), emoji: '👍' }).message, 'react');
-  whole(r.rt.toolsFor(r.se.id).review_block({ blockId: across(80), comments: [{ line: 1, text: 'x' }] }).message, 'review_block');
+  whole((await r.rt.toolsFor(r.se.id).review_block({ blockId: across(80), comments: [{ line: 1, text: 'x' }] })).message, 'review_block');
 });
 
 test('#1686 a review comment whose quote doesn’t match shows the text there cut whole', async () => {
@@ -75,7 +75,9 @@ test('#1686 a review comment whose quote doesn’t match shows the text there cu
   const shown = r.rt.toolsFor(r.se.id).show_block({ block: { id: 'doc', type: 'review', version: 1, fallback: 'f', format: 'markdown', content } });
   assert.equal(shown.ok, true, shown.message);
   const other = arrange.agentIn(r.rt, r.t.id, 'beta');
-  const res = r.rt.toolsFor(other.id).review_block({ blockId: 'doc', comments: [{ line: 1, col: 1, endLine: 1, endCol: 130, quote: 'not it', text: 'x' }] });
+  const res = await r.rt
+    .toolsFor(other.id)
+    .review_block({ blockId: 'doc', comments: [{ line: 1, col: 1, endLine: 1, endCol: 130, quote: 'not it', text: 'x' }] });
   assert.match(res.message, /its quote isn’t the text at those columns/);
   whole(res.message, 'the quote refusal');
 });

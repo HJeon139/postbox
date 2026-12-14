@@ -71,7 +71,7 @@ async function shortUntilDrawn(page, title) {
 
 test('a topic thread still opens at its review’s top when a comment lands before the diagram is drawn', async ({ page }) => {
   const r = await shortUntilDrawn(page, 'Comment before the diagram');
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.' }] })).ok).toBe(true);
   await synced(page, room.app);
   await settled(page);
   await r.draw();
@@ -117,7 +117,7 @@ for (const [how, go] of /** @type {[string, (page: import('@playwright/test').Pa
     const transcript = page.locator('.transcript', { has: r.block });
     await expect(transcript).toHaveAttribute('data-view-mode', 'following');
     await settled(page);
-    expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 159, text: 'Say why.' }] }).ok).toBe(true);
+    expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 159, text: 'Say why.' }] })).ok).toBe(true);
     await synced(page, room.app);
     await settled(page);
     await expect(transcript, 'still following').toHaveAttribute('data-view-mode', 'following');
@@ -131,7 +131,7 @@ for (const [how, go] of /** @type {[string, (page: import('@playwright/test').Pa
   test(`a person who reads up a topic that ends in a short review, and comes back to its end by ${how}, follows it as a comment lands`, async ({ page }) => {
     const r = await room.open(page, `Short at the end, ${how}`, { topic: true, content: '# Short\n\nOne paragraph.' });
     for (let i = 0; i < 14; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `Note ${i}. ${'words '.repeat(60)}` });
-    r.reviseTo('# Short\n\nOne paragraph, revised.', '# Short\n\nOne paragraph.');
+    await r.reviseTo('# Short\n\nOne paragraph, revised.', '# Short\n\nOne paragraph.');
     await page.reload();
     await synced(page, room.app);
     await settled(page);
@@ -143,7 +143,7 @@ for (const [how, go] of /** @type {[string, (page: import('@playwright/test').Pa
     await go(page, false);
     await expect(transcript).toHaveAttribute('data-view-mode', 'following');
     await settled(page);
-    expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.' }] }).ok).toBe(true);
+    expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.' }] })).ok).toBe(true);
     await synced(page, room.app);
     await settled(page);
     await expect(transcript, 'still following').toHaveAttribute('data-view-mode', 'following');
@@ -152,7 +152,7 @@ for (const [how, go] of /** @type {[string, (page: import('@playwright/test').Pa
 
 test('a topic thread whose newest item is a closed review opens at its top too', async ({ page }) => {
   const r = await room.open(page, 'Closed, topic', { topic: true });
-  const closed = r.tools('author').update_block({ block: { id: r.blockId, withdraw: 'Handled in the conversation.' } });
+  const closed = await r.tools('author').update_block({ block: { id: r.blockId, withdraw: 'Handled in the conversation.' } });
   expect(closed.ok, closed.message).toBe(true);
   // An item after it that draws nothing, as a reply Postbox replaced does, changes nothing the person sees.
   arrange.post(room.app.rt, r.where, { kind: 'agent', text: 'Replaced.', status: 'replaced' });
@@ -170,7 +170,7 @@ test('a link to a message in a thread whose newest item is a review opens at tha
   );
   // The review asks again, so it’s the newest item, below the notes.
   const long = Array.from({ length: 60 }, (_v, i) => `Paragraph ${i + 1} of the plan.`).join('\n\n');
-  r.reviseTo(long, '# A short plan\n\nOne paragraph.');
+  await r.reviseTo(long, '# A short plan\n\nOne paragraph.');
   const linkTo = (i) => `${room.app.origin}/#/t/${r.thread.id}/side/${r.where}?m=${said[i].id}`;
   const note = (i) => page.locator('.sp-body').getByText(`Note ${i + 1}:`);
   // Opened cold, then from the conversation with the thread’s items already loaded.

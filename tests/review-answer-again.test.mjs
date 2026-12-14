@@ -9,6 +9,7 @@ import { formatMessage } from '../server/adapters/guide.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 const draft = {
   id: 'plan',
@@ -44,7 +45,7 @@ function setup(onDeliver = () => {}) {
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: personas });
   const [mine, theirs] = ['researcher', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
-  const item = () => store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'plan');
+  const item = () => reviewIn(rt, t.id, 'plan');
   const events = () => heard.filter((h) => h.handle === 'researcher' && h.message.kind === 'event');
   const settle = async () => {
     for (let i = 0; i < 200 && arrange.liveTurns(rt); i++) await sleep(5);
@@ -55,13 +56,13 @@ function setup(onDeliver = () => {}) {
 
 test('#2215 after a verdict the review stays open: a reply in an agent’s thread and a new comment go, and the author hears them', async () => {
   const { rt, t, theirs, item, events, settle } = setup();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }] }, 1);
   await settle();
   assert.equal(item().answered, true);
 
-  const again = rt.act(
+  const again = await rt.act(
     t.id,
     item().id,
     'submit',
@@ -97,7 +98,7 @@ test('#2215 after a verdict the review stays open: a reply in an agent’s threa
   );
   // A reply to the person’s own thread goes too.
   const own = item().block.threads.find((th) => th.comments[0].author === 'you').id;
-  rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ threadId: own, text: 'On second thought, keep it.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ threadId: own, text: 'On second thought, keep it.' }] }, 1);
   await settle();
   assert.equal(
     item()
@@ -116,11 +117,11 @@ test('#2215 sends the author hasn’t read are taken by one turn, the newest wit
     if (held) await new Promise((r) => (release = r));
   });
   const { rt, t, item, events } = s;
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'One.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'One.' }] }, 1);
   for (let i = 0; i < 100 && !events().length; i++) await sleep(5);
   // While the author’s turn on the first send runs, two more come.
-  rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Two.' }] }, 1);
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [{ line: 4, text: 'Three.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Two.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [{ line: 4, text: 'Three.' }] }, 1);
   held = false;
   release();
   await s.settle();
@@ -139,13 +140,13 @@ test('#2215 sends the author hasn’t read are taken by one turn, the newest wit
 // whatever starts it, as a notice delivered then, never dropped or merged into anything else.
 test('#2215 the person’s resolve and reopen wake no one, and ride the author’s next turn', async () => {
   const { rt, t, theirs, item, heard, settle } = setup();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
   const turns = () => heard.filter((h) => h.handle === 'researcher').length;
   const before = turns();
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'open' });
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'open' });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   await settle();
   assert.equal(item().block.threads[0].status, 'resolved', 'written at once');
   assert.equal(item().answered ?? false, false, 'it answers nothing: the review still waits on the person');
@@ -162,11 +163,11 @@ test('#2215 the person’s resolve and reopen wake no one, and ride the author�
 
 test('#2215 the author’s update can’t silently undo a resolve it hasn’t read: the person’s status stays, and it’s told', async () => {
   const { rt, t, mine, theirs, item, settle } = setup();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   const echoed = item().block.threads.map((th) => ({ ...th, status: 'open', comments: [...th.comments, { author: '@researcher', text: 'Looking.' }] }));
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: echoed } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: echoed } });
   assert.equal(r.ok, true, r.message);
   assert.equal(item().block.threads[0].status, 'resolved', 'the person’s resolve stays');
   assert.equal(item().block.threads[0].comments.at(-1).text, 'Looking.', 'and the reply is written');
@@ -175,25 +176,25 @@ test('#2215 the author’s update can’t silently undo a resolve it hasn’t re
 
 test('#2215 a resolve or reopen is refused, saying why, on a thread or review it can’t change', async () => {
   const { rt, t, theirs, item, settle } = setup();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
   const status = (values) => rt.act(t.id, item().id, '@status', values);
-  assert.throws(() => status({ threadId: 'nope', status: 'resolved' }), /isn’t a thread on this review/);
-  assert.throws(() => status({ threadId: 'critic-1', status: 'addressed' }), /“resolved” or “open”/);
-  assert.deepEqual(status({ threadId: 'critic-1', status: 'open' }), { ok: true, unchanged: true });
-  rt.act(t.id, item().id, 'dismiss', {}, 1);
-  assert.throws(() => status({ threadId: 'critic-1', status: 'resolved' }), /This review is closed/);
+  await assert.rejects(async () => status({ threadId: 'nope', status: 'resolved' }), /isn’t a thread on this review/);
+  await assert.rejects(async () => status({ threadId: 'critic-1', status: 'addressed' }), /“resolved” or “open”/);
+  assert.deepEqual(await status({ threadId: 'critic-1', status: 'open' }), { ok: true, unchanged: true });
+  await rt.act(t.id, item().id, 'dismiss', {}, 1);
+  await assert.rejects(async () => status({ threadId: 'critic-1', status: 'resolved' }), /This review is closed/);
 });
 
 test('#2215 a send with no comments and the verdict already standing is refused, and wakes no one', async () => {
   const { rt, t, item, events, settle } = setup();
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle();
   const before = events().length;
-  assert.throws(() => rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1), /Nothing new to send/);
+  await assert.rejects(async () => rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1), /Nothing new to send/);
   await settle();
   assert.equal(events().length, before);
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'On second thought.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'On second thought.' }] }, 1);
   await settle();
   assert.equal(events().length, before + 1, 'a new verdict with a comment goes');
 });
@@ -208,9 +209,9 @@ test('#2215 sends on one block are taken together only when nothing arrived betw
   const { rt, t, item, heard } = s;
   rt.sendMessage(t.id, { text: '@researcher keep going' });
   for (let i = 0; i < 100 && !heard.length; i++) await sleep(5);
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'A.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'A.' }] }, 1);
   rt.sendMessage(t.id, { text: '@researcher and this' });
-  rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'B.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'B.' }] }, 1);
   held = false;
   release();
   await s.settle();
@@ -220,10 +221,10 @@ test('#2215 sends on one block are taken together only when nothing arrived betw
 
 test('#2215 only Dismiss closes the review: after it, a send is refused', async () => {
   const { rt, t, item, settle } = setup();
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle();
-  rt.act(t.id, item().id, 'dismiss', {}, 1);
-  assert.throws(() => rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 3, text: 'Late.' }] }, 1), /dismissed/);
+  await rt.act(t.id, item().id, 'dismiss', {}, 1);
+  await assert.rejects(async () => rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 3, text: 'Late.' }] }, 1), /dismissed/);
 });
 
 test('#2215 an update over sends the author hasn’t read gives it every one of them', async () => {
@@ -235,9 +236,9 @@ test('#2215 an update over sends the author hasn’t read gives it every one of 
   // The author is busy with the person’s message, so both sends wait in its inbox.
   rt.sendMessage(t.id, { text: '@researcher keep going' });
   for (let i = 0; i < 100 && !heard.length; i++) await sleep(5);
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'First send.' }] }, 1);
-  rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Second send.' }] }, 1);
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, previous: draft.content } });
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'First send.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Second send.' }] }, 1);
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, previous: draft.content } });
   assert.equal(r.ok, false);
   assert.match(r.message, /First send\./);
   assert.match(r.message, /Second send\./);
@@ -254,13 +255,13 @@ test('#2215 a held message with a send and a correction comes whole at the turn�
   });
   rt.sendMessage(t.id, { text: '@researcher keep going' });
   for (let i = 0; i < 100 && !heard.length; i++) await sleep(5);
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'One.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'One.' }] }, 1);
   // As one turn takes the person’s sends on a block: here held behind the live turn, a correction after the send.
   const [entry] = rt.delivery.take(mine.id, 'turn_held');
   const send = entry.message.event;
   const correct = { ...send, action: 'correct', values: { threadId: 'you-1-1', replaces: 'One.', text: 'One, fixed.' } };
   rt.running.turnOf(mine.id).pending.push({ message: { kind: 'event', event: correct, earlier: [send], blockItemId: item().id } });
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.` } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.` } });
   assert.equal(r.ok, false);
   assert.match(r.message, /It reaches you when this turn ends/, 'not given here, so not given twice');
   assert.equal(rt.running.turnOf(mine.id).pending.length, 1, 'and it stays queued, the correction with it');

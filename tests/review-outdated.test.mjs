@@ -14,6 +14,7 @@ import { validateBlock } from '../shared/catalog.mjs';
 import { EXCERPT_MAX, excerptOf, findQuote } from '../shared/review-diff.mjs';
 import { followLines, keptLines } from '../shared/review-follow.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 /** n numbered filler lines, each its own text. @param {number} n @param {string} [tag] */
 const filler = (n, tag = 'f') => Array.from({ length: n }, (_v, i) => `${tag}${i + 1}`);
@@ -115,7 +116,7 @@ test('#2213 an excerpt is cut to 1,000 characters', () => {
 });
 
 /** A room where @critic comments on line 2 of @researcher’s review, and @researcher revises that line away. */
-function roomWithOutdated() {
+async function roomWithOutdated() {
   const store = new Store(null);
   const rt = new Runtime({
     store,
@@ -129,33 +130,35 @@ function roomWithOutdated() {
   const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nCut this.\nTwo.' };
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
   assert.equal(
-    rt.toolsFor(theirs.id).review_block({
-      blockId: 'plan',
-      comments: [
-        { line: 2, text: 'Why cut?' },
-        { line: 3, text: 'Keep.' },
-      ],
-    }).ok,
+    (
+      await rt.toolsFor(theirs.id).review_block({
+        blockId: 'plan',
+        comments: [
+          { line: 2, text: 'Why cut?' },
+          { line: 3, text: 'Keep.' },
+        ],
+      })
+    ).ok,
     true,
   );
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', previous: draft.content } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.', previous: draft.content } });
   assert.equal(r.ok, true, r.message);
-  const item = () => store.items(t.id).find((i) => i.block?.id === 'plan');
+  const item = () => reviewIn(rt, t.id, 'plan');
   return { rt, mine, theirs, draft, item };
 }
 
-test('#2213 an agent reads an outdated thread with the revision its place is on', () => {
-  const { rt, theirs } = roomWithOutdated();
-  const read = rt.toolsFor(theirs.id).read_message({ id: 'plan' });
+test('#2213 an agent reads an outdated thread with the revision its place is on', async () => {
+  const { rt, theirs } = await roomWithOutdated();
+  const read = await rt.toolsFor(theirs.id).read_message({ id: 'plan' });
   assert.match(read.message, /Comments on line 2 of revision 1, whose text is gone \(it was “Cut this\.”\) \(outdated, thread critic-1\):/);
 });
 
-test('#2213 an agent that sends threads back with the status it read, outdated, has its revision applied', () => {
-  const { rt, mine, draft, item } = roomWithOutdated();
+test('#2213 an agent that sends threads back with the status it read, outdated, has its revision applied', async () => {
+  const { rt, mine, draft, item } = await roomWithOutdated();
   assert.equal(item().block.threads[0].status, 'outdated');
   // As read_message gives them: “outdated”, without the record Postbox keeps; one it may also call outdated wrongly.
   const read = item().block.threads.map(({ outdated: _, ...t }) => ({ ...t, status: 'outdated' }));
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.\nThree.', previous: 'One.\nTwo.', threads: read } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'One.\nTwo.\nThree.', previous: 'One.\nTwo.', threads: read } });
   assert.equal(r.ok, true, r.message);
   assert.equal(item().revision, 3);
   const [gone, kept] = item().block.threads;

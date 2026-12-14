@@ -176,6 +176,10 @@ const GET_ROUTES = {
     paths: (i) => [`/api/threads/${i.thread}/items/${i.item}/files/none.png`],
     status: 404,
   },
+  '^\\/api\\/threads\\/([^/]+)\\/items\\/([^/]+)\\/review$': {
+    paths: (i) => [`/api/threads/${i.thread}/items/${i.item}/review`],
+    status: 404,
+  },
   '^\\/api\\/threads\\/([^/]+)\\/items\\/([^/]+)\\/revisions\\/(\\d+)$': {
     paths: (i) => [`/api/threads/${i.thread}/items/${i.item}/revisions/1`],
     status: 404,

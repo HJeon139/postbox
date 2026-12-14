@@ -50,7 +50,7 @@ test('#2213 at revision 30, each thread is on its own text or outdated, and the 
   // Every thread here is finished, so the draft has none: each is read on the revision it was made on (review-revisions.spec.mjs).
   await expect(r.block.locator('.rv-doc .rv-thread')).toHaveCount(0);
   // A round later, the new open ones are on it.
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   const open = r.itemOf().block.threads.filter((/** @type {any} */ t) => t.status === 'open');
   await expect(r.block.locator('.rv-doc .rv-thread'), 'only the open threads are drawn on it').toHaveCount(open.length);
@@ -71,7 +71,7 @@ test('#2213 at revision 30, each thread is on its own text or outdated, and the 
 test('#2213 a correction being typed as a revision takes its comment’s text stays open, with its words, caret and focus', async ({ page }) => {
   const text = 'One.\nTwo, to be cut.\nThree.';
   const r = await room.open(page, 'Outdated while corrected', { content: text });
-  room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [{ line: 2, text: 'Too vague.' }] }, 1);
+  await room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [{ line: 2, text: 'Too vague.' }] }, 1);
   await expect.poll(() => r.itemOf().answer?.read, { message: 'the author read the comment' }).toBe(true);
   await synced(page, room.app);
   await r.block.getByRole('radio', { name: 'Lines' }).click();
@@ -80,7 +80,7 @@ test('#2213 a correction being typed as a revision takes its comment’s text st
   await page.keyboard.type(' Say which');
   // The caret is inside what was typed, where the next words go.
   for (let i = 0; i < 'which'.length; i++) await page.keyboard.press('ArrowLeft');
-  r.reviseTo('One.\nThree.', text);
+  await r.reviseTo('One.\nThree.', text);
   await synced(page, room.app);
   const box = r.block.locator('.rv-doc').getByRole('textbox', { name: 'Edit your sent comment on line 2 of revision 1' });
   await expect(box, 'in the draft, where it was').toBeFocused();

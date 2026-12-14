@@ -19,7 +19,7 @@ export const PENDING = {
   // and stoppedNeed's block, maybe shown behind one; reviewNeed: the same, as a review comes to be the person’s turn (#2221).
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
-  'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'act'],
+  'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'told'],
   'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   'card-needs.mjs': [
     'threadsOf',
@@ -57,7 +57,8 @@ export const PENDING = {
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
   'block-changes.mjs': ['shownBy'], // the block an update is to, with what a held update made of it
   // (and askedAgain, the review as the update leaves it, for its answer)
-  'block-update.mjs': ['answerDelivered', 'askedAgain'],
+  'block-update.mjs': ['answerDelivered'],
+  'block-written.mjs': ['askedAgain'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'ready', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
   'posted-since.mjs': ['postsIn', 'postedSince'], // seed finals from pending items and read the entry’s own item, whose turn’s later parts aren’t newer posts; both affect the take (#1044)

@@ -27,16 +27,16 @@ async function withThreads(
   { more = 0, comments = [{ line: 1, text: 'Why **first**?' }], content = TEXT } = {},
 ) {
   const r = await room.open(page, title, { content });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
-  replies(r, more);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
+  await replies(r, more);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   return r;
 }
 /** The critic replies in its first thread, n times. */
-function replies(/** @type {any} */ r, /** @type {number} */ n, from = 1) {
+async function replies(/** @type {any} */ r, /** @type {number} */ n, from = 1) {
   for (let i = from; i < from + n; i++)
-    expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] }).ok).toBe(true);
+    expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] })).ok).toBe(true);
 }
 
 test('2.1 each thread is one line at its text: who, its status, its quote, its first words and how many replies', async ({ page }) => {
@@ -59,7 +59,7 @@ test('2.1 each thread is one line at its text: who, its status, its quote, its f
   await expect(one).toContainText('Why first?');
   await expect(said(r, 'critic-1')).toHaveCount(0);
   // And in Changes, opened there too.
-  r.reviseTo(`${TEXT}\nFour.`, TEXT);
+  await r.reviseTo(`${TEXT}\nFour.`, TEXT);
   await synced(page, room.app);
   await viewRadio(r.block, 'Changes').click();
   await expect(r.block.locator('.rv-line.add')).toContainText('Four.');
@@ -124,13 +124,13 @@ test('2.6 what’s opened stays open and whole over comments and a revision, and
   await lineOf(r, 'critic-2').click();
   await lineOf(r, 'critic-1').click();
   await expect(said(r, 'critic-1')).toHaveCount(3);
-  replies(r, 4, 6);
+  await replies(r, 4, 6);
   await synced(page, room.app);
   await expect(said(r, 'critic-1'), 'the three on screen, and the four that came').toHaveCount(7);
   await expect(threadOf(r, 'critic-1').getByRole('button', { name: 'Show 3 more replies' }), 'the same three are folded').toBeVisible();
   await threadOf(r, 'critic-1').getByRole('button', { name: 'Show 3 more replies' }).click();
-  replies(r, 3, 10);
-  r.reviseTo(`${TEXT}\nFour.`, TEXT);
+  await replies(r, 3, 10);
+  await r.reviseTo(`${TEXT}\nFour.`, TEXT);
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   await expect(said(r, 'critic-1'), 'whole').toHaveCount(13);
@@ -157,7 +157,7 @@ test('2.7 words selected in an opened thread stay selected as a comment arrives'
     });
   const selected = () => page.evaluate(() => getSelection()?.toString());
   expect(await selected()).toBe('hy fir');
-  replies(r, 1, 2);
+  await replies(r, 1, 2);
   await synced(page, room.app);
   await expect(said(r, 'critic-1')).toHaveCount(3);
   expect(await selected()).toBe('hy fir');
@@ -205,7 +205,7 @@ test('2.9, 2.11 what the person sends is open until a reload, and Edit is on the
   const mine = r.itemOf().block.threads.find((/** @type {any} */ t) => t.id !== 'critic-1').id;
   for (const id of [mine, 'critic-1']) await expect(lineOf(r, id), id).toHaveAttribute('aria-expanded', 'true');
   await expect(said(r, mine)).toContainText('Mine.');
-  replies(r, 6, 2);
+  await replies(r, 6, 2);
   await synced(page, room.app);
   await page.reload();
   await synced(page, room.app);
@@ -269,7 +269,7 @@ test('2.15 each line is a button that says who, the status, the place and whethe
   await page.keyboard.press('Space');
   await expect(lineOf(r, 'critic-1')).toHaveAttribute('aria-expanded', 'false');
   // An update redraws it, with focus still there.
-  replies(r, 1, 3);
+  await replies(r, 1, 3);
   await synced(page, room.app);
   await expect(lineOf(r, 'critic-1')).toContainText('3 replies');
   await expect(lineOf(r, 'critic-1')).toBeFocused();

@@ -21,7 +21,7 @@ async function waitingForQuota(until) {
   s.rt.sendMessage(s.t.id, { text: '@perf go on' });
   await s.settle();
   await s.end('perf', outOfQuota(until));
-  assert.match(s.address().message, /perf is out of quota/);
+  assert.match((await s.address()).message, /perf is out of quota/);
   s.rt.agentWake(s.se('author').id, 'perf', 'Is the build green?');
   await s.settle();
   assert.equal(s.asks().perf, 1, 'it waits');
@@ -80,8 +80,8 @@ test('a failure that needs the person still holds the ask once a quota its agent
   s.rt.sendMessage(s.t.id, { text: '@perf go on' });
   await s.settle();
   await s.end('perf', new Error('It broke.'));
-  s.address();
-  s.rt.sessions.update(s.se('perf').id, { quota: { until: Date.now() - 1 } });
+  await s.address();
+  await s.rt.sessions.update(s.se('perf').id, { quota: { until: Date.now() - 1 } });
   s.rt.delivery.wake(s.se('perf').id);
   await s.settle();
   assert.equal(s.asks().perf, 1);
@@ -112,7 +112,7 @@ test('3a.23 what’s no longer true wakes no author: the reviewer approved since
       await s.settle();
       await s.review('critic', 'approve');
       assert.equal(reviewState(s.item()), 'accepted');
-    } else s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } });
+    } else await s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } });
     await s.done();
     assert.equal(s.told('no_review').length, 0, since);
     assert.equal(s.told('review').length, since === 'approved' ? 1 : 0, since);
@@ -125,7 +125,7 @@ test('3a.23 that an earlier revision went unreviewed wakes no author, though the
   s.rt.sendMessage(s.t.id, { text: '@author hello' });
   await s.settle();
   await s.end('critic');
-  s.revise();
+  await s.revise();
   await s.settle();
   await s.end('critic');
   assert.equal(s.item().asked[s.who('critic')], 'unanswered');
@@ -161,7 +161,7 @@ test('the end of a turn reads only the asks still open, however many the agent w
   await s.review('critic', 'comment', WHY);
   await s.done();
   for (let i = 0; i < 40; i++) {
-    s.address();
+    await s.address();
     await s.settle();
     await s.review('critic', 'comment', [{ threadId: 'critic-1', text: `Not yet ${i}.` }], { reopen: ['critic-1'] });
     await s.done();

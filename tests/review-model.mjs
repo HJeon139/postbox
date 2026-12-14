@@ -19,7 +19,7 @@ class Play extends ModelRoom {
     super(seed);
     /** @type {{ name: string, what: string }[]} */
     this.broken = [];
-    /** @type {Map<string, { by: string, heard: number, told: boolean }>} every comment, by its own text; told: its author was told it went unheard */
+    /** @type {Map<string, { by: string, heard: number, told: boolean, landing: boolean }>} every comment, by its own text; told: its author was told it went unheard; landing: its sender isn't answered yet */
     this.said = new Map();
     /** @type {Map<string, string>} the words each thread is on */
     this.words = new Map();
@@ -40,13 +40,13 @@ class Play extends ModelRoom {
     const said = formatMessage(m);
     this.tell(`  (${s.handle}’s turn: ${m.event?.action ?? m.kind})`);
     if (s.handle === 'author') this.authorHears(m, said);
-    if (m.event?.action === 'rereview') this.checkRereview(m.event);
+    if (m.event?.action === 'rereview' && !this.raced.has(s.handle)) this.checkRereview(m.event);
     if (!this.quiet && this.chance(50)) await new Promise((r) => this.turns.push(() => r(undefined)));
     if (ctx.signal.aborted) {
       if (s.handle === 'author') this.copy = null;
       return;
     }
-    for (let k = 0; k < 2 && !this.quiet; k++) if (this.chance(50)) this.act(s.handle);
+    for (let k = 0; k < 2 && !this.quiet; k++) if (this.chance(50)) await this.act(s.handle);
     if (s.handle === 'author') this.copy = null;
     if (m.kind !== 'event') await ctx.text('ok');
   }
@@ -72,16 +72,22 @@ class Play extends ModelRoom {
   }
 
   // ── What each may do ──
-  /** @param {string} handle */
+  /** An agent’s, or with none, the person’s: one at a time, so what each did is read before the next. @param {string} [handle] */
   act(handle) {
-    if (this.item().closed) return;
-    if (handle === 'author') this.copy && authorUpdates(this);
-    else this.reviewerReviews(handle);
-    this.check();
+    const done = this.acts.then(async () => {
+      this.acting = true;
+      if (!handle) return this.personActs();
+      if (this.item().closed) return;
+      if (handle !== 'author') await this.reviewerReviews(handle);
+      else if (this.copy) await authorUpdates(this);
+      this.check();
+    });
+    this.acts = done.catch(() => {}).then(() => (this.acting = false));
+    return done;
   }
 
   /** @param {string} handle */
-  reviewerReviews(handle) {
+  async reviewerReviews(handle) {
     const before = new Map(this.threads().map((/** @type {any} */ t) => [t.id, t.status]));
     const mine = this.threads().filter((/** @type {any} */ t) => t.comments[0].author === `@${handle}`);
     const any = this.threads().length ? this.pick(this.threads()).id : undefined;
@@ -92,9 +98,10 @@ class Play extends ModelRoom {
     const args = /** @type {any} */ (
       this.pick(any ? [...asks, { comments: [{ threadId: any, text }] }, { resolve: [own] }, { reopen: [own] }, { resolve: [any] }] : asks)
     );
-    const r = this.tools(handle).review_block({ blockId: 'plan', revision: this.item().revision, ...args });
+    if (args.comments) this.saying(handle, text);
+    const r = await this.tools(handle).review_block({ blockId: 'plan', revision: this.item().revision, ...args });
     this.tell(`@${handle} reviews ${JSON.stringify(args)}${r.ok ? '' : `: refused, ${r.message.slice(0, 70)}`}`);
-    if (!r.ok) return;
+    if (!r.ok) return void this.said.delete(text);
     if (args.comments) this.says(handle, args.comments[0], before);
     const replied = args.comments?.[0].threadId;
     if (before.get(replied) === 'addressed' && mine.some((/** @type {any} */ t) => t.id === replied)) this.spokeIn.add(replied);
@@ -108,8 +115,9 @@ class Play extends ModelRoom {
     const verdict = this.pick(['comment', 'approve', 'request_changes']);
     const text = this.words1('you');
     const how = this.pick(['sets', 'sets', 'comments', 'comments', 'replies', 'corrects', 'decides', 'writes', 'stops', 'sends now']);
-    const submit = (/** @type {any[]} */ comments) => {
-      this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1);
+    const submit = async (/** @type {any[]} */ comments) => {
+      if (comments[0]) this.saying('you', text);
+      await this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1);
       if (comments[0]) this.says('you', comments[0], before);
       this.newer(before);
     };
@@ -117,31 +125,33 @@ class Play extends ModelRoom {
     const about = { sets: `${any?.id} ${status} (it was ${any?.status})`, replies: `in ${any?.id} (${any?.status}) ${text}`, comments: text, decides: verdict };
     this.tell(`The person ${how} ${/** @type {any} */ (about)[how] ?? ''}`);
     try {
-      if (how === 'sets' && any) this.personSets(any.id, status);
-      if (how === 'comments') submit([{ line: 1 + this.r(this.lines().length), text }]);
-      if (how === 'replies' && any) submit([{ threadId: any.id, text }]);
-      if (how === 'corrects') this.personCorrects(text, before);
-      if (how === 'decides') submit([]);
+      if (how === 'sets' && any) await this.personSets(any.id, status);
+      if (how === 'comments') await submit([{ line: 1 + this.r(this.lines().length), text }]);
+      if (how === 'replies' && any) await submit([{ threadId: any.id, text }]);
+      if (how === 'corrects') await this.personCorrects(text, before);
+      if (how === 'decides') await submit([]);
       if (how === 'writes') this.rt.sendMessage(this.t.id, { text: `@${this.pick(HANDLES)} go on` });
       if (how === 'stops') this.personStops(this.pick(HANDLES));
       if (how === 'sends now') this.personSendsNow();
     } catch (e) {
       // A refusal the page would show. Anything else is a bug.
       if (!(/** @type {any} */ (e.status ?? /** @type {any} */ (e).statusCode))) throw e;
+      this.said.delete(text);
       this.tell(`  refused: ${/** @type {Error} */ (e).message.slice(0, 70)}`);
     }
   }
   /** The last comment of theirs in a thread, said again in other words, after it. @param {string} text @param {Map<string, string>} before */
-  personCorrects(text, before) {
+  async personCorrects(text, before) {
     const t = this.threads().find((/** @type {any} */ x) => x.comments.some((/** @type {any} */ c) => c.author === 'you'));
     if (!t) return;
-    this.rt.act(this.t.id, this.item().id, '@correct', { threadId: t.id, text });
+    this.saying('you', text);
+    await this.rt.act(this.t.id, this.item().id, '@correct', { threadId: t.id, text });
     // Its event gives the words apart from a review’s comments, so it isn’t counted as heard.
     this.says('you', { text }, before);
     Object.assign(this.said.get(text) ?? {}, { heard: 1, told: true });
   }
-  personSets(/** @type {string} */ id, /** @type {string} */ status) {
-    const r = this.rt.act(this.t.id, this.item().id, '@status', { threadId: id, status });
+  async personSets(/** @type {string} */ id, /** @type {string} */ status) {
+    const r = await this.rt.act(this.t.id, this.item().id, '@status', { threadId: id, status });
     if (!r.unchanged) this.set.set(id, { status, heard: false });
   }
   /** Whoever sent what it hadn't heard is told, so a reviewer's is no longer owed to it. @param {string} handle */
@@ -160,9 +170,14 @@ class Play extends ModelRoom {
   }
 
   // ── What the model knows ──
+  /** Someone is about to say something: a turn it starts may hear it before its sender is answered. @param {string} by @param {string} text */
+  saying(by, text) {
+    if (!this.said.has(text)) this.said.set(text, { by, heard: 0, told: false, landing: true });
+  }
   /** Someone said something: in a thread, or starting one, on the words there. @param {string} by @param {any} c @param {Map<string, string>} before */
   says(by, c, before) {
-    this.said.set(c.text, { by, heard: 0, told: false });
+    this.saying(by, c.text);
+    /** @type {any} */ (this.said.get(c.text)).landing = false;
     const t = this.threads().find((/** @type {any} */ x) => x.comments.some((/** @type {any} */ y) => y.text === c.text));
     if (!t) return; // check() says so
     if (c.threadId === undefined && typeof t.line === 'number') this.words.set(t.id, this.lines()[t.line - 1]);
@@ -185,7 +200,8 @@ class Play extends ModelRoom {
     const threads = this.threads();
     const times = new Map();
     for (const t of threads) for (const c of t.comments) times.set(c.text, (times.get(c.text) ?? 0) + 1);
-    for (const words of this.said.keys()) if (times.get(words) !== 1) this.breaks('said once', `${words} is there ${times.get(words) ?? 0} times`);
+    for (const [words, { landing }] of this.said)
+      if ((times.get(words) ?? 0) > 1 || (!landing && !times.has(words))) this.breaks('said once', `${words} is there ${times.get(words) ?? 0} times`);
     for (const [words] of times) if (!this.said.has(words)) this.breaks('nobody’s words change', words);
     for (const id of this.words.keys()) if (!threads.some((/** @type {any} */ t) => t.id === id)) this.breaks('no thread goes', id);
     const lines = this.lines();
@@ -207,8 +223,8 @@ class Play extends ModelRoom {
       else if (at < 12 && !this.held) {
         this.restarted = true;
         await this.restart();
-      } else if (at < 50) await this.personActs();
-      else if (at < 90) this.act(this.pick(HANDLES));
+      } else if (at < 50) await this.act();
+      else if (at < 90) await this.act(this.pick(HANDLES));
       else this.endTurns();
       if (this.held && --this.held.steps <= 0) await this.letGo();
       if (this.chance(60)) await sleep(1);

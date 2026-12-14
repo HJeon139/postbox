@@ -55,7 +55,7 @@ test('a conversation whose review files can’t be set aside isn’t deleted, sa
   const tools = app.rt.toolsFor(se.id);
   const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown' };
   expect(tools.show_block({ block: { ...draft, content: 'The first text.' } }).ok).toBe(true);
-  expect(tools.update_block({ block: { ...draft, content: 'Changed.' } }).ok).toBe(true);
+  expect((await tools.update_block({ block: { ...draft, content: 'Changed.' } })).ok).toBe(true);
   // Its new name is taken, by a folder with something in it.
   const taken = join(app.store.dir, 'reviews', `${t.id}.erased`);
   mkdirSync(join(taken, 'in the way'), { recursive: true });

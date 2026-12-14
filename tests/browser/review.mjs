@@ -3,6 +3,7 @@
 
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { startPostbox, synced } from './postbox.mjs';
 
@@ -63,20 +64,22 @@ export async function reviewRoom(name) {
       const block = review(session.threadId);
       if (message.kind === 'user' && message.text.endsWith('review')) ctx.tools.show_block({ block });
       if (message.kind === 'user' && message.text.endsWith('revise'))
-        ctx.tools.update_block({ block: { ...block, revision: 2, content: `${DRAFT}\n\nOne more line.`, previous: DRAFT } });
+        await ctx.tools.update_block({ block: { ...block, revision: 2, content: `${DRAFT}\n\nOne more line.`, previous: DRAFT } });
       // A revision that renames the table’s Cost column, leaving its delimiter as it was (#1098).
       if (message.kind === 'user' && message.text.endsWith('rename'))
-        ctx.tools.update_block({ block: { ...block, revision: 2, content: DRAFT.replace('| Name | Cost |', '| Name | Price |'), previous: DRAFT } });
+        await ctx.tools.update_block({ block: { ...block, revision: 2, content: DRAFT.replace('| Name | Cost |', '| Name | Price |'), previous: DRAFT } });
       // A revision that adds two lines at the top and rewords the table’s row on line 10 (#1143), leaving its “low”.
       if (message.kind === 'user' && message.text.endsWith('reprice'))
-        ctx.tools.update_block({ block: { ...block, revision: 2, content: `Intro.\n\n${DRAFT.replace('| Alpha | low price |', '| Alpha | a low price |')}` } });
+        await ctx.tools.update_block({
+          block: { ...block, revision: 2, content: `Intro.\n\n${DRAFT.replace('| Alpha | low price |', '| Alpha | a low price |')}` },
+        });
       // A revision that is a table with no body: its header and its delimiter only (#1098).
       if (message.kind === 'user' && message.text.endsWith('header only'))
-        ctx.tools.update_block({ block: { ...block, revision: 2, content: '| Name | Cost |\n|---|---|' } });
+        await ctx.tools.update_block({ block: { ...block, revision: 2, content: '| Name | Cost |\n|---|---|' } });
       // As the UAT’s agent revised (#248): with previous, and no revision of its own, which is optional.
       const again = /revise (\d+)$/.exec(message.kind === 'user' ? message.text : '');
-      if (message.kind === 'user' && message.text.endsWith('file')) ctx.tools.update_block({ block: { id: block.id, outcome: 'Filed as #418.' } });
-      if (again) ctx.tools.update_block({ block: { ...block, content: `${DRAFT}\n\nRevision ${again[1]}.`, previous: DRAFT } });
+      if (message.kind === 'user' && message.text.endsWith('file')) await ctx.tools.update_block({ block: { id: block.id, outcome: 'Filed as #418.' } });
+      if (again) await ctx.tools.update_block({ block: { ...block, content: `${DRAFT}\n\nRevision ${again[1]}.`, previous: DRAFT } });
     },
   });
   const drafter = app.rt.createPersona({ handle: 'drafter' });
@@ -84,10 +87,10 @@ export async function reviewRoom(name) {
   const idle = () => expect.poll(() => arrange.liveTurns(app.rt), { message: 'the agents to finish' }).toBe(0);
   /** @param {import('@playwright/test').Page} page  @param {string} title */
   async function withReview(page, title) {
-    const { rt, store } = app;
+    const { rt } = app;
     const thread = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title, personaIds: [drafter.id, reader.id] });
     const blockId = review(thread.id).id;
-    const itemOf = () => store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === blockId);
+    const itemOf = () => reviewIn(rt, thread.id, blockId);
     await page.goto(`${app.origin}/#/t/${thread.id}`);
     rt.sendMessage(thread.id, { text: '@drafter review' });
     await expect.poll(() => !!itemOf(), { message: 'the review block' }).toBe(true);

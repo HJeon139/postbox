@@ -96,7 +96,7 @@ async function ready(page, where, way, i, title) {
   const r = await room.open(page, title, { topic, content: DRAFT });
   const line = lineOf(i);
   const comments = [1, line, line].map((at) => ({ line: at, text: 'Say why.' }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments })).ok).toBe(true);
   await viewRadio(r.block, 'Lines').click();
   if (way.startsWith('Edit')) {
     await WAYS['a line’s number'](r, line).click();
@@ -145,11 +145,11 @@ for (const [where, way, i, by] of CASES)
     await page.keyboard.type('Half');
     await messages(page, r.where);
     await showsWhole(page, 'after six messages');
-    update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 2)) });
+    await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 2)) });
     await drawnNow(page, room);
     await showsWhole(page, 'after two replies in every thread');
     const was = r.itemOf().block.content;
-    update(r, { content: was.replace('# Plan', '# Plan\n\nPut in.'), previous: was });
+    await update(r, { content: was.replace('# Plan', '# Plan\n\nPut in.'), previous: was });
     await drawnNow(page, room);
     await showsWhole(page, 'after a revision');
   });
@@ -172,7 +172,7 @@ for (const where of /** @type {Place[]} */ (['in the conversation', 'in a topic 
         await frames(page);
         for (const n of [1, 2]) {
           const was = await topOf(page.locator('.transcript textarea:focus'));
-          update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 4)) });
+          await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 4)) });
           await drawnNow(page, room);
           expect.soft(Math.abs((await topOf(page.locator('.transcript textarea:focus'))) - was), `replies, ${n}: how far it moved`).toBeLessThan(2);
         }
@@ -198,7 +198,7 @@ test('a field beside messages the browser hasn’t drawn yet stays as replies la
   // They arrive below what shows, so none is drawn, and a revision moves the review past them.
   await messages(page, r.where);
   const was = r.itemOf().block.content;
-  update(r, { content: was.replace('# Plan', '# Plan\n\nPut in.'), previous: was });
+  await update(r, { content: was.replace('# Plan', '# Plan\n\nPut in.'), previous: was });
   await drawnNow(page, room);
   await scrollToEdge(page, true);
   await r.block.locator(`[data-reply="${r.itemOf().block.threads.at(-1).id}"]`).click();
@@ -206,7 +206,7 @@ test('a field beside messages the browser hasn’t drawn yet stays as replies la
   await settled(page);
   for (const n of [1, 2]) {
     const top = await topOf(page.locator('.transcript textarea:focus'));
-    update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 4)) });
+    await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 4)) });
     await drawnNow(page, room);
     expect.soft(Math.abs((await topOf(page.locator('.transcript textarea:focus'))) - top), `replies, ${n}: how far it moved`).toBeLessThan(2);
   }
@@ -244,7 +244,7 @@ test('a person who goes back to the end with a field open follows it, through a 
   };
   await toEnd();
   // Drawn again for it, the field gets its focus back, which isn’t the person opening it.
-  update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 1)) });
+  await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 1)) });
   await drawnNow(page, room);
   await expect(page.locator('.transcript textarea:focus')).toHaveCount(1);
   await expect(transcript, 'still, after a reply').toHaveAttribute('data-view-mode', 'following');

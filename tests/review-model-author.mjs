@@ -6,7 +6,7 @@ import { checkAsked, timesAsked } from './review-model-asked.mjs';
  * list, as the older guide had it, or only what changes, alone or with the block; and now and then the same call twice.
  * @param {any} room  the play (review-model.mjs)
  */
-export function authorUpdates(room) {
+export async function authorUpdates(room) {
   const before = new Map(room.threads().map((/** @type {any} */ t) => [t.id, t.status]));
   const stale = room.chance(50);
   const whole = room.chance(50);
@@ -43,7 +43,7 @@ export function authorUpdates(room) {
     block: JSON.stringify(room.item().block),
     owed: Boolean(room.item().unasked?.length),
   };
-  const r = room.tools('author').update_block({ block });
+  const r = await room.tools('author').update_block({ block });
   room.tell(
     `@author ${how}${whole ? '' : ', only what changes'}${bare ? ', with no names' : ''}${stale ? ', from a copy it read before' : ''}${target ? ` (${target.id})` : ''}: ${r.message.slice(0, 110)}`,
   );
@@ -57,7 +57,7 @@ export function authorUpdates(room) {
     room.says('author', { threadId: target.id, text, status: status ?? (whole ? target.status : undefined) }, before);
   if (added(room, { how, note, own })) room.says('author', how === 'notes' ? { text } : { threadId: own.id, text, status: own.status }, before);
   room.newer(before, (id) => room.set.get(id)?.heard !== false);
-  if (how !== 'rewords its own' && room.chance(30)) sendsAgain(room, block);
+  if (how !== 'rewords its own' && room.chance(30)) await sendsAgain(room, block);
 }
 /**
  * Whether a note, or a reworded comment of its own, is there: nobody starts a comment already resolved, and words alone
@@ -79,10 +79,10 @@ function withoutNames(room, threads, answered) {
   for (const t of threads) t.comments = t.comments.map((/** @type {any} */ c) => ({ text: c.text }));
 }
 /** The author makes its last call once more, as after an answer it didn't get: nothing is left to do. @param {any} room @param {any} block */
-function sendsAgain(room, block) {
+async function sendsAgain(room, block) {
   const was = JSON.stringify([room.item().block, room.item().revision]);
   const asked = JSON.stringify([...timesAsked(room)]);
-  room.tell(`@author sends that again: ${room.tools('author').update_block({ block }).message.slice(0, 110)}`);
+  room.tell(`@author sends that again: ${(await room.tools('author').update_block({ block })).message.slice(0, 110)}`);
   if (JSON.stringify([room.item().block, room.item().revision]) !== was || JSON.stringify([...timesAsked(room)]) !== asked)
     room.breaks('twice is once', JSON.stringify(block.threads));
 }

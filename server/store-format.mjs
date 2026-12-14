@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 export const FORMAT_FILE = 'format.json';
 
 /** The data format this Postbox reads and writes. */
-export const DATA_FORMAT = 3;
+export const DATA_FORMAT = 4;
 
 /** This Postbox’s version, from its package.json, for the refusal to name. */
 const OURS = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -56,26 +56,33 @@ export async function checkFormat(io, at, warn = console.warn) {
     if (/** @type {any} */ (e).code === 'ENOENT') return;
     return warn(`Postbox couldn’t read which data format this folder holds (${FORMAT_FILE}: ${e instanceof Error ? e.message : e}), so it loads it as before.`);
   }
-  let rec;
-  try {
-    rec = JSON.parse(text);
-  } catch {}
-  const format = formatOf(rec);
+  const format = formatIn(text);
   if (format === null) return warn(`Postbox couldn’t read which data format this folder holds (${FORMAT_FILE}), so it loads it as before.`);
   if (format <= DATA_FORMAT) return;
-  throw Object.assign(new Error(newerWords(rec.version)), { code: 'NEWER_FORMAT' });
+  throw Object.assign(new Error(newerWords(JSON.parse(text).version)), { code: 'NEWER_FORMAT' });
+}
+
+/** A record’s format, or null when there’s none to read. @param {string | null} text */
+function formatIn(text) {
+  try {
+    return formatOf(JSON.parse(text ?? ''));
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Records this Postbox’s format and version as the last to load the folder, once it holds the lock and has read it,
- * unless the record says so already: written to a temporary file, fsynced, then renamed, as a snapshot is. A failure is
- * a warning, not a failed start: the record only advises.
+ * unless the record says so already: written to a temporary file, fsynced, then renamed, as a snapshot is. One that
+ * can’t be written is a warning while the folder says this format. While it says an older one, or none, the start is
+ * refused: an older Postbox would open the folder later, without what this one wrote there, and lose it (#2217).
  * @param {{ readFile: Function, open: Function, rename: Function }} io @param {(name: string) => string} at
  * @param {(line: string) => void} [warn]
  */
 export async function recordFormat(io, at, warn = console.warn) {
   const text = `${JSON.stringify({ format: DATA_FORMAT, version: OURS })}\n`;
-  if ((await io.readFile(at(FORMAT_FILE), 'utf8').catch(() => null)) === text) return;
+  const was = await io.readFile(at(FORMAT_FILE), 'utf8').catch(() => null);
+  if (was === text) return;
   const tmp = at(`${FORMAT_FILE}.${process.pid}.tmp`);
   try {
     const fh = await io.open(tmp, 'w');
@@ -87,6 +94,12 @@ export async function recordFormat(io, at, warn = console.warn) {
     }
     await io.rename(tmp, at(FORMAT_FILE));
   } catch (e) {
-    warn(`Postbox couldn’t record its data format in this folder (${FORMAT_FILE}): ${e instanceof Error ? e.message : e}. It tries again at the next start.`);
+    const why = `${FORMAT_FILE}: ${e instanceof Error ? e.message : e}`;
+    if (formatIn(was) !== DATA_FORMAT) throw Object.assign(new Error(notRecordedWords(why), { cause: e }), { code: 'FORMAT_NOT_RECORDED' });
+    warn(`Postbox couldn’t record its data format in this folder (${why}). It tries again at the next start.`);
   }
 }
+
+/** Why a start is refused when its format can’t be recorded. @param {string} why */
+const notRecordedWords = (why) =>
+  `Postbox didn’t start: it couldn’t record in its data folder that this version uses it (${why}). Without that, an older Postbox could open the folder later and lose what this one writes. Your conversations are as they were. Free some space, or check that the folder can be written to, then start Postbox again.`;

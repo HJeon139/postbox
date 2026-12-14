@@ -45,9 +45,9 @@ test('#518 an answer that landed elsewhere before the click, drawn late, leaves 
   await block.getByRole('button', { name: 'Add draft comment' }).click();
   // The page stops hearing; another page dismisses revision 1, and the agent revises.
   const resume = await away(app, page);
-  rt.act(t.id, item.id, 'dismiss', {}, 1);
+  await rt.act(t.id, item.id, 'dismiss', {}, 1);
   await expect.poll(() => store.item(t.id, item.id).answer?.read).toBe(true);
-  expect(tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.` } }).ok).toBe(true);
+  expect((await tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.` } })).ok).toBe(true);
   // The person submits revision 1, still on screen; the refusal is held until the page has caught up.
   const reply = gate();
   await page.route(`**/api/threads/${t.id}/items/${item.id}/act`, async (route) => {

@@ -138,9 +138,9 @@ export class Threads {
   /**
    * Changes an item. A reply that leaves streaming here is final: its segment closed, or its turn ended, failed or was
    * stopped. It is final once, so a later patch (a block’s revision, a card’s answer, settling it again) raises nothing.
-   * @param {string} threadId @param {string} id @param {Record<string, any>} patch
+   * @param {string} threadId @param {string} id @param {Record<string, any>} patch @param {Record<string, any>} [beside]  what its event says besides, which no item keeps
    */
-  patchItem(threadId, id, patch) {
+  patchItem(threadId, id, patch, beside = {}) {
     // Only a patch that sets a status can settle a reply, so only it reads the item first, pending as the next write.
     const settling = Object.hasOwn(patch, 'status') && patch.status !== 'streaming';
     const prior = settling ? this.store.pending.item(threadId, id) : null;
@@ -151,7 +151,7 @@ export class Threads {
       const postFinal = finalPosition(this.store, threadId, prior);
       if (postFinal) patch = { ...patch, postFinal };
     }
-    this.store.emit('item.patch', { threadId, id, patch });
+    this.store.emit('item.patch', { threadId, id, patch, ...beside });
     if (!settles) return;
     const item = this.store.pending.item(threadId, id);
     this.bus.emit('item.final', { threadId, item, thread: this.store.pending.thread(threadId) });
@@ -167,17 +167,17 @@ export class Threads {
    * @param {Record<string, any>} [patch]  set on the item as it moves
    * @returns {boolean} whether it moved
    */
-  bringForward(threadId, id, stub, patch = {}) {
+  bringForward(threadId, id, stub, patch = {}, beside = {}) {
     const items = this.store.pending.items(threadId);
     const i = items.findIndex((x) => x.id === id);
     if (i < 0) return false;
     if (i === items.length - 1) {
-      if (Object.keys(patch).length) this.patchItem(threadId, id, patch);
+      if (Object.keys(patch).length) this.patchItem(threadId, id, patch, beside);
       return false;
     }
     const now = Date.now();
     const st = { id: newId('it'), kind: 'moved', at: now, itemId: id, ...stub, ...carriedList(items[i]).stub };
-    this.store.emit('item.move', { threadId, id, stub: st, patch: { ...patch, ...carriedList(items[i]).item, at: now, movedAt: now } });
+    this.store.emit('item.move', { threadId, id, stub: st, patch: { ...patch, ...carriedList(items[i]).item, at: now, movedAt: now }, ...beside });
     this.bus.emit('item.moved', { threadId, id, stubId: st.id });
     return true;
   }

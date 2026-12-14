@@ -71,7 +71,7 @@ test('in Lines, the diff’s signs leave a 4-digit line number whole, on lines, 
   const was = `${prose}\n\n- First item\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Beta | high |`;
   const now = `${prose}\n\nA line added at the end.\n\n- First item\n- An item added\n- Second item\n\n| Name | Cost |\n|---|---|\n| Alpha | low |\n| Gamma | added |`;
   const r = await room.open(page, 'Four-digit numbers', { content: was });
-  r.reviseTo(now, was);
+  await r.reviseTo(now, was);
   await synced(page, room.app);
   await viewRadio(r.block, 'Changes').click();
   await expect(r.block.locator('.rv-line.add .g-mark', { hasText: /^\d{4}$/ })).not.toHaveCount(0);

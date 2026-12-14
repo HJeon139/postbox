@@ -5,9 +5,12 @@
 export const REVIEW_PENDING = {
   // The open reviews of an app whose code changed, as written: each, its author and what its update leaves (#2221).
   'app-review.mjs': ['reviewsOf', 'reviewsOf', 'reviseReviews', 'reviseReviews', 'reviseReviews', 'reviseReviews'],
+  'app-service.mjs': ['updateApp'], // the app whose reviews are read before it changes, maybe shown behind a held commit (#2217)
   'review-comments.mjs': ['record', 'find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214); and the review it leaves, for its answer (#2221)
   'review-copies.mjs': ['place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219)
-  'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
+  'review-change.mjs': ['write'], // the review as it’s written over, for what a change leaves as it is (#2217)
+  'review-pass.mjs': ['moveReviews'], // that a review is still inline as its move is sent (#2217)
+  'review-correct.mjs': ['correctComment'], // that it’s a review, which may be shown behind a held commit; its threads come in its turn (#2217)
   // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
   // maybe written behind a held commit; and the review an author is to hear of, as it is now
   'review-rereview.mjs': ['dropSpent', 'dropSpent', 'dropSpent', 'reviewStopped'],
@@ -17,6 +20,6 @@ export const REVIEW_PENDING = {
   'review-required.mjs': ['leaveReviews', 'leaveReview'],
   'review-stands.mjs': ['stuckSays', 'conversationOf'],
   'review-turns.mjs': ['authorOf', 'ask', 'inHand', 'askedStill', 'askedStill', 'stillOpen', 'checkAsks', 'checkAsks'], // and the state of each open ask’s entry
-  'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
-  'review-store.mjs': ['page', 'page', 'page'], // a review’s change and its index, from the item as written: in #change, #mustTake and #index, filed under page (#2217)
+  'review-status.mjs': ['setThreadStatus'], // that it’s a review, as review-correct.mjs reads it (#2215)
+  'review-store.mjs': ['all', 'all', 'all', 'all'], // a review’s change and its index, from the item as written: in #change, #mustTake and #book, filed under all (#2217)
 };

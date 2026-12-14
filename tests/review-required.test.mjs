@@ -36,8 +36,8 @@ test('3a.4 a name is read without its @, in any case, and once; the person comes
 test('3a.5, 3a.6 once given, the list stays: the same one says nothing, and another is left out of an update that stands', async () => {
   const s = room({ required: ['critic', 'you'] });
   for (const required of [undefined, ['critic', 'you'], ['you', '@critic']])
-    assert.doesNotMatch(s.update({ title: 'a.md', required }).message, /still requires/);
-  const r = s.update({ title: 'b.md', required: ['perf'] });
+    assert.doesNotMatch((await s.update({ title: 'a.md', required })).message, /still requires/);
+  const r = await s.update({ title: 'b.md', required: ['perf'] });
   assert.match(
     r.message,
     /plan still requires critic and the person: a review’s list doesn’t change\. To change it, withdraw this review and show a new one\./,
@@ -50,15 +50,15 @@ test('3a.5, 3a.6 once given, the list stays: the same one says nothing, and anot
 
 test('3a.7 a review with no list gains one until the person has sent anything on it', async () => {
   const s = room();
-  s.update({ required: ['critic'] });
+  await s.update({ required: ['critic'] });
   await s.settle();
   assert.deepEqual([names(s), s.asks()], [['critic'], { critic: 1, perf: 0 }]);
   await s.done();
 
   const late = room();
-  late.you('comment', WHY);
+  await late.you('comment', WHY);
   await late.done();
-  assert.match(late.update({ required: ['critic'] }).message, /still requires the person/);
+  assert.match((await late.update({ required: ['critic'] })).message, /still requires the person/);
   assert.deepEqual(names(late), ['you']);
   await late.done();
 });
@@ -66,7 +66,7 @@ test('3a.7 a review with no list gains one until the person has sent anything on
 test('3a.22 a verdict for a revision the reviewer didn’t read is refused whole, and then lands in the same turn', async () => {
   const s = room({ required: ['critic'] });
   await s.settle();
-  s.revise();
+  await s.revise();
   const critic = (/** @type {any} */ args) => s.tools('critic').review_block({ blockId: 'plan', verdict: 'approve', ...args });
   const was = structuredClone(s.item());
   for (const [args, why] of [
@@ -78,19 +78,19 @@ test('3a.22 a verdict for a revision the reviewer didn’t read is refused whole
     [{ revision: 7 }, /so there’s no revision 7\. read_message gives its revision/],
     [{ revision: '2' }, /revision is a number, such as revision: 2\./],
   ]) {
-    const r = critic(args);
+    const r = await critic(args);
     assert.equal(r.ok, false);
     assert.match(r.message, /** @type {RegExp} */ (why));
   }
   assert.deepEqual(s.item(), was, 'and nothing was written');
-  assert.equal(critic({ revision: 2 }).ok, true);
+  assert.equal((await critic({ revision: 2 })).ok, true);
   assert.equal(reviewState(s.item()), 'accepted');
   await s.done();
 });
 
-test('on the first revision a verdict needs no revision', () => {
+test('on the first revision a verdict needs no revision', async () => {
   const s = room({ required: ['critic'] });
-  assert.equal(s.tools('critic').review_block({ blockId: 'plan', verdict: 'approve' }).ok, true);
+  assert.equal((await s.tools('critic').review_block({ blockId: 'plan', verdict: 'approve' })).ok, true);
 });
 
 test('3a.27 a required agent is removed: it’s off the list, and whoever is next is asked', async () => {
@@ -120,7 +120,7 @@ test('3a.28 its only required agent removed, an accepted review stays accepted a
   await s.review('critic', 'approve');
   assert.equal(s.show({ id: 'second', required: ['critic'] }).ok, true);
   await s.settle();
-  s.tools('critic').review_block({ blockId: 'second', verdict: 'approve' });
+  await s.tools('critic').review_block({ blockId: 'second', verdict: 'approve' });
   await s.done();
   const both = () => /** @type {any[]} */ (s.store.pending.items(s.t.id)).filter((i) => i.kind === 'block');
   s.rt.deleteSession(s.se('critic').id);
@@ -129,11 +129,11 @@ test('3a.28 its only required agent removed, an accepted review stays accepted a
   assert.deepEqual([s.rang, s.need(), s.told('left').length], [[], null, 0]);
 
   // The agent that’s gone isn’t asked about the change, or waited on.
-  const r = s.revise();
+  const r = await s.revise();
   await s.settle();
   assert.deepEqual([names(s), waitsOn(s.item()), s.need()?.kind, s.rang.length], [['you'], 'person', 'review', 1]);
   assert.doesNotMatch(r.message, /critic/);
-  s.you('approve');
+  await s.you('approve');
   await s.settle();
   assert.deepEqual([both().map(reviewState), s.need()], [['accepted', 'accepted'], null]);
   await s.done();
@@ -144,7 +144,7 @@ test('a closed review whose agent is removed asks no one and tells no one', asyn
   await s.settle();
   await s.review('perf', 'approve');
   await s.done();
-  s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } });
+  await s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } });
   s.rt.deleteSession(s.se('critic').id);
   await s.done();
   const sent = s.rt.delivery.inbox(s.se('author').id).filter((/** @type {any} */ e) => e.message?.event?.action === 'left');
@@ -160,7 +160,7 @@ test('accepted as its last reviewer left, then rejected before its author heard:
   await s.settle();
   s.rt.deleteSession(s.se('critic').id);
   assert.equal(reviewState(s.item()), 'accepted');
-  s.you('request_changes', [{ line: 3, text: 'Why?' }]);
+  await s.you('request_changes', [{ line: 3, text: 'Why?' }]);
   await s.done();
   assert.equal(s.told('left').length, 0);
 });
@@ -194,8 +194,8 @@ test('3a.30 the author is removed, from a topic thread’s review too: it waits 
   s.rt.deleteSession(s.se('author').id);
   await s.settle();
   assert.deepEqual([item().deletedAgent, waitsOn(item())], [true, null]);
-  assert.throws(() => s.rt.act(threadId, item().id, 'submit', { verdict: 'approve', comments: [] }), /isn’t in this conversation any more/);
-  s.rt.act(threadId, item().id, 'dismiss', {});
+  await assert.rejects(async () => s.rt.act(threadId, item().id, 'submit', { verdict: 'approve', comments: [] }), /isn’t in this conversation any more/);
+  await s.rt.act(threadId, item().id, 'dismiss', {});
   assert.equal(item().closed.by, 'person');
   await s.done();
 });
@@ -217,11 +217,11 @@ test('3a.31 a new agent that takes a removed one’s handle has no verdict on th
 test('3a.32 the person asks for changes on a review that names only agents: they’re required from then on', async () => {
   const s = room({ required: ['critic'] });
   await s.settle();
-  s.you('request_changes', WHY);
+  await s.you('request_changes', WHY);
   assert.deepEqual([names(s), reviewState(s.item())], [['critic', 'you'], 'rejected']);
   await s.settle();
   await s.done();
-  s.revise();
+  await s.revise();
   await s.settle();
   await s.review('critic', 'approve');
   assert.deepEqual([reviewState(s.item()), waitsOn(s.item())], ['review', 'person'], 'an agent’s approval of the next revision isn’t enough');
@@ -230,21 +230,21 @@ test('3a.32 the person asks for changes on a review that names only agents: they
 
 test('3a.36e an approval settles only the comments its page showed as addressed, with the words it showed', async () => {
   const s = room();
-  s.you('request_changes', [...WHY, { line: 4, text: 'For how long?' }, { line: 5, text: 'Say more.' }]);
+  await s.you('request_changes', [...WHY, { line: 4, text: 'For how long?' }, { line: 5, text: 'Say more.' }]);
   await s.done();
-  s.address((x) => x.id !== 'you-1-2');
+  await s.address((x) => x.id !== 'you-1-2');
   const shown = s
     .item()
     .block.threads.filter((/** @type {any} */ x) => x.status === 'addressed')
     .map((/** @type {any} */ x) => ({ id: x.id, comments: x.comments.length }));
   // After the page drew them: the author addresses another, and adds words to one it had addressed.
-  s.address();
-  s.update({
+  await s.address();
+  await s.update({
     threads: s
       .item()
       .block.threads.map((/** @type {any} */ x) => (x.id === 'you-1-3' ? { ...x, comments: [...x.comments, { author: '@author', text: 'In fact, no.' }] } : x)),
   });
-  s.you('approve', [], { settles: shown });
+  await s.you('approve', [], { settles: shown });
   const statuses = () => Object.fromEntries(s.item().block.threads.map((/** @type {any} */ x) => [x.id, x.status]));
   assert.deepEqual(statuses(), { 'you-1-1': 'resolved', 'you-1-2': 'addressed', 'you-1-3': 'addressed' });
   assert.equal(reviewState(s.item()), 'accepted');
@@ -256,10 +256,10 @@ test('3a.36e an approval settles only the comments its page showed as addressed,
 
 test('3a.36e a send from a page loaded before it said what it showed settles none', async () => {
   const s = room();
-  s.you('request_changes', WHY);
+  await s.you('request_changes', WHY);
   await s.done();
-  s.address();
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] });
+  await s.address();
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] });
   assert.equal(s.item().block.threads[0].status, 'addressed');
   await s.settle();
   await s.done();
@@ -269,8 +269,8 @@ test('an accepted review takes an outcome though no person answered it, and one 
   const s = room({ required: ['critic'] });
   await s.settle();
   const outcome = () => s.tools('author').update_block({ block: { id: 'plan', outcome: 'Filed as #12.' } });
-  assert.equal(outcome().ok, false);
+  assert.equal((await outcome()).ok, false);
   await s.review('critic', 'approve');
-  assert.match(outcome().message, /Recorded the outcome on plan; it stays accepted\./);
+  assert.match((await outcome()).message, /Recorded the outcome on plan; it stays accepted\./);
   await s.done();
 });

@@ -127,7 +127,7 @@ async function scenes(page, c, origin) {
   const st = story('raft');
   const room = await question(page, c, origin, first.projectId, st);
   // @critic’s comments, pinned to the app’s parts in the review block.
-  await c.until((x) => c.items(x, x.threads[room.id]).find((i) => i.block?.id === st.turns.critique.blockId)?.block.threads?.length && x, {
+  await c.until((x) => c.items(x, x.threads[room.id]).find((i) => i.block?.id === st.turns.critique.blockId)?.review?.counts.comments && x, {
     label: '@critic’s comments',
     timeout: 60000,
   });

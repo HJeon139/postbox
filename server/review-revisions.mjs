@@ -17,8 +17,8 @@ import { madeFolder, reviewFolder, syncFolder } from './review-folders.mjs';
 /**
  * A revision a review replaced: when it came, or null when that wasn’t recorded; its text’s hash, or none for an app
  * review or a store kept in memory; what that text was, and its title and files when the next one’s differ, each file’s name, ref
- * and SHA-256, with those it was shown without; and the threads started on it, each at its first place.
- * @typedef {{ revision: number, at: number | null, sha256?: string, format?: string, language?: string, title?: string, files?: [string, string | null, string][], skipped?: any[], threads: { id: string, line?: number, col?: number, endLine?: number, endCol?: number }[] }} PastRevision
+ * and SHA-256, with those it was shown without; and, of an inline review, the threads started on it, each at its first place.
+ * @typedef {{ revision: number, at: number | null, sha256?: string, format?: string, language?: string, title?: string, files?: [string, string | null, string][], skipped?: any[], threads?: { id: string, line?: number, col?: number, endLine?: number, endCol?: number }[] }} PastRevision
  */
 
 const PLACE = /** @type {const} */ (['line', 'col', 'endLine', 'endCol']);
@@ -81,7 +81,7 @@ function filesOf({ files = [], skipped = [] }, next) {
 export function pastWith(store, threadId, item, block, next = item) {
   /** @type {PastRevision[]} */
   const past = item.past ?? [];
-  const filed = new Set(past.flatMap((p) => p.threads.map((t) => t.id)));
+  const filed = new Set(past.flatMap((p) => (p.threads ?? []).map((t) => t.id)));
   const { format, language, title } = item.block;
   const threads = (item.block.threads ?? [])
     .filter((/** @type {any} */ t) => !filed.has(t.id))

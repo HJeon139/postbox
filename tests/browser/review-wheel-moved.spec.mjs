@@ -44,7 +44,7 @@ const expectLast = (page, r) =>
 const MORE = 'One more thing to decide.';
 /** The author replies and revises, and the review moves past the one after it. @param {import('@playwright/test').Page} page @param {any} r */
 async function replied(page, r) {
-  reply(r, Number.POSITIVE_INFINITY, MORE);
+  await reply(r, Number.POSITIVE_INFINITY, MORE);
   await synced(page, room.app);
   await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
   // Full screen, it moves once it closes.
@@ -105,7 +105,7 @@ for (const [where, view] of SHARED.slice(0, 1)) {
       turns++;
     };
     for (let i = 0; i < 3; i++) await turn();
-    expect(reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
+    expect(await reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
     const shown = r.block.getByText('Noted, thanks.');
     while (turns < 40 && (await shown.count()) === 0) await turn();
     for (let i = 0; i < 3; i++) await turn();
@@ -233,13 +233,13 @@ for (const [then, view] of /** @type {const} */ ([
       }
     };
     await turn(3);
-    expect(reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
+    expect(await reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
     await turn(6);
     post(r, 'later');
     await turn(6);
     if (then === 'twice') {
       // The last again, but with a place of its own to leave behind from each move.
-      reply(r, above, 'And another.');
+      await reply(r, above, 'And another.');
       await turn(6);
     }
     await synced(page, room.app);
@@ -277,7 +277,7 @@ test('a review that moved while it was full screen closes where it was, with foc
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await page.mouse.wheel(0, 1500);
   await settled(page);
-  r.revise();
+  await r.revise();
   await synced(page, room.app);
   await settled(page);
   await page.keyboard.press('Escape');

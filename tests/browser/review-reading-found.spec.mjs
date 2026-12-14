@@ -24,11 +24,11 @@ for (const [where, view] of SHARED)
     const after = r.block.locator(view === 'Preview' ? '.rv-preview .md > p' : '.rv-line > .tx', { hasText: 'Paragraph 32 ' });
     await toMiddle(r.said(0));
     await expect(after, 'in sight under the thread').toBeInViewport();
-    finish(r, (t) => t.id === r.long);
+    await finish(r, (t) => t.id === r.long);
     await drawnNow(page, room);
-    await staysThrough(room, after, 'the paragraph after it', () => {
+    await staysThrough(room, after, 'the paragraph after it', async () => {
       const was = r.itemOf().block.content;
-      update(r, { content: was.replace(/Paragraph 31 .*/, 'A new sentence in its place.'), previous: was });
+      await update(r, { content: was.replace(/Paragraph 31 .*/, 'A new sentence in its place.'), previous: was });
     });
     await expect(r.said(0), 'the thread left').toHaveCount(0);
   });

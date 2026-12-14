@@ -5,11 +5,16 @@
 // update_block opens it on the new code.
 
 import { appCodeOf } from './apps.mjs';
-import { asked, blockTitle, revisionOf } from './block-update.mjs';
-import { ownedAuthors } from './review-authors.mjs';
-import { answerThreads } from './review-person.mjs';
+import { blockTitle } from './block-changes.mjs';
+import { asked, revisionOf } from './block-written.mjs';
+import { movedPatch } from './review-change.mjs';
+import { partOf, revisedPart } from './review-part.mjs';
+import { inlineReview } from './review-person.mjs';
 import { standsText } from './review-stands.mjs';
 import { askedStill } from './review-turns.mjs';
+import { workingThreads } from './review-working.mjs';
+
+/** @typedef {Map<string, { threads: any[], review: any }>} Read */
 
 /**
  * Every open review of an app in its conversation, whoever showed it, with the thread each is in. Only that
@@ -28,11 +33,39 @@ function reviewsOf({ store, threads }, app) {
 }
 
 /**
+ * The open threads of each of an app’s reviews whose comments are in its journal, and what its item says of them once
+ * it’s revised, read before the app changes, so its version and their revisions are one write. Null when there’s none to read: then nothing waits.
+ * @param {any} apps @param {any} app @returns {Promise<Read> | null}  by the review’s item
+ */
+export function threadsOfReviews(apps, app) {
+  const moved = () => (app ? reviewsOf(apps, app).filter(({ found }) => found.review) : []);
+  if (!moved().length) return null;
+  return (async () => {
+    for (;;) {
+      const read = new Map();
+      const sizes = new Map();
+      for (const { where, found } of moved()) {
+        const threads = await apps.reviews.read(where, found.id, async (/** @type {any} */ { index, item, words, keptSince }) => {
+          sizes.set(found.id, index.size);
+          const revision = item.revision ?? 1;
+          const threads = await workingThreads(index, [], { revision, content: item.block.content, keptSince }, words);
+          return { threads, review: await partOf(index, revision + 1, words) };
+        });
+        read.set(found.id, threads);
+      }
+      // A comment that came meanwhile, or a review that did, is read too.
+      if (moved().every(({ found }) => sizes.get(found.id) === found.review.size)) return read;
+    }
+  })();
+}
+
+/**
  * Revises each open review of an app whose code just changed, and returns what its agent is told of them.
  * @param {any} apps @param {string} appId
  * @param {{ turn: any, threadId: () => string, endSegment: () => void }} at  the turn that changed the app
+ * @param {Read | null} read  the threads of those whose comments are in their journals (threadsOfReviews)
  */
-export function reviseReviews(apps, appId, { turn, threadId, endSegment }) {
+export function reviseReviews(apps, appId, { turn, threadId, endSegment }, read) {
   const app = apps.store.pending.app(appId);
   const files = { appCode: appCodeOf(apps, appId) };
   let told = '';
@@ -40,19 +73,24 @@ export function reviseReviews(apps, appId, { turn, threadId, endSegment }) {
     const author = apps.store.pending.session(found.sessionId);
     if (!author) continue;
     // As update_block reads one: an answer from before its comments were threads becomes threads first (#1143).
-    const existing = answerThreads(ownedAuthors(found));
+    const { threads, review } = read?.get(found.id) ?? { threads: found.review && [], review: found.review && revisedPart(found.review) };
+    const existing = threads ? { ...found, block: { ...found.block, threads } } : inlineReview(found);
     const { outcome: _, ...block } = existing.block;
     // Another agent’s review is no block of this turn’s.
     const own = author.id === app.sessionId ? turn : null;
-    const patch = revisionOf(apps, where, existing, block, { turn: own, now: Date.now(), files, reviews: { reviews: existing.reviews } });
+    const patch = revisionOf(apps, where, existing, block, { turn: own, now: Date.now(), files });
     if ('ok' in patch) {
       told += ` ${patch.message}`;
       continue;
     }
     patch.asked = askedStill(apps, found, turn);
     if (where === threadId()) endSegment();
-    const by = { se: () => author, turn: own, after: turn };
-    asked(apps, by, existing, patch, where, 'bringForward', { what: 'block', title: blockTitle(block) });
+    const open = read?.has(found.id) ? new Set(threads.map((t) => t.id)) : null;
+    const save = (/** @type {any} */ given, /** @type {any} */ stub) => {
+      const written = threads ? movedPatch(given, existing, found, { review, isOpen: (id) => open?.has(id) ?? true }) : { reviews: existing.reviews, ...given };
+      return apps.threads.bringForward(where, found.id, stub, written);
+    };
+    asked(apps, { where, se: () => author, turn: own, after: turn, save }, existing, patch, { what: 'block', title: blockTitle(block) });
     const it = apps.store.pending.item(where, found.id);
     told += ` Its review ${block.id} is at revision ${it.revision} now. ${standsText(apps.store, it, apps.store.pending.session(app.sessionId)?.handle)}`;
   }

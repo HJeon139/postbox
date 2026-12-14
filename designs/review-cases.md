@@ -243,7 +243,7 @@ Built. The agents’ contract, on today’s storage: [`architecture/review-updat
 
 ## 7. Comments move to the journal
 
-Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with today’s caps.
+Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with today’s caps. Rows 7.24 to 7.48 came from its low-level design, approved on 12 December 2026 with the words of 7.6, 7.12, 7.16 and 7.17 as they are here, and 7.49 to 7.52 from its review.
 
 | # | When | Then | From |
 |---|---|---|---|
@@ -252,24 +252,53 @@ Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with to
 | 7.3 | A restart after a move | nothing of the old shape is back | New |
 | 7.4 | Postbox is killed just after a comment is stored | its author still hears it, or the comment isn’t there | New |
 | 7.5 | The author’s turn takes the person’s first send while the second is being stored | the second stands, unread, and the author hears it next | New |
-| 7.6 | A review is withdrawn, then updated | its open threads are back in the draft | Today |
+| 7.6 | A review is withdrawn, then updated with changed content | its open threads are back in the draft. Any other update leaves it closed | Ruling |
 | 7.7 | A stopped or capped reviewer’s re-review, after the move | asked again at the next update | Today |
 | 7.8 | The move is held behind a commit | every reader sees the old shape whole or the new: the ones in `tests/store-held-guard.test.mjs`, the page, and a host’s snapshot | Today |
 | 7.9 | A thread finishes | its text then is recorded, and it’s found under the revision it was started on | Ruling |
 | 7.10 | The conversation, or its topic thread, is erased, also with a change under way or a crash midway | the review’s files are gone | Design |
 | 7.11 | An older Postbox opens the folder | it refuses, naming the version to run | Design |
-| 7.12 | 1,000 finished threads | the state and its snapshot are the size of the open ones | Design |
+| 7.12 | 1,000 finished threads | the review’s part of the state and its snapshot is the same size as with none | Design |
 | 7.13 | A review with more than 20 open threads, or an older revision with more, is opened | the first 20 draw at once, and the rest with “Loading comments” until they’re in; a failure says so, with a retry | New |
 | 7.14 | A thread resolved at revision 5 is reopened at 9, its line kept by every revision between | back on its line; if one changed it, with its old text | Design |
 | 7.15 | The page reloads after a send landed, before it drew it | no sent comment is a draft again, and an unsent one still is | New |
-| 7.16 | The author is refused over an unread answer | it’s given every comment of that answer, 50 at a time | Today |
-| 7.17 | An author on a remote host revises with the laptop away | as today | Today |
+| 7.16 | The author is refused over an unread answer | it’s given every comment of every send it hasn’t read, in order | Today |
+| 7.17 | An author on a remote host revises with the laptop away | as today. `read_message` there gives the first page, and says the rest needs Postbox | Today |
 | 7.18 | A review with verdicts on older revisions moves | the revision menu shows them as before, the person’s too | New (#2257) |
 | 7.19 | A change revises, and finishes a thread | the excerpt is from the place the revision gave it | New (#2257) |
 | 7.20 | A finished thread is read on its revision | it’s on its place there, not its last one | Ruling |
 | 7.21 | A comment is stored, and telling its sender fails | the sender isn’t told it was refused | New (#2257) |
 | 7.22 | A review’s file can’t be read, or is cut while Postbox runs | that review says so in plain words, and every other one works | New (#2257) |
 | 7.23 | A revision that comes forward in the conversation | its counts, content and place in the conversation change in one event | Design |
+| 7.24 | A draft kept from before the upgrade, or a tab that sends no comment ids | every comment of the send is stored | Design |
+| 7.25 | A send lands, its answer is lost, and the person edits a comment of it | the edited words stay a draft, and are sent as a new comment | Design |
+| 7.26 | A review has up to 20 threads in its draft, and finished ones elsewhere | it draws with no request, and nothing pops in, until the person opens an older revision or a thread with more than 3 comments | Design |
+| 7.27 | Comments are loading, or didn’t load | the controls’ counts, and what Approve says it resolves, are right | Design |
+| 7.28 | A 50-comment thread is opened before its comments are in | “Show 47 more replies”, before and after; no Edit until they’re in | Design |
+| 7.29 | A revision landed while the conversation was closed, and the load fails | no comment is drawn on a line it isn’t on | Design |
+| 7.30 | Stop, while the agent’s `update_block` or `review_block` waits its turn, or a refusal reads an answer | nothing of it lands, and no words are marked read | Design |
+| 7.31 | The review’s agent is removed while the person’s send is being stored | the send is refused, and stays a draft | Design |
+| 7.32 | A re-review waits across the upgrade, on a review not moved yet | its reviewer gets it | Design |
+| 7.33 | A review’s file can’t be read, and an answer is unread | its agent can still withdraw it; the person can dismiss it | Design |
+| 7.34 | Postbox stops in the middle of the pass | it stops after the review it’s on, and the next start goes on | Design |
+| 7.35 | One unread answer in two sends, one from before the move | both are given, in order | Design |
+| 7.36 | A conversation, a last agent, a persona in two conversations or a project is deleted, and one review folder can’t be set aside | nothing is deleted or stopped, and it says so | Design |
+| 7.37 | The pass reaches a review the person is reading, or typing in | nothing moves, and no words or focus are lost | Design |
+| 7.38 | A text review’s comment has no line, and the text changes; or it’s resolved, the text changes, and it’s reopened | it’s as it was, with no “Its text changed” | Design |
+| 7.39 | The person resolves a thread started on an older revision, in a review the page hasn’t whole; or an agent does while they type in it | it stays where it is, as 3.8 and 3.10 say | Design |
+| 7.40 | An agent is stopped before it heard a review, on a review not moved yet that has an answer | no comment is there twice | Design |
+| 7.41 | The log fails with a comment and its wake held behind another write, then Retry | both are there, or neither | Design |
+| 7.42 | A resolved thread whose text went is reopened, on a page that never had its old text | its old text is quoted, with “Its text changed” | Design |
+| 7.43 | More than 20 comments land in one event | all are there, with no request | Design |
+| 7.44 | The person presses anything in a review that was redrawn since the page loaded | the page doesn’t move | Design |
+| 7.45 | The route’s answer comes after events that landed since it was asked | nothing of them is lost, and it isn’t asked again | Design |
+| 7.46 | An agent’s review is taken, and the chain’s cap stops its wake | it’s kept as unheard, and can be sent again | Design |
+| 7.47 | They follow the end of the conversation, and the rest of a review’s comments come in | it still follows the end, and their next turn of the wheel moves the view by its own amount | Design |
+| 7.48 | “Show 47 more replies” is pressed before they’re here | focus goes to “Loading comments”, then to the first of them as they come | Design |
+| 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | New |
+| 7.50 | The first change of a review from before is a revision, and all its comments have finished | the revision is in its file too: each comment is about the text it was on, and says so once that’s gone, opened again or not | New |
+| 7.51 | A finished comment from an older revision, whose words aren’t on the page, is opened again by a reply | its line says “Loading comments”, then whose it is and its words, with nothing pressed | New |
+| 7.52 | Retry, or a restart, while an Edit box is open on a comment that’s no longer on the page | the review is drawn, the box keeps what was typed, and “Try again” is there if the rest doesn’t load | New |
 
 **Accepted:** a short quote that appears more than once can reopen with its old text, where today it would find its words again.
 

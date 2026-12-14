@@ -33,7 +33,7 @@ test('the view the person chose comes back after a reload, on the next revision 
   await synced(page, room.app);
   await opensIn(r.block, 'Changes');
   await page.goto('about:blank');
-  r.to(3);
+  await r.to(3);
   await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
   await synced(page, room.app);
   await opensIn(r.block, 'Changes');
@@ -59,7 +59,7 @@ test('a revised code review, which has no Preview, opens on its changes', async 
   const r = await room.open(page, 'Code', { content: 'One.' });
   const code = { id: `code-${r.thread.id}`, type: 'review', version: 1, title: 'a.js', fallback: 'a.js', format: 'code', language: 'js' };
   expect(r.tools('author').show_block({ block: { ...code, content: 'let a = 1;' } }).ok).toBe(true);
-  expect(r.tools('author').update_block({ block: { ...code, content: 'let a = 2;', previous: 'let a = 1;' } }).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block: { ...code, content: 'let a = 2;', previous: 'let a = 1;' } })).ok).toBe(true);
   await page.reload();
   await synced(page, room.app);
   await opensIn(page.locator('[data-block-item]', { hasText: 'a.js' }), 'Changes');

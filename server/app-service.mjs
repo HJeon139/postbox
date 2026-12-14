@@ -7,13 +7,15 @@
 // block block.withdrawn, so the needs a withdrawn block carried are released where the call was.
 
 import { retireApp } from './app-retire.mjs';
-import { reviseReviews } from './app-review.mjs';
+import { reviseReviews, threadsOfReviews } from './app-review.mjs';
 import { appCheck, appCodeOf, appEvent, appFile, appOf, appQuery, appState, registerApp, showApp, updateApp } from './apps.mjs';
 import { showBlock } from './block-show.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { answerDelivered, updateBlock } from './block-update.mjs';
+import { isStopped, TURN_STOPPED } from './review-change.mjs';
 import { reviewBlock } from './review-comments.mjs';
 import { personAnswer } from './review-person.mjs';
+import { ReviewStore } from './review-store.mjs';
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 /** @typedef {{ turn: any, se: () => any, threadId: () => string, endSegment: () => void }} TurnAt  where a tool acts, as toolsFor makes it */
@@ -37,6 +39,8 @@ export class Apps {
    */
   constructor({ store, bus, threads, sessions, personas, assets, running, checks, delivery, turns, send, narrator, config }) {
     this.store = store;
+    /** The reviews’ comments, and the turns their changes take. */
+    this.reviews = new ReviewStore(store);
     this.bus = bus;
     this.threads = threads;
     this.sessions = sessions;
@@ -71,10 +75,16 @@ export class Apps {
    * @param {string} sessionId @param {any} turn @param {() => string} threadId @param {() => void} endSegment @param {any} args @param {{ files?: AppFile[] }} [given]
    */
   updateApp(sessionId, turn, threadId, endSegment, args, given) {
-    const was = appCodeOf(this, args.id);
-    const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given);
-    if (!r.ok || appCodeOf(this, args.id) === was) return r;
-    return { ...r, message: r.message + reviseReviews(this, args.id, { turn, threadId, endSegment }) };
+    const update = (/** @type {import('./app-review.mjs').Read | null} */ read) => {
+      const was = appCodeOf(this, args.id);
+      const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given);
+      if (!r.ok || appCodeOf(this, args.id) === was) return r;
+      return { ...r, message: r.message + reviseReviews(this, args.id, { turn, threadId, endSegment }, read) };
+    };
+    const reading = threadsOfReviews(this, this.store.pending.app(args.id));
+    if (!reading) return update(null);
+    // A review whose comments can’t be read is still revised: its app’s new code doesn’t wait on them.
+    return reading.catch(() => new Map()).then((read) => (isStopped(turn) ? { ok: false, message: TURN_STOPPED } : update(read)));
   }
 
   /** retire_app: the agent’s app shows as one line, and app.retired is signaled. @param {string} sessionId @param {any} args */
@@ -148,10 +158,10 @@ export class Apps {
   }
 
   /**
-   * What the person’s answer to a review writes beside it, or null. @param {any} given @param {any} event @param {number} revision
-   * @param {{ personId?: string | null, settles?: any }} [by]  who sent it, and the comments their page showed as addressed
+   * What the person’s answer to a review writes beside it. @param {any} it @param {any} event @param {number} revision
+   * @param {{ rest: import('./review-working.mjs').Rest, personId?: string | null, settles?: any }} by  who sent it, and the comments their page showed as addressed
    */
-  personAnswer(given, event, revision, by) {
-    return personAnswer(this, given, event, revision, by);
+  personAnswer(it, event, revision, by) {
+    return personAnswer(this, it, event, revision, by);
   }
 }

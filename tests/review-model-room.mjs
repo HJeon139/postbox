@@ -8,6 +8,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewItem } from './review-item.mjs';
 import { random } from './review-true-lines.mjs';
 import { disk, handleWith } from './store-jsonl-fixture.mjs';
 
@@ -28,6 +29,11 @@ export class ModelRoom {
     this.copy = null;
     /** @type {any} the commit the disk is slow to take */
     this.held = null;
+    /** @type {Promise<any>} the act under way, which the next waits for */
+    this.acts = Promise.resolve();
+    this.acting = false;
+    /** Whose newest turn began while an act was being stored, which may settle what it's for. @type {Set<string>} */
+    this.raced = new Set();
   }
 
   // ── Chance ──
@@ -45,7 +51,12 @@ export class ModelRoom {
 
   // ── The room as it is ──
   item() {
-    return this.rt.store.pending.items(this.t.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === 'plan');
+    const items = this.rt.store.pending.items(this.t.id);
+    return reviewItem(
+      this.rt,
+      this.t.id,
+      items.find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === 'plan'),
+    );
   }
   threads() {
     return this.item().block.threads ?? [];
@@ -88,9 +99,17 @@ export class ModelRoom {
     const adapter = { name: 'mock', async folderFor() {}, fork() {}, deliver: (/** @type {any[]} */ ...a) => this.turn(.../** @type {[any, any, any]} */ (a)) };
     const config = { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, home: this.dir };
     this.rt = new Runtime({ store: this.store, adapters: new AdapterRegistry().register(adapter), config });
+    const take = this.rt.delivery.take.bind(this.rt.delivery);
+    this.rt.delivery.take = (/** @type {any} */ id, /** @type {any[]} */ ...rest) => {
+      const { handle } = this.store.pending.session(id);
+      if (this.acting) this.raced.add(handle);
+      else this.raced.delete(handle);
+      return take(id, ...rest);
+    };
   }
   async restart() {
     this.tell('— Postbox restarts');
+    await this.stored();
     await this.store.flush();
     await this.store.close();
     this.turns = [];
@@ -98,7 +117,13 @@ export class ModelRoom {
     await this.start();
     this.rt.drainAll();
   }
+  /** Every act, and every comment it stores, is over. */
+  async stored() {
+    await this.acts;
+    await this.rt.apps.reviews.settled();
+  }
   async close() {
+    await this.stored();
     await this.store.flush();
     await this.store.close();
     await fs.rm(this.dir, { recursive: true, force: true });

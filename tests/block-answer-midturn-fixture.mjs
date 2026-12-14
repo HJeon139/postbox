@@ -48,8 +48,8 @@ export async function answeredMidTurn({
   });
   rt.sendMessage(t.id, { text: 'keep working' });
   await running;
-  rt.act(t.id, item.id, act[0], act[1], 1);
-  during({ ...s, item, se });
+  await rt.act(t.id, item.id, act[0], act[1], 1);
+  await during({ ...s, item, se });
   const calls = adapter.calls.length;
   go();
   await settle(rt);

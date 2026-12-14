@@ -9,6 +9,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewItem } from './review-item.mjs';
 import { disk, handleWith } from './store-jsonl-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -47,7 +48,12 @@ async function room() {
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: ['author', 'critic', 'perf'].map((handle) => rt.createPersona({ handle }).id) });
   const [author, critic] = ['author', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
   assert.equal(rt.toolsFor(author.id).show_block({ block: REVIEW }).ok, true);
-  const item = () => store.items(t.id).find((i) => i.kind === 'block');
+  const item = () =>
+    reviewItem(
+      rt,
+      t.id,
+      store.items(t.id).find((i) => i.kind === 'block'),
+    );
   /** Until no turn runs and the writer has nothing to do, as Postbox is most of the time. */
   const idle = async () => {
     for (let i = 0, quiet = 0; i < 2000 && quiet < 5; i++) {
@@ -65,7 +71,7 @@ const WAKES = {
   // @all (#2261) wakes every agent, so each it went to has an entry.
   'the person’s @all': (/** @type {any} */ i) => i.kind === 'user' && i.toAll,
   'an agent’s @all': (/** @type {any} */ i) => i.kind === 'agent' && i.status === 'done' && i.text.includes('@all'),
-  'a reviewer’s comment': (/** @type {any} */ i) => i.block?.threads?.find((/** @type {any} */ x) => x.comments[0].author === '@critic')?.id,
+  'a reviewer’s comment': (/** @type {any} */ i) => i.review?.first.find((/** @type {any} */ x) => x.said[0][1].author === '@critic')?.id,
   'the person’s review': (/** @type {any} */ i) => i.answer?.at,
 };
 const SOURCE = {
@@ -86,7 +92,7 @@ test('a message and the entry that wakes its reader are in the log together, whi
   r.says.author = 'Over to you, @critic.';
   rt.sendMessage(t.id, { text: '@author ask for a review' });
   await r.idle();
-  assert.equal(rt.toolsFor(r.critic.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Why one?' }] }).ok, true);
+  assert.equal((await rt.toolsFor(r.critic.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Why one?' }] })).ok, true);
   await r.idle();
   await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 2, text: 'And two?' }] }, 1);
   await r.idle();

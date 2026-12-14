@@ -20,6 +20,7 @@ import { startProgressClock, tickProgress } from './progress-clock.mjs';
 import { renderReview } from './review.mjs';
 import { markSent, sentNow, unmarkSent } from './review-draft.mjs';
 import { forgetReviewDraft, keepReviewDraft } from './review-draft-store.mjs';
+import { whole } from './review-whole.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { fmtCell } from './table-cells.mjs';
 import { scrollFrame } from './table-scroll.mjs';
@@ -71,6 +72,7 @@ const KIND = {
  */
 export function renderBlock(item, ctx) {
   if (!item.valid) return invalidBlock(item);
+  item = whole(item);
   const b = item.block;
   track(item);
   // An agent’s update keeps the person’s focus on the same control (#2241). A review notes its own: its lines move.

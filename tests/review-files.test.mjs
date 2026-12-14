@@ -28,7 +28,7 @@ const reviewFile = async (rt, threadId, itemId, name, copy) => {
 test('#780 a review block’s file is read from the agent’s folder, checked and kept with its revision', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(640, 480));
-  const r = await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  const r = await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   assert.equal(r.isError, false, r.text);
   const [kept] = f.review('fig').files;
   assert.deepEqual(
@@ -41,7 +41,7 @@ test('#780 a review block’s file is read from the agent’s folder, checked an
 test('#780 the file was copied when it was shown: changing it later doesn’t change the block', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   await writeFile(join(f.folder, 'figs/today.png'), png(8, 8));
   const [kept] = f.review('fig').files;
   assert.deepEqual(await reviewFile(f.rt, f.t.id, f.review('fig').id, 'today.png', kept.copy), png(4, 3));
@@ -50,12 +50,12 @@ test('#780 the file was copied when it was shown: changing it later doesn’t ch
 test('#780 an update without files keeps the list; one with files replaces it, and the old file is still read by its copy', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   const first = f.review('fig').files[0].copy;
-  await f.call('update_block', reviewBlock('fig', undefined, '![Today](figs/today.png) and more'));
+  await f.call('update_block', await reviewBlock('fig', undefined, '![Today](figs/today.png) and more'));
   assert.equal(f.review('fig').files[0].copy, first, 'kept');
   await writeFile(join(f.folder, 'figs/today.png'), png(8, 8));
-  await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('update_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   const second = f.review('fig').files[0].copy;
   assert.notEqual(second, first, 'replaced');
   const id = f.review('fig').id;
@@ -66,8 +66,8 @@ test('#780 an update without files keeps the list; one with files replaces it, a
 test('#780 nothing outside the item’s own files is served: another name, another item, or an unknown copy', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  await f.call('show_block', reviewBlock('other'));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('other'));
   const it = f.review('fig');
   const { copy } = it.files[0];
   for (const [item, name, id] of [
@@ -82,9 +82,9 @@ test('#780 nothing outside the item’s own files is served: another name, anoth
 test('#780 a ref is kept only when it’s a plain relative path; otherwise only the name matches', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('a', [{ path: 'figs/today.png' }]));
-  await f.call('show_block', reviewBlock('b', [{ path: './figs/today.png' }]));
-  await f.call('show_block', reviewBlock('c', [{ path: join(f.folder, 'figs/today.png') }]));
+  await f.call('show_block', await reviewBlock('a', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('b', [{ path: './figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('c', [{ path: join(f.folder, 'figs/today.png') }]));
   assert.equal(f.review('a').files[0].ref, 'figs/today.png');
   assert.equal(f.review('b').files[0].ref, null, 'a ./ segment');
   assert.equal(f.review('c').files[0].ref, null, 'an absolute path');
@@ -94,7 +94,7 @@ test('#780 an HTML file named .svg or .png is never stored, and a block that isn
   const f = await setup();
   await writeFile(join(f.folder, 'figs/a.svg'), '<!doctype html><svg xmlns="http://www.w3.org/2000/svg"/>');
   await writeFile(join(f.folder, 'figs/b.png'), '<html><script>x()</script></html>');
-  const shown = await f.call('show_block', reviewBlock('x', [{ path: 'figs/a.svg' }, { path: 'figs/b.png' }]));
+  const shown = await f.call('show_block', await reviewBlock('x', [{ path: 'figs/a.svg' }, { path: 'figs/b.png' }]));
   assert.match(shown.text, /“a\.svg”: It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG.*\n.*“b\.png”: It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG/);
   assert.deepEqual(f.review('x').files, []);
   assert.deepEqual(await copiesIn(f), []);
@@ -125,13 +125,13 @@ test('#780 keptRef keeps only a plain relative path', () => {
 test('#780 an answered review whose update changes only its files asks again', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   const it = f.review('fig');
   const before = it.files[0].sha256;
   arrange.setItem(f.rt, f.t.id, it.id, { answered: true, answer: { action: 'submit', values: { verdict: 'approve' }, read: true, revision: 1 } });
   await writeFile(join(f.folder, 'figs/today.png'), png(8, 8));
   // Its fallback changes too, which alone wouldn’t ask again (#286): the new figure must still reach the person.
-  const next = reviewBlock('fig', [{ path: 'figs/today.png' }]);
+  const next = await reviewBlock('fig', [{ path: 'figs/today.png' }]);
   next.block.fallback = 'A review, with a new figure.';
   const r = await f.call('update_block', next);
   assert.equal(r.isError, false, r.text);
@@ -144,7 +144,7 @@ test('#780 a name that could break the route’s header, such as one with a quot
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
   const files = ['a"b.png', 'a b.png', 'a;b.png', '../a.png'].map((name) => ({ name, path: 'figs/today.png' }));
-  const r = await f.call('show_block', reviewBlock('fig', files));
+  const r = await f.call('show_block', await reviewBlock('fig', files));
   assert.equal(r.text.match(/Its name can’t be used/g)?.length, 4, r.text);
   assert.deepEqual(f.review('fig').files, []);
   assert.deepEqual(await copiesIn(f), []);
@@ -165,12 +165,12 @@ test('#780 pastFiles keeps each replaced file once, and never one still on the i
 test('#780 an invalid block with valid files leaves nothing on disk, and so does a refused update', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  const invalid = reviewBlock('bad', [{ path: 'figs/today.png' }]);
+  const invalid = await reviewBlock('bad', [{ path: 'figs/today.png' }]);
   invalid.block.format = 'nope';
   const r = await f.call('show_block', invalid);
   assert.equal(r.isError, true, r.text);
   assert.deepEqual(await copiesIn(f), [], 'the files passed their checks, but the block was refused: nothing is kept');
-  const update = await f.call('update_block', reviewBlock('never-shown', [{ path: 'figs/today.png' }]));
+  const update = await f.call('update_block', await reviewBlock('never-shown', [{ path: 'figs/today.png' }]));
   assert.equal(update.isError, true, update.text);
   assert.deepEqual(await copiesIn(f), [], 'an update of a block that isn’t shown keeps nothing either');
 });
@@ -178,10 +178,10 @@ test('#780 an invalid block with valid files leaves nothing on disk, and so does
 test('#780 a refused call never removes bytes another item already uses', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   const before = await copiesIn(f);
   assert.equal(before.length, 1);
-  const again = await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  const again = await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   assert.equal(again.isError, true, 'already shown');
   assert.deepEqual(await copiesIn(f), before);
   const [kept] = f.review('fig').files;
@@ -204,7 +204,7 @@ test('#780 pastFiles keeps only the newest replaced files, however many updates 
 test('#780 a withdraw or an outcome can’t carry files, since no revision would keep them', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig'));
+  await f.call('show_block', await reviewBlock('fig'));
   const files = [{ path: 'figs/today.png' }];
   const withdraw = await f.call('update_block', { block: { id: 'fig', type: 'review', withdraw: 'Not needed.', files } });
   const outcome = await f.call('update_block', { block: { id: 'fig', type: 'review', outcome: 'Filed.', files } });
@@ -219,7 +219,7 @@ test('#780 a withdraw or an outcome can’t carry files, since no revision would
 test('#780 a review can’t become another type, so its figures never outlive it: the update is refused, and they stay', async () => {
   const f = await setup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   const it = f.review('fig');
   const { copy } = it.files[0];
   const asCode = await f.call('update_block', { block: { id: 'fig', type: 'code', version: 1, fallback: 'x', code: 'x' } });

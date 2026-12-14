@@ -3,6 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -47,7 +48,7 @@ async function answerAfter(page, title, update) {
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   rt.sendMessage(t.id, { text: 'review' });
-  const itemOf = () => rt.store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'issue');
+  const itemOf = () => reviewIn(rt, t.id, 'issue');
   await expect.poll(() => !!itemOf(), { message: 'the block' }).toBe(true);
   const block = page.locator(`[data-block-item="${itemOf().id}"]`);
   await expect(block).toBeVisible();
@@ -55,7 +56,7 @@ async function answerAfter(page, title, update) {
   // The person reads it line by line, as in the repro, so a diff would show there.
   await block.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Lines', exact: true }).click();
   await expect(block.locator('.g-mark[data-line="5"]')).toBeAttached();
-  const r = rt.toolsFor(arrange.agentIn(rt, t.id).id).update_block({ block: update });
+  const r = await rt.toolsFor(arrange.agentIn(rt, t.id).id).update_block({ block: update });
   expect(r.ok, r.message).toBe(true);
   await synced(page, app);
   // What the block shows of the change as it arrives, before any click (#123).

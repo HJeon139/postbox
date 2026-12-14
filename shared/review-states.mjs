@@ -11,7 +11,7 @@ import { ASKING } from './catalog.mjs';
 import { ADDRESSED, OUTDATED, PERSON, startedBy } from './review-comments.mjs';
 
 /** The item’s fields these answers depend on, which an index kept from them watches (marked-items.mjs). */
-export const REVIEW_KEYS = ['required', 'asked', 'reviews', 'closed', 'revision', 'deletedAgent', 'answer'];
+export const REVIEW_KEYS = ['required', 'asked', 'reviews', 'closed', 'revision', 'deletedAgent', 'answer', 'review'];
 
 const APPROVE = 'approve';
 const CHANGES = 'request_changes';
@@ -167,11 +167,26 @@ function dueOf(item, each) {
   return whos(agents.length ? agents : theirs);
 }
 
+/**
+ * What an agent’s own threads on a review wait on it for: how many are addressed, and the newest revision whose text one
+ * of them went from, or 0. A review whose threads are in its journal says it for them (server/review-part.mjs).
+ * @param {any} item @param {string} handle @returns {{ addressed: number, outdated: number }}
+ */
+export function waitsOf(item, handle) {
+  const by = `@${handle}`;
+  if (item.review) return Object.hasOwn(item.review.waits, by) ? item.review.waits[by] : { addressed: 0, outdated: 0 };
+  const own = (item.block.threads ?? []).filter((/** @type {any} */ t) => startedBy(t, handle));
+  return {
+    addressed: own.filter((/** @type {any} */ t) => t.status === ADDRESSED).length,
+    outdated: Math.max(0, ...own.filter((/** @type {any} */ t) => t.status === OUTDATED).map((/** @type {any} */ t) => t.outdated.revision)),
+  };
+}
+
 /** Whether a comment of the reviewer’s own was addressed, or lost its text, since it last reviewed. @param {any} item @param {any} r */
-const answeredSince = (item, r) =>
-  (item.block.threads ?? []).some(
-    (/** @type {any} */ t) => startedBy(t, r.handle) && (t.status === ADDRESSED || (t.status === OUTDATED && t.outdated.revision >= r.last.revision)),
-  );
+function answeredSince(item, r) {
+  const { addressed, outdated } = waitsOf(item, r.handle);
+  return addressed > 0 || (outdated > 0 && outdated >= r.last.revision);
+}
 
 /** @param {any} item */
 export const reviewState = (item) => standOf(item).state;
@@ -300,21 +315,43 @@ export function answeredBy(item, threads) {
   return answered ? reviews : null;
 }
 
+/**
+ * The reviews with what no function here reads any more left out, so they don’t grow with a review’s finished comments
+ * (#2217): a plain comment its reviewer has said something after, and each of an agent’s threads that’s finished. A person’s
+ * all stay, in their newer entry: another’s approval leaves them (othersThreads), one finished and opened again too. An
+ * entry from before awaits were kept stays whole. @param {any[] | undefined} reviews @param {(threadId: string) => boolean} isOpen
+ */
+export function folded(reviews, isOpen) {
+  /** Each reviewer’s newer entry. @type {Map<string, any>} */
+  const newer = new Map();
+  const out = [];
+  /** @type {string | null} */
+  let person = null;
+  // One that names no one is of whoever spoke next (recordsOf), so that entry stays too, and says who.
+  const says = new Set();
+  let unnamed = false;
+  for (const r of reviews ?? []) {
+    if (!r.person) continue;
+    if (unnamed && r.personId) says.add(r);
+    unnamed = !r.personId;
+  }
+  for (const r of (reviews ?? []).toReversed()) {
+    if (r.person) person = r.personId ?? person;
+    const key = r.person ? `${PERSON} ${person}` : whoOf(r);
+    const entry = r.awaits && !r.person ? { ...r, threads: r.threads.filter(isOpen) } : r;
+    const after = newer.get(key);
+    if (after?.awaits && r.awaits && !decides(r) && !says.has(r)) {
+      if (r.person) after.threads = [...new Set([...entry.threads, ...after.threads])];
+      continue;
+    }
+    newer.set(key, entry);
+    out.push(entry);
+  }
+  return out.reverse();
+}
+
 /** The reviews with a reviewer’s newest marked as one its author wasn’t woken for, so it can be sent again. @param {any} item @param {string} who */
 export function unheardBy(item, who) {
   const last = lastOf(item, who);
   return (item.reviews ?? []).map((/** @type {any} */ r) => (r === last ? { ...r, unheard: true } : r));
-}
-
-/**
- * What a send would do: the verdict it’s taken with, or why it changes nothing. Words always go, and with the verdict
- * that stands they’re a comment. @param {string | null} stands  standing(), of whoever sends
- * @param {{ verdict?: string, says: boolean, settles?: boolean, asks?: boolean }} send  says: it has words, or settles or opens a
- *   thread; settles: an approval that resolves addressed comments, which is taken though one stands; asks: the sender
- *   has a comment of their own open, which already says what to change, so Request changes needs no more words
- * @returns {{ verdict?: string, nothing?: 'stands' | 'words' }}
- */
-export function sendOf(stands, { verdict, says, settles = false, asks = false }) {
-  if (verdict !== undefined && verdict === stands && !settles) return says ? { verdict: 'comment' } : { nothing: 'stands' };
-  return says || verdict === APPROVE || (asks && verdict === CHANGES) ? { verdict } : { nothing: 'words' };
 }

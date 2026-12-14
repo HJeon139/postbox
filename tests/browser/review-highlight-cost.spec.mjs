@@ -64,7 +64,7 @@ test.beforeAll(async () => {
       const message = plainOf(app.rt, session.id, given);
       if (message.kind === 'user' && message.text.endsWith('reviews')) for (let n = 1; n <= REVIEWS; n++) ctx.tools.show_block({ block: review(n) });
       if (message.kind === 'user' && message.text.endsWith('revise'))
-        ctx.tools.update_block({ block: { ...review(1), content: `${CONTENT}\n\nOne more line.` } });
+        await ctx.tools.update_block({ block: { ...review(1), content: `${CONTENT}\n\nOne more line.` } });
     },
   });
   drafter = app.rt.createPersona({ handle: 'drafter' });

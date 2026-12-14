@@ -3,11 +3,9 @@
 // (review-entries.mjs), in the order sent, and written. A thread no entry names stays as it was, its own author’s too.
 // Nothing here writes the item: server/block-update.mjs does, as a revision or in place.
 
-import { boundsErrors, hasLeft, OUTDATED, tallyOf, wordsBytes } from '../shared/review-comments.mjs';
+import { boundsErrors, hasLeft, OUTDATED, wordsBytes } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
-import { ownedAuthors } from './review-authors.mjs';
 import { decide, started } from './review-entries.mjs';
-import { answerThreads } from './review-person.mjs';
 import { isElsewhere, newPlaceError, placedIn, placeFor } from './review-place.mjs';
 import { reopened } from './review-reopen.mjs';
 
@@ -22,11 +20,15 @@ const same = (c, s) => c.text === s.text;
  * they take, so an entry that resolves one makes room for the next.
  */
 class Threads {
-  /** @param {any} block  the update, with none of its entries @param {any[]} stored  each on the update’s text */
-  constructor(block, stored) {
+  /**
+   * @param {any} block  the update, with none of its entries @param {any[]} stored  each on the update’s text
+   * @param {import('./review-working.mjs').Rest} rest
+   */
+  constructor(block, stored, { tally, regions }) {
     this.block = block;
     this.byId = new Map(stored.map((t) => [t.id, t]));
-    this.tally = tallyOf(stored);
+    this.tally = { ...tally };
+    this.regions = regions;
     /** @type {string[] | null} */
     this.split = null;
   }
@@ -61,19 +63,15 @@ class Threads {
 
 /**
  * The review an update makes, with what its author is told of the entries.
- * @param {any} found  the block item as it was @param {any} block  the update, checked, without its entries
- * @param {import('../shared/review-entries.mjs').Entry[]} entries
+ * @param {{ it: any, rest: import('./review-working.mjs').Rest }} review  its item as it was, with the threads the entries name
+ * @param {any} block  the update, checked, without its entries @param {import('../shared/review-entries.mjs').Entry[]} entries
  * @param {Map<string, { status: string, by: string }>} unread  the changes of status the author hasn’t read (unreadOn)
- * @returns {{ existing: any, block: any, reviews: Record<string, any>, told: import('./review-entries.mjs').Told[] }}
- *   existing: the item as the update reads it, an answer from before #1143 as threads; reviews: what to write beside it
- *   when that changed
+ * @returns {{ block: any, told: import('./review-entries.mjs').Told[] }}
  */
-export function reviewUpdate(found, block, entries, unread) {
-  // A review stored before the author rule reads as its agent’s, as review_block and the person’s answer read it (#1208).
-  const existing = answerThreads(ownedAuthors(found));
+export function reviewUpdate({ it: existing, rest }, block, entries, unread) {
   const stored = existing.block.threads ?? [];
   const before = new Map(stored.map((/** @type {any} */ t) => [t.id, t]));
-  const threads = new Threads(block, stored.map(placedIn(existing, block)));
+  const threads = new Threads(block, stored.map(placedIn(existing, block)), rest);
   const own = `@${existing.handle}`;
   const told = entries.flatMap((entry) => {
     const t = threads.byId.get(entry.id);
@@ -81,12 +79,7 @@ export function reviewUpdate(found, block, entries, unread) {
     return said.map((x) => /** @type {import('./review-entries.mjs').Told} */ ({ ...x, id: entry.name }));
   });
   const list = threads.list();
-  return {
-    existing,
-    block: list.length || existing.block.threads ? { ...block, threads: list } : block,
-    reviews: existing === found ? {} : { reviews: existing.reviews },
-    told,
-  };
+  return { block: list.length || existing.block.threads ? { ...block, threads: list } : block, told };
 }
 
 /**
@@ -119,7 +112,7 @@ function added(threads, entry, own) {
   const did = started(entry, {
     own,
     fits: (words, next) => threads.full(undefined, words, next),
-    placeError: (place) => newPlaceError(block, placeFor(block, place), threads.list(), () => threads.lines()),
+    placeError: (place) => newPlaceError(block, placeFor(block, place), [...threads.regions, ...threads.list()], () => threads.lines()),
   });
   if ('left' in did) return [{ why: 'left', said: did.left }];
   const comments = did.words.map((text) => ({ author: own, text }));

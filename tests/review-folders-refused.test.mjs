@@ -23,14 +23,15 @@ async function two() {
   const { rt, se, t } = await setup(async () => {}, store);
   store.emit('project', { id: 'p2', name: 'Two', folder: '/tmp' });
   const solo = rt.createPersona({ handle: 'solo', backend: 'claude-code' });
-  const rooms = ['A', 'B'].map((title) => {
+  const made = ['A', 'B'].map(async (title) => {
     const thread = rt.createThread({ projectId: 'p2', title, personaIds: [solo.id] });
     const session = arrange.sessionsIn(rt, thread.id)[0];
     const tools = rt.toolsFor(session.id);
     assert.equal(tools.show_block({ block: { ...DRAFT, content: 'The first text.' } }).ok, true);
-    assert.equal(tools.update_block({ block: { ...DRAFT, content: 'Changed.' } }).ok, true);
+    assert.equal((await tools.update_block({ block: { ...DRAFT, content: 'Changed.' } })).ok, true);
     return { thread, session };
   });
+  const rooms = await Promise.all(made);
   await store.flush();
   const at = (/** @type {string} */ name) => join(/** @type {string} */ (store.dir), 'reviews', name);
   const folders = async () => (await readdir(at(''))).sort();
@@ -62,8 +63,8 @@ for (const [name, { act, what }] of Object.entries(DELETES))
     // The second one’s name is taken, after the first was set aside.
     await mkdir(join(r.at(`${b}.erased`), 'in the way'), { recursive: true });
     const before = JSON.stringify(r.store.state);
-    assert.throws(
-      () => act(r),
+    await assert.rejects(
+      async () => act(r),
       (/** @type {any} */ e) => {
         assert.match(e.message, what);
         assert.match(e.message, /^Review files can’t be set aside \(E[A-Z]+\), so .* and nothing changed\. Check Postbox’s data folder, then try again\.$/);
@@ -75,7 +76,7 @@ for (const [name, { act, what }] of Object.entries(DELETES))
     assert.equal(arrange.liveTurns(r.rt), live, 'its turn goes on');
     assert.deepEqual(await r.folders(), [a, b, `${b}.erased`].sort(), 'and each folder has its name');
     await rm(r.at(`${b}.erased`), { recursive: true });
-    act(r);
+    await act(r);
     const gone = name === 'an agent in two' || name === 'a project of two' ? [] : [a];
     await r.left(gone);
     for (const id of [a, b]) assert.equal(Boolean(r.store.state.threads[id]), gone.includes(id));

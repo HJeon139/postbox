@@ -93,7 +93,7 @@ for (const topic of [false, true]) {
     const at = await topOf(box);
     // Three rounds of every reviewer’s comments, many of them on lines above the box.
     for (let i = 0; i < 3; i++) {
-      r.comment();
+      await r.comment();
       await synced(page, room.app);
     }
     await expect(r.block.locator('.rv-one b', { hasText: /^critic/ })).not.toHaveCount(0);
@@ -141,7 +141,7 @@ test('focus on a line’s comment button that a revision deletes goes to no othe
     .split('\n')
     .filter((t) => !t.startsWith('Paragraph 40 '))
     .join('\n');
-  r.reviseTo(without40, draftAt(6));
+  await r.reviseTo(without40, draftAt(6));
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 7');
   await expect(r.block.locator('.g-mark:focus'), 'Enter would comment on other text').toHaveCount(0);
@@ -154,7 +154,7 @@ test('a revision that deletes the text an open comment box quotes keeps the box,
     .split('\n')
     .filter((t) => !t.startsWith('Paragraph 43 '))
     .join('\n');
-  r.reviseTo(gone, draftAt(10));
+  await r.reviseTo(gone, draftAt(10));
   await synced(page, room.app);
   const open = r.block.locator('.rv-thread', { has: page.locator('textarea[data-new-comment]') });
   await expect(open, 'the box stays open').toBeVisible();
@@ -200,7 +200,7 @@ test('typing in the open box during a burst of comments keeps it held as the blo
   await box.evaluate((x) => x.scrollIntoView({ block: 'end' }));
   await settled(page);
   const at = await topOf(box);
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await page.keyboard.type(' more');
   // Just above the box, below the middle of the view, which the transcript itself holds.
@@ -213,7 +213,7 @@ test('typing in the open box during a burst of comments keeps it held as the blo
 test('once the person scrolls, the review no longer pulls the view back as the block grows', async ({ page }) => {
   const r = await room.open(page, 'Hold ends', { revisions: 10 });
   const reading = await readingAt(r, 25);
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await page.mouse.move(640, 450);
   const before = await topOf(reading);
@@ -258,7 +258,7 @@ for (const [how, act] of /** @type {[string, (page: any, at: any) => Promise<voi
   test(`after ${how}, the review no longer pulls the view back as the block grows`, async ({ page }) => {
     const r = await room.open(page, `Hold ends on ${how}`, { revisions: 10 });
     const reading = await readingAt(r, 25);
-    r.comment();
+    await r.comment();
     await synced(page, room.app);
     const before = await topOf(reading);
     await act(page, reading);

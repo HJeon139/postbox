@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { review, settle, setup, turn } from './blocks-fixture.mjs';
 import { setup as filesSetup, png, reviewBlock } from './review-files-fixture.mjs';
+import { reviewItem } from './review-item.mjs';
 
 const thread = (status, text = 'Is this the right heading?') => ({ id: 't1', line: 1, status, comments: [{ author: '@critic', text }] });
 const draft = (more = {}) => ({ ...review, threads: [thread('open')], ...more });
@@ -16,7 +17,7 @@ async function shown() {
   const s = setup();
   await turn(s.rt, s.adapter, s.t, (tools) => tools.show_block({ block: draft() }));
   const id = s.store.items(s.t.id).find((i) => i.kind === 'block').id;
-  return { ...s, id, now: () => s.store.item(s.t.id, id) };
+  return { ...s, id, now: () => reviewItem(s.rt, s.t.id, s.store.item(s.t.id, id)) };
 }
 const moves = (s) => s.store.items(s.t.id).filter((i) => i.kind === 'stub').length;
 
@@ -27,7 +28,7 @@ test('#593 an identical update to a waiting review keeps its revision, stays in 
   assert.equal(r.message, `Nothing in ${review.id} changed, so it waits on the person.`);
   assert.equal(s.now().revision ?? 1, 1);
   assert.equal(moves(s), 0, 'nothing moved to the newest point');
-  s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(s.rt);
   assert.equal(s.now().answered, true);
   assert.equal(s.now().answer.values.verdict, 'approve');
@@ -75,7 +76,7 @@ test('#2214 new words in a thread show at once, with no new revision', async () 
 test('#593 an identical update after the person answered asks nothing again, and their answer stands', async () => {
   const s = await shown();
   await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
-  s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await s.rt.act(s.t.id, s.id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(s.rt);
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft() }));
   assert.match(r.message, /it’s accepted: the person approved revision 1\./);
@@ -96,9 +97,9 @@ test('#593 an identical update to a withdrawn review leaves it closed', async ()
 test('#593 a new figure on a waiting review is something the person sees, so it raises the revision', async () => {
   const f = await filesSetup();
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));
-  await f.call('show_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   await writeFile(join(f.folder, 'figs/today.png'), png(8, 8));
-  await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
+  await f.call('update_block', await reviewBlock('fig', [{ path: 'figs/today.png' }]));
   assert.equal(f.review('fig').revision, 2);
 });
 
@@ -113,9 +114,13 @@ test('#593 a progress block sent again unchanged in its turn is still stamped as
     tools.show_block({ block: progress });
     shownAt = s.store.items(s.t.id).find((i) => i.kind === 'block').updatedAt ?? 0;
     await new Promise((done) => setTimeout(done, 5));
-    r = tools.update_block({ block: progress });
+    r = await tools.update_block({ block: progress });
   });
   assert.equal(r.message, 'Updated block job.');
-  const it = s.store.items(s.t.id).find((i) => i.kind === 'block');
+  const it = reviewItem(
+    s.rt,
+    s.t.id,
+    s.store.items(s.t.id).find((i) => i.kind === 'block'),
+  );
   assert.ok(it.updatedAt > shownAt, `updatedAt ${it.updatedAt} after ${shownAt}`);
 });

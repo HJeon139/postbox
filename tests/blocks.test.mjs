@@ -107,7 +107,7 @@ test('#106: an update over a dismissal the agent hasn’t read says they dismiss
   let said;
   adapter.next.push(async (c) => {
     rt.act(t.id, item.id, 'dismiss', {});
-    said = c.tools.update_block({ block: { ...review, content: '# Draft 2' } });
+    said = await c.tools.update_block({ block: { ...review, content: '# Draft 2' } });
     c.text('Done.');
   });
   rt.sendMessage(t.id, { text: 'go' });
@@ -213,7 +213,7 @@ test('#518: a review revised after the person approved it keeps a receipt of tha
   const { rt, store, t, adapter } = setup();
   await turn(rt, adapter, t, (tools) => tools.show_block({ block: review }));
   const item = store.items(t.id).find((i) => i.kind === 'block');
-  rt.act(t.id, item.id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item.id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(rt);
   const at = store.item(t.id, item.id).answer.at;
   // The agent read the approval in its turn, and revises the draft: the block asks again, for revision 2.
@@ -226,7 +226,7 @@ test('#518: a review revised after the person approved it keeps a receipt of tha
   await turn(rt, adapter, t, (tools) => tools.update_block({ block: { ...review, content: `${review.content}\n\nTwo more lines.` } }));
   it = store.item(t.id, item.id);
   assert.deepEqual([it.revision, it.priorAnswer?.revision], [3, 1]);
-  rt.act(t.id, item.id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Shorter, please.' }] }, 3);
+  await rt.act(t.id, item.id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Shorter, please.' }] }, 3);
   assert.equal(store.item(t.id, item.id).answer.values.verdict, 'request_changes');
 });
 

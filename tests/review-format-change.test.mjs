@@ -2,6 +2,7 @@
 // loses its place, whatever it was on, and the review takes comments after each step.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { reviewItem } from './review-item.mjs';
 import { base, setup } from './review-rereview-fixture.mjs';
 
 const REGION = { x: 10, y: 20, w: 30, h: 40, width: 375, height: 600, version: 1 };
@@ -16,17 +17,22 @@ async function appReview() {
   const app = { ...rest, id: 'look', format: 'app', appId: 'app-1' };
   const text = { ...base, id: 'look', content: TEXT };
   assert.equal(tools.show_block({ block: app }).ok, true);
-  const item = () => s.rt.store.items(s.t.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === 'look');
-  const critic = (/** @type {any} */ args) => {
-    const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'look', revision: item().revision ?? 1, ...args });
+  const item = () =>
+    reviewItem(
+      s.rt,
+      s.t.id,
+      s.rt.store.items(s.t.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === 'look'),
+    );
+  const critic = async (/** @type {any} */ args) => {
+    const r = await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'look', revision: item().revision ?? 1, ...args });
     assert.equal(r.ok, true, r.message);
   };
-  const update = (/** @type {any} */ block) => {
-    const r = tools.update_block({ block });
+  const update = async (/** @type {any} */ block) => {
+    const r = await tools.update_block({ block });
     assert.equal(r.ok, true, r.message);
   };
   const person = (/** @type {any[]} */ comments) => s.rt.act(s.t.id, item().id, 'submit', { verdict: 'comment', comments }, item().revision ?? 1);
-  critic({
+  await critic({
     comments: [
       { anchor: 'region 1', region: REGION, text: 'Too dark.' },
       { anchor: 'title', text: 'Bigger.' },
@@ -34,7 +40,7 @@ async function appReview() {
     ],
   });
   await s.settle();
-  critic({ resolve: [item().block.threads[2].id] });
+  await critic({ resolve: [item().block.threads[2].id] });
   await s.settle();
   return { ...s, app, text, item, critic, update, person };
 }
@@ -42,35 +48,35 @@ async function appReview() {
 test('6.24 an app review with a marked region becomes a text and back, and takes everyone’s comments after each', async () => {
   const s = await appReview();
   const statuses = () => s.item().block.threads.map((/** @type {any} */ t) => t.status);
-  s.update(s.text);
+  await s.update(s.text);
   assert.deepEqual(statuses(), ['outdated', 'outdated', 'resolved']);
   assert.ok(s.item().block.threads.every((/** @type {any} */ t) => t.outdated?.revision === 1));
   // The region goes, so the review is one any Postbox takes; its name and the record of it stay.
   const [was] = s.item().block.threads;
   assert.deepEqual([was.region, was.anchor, was.outdated.excerpt], [undefined, 'region 1', 'region 1']);
-  s.critic({
+  await s.critic({
     comments: [
       { threadId: s.item().block.threads[0].id, text: 'Still too dark.' },
       { line: 2, text: 'Why two?' },
     ],
   });
-  s.person([{ line: 3, text: 'And three?' }]);
+  await s.person([{ line: 3, text: 'And three?' }]);
   await s.settle();
   assert.deepEqual(statuses(), ['open', 'outdated', 'resolved', 'open', 'open']);
-  s.update(s.app);
+  await s.update(s.app);
   assert.deepEqual(statuses(), ['open', 'outdated', 'resolved', 'outdated', 'outdated'], 'its lines went, as its parts did');
-  s.critic({ comments: [{ anchor: 'title', text: 'Better.' }] });
-  s.person([{ anchor: 'title', text: 'Agreed.' }]);
+  await s.critic({ comments: [{ anchor: 'title', text: 'Better.' }] });
+  await s.person([{ anchor: 'title', text: 'Agreed.' }]);
   await s.settle();
   assert.equal(s.item().block.threads.length, 7);
 });
 
 test('6.24 a comment with both a part and a line goes outdated by the format, not by which of them it has', async () => {
   const s = await appReview();
-  s.update({ ...s.app, threads: [{ id: 'n', anchor: 'title', comments: [{ text: 'Right?' }] }] });
+  await s.update({ ...s.app, threads: [{ id: 'n', anchor: 'title', comments: [{ text: 'Right?' }] }] });
   const { threads } = s.item().block;
   s.rt.threads.patchItem(s.t.id, s.item().id, { block: { ...s.item().block, threads: threads.map((/** @type {any} */ t) => ({ ...t, line: 1 })) } });
-  s.update(s.text);
+  await s.update(s.text);
   assert.ok(s.item().block.threads.every((/** @type {any} */ t) => t.outdated));
   await s.settle();
 });

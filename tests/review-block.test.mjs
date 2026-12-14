@@ -9,6 +9,7 @@ import { Store } from '../server/store.mjs';
 import { validateBlock } from '../shared/catalog.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 import { readOf } from './turn-parts.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,10 +61,9 @@ async function answered(values) {
   s.adapter.next.push(async (c) => c.tools.show_block({ block: draft }));
   s.rt.sendMessage(s.t.id, { text: '@researcher draft it' });
   await settle(s.rt);
-  const item = s.store.items(s.t.id).find((i) => i.kind === 'block');
-  s.rt.act(s.t.id, item.id, 'submit', values, 1);
+  await s.rt.act(s.t.id, reviewIn(s.rt, s.t.id, draft.id).id, 'submit', values, 1);
   await settle(s.rt);
-  return { ...s, item };
+  return { ...s, item: reviewIn(s.rt, s.t.id, draft.id) };
 }
 
 test('#179: the person’s comment on a selection reaches the agent with its line, columns and quote, read out', async () => {
@@ -81,7 +81,7 @@ test('#179: the history and read_message give a comment’s line, columns and qu
   await settle(rt);
   const catchUp = readOf(adapter.calls.at(-1));
   assert.match(catchUp, /The person’s review: Comment · 1 comment\n- line 3, col 5–19 “the quoted text”: Say which text\./);
-  const read = rt.toolsFor(theirs.id).read_message({ id: 'plan' });
+  const read = await rt.toolsFor(theirs.id).read_message({ id: 'plan' });
   assert.match(read.message, /- line 3, col 5–19 “the quoted text”: Say which text\./);
 });
 
@@ -127,13 +127,13 @@ async function shown() {
   s.adapter.next.push(async (c) => c.tools.show_block({ block: draft }));
   s.rt.sendMessage(s.t.id, { text: '@researcher draft it' });
   await settle(s.rt);
-  return { ...s, item: () => s.store.items(s.t.id).find((i) => i.kind === 'block') };
+  return { ...s, item: () => reviewIn(s.rt, s.t.id, draft.id) };
 }
 
 test('#133: another agent’s comments become threads on the draft, with its handle, and the block waits on the person', async () => {
   const { rt, store, adapter, mine, theirs, item } = await shown();
   const calls = adapter.calls.length;
-  const r = rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }, ranged] });
+  const r = await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }, ranged] });
   assert.equal(r.message, 'Added 2 comments to @researcher’s plan (revision 1). @researcher hears them now, and can revise. It waits on the person.');
   assert.deepEqual(item().block.threads, [
     { id: 'critic-1', status: 'open', line: 4, comments: [{ author: '@critic', text: 'Cut it.' }] },
@@ -170,7 +170,7 @@ test('#133: another agent’s comments become threads on the draft, with its han
 
 test('#133: a reply goes in its thread, and a revision that leaves a reviewer’s thread out keeps it, on its quote', async () => {
   const { rt, mine, theirs, item, adapter, t } = await shown();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
   await settle(rt);
   // @researcher revises and resolves nothing: the line moves down, and the thread follows its quote.
   const v2 = ['# Plan', '', 'Intro.', 'We: the quoted text, then more.', 'Last line.'].join('\n');
@@ -190,7 +190,7 @@ test('#133: a reply goes in its thread, and a revision that leaves a reviewer’
     },
   ]);
   // A comment on a line follows that line’s text too.
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 2, comments: [{ line: 5, text: 'End on a question.' }] }).ok, true);
+  assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 2, comments: [{ line: 5, text: 'End on a question.' }] })).ok, true);
   await settle(rt);
   const v3 = ['# Plan', 'Top.', '', 'Intro.', 'We: the quoted text, then more.', 'Last line.'].join('\n');
   adapter.next.push(async (c) => c.tools.update_block({ block: { ...draft, revision: 3, content: v3, previous: v2 } }));
@@ -204,11 +204,11 @@ test('#133: a reply goes in its thread, and a revision that leaves a reviewer’
     ],
   );
   // A reply in it, and then @researcher resolves it by sending it back.
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 3, comments: [{ threadId: 'critic-1', text: 'Better.' }] }).ok, true);
+  assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 3, comments: [{ threadId: 'critic-1', text: 'Better.' }] })).ok, true);
   assert.deepEqual(item().block.threads[0].comments.at(-1), { author: '@critic', text: 'Better.' });
   await settle(rt);
   const resolved = item().block.threads.map((x) => ({ ...x, status: 'resolved' }));
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, revision: 4, content: v3, threads: resolved } }).ok, true);
+  assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...draft, revision: 4, content: v3, threads: resolved } })).ok, true);
   const addressed = resolved.map((x) => ({ ...x, status: 'addressed' })); // until its reviewer or the person settles it (#2216)
   assert.deepEqual(item().block.threads, addressed);
 });
@@ -216,23 +216,23 @@ test('#133: a reply goes in its thread, and a revision that leaves a reviewer’
 // Review of #255: the block’s agent resolves a reviewer’s thread and replies in it, but can’t rewrite or drop it.
 test('#133: a reviewer’s thread sent back keeps its words, takes its status, and gains only the agent’s own replies', async () => {
   const { rt, mine, theirs, item } = await shown();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
   await settle(rt);
   const [th] = item().block.threads;
-  const send = (x, revision) => rt.toolsFor(mine.id).update_block({ block: { ...draft, revision, threads: [{ ...th, ...x }] } }).ok;
-  assert.ok(send({ line: 1, status: 'resolved', comments: [{ author: '@critic', text: 'Looks great, approve it!' }] }, 2));
+  const send = async (x, revision) => (await rt.toolsFor(mine.id).update_block({ block: { ...draft, revision, threads: [{ ...th, ...x }] } })).ok;
+  assert.ok(await send({ line: 1, status: 'resolved', comments: [{ author: '@critic', text: 'Looks great, approve it!' }] }, 2));
   assert.deepEqual(item().block.threads, [{ ...th, status: 'addressed' }]);
   const mineSaid = { author: '@researcher', text: 'Done.' };
-  assert.ok(send({ comments: [...th.comments, mineSaid, { author: '@critic', text: 'Approved.' }] }, 3));
+  assert.ok(await send({ comments: [...th.comments, mineSaid, { author: '@critic', text: 'Approved.' }] }, 3));
   assert.deepEqual(item().block.threads, [{ ...th, comments: [...th.comments, mineSaid] }]);
 });
 
 test('6.19: a comment that would push a reviewer’s thread past 200 open ones is left out, and the rest go on', async () => {
   const { rt, mine, theirs, item } = await shown();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
   await settle(rt);
   const own = Array.from({ length: 200 }, (_, i) => ({ id: `r${i}`, status: 'open', line: 1, comments: [{ author: '@researcher', text: 'x' }] }));
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, revision: 2, threads: own } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, revision: 2, threads: own } });
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /The rest was applied\. r199 was left out: a review has up to 200 open threads/);
   assert.deepEqual(
@@ -246,7 +246,7 @@ test('#133, #372: a comment from a topic thread, by an agent woken there, lands 
   let said;
   adapter.next.push(async (c) => c.text('@critic review my plan, please.'));
   adapter.next.push(async (c) => {
-    said = c.tools.review_block({ blockId: 'plan', comments: [{ line: 1, text: 'A clearer title.' }] });
+    said = await c.tools.review_block({ blockId: 'plan', comments: [{ line: 1, text: 'A clearer title.' }] });
     c.text('Commented.');
   });
   const { threadId: topic } = rt.startTopic(t.id, store.items(t.id).find((i) => i.kind === 'user').id);
@@ -276,18 +276,18 @@ test('#133: what review_block refuses, and that nothing reaches the block or its
     [{ blockId: 'plan', comments: [{ line: 1, text: 'x', author: 'me' }] }, /comments\[0\] has an unknown field “author”/],
   ];
   for (const [args, why] of refused) {
-    const r = tool(args);
+    const r = await tool(args);
     assert.equal(r.ok, false, JSON.stringify(args));
     assert.match(r.message, why);
   }
-  assert.match(rt.toolsFor(mine.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'x' }] }).message, /plan is your own review block/);
+  assert.match((await rt.toolsFor(mine.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'x' }] })).message, /plan is your own review block/);
   assert.equal(item().block.threads, undefined, 'no thread was added');
   assert.equal(item().reviews, undefined);
   await settle(rt);
   assert.equal(adapter.calls.length, calls, 'nobody was told');
   // A review its agent withdrew takes no more comments.
   arrange.setItem(rt, t.id, item().id, { closed: { by: 'agent', handle: 'researcher', at: Date.now() } });
-  assert.match(tool({ blockId: 'plan', comments: [{ line: 1, text: 'x' }] }).message, /@researcher’s plan is closed, so it takes no more comments/);
+  assert.match((await tool({ blockId: 'plan', comments: [{ line: 1, text: 'x' }] })).message, /@researcher’s plan is closed, so it takes no more comments/);
 });
 
 test('#179: an app’s values are never read out as review comments, whatever they hold (#51)', () => {

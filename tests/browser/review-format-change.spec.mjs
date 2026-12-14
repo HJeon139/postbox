@@ -3,6 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
@@ -33,16 +34,18 @@ async function changed(page, first) {
     markdown: { ...shared, format: 'markdown', content: '# Tally\n\nCount each vote once.\n\nThen publish it.' },
   };
   const then = first === 'app' ? 'markdown' : 'app';
-  const item = () => store.items(thread.id).find((/** @type {any} */ i) => i.block?.id === shared.id);
-  const review = (/** @type {any[]} */ comments) => {
-    const r = critic.review_block({ blockId: shared.id, revision: item().revision ?? 1, comments });
+  const item = () => reviewIn(rt, thread.id, shared.id);
+  const review = async (/** @type {any[]} */ comments) => {
+    const r = await critic.review_block({ blockId: shared.id, revision: item().revision ?? 1, comments });
     expect(r.ok, r.message).toBe(true);
   };
   expect(author.show_block({ block: blocks[first] }).ok).toBe(true);
-  review(first === 'app' ? [{ anchor: 'region 1', region: REGION, text: 'This heading is too dark.' }] : [{ line: 3, text: 'Once a person, or once a day?' }]);
-  const { message, ok } = author.update_block({ block: blocks[then] });
+  await review(
+    first === 'app' ? [{ anchor: 'region 1', region: REGION, text: 'This heading is too dark.' }] : [{ line: 3, text: 'Once a person, or once a day?' }],
+  );
+  const { message, ok } = await author.update_block({ block: blocks[then] });
   expect(ok, message).toBe(true);
-  review([{ threadId: 'critic-1', text: 'Still open for me.' }]);
+  await review([{ threadId: 'critic-1', text: 'Still open for me.' }]);
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   return { item, block: page.locator(`#main [data-key="${item().id}"]`) };

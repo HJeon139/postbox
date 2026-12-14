@@ -4,23 +4,47 @@
 // So a change is whole or absent: bytes past that size were never named, and the next write goes over them.
 //
 // The event is emitted, not committed: store.pending sees a held emit, never a commit in flight, so the next change is
-// always decided on this one (server/store-held.mjs). Nothing uses this yet: #2217’s next pull requests move today’s comments here.
+// always decided on this one (server/store-held.mjs). What else writes the item takes no turn here: a change whose item
+// was written meanwhile is decided again, on what that left.
+//
+// A review starts inline, with its threads in its item and no file. Its first change writes them as the journal’s first
+// lines, before its own, and the one event that names them all takes them out of the item.
 
+import { linesOf } from './review-convert.mjs';
 import { reviewFolder } from './review-folders.mjs';
 import { ReviewIndex } from './review-index.mjs';
 import { journalRows, readJournal, readSpans, writeJournal } from './review-journal.mjs';
+import { memoryFiles } from './review-memory.mjs';
+import { commentOf, partOf, touchedBy } from './review-part.mjs';
+import { inlineReview } from './review-person.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Line} Line
  * @typedef {import('./review-index.mjs').Run} Run
+ * @typedef {import('./review-index.mjs').Span} Span
  * @typedef {import('./review-pages.mjs').Found} Found
  */
 /**
- * What a change decides from: the index, the item with what’s held, and what each revision after one kept, in order up
- * to another, or null when the journal lost one. Its patch is of the item’s other keys. sent() runs once the change is in, in the same tick.
- * @typedef {{ index: ReviewIndex, item: any, keptSince: (after: number, to: number) => Promise<Run[][] | null> }} Review
- * @typedef {{ lines: Line[], patch?: Record<string, any>, sent?: () => void }} Decision
+ * What a change decides from: the index, the item with what’s held, the words of comments, and what each revision after
+ * one kept, in order up to another (the review’s own, if none is given), or null when the journal lost one.
+ * @typedef {{ index: ReviewIndex, item: any, words: (spans: Span[]) => Promise<any[]>, keptSince: (after: number, to?: number) => Promise<Run[][] | null> }} Review
  */
+/**
+ * What a change writes. Its patch is of the item’s other keys, and sent() runs once it’s in, in the same tick. Instead of
+ * both, write() makes the event itself, given what to put in it (Named), and answers whether it made one, or AGAIN. revision: the
+ * review’s number once this is in, when the change makes it a new one.
+ * @typedef {{ lines: Line[], revision?: number, patch?: Record<string, any>, sent?: () => void, write?: (named: Named) => boolean | typeof AGAIN }} Decision
+ * @typedef {{ review?: any, journal?: { from: number | null, size: number, threads: any[] } }} Named  review: the item’s new key, or
+ *   none for a change of no comment; journal: what goes beside the patch, for a page that has the review whole
+ */
+/**
+ * A review’s journal as one change or read uses it. moving: the lines an inline review’s threads make, which aren’t
+ * written yet. @typedef {Review & { path: string, moving: Buffer, forget: () => void }} Book
+ */
+
+const NONE = Buffer.alloc(0);
+/** Its item was written while the change was, or what else it was decided on changed: it’s decided again. */
+export const AGAIN = Symbol('again');
 
 export class ReviewStore {
   /** The last change of each review, which the next waits for. One queue outlives a Retry, so a late write ends before the next begins. @type {Map<string, Promise<void>>} */
@@ -34,6 +58,12 @@ export class ReviewStore {
   /** @param {import('./store.mjs').Store} store */
   constructor(store) {
     this.store = store;
+    /** The journals of a store with no data folder. */
+    this.memory = store.dir ? null : memoryFiles();
+  }
+
+  get io() {
+    return this.memory?.io ?? this.store.io;
   }
 
   /**
@@ -43,14 +73,25 @@ export class ReviewStore {
    * @returns {Promise<[from: number, to: number] | null>}  the bytes its lines fill; rejects, with nothing changed, when it’s refused
    */
   change(threadId, itemId, decide) {
+    return this.#queued(threadId, itemId, async () => {
+      for (;;) {
+        const done = await this.#change(threadId, itemId, decide);
+        if (done !== AGAIN) return done;
+      }
+    });
+  }
+
+  /** @template T @param {string} threadId @param {string} itemId @param {() => Promise<T>} turn @returns {Promise<T>} */
+  #queued(threadId, itemId, turn) {
     this.#changes++;
     const key = keyOf(threadId, itemId);
-    const done = (this.#queues.get(key) ?? Promise.resolve()).then(() => this.#change(threadId, itemId, decide));
+    const done = (this.#queues.get(key) ?? Promise.resolve()).then(turn);
     const ended = done.then(
       () => {},
       () => {}, // its caller hears it
     );
     this.#queues.set(key, ended);
+    void ended.then(() => this.#queues.get(key) === ended && this.#queues.delete(key));
     return done;
   }
 
@@ -62,70 +103,118 @@ export class ReviewStore {
     }
   }
 
+  /** Forgets a review’s index, which its next use makes again. @param {string} threadId @param {string} itemId */
+  release(threadId, itemId) {
+    this.#indexes.delete(keyOf(threadId, itemId));
+  }
+
   /**
-   * A page of a review, with its words. find picks it from the index (server/review-pages.mjs). A Retry while its words
-   * are read may have put others where they were, so it’s found again.
+   * Reads a review, after the changes before it: one under way has lines in the index that aren’t named yet. A Retry
+   * meanwhile may have put other words where they were, so it’s read again.
+   * @template T @param {string} threadId @param {string} itemId @param {(book: Book) => Promise<T>} use @returns {Promise<T>}
+   */
+  read(threadId, itemId, use) {
+    return this.#queued(threadId, itemId, async () => {
+      for (;;) {
+        const { epoch } = this.store;
+        try {
+          const got = await use(await this.#book(threadId, itemId));
+          if (this.store.epoch === epoch) return got;
+        } catch (e) {
+          if (this.store.epoch === epoch) throw e;
+        }
+      }
+    });
+  }
+
+  /**
+   * A page of a review, with its words. find picks it from the index (server/review-pages.mjs).
    * @param {string} threadId @param {string} itemId @param {(index: ReviewIndex) => Found} find @returns {Promise<Found>}
    */
-  async page(threadId, itemId, find) {
-    for (;;) {
-      const { epoch } = this.store;
-      try {
-        const page = await this.#read(threadId, itemId, find);
-        if (this.store.epoch === epoch) return page;
-      } catch (e) {
-        if (this.store.epoch === epoch) throw e;
-      }
-    }
-  }
-
-  /** @param {string} threadId @param {string} itemId @param {(index: ReviewIndex) => Found} find @returns {Promise<Found>} */
-  async #read(threadId, itemId, find) {
-    const { entries, next } = find(await this.#index(threadId, itemId));
-    const spans = entries.flatMap((e) => e.comments ?? [e]);
-    const lines = await readSpans(this.store.io, this.#path(threadId, itemId), spans).catch((e) => {
-      this.#indexes.delete(keyOf(threadId, itemId)); // damaged since: read again at the next use, which counts what’s lost
-      throw e;
+  page(threadId, itemId, find) {
+    return this.read(threadId, itemId, async ({ index, words }) => {
+      const { entries, next } = find(index);
+      const said = await words(entries.flatMap((e) => e.comments ?? [e]));
+      const filled = entries.map(({ at: _at, length: _length, ...e }) =>
+        e.comments ? { ...e, comments: said.splice(0, e.comments.length) } : { ...said.shift(), ...e },
+      );
+      return { entries: filled, next };
     });
-    const words = lines.map(commentOf);
-    const filled = entries.map(({ at: _at, length: _length, ...e }) =>
-      e.comments ? { ...e, comments: words.splice(0, e.comments.length) } : { ...words.shift(), ...e },
-    );
-    return { entries: filled, next };
   }
 
-  /** @param {string} threadId @param {string} itemId @param {(review: Review) => Decision | null | Promise<Decision | null>} decide */
+  /**
+   * Every comment of a review by its thread, and what each revision kept, in one pass over the journal: read one by one,
+   * a long review’s take many times as long. @param {Book} book
+   */
+  async all({ index, path, moving }) {
+    /** @type {Map<string, any[]>} */
+    const comments = new Map();
+    /** @type {Map<number, Run[]>} */
+    const kept = new Map();
+    const take = (/** @type {any} */ line) => {
+      if (line.k === 'r') kept.set(line.r, line.kept);
+      if (line.k !== 'c' || !index.threads.has(line.t)) return;
+      const of = comments.get(line.t) ?? [];
+      comments.set(line.t, of);
+      of.push(commentOf(line));
+    };
+    if (moving.length) for (const row of moving.toString().trimEnd().split('\n')) take(JSON.parse(row));
+    else await readJournal(this.io, path, index.size, take);
+    return { comments, kept };
+  }
+
+  /** @param {string} threadId @param {string} itemId @param {(review: Review) => Decision | null | Promise<Decision | null>} decide @returns {Promise<[number, number] | null | typeof AGAIN>} */
   async #change(threadId, itemId, decide) {
     const { store } = this;
     const { epoch } = store;
     this.#mustTake(epoch, threadId, itemId);
-    const index = await this.#index(threadId, itemId).catch(nothingChanged);
-    const forget = () => this.#indexes.delete(keyOf(threadId, itemId));
-    const keptSince = (/** @type {number} */ after, /** @type {number} */ to) => this.#keptSince(index, this.#path(threadId, itemId), after, to, forget);
-    const decision = await decide({ index, item: store.pending.item(threadId, itemId), keptSince });
+    const before = { ...store.pending.item(threadId, itemId) };
+    const book = await this.#book(threadId, itemId).catch(nothingChanged);
+    const decision = await decide({ ...book, words: (of) => book.words(of).catch(nothingChanged) });
     if (!decision) return null;
-    const { lines, patch, sent } = decision;
+    const { lines } = decision;
     this.#mustTake(epoch, threadId, itemId); // the store may have closed meanwhile, and then nothing is written
-    const gap = Buffer.from(lines.length && index.torn ? '\n' : '');
-    const from = index.size + gap.length;
-    const rows = journalRows(lines, from);
-    const bytes = Buffer.concat([gap, ...rows]);
-    if (lines.length) await this.#write(threadId, itemId, index, bytes);
-    // One tick from here: nothing comes between the check, the event, the index and who hears it.
-    this.#mustTake(epoch, threadId, itemId);
-    const review = { size: index.size + bytes.length, lines: index.lines + lines.length };
-    store.emit('item.patch', { threadId, id: itemId, patch: { ...patch, review } });
-    if (lines.length) index.append(lines, rows, from);
-    sent?.();
-    return /** @type {[number, number]} */ ([from, review.size]);
+    const { index } = book;
+    const names = lines.length > 0 || book.moving.length > 0;
+    const from = names ? await this.#write(book, lines) : index.size;
+    const part = names ? await partOf(index, decision.revision ?? before.revision ?? 1, book.words).catch((e) => undone(book, e)) : undefined;
+    // One tick from here: nothing comes between the check, the event and who hears it.
+    try {
+      this.#mustTake(epoch, threadId, itemId);
+      const journal = { from: before.review?.size ?? null, size: index.size, threads: touchedBy(index, lines) };
+      const same = sameItem(before, store.pending.item(threadId, itemId));
+      const wrote = same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN;
+      if (names && wrote === true) this.#indexes.set(keyOf(threadId, itemId), Promise.resolve(index));
+      else if (names) book.forget();
+      if (wrote === AGAIN) return AGAIN;
+      return wrote ? [from, index.size] : null;
+    } catch (e) {
+      if (names) book.forget();
+      throw e;
+    }
   }
 
-  /** Writes bytes where the journal ends. After one that failed, the journal is read again. @param {string} threadId @param {string} itemId @param {ReviewIndex} index @param {Buffer} bytes */
-  async #write(threadId, itemId, index, bytes) {
-    await writeJournal(this.store.io, this.#path(threadId, itemId), bytes, index.size, index.isNew).catch((e) => {
-      this.#indexes.delete(keyOf(threadId, itemId));
-      nothingChanged(e);
-    });
+  /** Makes a change’s event, and says whether there is one. @param {string} threadId @param {string} itemId @param {Decision} decision @param {Named} named */
+  #event(threadId, itemId, { patch, sent, write }, { review, journal }) {
+    if (write) return write({ review, journal });
+    this.store.emit('item.patch', { threadId, id: itemId, patch: { ...patch, ...(review ? { review } : {}) }, ...(journal ? { journal } : {}) });
+    sent?.();
+    return true;
+  }
+
+  /**
+   * Writes a change’s lines where the journal ends, after the rows of a review that moves, and puts them in the index:
+   * the byte they start at. The index goes when they fail, or when no event names them. @param {Book} book @param {Line[]} lines
+   */
+  async #write(book, lines) {
+    const { index, path, moving } = book;
+    const gap = Buffer.from(index.torn ? '\n' : '');
+    const from = index.size + gap.length;
+    const rows = journalRows(lines, from);
+    const at = moving.length ? 0 : index.size;
+    await writeJournal(this.io, path, Buffer.concat([moving, gap, ...rows]), at, index.isNew && !this.memory).catch((e) => undone(book, e));
+    index.append(lines, rows, from);
+    return from;
   }
 
   /** Refuses a change the store can’t take: it’s closed, it was loaded again since the change was decided, or the review is gone. @param {string} epoch @param {string} threadId @param {string} itemId */
@@ -136,48 +225,103 @@ export class ReviewStore {
     if (!store.pending.item(threadId, itemId)) throw new Error(GONE);
   }
 
-  /** The review’s index, made on its first use since the last load. @param {string} threadId @param {string} itemId @returns {Promise<ReviewIndex>} */
-  #index(threadId, itemId) {
+  /** A review’s journal, with its index, made on its first use since the last load. @param {string} threadId @param {string} itemId @returns {Promise<Book>} */
+  async #book(threadId, itemId) {
     const item = this.store.pending.item(threadId, itemId);
-    if (!item) return Promise.reject(new Error(GONE));
+    if (!item) throw new Error(GONE);
     if (this.#epoch !== this.store.epoch) this.#indexes.clear();
     this.#epoch = this.store.epoch;
     const key = keyOf(threadId, itemId);
-    const made = this.#indexes.get(key) ?? this.#load(this.#path(threadId, itemId), item.review);
+    const path = this.#path(threadId, itemId);
+    const forget = () => void this.#indexes.delete(key);
+    const inline = item.review ? null : inlineReview(item);
+    const { index, moving } = inline ? await inlineIndex(inline) : { index: await this.#index(key, path, item.review), moving: NONE };
+    const spans = (/** @type {Span[]} */ of) =>
+      moving.length && index.isNew
+        ? Promise.resolve(of.map(({ at, length }) => JSON.parse(moving.subarray(at, at + length).toString())))
+        : readSpans(this.io, path, of).catch((e) => {
+            forget(); // damaged since: read again at the next use, which counts what’s lost
+            throw e;
+          });
+    return {
+      index,
+      item: inline ?? item,
+      path,
+      moving,
+      forget,
+      words: async (of) => (await spans(of)).map(commentOf),
+      keptSince: (after, to = item.revision ?? 1) => keptSince(index, spans, after, to),
+    };
+  }
+
+  /** @param {string} key @param {string} path @param {{ size: number, lines: number }} review  what the item names of the journal @returns {Promise<ReviewIndex>} */
+  #index(key, path, review) {
+    const made = this.#indexes.get(key) ?? this.#load(path, review);
     this.#indexes.set(key, made);
     // One that can’t be read is tried again at the next use.
     made.catch(() => this.#indexes.get(key) === made && this.#indexes.delete(key));
-    return made;
-  }
-
-  /** @param {string} path @param {{ size: number, lines: number } | undefined} review  what the item names of the journal, or nothing yet */
-  async #load(path, { size, lines } = { size: 0, lines: 0 }) {
-    const index = new ReviewIndex();
-    const { torn, missing } = await readJournal(this.store.io, path, size, (line, span) => index.add(line, span));
-    return Object.assign(index, { size, lines, torn, isNew: missing });
-  }
-
-  /** @param {ReviewIndex} index @param {string} path @param {number} after @param {number} to @param {() => void} forget  lets the index go @returns {Promise<Run[][] | null>} */
-  async #keptSince(index, path, after, to, forget) {
-    const spans = [];
-    for (let r = after + 1; r <= to; r++) {
-      const span = index.revisions.get(r);
-      if (!span) return null;
-      spans.push(span);
-    }
-    const lines = await readSpans(this.store.io, path, spans).catch((e) => {
-      forget(); // damaged since: read again at the next use, as a page’s is
-      return nothingChanged(e);
+    // Its size is what the item names, or it’s another’s: whatever the cause, it’s read again.
+    return made.then((index) => {
+      if (index.size === review.size) return index;
+      const again = this.#load(path, review);
+      this.#indexes.set(key, again);
+      return again;
     });
-    return lines.map((line) => line.kept);
+  }
+
+  /** @param {string} path @param {{ size: number, lines: number }} review */
+  async #load(path, { size, lines }) {
+    const index = new ReviewIndex();
+    const { torn, missing } = await readJournal(this.io, path, size, (line, span) => index.add(line, span));
+    return Object.assign(index, { size, lines, torn, isNew: missing });
   }
 
   /** @param {string} threadId @param {string} itemId @returns {string} */
   #path(threadId, itemId) {
+    if (this.memory) return keyOf(threadId, itemId);
     const path = reviewFolder(this.store, threadId, `${itemId}.jsonl`);
     if (!path) throw new Error('A review’s comments need a data folder.');
     return path;
   }
+}
+
+/**
+ * An inline review’s index and the rows its threads make, from the journal’s start: none while it has no thread.
+ * @param {any} item @returns {Promise<{ index: ReviewIndex, moving: Buffer }>}
+ */
+async function inlineIndex(item) {
+  const index = new ReviewIndex();
+  const lines = item.block?.threads?.length ? await linesOf(item) : [];
+  const rows = journalRows(lines, 0);
+  index.append(lines, rows, 0);
+  return { index: Object.assign(index, { isNew: true }), moving: Buffer.concat(rows) };
+}
+
+/** What each revision after one kept, up to another. @param {ReviewIndex} index @param {(of: Span[]) => Promise<any[]>} spans @param {number} after @param {number} to @returns {Promise<Run[][] | null>} */
+async function keptSince(index, spans, after, to) {
+  const of = [];
+  for (let r = after + 1; r <= to; r++) of.push(index.revisions.get(r));
+  const lines = await spans(of.filter((span) => span !== undefined)).catch(nothingChanged);
+  return allKept(
+    of.map((span) => span && lines.shift().kept),
+    index.lost,
+  );
+}
+
+/**
+ * What revisions kept, in order, given what their lines say. One with no line changed no text, as an app’s new code doesn’t
+ * (app-review.mjs), so it kept all of it; but in a journal that lost lines, nobody can say which, so it’s null.
+ * @param {(Run[] | undefined)[]} said @param {number} lost @returns {Run[][] | null}
+ */
+export function allKept(said, lost) {
+  if (lost && said.includes(undefined)) return null;
+  return said.map((runs) => runs ?? [[1, 1, Number.MAX_SAFE_INTEGER]]);
+}
+
+/** Whether an item is as it was: each key’s value is another once it’s written. @param {any} before @param {any} now */
+function sameItem(before, now) {
+  const keys = Object.keys(now);
+  return keys.length === Object.keys(before).length && keys.every((k) => Object.is(before[k], now[k]));
 }
 
 /** @param {Error} e @returns {never} */
@@ -185,17 +329,11 @@ function nothingChanged(e) {
   throw new Error(`Nothing was changed: ${e.message}`, { cause: e });
 }
 
+/** A change that failed once its lines were on their way: the index goes, since it may have what no event names. @param {Book} book @param {Error} e @returns {never} */
+function undone(book, e) {
+  book.forget();
+  return nothingChanged(e);
+}
+
 const GONE = 'This review was deleted with its conversation, so it has no comments and takes none.';
 const keyOf = (/** @type {string} */ threadId, /** @type {string} */ itemId) => `${threadId}/${itemId}`;
-
-/** A comment as a page has it. @param {import('./review-index.mjs').CommentLine} line */
-const commentOf = ({ a, x, e }) => ({ author: a, text: x, ...(e ? { edited: true } : {}) });
-
-/**
- * A send’s comments that aren’t in yet, by the ids the page gave them with their draft, so a send repeated after a lost
- * answer adds only those. One with no id is always new. @template {{ id?: string }} C @param {ReviewIndex} index @param {C[]} comments @returns {C[]}
- */
-export function notYetIn(index, comments) {
-  const seen = new Set();
-  return comments.filter(({ id }) => id === undefined || (!index.sent.has(id) && !seen.has(id) && seen.add(id)));
-}

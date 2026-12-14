@@ -56,6 +56,11 @@ export function publicItems(state, threadId) {
   return PUBLIC_STATE_KEYS.includes('items') ? (state.items[threadId] ?? []) : null;
 }
 
+/** A review’s threads (server/review-route.mjs), which are part of its item: null unless items are public. @param {any} review */
+export function publicReview(review) {
+  return PUBLIC_STATE_KEYS.includes('items') ? review : null;
+}
+
 /** A conversation’s work ledger, while its state key is public. @param {Record<string, any>} state @param {string} convId */
 export function publicWork(state, convId) {
   return PUBLIC_STATE_KEYS.includes('work') ? (state.work?.[convId] ?? []) : null;

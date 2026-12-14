@@ -11,6 +11,7 @@ import { READING } from '../shared/limits.mjs';
 import { catchUp, moveMarkers, turnTail } from './catch-up.mjs';
 import { describeItem, topicRootLine } from './item-lines.mjs';
 import { readConversation, readLine, readMessage } from './read-message.mjs';
+import { wholeReview } from './review-whole.mjs';
 import { threadCatchUp, threadTail, turnContext } from './thread-catch-up.mjs';
 
 export class Memory {
@@ -18,7 +19,7 @@ export class Memory {
    * @param {{ store: import('./store.mjs').Store, threads: import('./threads.mjs').Threads,
    *           sessions: { update: (id: string, change: any) => void, pendingIn: (threadId: string) => any[] },
    *           personas: { forSession: (se: any) => any }, placement: { hostOf: (persona: any) => any },
-   *           assets: { attachmentPath: (threadId: string, a: any) => string|null }, apps: { appOf: (item: any) => any },
+   *           assets: { attachmentPath: (threadId: string, a: any) => string|null }, apps: { appOf: (item: any) => any, reviews: import('./review-store.mjs').ReviewStore },
    *           catchUpLines: (se: any) => string[] }} deps
    *   catchUpLines: the lines code that waits for rooms at scale adds to an agent’s catch-up (the port;
    *   designs/architecture/services.md, “The services”): the messages held for it on a card waiting for the person (#693).
@@ -99,6 +100,12 @@ export class Memory {
   /** read_conversation. @param {any} se @param {{ limit?: number, skip?: number, thread?: unknown }} [args] */
   readConversation(se, args) {
     return readConversation(this, se, args);
+  }
+
+  /** A review’s item with every thread of its journal in it (review-whole.mjs). @param {any} it @param {string[]} threads  those it may be in */
+  wholeReview(it, threads) {
+    const where = /** @type {string} */ (threads.find((id) => this.store.item(id, it.id)));
+    return wholeReview(this.apps.reviews, where, it.id);
   }
 
   /** read_message. @param {any} se @param {{ id?: string, from?: number, version?: number }} [args] */

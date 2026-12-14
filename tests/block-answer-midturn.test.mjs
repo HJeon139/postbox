@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { startFromEntries } from '../server/turns.mjs';
 import { answeredMidTurn, answersGiven, COMMENTS } from './block-answer-midturn-fixture.mjs';
 import { review, settle, setup, turn } from './blocks-fixture.mjs';
+import { reviewItem } from './review-item.mjs';
 
 /** The refusal gives the whole answer, and the update after it in the same turn applies. */
 function assertGivenOnce({ store, t, item, replies }) {
@@ -71,13 +72,17 @@ test('#1810 an answer held behind the running turn comes whole in the refusal, l
 test('#1810 an unread answer that no longer waits still comes whole in the refusal, which counts as reading it', async () => {
   const { rt, store, t, adapter } = setup();
   await turn(rt, adapter, t, (tools) => tools.show_block({ block: review }));
-  const item = store.items(t.id).find((i) => i.kind === 'block');
+  const item = reviewItem(
+    rt,
+    t.id,
+    store.items(t.id).find((i) => i.kind === 'block'),
+  );
   // As a stopped turn or a restart leaves it: answered and unread, with nothing carrying it.
   const answer = { action: 'submit', values: { verdict: 'approve', comments: [] }, voice: 'Approved', at: Date.now(), revision: 1, read: false };
   rt.threads.patchItem(t.id, item.id, { answered: true, answer });
-  const replies = await turn(rt, adapter, t, (tools) => [
-    tools.update_block({ block: { ...review, content: '# Draft 2' } }),
-    tools.update_block({ block: { ...review, content: '# Draft 2' } }),
+  const replies = await turn(rt, adapter, t, async (tools) => [
+    await tools.update_block({ block: { ...review, content: '# Draft 2' } }),
+    await tools.update_block({ block: { ...review, content: '# Draft 2' } }),
   ]);
   assert.equal(replies[0].ok, false);
   assert.match(
@@ -137,15 +142,19 @@ test('#1810 a long answer held behind the running turn stays in its queue, and c
 test('#1810 a long answer that no longer waits comes in the refusal cut at its limit, which counts as reading it', async () => {
   const { rt, store, t, adapter } = setup();
   await turn(rt, adapter, t, (tools) => tools.show_block({ block: review }));
-  const item = store.items(t.id).find((i) => i.kind === 'block');
+  const item = reviewItem(
+    rt,
+    t.id,
+    store.items(t.id).find((i) => i.kind === 'block'),
+  );
   // Past the refusal’s cut, and with nothing carrying it: the refusal is all that’s left of it, as on main.
   const comments = Array.from({ length: 5 }, (_, i) => ({ line: 1, text: `${i} ${'x'.repeat(3500)}` }));
   const answer = { action: 'submit', values: { verdict: 'request_changes', comments }, voice: 'Changes', at: Date.now(), revision: 1, read: false };
   rt.threads.patchItem(t.id, item.id, { answered: true, answer });
-  const [refused, read, applied] = await turn(rt, adapter, t, (tools) => [
-    tools.update_block({ block: { ...review, content: '# Draft 2' } }),
+  const [refused, read, applied] = await turn(rt, adapter, t, async (tools) => [
+    await tools.update_block({ block: { ...review, content: '# Draft 2' } }),
     store.item(t.id, item.id).answer.read,
-    tools.update_block({ block: { ...review, content: '# Draft 2' } }),
+    await tools.update_block({ block: { ...review, content: '# Draft 2' } }),
   ]);
   assert.match(refused.message, /It didn’t reach you in a turn, so here it is in full: submit \{"verdict":"request_changes"/);
   assert.equal(read, true);

@@ -79,7 +79,7 @@ test('a double press on a review’s Dismiss presses nothing else in the header,
 
 test('on an older revision of a review Dismiss is dimmed, and the revision menu stays where it is', async ({ page }) => {
   const r = await asked(page, 'Older', REVIEW);
-  expect(r.update({ content: '# Plan\n\nTwo.' }).ok).toBe(true);
+  expect((await r.update({ content: '# Plan\n\nTwo.' })).ok).toBe(true);
   await synced(page, app);
   const menu = r.on.locator('.rv-revision');
   await expect(menu).toContainText('Revision 2');
@@ -113,7 +113,7 @@ for (const [kind, answer] of Object.entries(ANSWER)) {
     const { rt } = app;
     const { on, item, update, thread } = await asked(page, `Asked again ${kind}`, KINDS[kind].block);
     for (let i = 0; i < 3; i++) arrange.post(rt, thread, { kind: 'user', text: `Message ${i}.` });
-    expect(update({ title: 'Asked again' }).ok).toBe(true);
+    expect((await update({ title: 'Asked again' })).ok).toBe(true);
     await synced(page, app);
     await page.getByRole('button', { name: 'Go to it: Asked again' }).click();
     await expect(on.locator(answer).first()).toBeFocused();

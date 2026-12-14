@@ -39,7 +39,7 @@ test('another agent’s review reaches the block’s author with the block’s i
   const review = { id: 'rv', type: 'review', version: 1, fallback: 'A draft.', format: 'markdown', title: 'Draft', content: 'one\ntwo\n' };
   arrange.post(rt, t.id, { kind: 'block', sessionId: alpha.id, personaId: alpha.personaId, handle: 'alpha', valid: true, block: review });
   adapter.next.push(async (c) => {
-    c.tools.review_block({ blockId: 'rv', comments: [{ line: 1, text: 'Shorter, please.' }] });
+    await c.tools.review_block({ blockId: 'rv', comments: [{ line: 1, text: 'Shorter, please.' }] });
     c.text('Reviewed.');
   });
   rt.sendMessage(t.id, { text: '@beta review alpha’s draft' });

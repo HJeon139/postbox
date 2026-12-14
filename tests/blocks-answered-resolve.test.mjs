@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { review, settle, setup, turn } from './blocks-fixture.mjs';
+import { reviewItem } from './review-item.mjs';
 
 const thread = (status, text = 'Is this the right heading?') => ({ id: 't1', line: 1, status, comments: [{ author: '@critic', text }] });
 const draft = (more = {}) => ({ ...review, threads: [thread('open')], ...more });
@@ -16,9 +17,9 @@ async function answered() {
   const s = setup();
   await turn(s.rt, s.adapter, s.t, (tools) => tools.show_block({ block: draft() }));
   const id = s.store.items(s.t.id).find((i) => i.kind === 'block').id;
-  s.rt.act(s.t.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await s.rt.act(s.t.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await settle(s.rt);
-  const now = () => s.store.item(s.t.id, id);
+  const now = () => reviewItem(s.rt, s.t.id, s.store.item(s.t.id, id));
   assert.equal(now().answered, true);
   return { ...s, id, now };
 }

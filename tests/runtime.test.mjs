@@ -1277,13 +1277,13 @@ test('#123: update_block won’t reopen a block over an answer the agent hasn’
   // The UAT’s order: the agent is working on revision 2 when the person answers it, and then it updates again.
   let refused;
   adapter.next.push(async (c) => {
-    c.tools.update_block({ block: review('v2') });
+    await c.tools.update_block({ block: review('v2') });
     await held();
-    refused = c.tools.update_block({ block: review('v3') });
+    refused = await c.tools.update_block({ block: review('v3') });
   });
   rt.sendMessage(t.id, { text: 'revise it' });
   await started();
-  rt.act(
+  await rt.act(
     t.id,
     item.id,
     'submit',
@@ -1316,7 +1316,7 @@ test('#123: update_block won’t reopen a block over an answer the agent hasn’
   assert.equal(adapter.calls.at(-1).message.kind, 'input');
   assert.equal(it.answer.read, true);
   adapter.next.push(async (c) => {
-    refused = c.tools.update_block({ block: review('v3', { previous: 'v2' }) });
+    refused = await c.tools.update_block({ block: review('v3', { previous: 'v2' }) });
   });
   rt.sendMessage(t.id, { text: 'go on' });
   await settle(rt);
@@ -1398,7 +1398,7 @@ test('#123: an answer to a revision the agent has since replaced is refused, and
   await settle(rt);
   const calls = adapter.calls.length;
   // The person approves the text they saw, revision 1; the agent has replaced it with revision 2.
-  assert.throws(
+  await assert.rejects(
     () => rt.act(t.id, item.id, 'submit', { verdict: 'approve', comments: [] }, 1),
     (e) =>
       e.status === 409 &&
@@ -1410,12 +1410,12 @@ test('#123: an answer to a revision the agent has since replaced is refused, and
   await settle(rt);
   assert.equal(adapter.calls.length, calls);
   // A revision that isn’t a whole number is a bad request.
-  assert.throws(
+  await assert.rejects(
     () => rt.act(t.id, item.id, 'submit', { verdict: 'approve', comments: [] }, '2'),
     (e) => e.status === 422,
   );
   // Answering the revision on screen goes through, and the event names it.
-  rt.act(t.id, item.id, 'submit', { verdict: 'approve', comments: [] }, 2);
+  await rt.act(t.id, item.id, 'submit', { verdict: 'approve', comments: [] }, 2);
   await settle(rt);
   assert.equal(adapter.calls.at(-1).message.event.revision, 2);
   assert.equal(store.item(t.id, item.id).answer.revision, 2);
@@ -1826,7 +1826,7 @@ test('#153 a long draft is cut with its id, and read_message gives the whole blo
   );
   assert.doesNotMatch(catchUp, /ship the dedup/);
   for (const id of [it.id, 'note']) {
-    const r = rt.toolsFor(se.id).read_message({ id });
+    const r = await rt.toolsFor(se.id).read_message({ id });
     assert.equal(r.ok, true, id);
     assert.ok(
       r.message.includes(

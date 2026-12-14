@@ -98,8 +98,8 @@ export async function main(argv, start) {
     console.error(`Postbox kept running after an error nothing handled. Please report it, with this:\n${e instanceof Error ? e.stack : String(e)}`),
   );
   const app = await start({ port, dataDir, fresh: values.fresh, demo: values.demo, ...hosted }).catch((e) => {
-    // A folder a newer Postbox wrote (#683): what to run is the whole message, with no stack.
-    if (e?.code !== 'NEWER_FORMAT') throw e;
+    // A folder a newer Postbox wrote (#683), or that can’t say this one did (#2217): what to do is the whole message, with no stack.
+    if (e?.code !== 'NEWER_FORMAT' && e?.code !== 'FORMAT_NOT_RECORDED') throw e;
     console.error(e.message);
     process.exit(1);
   });

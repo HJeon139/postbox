@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md): where a review block’s threads and comments live, how they’re written and read, and what stays bounded.
 
-**Status:** proposed, 12 December 2026, for #2217. Built so far: the journal, with no caller yet (pull request 5 in “The order it’s built in”). “Today” is stage 3 of the review overhaul (#2232 to #2234), whose rules for who may change a thread stay ([`review-experience.md`](../review-experience.md)).
+**Status:** decided 12 December 2026, for #2217. Built: pull requests 5 to 7 in “The order it’s built in”, so a review’s comments are in their journal ([`review-move.md`](review-move.md), which says how each change and read works, and where it differs from this). Next: deleting, and pages with no caps. “Why” says how it was before: stage 3 of the review overhaul (#2232 to #2234), whose rules for who may change a thread stay ([`review-experience.md`](../review-experience.md)).
 
 ## Why
 
@@ -46,12 +46,10 @@ For each thread: its starter, the revision it was started on, status, place, old
 
 | Key | Holds |
 |---|---|
-| `review` | `size`, the journal’s bytes that count; `lines`; counts of comments and of threads in each status; and the **first page**: the 20 newest open threads, each with its place, first comment, newest two and count |
-| `reviewers` | for each reviewer: `handle`, `personaId`, `reviewed` (the revision it last reviewed), its last `verdict` and that one’s revision, `unheard`, `unasked`, its comment count, and `waits`: how many threads it started are addressed, or went outdated since `reviewed` |
+| `review` | `size`, the journal’s bytes that count; `lines`; counts of comments and of threads in each status; whom each starter’s threads wait on; and the **first page**: the 20 newest threads of the draft, each with its place, first comment, newest two and count |
+| `reviews` | who said what, as [review-state.md](../review-state.md) has it, less what nothing reads any more ([`review-move.md`](review-move.md), “Who said what”) |
 
-`reviewers` replaces `reviews` and `unasked`. Since [review-state.md](../review-state.md) an entry of `reviews` also has `awaits`, the threads its author still has to answer, and `personId`, and the item has `required` and `asked`: the move keeps all four, and only `shared/review-states.mjs` reads inside `reviews`. The verdicts given on an older revision, which the revision menu shows, go into that revision’s entry in `past` as it’s replaced, the person’s included; the move fills them in from `reviews`, or that history would be gone for good. Stage 3 needs its fields to resend past the chain’s cap, find the agent that reviewed, and skip a Re-review with nothing left (`spent`, `server/review-rereview.mjs`, which will read `waits`).
-
-Today a send’s comments are also kept whole in the item’s answer, the conversation’s voice line (`answerItem`, `server/blocks.mjs`) and the inbox entry. Each will keep `bytes: [from, to]`, the part of the journal the send fills, the count, and the first 2,000 characters, all a history line shows (`READING.item`). Whoever needs the whole answer reads that part, 50 comments at a time (“Pages”). Bytes, not line numbers: after a damaged file, lines count differently and would name another comment’s words. One from before the move keeps its words.
+A send’s comments are also kept whole in the item’s answer, the conversation’s voice line (`answerItem`, `server/blocks.mjs`) and the inbox entry. With pages, each can keep `bytes: [from, to]`, the part of the journal the send fills, the count, and the first 2,000 characters, all a history line shows (`READING.item`). Whoever needs the whole answer reads that part, 50 comments at a time (“Pages”). Bytes, not line numbers: after a damaged file, lines count differently and would name another comment’s words. One from before the move keeps its words.
 
 ## A write
 
@@ -73,7 +71,7 @@ sequenceDiagram
   Q-->>A: Added 1 comment
 ```
 
-1. **One queue.** Every write of a review’s `review`, `reviewers`, `files`, `answer`, `closed` or `block` takes its turn in it: the tools, withdrawals and outcomes; the person’s answer, correction, status and dismissal; a stopped or capped turn (`unheard`, `unasked`); and a file’s copy ending. Each is decided on the result of the one before.
+1. **One queue.** Every change of a review’s threads takes its turn in it: the tools, and the person’s answer, correction and status. Each is decided on the result of the one before. What else writes the item, as a dismissal or an answer being read, takes no turn: a change whose item was written meanwhile is decided again ([`review-move.md`](review-move.md), “A change”).
 2. **Check** that the store is writable and not closing, and note its epoch, new at each load and Retry (`server/store-recover.mjs`).
 3. **Decide** from the index and `store.pending.item`. A `review_block` with a part that can’t be made is refused whole. An `update_block` leaves that thread’s entry out and says so, so a revision is never lost for one bad entry ([`intent.md`](../intent.md), “Function first”).
 4. **Write** the lines at `size` and `fsync`; for a new file, every folder down to it too, at each try until one lands, since an earlier try may have made them and not synced them.
@@ -81,7 +79,7 @@ sequenceDiagram
 
 **It emits; it doesn’t commit.** `store.pending` sees held emits, never a commit in flight (`server/store-held.mjs`). On the real store, a turn that started while the person’s second send was a commit overwrote that send. So a comment is as durable as a chat message: a power cut can take the last few, and never half of one.
 
-**One event names any number of lines:** the `item.patch` (or `item.move`, when a revision comes forward) that raises `size` also carries the content, the answer and `reviewers`. So a revision lands with its threads’ places or not at all.
+**One event names any number of lines:** the `item.patch` (or `item.move`, when a revision comes forward) that raises `size` also carries the content, the answer and `reviews`. So a revision lands with its threads’ places or not at all.
 
 **The journal is never cut.** Bytes past `size` were never named, and the next write goes over them. But after the event log fails, only Retry’s read tells which lines were named, so nothing writes to the journal while the store is closed. A queue outlives a Retry, so a late write ends before the next begins. Shutdown waits for the queues before `store.close()`.
 
@@ -157,7 +155,7 @@ The prototype ran 1,400 random rooms on the real store, with failed and half-wri
 
 ## Existing rooms
 
-A review moves on its first write, or in a background pass, one at a time. The queue reads it as `reviewUpdate` does (`server/review-update.mjs`), with comments kept only in an old answer. It writes the journal, then one `item.patch` that adds `review` and `reviewers`, replaces `block` whole without its threads, and sets `reviews` and `unasked` to `null`: a key set to `undefined` isn’t in the event log’s JSON, so a restart would bring it back. Readers look for `review` first, so one that runs while the event is held reads the old shape, whole, or the new. Until then readers build the first page from the old shape. A moved thread’s `on` is the current revision, or its `outdated.revision`. It’s filed under the revision `item.past` has it under.
+A review moves on its first write, or in a background pass, one at a time. It’s read as its rules read it (`inlineReview`, `server/review-person.mjs`), with comments kept only in an old answer. Its turn writes the journal, then one `item.patch` that adds `review` and replaces `block` whole without its threads. Readers look for `review` first, so one that runs while the event is held reads the old shape, whole, or the new. A moved thread’s `on` is the current revision, or its `outdated.revision`. It’s filed under the revision `item.past` has it under.
 
 `DATA_FORMAT` goes up by one, by hand, since a stored `item.patch` means something new (`server/store-format.mjs`). An older Postbox then refuses the folder, naming the version to run. A fresh start removes `reviews` too (`server/store-recover.mjs`).
 

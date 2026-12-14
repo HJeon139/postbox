@@ -785,6 +785,7 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-old { margin: 8px 10px 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
 /* Threads with no text to be on: an older revision’s whose text wasn’t kept, and those from before the review changed format. */
 .rv-bare { padding: 6px 0; }
+.rv-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; }
 .rv-thread .reply { padding: 8px 10px; display: flex; gap: 6px; }
 /* Reply and Resolve on every thread (#2215), and the person’s replies in it until sent. */
 .rv-thread-actions { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }

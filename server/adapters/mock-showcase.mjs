@@ -119,7 +119,7 @@ const PHASES = {
     const t = story.turns.critique;
     await a.think(900);
     await work(a, t.steps);
-    a.t.review_block({ blockId: t.blockId, comments: t.comments, verdict: t.verdict });
+    await a.t.review_block({ blockId: t.blockId, comments: t.comments, verdict: t.verdict });
     await a.say(t.say);
   },
   async revise(story, a) {
@@ -128,7 +128,7 @@ const PHASES = {
     await work(a, t.steps);
     await writeApp(a, story, t.app.code);
     a.t.update_app({ id: story.turns.build.app.id, code: t.app.code, summary: t.summary });
-    a.update({ ...t.review, version: 1 });
+    await a.update({ ...t.review, version: 1 });
     await a.say(t.say);
   },
 };

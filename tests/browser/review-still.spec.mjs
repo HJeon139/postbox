@@ -128,7 +128,7 @@ test('#2219 with reduced motion, one the person plays goes on as another agent c
   await r.send('show_block', DRAFT, ['run.gif', 'still.png']);
   const block = await r.open(page);
   await block.getByRole('button', { name: 'Play The run' }).click();
-  r.comment(3);
+  await r.comment(3);
   await synced(page, m.app);
   await expect(block.locator('[data-thread="critic-1"]')).toHaveCount(1);
   await expect(block.getByRole('button', { name: 'Stop The run' })).toHaveCount(1);

@@ -52,7 +52,7 @@ for (const [what, fill] of /** @type {[string, (r: any) => void][]} */ ([
     const id = r.itemOf().id;
     const at = was.indexOf(id);
     expect(was.at(-1), 'the newest message is not here').not.toBe(room.app.store.items(r.thread.id).at(-1).id);
-    reviseAbove(r);
+    await reviseAbove(r);
     await drawnNow(page, room);
     const now = await keys(page);
     expect(now).toHaveLength(new Set(now).size);
@@ -67,7 +67,7 @@ test('at the end of what’s loaded, with the rest still on its way, a review th
   const r = await room.open(page, 'The rest on its way', {});
   // The review comes to the end of the first messages loaded, and more come after it.
   for (let i = 0; i < 170; i++) arrange.post(room.app.rt, r.thread.id, { kind: 'agent', text: `Note ${i}.` });
-  reviseAbove(r);
+  await reviseAbove(r);
   seedBigRoom(room.app.store, r.thread.id, { count: 700 });
   await page.goto('about:blank');
   await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
@@ -91,7 +91,7 @@ test('at the end of what’s loaded, with the rest still on its way, a review th
   }).toPass();
   const was = await keys(page);
   expect(was, 'and so is the review').toContain(r.itemOf().id);
-  reviseAbove(r);
+  await reviseAbove(r);
   await drawnNow(page, room);
   const drawn = await page.locator('#main > .item').count();
   const now = await keys(page);
@@ -107,7 +107,7 @@ test('full screen, closed after the review moved and then opened and closed agai
   await synced(page, room.app);
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await expect(page.getByRole('dialog', { name: /plan\.md/ })).toBeVisible();
-  reviseAbove(r);
+  await reviseAbove(r);
   await drawnNow(page, room);
   await expect(page.getByRole('dialog', { name: /plan\.md/ }), 'drawn again, it still has its name').toBeVisible();
   await page.keyboard.press('Escape');

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { servedRevision } from '../server/review-revisions.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 import { heldStore, setup } from './stop-reply-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -23,13 +24,13 @@ async function room(store) {
     const author = rt.toolsFor(arrange.agentIn(rt, thread.id, 'researcher').id);
     const reviewer = rt.toolsFor(arrange.agentIn(rt, thread.id, 'critic').id);
     assert.equal(author.show_block({ block: { ...DRAFT, content: TEXTS[0] } }).ok, true);
-    const item = () => store.pending.items(thread.id).find((/** @type {any} */ i) => i.block?.id === 'plan');
-    const update = (/** @type {any} */ change) => {
+    const item = () => reviewIn(rt, thread.id, 'plan', store.pending.items(thread.id));
+    const update = async (/** @type {any} */ change) => {
       const now = item().block;
-      return author.update_block({ block: { ...DRAFT, content: now.content, threads: now.threads, ...change } });
+      return await author.update_block({ block: { ...DRAFT, content: now.content, threads: now.threads, ...change } });
     };
-    const revise = (/** @type {any} */ change) => {
-      const r = update(change);
+    const revise = async (/** @type {any} */ change) => {
+      const r = await update(change);
       assert.equal(r.ok, true, r.message);
     };
     const text = async (/** @type {number | string} */ n) => (await servedRevision(store, thread.id, item().id, String(n)))?.bytes.toString() ?? null;
@@ -51,7 +52,7 @@ async function room(store) {
 test('#2213 each text a revision replaces is read back as it was, and none is in the review itself', async () => {
   const { store, open } = await room();
   const r = open('Plan');
-  for (const content of TEXTS.slice(1)) r.revise({ content });
+  for (const content of TEXTS.slice(1)) await r.revise({ content });
   await store.flush();
   assert.deepEqual([await r.text(1), await r.text(2)], TEXTS.slice(0, 2));
   assert.equal(await r.text(3), null, 'the revision on screen is the block’s');
@@ -67,18 +68,20 @@ test('#2213 a thread is filed once, under the revision it was started on, where 
   const { store, open } = await room();
   const r = open('Plan');
   assert.equal(
-    r.says([
-      { line: 2, text: 'Why two?' },
-      { line: 1, col: 1, endLine: 1, endCol: 3, quote: 'One', text: 'Which?' },
-    ]).ok,
+    (
+      await r.says([
+        { line: 2, text: 'Why two?' },
+        { line: 1, col: 1, endLine: 1, endCol: 3, quote: 'One', text: 'Which?' },
+      ])
+    ).ok,
     true,
   );
-  r.revise({ content: TEXTS[1] });
-  assert.equal(r.says([{ line: 1, text: 'New?' }]).ok, true);
+  await r.revise({ content: TEXTS[1] });
+  assert.equal((await r.says([{ line: 1, text: 'New?' }])).ok, true);
   // A reply or a resolve is no revision, so it files nothing.
-  r.revise({ title: 'The plan' });
+  await r.revise({ title: 'The plan' });
   assert.equal(r.item().past.length, 1);
-  r.revise({ content: TEXTS[2] });
+  await r.revise({ content: TEXTS[2] });
   assert.deepEqual(
     r.item().past.map((/** @type {any} */ p) => p.threads),
     [
@@ -98,13 +101,13 @@ test('#2213 a revision is kept with when it came, whatever changed in it since, 
   const r = open('Plan');
   const shownAt = r.item().at;
   await new Promise((ok) => setTimeout(ok, 5));
-  r.revise({ title: 'The plan' });
+  await r.revise({ title: 'The plan' });
   assert.ok(r.item().updatedAt > shownAt);
-  r.revise({ content: TEXTS[1], format: 'code', language: 'js' });
+  await r.revise({ content: TEXTS[1], format: 'code', language: 'js' });
   const { revisedAt } = r.item();
   await new Promise((ok) => setTimeout(ok, 5));
-  r.revise({ title: 'A plan', format: 'code', language: 'js' });
-  r.revise({ content: TEXTS[2] });
+  await r.revise({ title: 'A plan', format: 'code', language: 'js' });
+  await r.revise({ content: TEXTS[2] });
   assert.deepEqual(
     r.item().past.map((/** @type {any} */ p) => [p.at, p.format, p.language, p.title]),
     [
@@ -114,7 +117,7 @@ test('#2213 a revision is kept with when it came, whatever changed in it since, 
   );
   // One from before this, past its first revision, doesn’t know.
   arrange.setItem(rt, r.thread.id, r.item().id, { revisedAt: undefined });
-  r.revise({ content: TEXTS[0] });
+  await r.revise({ content: TEXTS[0] });
   assert.equal(r.item().past.at(-1).at, null);
   assert.equal('title' in r.item().past.at(-1), false, 'nor a title, when the next one has the same');
   await store.close();
@@ -124,7 +127,7 @@ test('#2213 only a revision its review names is served: not another review’s, 
   const { store, open, files } = await room();
   const r = open('Plan');
   const other = open('Other');
-  r.revise({ content: TEXTS[1] });
+  await r.revise({ content: TEXTS[1] });
   await store.flush();
   const id = r.item().id;
   for (const [thread, item, n] of [
@@ -154,7 +157,7 @@ test('#2213 a text is on disk before the commit that names it', async () => {
   h.hold();
   const commit = store.commit([{ type: 'settings', data: { theme: 'system' } }]);
   await h.atSync;
-  r.revise({ content: TEXTS[1] });
+  await r.revise({ content: TEXTS[1] });
   assert.equal(store.items(r.thread.id).find((/** @type {any} */ i) => i.block?.id === 'plan').past, undefined, 'not committed yet');
   assert.equal((await files()).length, 1);
   h.release();
@@ -168,12 +171,12 @@ test('#2213 a text that can’t be written refuses its revision, and says what t
   const { store, open } = await room();
   const r = open('Plan');
   await writeFile(join(store.dir, 'reviews'), 'A file where the folder goes.');
-  const said = r.update({ content: TEXTS[1] });
+  const said = await r.update({ content: TEXTS[1] });
   assert.equal(said.ok, false);
   assert.match(said.message, /couldn’t keep the text of revision 1 \(.*\).*then send the update again/);
   assert.deepEqual([r.item().block.content, r.item().revision ?? 1, r.item().past], [TEXTS[0], 1, undefined], 'and nothing of it landed');
   await rm(join(store.dir, 'reviews'));
-  r.revise({ content: TEXTS[1] });
+  await r.revise({ content: TEXTS[1] });
   await store.flush();
   assert.equal(await r.text(1), TEXTS[0]);
   await store.close();
@@ -186,7 +189,7 @@ test('#2213 a file a crash left unnamed is written over when its revision comes 
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, '1'), 'Half of someth');
   assert.equal(await r.text(1), null, 'named by nothing');
-  r.revise({ content: TEXTS[1] });
+  await r.revise({ content: TEXTS[1] });
   await store.flush();
   assert.equal(await r.text(1), TEXTS[0]);
   assert.deepEqual(await readdir(folder), ['1'], 'with no draft beside it');
@@ -196,7 +199,7 @@ test('#2213 a file a crash left unnamed is written over when its revision comes 
 test('#2213 only this account can read the texts, or list them', async () => {
   const { store, open } = await room();
   const r = open('Plan');
-  r.revise({ content: TEXTS[1] });
+  await r.revise({ content: TEXTS[1] });
   const mode = async (/** @type {string[]} */ ...at) => (await stat(join(store.dir, 'reviews', ...at))).mode & 0o777;
   const texts = [r.thread.id, `${r.item().id}.texts`];
   assert.deepEqual([await mode(), await mode(texts[0]), await mode(...texts), await mode(...texts, '1')], [0o700, 0o700, 0o700, 0o600]);
@@ -206,8 +209,8 @@ test('#2213 only this account can read the texts, or list them', async () => {
 test('#2213 a text that comes back is kept for each revision it was, and one sent again unchanged is no revision', async () => {
   const { store, open } = await room();
   const r = open('Plan');
-  for (const content of [TEXTS[1], TEXTS[0], TEXTS[1]]) r.revise({ content });
-  r.revise({ content: TEXTS[1] });
+  for (const content of [TEXTS[1], TEXTS[0], TEXTS[1]]) await r.revise({ content });
+  await r.revise({ content: TEXTS[1] });
   await store.flush();
   assert.deepEqual([await r.text(1), await r.text(2), await r.text(3)], [TEXTS[0], TEXTS[1], TEXTS[0]]);
   assert.equal(r.item().past.length, 3);
@@ -219,7 +222,7 @@ test('#2213 a review from before this keeps the text on screen at its next revis
   const r = open('Plan');
   // As an older Postbox left it at revision 4: no past.
   arrange.setItem(rt, r.thread.id, r.item().id, { revision: 4 });
-  r.revise({ content: TEXTS[1] });
+  await r.revise({ content: TEXTS[1] });
   await store.flush();
   assert.deepEqual([await r.text(3), await r.text(4)], [null, TEXTS[0]]);
   assert.deepEqual(
@@ -238,8 +241,8 @@ test('#2213 an app review’s revisions are listed, with no text, since its app 
   const block = { id: 'look', type: 'review', version: 1, title: 'Board', fallback: 'The board', format: 'app', appId: 'board' };
   assert.equal(tools.show_block({ block }).ok, true);
   assert.equal(tools.update_app(app('<p>Two</p>')).ok, true);
-  assert.equal(tools.update_block({ block }).ok, true);
-  const item = store.pending.items(thread.id).find((/** @type {any} */ i) => i.block?.id === 'look');
+  assert.equal((await tools.update_block({ block })).ok, true);
+  const item = reviewIn(rt, thread.id, 'look', store.pending.items(thread.id));
   assert.deepEqual(
     item.past.map((/** @type {any} */ p) => [p.revision, p.sha256]),
     [[1, undefined]],
@@ -254,7 +257,7 @@ test('#2213 the three-hundredth revision writes what the third does: one text, a
   const took = [];
   for (let n = 2; n <= 301; n++) {
     const t0 = performance.now();
-    r.revise({ content: text(n) });
+    await r.revise({ content: text(n) });
     took.push(performance.now() - t0);
     if (n === 4 || n === 301) assert.equal((await files()).length, n - 1, 'one more file');
   }

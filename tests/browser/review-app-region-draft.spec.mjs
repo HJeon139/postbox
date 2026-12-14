@@ -64,7 +64,7 @@ test('#856 a region an agent numbers first while the person’s draft is open is
   // The agent, which saw no region yet, comments on a place of its own as “region 1”, while the person’s box is open.
   const theirs = { x: 0.6, y: 0.1, w: 0.2, h: 0.2, version: 1 };
   const region = regionIn(await frameSize(block), theirs);
-  update({ threads: [{ id: 'a1', status: 'open', anchor: 'region 1', region, comments: [{ author: '@researcher', text: 'Is this axis right?' }] }] });
+  await update({ threads: [{ id: 'a1', status: 'open', anchor: 'region 1', region, comments: [{ author: '@researcher', text: 'Is this axis right?' }] }] });
   const open = page.getByRole('textbox', { name: 'Comment on region 2' });
   await expect(open, 'the open box is on region 2 now').toHaveValue('The legend overlaps.');
   await expect(open, 'and keeps the focus').toBeFocused();

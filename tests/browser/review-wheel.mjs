@@ -14,14 +14,14 @@ import { draftAt } from './review-rounds.mjs';
  * @param {Awaited<ReturnType<Room['open']>>} r @param {number} [before]  the line
  * @param {string} [more]
  */
-export function reply(r, before = Infinity, more = '') {
+export async function reply(r, before = Infinity, more = '') {
   const b = r.itemOf().block;
   let n = 0;
   const threads = (b.threads ?? []).map((/** @type {any} */ t) =>
     t.line < before && ++n ? { ...t, comments: [...t.comments, { author: '@author', text: 'Noted, thanks.' }] } : t,
   );
   const { id, type, version, title, fallback, format, content } = b;
-  const said = r
+  const said = await r
     .tools('author')
     .update_block({ block: { id, type, version, title, fallback, format, content: more ? `${content}\n\n${more}` : content, threads } });
   expect(said.ok, said.message).toBe(true);
@@ -224,10 +224,10 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
     // This scroll by script is over before anyone comments: the panel can put back one it hasn’t heard of yet.
     await settled(page);
   }
-  r.comment();
+  await r.comment();
   // Finished threads aren’t in the draft (#2213), and the scroll has to stop short of the page’s end, which the
   // conversation would follow: open ones make it tall.
-  r.spread();
+  await r.spread();
   await synced(page, room.app);
   await openThreads(r.block);
   await expect(r.block.getByText(/^@critic on line \d+ in revision 3/)).not.toHaveCount(0);

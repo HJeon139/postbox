@@ -12,6 +12,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -86,7 +87,7 @@ async function conversation(page, title, ask, origin = app.origin) {
   const { rt } = app;
   const thread = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title, personaIds: [drafter.id] });
   const se = arrange.agentIn(rt, thread.id);
-  const itemOf = (id) => rt.store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === id);
+  const itemOf = (id) => reviewIn(rt, thread.id, id);
   rt.sendMessage(thread.id, { text: ask });
   await expect
     .poll(() => arrange.liveTurns(rt) === 0 && rt.store.items(thread.id).some((i) => i.kind === 'block'), { message: `drafter to show ${ask}` })
@@ -134,7 +135,7 @@ test('#106 the agent withdraws a choice it asked: it reads by whom and why, and 
   const { store } = app;
   const { se, block, tools } = await conversation(page, 'Withdrawn', 'stale');
   await expect(block('stale').locator('button.dismiss')).toBeVisible();
-  const r = tools.update_block({ block: { id: 'stale', withdraw: 'You answered in chat.' } });
+  const r = await tools.update_block({ block: { id: 'stale', withdraw: 'You answered in chat.' } });
   expect(r.ok, `the agent withdraws it (${r.message})`).toBe(true);
   expect(store.state.sessions[se.id].needs, 'its agent no longer needs you once it’s withdrawn').toBe(null);
   await expect(block('stale').locator('.closed-note')).toHaveText(/^Withdrawn by drafter at \d{1,2}:\d\d\s[AP]M: You answered in chat\.$/);
@@ -145,9 +146,9 @@ test('#106 the agent withdraws a choice it asked: it reads by whom and why, and 
 test('#106 the agent records an outcome on an approved review: it shows under the answer, and the review stays answered', async ({ page }) => {
   const { rt } = app;
   const { thread, itemOf, block, tools } = await conversation(page, 'Outcome', 'review');
-  rt.act(thread.id, itemOf('draft').id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(thread.id, itemOf('draft').id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await expect.poll(() => !!itemOf('draft').answer?.read, { message: 'the answer read' }).toBe(true);
-  const o = tools.update_block({ block: { ...review, outcome: 'Filed as #105.' } });
+  const o = await tools.update_block({ block: { ...review, outcome: 'Filed as #105.' } });
   expect(o.ok, `the agent records an outcome (${o.message})`).toBe(true);
   await expect(block('draft').locator('.outcome')).toHaveText('Filed as #105.');
   const s = await shown(block('draft'));

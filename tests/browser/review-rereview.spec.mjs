@@ -28,8 +28,8 @@ failOnPageErrors(test);
 
 test('#2216 a revision over the reviewers’ threads asks each to re-review once; addressed threads show, and the person settles one', async ({ page }) => {
   const r = await room.open(page, 'Re-review');
-  r.comment();
-  r.revise();
+  await r.comment();
+  await r.revise();
   await expect.poll(() => rereviews.map((x) => x.handle).sort(), { message: 'one re-review for each reviewer' }).toEqual(['critic', 'perf', 'style']);
   expect(rereviews.every((x) => x.event.revision === 2)).toBe(true);
   const threads = r.itemOf().block.threads;
@@ -53,7 +53,7 @@ test('#2216 a revision over the reviewers’ threads asks each to re-review once
     .first()
     .getByRole('button', { name: /^Reopen / });
   await reopen.focus();
-  r.reply('Anything else?');
+  await r.reply('Anything else?');
   await synced(page, room.app);
   await expect(r.block.getByText('Anything else?').first()).toBeVisible();
   await expect(reopen).toBeFocused();
@@ -74,8 +74,8 @@ const TEXT = 'One.\nTwo, to be cut.\nThree.';
 
 test('#2216 the person replies in an outdated thread, from the revision it’s on, and it’s open again in the draft', async ({ page }) => {
   const r = await room.open(page, 'Reply off the draft', { content: TEXT });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
-  r.reviseTo('One.\nThree.', TEXT);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] })).ok).toBe(true);
+  await r.reviseTo('One.\nThree.', TEXT);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   const thread = r.block.locator('[data-thread="critic-1"]');
@@ -98,9 +98,9 @@ test('#2216 the person replies in an outdated thread, from the revision it’s o
 test('#2216 an outdated thread a reviewer’s reply reopened is in the draft, its text changed, for the person to settle', async ({ page }) => {
   const r = await room.open(page, 'Reopened off the draft', { content: TEXT });
   const critic = (/** @type {any} */ c) => r.tools('critic').review_block({ blockId: r.blockId, comments: [c] });
-  expect(critic({ line: 2, text: 'Why cut it?' }).ok).toBe(true);
-  r.reviseTo('One.\nThree.', TEXT);
-  expect(critic({ threadId: 'critic-1', text: 'It mattered.' }).ok).toBe(true);
+  expect((await critic({ line: 2, text: 'Why cut it?' })).ok).toBe(true);
+  await r.reviseTo('One.\nThree.', TEXT);
+  expect((await critic({ threadId: 'critic-1', text: 'It mattered.' })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
@@ -115,9 +115,9 @@ test('#2216 an outdated thread a reviewer’s reply reopened is in the draft, it
   await expect(waiting).toHaveCount(0);
   await expect(thread.getByRole('button', { name: /^Reopen / }), 'it can be opened again, as any resolved one').toBeFocused();
   // An approval with no comments names its reviewer.
-  expect(r.tools('perf').review_block({ blockId: r.blockId, verdict: 'approve' }).ok).toBe(true);
+  expect((await r.tools('perf').review_block({ blockId: r.blockId, verdict: 'approve' })).ok).toBe(true);
   await expect(r.block.locator('.rv-who')).toContainText('perfapproved');
-  r.reviseTo('One.\nThree.\nFour.', 'One.\nThree.');
+  await r.reviseTo('One.\nThree.\nFour.', 'One.\nThree.');
   await synced(page, room.app);
   await expect(thread, 'gone from the draft at the next revision').toHaveCount(0);
   expect(r.itemOf().block.threads[0].status).toBe('resolved');

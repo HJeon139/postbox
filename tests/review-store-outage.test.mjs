@@ -78,9 +78,10 @@ for (const [what, text] of [
     delete journal.read;
     delete log.write;
     await store.reload();
-    await add(reviews, replies('t2', text));
+    const next = add(reviews, replies('t2', text)); // which waits for the page
     held.release();
     assert.deepEqual((await page).entries, [{ author: '@critic', text: 'One.' }]);
+    await next;
     await store.close();
   });
 

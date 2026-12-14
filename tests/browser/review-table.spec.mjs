@@ -67,7 +67,7 @@ for (const width of [375, 1280]) {
 
     test(`#835 another agent’s comment on the delimiter’s line shows in the table, under its row (${width} px)`, async ({ page }) => {
       const { block, blockId, sessionOf } = await inLines(page, `Agent ${width}`);
-      const said = room.app.rt
+      const said = await room.app.rt
         .toolsFor(sessionOf('reader').id)
         .review_block({ blockId, verdict: 'comment', comments: [{ line: 9, text: 'Align the cost right.' }] });
       expect(said.ok, said.message).toBe(true);

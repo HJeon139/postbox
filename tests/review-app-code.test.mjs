@@ -9,7 +9,7 @@ test('new code of the app is the review’s next revision at once: no verdict st
   const s = await appRoom();
   await s.review('critic', 'approve');
   assert.equal(reviewState(s.item()), 'accepted');
-  const r = s.app({ code: code('v2') });
+  const r = await s.app({ code: code('v2') });
   assert.match(r.message, /plan is at revision 2 now\. It waits on critic\./);
   assert.deepEqual([s.rev(), reviewState(s.item())], [2, 'review']);
   await s.end('author');
@@ -21,9 +21,9 @@ test('new code of the app is the review’s next revision at once: no verdict st
 test('data, permissions or the same code sent again change nothing', async () => {
   const s = await appRoom();
   await s.review('critic', 'approve');
-  s.app({ code: code('v1') });
-  s.app({ code: code('v1'), permissions: ['net.fetch'] });
-  s.ok(s.tools('author').update_app({ id: 'one' }, { files: [] }));
+  await s.app({ code: code('v1') });
+  await s.app({ code: code('v1'), permissions: ['net.fetch'] });
+  s.ok(await s.tools('author').update_app({ id: 'one' }, { files: [] }));
   assert.equal(s.store.state.apps.one.current, 4);
   assert.deepEqual([s.rev(), reviewState(s.item())], [1, 'accepted']);
   assert.deepEqual(s.kinds().slice(-2), ['review', 'app'], 'the app comes to the newest point, as it did');
@@ -33,10 +33,10 @@ test('data, permissions or the same code sent again change nothing', async () =>
 
 test('a closed review stays closed, and its author’s next update opens it on the new code', async () => {
   const s = await appRoom();
-  s.ok(s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } }));
-  s.app({ code: code('v2') });
+  s.ok(await s.tools('author').update_block({ block: { id: 'plan', withdraw: 'Not needed.' } }));
+  await s.app({ code: code('v2') });
   assert.deepEqual([s.rev(), Boolean(s.item().closed)], [1, true]);
-  s.ok(s.tools('author').update_block({ block: REVIEW }));
+  s.ok(await s.tools('author').update_block({ block: REVIEW }));
   assert.deepEqual([s.rev(), s.item().closed], [2, null]);
   await s.done();
 });
@@ -44,10 +44,10 @@ test('a closed review stays closed, and its author’s next update opens it on t
 test('a version that fails the browser’s check is a revision, and so is the one that fixes it, in one ask', async () => {
   const s = await appRoom();
   await s.review('critic', 'approve');
-  s.app({ code: code('v2') });
+  await s.app({ code: code('v2') });
   s.rt.appCheck('one', { version: 2, problems: [{ code: 'script-error', message: 'x is not defined' }] });
   assert.equal(s.store.state.apps.one.check.status, 'fixing');
-  s.app({ code: code('v3') });
+  await s.app({ code: code('v3') });
   await s.end('author');
   assert.equal(s.rev(), 3);
   assert.equal(s.asks().critic, 2);
@@ -65,7 +65,7 @@ test('every open review of the app is revised, another agent’s too, and each k
   s.ok(s.tools('perf').show_block({ block: other }));
   s.ok(s.tools('perf').show_block({ block: { ...REVIEW, id: 'text', format: 'markdown', appId: undefined, content: 'No app.' } }));
   const named = (/** @type {string} */ id) => s.store.items(s.t.id).find((/** @type {any} */ i) => i.block?.id === id);
-  s.app({ code: code('v2') });
+  await s.app({ code: code('v2') });
   assert.deepEqual([s.rev(), named('theirs').revision, named('text').revision ?? 1], [2, 2, 1]);
   assert.equal(named('theirs').handle, 'perf');
   assert.notEqual(named('theirs').turnId, s.item().turnId, 'it’s no block of the author’s turn');
@@ -78,12 +78,12 @@ test('another app’s open review beside it keeps its revision, its verdicts and
   s.ok(s.tools('author').show_app({ id: 'two', title: 'Two', code: code('other'), permissions: [] }));
   s.ok(s.tools('author').show_block({ block: { ...REVIEW, id: 'second', appId: 'two', required: ['critic', 'perf'] } }));
   const second = () => s.store.items(s.t.id).find((/** @type {any} */ i) => i.block?.id === 'second');
-  s.ok(s.tools('perf').review_block({ blockId: 'second', revision: 1, verdict: 'approve' }));
+  s.ok(await s.tools('perf').review_block({ blockId: 'second', revision: 1, verdict: 'approve' }));
   await s.settle();
   const was = structuredClone(second());
   const asks = () => s.rt.delivery.inbox(s.se('critic').id).filter((/** @type {any} */ e) => e.source === 'rereview' && e.itemId === second().id).length;
   assert.equal(asks(), 1);
-  const r = s.app({ code: code('v2') });
+  const r = await s.app({ code: code('v2') });
   assert.equal(s.rev(), 2);
   assert.doesNotMatch(r.message, /second/);
   const { revision, reviews, asked, appCode, block } = second();
@@ -95,12 +95,12 @@ test('another app’s open review beside it keeps its revision, its verdicts and
 
 test('the app and its review stay together at the newest point, with no line for each version', async () => {
   const s = await appRoom();
-  for (const v of ['v2', 'v3']) s.app({ code: code(v) });
+  for (const v of ['v2', 'v3']) await s.app({ code: code(v) });
   assert.deepEqual(s.kinds(), ['user', 'app', 'review'], 'nothing came after them');
   await s.end('author');
   s.rt.sendMessage(s.t.id, { text: '@author make it blue' });
   await s.settle();
-  for (const v of ['v4', 'v5']) s.app({ code: code(v) });
+  for (const v of ['v4', 'v5']) await s.app({ code: code(v) });
   assert.deepEqual(s.kinds().slice(-2), ['app', 'review']);
   assert.equal(s.kinds().filter((k) => k === 'moved').length, 2, 'one line where each was');
   await s.done();
@@ -111,7 +111,7 @@ test('the app in the conversation, its review in a topic: the review is revised 
   const { threadId } = s.rt.startTopic(s.t.id, s.store.items(s.t.id)[0].id);
   const inTopic = { ...s.item(), id: 'it-topic', block: { ...s.item().block, id: 'side' }, asked: {} };
   s.store.emit('item.add', { threadId, item: inTopic });
-  s.app({ code: code('v2') });
+  await s.app({ code: code('v2') });
   const [side] = s.store.items(threadId).filter((/** @type {any} */ i) => i.block?.id === 'side');
   assert.deepEqual([side.revision, side.asked], [2, { [s.who('critic')]: 'waits' }]);
   await s.done();
@@ -119,9 +119,9 @@ test('the app in the conversation, its review in a topic: the review is revised 
 
 test('what a reviewer said that its author hasn’t read is kept, and heard', async () => {
   const s = await appRoom();
-  s.tools('critic').review_block({ blockId: 'plan', revision: 1, verdict: 'request_changes', comments: [{ anchor: 'the app', text: 'It clips.' }] });
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ anchor: 'the app', text: 'Bluer.' }] }, 1);
-  s.app({ code: code('v2') });
+  await s.tools('critic').review_block({ blockId: 'plan', revision: 1, verdict: 'request_changes', comments: [{ anchor: 'the app', text: 'It clips.' }] });
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ anchor: 'the app', text: 'Bluer.' }] }, 1);
+  await s.app({ code: code('v2') });
   assert.deepEqual(
     s.item().block.threads.map((/** @type {any} */ t) => [t.status, t.comments[0].text]),
     [
@@ -144,14 +144,14 @@ test('the outcome of the old code goes with its verdicts, and a review of it in 
   const [there] = s.rt.sessions.pendingIn(far.id);
   s.ok(s.rt.toolsFor(there.id).show_block({ block: { ...REVIEW, id: 'far' } }));
   await s.review('critic', 'approve');
-  s.ok(s.tools('author').update_block({ block: { id: 'plan', outcome: 'Shipped v1.' } }));
+  s.ok(await s.tools('author').update_block({ block: { id: 'plan', outcome: 'Shipped v1.' } }));
   const read = /** @type {string[]} */ ([]);
   const { appReviews } = s.store.pending;
   s.store.pending.appReviews = (/** @type {string} */ where) => {
     read.push(where);
     return appReviews(where);
   };
-  s.app({ code: code('v2') });
+  await s.app({ code: code('v2') });
   assert.ok(read.includes(s.t.id) && !read.includes(far.id), 'no other conversation’s history is looked through');
   assert.deepEqual([s.rev(), s.item().block.outcome], [2, undefined]);
   assert.equal(s.store.items(far.id).find((/** @type {any} */ i) => i.block?.id === 'far').revision, undefined);
@@ -168,7 +168,7 @@ test('an answer kept from before its comments were threads keeps them', async ()
     at: 1,
   };
   s.rt.threads.patchItem(s.t.id, s.item().id, { answered: true, answer });
-  s.app({ code: code('v2') });
+  await s.app({ code: code('v2') });
   assert.deepEqual(
     s.item().block.threads.map((/** @type {any} */ t) => t.comments[0].text),
     ['Bluer.'],

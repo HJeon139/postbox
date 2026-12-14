@@ -44,7 +44,7 @@ for (const [where, view] of SHARED)
     const read = await underMouse(page, r.block);
     const topOf = () => read.evaluate((n) => n.getBoundingClientRect().top);
     const was = await topOf();
-    reply(r);
+    await reply(r);
     await synced(page, room.app);
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await settled(page);
@@ -59,7 +59,7 @@ for (const [where, view] of SHARED)
     // The growth and the scroll land in the same frames, so whatever puts the growth back must do it once, and not
     // take it for the scroll.
     const r = await openScrolled(page, room, `Growing, ${where}, ${view}`, where, view, { drawn: true });
-    reply(r);
+    await reply(r);
     await synced(page, room.app);
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await settled(page);
@@ -119,7 +119,7 @@ for (const [where, view] of SHARED.slice(0, 1))
     });
     await settled(page);
     await expect(transcript).toHaveAttribute('data-view-mode', 'following');
-    reply(r);
+    await reply(r);
     await synced(page, room.app);
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await settled(page);
@@ -138,7 +138,7 @@ test('full screen, in Preview, an agent’s reply doesn’t flash what’s behin
   const r = await openScrolled(page, room, 'Flash, Preview', 'full screen', 'Preview');
   const opened = await fades();
   expect(opened, 'it fades in as it opens').toBe(1);
-  reply(r);
+  await reply(r);
   await synced(page, room.app);
   await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
   await settled(page);
@@ -155,7 +155,7 @@ for (const [where, view] of SHARED.slice(1, 2))
     page.on('request', (q) => {
       if (q.url().includes('/sandbox/mermaid')) loads++;
     });
-    reply(r);
+    await reply(r);
     await synced(page, room.app);
     await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
     await diagram.scrollIntoViewIfNeeded();
@@ -176,7 +176,7 @@ test('after a change of theme, a diagram is in the page’s theme, and stays dra
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(diagram).toHaveAttribute('src', /theme=dark/);
   const frame = await diagram.elementHandle();
-  reply(r);
+  await reply(r);
   await synced(page, room.app);
   await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
   await expect(diagram).toHaveAttribute('src', /theme=dark/);
@@ -198,7 +198,7 @@ test('full screen, in Preview, the words comments quote stay highlighted through
     before.every((q) => /^[a-z]+\d+$/.test(q)),
     `the quoted words: ${before.join(', ')}`,
   ).toBe(true);
-  reply(r);
+  await reply(r);
   await synced(page, room.app);
   await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
   await expect.poll(marked).toEqual(before);
@@ -217,7 +217,7 @@ test('full screen, what the person has in hand stays theirs through a reply: the
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
   await settled(page);
   const at = (await box.boundingBox())?.y ?? Number.NaN;
-  reply(r);
+  await reply(r);
   await synced(page, room.app);
   await expect(r.block.getByText('Noted, thanks.'), 'the reply on every thread').not.toHaveCount(0);
   await settled(page);
@@ -240,7 +240,7 @@ test('full screen, what the person has in hand stays theirs through a reply: the
     });
     seen.observe(box, { childList: true });
   });
-  reply(r);
+  await reply(r);
   await synced(page, room.app);
   await settled(page);
   expect(await page.evaluate(() => /** @type {any} */ (window).focusedAtOnce), 'focus is back at once').toBe(true);
