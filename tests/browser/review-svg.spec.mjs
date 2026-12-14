@@ -9,6 +9,8 @@ import { mediaRoom } from './review-media.mjs';
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 const RED = '<rect width="100%" height="100%" fill="rgb(255,0,0)"/>';
+/** A character XML doesn’t allow, so no browser draws the file. */
+const UNDRAWN = '<text>&#1;</text>';
 const avif = (/** @type {string} */ name) => readFile(new URL(`../fixtures/avif/${name}`, import.meta.url));
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -141,7 +143,7 @@ test('#2219 with reduced motion, a moving AVIF and a moving SVG hold still until
 test('#2219 a picture that was taken and the browser can’t draw shows its alt text and a link that downloads it', async ({ page }) => {
   const still = await avif('still.avif');
   for (const [title, name, bytes] of /** @type {const} */ ([
-    ['A broken SVG', 'plan.svg', `<svg ${NS} width="9" height="9"><g></svg>`],
+    ['A broken SVG', 'plan.svg', `<svg ${NS} width="9" height="9">${UNDRAWN}</svg>`],
     ['A broken AVIF', 'plan.avif', Buffer.concat([still.subarray(0, still.length - 60), Buffer.alloc(60, 0xff)])],
   ])) {
     const { block } = await showing(page, title, name, bytes);
@@ -157,7 +159,7 @@ test('#2219 a picture that was taken and the browser can’t draw shows its alt 
 test('#2219 the link to a picture the browser can’t draw keeps focus as another agent comments, with nothing below it moving, and goes after a link around the picture', async ({
   page,
 }) => {
-  const broken = `<svg ${NS} width="300" height="200"><g></svg>`;
+  const broken = `<svg ${NS} width="300" height="200">${UNDRAWN}</svg>`;
   const { r, block } = await showing(page, 'Keeps focus', 'plan.svg', broken);
   const link = block.getByRole('link', { name: 'Download plan.svg' });
   await link.focus();

@@ -138,6 +138,9 @@ Reviewed as a security change.
 | 3.22 | An AVIF is turned on its side by its header | its place has its turned size before it loads, so nothing moves | New |
 | 3.23 | An agent comments while focus is on the download link of a picture that can’t be drawn | focus stays, and nothing below it moves | New |
 | 3.24 | A remote host sends an SVG or an AVIF | a picture, held to a host’s limits | New |
+| 3.25 | An SVG repeats itself past a limit | skipped, saying to repeat its parts less or send a PNG | New |
+| 3.26 | It’s a chart of 10,000 marks, a page of text drawn as glyphs, or a Mermaid diagram | a picture | New |
+| 3.27 | It’s longer than 5 MiB | skipped, saying so | New |
 
 ## 4. Any size, copied in the background
 

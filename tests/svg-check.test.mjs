@@ -104,11 +104,12 @@ test('#2219 an XML line can name UTF-8 or an encoding that reads its ASCII alike
     assert.throws(() => named(rest), refusal(/its text isn’t UTF-8/), rest);
 });
 
-test('#2219 a character cut at the end of the part that’s read is no error, and one cut at the file’s end is', () => {
-  const start = `<svg ${NS}><text>`;
-  const long = Buffer.from(`${start}${'a'.repeat(HEAD_BYTES - start.length - 1)}é</text></svg>`);
-  assert.equal(of(long).type, 'image/svg+xml');
-  assert.throws(() => of(long.subarray(0, HEAD_BYTES)), refusal(/isn’t UTF-8/));
+test('#2219 an SVG is read whole, up to 5 MiB, and a longer one is refused, saying so', () => {
+  const [start, end] = [`<svg ${NS}><text>`, '</text></svg>'];
+  const whole = start + 'a'.repeat(HEAD_BYTES - start.length - end.length) + end;
+  assert.equal(of(whole).type, 'image/svg+xml');
+  assert.throws(() => of(`${whole} `), refusal(/longer than the 5 MiB Postbox reads\. Make it simpler, or save it as a PNG/));
+  assert.throws(() => of(Buffer.from(`${start}é`).subarray(0, -1)), refusal(/isn’t UTF-8/), 'a character cut at its end');
 });
 
 test('#2219 an SVG’s size is its own in px, or one side and its viewBox’s shape, or its viewBox’s at 300 px or more, and else a browser’s 300 × 150', () => {
@@ -137,12 +138,12 @@ test('#2219 an SVG’s size is its own in px, or one side and its viewBox’s sh
   assert.deepEqual(sized('width="1e12" height="1"'), [8192, 1]);
 });
 
-test('#2219 an SVG that moves says so: by its own elements, its styles, or past the part that’s read', () => {
+test('#2219 an SVG that moves says so: by its own elements, or its styles', () => {
   const moves = (/** @type {string} */ inside) => of(`<svg ${NS}>${inside}</svg>`).moves;
   for (const inside of [
     '<rect><animate attributeName="x"/></rect>',
     '<animateTransform/>',
-    '<s:animateMotion dur="1s"/>',
+    '<s:animateMotion xmlns:s="http://www.w3.org/2000/svg" dur="1s"/>',
     '<set\nto="b"/>',
     '<style>@keyframes a{}</style>',
     '<style>@-webkit-keyframes a{}</style>',
@@ -151,7 +152,6 @@ test('#2219 an SVG that moves says so: by its own elements, its styles, or past 
     assert.equal(moves(inside), true, inside);
   for (const inside of ['', '<rect/>', '<settings/>', '<style>.animate { color: red }</style>', '<text>a set of them</text>'])
     assert.equal(moves(inside), false, inside);
-  assert.equal(moves('a'.repeat(HEAD_BYTES)), true);
 });
 
 test('#2219 an SVG made to be slow to read is read or refused in under a second', () => {
