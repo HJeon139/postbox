@@ -1,11 +1,11 @@
 // What’s read in a review and what’s beside it, found again only as the same thing (#2217,
 // designs/architecture/reading-place.md, “What marks one thing”): a line a revision rewrote isn’t the one beside a thread
-// that left, and a paragraph of a comment whose words changed isn’t the one at its place now.
+// that left, and a word of a paragraph isn’t another that a revision put at its place.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors } from './postbox.mjs';
-import { drawnNow, finish, openAll, openReading, pointOn, SHARED, scrollTo, staysThrough, toMiddle, update, withReplies } from './review-reading.mjs';
+import { drawnNow, finish, openReading, pointOn, SHARED, scrollTo, staysThrough, toMiddle, update, withReplies } from './review-reading.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -33,25 +33,25 @@ for (const [where, view] of SHARED)
     await expect(r.said(0), 'the thread left').toHaveCount(0);
   });
 
-// A thread only the review’s author has spoken in is the author’s to rewrite (keepReviewThreads, server/review-comments.mjs).
-for (const [where, view] of SHARED)
-  test(`${where}, in ${view}, a comment its author rewrites as the person reads its last paragraph keeps its start where it is`, async ({ page }) => {
-    const r = await openReading(page, room, `Comment rewritten, ${where}`, where, view, { replies: 0 });
-    const says = (/** @type {string[]} */ ...paragraphs) => {
-      const others = r.itemOf().block.threads.filter((/** @type {any} */ t) => t.id !== 'own');
-      update(r, { threads: [...others, { id: 'own', line: r.line, status: 'open', comments: [{ author: '@author', text: paragraphs.join('\n\n') }] }] });
-    };
-    const long = 'A long one, with a reason and then another. '.repeat(16);
-    says('Short.', long, 'The last one.');
+// Bold words and code are found by their place in the paragraph, so one put in before them is at that place now.
+for (const mark of ['**', '`'])
+  test(`a word in ${mark} read in a long paragraph stays where it is as a revision puts another in before it`, async ({ page }) => {
+    const more = 'and then some more of it to read, with a reason for each '.repeat(6);
+    const word = (/** @type {string} */ w) => `${mark}${w}${mark}`;
+    const draft = (/** @type {string} */ start) =>
+      [
+        ...Array.from({ length: 12 }, (_v, i) => `Before ${i}.`),
+        `${start}${['first', 'second', 'third'].map((w) => `${word(w)} ${more}`).join('')}`,
+        ...Array.from({ length: 40 }, (_v, i) => `After ${i}.`),
+      ].join('\n\n');
+    const r = await room.open(page, `A word in ${mark}`, { content: draft('') });
+    const third = r.block.getByText('third', { exact: true });
+    await toMiddle(third);
+    const box = /** @type {{ x: number, y: number }} */ (await third.boundingBox());
+    await page.mouse.move(box.x + 4, box.y + 8, { steps: 3 });
     await drawnNow(page, room);
-    await openAll(r.block);
-    const comment = r.block.locator('[data-said="own:0"]');
-    const last = comment.getByText('The last one.');
-    await toMiddle(last);
-    await pointOn(last);
-    // At the last paragraph’s place there’s the long one now.
-    await staysThrough(room, comment, 'the comment', () => says('One more.', 'Short.', long, 'The last one.'));
-    await expect(comment).toContainText('One more.');
+    await staysThrough(room, third, 'the word', () => update(r, { content: draft(`${word('zero')} `), previous: draft('') }));
+    await expect(r.block.getByText('zero', { exact: true })).toHaveCount(1);
   });
 
 // The messages after a long review aren’t drawn while only its start is in sight (view-skip.mjs): nothing beside what’s
