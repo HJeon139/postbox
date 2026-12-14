@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.41.1 (2026-12-14)
+
+### Fixes
+
+- **kit:** an app off screen gets its own height after a reload
+
 ## 5.41.0 (2026-12-14)
 
 ### Features
