@@ -257,6 +257,27 @@ test('3a.36a one person’s approval leaves another’s comment that was resolve
   await s.store.close();
 });
 
+test('a comment the person opened again and then resolved, before its author heard: the first is past at the next review, though that names neither', async () => {
+  const s = await room();
+  const set = (/** @type {string} */ status) => s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'critic-1', status });
+  const review = (/** @type {string} */ who, /** @type {any} */ args) => s.tools(who).review_block({ blockId: 'plan', ...args });
+  assert.equal((await review('critic', { comments: LINE })).ok, true);
+  assert.equal((await review('critic', { resolve: ['critic-1'] })).ok, true);
+  await set('open');
+  await set('resolved');
+  assert.equal((await review('perf', { comments: [{ line: 5, text: 'Last of what?' }] })).ok, true);
+  const notices = s.rt.delivery.ungiven(s.se('author').id).filter((/** @type {any} */ e) => e.source === 'notice');
+  assert.deepEqual(
+    notices.map((/** @type {any} */ e) => [e.about.status, e.about.past ?? false]),
+    [
+      ['open', true],
+      ['resolved', false],
+    ],
+  );
+  await s.done();
+  await s.store.close();
+});
+
 test('#2217 a journal damaged since its last change: whoever reads the review whole is told how much is lost', async () => {
   const s = await room();
   for (const text of ['One.', 'Two.', 'Three.'])

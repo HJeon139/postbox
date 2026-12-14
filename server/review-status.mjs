@@ -63,13 +63,12 @@ const unreadNotices = (apps, sessionId, itemId) => apps.delivery.ungiven(session
 /**
  * Someone changed a thread’s status since the person set it, unread: what they set is past, though its notice still
  * tells the agent of it, and stays so if the thread comes to read the same again. @param {any} apps
- * @param {any} it  the review’s item, with the threads the write may have changed
+ * @param {any} it  the review’s item, with the threads the write may have changed: any other has finished
  */
 export function settlePast(apps, it) {
   const now = new Map((it.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t.status]));
   for (const e of unreadNotices(apps, it.sessionId, it.id))
-    if (!e.about.past && now.has(e.about.threadId) && now.get(e.about.threadId) !== e.about.status)
-      apps.delivery.patch(e, { about: { ...e.about, past: true } });
+    if (!e.about.past && (now.get(e.about.threadId) ?? 'resolved') !== e.about.status) apps.delivery.patch(e, { about: { ...e.about, past: true } });
 }
 
 /**
