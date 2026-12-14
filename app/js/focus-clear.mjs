@@ -55,7 +55,9 @@ function keepClear(el) {
     .map((n) => n?.getBoundingClientRect())
     .filter((b) => b?.height && b.left < r.right && b.right > r.left);
   const cover = Math.min(...beside.map((b) => b.top));
-  if (!beside.length || r.bottom + AIR <= cover || r.top >= innerHeight) return;
+  if (!beside.length || r.bottom + AIR <= cover) return;
+  // Not what’s below the window, but for a field: one that opens can be there for a moment, as what’s above it draws.
+  if (r.top >= innerHeight && !isField(el)) return;
   // Only when the composer is what you’d see there, not a full-screen review or app over it: its card, since the rest of
   // it lets the pointer through to the conversation.
   const c = /** @type {Element} */ (composer.querySelector('.composer-box')).getBoundingClientRect();
