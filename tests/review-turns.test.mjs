@@ -26,7 +26,7 @@ test('3a.14 changed content asks the one that objected; once it approves, those 
   await s.review('critic', 'request_changes', WHY);
   await s.done();
   assert.deepEqual([reviewState(s.item()), waitsOn(s.item())], ['rejected', 'author']);
-  const r = s.revise();
+  const r = await s.revise();
   assert.match(r.message, /to revision 2.*It waits on critic\. perf and the person haven’t reviewed this revision yet\./);
   await s.settle();
   assert.deepEqual(s.asks(), { critic: 2, perf: 1 });
@@ -45,7 +45,7 @@ test('3a.15 one that approved with a comment the change addressed is asked first
   await s.review('perf', 'approve', [{ line: 5, text: 'A nit.' }]);
   await s.review('critic', 'request_changes', WHY);
   await s.done();
-  s.revise({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
+  await s.revise({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
   await s.settle();
   assert.deepEqual(s.asks(), { critic: 2, perf: 2 });
   await s.done();
@@ -57,14 +57,14 @@ test('3a.16, 3a.17 the text as it was, with every comment of a request handled: 
   await s.review('critic', 'request_changes', WHY);
   await s.review('critic', 'comment', [{ line: 4, text: 'For how long?' }]);
   await s.done();
-  s.address((t) => t.id === 'critic-1');
+  await s.address((t) => t.id === 'critic-1');
   await s.settle();
   assert.deepEqual([s.asks().critic, waitsOn(s.item()), awaitsOf(s.item(), s.who('critic'))], [1, 'author', ['critic-2']]);
-  const r = s.address();
+  const r = await s.address();
   assert.match(r.message, /critic is asked to re-review now\./);
   await s.settle();
   assert.equal(s.asks().critic, 2);
-  s.update({ title: 'b.md' });
+  await s.update({ title: 'b.md' });
   await s.settle();
   assert.equal(s.asks().critic, 2, 'and once for that turn');
   await s.done();
@@ -79,7 +79,9 @@ test('3a.17a a reply that leaves the comment open asks no one, and the author wa
     formatMessage(told),
     /It’s rejected, and waits on you: critic asked for changes\. To hand it back, change the text, or answer each comment and set it to “resolved”/,
   );
-  s.update({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text: 'Why not?' }] })) });
+  await s.update({
+    threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text: 'Why not?' }] })),
+  });
   await s.done();
   assert.equal(s.asks().critic, 1);
 });
@@ -88,14 +90,14 @@ test('3a.18 “not yet” in an addressed comment waits for a word from the auth
   const s = room({ required: ['critic'] });
   await s.settle();
   await s.review('critic', 'request_changes', WHY);
-  s.address();
+  await s.address();
   await s.settle();
   await s.review('critic', 'comment', [{ threadId: 'critic-1', text: 'Not yet.' }]);
   assert.equal(waitsOn(s.item()), 'author');
-  s.update({ title: 'b.md' });
+  await s.update({ title: 'b.md' });
   await s.settle();
   assert.equal(s.asks().critic, 2);
-  s.update({
+  await s.update({
     threads: s
       .item()
       .block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved', comments: [...t.comments, { author: '@author', text: 'Now?' }] })),
@@ -111,10 +113,10 @@ test('3a.19 the person resolves a reviewer’s comment: nobody is woken, and the
   await s.review('critic', 'request_changes', WHY);
   await s.done();
   const was = s.heard.length;
-  s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   await s.settle();
   assert.equal(s.heard.length, was);
-  s.update({ title: 'b.md' });
+  await s.update({ title: 'b.md' });
   await s.settle();
   assert.equal(s.asks().critic, 2);
   await s.done();
@@ -126,9 +128,12 @@ test('3a.19a once asked, a reviewer stays asked though the person resolves the c
   await s.review('perf', 'approve', [{ line: 5, text: 'A nit.' }]);
   await s.review('critic', 'request_changes', WHY);
   await s.done();
-  s.revise({ threads: s.item().block.threads.map((/** @type {any} */ t) => (t.id.startsWith('perf') ? { ...t, status: 'resolved' } : t)) });
+  await s.revise({ threads: s.item().block.threads.map((/** @type {any} */ t) => (t.id.startsWith('perf') ? { ...t, status: 'resolved' } : t)) });
   await s.settle();
-  s.rt.act(s.t.id, s.item().id, '@status', { threadId: s.item().block.threads.find((/** @type {any} */ t) => t.id.startsWith('perf')).id, status: 'resolved' });
+  await s.rt.act(s.t.id, s.item().id, '@status', {
+    threadId: s.item().block.threads.find((/** @type {any} */ t) => t.id.startsWith('perf')).id,
+    status: 'resolved',
+  });
   await s.review('critic', 'request_changes', [{ line: 4, text: 'Still.' }]);
   assert.equal(s.item().asked[s.who('perf')], 'waits', 'nor does another’s request take the question back');
   assert.equal((await s.review('perf', 'approve')).ok, true);
@@ -142,7 +147,7 @@ test('3a.20 of two that objected, the one that was answered is asked, while the 
   await s.review('critic', 'request_changes', WHY);
   await s.review('perf', 'request_changes', [{ line: 4, text: 'For how long?' }]);
   await s.done();
-  s.address((t) => t.id.startsWith('critic'));
+  await s.address((t) => t.id.startsWith('critic'));
   await s.settle();
   assert.deepEqual([s.asks(), waitsOn(s.item())], [{ critic: 2, perf: 1 }, 'author']);
   await s.done();
@@ -151,8 +156,8 @@ test('3a.20 of two that objected, the one that was answered is asked, while the 
 test('3a.21 a review revised twice before a reviewer’s turn starts takes one turn, on the newest', async () => {
   const s = room({ required: ['critic'] });
   await s.settle();
-  s.revise();
-  s.revise();
+  await s.revise();
+  await s.revise();
   await s.settle();
   await s.review('critic', 'approve');
   assert.deepEqual([reviewState(s.item()), s.asks().critic], ['accepted', 1], 'what it was asked meanwhile starts no turn');
@@ -163,13 +168,13 @@ test('3a.34 closed, then its content changes: it’s in review, and its reviewer
   const s = room({ required: ['critic', 'you'] });
   await s.settle();
   await s.review('critic', 'request_changes', WHY);
-  s.rt.act(s.t.id, s.item().id, 'dismiss', {});
+  await s.rt.act(s.t.id, s.item().id, 'dismiss', {});
   assert.deepEqual([waitsOn(s.item()), s.item().asked], [null, {}]);
   await s.done();
-  s.address();
+  await s.address();
   await s.settle();
   assert.equal(s.asks().critic, 1, 'closed, an update in place asks no one');
-  s.revise();
+  await s.revise();
   await s.settle();
   assert.deepEqual([reviewState(s.item()), s.asks().critic], ['review', 2]);
   await s.done();
@@ -178,10 +183,10 @@ test('3a.34 closed, then its content changes: it’s in review, and its reviewer
 test('an agent the review doesn’t require is asked to re-review as before, and one it requires isn’t asked twice', async () => {
   const s = room({ required: ['perf'] });
   await s.settle();
-  assert.equal(s.tools('critic').review_block({ blockId: 'plan', comments: WHY }).ok, true);
+  assert.equal((await s.tools('critic').review_block({ blockId: 'plan', comments: WHY })).ok, true);
   await s.review('perf', 'request_changes', [{ line: 4, text: 'For how long?' }]);
   await s.done();
-  s.revise({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
+  await s.revise({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
   await s.settle();
   assert.deepEqual(s.asks(), { critic: 1, perf: 2 });
   const waiting = s.rt.delivery.waiting(s.se('perf').id).filter((/** @type {any} */ e) => e.source === 'rereview');

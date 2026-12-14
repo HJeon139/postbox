@@ -28,10 +28,10 @@ async function busy() {
 
 test('#2215 the person’s reply in a resolved thread reopens it', async () => {
   const { rt, t, theirs, item, settle } = setup();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
-  rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ threadId: 'critic-1', text: 'Actually no.' }] }, 1);
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ threadId: 'critic-1', text: 'Actually no.' }] }, 1);
   const th = item().block.threads[0];
   assert.equal(th.status, 'open');
   assert.deepEqual(
@@ -43,11 +43,11 @@ test('#2215 the person’s reply in a resolved thread reopens it', async () => {
 test('#2215 a resolve or reopen is refused on an outdated thread, a retired author’s review, past the open cap, or off a review', async () => {
   const { rt, t, mine, theirs, item, settle } = setup();
   const status = (/** @type {string} */ id, /** @type {any} */ values) => rt.act(t.id, id, '@status', values);
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nLast line.', previous: draft.content } }).ok, true);
+  assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nLast line.', previous: draft.content } })).ok, true);
   assert.equal(item().block.threads[0].status, 'outdated');
-  assert.throws(() => status(item().id, { threadId: 'critic-1', status: 'resolved' }), /text is gone from the draft/);
+  await assert.rejects(async () => status(item().id, { threadId: 'critic-1', status: 'resolved' }), /text is gone from the draft/);
   // Past the open threads a review holds, a reopen would refuse its agent’s every update.
   const open = Array.from({ length: REVIEW_THREADS_OPEN }, (_v, i) => ({
     id: `critic-${i + 2}`,
@@ -59,56 +59,56 @@ test('#2215 a resolve or reopen is refused on an outdated thread, a retired auth
   arrange.setItem(rt, t.id, item().id, { block: { ...item().block, threads: [...open, done] } });
   // A retired author’s review keeps its threads as they are.
   rt.s.sessions[mine.id].retiredFork = { at: Date.now() };
-  assert.throws(() => status(item().id, { threadId: 'done-1', status: 'open' }), /session here was retired/);
+  await assert.rejects(async () => status(item().id, { threadId: 'done-1', status: 'open' }), /session here was retired/);
   assert.equal(item().block.threads.at(-1).status, 'resolved');
   delete rt.s.sessions[mine.id].retiredFork;
-  assert.throws(() => status(item().id, { threadId: 'done-1', status: 'open' }), /wasn’t reopened/);
+  await assert.rejects(async () => status(item().id, { threadId: 'done-1', status: 'open' }), /wasn’t reopened/);
   assert.equal(item().block.threads.at(-1).status, 'resolved');
   // Off a review: a choice has no threads.
   assert.equal(
     rt.toolsFor(mine.id).show_block({ block: { id: 'pick', type: 'choice', version: 1, fallback: 'Pick', options: [{ id: 'a', label: 'A' }] } }).ok,
     true,
   );
-  assert.throws(() => status(item('pick').id, { threadId: 'x', status: 'resolved' }), /Only a thread on a review/);
+  await assert.rejects(async () => status(item('pick').id, { threadId: 'x', status: 'resolved' }), /Only a thread on a review/);
 });
 
 test('#2215 the person’s unread status is kept only on its own review, and never over a thread its text left', async () => {
   const { rt, t, mine, theirs, item, settle } = setup();
   assert.equal(rt.toolsFor(mine.id).show_block({ block: { ...draft, id: 'plan2' } }).ok, true);
-  for (const blockId of ['plan', 'plan2']) rt.toolsFor(theirs.id).review_block({ blockId, comments: [{ line: 3, text: 'Why first?' }] });
+  for (const blockId of ['plan', 'plan2']) await rt.toolsFor(theirs.id).review_block({ blockId, comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   await settle();
   // On the other review, critic-1 is the author’s to keep open.
   const other = item('plan2').block.threads.map((/** @type {any} */ th) => ({
     ...th,
     comments: [...th.comments, { author: '@researcher', text: 'Looking.' }],
   }));
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, id: 'plan2', threads: other } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, id: 'plan2', threads: other } });
   assert.equal(r.ok, true, r.message);
   assert.equal(item('plan2').block.threads[0].status, 'open');
   assert.doesNotMatch(r.message, /The person set/);
   // On its own review, the author resolved critic-1 and the person reopened it, unread: the revision that takes its
   // text makes it outdated, not open.
   const resolved = item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' }));
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: resolved } }).ok, true);
+  assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: resolved } })).ok, true);
   await settle();
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'open' });
-  const own = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nLast line.', previous: draft.content } });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'open' });
+  const own = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nLast line.', previous: draft.content } });
   assert.equal(own.ok, true, own.message);
   assert.equal(item().block.threads[0].status, 'outdated');
 });
 
 test('#2215 the refusal gives the sends held behind the live turn, and the instructions come once', async () => {
   const { rt, t, mine, item, release, settle } = await busy();
-  rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'One.' }] }, 1);
-  rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Two.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'One.' }] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Two.' }] }, 1);
   const taken = rt.delivery.take(mine.id, 'turn_held');
   assert.equal(taken.length, 2, 'one block’s sends, taken together');
   const [a, b] = taken.map((/** @type {any} */ e) => e.message.event);
   const message = { kind: 'event', event: b, earlier: [a], blockItemId: item().id };
   rt.running.turnOf(mine.id).pending.push({ message });
-  const r = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, previous: draft.content } });
+  const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, previous: draft.content } });
   assert.equal(r.ok, false);
   assert.match(r.message, /One\./);
   assert.match(r.message, /Two\./);
@@ -135,7 +135,7 @@ for (const [lead, queue] of /** @type {[string, (s: any) => void][]} */ ([
   test(`#2215 a turn led by ${lead} doesn’t take the person’s send on the same block with it`, async () => {
     const s = await busy();
     queue(s);
-    s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Mine.' }] }, 1);
+    await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'comment', comments: [{ line: 4, text: 'Mine.' }] }, 1);
     assert.equal(s.rt.delivery.take(s.mine.id, 'turn_lead').length, 1, 'the lead alone');
     assert.equal(s.rt.delivery.waiting(s.mine.id).length, 1, 'the send waits for a turn of its own');
     s.release();
@@ -144,11 +144,11 @@ for (const [lead, queue] of /** @type {[string, (s: any) => void][]} */ ([
 
 test('#2215 a slash command’s turn carries no notice: the resolve waits for the next turn', async () => {
   const { rt, t, mine, theirs, item, heard, settle } = setup();
-  rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await settle();
-  rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await rt.act(t.id, item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   const before = heard.length;
-  rt.delivery.send({
+  await rt.delivery.send({
     sessionId: mine.id,
     threadId: t.id,
     source: 'person',

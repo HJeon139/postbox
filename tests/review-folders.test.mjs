@@ -18,15 +18,15 @@ const DRAFT = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallba
 async function rooms(store) {
   store ??= await new Store(await tempDir('pb-review-folders-')).load();
   const { rt, t } = await setup(async () => {}, store);
-  const revise = (/** @type {any} */ session, /** @type {string} */ content, /** @type {any} */ turn = null) => {
-    const r = rt.toolsFor(session.id, turn).update_block({ block: { ...DRAFT, content } });
+  const revise = async (/** @type {any} */ session, /** @type {string} */ content, /** @type {any} */ turn = null) => {
+    const r = await rt.toolsFor(session.id, turn).update_block({ block: { ...DRAFT, content } });
     assert.equal(r.ok, true, r.message);
   };
-  const shown = (/** @type {string} */ title) => {
+  const shown = async (/** @type {string} */ title) => {
     const thread = rt.createThread({ projectId: 'p1', title, personaIds: [arrange.persona(rt, 'researcher').id] });
     const session = arrange.sessionsIn(rt, thread.id)[0];
     assert.equal(rt.toolsFor(session.id).show_block({ block: { ...DRAFT, content: 'The same text.' } }).ok, true);
-    revise(session, 'Changed.');
+    await revise(session, 'Changed.');
     return { thread, session };
   };
   const folders = async () => (await readdir(join(store.dir, 'reviews')).catch(() => [])).sort();
@@ -44,7 +44,7 @@ const textIn = async (/** @type {string} */ dir, /** @type {string} */ id) => {
 
 test('#2213 a deleted conversation’s texts go, and the same text in another stays', async () => {
   const { store, rt, shown, left } = await rooms();
-  const [a, b] = [shown('A'), shown('B')];
+  const [a, b] = [await shown('A'), await shown('B')];
   rt.deleteThread(a.thread.id);
   await left([b.thread.id]);
   assert.equal(await textIn(store.dir, b.thread.id), 'The same text.');
@@ -53,12 +53,12 @@ test('#2213 a deleted conversation’s texts go, and the same text in another st
 
 test('#2213 a topic thread’s texts go with its conversation', async () => {
   const { store, rt, shown, left } = await rooms();
-  const a = shown('A');
+  const a = await shown('A');
   const root = arrange.post(rt, a.thread.id, { kind: 'user', text: 'In a thread.' });
   const topic = rt.startTopic(a.thread.id, root.id).threadId;
   const there = rt.toolsFor(a.session.id, /** @type {any} */ ({ threadId: topic }));
   assert.equal(there.show_block({ block: { ...DRAFT, id: 'topic', content: 'One.' } }).ok, true);
-  assert.equal(there.update_block({ block: { ...DRAFT, id: 'topic', content: 'Two.' } }).ok, true);
+  assert.equal((await there.update_block({ block: { ...DRAFT, id: 'topic', content: 'Two.' } })).ok, true);
   await left([a.thread.id, topic]);
   rt.deleteThread(a.thread.id);
   await left([]);
@@ -68,12 +68,12 @@ test('#2213 a topic thread’s texts go with its conversation', async () => {
 test('#2213 an erase while a revision waits behind a held commit takes that revision’s text too', async () => {
   const h = await heldStore();
   const { store, rt, shown, revise, left } = await rooms(h.store);
-  const a = shown('A');
+  const a = await shown('A');
   await store.flush();
   h.hold();
   const commit = store.commit([{ type: 'settings', data: { theme: 'system' } }]);
   await h.atSync;
-  revise(a.session, 'Again.');
+  await revise(a.session, 'Again.');
   rt.deleteThread(a.thread.id);
   await left([`${a.thread.id}.erased`]);
   h.release();
@@ -84,7 +84,7 @@ test('#2213 an erase while a revision waits behind a held commit takes that revi
 
 test('#2213 an erase a crash cut off is finished at the next start: the files go if the thread did, and come back if not', async () => {
   const { store, rt, shown, left } = await rooms();
-  const [a, b, c] = [shown('A'), shown('B'), shown('C')];
+  const [a, b, c] = [await shown('A'), await shown('B'), await shown('C')];
   rt.deleteThread(a.thread.id);
   await left([b.thread.id, c.thread.id]);
   await store.close();
@@ -109,7 +109,7 @@ test('#2213 an erase the disk refused is undone by Retry, with the conversation�
   const h = await heldStore();
   const { store, rt, shown, left } = await rooms(h.store);
   store.onReload(() => settleErased(store));
-  const a = shown('A');
+  const a = await shown('A');
   await store.flush();
   h.hold();
   const commit = store.commit([{ type: 'settings', data: { theme: 'system' } }]);
@@ -131,7 +131,7 @@ test('#2213 an erase the disk refused is undone by Retry, with the conversation�
 
 test('#2213 in the store Postbox opens, Retry gives a folder its name back, and one that can’t be settled keeps neither the others nor the start from going on', async (t) => {
   const { store, shown } = await rooms();
-  const [a, b] = [shown('A'), shown('B')];
+  const [a, b] = [await shown('A'), await shown('B')];
   await store.flush();
   await store.close();
   const at = (/** @type {string} */ name) => join(store.dir, 'reviews', name);

@@ -38,7 +38,7 @@ const LOTS = 100 * DISK_RESERVE;
 
 test('#2219 a copy is its owner’s alone, in a folder of the review’s own, and nothing is left unfinished', async () => {
   const f = await withFile();
-  await f.call('show_block', reviewBlock('fig', FIG));
+  await f.call('show_block', await reviewBlock('fig', FIG));
   const [file] = f.review('fig').files;
   assert.deepEqual(await copiesIn(f), [`${f.t.id}/${f.review('fig').id}.files/${file.copy}`]);
   assert.equal((await stat(join(folderOf(f, 'fig'), file.copy))).mode & 0o777, 0o600);
@@ -67,7 +67,7 @@ test('#2219 the folder is synced once every copy has its name in it, before the 
   });
   syncBuiltinESMExports();
   t.after(() => syncBuiltinESMExports());
-  await f.call('show_block', reviewBlock('fig', [...FIG, { path: 'figs/b.png' }]));
+  await f.call('show_block', await reviewBlock('fig', [...FIG, { path: 'figs/b.png' }]));
   t.mock.restoreAll();
   syncBuiltinESMExports();
   assert.deepEqual(calls, ['named', 'named', 'synced', 'item']);
@@ -92,7 +92,7 @@ test('#2219 a file that changes while it’s copied is skipped, saying so, and n
       disk([LOTS], async (n) => (n === 2 ? change() : undefined)),
     );
     const id = what.replaceAll(' ', '-');
-    const r = await f.call('show_block', reviewBlock(id, FIG));
+    const r = await f.call('show_block', await reviewBlock(id, FIG));
     assert.equal(r.isError, false, r.text);
     assert.deepEqual(why(f, id), ['It changed while Postbox read it. Send it again once nothing is writing to it.'], what);
     assert.deepEqual(await copiesIn(f), [], what);
@@ -103,10 +103,10 @@ test('#2219 a good file there’s no room for is skipped in Postbox’s own word
   const f = await withFile(png(4, 3, 40 * MiB));
   const noRoom = ['There isn’t room for it on Postbox’s disk, which keeps 1 GB free. Once some space is freed, its agent can send it again.'];
   arrange.diskOf(f.rt, disk([DISK_RESERVE + 39 * MiB]));
-  await f.call('show_block', reviewBlock('first', FIG));
+  await f.call('show_block', await reviewBlock('first', FIG));
   assert.deepEqual(why(f, 'first'), noRoom);
   arrange.diskOf(f.rt, disk([LOTS, DISK_RESERVE]));
-  await f.call('show_block', reviewBlock('filled', FIG));
+  await f.call('show_block', await reviewBlock('filled', FIG));
   assert.deepEqual(why(f, 'filled'), noRoom);
   assert.deepEqual(await copiesIn(f), []);
 });
@@ -135,10 +135,10 @@ test('#2219 a write the disk refuses is no room when it’s full, and otherwise 
 
 test('#2219 a ninth replaced file removes the oldest from the disk, and the newest replaced ones stay', async () => {
   const f = await withFile(png(1, 3));
-  await f.call('show_block', reviewBlock('fig', FIG));
+  await f.call('show_block', await reviewBlock('fig', FIG));
   for (let i = 2; i <= 10; i++) {
     await writeFile(join(f.folder, 'figs/a.png'), png(i, 3));
-    await f.call('update_block', reviewBlock('fig', FIG));
+    await f.call('update_block', await reviewBlock('fig', FIG));
   }
   const it = f.review('fig');
   assert.deepEqual(
@@ -152,10 +152,10 @@ test('#2219 a ninth replaced file removes the oldest from the disk, and the newe
 
 test('#2219 what a crash left in a review’s folder goes at its next update, once that’s on disk', async () => {
   const f = await withFile();
-  await f.call('show_block', reviewBlock('fig', FIG));
+  await f.call('show_block', await reviewBlock('fig', FIG));
   const left = join(folderOf(f, 'fig'), 'f'.repeat(32));
   await writeFile(left, 'x');
-  await f.call('update_block', reviewBlock('fig', FIG, 'Reworded'));
+  await f.call('update_block', await reviewBlock('fig', FIG, 'Reworded'));
   await untilTurns(() => !existsSync(left), 'the unnamed copy removed');
   assert.equal((await copiesIn(f)).length, 1);
   assert.deepEqual(await copyOf(f, 'fig', f.review('fig').files[0]), png(4, 3));
@@ -163,7 +163,7 @@ test('#2219 what a crash left in a review’s folder goes at its next update, on
 
 test('#2219 a replaced copy stays until the update that let it go is on disk', async (t) => {
   const f = await withFile();
-  await f.call('show_block', reviewBlock('fig', FIG));
+  await f.call('show_block', await reviewBlock('fig', FIG));
   const left = join(folderOf(f, 'fig'), 'f'.repeat(32));
   await writeFile(left, 'x');
   /** @type {() => void} */
@@ -179,10 +179,10 @@ test('#2219 a replaced copy stays until the update that let it go is on disk', a
 
 test('#2219 a file an update keeps, let go of by another meanwhile, refuses that update rather than name a missing file', async () => {
   const f = await withFile();
-  await f.call('show_block', reviewBlock('fig', FIG));
-  const { args, settle, ...given } = await f.rt.assets.blockFiles(f.se.id, 'update_block', reviewBlock('fig', FIG, 'Reworded'));
+  await f.call('show_block', await reviewBlock('fig', FIG));
+  const { args, settle, ...given } = await f.rt.assets.blockFiles(f.se.id, 'update_block', await reviewBlock('fig', FIG, 'Reworded'));
   arrange.setItem(f.rt, f.t.id, f.review('fig').id, { files: [], pastFiles: [] });
-  const r = f.rt.toolsFor(f.se.id).update_block(args, given);
+  const r = await f.rt.toolsFor(f.se.id).update_block(args, given);
   assert.deepEqual(r, { ok: false, message: 'The update wasn’t applied: Another update changed this review’s files meanwhile. Send it again.' });
   await settle?.(false);
   assert.equal(f.review('fig').block.content, '![Today](figs/today.png)');
@@ -190,12 +190,12 @@ test('#2219 a file an update keeps, let go of by another meanwhile, refuses that
 
 test('#2219 a review whose files can’t be put in place is refused whole, saying why without a path, and keeps none', async () => {
   const f = await withFile();
-  await f.call('show_block', reviewBlock('other', FIG));
+  await f.call('show_block', await reviewBlock('other', FIG));
   const [before] = await copiesIn(f);
   // The conversation’s folder is a file, as nothing but a damaged data folder makes it.
   await rename(join(f.root, 'data/reviews', f.t.id), join(f.root, 'aside'));
   await writeFile(join(f.root, 'data/reviews', f.t.id), '');
-  const r = await f.call('show_block', reviewBlock('fig', FIG));
+  const r = await f.call('show_block', await reviewBlock('fig', FIG));
   assert.equal(r.isError, true);
   assert.match(r.text, /^The review wasn’t shown: Postbox couldn’t keep its files \((ENOTDIR|EEXIST)\)\. Tell the person/);
   assert.equal(f.review('fig'), undefined);
@@ -209,7 +209,7 @@ test('#2219 a Stop while a file is copied refuses the call, and no copy is left'
     f.rt,
     disk([LOTS], async (n) => (n === 2 ? void f.rt.stop(f.se.id, { by: 'you' }) : undefined)),
   );
-  const r = await f.call('show_block', reviewBlock('fig', FIG));
+  const r = await f.call('show_block', await reviewBlock('fig', FIG));
   assert.equal(r.isError, true, r.text);
   assert.match(r.text, /stopped or has ended/);
   assert.equal(f.review('fig'), undefined);
@@ -222,7 +222,7 @@ test('#2219 a conversation erased while a file is copied leaves nothing of it, a
     f.rt,
     disk([LOTS], async (n) => (n === 2 ? void f.rt.deleteThread(f.t.id) : undefined)),
   );
-  const r = await f.call('show_block', reviewBlock('fig', FIG));
+  const r = await f.call('show_block', await reviewBlock('fig', FIG));
   assert.equal(r.isError, true, r.text);
   assert.deepEqual(await copiesIn(f), []);
   const staged = [{ copy: 'a'.repeat(32), path: join(f.root, 'x'), placed: false }];
@@ -231,7 +231,7 @@ test('#2219 a conversation erased while a file is copied leaves nothing of it, a
 
 test('#2219 erasing a conversation removes its reviews’ files, and one cut off by a crash is finished at the next load', async () => {
   const f = await withFile();
-  await f.call('show_block', reviewBlock('fig', FIG));
+  await f.call('show_block', await reviewBlock('fig', FIG));
   const folder = join(f.root, 'data/reviews', f.t.id);
   const keep = await readFile(join(folderOf(f, 'fig'), f.review('fig').files[0].copy));
   f.rt.deleteThread(f.t.id);
@@ -267,12 +267,12 @@ test('#2219 a review that turns to code lists no skipped files, and one sent as 
   const f = await withFile();
   await writeFile(join(f.folder, 'figs/clip.zip'), 'PK\x03\x04');
   const zip = [{ path: 'figs/clip.zip' }];
-  await f.call('show_block', reviewBlock('fig', zip));
+  await f.call('show_block', await reviewBlock('fig', zip));
   assert.equal(f.review('fig').skipped.length, 1);
-  const code = (files) => ({ block: { ...reviewBlock('fig', files).block, format: 'code', language: 'js' } });
-  await f.call('update_block', code());
+  const code = async (files) => ({ block: { ...(await reviewBlock('fig', files)).block, format: 'code', language: 'js' } });
+  await f.call('update_block', await code());
   assert.deepEqual(f.review('fig').skipped, []);
-  const r = await f.call('update_block', code(zip));
+  const r = await f.call('update_block', await code(zip));
   assert.match(r.text, /Skipped “clip\.zip”/, 'its agent still hears');
   assert.deepEqual(f.review('fig').skipped, []);
 });

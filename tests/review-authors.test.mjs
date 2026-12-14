@@ -9,6 +9,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 const DRAFT = ['# Plan', '', 'We: the quoted text, then more.', 'Last line.'].join('\n');
 const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: DRAFT };
@@ -29,13 +30,13 @@ function shown() {
   });
   const [mine, theirs] = ['researcher', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
-  const item = () => store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'plan');
+  const item = () => reviewIn(rt, t.id, 'plan');
   return { rt, t, item, author: rt.toolsFor(mine.id), reviewer: rt.toolsFor(theirs.id) };
 }
 
-test('#1208 an agent that echoes the person’s comment as by “You” has its update applied, and the comment stays the person’s', () => {
+test('#1208 an agent that echoes the person’s comment as by “You” has its update applied, and the comment stays the person’s', async () => {
   const s = shown();
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
   // The agent has read the answer, as it does in the turn the answer starts.
   arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
   const thread = s.item().block.threads[0];
@@ -47,7 +48,7 @@ test('#1208 an agent that echoes the person’s comment as by “You” has its 
       { author: '@researcher', text: 'Cut to one line.' },
     ],
   };
-  const r = s.author.update_block({ block: { ...draft, content: DRAFT.replace(', then more', ''), threads: [echoed] } });
+  const r = await s.author.update_block({ block: { ...draft, content: DRAFT.replace(', then more', ''), threads: [echoed] } });
   assert.equal(r.ok, true, r.message);
   const after = s.item().block.threads.find((t) => t.id === thread.id);
   assert.deepEqual(
@@ -62,12 +63,12 @@ test('#1208 an agent that echoes the person’s comment as by “You” has its 
   assert.equal(after.status, 'outdated');
 });
 
-test('#1208 an echoed comment in a name that’s no one’s is dropped, the rest of the update applied, and the agent told', () => {
+test('#1208 an echoed comment in a name that’s no one’s is dropped, the rest of the update applied, and the agent told', async () => {
   const s = shown();
   const own = { id: 'r1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Check the end.' }] };
-  assert.equal(s.author.update_block({ block: { ...draft, threads: [own] } }).ok, true);
+  assert.equal((await s.author.update_block({ block: { ...draft, threads: [own] } })).ok, true);
   const odd = { ...own, comments: [...own.comments, { author: 'The person', text: 'Looks fine.' }, { author: '@researcher', text: 'Checked.' }] };
-  const r = s.author.update_block({ block: { ...draft, threads: [odd] } });
+  const r = await s.author.update_block({ block: { ...draft, threads: [odd] } });
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /1 comment in another name wasn’t added/, 'the agent hears what was left out');
   assert.deepEqual(
@@ -76,11 +77,11 @@ test('#1208 an echoed comment in a name that’s no one’s is dropped, the rest
   );
 });
 
-test('#1208 a review stored before the author rule still takes another agent’s review_block', () => {
+test('#1208 a review stored before the author rule still takes another agent’s review_block', async () => {
   const s = shown();
   const threads = [{ id: 'c1', status: 'open', line: 4, comments: [{ author: 'You', text: 'Cut it.' }] }];
   arrange.setItem(s.rt, s.t.id, s.item().id, { block: { ...s.item().block, threads } });
-  const r = s.reviewer.review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Say which text.' }] });
+  const r = await s.reviewer.review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Say which text.' }] });
   assert.equal(r.ok, true, r.message);
   assert.deepEqual(
     s.item().block.threads.map((t) => t.comments.map((c) => c.author)),
@@ -102,24 +103,24 @@ test('#1208 show_block refuses a review with a comment in another agent’s name
 });
 
 for (const label of ['The person', 'You'])
-  test(`#1208 an agent that resolves the person’s thread, echoing their comment as by “${label}”, has its words kept`, () => {
+  test(`#1208 an agent that resolves the person’s thread, echoing their comment as by “${label}”, has its words kept`, async () => {
     const s = shown();
-    s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
+    await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
     arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
     const thread = s.item().block.threads[0];
     const echoed = { ...thread, status: 'resolved', comments: [{ author: label, text: 'Shorter.' }] };
-    const r = s.author.update_block({ block: { ...draft, content: DRAFT.replace(', then more', ''), threads: [echoed] } });
+    const r = await s.author.update_block({ block: { ...draft, content: DRAFT.replace(', then more', ''), threads: [echoed] } });
     assert.equal(r.ok, true, r.message);
     const after = s.item().block.threads.find((t) => t.id === thread.id);
     // Its line’s text changed with the update, so it’s outdated (#2213).
     assert.deepEqual([after.status, after.comments.map((c) => [c.author, c.text])], ['outdated', [['you', 'Shorter.']]]);
   });
 
-test('#1208 its own thread echoed with a name the rule doesn’t take keeps its comments and takes its status', () => {
+test('#1208 its own thread echoed with a name the rule doesn’t take keeps its comments and takes its status', async () => {
   const s = shown();
   const own = { id: 'r1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Check the end.' }] };
-  assert.equal(s.author.update_block({ block: { ...draft, threads: [own] } }).ok, true);
-  const r = s.author.update_block({
+  assert.equal((await s.author.update_block({ block: { ...draft, threads: [own] } })).ok, true);
+  const r = await s.author.update_block({
     block: { ...draft, threads: [{ ...own, status: 'resolved', comments: [{ author: 'researcher', text: 'Check the end.' }] }] },
   });
   assert.equal(r.ok, true, r.message);
@@ -129,9 +130,9 @@ test('#1208 its own thread echoed with a name the rule doesn’t take keeps its 
   );
 });
 
-test('#1208 a comment sent as the person’s that they never wrote is left out, so nothing new reads as theirs', () => {
+test('#1208 a comment sent as the person’s that they never wrote is left out, so nothing new reads as theirs', async () => {
   const s = shown();
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, 1);
   arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
   const theirs = s.item().block.threads[0];
   const forged = [
@@ -144,7 +145,7 @@ test('#1208 a comment sent as the person’s that they never wrote is left out, 
     },
     { id: 'new', status: 'open', line: 4, comments: [{ author: 'You', text: 'Ship it.' }] },
   ];
-  const r = s.author.update_block({ block: { ...draft, threads: forged } });
+  const r = await s.author.update_block({ block: { ...draft, threads: forged } });
   assert.equal(r.ok, true, r.message);
   const personSaid = s.item().block.threads.flatMap((t) => t.comments.filter((c) => c.author === 'you').map((c) => c.text));
   assert.deepEqual(personSaid, ['Shorter.'], 'only what the person wrote');
@@ -152,11 +153,11 @@ test('#1208 a comment sent as the person’s that they never wrote is left out, 
   assert.match(r.message, /1 comment in another name wasn’t added \(you-1-1\)/);
 });
 
-test('#1208 a review stored before the author rule takes its agent’s update that echoes the old author', () => {
+test('#1208 a review stored before the author rule takes its agent’s update that echoes the old author', async () => {
   const s = shown();
   const threads = [{ id: 'c1', status: 'open', line: 4, comments: [{ author: 'You', text: 'Cut it.' }] }];
   arrange.setItem(s.rt, s.t.id, s.item().id, { block: { ...s.item().block, threads } });
-  const r = s.author.update_block({ block: { ...draft, threads: [{ ...threads[0], status: 'resolved' }] } });
+  const r = await s.author.update_block({ block: { ...draft, threads: [{ ...threads[0], status: 'resolved' }] } });
   assert.equal(r.ok, true, r.message);
   assert.deepEqual(
     s.item().block.threads.map((t) => [t.status, t.comments.map((c) => c.author)]),
@@ -174,10 +175,10 @@ test('#1208 show_block names a comment with no author plainly, and cuts a long o
   assert.ok(long.message.length < 400, long.message);
 });
 
-test('#1208 its own stored comment echoed under a name the rule doesn’t take, with a new reply, keeps both', () => {
+test('#1208 its own stored comment echoed under a name the rule doesn’t take, with a new reply, keeps both', async () => {
   const s = shown();
   const own = { id: 'r1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Check the date.' }] };
-  assert.equal(s.author.update_block({ block: { ...draft, threads: [own] } }).ok, true);
+  assert.equal((await s.author.update_block({ block: { ...draft, threads: [own] } })).ok, true);
   const sent = {
     ...own,
     status: 'resolved',
@@ -186,7 +187,7 @@ test('#1208 its own stored comment echoed under a name the rule doesn’t take, 
       { author: '@researcher', text: 'Checked.' },
     ],
   };
-  const r = s.author.update_block({ block: { ...draft, threads: [sent] } });
+  const r = await s.author.update_block({ block: { ...draft, threads: [sent] } });
   assert.equal(r.ok, true, r.message);
   assert.doesNotMatch(r.message, /wasn’t added/, 'the echo is the stored comment, not a dropped one');
   assert.deepEqual(
@@ -203,12 +204,12 @@ test('#1208 its own stored comment echoed under a name the rule doesn’t take, 
   );
 });
 
-test('#1208 a stored comment echoed twice is there once, under its own name', () => {
+test('#1208 a stored comment echoed twice is there once, under its own name', async () => {
   const s = shown();
   const own = { id: 'r1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Check the date.' }] };
-  assert.equal(s.author.update_block({ block: { ...draft, threads: [own] } }).ok, true);
+  assert.equal((await s.author.update_block({ block: { ...draft, threads: [own] } })).ok, true);
   const echo = { author: 'you', text: 'Check the date.' };
-  const r = s.author.update_block({ block: { ...draft, threads: [{ ...own, comments: [echo, echo, { author: '@researcher', text: 'Checked.' }] }] } });
+  const r = await s.author.update_block({ block: { ...draft, threads: [{ ...own, comments: [echo, echo, { author: '@researcher', text: 'Checked.' }] }] } });
   assert.equal(r.ok, true, r.message);
   assert.deepEqual(
     s.item().block.threads[0].comments.map((c) => [c.author, c.text]),

@@ -29,8 +29,8 @@ const WHY = [{ line: 3, text: 'Why first?' }];
 async function shown(page, title, opts = {}) {
   const r = await room.open(page, title, { content: TEXT, ...opts });
   const box = r.block;
-  const said = (/** @type {string} */ handle, /** @type {string} */ verdict, /** @type {any[]} */ comments = []) => {
-    const a = r.tools(handle).review_block({ blockId: r.blockId, verdict, comments });
+  const said = async (/** @type {string} */ handle, /** @type {string} */ verdict, /** @type {any[]} */ comments = []) => {
+    const a = await r.tools(handle).review_block({ blockId: r.blockId, verdict, comments });
     expect(a.ok, a.message).toBe(true);
   };
   const { rt } = room.app;
@@ -43,11 +43,11 @@ async function shown(page, title, opts = {}) {
     you: (/** @type {string} */ verdict, /** @type {any[]} */ comments = [], /** @type {string} */ person = 'pn_sam') =>
       rt.act(r.where, r.itemOf().id, 'submit', { verdict, comments, settles: [] }, r.itemOf().revision ?? 1, { id: person, keep() {} }),
     /** The author has read what was said, and handles every comment with the text as it was. */
-    address() {
+    async address() {
       const it = r.itemOf();
       if (it.answer) rt.threads.patchItem(r.where, it.id, { answer: { ...it.answer, read: true } });
       const threads = it.block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
-      const a = r.tools('author').update_block({ block: { ...it.block, threads } });
+      const a = await r.tools('author').update_block({ block: { ...it.block, threads } });
       expect(a.ok, a.message).toBe(true);
     },
   };
@@ -74,10 +74,10 @@ test('a review between agents waits on them and needs nothing of you; once they 
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
   expect(await border(r.block, '--line')).toEqual(['2px', true, 'solid']);
 
-  r.said('critic', 'approve');
+  await r.said('critic', 'approve');
   await expect(r.waits).toHaveText('Waiting on perf');
   await expect(r.line).toContainText('criticapproved');
-  r.said('perf', 'approve');
+  await r.said('perf', 'approve');
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
   await expect(r.line).toContainText('Youhaven’t reviewed it yet');
   expect(await border(r.block, '--text')).toEqual(['2px', true, 'solid']);
@@ -92,18 +92,18 @@ test('a review between agents waits on them and needs nothing of you; once they 
 
 test('rejected, it waits on its author; a change puts it in review again; closed, it says how it ended', async ({ page }) => {
   const r = await shown(page, 'Rejected', { required: ['critic', 'you'] });
-  r.said('critic', 'request_changes', WHY);
+  await r.said('critic', 'request_changes', WHY);
   await expect(r.state).toHaveText('Rejected');
   await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.line).toContainText('criticasked for changes');
   expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
-  r.address();
+  await r.address();
   await expect(r.line).toContainText('criticasked for changes; author answered');
-  r.reviseTo(`${TEXT}\nMore.`, TEXT);
+  await r.reviseTo(`${TEXT}\nMore.`, TEXT);
   await expect(r.state).toHaveText('In review');
   await expect(r.line).toContainText('critichasn’t reviewed revision 2 yet');
 
-  r.said('critic', 'request_changes', [{ line: 1, text: 'No.' }]);
+  await r.said('critic', 'request_changes', [{ line: 1, text: 'No.' }]);
   await expect(r.state).toHaveText('Rejected');
   await r.block.getByRole('button', { name: 'Dismiss' }).click();
   await expect(r.state).toHaveText('Closed · rejected');
@@ -113,9 +113,9 @@ test('rejected, it waits on its author; a change puts it in review again; closed
 
 test('an older revision on screen says which the state is of', async ({ page }) => {
   const r = await shown(page, 'Older', { required: ['critic', 'perf'] });
-  r.reviseTo(`${TEXT}\nMore.`, TEXT);
-  r.said('critic', 'approve');
-  r.said('perf', 'approve');
+  await r.reviseTo(`${TEXT}\nMore.`, TEXT);
+  await r.said('critic', 'approve');
+  await r.said('perf', 'approve');
   await expect(r.state).toHaveText('Accepted');
   await r.block.locator('.rv-revision').click();
   await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
@@ -144,16 +144,16 @@ test('two people: a request for changes is its own person’s, and the other rea
   ])
     rt.store.emit('person', { id, name, profile: {}, identity: { provider: 'test', issuer: 'test', subject: id }, username: id });
   const r = await shown(page, 'Two people', { required: ['you'] });
-  r.you('request_changes', WHY, 'pn_robin');
+  await r.you('request_changes', WHY, 'pn_robin');
   await expect(r.line).toContainText('Robin Leeasked for changes');
-  r.you('approve', [], 'pn_sam');
+  await r.you('approve', [], 'pn_sam');
   await expect(r.state).toHaveText('Rejected');
   await expect(r.line).toHaveText('Robin Leeasked for changesSam Roeapproved');
-  r.address();
+  await r.address();
   await expect(r.waits).toHaveText('Waiting on Robin Lee');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
   expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
-  r.you('approve', [], 'pn_robin');
+  await r.you('approve', [], 'pn_robin');
   await expect(r.state).toHaveText('Accepted');
 });
 
@@ -166,7 +166,7 @@ test('asked again about your own request, the line says it was answered, and Req
   await radio('Request changes').click();
   await r.block.getByRole('button', { name: 'Submit review' }).click();
   await expect(r.state).toHaveText('Rejected');
-  r.address();
+  await r.address();
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
   await expect(r.line).toHaveText('Youasked for changes; author answered');
   await expect(radio('Request changes')).toHaveAccessibleDescription(/You asked for changes to revision 1\. Comment to say what’s still missing/);
@@ -181,8 +181,8 @@ test('on a review that doesn’t require you, the note before Submit says what y
   await expect(note).toHaveText('You’ll be asked to approve it too');
   await r.block.getByRole('radio', { name: 'Comment' }).click();
   await expect(note).toHaveText('');
-  r.said('critic', 'approve');
-  r.said('perf', 'approve');
+  await r.said('critic', 'approve');
+  await r.said('perf', 'approve');
   await expect(r.state).toHaveText('Accepted');
   await r.block.getByRole('radio', { name: 'Approve' }).click();
   await expect(note).toHaveText('');
@@ -197,7 +197,7 @@ test('an approval settles what this page showed as addressed, not what the autho
       .then((x) => x.json())
       .then((s) => s.config.me.id),
   );
-  r.you('request_changes', [...WHY, { line: 5, text: 'For how long?' }], me);
+  await r.you('request_changes', [...WHY, { line: 5, text: 'For how long?' }], me);
   const { rt } = room.app;
   const it = r.itemOf();
   rt.threads.patchItem(r.where, it.id, { answer: { ...it.answer, read: true } });
@@ -208,14 +208,14 @@ test('an approval settles what this page showed as addressed, not what the autho
         threads: r.itemOf().block.threads.map((/** @type {any} */ t, /** @type {number} */ i) => (i < n ? { ...t, status: 'resolved' } : t)),
       },
     });
-  expect(handled(1).ok).toBe(true);
+  expect((await handled(1)).ok).toBe(true);
   const waiting = r.block.locator('.rv-waiting');
   await expect(waiting).toHaveText('1 open, 1 of yours addressed');
   await r.block.getByRole('radio', { name: 'Approve' }).click();
   await expect(r.block.locator('.rv-also')).toHaveText('Approve also resolves your addressed comment');
   // The other is addressed while the press is on its way.
   await page.route('**/act', async (route) => {
-    expect(handled(2).ok).toBe(true);
+    expect((await handled(2)).ok).toBe(true);
     await route.continue();
   });
   await r.block.getByRole('button', { name: 'Submit review' }).click();
@@ -254,12 +254,12 @@ for (const [width, topic] of /** @type {[number, boolean][]} */ ([
       expect(fits, `${state} is whole`).toBe(true);
     };
     await same('In review');
-    r.said('critic', 'request_changes', WHY);
+    await r.said('critic', 'request_changes', WHY);
     await same('Rejected');
-    for (const h of ['critic', 'perf', 'style']) r.said(h, 'approve');
+    for (const h of ['critic', 'perf', 'style']) await r.said(h, 'approve');
     await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
     await same('In review');
-    r.you('approve');
+    await r.you('approve');
     await same('Accepted');
     // A row of its own for the state, or one row for all: a button left alone under the rest is neither.
     const rows = new Set(was.map(([, y]) => Math.round(y / 34)));
@@ -270,14 +270,14 @@ for (const [width, topic] of /** @type {[number, boolean][]} */ ([
 test('by screen reader, the block’s name says the state and whom it waits on, full screen too, and nothing is announced', async ({ page }) => {
   const r = await shown(page, 'By name', { required: ['critic', 'you'] });
   await expect(r.block).toHaveAccessibleName('plan.md In review Waiting on critic');
-  r.said('critic', 'approve');
+  await r.said('critic', 'approve');
   await expect(r.block).toHaveAccessibleName('plan.md In review Waiting on you');
   await expect(r.block.locator('.block-head [role="status"], .block-head [aria-live], .rv-who[aria-live]')).toHaveCount(0);
   await r.block.getByRole('button', { name: 'Full screen' }).click();
   const full = page.getByRole('dialog', { name: 'plan.md In review Waiting on you' });
   await expect(full).toBeVisible();
   expect(await border(full, '--text')).toEqual(['2px', true, 'solid']);
-  r.you('request_changes', WHY);
+  await r.you('request_changes', WHY);
   await expect(page.getByRole('dialog', { name: 'plan.md Rejected Waiting on author' })).toBeVisible();
   await page.keyboard.press('Escape');
 });

@@ -26,7 +26,7 @@ async function asked(/** @type {import('@playwright/test').Page} */ page, /** @t
     { line: 1, text: 'Why first?' },
     { line: 23, col: 1, endLine: 23, endCol: 7, quote: 'Line 12', text: 'Why last?' },
   ];
-  const x = r.tools('critic').review_block({ blockId: r.blockId, comments });
+  const x = await r.tools('critic').review_block({ blockId: r.blockId, comments });
   expect(x.ok, x.message).toBe(true);
   await synced(page, room.app);
   const key = r.itemOf().id;

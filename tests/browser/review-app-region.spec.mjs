@@ -127,7 +127,7 @@ test('#856 a region on another version of the app is listed, not drawn', async (
     region: regionIn(size, { x: 0.1, y: 0.1, w: 0.3, h: 0.3, version }),
     comments: [{ author: '@researcher', text: `On v${version}.` }],
   });
-  update({ threads: [thread('a1', 'region 1', 1), thread('a2', 'region 2', 2)] });
+  await update({ threads: [thread('a1', 'region 1', 1), thread('a2', 'region 2', 2)] });
   await expect(block.locator('.rv-marks .rv-region[data-region="1"]'), 'the region on the version shown is drawn').toHaveCount(1);
   await expect(block.locator('.rv-marks .rv-region[data-region="2"]'), 'the one on v2 isn’t').toHaveCount(0);
   await expect(

@@ -57,7 +57,7 @@ for (const [wider, em] of /** @type {[string, number][]} */ ([
     const { rt, origin } = room.app;
     const other = arrange.post(rt, r.thread.id, { kind: 'user', text: 'Beside it, a thread.' });
     const { threadId } = rt.startTopic(r.thread.id, other.id);
-    r.reviseTo(`${TEXT}\nMore.`, TEXT);
+    await r.reviseTo(`${TEXT}\nMore.`, TEXT);
     await synced(page, room.app);
     const label = r.block.getByRole('radio', { name: 'Preview' });
     const plain = (await label.evaluate((b) => b.scrollWidth)) - 22;
@@ -87,12 +87,12 @@ for (const [wider, em] of /** @type {[string, number][]} */ ([
       }
     };
     await held('in review');
-    const verdict = (/** @type {string} */ v, /** @type {any[]} */ comments = []) =>
-      expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: v, comments }).ok).toBe(true);
-    verdict('request_changes', [{ line: 3, text: 'Why first?' }]);
+    const verdict = async (/** @type {string} */ v, /** @type {any[]} */ comments = []) =>
+      expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: v, comments })).ok).toBe(true);
+    await verdict('request_changes', [{ line: 3, text: 'Why first?' }]);
     await expect(r.block.locator('.rv-state')).toHaveText('Rejected');
     await held('rejected');
-    verdict('approve');
+    await verdict('approve');
     await expect(r.block.locator('.rv-waits-you')).toBeVisible();
     await held('waiting on you');
     await r.block.locator('.rv-revision').click();

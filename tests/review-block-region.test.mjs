@@ -6,7 +6,7 @@ import { setup } from './blocks-fixture.mjs';
 
 const box = { x: 120, y: 90, w: 200, h: 45, width: 1000, height: 300, version: 1 };
 
-test('#856 review_block refuses a region comment on a markdown review', () => {
+test('#856 review_block refuses a region comment on a markdown review', async () => {
   const s = setup();
   const a = s.rt.createPersona({ handle: 'author' });
   const b = s.rt.createPersona({ handle: 'editor' });
@@ -16,7 +16,7 @@ test('#856 review_block refuses a region comment on a markdown review', () => {
     block: { id: 'rv-md', type: 'review', version: 1, fallback: 'Review doc', format: 'markdown', content: 'Line one.' },
   });
   assert.equal(shown.ok, true, shown.message);
-  const r = s.rt.toolsFor(editor.id).review_block({
+  const r = await s.rt.toolsFor(editor.id).review_block({
     blockId: 'rv-md',
     verdict: 'comment',
     comments: [{ line: 1, anchor: 'region 1', region: box, text: 'Not an app.' }],

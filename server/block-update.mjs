@@ -7,16 +7,13 @@ import { ASKING, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { reviewState } from '../shared/review-states.mjs';
-import { appCodeOf } from './apps.mjs';
 import { shownBy } from './block-changes.mjs';
 import { answerWaits, unreadAnswer } from './block-unread.mjs';
-import { written } from './block-written.mjs';
+import { planOf, saver, written } from './block-written.mjs';
 import { echoedId } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
-import { addRequired, takeRequired } from './review-required.mjs';
-import { unreadOn } from './review-status.mjs';
-import { toldText } from './review-told.mjs';
-import { reviewUpdate } from './review-update.mjs';
+import { takeRequired } from './review-required.mjs';
+import { updateReview } from './review-updated.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -32,13 +29,14 @@ export function answerDelivered(apps, threadId, message) {
     apps.threads.patchItem(threadId, it.id, { answer: { ...it.answer, read: true } });
 }
 
+/** @typedef {{ ok: boolean, message: string, asksNoOne?: boolean, left?: string }} Answer */
 /**
  * update_block { block }, for the session’s turn. Its closure in Runtime.toolsFor read turn, se(), threadId() and
  * endSegment(), so they come as parameters. left: what a host’s agent must still hear, which read “sent” before this.
  * @param {any} apps @param {string} sessionId @param {{ block: any }} args @param {any} at
  * @param {import('./review-files.mjs').GivenFiles} [given]  a review’s files, read for this
  *   update (#780); held is set once the item holds them, so keptIfShown keeps them (#828)
- * @returns {{ ok: boolean, message: string, asksNoOne?: boolean, left?: string }}
+ * @returns {Answer | Promise<Answer>}  a review’s once its comments are stored
  */
 export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   const kind = updateKind(block);
@@ -58,34 +56,10 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   if (whole.type !== undefined && type !== whole.type) return { ok: false, message: 'An update can’t change a block’s type.' };
   // Any other update asks again, so it reopens a block you already answered. Not over an answer the agent hasn’t
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
+  if (type === 'review')
+    return updateReview(apps, sessionId, found.id, { ...at, where }, { block: v?.block, alone: kind === 'threads', entries, wrong, names, given });
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
-  if (type !== 'review') return written(apps, { ...at, where }, found, v?.block, { given, reviews: {} });
-  const list = addRequired(apps, se(), found, names);
-  if (list.message) return { ok: false, message: `${list.message} The update wasn’t applied.` };
-  const alone = kind === 'threads';
-  const { threads: _t, ...asItIs } = found.block;
-  const { existing, block: next, reviews, told } = reviewUpdate(found, v?.block ?? asItIs, entries, unreadOn(apps, sessionId, found));
-  const errors = keptErrors(apps, next);
-  if (errors.length) return { ok: false, message: `The update wasn’t applied: ${errors.join(' ')}` };
-  const { wrote, ...done } = written(apps, { ...at, where }, existing, next, { given, reviews, required: list.required, alone });
-  if (!done.ok) return done;
-  const { note, left } = toldText(told, wrong, wrote);
-  const app = alone && existing.block.format === 'app' && appCodeOf(apps, existing.block.appId) !== existing.appCode ? newCodeText(existing) : '';
-  return { ...done, message: `${done.message}${note}${app}${list.note ?? ''}`, ...(left || app ? { left: `${left}${app}`.trim() } : {}) };
-}
-
-/**
- * What an agent that changed only threads is told when its review isn’t on the app’s code as it is. An open review is,
- * since new code is its next revision (app-review.mjs), but not one that’s closed, or in another conversation than the
- * app, nor one from before its code was recorded (#2214), which may be. @param {any} it
- */
-const newCodeText = (it) =>
-  ` The app ${it.appCode === undefined ? 'may have' : 'has'} changed since revision ${it.revision ?? 1}: send the whole block to ask about it.`;
-
-/** Why a review, as its update leaves it, can’t be written: the catalog’s reasons. @param {any} apps @param {any} block */
-function keptErrors(apps, block) {
-  const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
-  return v.ok ? [] : v.errors;
+  return written(apps, { ...at, where, save: saver(apps, where, found.id) }, found, v?.block, planOf(apps, found, v?.block, { given }));
 }
 
 /**

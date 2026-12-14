@@ -28,12 +28,11 @@ function keptPrevious(block, was) {
  * closed one stays closed and asks no one. The reply says where the review stands; wrote, whether it changed anything;
  * asksNoOne, that no one is asked, which a host’s agent isn’t there to read in the call (remote/turns-tools.mjs). Read
  * before the write, which patches the item in place.
- * @param {any} apps @param {{ where: string, se: () => any, turn: any }} at @param {any} existing @param {any} sent  the update, checked
- * @param {{ now: number, reviews: Record<string, any>, skips: Record<string, any>, required?: any[] }} given  reviews: the
- *   comments of an answer from before they were threads, made so (answerThreads), which would be made again if it weren’t
- *   kept; required: the reviewers it names, for a review that named none
+ * @param {any} apps @param {import('./block-written.mjs').Writes} at @param {any} existing @param {any} sent  the update, checked
+ * @param {{ now: number, skips: Record<string, any>, required?: any[] }} given  required: the reviewers it names, for a
+ *   review that named none
  */
-export function keptReview(apps, { where, se, turn }, existing, sent, { now, reviews, skips, required }) {
+export function keptReview(apps, { where, se, turn, save }, existing, sent, { now, skips, required }) {
   const { outcome } = existing.block;
   const block = { ...keptPrevious(sent, existing.block), ...(outcome === undefined ? {} : { outcome }) };
   const wrote = [...changedKeys(block, existing.block), ...skipsNamed(skips)];
@@ -41,14 +40,13 @@ export function keptReview(apps, { where, se, turn }, existing, sent, { now, rev
   const answered = open ? answeredBy(existing, block.threads ?? []) : null;
   const ask = open ? rereview(apps, se(), { ...existing, required: required ?? existing.required }, { block }, where) : () => [];
   const answers = {
-    // Its threads and its reviews are written together: either alone would lose what an old answer said (answerThreads).
-    ...(wrote.length || 'reviews' in reviews ? { block, updatedAt: now, ...reviews, ...skips } : {}),
+    ...(wrote.length ? { block, updatedAt: now, ...skips } : {}),
     ...(answered ? { reviews: answered } : {}),
     ...(required ? { required, asked: {} } : {}),
   };
   const next = open ? nextTurn(apps, where, { ...existing, ...answers }, turn) : null;
   const patch = { ...answers, ...next?.patch };
-  if (Object.keys(patch).length) apps.threads.patchItem(where, existing.id, patch);
+  if (Object.keys(patch).length) save(patch);
   const asked = [...ask(), ...(next?.ask() ?? [])];
   const it = apps.store.pending.item(where, existing.id);
   const asksNoOne = !asked.length && ['author', null].includes(waitsOn(it));

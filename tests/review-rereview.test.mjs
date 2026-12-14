@@ -10,11 +10,11 @@ import { base, setup, sleep, V1 } from './review-rereview-fixture.mjs';
 
 test('#2216 the author’s resolve of a reviewer’s thread makes it addressed; its own thread resolves', async () => {
   const s = setup();
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
   await s.settle();
   const own = { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@author', text: 'Mine.' }] };
-  s.update({ threads: [...s.item().block.threads, own] });
-  s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
+  await s.update({ threads: [...s.item().block.threads, own] });
+  await s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
   assert.equal(s.thread('critic-1').status, 'addressed');
   assert.equal(s.thread('own-1').status, 'resolved');
   await s.settle();
@@ -26,12 +26,12 @@ test('#2216 the author’s resolve of a reviewer’s thread makes it addressed; 
 
 test('#2216 a revision over a reviewer’s threads makes one re-review for it; one that touches none makes none', async () => {
   const s = setup();
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
-  s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', verdict: 'comment', comments: [{ line: 5, text: 'Fine.' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', verdict: 'comment', comments: [{ line: 5, text: 'Fine.' }] });
   await s.settle();
   // Line 3 changes, and critic’s thread is addressed; perf’s line 5 stays as it was.
   const v2 = V1.replace('We index first.', 'We index first, since the queue waits on it.');
-  s.update({ content: v2, previous: V1, threads: s.item().block.threads.map((th) => (th.id === 'critic-1' ? { ...th, status: 'resolved' } : th)) });
+  await s.update({ content: v2, previous: V1, threads: s.item().block.threads.map((th) => (th.id === 'critic-1' ? { ...th, status: 'resolved' } : th)) });
   await s.settle();
   assert.equal(s.rereviews('critic').length, 1);
   assert.equal(s.rereviews('perf').length, 0, 'perf’s thread is untouched');
@@ -55,14 +55,14 @@ test('#2216 one turn takes a reviewer’s re-reviews however many revisions wait
   const s = setup(async (handle, m) => {
     if (handle === 'critic' && hold && m.kind !== 'event') await new Promise((r) => (release = r));
   });
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
   // critic is busy with the person’s message while three revisions land over its thread.
   s.rt.sendMessage(s.t.id, { text: '@critic look at the rest too' });
   for (let i = 0; i < 100 && !s.heard.some((h) => h.handle === 'critic'); i++) await sleep(5);
   let content = V1;
   for (const n of [2, 3, 4]) {
     const next = content.replace(/We index first[^\n]*/, `We index first (revision ${n}).`);
-    s.update({ content: next, previous: content });
+    await s.update({ content: next, previous: content });
     content = next;
   }
   hold = false;
@@ -75,7 +75,7 @@ test('#2216 one turn takes a reviewer’s re-reviews however many revisions wait
 
 test('#2216 a reviewer’s approve settles its addressed threads, and still wakes the author; resolve and reopen name threads', async () => {
   const s = setup();
-  s.rt.toolsFor(s.critic.id).review_block({
+  await s.rt.toolsFor(s.critic.id).review_block({
     blockId: 'plan',
     verdict: 'request_changes',
     comments: [
@@ -84,12 +84,12 @@ test('#2216 a reviewer’s approve settles its addressed threads, and still wake
     ],
   });
   await s.settle();
-  s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
+  await s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
   assert.deepEqual(
     s.item().block.threads.map((th) => th.status),
     ['addressed', 'addressed'],
   );
-  const reopened = s.rt
+  const reopened = await s.rt
     .toolsFor(s.critic.id)
     .review_block({ blockId: 'plan', verdict: 'request_changes', reopen: ['critic-2'], comments: [{ threadId: 'critic-2', text: 'Not yet.' }] });
   assert.equal(reopened.ok, true, reopened.message);
@@ -97,15 +97,15 @@ test('#2216 a reviewer’s approve settles its addressed threads, and still wake
   assert.equal(s.thread('critic-1').status, 'addressed', 'a re-review settles only what it names, or approves');
   await s.settle();
   const before = s.heard.filter((h) => h.handle === 'author' && h.message.event?.action === 'review').length;
-  const approved = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'approve' });
+  const approved = await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'approve' });
   assert.equal(approved.ok, true, approved.message);
   assert.equal(s.thread('critic-1').status, 'resolved', 'approve settles its addressed threads');
   assert.equal(s.thread('critic-2').status, 'open', 'an open one stays open');
   await s.settle();
   assert.equal(s.heard.filter((h) => h.handle === 'author' && h.message.event?.action === 'review').length, before + 1, 'the approval wakes the author');
   // Only its own threads.
-  s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [{ line: 5, text: 'Fine.' }] });
-  const theirs = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', resolve: ['perf-3'] });
+  await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [{ line: 5, text: 'Fine.' }] });
+  const theirs = await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', resolve: ['perf-3'] });
   assert.equal(theirs.ok, false);
   assert.match(theirs.message, /perf-3 isn’t a thread you started/);
   assert.equal(s.thread('perf-3').status, 'open');
@@ -113,11 +113,11 @@ test('#2216 a reviewer’s approve settles its addressed threads, and still wake
 
 test('#2216 the person settles any addressed thread', async () => {
   const s = setup();
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await s.settle();
-  s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
+  await s.update({ threads: s.item().block.threads.map((th) => ({ ...th, status: 'resolved' })) });
   assert.equal(s.thread('critic-1').status, 'addressed');
-  s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
+  await s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'critic-1', status: 'resolved' });
   assert.equal(s.thread('critic-1').status, 'resolved');
 });
 
@@ -127,19 +127,19 @@ test('#2216 a reviewer’s re-review turn leaves the person’s unread answer to
   const s = setup(async (handle, m) => {
     if (m.kind !== 'event' && !release[handle]) await new Promise((r) => (release[handle] = r));
   });
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await s.settle();
   // Both are busy: critic’s re-review and the person’s answer to revision 2 wait.
   s.rt.sendMessage(s.t.id, { text: '@author @critic keep going' });
   for (let i = 0; i < 100 && !(release.author && release.critic); i++) await sleep(5);
-  s.update({ content: V1.replace('We index first.', 'We index first, now.'), previous: V1 });
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }] }, 2);
+  await s.update({ content: V1.replace('We index first.', 'We index first, now.'), previous: V1 });
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }] }, 2);
   release.critic();
   for (let i = 0; i < 100 && !s.rereviews('critic').length; i++) await sleep(5);
   await sleep(20);
   assert.equal(s.rereviews('critic').length, 1);
   assert.equal(s.item().answer.read, false, 'the author hasn’t read it');
-  const r = s.rt.toolsFor(s.author.id).update_block({ block: { ...base, content: V1, threads: s.item().block.threads } });
+  const r = await s.rt.toolsFor(s.author.id).update_block({ block: { ...base, content: V1, threads: s.item().block.threads } });
   assert.equal(r.ok, false, 'so an update over it is refused (#123)');
   release.author();
   await s.settle();
@@ -147,9 +147,9 @@ test('#2216 a reviewer’s re-review turn leaves the person’s unread answer to
 
 test('#2216 an author turn that only replies, without revising or addressing, wakes no reviewer', async () => {
   const s = setup();
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await s.settle();
-  s.update({ threads: s.item().block.threads.map((th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'Looking.' }] })) });
+  await s.update({ threads: s.item().block.threads.map((th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'Looking.' }] })) });
   await s.settle();
   assert.equal(s.thread('critic-1').status, 'open');
   assert.equal(s.rereviews('critic').length, 0);
@@ -159,29 +159,31 @@ test('#2216 a reviewer that answers “not yet” in its addressed thread, with 
   for (const next of ['adds a section', 'replies', 'sends it resolved, then replies', 'renames it, then replies']) {
     const s = setup();
     const review = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
-    review({ verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
+    await review({ verdict: 'request_changes', comments: [{ line: 3, text: 'Why first?' }] });
     await s.settle();
     const resolved = () => s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' }));
-    s.update({ threads: resolved() });
+    await s.update({ threads: resolved() });
     await s.settle();
     assert.equal(s.rereviews('critic').length, 1);
-    assert.equal(review({ verdict: 'request_changes', comments: [{ threadId: 'critic-1', text: 'Still not said.' }] }).ok, true);
+    assert.equal((await review({ verdict: 'request_changes', comments: [{ threadId: 'critic-1', text: 'Still not said.' }] })).ok, true);
     await s.settle();
     assert.equal(s.thread('critic-1').status, 'addressed', 'a reply leaves it addressed');
     const { content } = s.item().block;
     // With nothing said there, it isn’t an answer.
-    if (next.startsWith('sends it resolved')) s.update({ threads: resolved() });
-    if (next === 'adds a section') s.update({ content: `${content}\n\nWhy first: it is cheap.`, previous: content, threads: resolved() });
-    if (next.startsWith('renames it')) s.update({ title: 'plan-2.md', threads: resolved() });
+    if (next.startsWith('sends it resolved')) await s.update({ threads: resolved() });
+    if (next === 'adds a section') await s.update({ content: `${content}\n\nWhy first: it is cheap.`, previous: content, threads: resolved() });
+    if (next.startsWith('renames it')) await s.update({ title: 'plan-2.md', threads: resolved() });
     await s.settle();
     if (next !== 'adds a section') assert.equal(s.rereviews('critic').length, 1, next);
     if (next.endsWith('replies'))
-      s.update({ threads: resolved().map((/** @type {any} */ th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'It says so now.' }] })) });
+      await s.update({
+        threads: resolved().map((/** @type {any} */ th) => ({ ...th, comments: [...th.comments, { author: '@author', text: 'It says so now.' }] })),
+      });
     await s.settle();
     assert.equal(s.rereviews('critic').length, 2, next);
     assert.match(formatMessage(s.rereviews('critic')[1].message), /critic-1/);
     // Once is enough: the next update, with nothing new from its starter, asks no one.
-    s.update({ title: 'plan-3.md', threads: resolved() });
+    await s.update({ title: 'plan-3.md', threads: resolved() });
     await s.settle();
     assert.equal(s.rereviews('critic').length, 2, `${next}, and then nothing new`);
   }
@@ -189,16 +191,16 @@ test('#2216 a reviewer that answers “not yet” in its addressed thread, with 
 
 test('#2216 a word in someone else’s addressed thread asks no one again', async () => {
   const s = setup();
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
-  s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [{ line: 5, text: 'How fast?' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [{ line: 5, text: 'How fast?' }] });
   await s.settle();
   const resolved = () => s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status: 'resolved' }));
-  s.update({ threads: resolved() });
+  await s.update({ threads: resolved() });
   await s.settle();
   const perfs = s.item().block.threads.find((/** @type {any} */ th) => th.comments[0].author === '@perf').id;
-  s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ threadId: perfs, text: 'I’d like to know too.' }] });
+  await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [{ threadId: perfs, text: 'I’d like to know too.' }] });
   await s.settle();
-  s.update({ title: 'plan-2.md', threads: resolved() });
+  await s.update({ title: 'plan-2.md', threads: resolved() });
   await s.settle();
   assert.deepEqual([s.rereviews('critic').length, s.rereviews('perf').length], [1, 1]);
 });

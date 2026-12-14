@@ -93,7 +93,7 @@ test('#468 text being typed stays in its comment box when another agent comments
   for (let i = 0; i < 5; i++) await box.press('ArrowLeft');
   expect(await box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart), 'the person moved the caret').toBe(24);
 
-  const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({
+  const reviewed = await rt.toolsFor(sessionOf('reader').id).review_block({
     blockId,
     verdict: 'comment',
     comments: [{ line: 4, text: 'Another review.' }],
@@ -104,7 +104,7 @@ test('#468 text being typed stays in its comment box when another agent comments
   await expect(box, 'and focus stays in its box').toBeFocused();
   expect(await box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart), 'with its caret').toBe(24);
 
-  const updated = rt.toolsFor(sessionOf('drafter').id).update_block({
+  const updated = await rt.toolsFor(sessionOf('drafter').id).update_block({
     block: { ...review(sessionOf('drafter').threadId), content: `${DRAFT}\n\nOne more line.`, previous: DRAFT },
   });
   expect(updated.ok, updated.message).toBe(true);
@@ -127,7 +127,7 @@ test('#133 another agent’s comments show on their lines with its name; the lin
   await expect(block.locator('.answered-note')).toHaveCount(0);
   const needed = store.state.sessions[sessionOf('drafter').id].needs;
   expect(needed?.itemId, 'drafter needs you for revision 2').toBe(itemOf().id);
-  const said = rt.toolsFor(sessionOf('reader').id).review_block({
+  const said = await rt.toolsFor(sessionOf('reader').id).review_block({
     blockId,
     revision: 2,
     verdict: 'request_changes',

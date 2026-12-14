@@ -245,7 +245,7 @@ test('#2213 an older revision of a review is served as text, and every other num
   const se = arrange.sessionsIn(rt, t.id)[0];
   const block = { id: 'older', type: 'review', version: 1, format: 'markdown', content: '# <b>One</b>', fallback: 'x' };
   assert.equal(rt.toolsFor(se.id).show_block({ block }).ok, true);
-  assert.equal(rt.toolsFor(se.id).update_block({ block: { ...block, content: 'Two' } }).ok, true);
+  assert.equal((await rt.toolsFor(se.id).update_block({ block: { ...block, content: 'Two' } })).ok, true);
   await rt.store.flush();
   const it = rt.store.items(t.id).find((i) => i.block?.id === 'older');
   const at = (thread, item, n) => `/api/threads/${thread}/items/${item}/revisions/${n}`;

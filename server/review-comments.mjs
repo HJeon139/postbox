@@ -6,49 +6,68 @@
 // answers and resolves them with update_block (review-update.mjs), and can’t take one away.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
+import { boundsErrors, commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
 import { withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
-import { ownedAuthors } from './review-authors.mjs';
+import { changeReview, TURN_STOPPED } from './review-change.mjs';
 import { placeError } from './review-place.mjs';
 import { openedAgain, repliedIn } from './review-reopen.mjs';
 import { SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
 import { standsText } from './review-stands.mjs';
 import { settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
+import { regionTaken, tallyAfter, withWords } from './review-working.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
  * review_block { blockId, revision?, comments?, verdict?, resolve?, reopen? } for the session’s turn.
  * @param {any} apps @param {string} sessionId @param {any} args
- * @returns {{ ok: boolean, message: string }}
+ * @returns {Promise<{ ok: boolean, message: string }>}
  */
-export function reviewBlock(apps, sessionId, args) {
+export async function reviewBlock(apps, sessionId, args) {
   const se = apps.sessions.get(sessionId);
   // A summary for the conversation wakes no one (#225, #93): a review would wake the block’s agent, and post in the room.
   // Refused here as well as in agentWake, since its comments would be written before any wake.
-  if (apps.running.turnOf(sessionId)?.summarizeTo) return no(SUMMARY_WAKES_NO_ONE);
+  const turn = apps.running.turnOf(sessionId);
+  if (turn?.summarizeTo) return no(SUMMARY_WAKES_NO_ONE);
   const asked = argsOf(args);
   if ('message' in asked) return asked;
-  const { blockId, comments } = asked;
-  const found = find(apps, se, blockId.trim());
+  const found = find(apps, se, asked.blockId.trim());
   if ('message' in found) return found;
-  const { it, where } = found;
-  if (it.sessionId === sessionId) return no(`${it.block.id} is your own review block: add or answer its threads with update_block.`);
+  const { where } = found;
+  const names = [...asked.comments.map((/** @type {any} */ c) => c?.threadId), ...asked.resolve, ...asked.reopen];
+  const may = () => (turn?.abort?.signal.aborted ? no(TURN_STOPPED) : null);
+  return changeReview(apps, where, found.it.id, { names, may }, (it, rest) =>
+    reviewed(apps, se, { it, rest, where }, { ...asked, revision: args.revision }),
+  ).catch((e) => no(`${e.message} If it goes on, say what you’d change in a message instead.`));
+}
+
+/**
+ * What a review does to the threads it’s in, or why it’s refused. @param {any} apps @param {any} se  the reviewer’s session
+ * @param {{ it: any, rest: import('./review-working.mjs').Rest, where: string }} at
+ * @param {{ comments: any[], verdict?: string, resolve: string[], reopen: string[], revision: unknown }} asked
+ * @returns {import('./review-change.mjs').Did}
+ */
+function reviewed(apps, se, { it, rest, where }, asked) {
+  const { comments } = asked;
+  const refuse = (/** @type {string} */ message) => ({ says: no(message) });
+  if (it.sessionId === se.id) return refuse(`${it.block.id} is your own review block: add or answer its threads with update_block.`);
   // An answered review still takes a reviewer’s comments, under the person’s answer, without reopening it (#716): a
   // read of a design the person approved belongs on the block. A closed one, withdrawn or dismissed, doesn’t.
-  if (it.closed) return no(`@${it.handle}’s ${it.block.id} is closed, so it takes no more comments. Say what you’d change in a message instead.`);
-  const unread = staleReview(it, args.revision);
-  if (unread) return no(unread);
+  if (it.closed) return refuse(`@${it.handle}’s ${it.block.id} is closed, so it takes no more comments. Say what you’d change in a message instead.`);
+  const unread = staleReview(it, asked.revision);
+  if (unread) return refuse(unread);
   const problems = comments.flatMap((c, i) => [...commentErrors(c, `comments[${i}]`), ...placeError(it.block, c, i)]);
-  if (problems.length) return no(`Nothing was added: ${problems.slice(0, 5).join(' ')}`);
+  problems.push(
+    ...comments.flatMap((c, i) => (regionTaken(c, rest) ? [`comments[${i}]: “${c.anchor}” is another comment’s region; give this one the next number.`] : [])),
+  );
+  if (problems.length) return refuse(`Nothing was added: ${problems.slice(0, 5).join(' ')}`);
 
-  // A review stored before the author rule reads as its agent’s, as update_block reads it (#1208).
-  const { threads: commented, added } = withComments(ownedAuthors(it).block, comments, se.handle);
+  const { threads: commented, added } = withComments(it.block, comments, se.handle, rest);
   // Its own threads it settles at its re-review (#2216): an approval resolves those addressed, or it names them.
   const settled = settle(commented, se.handle, asked, it.block.content);
-  if ('message' in settled) return settled;
+  if ('message' in settled) return { says: settled };
   const { threads, resolved } = settled;
   const reopened = openedAgain(it.block.threads ?? [], threads, settled.reopened);
   const { verdict, message: nothing } = taken(it, se, {
@@ -57,31 +76,32 @@ export function reviewBlock(apps, sessionId, args) {
     resolved,
     threads,
   });
-  if (nothing) return no(nothing);
-  const block = { ...it.block, threads };
-  // Built from checked parts, but checked again as a whole: a block on screen is always one the catalog takes.
-  const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
-  if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
+  if (nothing) return refuse(nothing);
+  // Built from checked parts, but checked again: a block on screen is always one the catalog takes.
+  const v = validateBlock({ ...it.block, threads: withWords(threads) }, { imageOrigins: apps.config.imageOrigins });
+  const errors = [...(v.ok ? [] : v.errors), ...boundsErrors(tallyAfter(rest, it.block.threads ?? [], threads))];
+  if (errors.length) return refuse(`Nothing was added: ${errors.join(' ')}`);
   const spoke = spokeIn(threads, se.handle, { verdict, added, reopened });
   const reviews = withEntry(it, reviewOf(se, { verdict, revision: it.revision ?? 1, spoke }), resolved);
   // With nothing left for its author to answer, it would wait on no one: only a word says what to change (#2221).
   const left = threads.filter((t) => t.status !== 'resolved' && reviews.at(-1).awaits.includes(t.id));
-  if (verdict === 'request_changes' && !left.length) return no(SAY_WHAT(it.handle));
+  if (verdict === 'request_changes' && !left.length) return refuse(SAY_WHAT(it.handle));
   const values = { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) };
-  return record(apps, se, { it, where, patch: { block: v.block, reviews }, values });
+  const patch = { block: { ...it.block, threads }, reviews };
+  return { threads, write: (put) => record(apps, se, { it, where, patch, values, put }) };
 }
 
 /**
  * Writes a review that was checked, wakes the block’s author with it, and asks whoever’s turn is next (#2221).
  * @param {any} apps @param {any} se  the reviewer’s session
- * @param {{ it: any, where: string, patch: any, values: any }} review  patch: what it writes, its entry the last of reviews; values: what its author hears
+ * @param {{ it: any, where: string, patch: any, values: any, put: import('./review-change.mjs').Put }} review  patch: what it writes, its entry the last of reviews; values: what its author hears
  */
-function record(apps, se, { it, where, patch, values }) {
+function record(apps, se, { it, where, patch, values, put }) {
   // Counted before it’s written: past the cap its author isn’t woken, so it can be sent again (taken).
   if (countWake(apps, where) !== null) patch.reviews.at(-1).unheard = true;
   const { unheard } = patch.reviews.at(-1);
   const next = nextTurn(apps, where, { ...it, ...patch });
-  apps.threads.patchItem(where, it.id, { ...patch, ...next.patch });
+  put({ ...patch, ...next.patch });
   settlePast(apps, { ...it, block: patch.block });
   const event = { blockId: it.block.id, revision: it.revision ?? 1, action: 'review', values, from: se.handle };
   const heard = unheard ? `${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}` : tellAuthor(apps, se.id, { it, where, from: se.handle, event });
@@ -182,13 +202,13 @@ function argsOf(args) {
 /**
  * A block’s threads with an agent’s comments added: each a thread of its own, named for the agent, or a reply in the
  * thread it names, which reopens a finished one (review-reopen.mjs). added is each comment with the thread it’s in, as the block’s agent hears it.
- * @param {any} block @param {any[]} comments  checked by commentErrors and placeError @param {string} handle
+ * @param {any} block @param {any[]} comments  checked by commentErrors and placeError @param {string} handle @param {import('./review-working.mjs').Rest} rest
  */
-function withComments(block, comments, handle) {
+function withComments(block, comments, handle, rest) {
   const author = `@${handle}`;
   const threads = [...(block.threads ?? [])];
   const added = [];
-  const ids = new Set(threads.map((t) => t.id));
+  let n = rest.tally.threads;
   for (const { text, threadId, ...anchor } of comments) {
     if (threadId !== undefined) {
       const k = threads.findIndex((t) => t.id === threadId);
@@ -196,10 +216,9 @@ function withComments(block, comments, handle) {
       added.push({ threadId, text });
       continue;
     }
-    let n = threads.length + 1;
-    while (ids.has(`${handle}-${n}`)) n++;
+    n++;
+    while (rest.has(`${handle}-${n}`)) n++;
     const id = `${handle}-${n}`;
-    ids.add(id);
     threads.push({ id, status: 'open', ...anchor, comments: [{ author, text }] });
     added.push({ ...anchor, text, threadId: id });
   }

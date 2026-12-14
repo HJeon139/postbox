@@ -89,7 +89,7 @@ test('every showcase replay plays to v2 with its recorded words, comments and co
     const items = c.items(state, state.threads[thread.id]);
     expect(items.some((i) => i.kind === 'agent' && i.text?.includes(st.turns.revise.say.slice(0, 120)))).toBe(true);
     const review = items.find((i) => i.block?.id === st.turns.critique.blockId);
-    expect(review.block.threads.map((t) => t.comments[0])).toEqual(st.turns.critique.comments.map((x) => ({ author: '@critic', text: x.text })));
+    expect(review.review.first.map((t) => t.said[0][1])).toEqual(st.turns.critique.comments.map((x) => ({ author: '@critic', text: x.text })));
     // The Work view’s turns carry the recorded costs: Claude Code’s in dollars, Codex’s as none. The replayed turns
     // are the room’s first three; the page’s check of v2 can hand @builder a turn of its own after them (#1309).
     const costs = state.work[thread.id]

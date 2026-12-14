@@ -37,6 +37,14 @@ export function readMessage(memory, se, { id, from = 0, version } = {}) {
     };
   const app = memory.apps.appOf(it);
   if (app) return readApp(memory, se, it, app, { from, version });
+  return it.review ? memory.wholeReview(it, threads).then((whole) => inFull(memory, se, whole, from), unread) : inFull(memory, se, it, from);
+}
+
+/** A review whose journal can’t be read. @param {Error} e */
+const unread = (e) => ({ ok: false, message: e.message });
+
+/** @param {import('./memory-service.mjs').Memory} memory @param {any} se @param {any} it @param {number} from */
+function inFull(memory, se, it, from) {
   const full = memory.readLine(it, se, Infinity);
   if (!full) return { ok: false, message: `${it.id} has nothing to read.` };
   const p = partOf(full, from, { next: (end) => `read_message { id: "${it.id}", from: ${end} }` });

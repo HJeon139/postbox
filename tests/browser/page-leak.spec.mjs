@@ -29,7 +29,7 @@ failOnPageErrors(test);
  * @param {{ diagrams?: number, review?: boolean }} [opts] how many of the long room’s replies end in a Mermaid diagram,
  *   and whether it ends in a review with a comment on a selection
  */
-function rooms({ diagrams = 0, review = false } = {}) {
+async function rooms({ diagrams = 0, review = false } = {}) {
   const { rt, store } = app;
   const projectId = /** @type {any} */ (Object.values(store.state.projects)[0]).id;
   const personas = ['ada', 'bo', 'cy'].map((handle) => arrange.persona(rt, handle) ?? rt.createPersona({ handle }));
@@ -45,7 +45,7 @@ function rooms({ diagrams = 0, review = false } = {}) {
     rt.toolsFor(author.id).show_block({
       block: { id: 'draft', type: 'review', version: 1, title: 'A draft', fallback: 'A draft', format: 'markdown', content },
     });
-    const said = rt
+    const said = await rt
       .toolsFor(reader.id)
       .review_block({ blockId: 'draft', comments: [{ line: 3, col: 14, endLine: 3, endCol: 16, quote: 'low', text: 'How low?' }] });
     if (!said.ok) throw new Error(`The reader couldn’t comment: ${said.message}`);
@@ -92,7 +92,7 @@ for (const mode of ROOM_MODES)
       test.skip(browserName !== 'chromium', 'the node count comes from Chromium’s DevTools protocol');
       test.setTimeout(120_000);
       await openAs(page, mode);
-      const { long, short } = rooms({ diagrams, review });
+      const { long, short } = await rooms({ diagrams, review });
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(`${app.origin}/#/t/${short.id}`);
       await synced(page, app);
@@ -140,7 +140,7 @@ for (const mode of ROOM_MODES)
     test.skip(browserName !== 'chromium', 'the node count comes from Chromium’s DevTools protocol');
     test.setTimeout(120_000);
     await openAs(page, mode);
-    const { long, short } = rooms();
+    const { long, short } = await rooms();
     const projectId = /** @type {any} */ (Object.values(app.store.state.projects)[0]).id;
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${app.origin}/#/t/${short.id}`);

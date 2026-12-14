@@ -52,7 +52,8 @@ export async function replay(c, key, { view = async (/** @type {string} */ _hash
     (s) => {
       const review = c.items(s, s.threads[thread.id]).find((i) => i.block?.id === st.turns.critique.blockId);
       // @builder resolves @critic’s threads in its revision, which makes them addressed for @critic to settle (#2216).
-      const resolved = review?.block.threads?.length && review.block.threads.every((t) => ['addressed', 'resolved'].includes(t.status));
+      const { open = 0, addressed = 0, resolved: settled = 0, outdated = 0 } = review?.review?.counts ?? {};
+      const resolved = addressed + settled > 0 && open + outdated === 0;
       // The room reads idle as each turn ends, but the turn’s work, with its cost, is recorded after that, once the
       // ledger has read the files the turn changed (server/ledger.mjs endTurn): the end waits for both (#1309).
       const recorded = (s.work?.[thread.id] ?? []).every((e) => e.kind !== 'turn' || e.status !== 'running');

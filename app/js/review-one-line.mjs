@@ -39,8 +39,14 @@ const mine = new Map();
 /**
  * Opens the threads the person has said something in since the review was last drawn: what they just sent is in sight.
  * As the page first draws a review, none has. @param {string} itemId @param {any[]} list  its threads
+ * @param {string[] | null} [said]  those its events named, where its comments come apart from it (review-whole.mjs): a load
+ *   brings the person’s words in too
  */
-export function openSaid(itemId, list) {
+export function openSaid(itemId, list, said = null) {
+  if (said) {
+    for (const id of said) setOpen(itemId, id);
+    return;
+  }
   const was = mine.get(itemId);
   const now = new Map(list.map((t) => [t.id, t.comments.filter((/** @type {any} */ c) => c.author === PERSON).length]));
   mine.set(itemId, now);

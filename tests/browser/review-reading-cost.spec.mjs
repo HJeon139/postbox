@@ -44,7 +44,7 @@ async function reading(page, lines, full) {
   if (full) await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await viewRadio(r.block, 'Lines').click();
   const comments = [1, 5].map((line) => ({ line, text: 'Say why.' }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments })).ok).toBe(true);
   await synced(page, room.app);
   await page.mouse.move(700, 450);
   await page.mouse.wheel(0, 500);
@@ -63,7 +63,7 @@ for (const full of [false, true])
       const layouts = await layoutsIn(page);
       const updates = await layouts(async () => {
         for (let i = 0; i < 10; i++) {
-          replies(r);
+          await replies(r);
           await synced(page, room.app);
           await frames(page);
         }
@@ -83,7 +83,7 @@ for (const full of [false, true])
 test('once what was read is gone, it isn’t looked for again as an agent’s reply streams', async ({ page }) => {
   const r = await reading(page, 60, false);
   const reply = arrange.post(room.app.rt, r.thread.id, { kind: 'agent', text: '', status: 'streaming' });
-  const closed = r.tools('author').update_block({ block: { id: r.blockId, withdraw: 'Handled elsewhere.' } });
+  const closed = await r.tools('author').update_block({ block: { id: r.blockId, withdraw: 'Handled elsewhere.' } });
   expect(closed.ok, closed.message).toBe(true);
   await synced(page, room.app);
   await settled(page);

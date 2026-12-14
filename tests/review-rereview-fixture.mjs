@@ -4,6 +4,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 export const base = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown' };
 export const V1 = ['# Plan', '', 'We index first.', 'Then we cache.', 'Last line.'].join('\n');
@@ -34,10 +35,10 @@ export function setup(onDeliver = () => {}) {
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: handles.map((handle) => rt.createPersona({ handle }).id) });
   const [author, critic, perf] = handles.map((h) => arrange.agentIn(rt, t.id, h));
   assert.equal(rt.toolsFor(author.id).show_block({ block: { ...base, content: V1 } }).ok, true);
-  const item = () => store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'plan');
+  const item = () => reviewIn(rt, t.id, 'plan');
   const thread = (id) => item().block.threads.find((th) => th.id === id);
-  const update = (block) => {
-    const r = rt.toolsFor(author.id).update_block({ block: { ...base, content: item().block.content, threads: item().block.threads, ...block } });
+  const update = async (block) => {
+    const r = await rt.toolsFor(author.id).update_block({ block: { ...base, content: item().block.content, threads: item().block.threads, ...block } });
     assert.equal(r.ok, true, r.message);
     return r;
   };

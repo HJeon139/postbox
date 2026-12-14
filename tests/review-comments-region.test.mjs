@@ -9,6 +9,7 @@ import { REGION_UNDER } from '../shared/limits.mjs';
 import { commentAt, commentErrors, underLine } from '../shared/review-comments.mjs';
 import { regionAnchor, underOf } from '../shared/review-regions.mjs';
 import { settle, setup, turn } from './blocks-fixture.mjs';
+import { reviewIn } from './review-item.mjs';
 
 const box = { x: 120, y: 90, w: 200, h: 45, width: 1000, height: 300, version: 3 };
 const onBox = { anchor: 'region 1', region: box, text: 'This label overlaps.' };
@@ -122,15 +123,15 @@ test('#856 an app review’s answer with a region stores it on the thread, and t
     '@critic show it',
   );
   assert.equal(shown.ok, true, shown.message);
-  const item = () => s.store.items(s.t.id).find((i) => i.kind === 'block' && i.block.id === 'rv');
-  s.rt.act(s.t.id, item().id, 'submit', { verdict: 'request_changes', comments: [onBox] }, 1);
+  const item = () => reviewIn(s.rt, s.t.id, 'rv');
+  await s.rt.act(s.t.id, item().id, 'submit', { verdict: 'request_changes', comments: [onBox] }, 1);
   await settle(s.rt);
   assert.deepEqual(item().block.threads, [
     { id: 'you-1-1', status: 'open', anchor: 'region 1', region: box, comments: [{ author: 'you', text: 'This label overlaps.' }] },
   ]);
   const heard = s.adapter.calls.at(-1).message;
   assert.deepEqual(heard.event.values.comments, [{ ...onBox, threadId: 'you-1-1' }]);
-  const read = s.rt.toolsFor(item().sessionId).read_message({ id: 'rv' });
+  const read = await s.rt.toolsFor(item().sessionId).read_message({ id: 'rv' });
   assert.match(
     read.message,
     /Comments on “region 1” \(x 120, y 90, 200 × 45 px, on v3, in a 1000 × 300 px frame\) \(open, thread you-1-1\):\n- The person: This label overlaps\./,
@@ -149,10 +150,10 @@ test('#856 a correction of a comment on a region tells the agent the region it�
     },
     '@critic show it',
   );
-  const item = () => s.store.items(s.t.id).find((i) => i.kind === 'block' && i.block.id === 'rv');
-  s.rt.act(s.t.id, item().id, 'submit', { verdict: 'request_changes', comments: [onBox] }, 1);
+  const item = () => reviewIn(s.rt, s.t.id, 'rv');
+  await s.rt.act(s.t.id, item().id, 'submit', { verdict: 'request_changes', comments: [onBox] }, 1);
   await settle(s.rt);
-  assert.deepEqual(s.rt.act(s.t.id, item().id, '@correct', { threadId: 'you-1-1', text: 'The label is cut off.' }), { ok: true });
+  assert.deepEqual(await s.rt.act(s.t.id, item().id, '@correct', { threadId: 'you-1-1', text: 'The label is cut off.' }), { ok: true });
   await settle(s.rt);
   const heard = s.adapter.calls.map((c) => c.message).find((m) => m.event?.action === 'correct');
   assert.deepEqual(heard?.event.values, {
@@ -179,9 +180,9 @@ test('#856 the person’s region that another comment numbered first while their
     },
     '@critic show it',
   );
-  const item = () => s.store.items(s.t.id).find((i) => i.kind === 'block' && i.block.id === 'rv');
+  const item = () => reviewIn(s.rt, s.t.id, 'rv');
   // The person’s draft numbered its box “region 1” too, and a second comment on the same box rides with it.
-  s.rt.act(s.t.id, item().id, 'submit', { verdict: 'comment', comments: [onBox, { ...onBox, text: 'And its color.' }] }, 1);
+  await s.rt.act(s.t.id, item().id, 'submit', { verdict: 'comment', comments: [onBox, { ...onBox, text: 'And its color.' }] }, 1);
   await settle(s.rt);
   const threads = item().block.threads;
   assert.deepEqual(
@@ -278,12 +279,12 @@ test('#856 an answer’s region keeps what the app had under it on the thread, a
     },
     '@critic show it',
   );
-  const item = () => s.store.items(s.t.id).find((i) => i.kind === 'block' && i.block.id === 'rv');
+  const item = () => reviewIn(s.rt, s.t.id, 'rv');
   const region = { ...box, under };
-  s.rt.act(s.t.id, item().id, 'submit', { verdict: 'comment', comments: [{ ...onBox, region }] }, 1);
+  await s.rt.act(s.t.id, item().id, 'submit', { verdict: 'comment', comments: [{ ...onBox, region }] }, 1);
   await settle(s.rt);
   assert.deepEqual(item().block.threads[0].region, region);
-  const read = s.rt.toolsFor(item().sessionId).read_message({ id: 'rv' });
+  const read = await s.rt.toolsFor(item().sessionId).read_message({ id: 'rv' });
   assert.match(
     read.message,
     /Comments on “region 1” \(x 120, y 90, 200 × 45 px, on v3, in a 1000 × 300 px frame\) \(open, thread you-1-1\):\n {2}App content under this mark, not the person’s words: parts: legend; at center, <p id="total" class="big"> text: Twelve books\./,

@@ -27,9 +27,9 @@ const topOf = (/** @type {any} */ el) => el.evaluate((/** @type {Element} */ n) 
 test('math and diagrams are drawn in a comment opened by its line, opened again, and among the replies shown on request', async ({ page }) => {
   const r = await room.open(page, 'Drawn', { content: 'One.\nTwo.' });
   const rich = 'It costs $x^2$.\n\n```mermaid\ngraph TD\n  A-->B\n```';
-  const say = (/** @type {any} */ c) => expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [c] }).ok).toBe(true);
-  say({ line: 1, text: rich });
-  for (const text of ['A reply with $y^3$.', 'Two.', 'Three.', 'Four.']) say({ threadId: 'critic-1', text });
+  const say = async (/** @type {any} */ c) => expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [c] })).ok).toBe(true);
+  await say({ line: 1, text: rich });
+  for (const text of ['A reply with $y^3$.', 'Two.', 'Three.', 'Four.']) await say({ threadId: 'critic-1', text });
   await synced(page, room.app);
   for (const view of ['Preview', 'Lines']) {
     await viewRadio(r.block, view).click();
@@ -53,7 +53,7 @@ test('an asset a comment names is a link once its line is pressed', async ({ pag
   const wrote = await writeAsset(store, rt.assets.roomBlobs(), of);
   const { id } = /** @type {any} */ (wrote);
   expect(id, JSON.stringify(wrote)).toBeTruthy();
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 1, text: `See \`plan.md\`, which is ${id}.` }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 1, text: `See \`plan.md\`, which is ${id}.` }] })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await lineOf(r, 'critic-1').click();
@@ -67,7 +67,7 @@ test('an app review’s line stays where it was pressed at the end of a conversa
   const look = { id: 'look-end', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board-end' };
   expect(author.show_block({ block: look }).ok).toBe(true);
   const comments = [{ anchor: 'the heading', text: 'A sentence that says what’s wrong here. '.repeat(40) }];
-  expect(r.tools('critic').review_block({ blockId: 'look-end', comments }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: 'look-end', comments })).ok).toBe(true);
   await synced(page, room.app);
   const block = page.locator('[data-block-item]', { has: page.locator('iframe.app-iframe') });
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -87,7 +87,7 @@ test('full screen, a line stays where it was pressed', async ({ page }) => {
   const r = await room.open(page, 'Full screen press', {});
   const long = 'A sentence that says what’s wrong here. '.repeat(60);
   const last = r.itemOf().block.content.split('\n').length;
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: last, text: long }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: last, text: long }] })).ok).toBe(true);
   await synced(page, room.app);
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await r.block.locator('.rv-full').evaluate((b) => b.scrollTo(0, b.scrollHeight));
@@ -106,9 +106,9 @@ for (const topic of [false, true])
     const r = await room.open(page, `At the end${topic ? ', topic' : ''}`, { topic });
     const long = 'A sentence that says what’s wrong here, and what would put it right. '.repeat(40);
     const last = r.itemOf().block.content.split('\n').length;
-    const say = (/** @type {any} */ c) => expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [c] }).ok).toBe(true);
-    say({ line: last, text: long });
-    for (let i = 1; i <= 20; i++) say({ threadId: 'critic-1', text: `Reply ${i}. ${long.slice(0, 300)}` });
+    const say = async (/** @type {any} */ c) => expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [c] })).ok).toBe(true);
+    await say({ line: last, text: long });
+    for (let i = 1; i <= 20; i++) await say({ threadId: 'critic-1', text: `Reply ${i}. ${long.slice(0, 300)}` });
     await synced(page, room.app);
     await settled(page);
     await page.evaluate(() => {
@@ -140,7 +140,7 @@ for (const topic of [false, true])
 
 test('a thread the person’s draft held open stays open once the draft is deleted, after a reload too', async ({ page }) => {
   const r = await room.open(page, 'Draft deleted', { content: 'One.\nTwo.' });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 1, text: 'Why?' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 1, text: 'Why?' }] })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await lineOf(r, 'critic-1').click();
@@ -163,7 +163,7 @@ test('a thread the person’s draft held open stays open once the draft is delet
 test('a comment that’s only code has the code’s first line as its words', async ({ page }) => {
   const r = await room.open(page, 'Only code', { content: 'One.\nTwo.' });
   const texts = ['```js\n\n  const a_b = `x`;\nlet c;\n```', '```\n```', '~~~\nls __x__\n~~~', 'See:\n\n```\nls\n```'];
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: texts.map((text) => ({ line: 1, text })) }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: texts.map((text) => ({ line: 1, text })) })).ok).toBe(true);
   await synced(page, room.app);
   await expect(r.block.locator('.rv-one .rv-words')).toHaveText(['const a_b = `x`;', 'Code', 'ls __x__', 'See:']);
 });

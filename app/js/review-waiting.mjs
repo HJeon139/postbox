@@ -8,6 +8,7 @@ import { isMine, mineAddressed } from './review-offers.mjs';
 import { firstWords, setOpen } from './review-one-line.mjs';
 import { backToThread } from './review-revisions.mjs';
 import { whereOf } from './review-threads.mjs';
+import { countsOf } from './review-whole.mjs';
 import { openMenu } from './ui.mjs';
 
 /** Goes to a thread in the draft: opened, in view, with focus on its line. @param {any} item @param {any} ctx @param {string} id */
@@ -40,14 +41,18 @@ export function waitingButton(item, b, threads, ctx) {
   const byPlace = (/** @type {any} */ x, /** @type {any} */ y) => Number(isMine(y)) - Number(isMine(x)) || (x.line ?? 0) - (y.line ?? 0);
   const open = threads.filter((t) => t.status === 'open').sort(byPlace);
   const addressed = mineAddressed(threads).sort(byPlace);
-  if (!open.length && !addressed.length) return null;
+  // While some aren’t here yet, the review’s own counts.
+  const n = countsOf(item) ?? { open: open.length, mine: addressed.length };
+  if (!n.open && !n.mine) return null;
   const row = (/** @type {any} */ t) => ({
     label: `${authorName(t.comments[0].author).replace(/^@/, '')} · ${whereOf(t, { b })}`,
     desc: firstWords(t),
     run: () => goTo(item, ctx, t.id),
   });
   const list = (/** @type {string} */ heading, /** @type {any[]} */ of) => (of.length ? [{ heading }, ...of.map(row)] : []);
-  const rows = () => [...list('Open', open), ...list('Yours, addressed', addressed)];
+  const unlisted = n.open + n.mine - open.length - addressed.length;
+  const rest = unlisted > 0 ? [{ heading: `${unlisted} more not loaded yet` }] : [];
+  const rows = () => [...list('Open', open), ...list('Yours, addressed', addressed), ...rest];
   const show = (/** @type {any} */ e) => {
     const menu = openMenu(e.currentTarget, rows(), { label: 'Open comments, and yours addressed', className: 'versions', placement: 'above' });
     if (menu) beside(menu, e.currentTarget);
@@ -55,7 +60,7 @@ export function waitingButton(item, b, threads, ctx) {
   return h(
     'button.btn.sm.rv-waiting',
     { type: 'button', id: `rv-waiting-${item.id}`, 'data-part': 'waiting', 'aria-haspopup': 'menu', onclick: show },
-    h('span', [open.length ? `${open.length} open` : '', addressed.length ? `${addressed.length} of yours addressed` : ''].filter(Boolean).join(', ')),
+    h('span', [n.open ? `${n.open} open` : '', n.mine ? `${n.mine} of yours addressed` : ''].filter(Boolean).join(', ')),
     icon('down', 'i-sm'),
   );
 }

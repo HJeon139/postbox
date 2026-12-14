@@ -4,6 +4,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -29,11 +30,11 @@ async function onV1(/** @type {import('@playwright/test').Page} */ page, /** @ty
   const review = { id: `rv-${id}`, type: 'review', version: 1, title: 'The tally', fallback: 'Review the app', format: 'app', appId: id };
   expect(tools.show_app({ id, title: 'Tally', code: '<main><p>One</p></main>' }).ok).toBe(true);
   expect(tools.show_block({ block: review }).ok).toBe(true);
-  expect(tools.update_app({ id, code: '<main><p>Two</p></main>' }).ok).toBe(true);
+  expect((await tools.update_app({ id, code: '<main><p>Two</p></main>' })).ok).toBe(true);
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   const appItem = store.items(thread.id).find((i) => i.kind === 'app' || (i.kind === 'block' && i.block.type === 'app' && i.block.id === id));
-  const item = () => store.items(thread.id).find((i) => i.kind === 'block' && i.block.id === `rv-${id}`);
+  const item = () => reviewIn(rt, thread.id, `rv-${id}`);
   const menuButton = page.locator(`#main [data-key="${appItem.id}"] .app-bar [aria-haspopup="menu"]`);
   await expect(menuButton).toHaveText(/^v2 · /);
   await menuButton.click();
@@ -50,7 +51,7 @@ test('#2214 an approval of v1, picked from the version menu after v2 shipped, as
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect(block.locator('.answered-note')).toBeVisible();
   await expect.poll(() => item().answer?.read, { message: 'the agent read the approval' }).toBe(true);
-  const said = tools.update_block({ block: { ...review, title: 'The tally, renamed' } });
+  const said = await tools.update_block({ block: { ...review, title: 'The tally, renamed' } });
   expect(said.ok, said.message).toBe(true);
   expect(item().revision, 'the approval was of v1, so v2 asks again').toBe(3);
   expect(item().answered).toBe(false);
@@ -61,7 +62,7 @@ test('#2217 a dismissal of v1, with v2 out, is of v1 too: the author’s update 
   await block.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(block.locator('.closed-note')).toBeVisible();
   await expect.poll(() => item().answer?.read, { message: 'the agent read the dismissal' }).toBe(true);
-  expect(tools.update_block({ block: review }).ok).toBe(true);
+  expect((await tools.update_block({ block: review })).ok).toBe(true);
   expect(item().closed, 'v2 is new to the person').toBe(null);
   expect(item().revision).toBe(3);
 });
@@ -83,22 +84,22 @@ test('#2221 new code of an accepted app puts its review in review again on the p
   };
   tools.show_app({ id: 'gauge', title: 'Gauge', code: '<main><p>One</p></main>' });
   expect(tools.show_block({ block: show }).ok).toBe(true);
-  const approve = (/** @type {number} */ revision) => {
-    const said = rt.toolsFor(arrange.agentIn(rt, thread.id, 'critic').id).review_block({ blockId: 'rv-new', revision, verdict: 'approve' });
+  const approve = async (/** @type {number} */ revision) => {
+    const said = await rt.toolsFor(arrange.agentIn(rt, thread.id, 'critic').id).review_block({ blockId: 'rv-new', revision, verdict: 'approve' });
     expect(said.ok, said.message).toBe(true);
   };
-  approve(1);
+  await approve(1);
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   const item = store.items(thread.id).find((i) => i.block?.id === 'rv-new');
   const block = page.locator(`#main [data-key="${item.id}"]`);
   await expect(block.locator('.rv-state')).toHaveText('Accepted');
 
-  tools.update_app({ id: 'gauge', code: '<main><p>Two</p></main>' });
+  await tools.update_app({ id: 'gauge', code: '<main><p>Two</p></main>' });
   await expect(block.locator('.rv-state')).toHaveText('In review');
   await expect(block.locator('.rv-who'), 'its approval was of the code before').not.toContainText('approved');
   await expect(block.locator('.rv-revision')).toContainText('2');
   await expect(page.locator('#main .moved'), 'neither left a line behind').toHaveCount(0);
-  approve(2);
+  await approve(2);
   await expect(block.locator('.rv-state')).toHaveText('Accepted');
 });

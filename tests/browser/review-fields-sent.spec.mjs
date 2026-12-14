@@ -44,7 +44,7 @@ async function toEnd(/** @type {Page} */ page) {
 /** A review at the end with a thread on its last line, followed. @param {Page} page @param {string} title */
 async function review(page, title) {
   const r = await room.open(page, title, { content: DRAFT });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 119, text: 'Say why.' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 119, text: 'Say why.' }] })).ok).toBe(true);
   await drawnNow(page, room);
   await toEnd(page);
   await r.block.locator('.rv-one').click();
@@ -120,7 +120,7 @@ test('a draft canceled at the end, with nothing below it: the comment read there
   // Slowed, the page is drawn shorter, without the box, before the replies come.
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
   const r = await review(page, 'Canceled at the end');
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 117, text: 'And this?' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 117, text: 'And this?' }] })).ok).toBe(true);
   await drawnNow(page, room);
   await openAll(r.block);
   await toEnd(page);

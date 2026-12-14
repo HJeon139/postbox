@@ -51,7 +51,7 @@ async function room(title) {
   const send = async (tool, content, names) => {
     const block = { id: 'run', type: 'review', version: 1, format: 'markdown', fallback: 'The run', content, files: names.map((n) => ({ path: `figs/${n}` })) };
     const { args, ...given } = await arrange.blockFiles(rt, se.id, tool, { block });
-    const r = rt.toolsFor(se.id)[tool](args, given);
+    const r = await rt.toolsFor(se.id)[tool](args, given);
     expect(r.ok, r.message).toBe(true);
   };
   return { t, send };

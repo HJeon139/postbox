@@ -31,7 +31,7 @@ test('3a.23 a turn that ends with no word on the review wakes its author, once; 
 
   const newer = room({ required: ['critic'] });
   await newer.settle();
-  newer.revise();
+  await newer.revise();
   await newer.end('critic');
   assert.deepEqual([newer.asks().critic, newer.told('no_review').length], [2, 0]);
   await newer.review('critic', 'comment', WHY);
@@ -42,8 +42,8 @@ test('3a.23 a turn that ends with no word on the review wakes its author, once; 
 test('3a.23 a review of one revision doesn’t answer for the next: its ask taken out of the queue, the author is told', async () => {
   const s = room({ required: ['critic'] });
   await s.settle();
-  s.tools('critic').review_block({ blockId: 'plan', verdict: 'request_changes', comments: WHY });
-  s.revise();
+  await s.tools('critic').review_block({ blockId: 'plan', verdict: 'request_changes', comments: WHY });
+  await s.revise();
   const waiting = s.rt.delivery.waiting(s.se('critic').id).find((/** @type {any} */ e) => e.source === 'rereview');
   s.rt.cancelQueued(s.t.id, waiting.id);
   await s.end('critic');
@@ -56,9 +56,9 @@ test('3a.23a one that only resolves its comments gave no verdict, and its author
   const s = room({ required: ['critic'] });
   await s.settle();
   await s.review('critic', 'request_changes', WHY);
-  s.address();
+  await s.address();
   await s.settle();
-  assert.equal(s.tools('critic').review_block({ blockId: 'plan', resolve: ['critic-1'] }).ok, true);
+  assert.equal((await s.tools('critic').review_block({ blockId: 'plan', resolve: ['critic-1'] })).ok, true);
   await s.end('critic');
   await s.done();
   assert.deepEqual([s.told('review').length, s.told('no_review').length], [2, 0]);
@@ -92,7 +92,7 @@ test('3a.24a a failed agent is asked all the same, and reviews once its failure 
   s.rt.sendMessage(s.t.id, { text: '@perf go on' });
   await s.settle();
   await s.end('perf', new Error('It broke.'));
-  const r = s.address();
+  const r = await s.address();
   assert.match(r.message, /perf can’t start: its last turn failed, and is asked once it recovers\./);
   await s.settle();
   assert.equal(s.asks().perf, 1);
@@ -143,7 +143,7 @@ test('3a.25 the person’s Stop, or taking the ask out of the queue: the author 
       await s.done();
       s.rt.sendMessage(s.t.id, { text: '@critic go on' });
       await s.settle();
-      s.address();
+      await s.address();
       s.rt.cancelQueued(s.t.id, s.rt.delivery.waiting(s.se('critic').id).find((/** @type {any} */ e) => e.source === 'rereview').id);
     }
     await s.settle();
@@ -182,7 +182,7 @@ test('only the author is told to ask again: the next reviewer, and another reade
   await s.end('critic');
   const r = await s.review('perf', 'approve');
   assert.match(r.message, /critic didn’t review it when asked\.$/);
-  assert.match(s.update({ title: 'b.md' }).message, /critic didn’t review it when asked: @-mention it to ask again\./);
+  assert.match((await s.update({ title: 'b.md' })).message, /critic didn’t review it when asked: @-mention it to ask again\./);
   await s.done();
 });
 
@@ -195,7 +195,7 @@ test('3a.26 at the chain’s cap nobody is asked: the author is told, and the ne
   assert.match(r.message, /critic wasn’t asked: the next change to the review asks\./);
   assert.match(notices(s)[0], /critic wasn’t asked to review plan: agents in this conversation woke each other/);
   s.rt.threads.patch(s.t.id, { hops: 0 });
-  s.update({ title: 'b.md' });
+  await s.update({ title: 'b.md' });
   await s.settle();
   assert.equal(s.asks().critic, 1);
   await s.done();

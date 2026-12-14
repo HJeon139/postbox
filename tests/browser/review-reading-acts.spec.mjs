@@ -210,8 +210,10 @@ const rowOf = (block, words) =>
     return Number.NaN;
   }, words);
 /** A reviewer comments on line 3, near the top. @param {any} r */
-const commentsAbove = (r) =>
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.\n\nAnd when.' }] }).ok).toBe(true);
+const commentsAbove = async (r) =>
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.\n\nAnd when.' }] })).ok).toBe(
+    true,
+  );
 
 for (const view of ['Preview', 'Lines'])
   test(`in ${view}, the row a person reads in a paragraph taller than the view stays as a comment lands above`, async ({ page }) => {
@@ -227,7 +229,7 @@ for (const view of ['Preview', 'Lines'])
     await frames(page);
     const was = await rowOf(r.block, 'word1240');
     expect(was, 'the row, at the middle').toBeGreaterThan(300);
-    commentsAbove(r);
+    await commentsAbove(r);
     await drawnNow(page, room);
     await expect(r.block.locator('[data-thread]')).toHaveCount(1);
     expect(Math.abs((await rowOf(r.block, 'word1240')) - was)).toBeLessThan(2);
@@ -253,7 +255,7 @@ test('the line whose number the mouse is on stays as a revision puts lines above
   await number(r.line).hover();
   await frames(page);
   const was = await topOf(number(r.line));
-  reviseAbove(r);
+  await reviseAbove(r);
   await drawnNow(page, room);
   expect(Math.abs((await topOf(number(r.line + 12))) - was), 'on its new line').toBeLessThan(2);
 });

@@ -2,6 +2,7 @@
 // snapshot again and asks again the stops Postbox waits on, and each message the daemon sends for a turn goes to the
 // module that handles it.
 
+import { toolRoute } from '../../shared/remote-protocol.mjs';
 import { noteBackground } from './turns-background.mjs';
 import { onError, onPrompt, onPromptExpired } from './turns-prompts.mjs';
 import { onRelay } from './turns-relay.mjs';
@@ -60,7 +61,7 @@ export function onHostMessage(rts, hostId, m) {
     case 'caught-up':
       return sawCaughtUp(rts, m);
     case 'tool':
-      return void onTool(rts, hostId, m);
+      return noteCall(rts, m, onTool(rts, hostId, m));
     case 'prompt':
       return onPrompt(rts, hostId, m);
     case 'prompt-expired':
@@ -75,6 +76,24 @@ export function onHostMessage(rts, hostId, m) {
       return onError(rts, m);
   }
 }
+
+/**
+ * A turn’s queued call that’s being applied: its agent heard “sent” and may have ended its turn since, so the turn ends
+ * here once the call is in (callsIn), which may ask the person in that turn’s name. A call its agent waits for needs
+ * none of this. @param {RemoteTurns} rts @param {any} m @param {Promise<any>} call
+ */
+function noteCall(rts, m, call) {
+  const sessionId = rts.byTurn.get(m.turn)?.sessionId;
+  if (!sessionId || toolRoute(m.name, m.args) !== 'queue') return;
+  const calls = rts.calls.get(sessionId) ?? new Set();
+  rts.calls.set(sessionId, calls);
+  calls.add(call);
+  const over = () => calls.delete(call) && !calls.size && rts.calls.get(sessionId) === calls && rts.calls.delete(sessionId);
+  call.then(over, over);
+}
+
+/** An agent’s queued calls, once they’re in. @param {RemoteTurns} rts @param {string} sessionId */
+export const callsIn = (rts, sessionId) => Promise.allSettled(rts.calls.get(sessionId) ?? []);
 
 /**
  * The host a turn is (or was last) on, or null for one Postbox doesn’t know: running, being attached again, being

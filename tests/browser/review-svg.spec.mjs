@@ -176,7 +176,7 @@ test('#2219 the link to a picture the browser can’t draw keeps focus as anothe
     };
     look();
   });
-  r.comment(3);
+  await r.comment(3);
   await synced(page, m.app);
   await expect(block.locator('[data-thread="critic-1"]')).toHaveCount(1);
   await expect(link).toBeFocused();

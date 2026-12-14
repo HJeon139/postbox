@@ -24,8 +24,8 @@ const replyIn = (/** @type {any} */ r, /** @type {string} */ id) => threadOf(r, 
 async function twoThreads(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ title) {
   const r = await room.open(page, title, { content: 'One.\nTwo.\nThree.' });
   const comments = [1, 2].map((line) => ({ line, text: `Why ${line}?` }));
-  const say = (/** @type {any[]} */ said) => expect(r.tools('critic').review_block({ blockId: r.blockId, comments: said }).ok).toBe(true);
-  say(comments);
+  const say = async (/** @type {any[]} */ said) => expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: said })).ok).toBe(true);
+  await say(comments);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   return { ...r, say };
@@ -50,7 +50,7 @@ test('words typed in one reply’s box are there again after Reply on another th
 
 test('a correction typed and not sent is there again after Edit on another sent comment', async ({ page }) => {
   const r = await room.open(page, 'Two corrections', { content: 'One.\nTwo.' });
-  room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [1, 2].map((line) => ({ line, text: `Why ${line}?` })) });
+  await room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: [1, 2].map((line) => ({ line, text: `Why ${line}?` })) });
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   const edit = (/** @type {number} */ n) => threadOf(r, `you-1-${n}`).getByRole('button', { name: /^Edit your sent/ });
@@ -109,7 +109,7 @@ for (const reload of [false, true])
       await page.reload();
       await synced(page, room.app);
     }
-    r.reviseTo('One.\nTwo.\nThree.', 'One.\nTwo.');
+    await r.reviseTo('One.\nTwo.\nThree.', 'One.\nTwo.');
     await synced(page, room.app);
     await expect(r.block.locator('.rv-thread', { hasText: 'Not sent yet.' }).locator('.status-tag.draft')).toBeVisible();
     expect(r.itemOf().block.threads ?? [], 'and nothing was sent').toHaveLength(0);

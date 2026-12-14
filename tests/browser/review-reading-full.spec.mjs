@@ -57,7 +57,7 @@ test('its message keeps its place among the messages, for a screen reader, throu
   const place = () => item.evaluate((n) => [n.getAttribute('aria-posinset'), n.getAttribute('aria-setsize')]);
   const was = await place();
   expect(was.every(Boolean), 'it says which message it is, and of how many').toBe(true);
-  replyIn(r, () => true);
+  await replyIn(r, () => true);
   await drawnNow(page, room);
   await expect(r.block.getByText('Reply 1: this is long').first()).toBeVisible();
   expect(await place()).toEqual(was);
@@ -85,7 +85,7 @@ test('a diagram below that comes late leaves the person back where they were', a
     await held;
     await route.continue();
   });
-  update(r, { content: draft(2), previous: draft(1) });
+  await update(r, { content: draft(2), previous: draft(1) });
   await drawnNow(page, room);
   expect((await topOf(line)) - was, 'the page ends sooner while they’re not drawn').toBeGreaterThan(10);
   go();
@@ -98,7 +98,7 @@ test('a video the person plays goes on through their own change in the review, a
   const draft = `# The run\n\nWhat it shows.\n\n![The run](clip.mp4)\n\n${Array.from({ length: 40 }, (_v, i) => `Paragraph ${i} of the run.`).join('\n\n')}`;
   const r = media.room('Plays through the person’s own');
   await r.send('show_block', draft, ['clip.mp4']);
-  r.comment(3);
+  await r.comment(3);
   const block = await r.open(page);
   await goFull(block);
   await viewRadio(block, 'Lines').click();
@@ -116,7 +116,7 @@ test('a video the person plays goes on through their own change in the review, a
   await page.keyboard.press('Control+Enter');
   await expect(block.getByText('Is this the final cut?')).toBeVisible();
   // And an agent’s, with the place put back.
-  r.comment(3);
+  await r.comment(3);
   await synced(page, media.app);
   await expect(block.locator('[data-thread="critic-2"]')).toHaveCount(1);
   await settled(page);

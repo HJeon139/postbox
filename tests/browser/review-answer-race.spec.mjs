@@ -54,8 +54,8 @@ async function comment(page, block, line, text) {
 
 const approve = (block) => block.getByRole('radio', { name: 'Approve', exact: true });
 const submit = (block) => block.getByRole('button', { name: 'Submit review', exact: true });
-const revise = (r, more = '') => {
-  const said = r.tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.${more}` } });
+const revise = async (r, more = '') => {
+  const said = await r.tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nThen rank.${more}` } });
   expect(said.ok, said.message).toBe(true);
 };
 
@@ -73,7 +73,7 @@ test('#518 revision 2’s draft and the verdict on screen are what’s sent, wit
   const r = await room(page, 'Sent as shown');
   const { release } = await answeredThenRevised(page, r);
   await expect.poll(() => r.now().answer?.read, { message: 'the agent read the approval' }).toBe(true);
-  revise(r);
+  await revise(r);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   await comment(page, r.block, 7, 'Rank by date.');
   const settled = page.waitForResponse(`**/api/threads/${r.t.id}/items/${r.item.id}/act`);
@@ -91,7 +91,7 @@ test('#518 revision 2’s draft is kept over a reload after the older answer set
   const r = await room(page, 'Kept');
   const { release } = await answeredThenRevised(page, r);
   await expect.poll(() => r.now().answer?.read).toBe(true);
-  revise(r);
+  await revise(r);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   await comment(page, r.block, 7, 'Rank by date.');
   const settled = page.waitForResponse(`**/api/threads/${r.t.id}/items/${r.item.id}/act`);
@@ -115,7 +115,7 @@ test('#518 when the page never drew the answered block, what it sent leaves the 
   await away(page, app, r.projectId);
   send();
   await expect.poll(() => r.now().answer?.read).toBe(true);
-  revise(r);
+  await revise(r);
   await back(page, app, r.t.id);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   // Sent, the comment is the person’s thread on the block; drawn, it isn’t also a draft, before or after the settle.
@@ -139,11 +139,11 @@ test('#518 a dismissal elsewhere of revision 2 takes what revision 1’s answer 
   send();
   await expect.poll(() => r.now().answer?.read).toBe(true);
   // Revision 2 is never drawn here: another page dismisses it, and the agent revises again.
-  revise(r);
-  app.rt.act(r.t.id, r.item.id, 'dismiss', {}, 2);
+  await revise(r);
+  await app.rt.act(r.t.id, r.item.id, 'dismiss', {}, 2);
   await expect.poll(() => r.now().answer?.read, { message: 'the agent read the dismissal' }).toBe(true);
   // With new text: the same again would leave it dismissed (review-cases.md, 2a.16).
-  revise(r, ' Then cut.');
+  await revise(r, ' Then cut.');
   await back(page, app, r.t.id);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 3');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
@@ -169,9 +169,9 @@ test('#518 an answer that failed leaves its comments as drafts after its revisio
   await submit(r.block).click();
   await refused;
   // Another page dismisses revision 1, and the agent revises: the comment never went, so it’s still the person’s.
-  app.rt.act(r.t.id, r.item.id, 'dismiss', {}, 1);
+  await app.rt.act(r.t.id, r.item.id, 'dismiss', {}, 1);
   await expect.poll(() => r.now().answer?.read).toBe(true);
-  revise(r);
+  await revise(r);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'the comment that never went is a draft').toHaveCount(1);
@@ -204,7 +204,7 @@ test('#518 a Dismiss that lands after a Submit closes the review, and what the S
   const closed = page.waitForResponse((res) => res.url().endsWith(`/items/${r.item.id}/act`) && res.ok());
   second.open();
   await closed;
-  revise(r);
+  await revise(r);
   await back(page, app, r.t.id);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
@@ -236,7 +236,7 @@ test('#518 an answer that fails leaves its comments as drafts, through a redraw 
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'still a draft after the failure').toHaveCount(1);
   // The agent revises before the person answers again: the unsent comment goes with the draft to revision 2.
-  revise(r);
+  await revise(r);
   await expect(r.block.getByText('Then rank.')).toBeVisible();
   await expect(drafted.filter({ hasText: 'Index the titles too.' }), 'and on revision 2').toHaveCount(1);
 });
@@ -247,7 +247,7 @@ test('#518 an answer refused as stale, because the agent’s revision got there 
   // The answer is held before it reaches Postbox; the agent revises meanwhile, so the answer lands on revision 1 after
   // revision 2 exists, and Postbox refuses it. Its reply to the page is held until revision 2 is drawn.
   const { send, release } = await answeredThenRevised(page, r, { untilSent: true });
-  revise(r);
+  await revise(r);
   await expect(r.block.getByText('Then rank.'), 'revision 2 is drawn').toBeVisible();
   const refused = page.waitForResponse((res) => res.url().endsWith(`/items/${r.item.id}/act`) && res.status() === 409);
   send();
@@ -270,7 +270,7 @@ test('#518 after an answer landed, a later revision’s own answer on its way ke
   await approve(r.block).click();
   await submit(r.block).click();
   await expect.poll(() => r.now().answer?.read).toBe(true);
-  revise(r);
+  await revise(r);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 2');
   // Revision 2’s answer is refused, after a redraw while it was on its way.
   const back = gate();

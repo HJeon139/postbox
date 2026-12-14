@@ -10,6 +10,7 @@ import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit.mjs';
 import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
+import { isRereview, withItsThreads } from './review-rereview.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
 import { prepareScheduledRetry } from './scheduled-wakes.mjs';
@@ -187,6 +188,13 @@ function plainOf(turn, message) {
   return { ...asked, kind: asked.as.kind, context: [message.text, ...(message.context ?? [])] };
 }
 
+/** A Re-review with its threads, read from the review’s journal, a retried one’s again. A Stop meanwhile ends the turn. @param {any} rt @param {any} se @param {any} turn @param {any} message */
+async function readAgain(rt, se, turn, message) {
+  const given = await withItsThreads(rt, se, turn.threadId, message);
+  turn.abort.signal.throwIfAborted();
+  return given;
+}
+
 /**
  * The adapter runs the turn; it ends through endTurn, and its exit lets the session’s next turn start.
  * @param {any} rt @param {any} se @param {any} turn @param {any} message
@@ -211,13 +219,15 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   const run = Promise.resolve().then(async () => {
     if (!adapter) refuseUnregistered(se, persona);
     if (!hostId) rt.placement.refuseHere(se, persona);
+    if (isRereview(message)) ctx.plain = plainOf(turn, (message = await readAgain(rt, se, turn, message)));
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
     if (live && !into) throw refusedAtWrite(live);
     if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
-    return adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
+    const run = adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
+    return hostId ? rt.remote.withCalls(se.id, run) : run;
   });
   // The process’s record goes as its run settles, before endTurn, whose end may start the session’s next turn at once
   // (takePending), with a process of its own: these two handlers run in the order they’re added. A process that outlived

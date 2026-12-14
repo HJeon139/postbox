@@ -22,11 +22,12 @@ import { inlineMd, itemWords, words } from './review-inline.mjs';
 import { drawnOn } from './review-mark.mjs';
 import { openSaid } from './review-one-line.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
-import { comparedWith, inDraft, viewed } from './review-revisions.mjs';
+import { comparedWith, inDraft, viewed, writingIn } from './review-revisions.mjs';
 import { keepSelection } from './review-selection.mjs';
 import { withDelimiter } from './review-table.mjs';
 import { hasPlace, threadsAlone, threadBox as threadsFor } from './review-threads.mjs';
 import { viewOf } from './review-view.mjs';
+import { lostNote, restNote, saidSince, writesIn } from './review-whole.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
 // commented line by line; apps by the anchors they register. Comments stay drafts until you submit them all with a
@@ -80,7 +81,8 @@ export function renderReview(now, item, ctx, kit) {
   queueMicrotask(keepSelection(item.id));
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
-  openSaid(item.id, b.threads ?? []);
+  writesIn(item, writingIn(item, mine));
+  openSaid(item.id, b.threads ?? [], saidSince(item));
   const drafted = inDraft(item, now, mine, splitLines(now.content ?? '').length);
   const threads = past ? past.threads : drafted;
   const threadsAt = (key) => threads.filter((t) => (b.format === 'app' ? t.anchor === key : t.line === key));
@@ -117,7 +119,8 @@ export function renderReview(now, item, ctx, kit) {
       threads: drafted,
       rerender,
     });
-    if (foot) box.append(foot);
+    const rest = restNote(item, { threads: drafted, past: past !== null, isApp: b.format === 'app', threadId: ctx.threadId });
+    box.append(...[lostNote(item), rest, foot].filter((x) => x !== null));
     return node;
   };
 

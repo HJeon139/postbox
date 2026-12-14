@@ -211,7 +211,7 @@ async function staleReviewLooks(page, width) {
   const f = page.locator('.rv-box iframe.app-iframe');
   await expect(f, 'the review’s app to load').toHaveAttribute('data-sized', '1');
   for (const version of [2, 3]) {
-    r.tools.update_block({ block: block(version) });
+    await r.tools.update_block({ block: block(version) });
     await synced(page, app);
     await expect(f).toHaveAttribute('data-sized', '1');
   }

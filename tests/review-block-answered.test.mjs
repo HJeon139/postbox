@@ -9,6 +9,7 @@ import { formatMessage } from '../server/adapters/guide.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 const draft = {
   id: 'plan',
@@ -42,16 +43,16 @@ function setup(onDeliver = () => {}) {
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: personas });
   const [mine, theirs] = ['researcher', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
-  const item = () => store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'plan');
+  const item = () => reviewIn(rt, t.id, 'plan');
   return { store, rt, t, mine, theirs, item, heard };
 }
 
 test('#716 a reviewer comments on a review the person already answered: the threads land, and the answer stands', async () => {
   const { rt, t, theirs, item, heard } = setup();
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   const answer = item().answer;
 
-  const r = rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'comment', comments: [{ line: 3, text: 'A read of the approved design.' }] });
+  const r = await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'comment', comments: [{ line: 3, text: 'A read of the approved design.' }] });
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /It’s accepted: the person approved revision 1\.$/);
   assert.deepEqual(
@@ -79,13 +80,13 @@ test('#716 a reviewer comments on a review the person already answered: the thre
 
 test('#716 after a reviewer comments on an answered review, a resolve or a reply keeps the answer (#2214) while a content change asks again, and a dismissed review refuses comments', async () => {
   const { rt, t, mine, theirs, item, heard } = setup();
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   const answer = item().answer;
   for (let i = 0; i < 100 && !heard.length; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] }).ok, true);
+  assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] })).ok, true);
 
   const resolved = item().block.threads.map((th) => ({ ...th, status: 'resolved' }));
-  const kept = rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: resolved } });
+  const kept = await rt.toolsFor(mine.id).update_block({ block: { ...draft, threads: resolved } });
   assert.equal(kept.ok, true, kept.message);
   assert.match(kept.message, /it’s accepted: the person approved revision 1\./);
   assert.equal(item().answered, true);
@@ -93,7 +94,7 @@ test('#716 after a reviewer comments on an answered review, a resolve or a reply
   // A reviewer’s thread its author resolves is addressed, until the reviewer or the person settles it (#2216).
   assert.equal(item().block.threads[0].status, 'addressed');
 
-  const replied = rt.toolsFor(mine.id).update_block({
+  const replied = await rt.toolsFor(mine.id).update_block({
     block: { ...draft, threads: [{ ...resolved[0], comments: [...resolved[0].comments, { author: '@researcher', text: 'Done.' }] }] },
   });
   assert.equal(replied.ok, true, replied.message);
@@ -101,16 +102,16 @@ test('#716 after a reviewer comments on an answered review, a resolve or a reply
   assert.equal(item().answered, true);
   assert.equal(item().revision ?? 1, 1);
 
-  const revised = rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, threads: item().block.threads } });
+  const revised = await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: `${draft.content}\nMore.`, threads: item().block.threads } });
   assert.equal(revised.ok, true, revised.message);
   assert.match(revised.message, /^Updated block plan to revision 2, at the newest point in the conversation\. It waits on the person\./);
   assert.equal(item().answered, false);
   assert.equal(item().revision, 2);
 
   // Dismissed by the person: closed, so review_block refuses it.
-  rt.act(t.id, item().id, 'dismiss', {}, 2);
+  await rt.act(t.id, item().id, 'dismiss', {}, 2);
   assert.equal(item().closed?.by, 'person');
-  const dismissed = rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'More.' }] });
+  const dismissed = await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'More.' }] });
   assert.equal(dismissed.ok, false);
   assert.match(dismissed.message, /@researcher’s plan is closed, so it takes no more comments/);
 });
@@ -120,11 +121,11 @@ test('#716 answered on the review event is read when the turn takes the entry, n
   const { rt, t, mine, theirs, item, heard } = setup(async (m) => {
     if (m.kind === 'event' && m.event?.action === 'submit') await new Promise((r) => (releaseAnswer = r));
   });
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   for (let i = 0; i < 100 && !heard.length; i++) await new Promise((r) => setTimeout(r, 5));
   // While the answer’s turn is running, @critic reviews the answered block, then @researcher revises it in that turn.
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] }).ok, true);
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nRevised.' } }).ok, true);
+  assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] })).ok, true);
+  assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nRevised.' } })).ok, true);
   assert.equal(item().answered, false);
   releaseAnswer();
   const review = () => heard.find((m) => m.kind === 'event' && m.event?.action === 'review');
@@ -137,11 +138,11 @@ test('#716 a review withdrawn after a reviewer commented is delivered as closed:
   const { rt, t, mine, theirs, item, heard } = setup(async (m) => {
     if (m.kind === 'event' && m.event?.action === 'submit') await new Promise((r) => (releaseAnswer = r));
   });
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   for (let i = 0; i < 100 && !heard.length; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] }).ok, true);
+  assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] })).ok, true);
   // In the answer’s turn, @researcher withdraws the block before the review reaches it.
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { id: 'plan', withdraw: 'Handled in the room.' } }).ok, true);
+  assert.equal((await rt.toolsFor(mine.id).update_block({ block: { id: 'plan', withdraw: 'Handled in the room.' } })).ok, true);
   assert.ok(item().closed);
   releaseAnswer();
   const review = () => heard.find((m) => m.kind === 'event' && m.event?.action === 'review');
@@ -151,17 +152,17 @@ test('#716 a review withdrawn after a reviewer commented is delivered as closed:
   assert.match(said, /This block is closed, so it no longer asks anyone: only an update_block that changes its content asks again\./);
   assert.doesNotMatch(said, /accepted|waits on the person/);
   // An outcome goes under the person’s answer, and asks nothing.
-  assert.equal(rt.toolsFor(mine.id).update_block({ block: { id: 'plan', outcome: 'Merged as is.' } }).ok, true);
+  assert.equal((await rt.toolsFor(mine.id).update_block({ block: { id: 'plan', outcome: 'Merged as is.' } })).ok, true);
   assert.equal(item().answered, true);
 });
 
 test('#716 sending an answered review back unchanged, after a reviewer commented, asks nothing again, as its note says', async () => {
   const { rt, t, mine, theirs, item, heard } = setup();
-  rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   for (let i = 0; i < 100 && !heard.length; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] }).ok, true);
+  assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Note.' }] })).ok, true);
   // The draft as it was first shown: the reviewer’s threads stay on it either way (#133).
-  const same = rt.toolsFor(mine.id).update_block({ block: draft });
+  const same = await rt.toolsFor(mine.id).update_block({ block: draft });
   assert.equal(same.ok, true, same.message);
   assert.match(same.message, /it’s accepted: the person approved revision 1\./);
   assert.equal(item().answered, true);

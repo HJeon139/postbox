@@ -28,7 +28,7 @@ failOnPageErrors(test);
 
 test('#2215 Comment by default; a reply in an agent’s thread, then a second round after the verdict, each heard; resolve and reopen', async ({ page }) => {
   const r = await room.open(page, 'Reply and send again');
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
@@ -79,7 +79,7 @@ test('#2215 Comment by default; a reply in an agent’s thread, then a second ro
 
 test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no one; Dismiss closes the review after a verdict', async ({ page }) => {
   const r = await room.open(page, 'Resolve and dismiss');
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
@@ -117,13 +117,13 @@ test('#2215 Resolve and Reopen keep focus on the thread’s control and wake no 
 test('#2215 a reply being typed as its thread’s text goes stays in the draft, where it was, with the old text, and goes on', async ({ page }) => {
   const text = 'One.\nTwo, to be cut.\nThree.';
   const r = await room.open(page, 'Reply as its text goes', { content: text });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'Why cut it?' }] })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
   await r.block.getByRole('button', { name: /^Reply in critic’s thread/ }).click();
   await page.keyboard.type('It mattered');
-  r.reviseTo('One.\nThree.', text);
+  await r.reviseTo('One.\nThree.', text);
   await synced(page, room.app);
   await page.keyboard.type(' to me.');
   const thread = r.block.locator('.rv-doc [data-thread="critic-1"]');
@@ -144,7 +144,7 @@ test('#2215 a comment the person resolves stays where it is until the next revis
   // Started on revision 1, and open again on 3.
   const threads = r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === 'critic-1' ? { ...t, status: 'open' } : t));
   const { id, title, fallback, format, version, type, content } = r.itemOf().block;
-  expect(r.tools('author').update_block({ block: { id, title, fallback, format, version, type, content, threads } }).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block: { id, title, fallback, format, version, type, content, threads } })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
@@ -154,7 +154,7 @@ test('#2215 a comment the person resolves stays where it is until the next revis
   await expect(r.block.locator('.rv-said')).not.toContainText('open');
   await settled(page);
   await expect(thread, 'still there').toBeVisible();
-  r.revise();
+  await r.revise();
   await synced(page, room.app);
   await expect(thread).toHaveCount(0);
 });
@@ -187,7 +187,7 @@ test('#2215 Reply or Reopen on an older revision goes back to the draft, with th
 test('#2215 a double click on Resolve, a second one however late, or Enter held down resolves once, and undoes nothing', async ({ page }) => {
   const r = await room.open(page, 'Resolve once', { content: 'One.\nTwo.\nThree.' });
   const lines = [1, 2, 3].map((line) => ({ line, text: `On ${line}.` }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: lines }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: lines })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);
@@ -237,7 +237,7 @@ test('#2215 what was said of the draft and what the person sent are apart in the
   // Wide enough for both on one line.
   await page.setViewportSize({ width: 1600, height: 900 });
   const r = await room.open(page, 'Apart', { content: 'One.' });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'request_changes', comments: [{ line: 1, text: 'Why?' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'request_changes', comments: [{ line: 1, text: 'Why?' }] })).ok).toBe(true);
   await synced(page, room.app);
   await r.block.getByRole('radio', { name: 'Approve' }).click();
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
@@ -254,7 +254,7 @@ test('#2215 a reply being written stays, with its words and focus, when its thre
   const r = await room.open(page, 'Deleted thread', { content: 'One.\nTwo.' });
   const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.' };
   const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: '@author', text: 'A note to myself.' }] }];
-  expect(r.tools('author').update_block({ block: { ...base, threads } }).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block: { ...base, threads } })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await openThreads(r.block);

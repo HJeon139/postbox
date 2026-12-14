@@ -25,11 +25,11 @@ const waiting = (/** @type {any} */ b) => b.locator('.rv-waiting');
 async function commented(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ title, n = 3, content = TEXT) {
   const r = await room.open(page, title, { content });
   const comments = Array.from({ length: n }, (_, i) => ({ line: i + 1, text: `Why ${i + 1}?` }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
-  const critic = (/** @type {any} */ args) => {
-    const said = r.tools('critic').review_block({ blockId: r.blockId, ...args });
+  const critic = async (/** @type {any} */ args) => {
+    const said = await r.tools('critic').review_block({ blockId: r.blockId, ...args });
     expect(said.ok, said.message).toBe(true);
   };
   return { ...r, critic };
@@ -55,7 +55,7 @@ test('3.8, 3.9, 3.23 Resolve changes the tag, the buttons and the count here and
   }
   await expect(lineOf(r.block, 'critic-1')).toHaveAttribute('aria-expanded', 'true');
   await expect(threadOf(r.block, 'critic-1').getByRole('button', { name: /^Reopen/ })).toBeVisible();
-  r.reviseTo(`${TEXT}\nSix.`, TEXT);
+  await r.reviseTo(`${TEXT}\nSix.`, TEXT);
   for (const b of [r.block, there]) await expect(threadOf(b, 'critic-1')).toHaveCount(0);
   await expect(threadOf(r.block, 'critic-2')).toHaveCount(1);
   await other.close();
@@ -70,8 +70,8 @@ for (const what of ['an unsent draft', 'words set aside for another box'])
     await page.keyboard.type('Because.');
     if (what === 'an unsent draft') await page.keyboard.press('Control+Enter');
     else await r.block.getByRole('button', { name: 'Comment on line 5' }).click();
-    r.critic({ resolve: ['critic-1'] });
-    r.reviseTo(TEXT.replace('One.\n', ''), TEXT);
+    await r.critic({ resolve: ['critic-1'] });
+    await r.reviseTo(TEXT.replace('One.\n', ''), TEXT);
     await synced(page, room.app);
     await expect(threadOf(r.block, 'critic-1').locator('.rv-old')).toHaveText('One.');
     if (what === 'an unsent draft')
@@ -95,8 +95,8 @@ test('3.11 as others’ comments above leave the draft, the line the person read
   await settled(page);
   const top = () => read.evaluate((el) => el.getBoundingClientRect().top);
   const was = await top();
-  r.critic({ resolve: Array.from({ length: 10 }, (_, i) => `critic-${i + 1}`) });
-  r.reviseTo(`${text}\nThe end.`, text);
+  await r.critic({ resolve: Array.from({ length: 10 }, (_, i) => `critic-${i + 1}`) });
+  await r.reviseTo(`${text}\nThe end.`, text);
   await synced(page, room.app);
   await settled(page);
   await expect(r.block.locator('.rv-thread')).toHaveCount(0);
@@ -105,9 +105,9 @@ test('3.11 as others’ comments above leave the draft, the line the person read
 
 test('3.14, 3.17 replies in three finished comments, sent, open all three in the draft; one whose text is gone isn’t marked on its line', async ({ page }) => {
   const r = await commented(page, 'Three replies');
-  r.critic({ resolve: ['critic-1', 'critic-2', 'critic-3'] });
+  await r.critic({ resolve: ['critic-1', 'critic-2', 'critic-3'] });
   const revised = `${TEXT.replace('Two.', 'Second.')}\nSix.`;
-  r.reviseTo(revised, TEXT);
+  await r.reviseTo(revised, TEXT);
   await synced(page, room.app);
   for (const id of ['critic-1', 'critic-2', 'critic-3']) {
     await r.block.locator('.rv-revision').click();
@@ -131,8 +131,8 @@ test('3.14, 3.17 replies in three finished comments, sent, open all three in the
 
 test('3.13 a comment resolved before its text went is reopened from its revision: open in the draft, with its old text, and counted', async ({ page }) => {
   const r = await commented(page, 'Reopened');
-  r.critic({ resolve: ['critic-2'] });
-  r.reviseTo(TEXT.replace('Two.', 'Second.'), TEXT);
+  await r.critic({ resolve: ['critic-2'] });
+  await r.reviseTo(TEXT.replace('Two.', 'Second.'), TEXT);
   await synced(page, room.app);
   await expect(waiting(r.block)).toHaveText('2 open');
   await r.block.locator('.rv-revision').click();
@@ -164,15 +164,15 @@ test('3.27 950 finished comments, near the cap: none is drawn in the draft, and 
   for (let k = 0; k < 19; k++) {
     const before = r.itemOf().block.threads?.length ?? 0;
     const comments = Array.from({ length: 50 }, (_, i) => ({ line: i + 1, text: `Round ${k}, ${i}.` }));
-    expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+    expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
     const ids = r
       .itemOf()
       .block.threads.slice(before)
       .map((/** @type {any} */ t) => t.id);
-    const done = r.tools('critic').review_block({ blockId: r.blockId, resolve: ids });
+    const done = await r.tools('critic').review_block({ blockId: r.blockId, resolve: ids });
     expect(done.ok, done.message).toBe(true);
     const next = `${was}\nMore ${k}.`;
-    r.reviseTo(next, was);
+    await r.reviseTo(next, was);
     was = next;
   }
   await synced(page, room.app);

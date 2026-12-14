@@ -131,7 +131,7 @@ test('#1144 a review answered while the page was away keeps its kept draft, whic
   await expect.poll(() => kept(page), { message: 'the draft is kept' }).toHaveLength(1);
   await page.goto('about:blank');
   // Answered in another tab: the server has it, and this page's storage still has the draft.
-  room.app.rt.act(r.thread.id, r.itemOf().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  await room.app.rt.act(r.thread.id, r.itemOf().id, 'submit', { verdict: 'approve', comments: [] }, 1);
   await room.idle();
   await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
   await synced(page, room.app);

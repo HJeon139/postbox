@@ -26,16 +26,16 @@ async function withThreads(
   { more = 0, comments = [{ line: 1, text: 'Why **first**?' }], content = TEXT } = {},
 ) {
   const r = await room.open(page, title, { content });
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
-  replies(r, more);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
+  await replies(r, more);
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   return r;
 }
 /** The critic replies in its first thread, n times. */
-function replies(/** @type {any} */ r, /** @type {number} */ n, from = 1) {
+async function replies(/** @type {any} */ r, /** @type {number} */ n, from = 1) {
   for (let i = from; i < from + n; i++)
-    expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] }).ok).toBe(true);
+    expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] })).ok).toBe(true);
 }
 
 for (const width of [375, 1440, 2560])
@@ -50,18 +50,18 @@ for (const width of [375, 1440, 2560])
         { ...quote, text: long },
         { line: 3, text: long },
       ];
-      expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
-      replies(r, 4);
+      expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
+      await replies(r, 4);
       // The third’s text goes, a reply opens it again, and its author addresses it: both tags, the most a line has.
       const shorter = TEXT.split('\n').slice(0, 2).join('\n');
-      r.reviseTo(shorter, TEXT);
-      expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-3', text: 'It mattered.' }] }).ok).toBe(true);
+      await r.reviseTo(shorter, TEXT);
+      expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ threadId: 'critic-3', text: 'It mattered.' }] })).ok).toBe(true);
       // Its author reads that first: until it has, its update leaves the comment open (review-cases.md, 3.36).
       const { delivery } = room.app.rt;
       await expect.poll(() => delivery.ungiven(r.itemOf().sessionId).length, { message: 'the author read the reply' }).toBe(0);
       const threads = r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === 'critic-3' ? { ...t, status: 'resolved' } : t));
       const block = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: shorter, threads };
-      expect(r.tools('author').update_block({ block }).ok).toBe(true);
+      expect((await r.tools('author').update_block({ block })).ok).toBe(true);
       await synced(page, room.app);
       if (where === 'full screen') await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
       await expect(lineOf(r, 'critic-3').locator('.status-tag')).toHaveText(['Addressed', 'Its text changed']);
@@ -95,8 +95,8 @@ test('2.1 under 700 px, a closed line leaves out “Its text changed”, which s
   await page.setViewportSize({ width: 375, height: 900 });
   const r = await withThreads(page, 'Changed, narrow');
   const shorter = TEXT.split('\n').slice(1).join('\n');
-  r.reviseTo(shorter, TEXT);
-  replies(r, 1);
+  await r.reviseTo(shorter, TEXT);
+  await replies(r, 1);
   await synced(page, room.app);
   const changed = lineOf(r, 'critic-1').getByText('Its text changed');
   await expect(lineOf(r, 'critic-1').getByText('Open', { exact: true })).toBeVisible();
@@ -114,8 +114,8 @@ test('2.1 under 700 px, a closed line leaves out “Its text changed”, which s
 test('2.17 an app review’s threads, and a finished one on its older revision, are lines too', async ({ page }) => {
   const r = await withThreads(page, 'Older and app');
   const author = r.tools('author');
-  expect(r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] }).ok).toBe(true);
-  r.reviseTo(`${TEXT}\nFour.`, TEXT);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] })).ok).toBe(true);
+  await r.reviseTo(`${TEXT}\nFour.`, TEXT);
   await synced(page, room.app);
   await r.block.locator('.rv-revision').click();
   await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
@@ -130,7 +130,7 @@ test('2.17 an app review’s threads, and a finished one on its older revision, 
   expect(author.show_app({ id: 'board-one', title: 'Board', code: '<h1>One</h1>' }).ok).toBe(true);
   const look = { id: 'look-one', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board-one' };
   expect(author.show_block({ block: look }).ok).toBe(true);
-  expect(r.tools('critic').review_block({ blockId: 'look-one', comments: [{ anchor: 'head', text: 'Larger.' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: 'look-one', comments: [{ anchor: 'head', text: 'Larger.' }] })).ok).toBe(true);
   await synced(page, room.app);
   const app = page.locator('.rv-one', { hasText: 'Larger.' });
   await expect(app).toHaveAttribute('aria-expanded', 'false');

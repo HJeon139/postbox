@@ -97,11 +97,11 @@ test('#94 an outcome on an answered confirm shows as a Markdown line under the a
   const item = store.items(t.id).find((x) => x.kind === 'block' && x.block.id === 'frames');
   const node = page.locator(`[data-block-item="${item.id}"]`);
   await expect(node).toBeVisible();
-  rt.act(t.id, item.id, 'confirm', {});
+  await rt.act(t.id, item.id, 'confirm', {});
   await expect(node.locator('.answered-note')).toBeVisible();
   // An outcome reports on an answer the agent has read (#123): wait for its event to start a turn, as the agent would.
   await expect.poll(() => !!store.item(t.id, item.id)?.answer?.read, { message: 'the answer to reach the agent' }).toBe(true);
-  const said = tools.update_block({ block: { ...confirm, outcome: 'Done: **23 frames** deleted, `frames/` is empty' } });
+  const said = await tools.update_block({ block: { ...confirm, outcome: 'Done: **23 frames** deleted, `frames/` is empty' } });
   expect(said.ok, said.message).toBe(true);
   const out = node.locator('.outcome');
   await expect(out).toBeVisible();

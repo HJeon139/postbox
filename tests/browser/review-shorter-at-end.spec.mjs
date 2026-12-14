@@ -62,7 +62,7 @@ test('a review that ends up shorter than the view is all in sight', async ({ pag
   const content = 'One.\nTwo.\nThree.';
   const r = await room.open(page, 'Shorter than the view', { content });
   const comments = Array.from({ length: 24 }, (_, i) => ({ line: 1 + (i % 3), text: `Point ${i}: say why.` }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
   await synced(page, room.app);
   await toEnd(page, r.block);
   const view = page.viewportSize()?.height ?? 0;
@@ -70,7 +70,7 @@ test('a review that ends up shorter than the view is all in sight', async ({ pag
   // The person settles each, and the next revision takes them out of the draft.
   const threads = r.itemOf().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
   arrange.setItem(room.app.rt, r.where, r.itemOf().id, { block: { ...r.itemOf().block, threads } });
-  r.reviseTo(`${content}\nFour.`, content);
+  await r.reviseTo(`${content}\nFour.`, content);
   await synced(page, room.app);
   await settled(page);
   expect(await heightOf(r.block)).toBeLessThan(view / 2);
@@ -131,7 +131,7 @@ test('another block that gets much shorter at the end stays in sight: a long for
   await synced(page, room.app);
   await toEnd(page, r.block);
   let was = await heightOf(last);
-  expect(author.update_block({ block: { ...form, fields: fields.slice(0, 1) } }).ok).toBe(true);
+  expect((await author.update_block({ block: { ...form, fields: fields.slice(0, 1) } })).ok).toBe(true);
   await inSight('the form', was);
   const app = (/** @type {number} */ px) => ({ id: 'tall', title: 'Tall', code: `<main style="height:${px}px">Tall</main>` });
   expect(author.show_app(app(900)).ok).toBe(true);
@@ -161,7 +161,7 @@ test('at the end, a review that loses under half the view stays where it is, and
     const line = r.block.getByText('Line 35 of it.', { exact: true });
     const topOf = () => line.evaluate((n) => n.getBoundingClientRect().top);
     const [was, height] = [await topOf(), await heightOf(r.block)];
-    r.reviseTo(lines.slice(0, -cut).join('\n\n'), lines.join('\n\n'));
+    await r.reviseTo(lines.slice(0, -cut).join('\n\n'), lines.join('\n\n'));
     await synced(page, room.app);
     await settled(page);
     const lost = height - (await heightOf(r.block));

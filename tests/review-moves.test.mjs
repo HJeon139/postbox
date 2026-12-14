@@ -3,9 +3,12 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { finish, reopen, revisionLines } from '../server/review-moves.mjs';
+import { keptLine, reopen } from '../server/review-moves.mjs';
+import { placedIn } from '../server/review-place.mjs';
+import { reopened } from '../server/review-reopen.mjs';
+import { allKept } from '../server/review-store.mjs';
+import { linesBetween, workingThreads } from '../server/review-working.mjs';
 import { quoteOf } from '../shared/review-comments.mjs';
-import { splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
 import { Disk } from './review-store-disk.mjs';
 import { AT, add, room, starts } from './review-store-fixture.mjs';
@@ -17,33 +20,33 @@ const dir = tempDir('pb-review-moves-');
 async function review(text) {
   const { store, reviews } = await room(dir, { io: new Disk(() => 0) });
   let [revision, now] = [1, text];
-  /** A thread’s change, decided on it as it is. @param {string[]} ids @param {(thread: any, review: any) => any} decide */
-  const change = (ids, decide) =>
-    reviews.change(...AT, async (r) => ({
-      lines: [{ k: 's', r: revision, ch: await Promise.all(ids.map(async (id) => /** @type {any} */ ([id, await decide(r.index.threads.get(id), r)]))) }],
-    }));
+  const block = (/** @type {string | undefined} */ content) => ({ format: content === undefined ? 'app' : 'markdown', content });
+  /**
+   * A change as a rule makes one (server/review-change.mjs): it gets the open threads and those it names, and gives them
+   * back as they’d be, on the text it revises to, if it does. @param {string[]} ids @param {(thread: any) => any} rule @param {{ to?: string }} [revises]
+   */
+  async function change(ids, rule, revises) {
+    /** @type {any[]} */
+    let lines = [];
+    const next = revises ? { revision: revision + 1, content: revises.to } : { revision, content: now };
+    await reviews.change(...AT, async ({ index, words, keptSince }) => {
+      const before = await workingThreads(index, ids, { revision, content: now, keptSince: (after) => keptSince(after, revision) }, words);
+      const placed = revises ? before.map(placedIn({ revision, block: block(now) }, block(revises.to))) : before;
+      const after = placed.map((t) => (ids.includes(t.id) ? rule(t) : t));
+      lines = [...(revises ? [keptLine(next.revision, now, revises.to)] : []), ...linesBetween(before, after, next)];
+      return { lines };
+    });
+    [revision, now] = [next.revision, next.content];
+    return lines;
+  }
+  const resolved = (/** @type {any} */ t) => ({ ...t, status: 'resolved' });
   return {
     store,
     start: (/** @type {string} */ id, /** @type {any} */ p) => add(reviews, starts(id, 'x', { p, on: revision })),
-    revise: async (/** @type {string | undefined} */ to) => {
-      /** @type {any[]} */
-      let lines = [];
-      await reviews.change(...AT, async ({ index }) => ({ lines: (lines = await revisionLines(index, { revision: revision + 1, from: now, to })) }));
-      [revision, now] = [revision + 1, to];
-      return lines;
-    },
-    resolve: (/** @type {string[]} */ ...ids) => change(ids, (t) => finish(t, 'resolved', revision, splitLines(now))),
-    reviseAndResolve: async (/** @type {string} */ to, /** @type {string[]} */ ...ids) => {
-      await reviews.change(...AT, async ({ index }) => {
-        const made = await revisionLines(index, { revision: revision + 1, from: now, to });
-        const ch = ids.map(
-          (id) => /** @type {any} */ ([id, finish(/** @type {any} */ (index.threads.get(id)), 'resolved', revision + 1, splitLines(to), made)]),
-        );
-        return { lines: [...made, { k: 's', r: revision + 1, ch }] };
-      });
-      [revision, now] = [revision + 1, to];
-    },
-    reopen: (/** @type {string[]} */ ...ids) => change(ids, async (t, r) => reopen(t, revision, now, await r.keptSince(t.on, revision))),
+    revise: (/** @type {string | undefined} */ to) => change([], (t) => t, { to }),
+    resolve: (/** @type {string[]} */ ...ids) => change(ids, resolved),
+    reviseAndResolve: (/** @type {string} */ to, /** @type {string[]} */ ...ids) => change(ids, resolved, { to }),
+    reopen: (/** @type {string[]} */ ...ids) => change(ids, (t) => reopened(t, now)),
     /** A thread as it is. @param {string} id @returns {Promise<any>} */
     async thread(id) {
       return (await this.threads()).get(id);
@@ -226,7 +229,9 @@ test('#2217 a comment on a text with no line stays where it is as the text chang
   for (const [n, to] of ['One.\nTwo.\nThree.', 'All of it is new.', undefined].entries()) {
     await on.revise(to);
     const is = await on.threads();
-    assert.deepEqual([is.get('whole').status, is.get('named').status], ['open', 'open'], `revision ${n + 2}`);
+    // A change of format takes what every comment was on (designs/review-cases.md, row 6.24).
+    const kept = to === undefined ? 'outdated' : 'open';
+    assert.deepEqual([is.get('whole').status, is.get('named').status], [kept, kept], `revision ${n + 2}`);
     if (to === undefined) continue;
     await on.reopen('done', 'done too');
     for (const id of ['done', 'done too'])
@@ -245,9 +250,6 @@ test('#2217 a thread resolved in the same change as a revision has its place and
   assert.deepEqual([is.get('t2').status, is.get('t2').on, is.get('t2').old], ['resolved', 1, ['Top.\nThe budget is one.\nMore.', 2]], 'its text went');
   await on.reopen('t1');
   assert.deepEqual([(await on.thread('t1')).place.line, (await on.thread('t1')).old], [3, null]);
-  // Two changes before it, the first of its place.
-  const made = /** @type {any[]} */ ([{ p: { line: 2 }, on: 3 }, { s: 'addressed' }].map((change) => ({ k: 's', r: 3, ch: [['t1', change]] })));
-  assert.deepEqual(finish(await on.thread('t1'), 'resolved', 3, ['One.', 'Two.', 'Three.'], made), { s: 'resolved', on: 3, x: ['One.\nTwo.\nThree.', 1] });
 });
 
 test('#2217 a thread opens with its old text when the journal lost what a revision kept', async () => {
@@ -257,34 +259,29 @@ test('#2217 a thread opens with its old text when the journal lost what a revisi
   const { store, reviews } = await room(dir, { io: new Disk(() => 0) });
   await add(reviews, { k: 'r', r: 2, kept: [[1, 1, 1]] }, { k: 'r', r: 4, kept: [[1, 2, 1]] });
   await reviews.change(...AT, async ({ keptSince }) => {
-    assert.deepEqual([await keptSince(1, 2), await keptSince(1, 4), await keptSince(3, 4), await keptSince(4, 4)], [[[[1, 1, 1]]], null, [[[1, 2, 1]]], []]);
+    // Revision 3 wrote none, as an app’s new code doesn’t: it changed no text.
+    const all = [[1, 1, Number.MAX_SAFE_INTEGER]];
+    assert.deepEqual([await keptSince(1, 2), await keptSince(1, 4), await keptSince(4, 4)], [[[[1, 1, 1]]], [[[1, 1, 1]], all, [[1, 2, 1]]], []]);
+    assert.equal(allKept([[[1, 1, 1]], undefined], 1), null, 'unless the journal lost lines, which may be its');
     return null;
   });
   await store.close();
 });
 
-test('#2217 a revision places at most 500 threads between turns of the event loop, and writes at most 500 in a line', async () => {
-  let [turns, placed, most] = [0, 0, 0];
-  const threads = Array.from({ length: 1_700 }, (_v, i) => ({
-    id: `t${i}`,
-    old: null,
-    get place() {
-      most = Math.max(most, ++placed);
-      return { line: 1 + (i % 3) };
-    },
-  }));
-  let placing = true;
-  const others = () => {
-    [turns, placed] = [turns + 1, 0];
-    if (placing) setImmediate(others);
-  };
-  setImmediate(others);
-  const index = /** @type {any} */ ({ open: new Map(threads.map((t) => [t.id, t])) });
-  const lines = /** @type {any[]} */ (await revisionLines(index, { revision: 2, from: 'One.\nTwo.\nThree.', to: 'New.\nOne.\nTwo.\nThree.' }));
-  placing = false;
-  assert.deepEqual([most, turns >= 3], [500, true]);
+test('#2217 a change of more threads than one line holds writes at most 500 in each', () => {
+  const before = Array.from({ length: 1_700 }, (_v, i) => ({ id: `t${i}`, status: 'open', line: 1 + (i % 3), comments: [{ author: '@critic', text: 'x' }] }));
+  const after = before.map((t) => ({ ...t, line: t.line + 1 }));
+  const lines = /** @type {any[]} */ (linesBetween(before, after, { revision: 2, content: 'New.\nOne.\nTwo.\nThree.' }));
   assert.deepEqual(
-    lines.slice(1).map((l) => l.ch.length),
+    lines.map((l) => l.ch.length),
     [500, 500, 500, 200],
   );
+});
+
+test('#2217 a thread off its text that one change settles and puts back on it is on it', () => {
+  const off = { id: 't1', status: 'open', line: 1, outdated: { revision: 1, excerpt: 'One.', row: 0 }, comments: [{ author: '@critic', text: 'x' }] };
+  const { outdated: _o, ...back } = off;
+  assert.deepEqual(linesBetween([off], [{ ...back, line: 2 }], { revision: 3, content: 'New.\nOne.' }), [
+    { k: 's', r: 3, ch: [['t1', { p: { line: 2 }, on: 3, x: null }]] },
+  ]);
 });

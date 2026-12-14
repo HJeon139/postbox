@@ -12,6 +12,7 @@ import { blockTitle } from './block-changes.mjs';
 import { releaseNeed } from './card-needs.mjs';
 import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
+import { changeByPerson } from './review-change.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
 import { STATUS, setThreadStatus, settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
@@ -121,52 +122,101 @@ export function act(rt, threadId, itemId, action, values, revision, sender) {
   if (Object.hasOwn(NOT_ANSWERS, action)) return NOT_ANSWERS[action](rt, threadId, itemId, values);
   if (Object.hasOwn(ANSWERED_BY, it.kind)) return ANSWERED_BY[it.kind](rt, threadId, itemId, action, values);
   if (it.kind !== 'block' || !it.valid) throw httpError(409, 'This block can’t be acted on.');
+  const answer = { action, values, revision, sender };
+  if (it.block.type === 'review' && action === 'submit') return submitReview(rt, threadId, itemId, answer);
+  const { event, voice, patch } = answered(rt, threadId, it, answer);
+  if (ASKING.has(it.block.type)) {
+    const held = rt.store.pending.item(threadId, itemId) ?? it;
+    const next = it.block.type === 'review' ? nextTurn(rt.apps, threadId, { ...held, ...patch }) : null;
+    rt.threads.patchItem(threadId, itemId, { ...patch, ...next?.patch });
+    return told(rt, threadId, it, { event, voice, action, ask: next?.ask });
+  }
+  return told(rt, threadId, it, { event, voice, action });
+}
+
+/**
+ * The person’s answer to a block as it’s now, checked: the event its agent hears, what it says in their voice, and what
+ * it writes on the block. @param {any} rt @param {string} threadId @param {any} it
+ * @param {{ action: string, values: any, revision?: number, sender?: { id: string } }} answer
+ */
+function answered(rt, threadId, it, { action, values, revision, sender }) {
   // Progress, image and code never ask; a card or table action doesn’t lock the block.
   const locks = ASKING.has(it.block.type);
   const current = it.revision ?? 1;
   refuseAnswer(rt, threadId, it, { locks, revision });
   // Dismiss closes a block that asks without answering it (#106), and the agent hears it as the person’s answer.
   const dismissed = locks && action === 'dismiss';
-  const given = it.block.type === 'review' && action === 'submit' ? reviewSend(rt, threadId, it, values, sender?.id) : values;
+  const isReview = it.block.type === 'review';
+  const given = isReview && action === 'submit' ? reviewSend(rt, threadId, it, values, sender?.id) : values;
   const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, given, { revision: current });
   if (!r.ok) throw Object.assign(httpError(422, r.error), { fieldErrors: r.fieldErrors });
   refuseRetired(rt.s.sessions[it.sessionId]);
-  // A review’s comments become the person’s threads on it, in the one write that records the answer (#1143), built on
-  // the review as written: an author’s in-place reply or title held behind a commit stays (#2214), as review-correct.mjs does.
-  const by = { personId: sender?.id, settles: values?.settles };
-  const held = rt.store.pending.item(threadId, itemId) ?? it;
-  const theirs = locks && !dismissed ? rt.apps.personAnswer(held, r.event, current, by) : null;
-  const ev = theirs?.event ?? r.event;
-  // An AskUserQuestion’s block (#521): the answer is its call’s result, so the agent has it now, and no event goes.
-  const asked = waitingQuestion(rt, itemId);
-  // read: whether the agent has had the answer in a turn yet. Until then an update can’t reopen the block.
+  // read: whether the agent has had the answer in a turn yet. Until then an update can’t reopen the block. An
+  // AskUserQuestion’s block (#521) is its call’s result, so the agent has it now.
   const patch = {
     answered: true,
-    answer: { action, values: ev.values, voice: r.voice, at: Date.now(), revision: current, read: asked },
-    ...theirs?.patch,
+    answer: { action, values: r.event.values, voice: r.voice, at: Date.now(), revision: current, read: waitingQuestion(rt, it.id) },
     // An app review answered on the app the page shows: that code is what a later reply is measured against (#2214).
-    ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId, values?.shownVersion) } : {}),
+    ...(isReview && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId, values?.shownVersion) } : {}),
     ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
   };
-  // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
-  if (it.block.type === 'review') sender?.keep();
-  const next = it.block.type === 'review' ? nextTurn(rt.apps, threadId, { ...held, ...patch }) : null;
-  if (locks) rt.threads.patchItem(threadId, itemId, { ...patch, ...next?.patch });
+  return { event: r.event, voice: r.voice, patch };
+}
+
+/**
+ * The person’s send on a review, in its turn (review-change.mjs): its comments become their threads on it, in the one
+ * write that records the answer (#1143). @param {any} rt @param {string} threadId @param {string} itemId
+ * @param {{ action: string, values: any, revision?: number, sender?: { id: string, keep: () => void } }} answer
+ */
+function submitReview(rt, threadId, itemId, answer) {
+  const { values, sender } = answer;
+  const comments = Array.isArray(values?.comments) ? values.comments : [];
+  return changeByPerson(
+    rt.apps,
+    threadId,
+    itemId,
+    comments.map((/** @type {any} */ c) => c?.threadId),
+    (it, rest) => {
+      const { event: said, voice, patch } = answered(rt, threadId, it, answer);
+      const theirs = rt.apps.personAnswer(it, said, it.revision ?? 1, { rest, personId: sender?.id, settles: values?.settles });
+      const { event } = theirs;
+      const whole = { ...patch, answer: { ...patch.answer, values: event.values }, ...theirs.patch };
+      return {
+        threads: whole.block?.threads ?? it.block.threads ?? [],
+        write(put) {
+          // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
+          sender?.keep();
+          const next = nextTurn(rt.apps, threadId, { ...it, ...whole });
+          put({ ...whole, ...next.patch });
+          settlePast(rt, { ...it, ...whole });
+          return told(rt, threadId, it, { event, voice, action: 'submit', ask: next.ask });
+        },
+      };
+    },
+  );
+}
+
+/**
+ * The person’s answer, once the block has it, as a line of the conversation, and to the block’s agent.
+ * @param {any} rt @param {string} threadId @param {any} it  the block as they answered it @param {{ event: any, voice: string, action: string, ask?: () => any }} said
+ *   ask: asks whoever’s turn the review is, once the line is in
+ */
+function told(rt, threadId, it, { event: ev, voice, action, ask }) {
   // Named as the block is written: a title its agent changed in place, held behind a commit, names it (#2214).
-  const written = rt.store.pending.item(threadId, itemId) ?? it;
-  rt.threads.addItem(threadId, answerItem(written, r.voice, ev.values));
-  settlePast(rt, written);
-  next?.ask();
+  rt.threads.addItem(threadId, answerItem(rt.store.pending.item(threadId, it.id) ?? it, voice, ev.values));
+  ask?.();
   const se = rt.s.sessions[it.sessionId];
-  releaseNeed(rt, se, itemId);
+  releaseNeed(rt, se, it.id);
+  const dismissed = action === 'dismiss' && ASKING.has(it.block.type);
   // A question whose call has gone gets its answer as an event, with its question and labels in words (#521).
-  const event = it.question ? { ...ev, question: lateAnswer(it.block, r.event.values, dismissed) } : ev;
-  if (asked) answerQuestion(rt, itemId, dismissed ? null : r.event.values);
+  const event = it.question ? { ...ev, question: lateAnswer(it.block, ev.values, dismissed) } : ev;
+  if (waitingQuestion(rt, it.id)) answerQuestion(rt, it.id, dismissed ? null : ev.values);
   // The answer is an entry in the block’s agent’s inbox, pointing at the block; its event, which the page already has as
   // the person’s voice line, is what its turn is given until Turns builds input from entries (designs/rooms-at-scale.md,
   // “What an entry is”).
-  else if (se) rt.delivery.send({ sessionId: se.id, threadId, source: 'answer', itemId, from: 'you', message: { kind: 'event', event, blockItemId: itemId } });
-  return { ok: true, voice: r.voice };
+  else if (se)
+    rt.delivery.send({ sessionId: se.id, threadId, source: 'answer', itemId: it.id, from: 'you', message: { kind: 'event', event, blockItemId: it.id } });
+  return { ok: true, voice };
 }
 
 /**

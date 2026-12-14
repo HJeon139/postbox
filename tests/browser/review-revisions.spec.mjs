@@ -5,6 +5,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { reviewIn } from '../review-item.mjs';
 import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { draftAt, INSERTED, lineOf, roundsRoom } from './review-rounds.mjs';
@@ -81,10 +82,10 @@ test('#2213 the menu’s counts are the tags on that revision: one resolved befo
   const text = 'One.\nTwo.\nThree.';
   const r = await room.open(page, 'Counts and tags', { content: text });
   const comments = [1, 2].map((line) => ({ line, text: `On ${line}.` }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
   const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown' };
-  expect(r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] }).ok).toBe(true);
-  expect(r.tools('author').update_block({ block: { ...base, content: 'Three.', threads: r.itemOf().block.threads } }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, resolve: ['critic-1'] })).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block: { ...base, content: 'Three.', threads: r.itemOf().block.threads } })).ok).toBe(true);
   await synced(page, room.app);
   await menuOf(r).click();
   await expect(page.getByRole('menuitem', { name: /^Revision 1/ })).toContainText('1 resolved, 1 outdated');
@@ -151,7 +152,7 @@ test('#2213 a text whose file is damaged says so, with its comments still there'
 test('#2213 an older revision is drawn as what it was, though the review is something else now', async ({ page }) => {
   const r = await room.open(page, 'Was code', { content: '# One' });
   const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x' };
-  expect(r.tools('author').update_block({ block: { ...base, format: 'code', language: 'js', content: 'const two = 2;' } }).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block: { ...base, format: 'code', language: 'js', content: 'const two = 2;' } })).ok).toBe(true);
   await synced(page, room.app);
   await expect(viewRadio(r.block, 'Preview'), 'code has no Preview').toHaveCount(0);
   await openRevision(page, r, 1);
@@ -190,7 +191,7 @@ test('#2213 Changes compares with the revision before it, though the agent sent 
   const text = 'One.\nTwo.';
   const r = await room.open(page, 'No previous', { content: text });
   const block = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.\nThree.' };
-  expect(r.tools('author').update_block({ block }).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block })).ok).toBe(true);
   await synced(page, room.app);
   await page.reload();
   await synced(page, room.app);
@@ -207,15 +208,15 @@ test('#2213 an app review’s finished comment leaves its part’s heading and i
   expect(author.show_app(app('<h1>One</h1>')).ok).toBe(true);
   const look = { id: 'look', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board' };
   expect(author.show_block({ block: look }).ok).toBe(true);
-  expect(r.tools('critic').review_block({ blockId: 'look', comments: [{ anchor: 'head', text: 'Larger.' }] }).ok).toBe(true);
-  const item = () => room.app.store.pending.items(r.where).find((/** @type {any} */ i) => i.block?.id === 'look');
+  expect((await r.tools('critic').review_block({ blockId: 'look', comments: [{ anchor: 'head', text: 'Larger.' }] })).ok).toBe(true);
+  const item = () => reviewIn(room.app.rt, r.where, 'look', room.app.store.pending.items(r.where));
   await synced(page, room.app);
   const block = page.locator(`[data-block-item="${item().id}"]`);
   await expect(block.getByText('On head', { exact: true })).toBeVisible();
   author.update_app(app('<h1>Two</h1>'));
   const threads = item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
-  expect(author.update_block({ block: { ...look, threads } }).ok).toBe(true);
-  expect(r.tools('critic').review_block({ blockId: 'look', revision: 2, resolve: [threads[0].id] }).ok).toBe(true);
+  expect((await author.update_block({ block: { ...look, threads } })).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: 'look', revision: 2, resolve: [threads[0].id] })).ok).toBe(true);
   await synced(page, room.app);
   await expect(block.getByText('On head', { exact: true })).toHaveCount(0);
   await openRevision(page, { block }, 1);

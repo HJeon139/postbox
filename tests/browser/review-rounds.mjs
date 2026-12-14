@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { png } from '../png.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { settled as holdsStill, startPostbox, synced } from './postbox.mjs';
 
 export const REVIEWERS = ['critic', 'perf', 'style'];
@@ -108,8 +109,8 @@ export async function roundsRoom(name) {
   async function open(page, title, { topic = false, revisions = 1, settled = false, content = draftAt(1), chosen = revisions > 1, required, name } = {}) {
     const thread = rt.createThread({ projectId, title, personaIds: personas.map((p) => p.id) });
     const r = await shownReview(app, thread, topic, { content, ...(required ? { required } : {}), ...(name ? { title: name } : {}) });
-    r.to(revisions);
-    if (settled) r.settle();
+    await r.to(revisions);
+    if (settled) await r.settle();
     const key = `pb.review-view.${r.itemOf().id}`;
     // Only in Postbox’s own page: a diagram’s sandboxed frame has no storage.
     const choose = (/** @type {string} */ k) => void (location.protocol === 'http:' && top === self && (localStorage[k] ??= JSON.stringify({ mode: 'lines' })));
@@ -120,14 +121,14 @@ export async function roundsRoom(name) {
     await expect(block).toBeVisible();
     /** One revision on, drawn as agents’ turns are: the reviewers’ comments, the author’s revision, then their re-reviews. */
     const round = async () => {
-      r.comment();
+      await r.comment();
       await synced(page, app);
       await holdsStill(page);
-      r.revise();
+      await r.revise();
       await synced(page, app);
       await holdsStill(page);
       // Settled, the comments leave the draft.
-      r.settle();
+      await r.settle();
       await synced(page, app);
     };
     return { thread, block, ...r, round };
@@ -141,7 +142,7 @@ export async function roundsRoom(name) {
  * @param {{ content: string, required?: string[], title?: string }} draft
  */
 async function shownReview(app, thread, topic, draft) {
-  const { rt, store } = app;
+  const { rt } = app;
   const sessionOf = (/** @type {string} */ handle) => arrange.agentIn(rt, thread.id, handle);
   let where = thread.id;
   if (topic) {
@@ -163,17 +164,17 @@ async function shownReview(app, thread, topic, draft) {
   const { args, ...given } = await arrange.blockFiles(rt, sessionOf('author').id, 'show_block', { block });
   const shown = tools('author').show_block(args, given);
   expect(shown.ok, shown.message).toBe(true);
-  const itemOf = () => store.items(where).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === blockId);
+  const itemOf = () => reviewIn(rt, where, blockId);
   /** The author replies in every thread, in place. @param {string} text */
-  const reply = (text) => {
+  const reply = async (text) => {
     const { content, threads } = itemOf().block;
     const said = threads.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, { author: '@author', text }] }));
-    const replied = tools('author').update_block({ block: { ...base, content, threads: said } });
+    const replied = await tools('author').update_block({ block: { ...base, content, threads: said } });
     expect(replied.ok, replied.message).toBe(true);
   };
   /** The author revises it to a text of the spec’s own, outside the rounds. @param {string} text @param {string} previous */
-  const reviseTo = (text, previous) => {
-    const revised = tools('author').update_block({ block: { ...base, content: text, previous } });
+  const reviseTo = async (text, previous) => {
+    const revised = await tools('author').update_block({ block: { ...base, content: text, previous } });
     expect(revised.ok, revised.message).toBe(true);
   };
   return { where, blockId, itemOf, tools, reply, reviseTo, ...rounds(base, itemOf, tools) };
@@ -188,7 +189,7 @@ function rounds(base, itemOf, tools) {
   let revision = 1;
   /** How many comments the reviewers sent, each a thread of its own. */
   let sent = 0;
-  function comment() {
+  async function comment() {
     for (const [k, handle] of REVIEWERS.entries()) {
       const onLine = lineOf(revision, (revision * 3 + k * 11 + 1) % PARAGRAPHS) || 1;
       const quoted = (revision * 5 + k * 13 + 2) % PARAGRAPHS;
@@ -196,46 +197,46 @@ function rounds(base, itemOf, tools) {
         { line: onLine, text: handle === 'style' ? longComment(onLine, revision) : `@${handle} on line ${onLine} in revision ${revision}: say why.` },
       ];
       if (lineOf(revision, quoted)) comments.push({ ...quoteOn(revision, quoted), text: `@${handle} asks about this in revision ${revision}.` });
-      const said = tools(handle).review_block({ blockId: base.id, verdict: k === 0 ? 'request_changes' : 'comment', comments });
+      const said = await tools(handle).review_block({ blockId: base.id, verdict: k === 0 ? 'request_changes' : 'comment', comments });
       expect(said.ok, said.message).toBe(true);
       sent += comments.length;
     }
   }
   /** @perf comments on every other paragraph, on its line or its quote in turn: a tall draft, with no line’s threads filling the view. */
-  function spread() {
+  async function spread() {
     const at = Array.from({ length: PARAGRAPHS }, (_v, i) => i).filter((i) => i % 2 && lineOf(revision, i));
     const comments = at.map((i) => ({
       ...(i % 4 === 1 ? { line: lineOf(revision, i) } : quoteOn(revision, i)),
       text: `@perf on paragraph ${i} in revision ${revision}: how much?`,
     }));
-    const said = tools('perf').review_block({ blockId: base.id, verdict: 'comment', comments });
+    const said = await tools('perf').review_block({ blockId: base.id, verdict: 'comment', comments });
     expect(said.ok, said.message).toBe(true);
     sent += comments.length;
   }
-  function revise() {
+  async function revise() {
     const threads = (itemOf().block.threads ?? []).map((/** @type {any} */ t) =>
       t.status === 'open' ? { ...t, status: 'resolved', comments: [...t.comments, { author: '@author', text: `Done in revision ${revision + 1}.` }] } : t,
     );
-    const updated = tools('author').update_block({ block: { ...base, content: draftAt(revision + 1), previous: draftAt(revision), threads } });
+    const updated = await tools('author').update_block({ block: { ...base, content: draftAt(revision + 1), previous: draftAt(revision), threads } });
     expect(updated.ok, updated.message).toBe(true);
     revision++;
   }
   /** Each reviewer resolves its threads the author addressed, as its re-review does (#2216). */
-  const settle = () => {
+  const settle = async () => {
     for (const handle of REVIEWERS) {
       const mine = itemOf().block.threads.filter((/** @type {any} */ t) => t.status === 'addressed' && t.comments[0].author === `@${handle}`);
       if (!mine.length) continue;
-      const said = tools(handle).review_block({ blockId: base.id, resolve: mine.map((/** @type {any} */ t) => t.id) });
+      const said = await tools(handle).review_block({ blockId: base.id, resolve: mine.map((/** @type {any} */ t) => t.id) });
       expect(said.ok, said.message).toBe(true);
     }
   };
-  const round = () => {
-    comment();
-    revise();
+  const round = async () => {
+    await comment();
+    await revise();
   };
   /** Drives it to a revision, a round at a time. @param {number} n */
-  const to = (n) => {
-    while (revision < n) round();
+  const to = async (n) => {
+    while (revision < n) await round();
   };
   return { comment, spread, revise, settle, round, to, revision: () => revision, sent: () => sent };
 }

@@ -6,6 +6,7 @@ import { formatMessage } from '../server/adapters/guide.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 export const draft = {
   id: 'plan',
@@ -41,7 +42,7 @@ export function setup(onDeliver = () => {}) {
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: personas });
   const [mine, theirs] = ['researcher', 'critic'].map((h) => arrange.agentIn(rt, t.id, h));
   assert.equal(rt.toolsFor(mine.id).show_block({ block: draft }).ok, true);
-  const item = (id = 'plan') => store.items(t.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === id);
+  const item = (id = 'plan') => reviewIn(rt, t.id, id);
   const events = () => heard.filter((h) => h.handle === 'researcher' && h.message.kind === 'event');
   const settle = async () => {
     for (let i = 0; i < 200 && arrange.liveTurns(rt); i++) await sleep(5);
@@ -60,7 +61,7 @@ export async function room() {
     hold = false;
     await new Promise((r) => gates.push(() => r(undefined)));
   });
-  s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
+  await s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
   await s.settle();
   return {
     ...s,

@@ -5,6 +5,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 
 export const BASE = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown' };
 export const TEXT = ['# Plan', '', 'We index first.', 'Then we cache.', 'Last line.'].join('\n');
@@ -51,7 +52,7 @@ export function room({ required, shown = true, store = new Store(null), config =
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: handles.map((handle) => rt.createPersona({ handle }).id) });
   const se = (/** @type {string} */ handle) => /** @type {any} */ (Object.values(store.pending.sessions())).find((s) => s.handle === handle && !s.retiredFork);
   const tools = (/** @type {string} */ handle) => rt.toolsFor(se(handle).id, arrange.liveTurn(rt, se(handle).id));
-  const item = () => /** @type {any} */ (store.pending.items(t.id)).find((/** @type {any} */ i) => i.kind === 'block' && i.block?.id === 'plan');
+  const item = () => reviewIn(rt, t.id, 'plan', store.pending.items(t.id));
   const settle = async () => {
     for (let i = 0; i < 12; i++) await sleep(0);
   };
@@ -69,7 +70,7 @@ export function room({ required, shown = true, store = new Store(null), config =
     who: (/** @type {string} */ handle) => se(handle).personaId,
     /** A reviewer’s review, from its turn if it has one, which ends after. @param {string} handle @param {string} verdict @param {any[]} [comments] @param {any} [more] */
     async review(handle, verdict, comments = [], more = {}) {
-      const r = tools(handle).review_block({ blockId: 'plan', revision: item().revision ?? 1, verdict, comments, ...more });
+      const r = await tools(handle).review_block({ blockId: 'plan', revision: item().revision ?? 1, verdict, comments, ...more });
       await s.end(handle);
       return r;
     },
@@ -117,9 +118,9 @@ const personSends =
 function authorActs(tools, item) {
   const acts = {
     show: (/** @type {any} */ block = {}) => tools('author').show_block({ block: { ...BASE, content: TEXT, ...block } }),
-    update(/** @type {any} */ change) {
+    async update(/** @type {any} */ change) {
       const { content, threads } = item().block;
-      const r = tools('author').update_block({ block: { ...BASE, content, ...(threads ? { threads } : {}), ...change } });
+      const r = await tools('author').update_block({ block: { ...BASE, content, ...(threads ? { threads } : {}), ...change } });
       assert.equal(r.ok, true, r.message);
       return r;
     },

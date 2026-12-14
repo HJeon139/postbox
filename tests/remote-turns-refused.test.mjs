@@ -76,7 +76,7 @@ test('#2217 an update from a host that leaves an answered review as it was is to
   const item = () => r.store.items(r.t.id).find((i) => i.block?.id === 'plan');
   await call('title', 'update_block', { ...block, title: 'plan-2.md' });
   assert.deepEqual(told(), [], 'still waiting on the person, as it thinks');
-  r.rt.act(r.t.id, item().id, 'submit', { verdict: 'approve', comments: [] });
+  await r.rt.act(r.t.id, item().id, 'submit', { verdict: 'approve', comments: [] });
   r.rt.threads.patchItem(r.t.id, item().id, { answer: { ...item().answer, read: true } });
   await call('same', 'update_block', { ...block, title: 'plan-2.md' });
   assert.equal(told().length, 1);

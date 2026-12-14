@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as arrange from './arrange.mjs';
+import { reviewIn } from './review-item.mjs';
 import { heldStore, setup } from './stop-reply-fixture.mjs';
 
 const block = {
@@ -32,26 +33,26 @@ async function afterHeldReply(then) {
   Object.assign(f, { t, se: arrange.agentIn(f.rt, t.id, 'researcher') });
   const author = f.rt.toolsFor(f.se.id);
   assert.equal(author.show_block({ block }).ok, true);
-  const item = () => f.rt.store.pending.items(f.t.id).find((/** @type {any} */ i) => i.block?.id === 'plan');
+  const item = () => reviewIn(f.rt, f.t.id, 'plan', f.rt.store.pending.items(f.t.id));
   await h.store.flush();
   h.hold();
   const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
   await h.atSync;
   const replied = block.threads.map((t) => ({ ...t, comments: [...t.comments, { author: '@researcher', text: 'Done it.' }] }));
-  const r = author.update_block({ block: { ...block, title: 'plan-v2.md', threads: replied } });
+  const r = await author.update_block({ block: { ...block, title: 'plan-v2.md', threads: replied } });
   assert.equal(r.ok, true, r.message);
   await then(f, item().id);
   h.release();
   await commit;
   await h.store.flush();
-  const end = f.rt.store.items(f.t.id).find((/** @type {any} */ i) => i.block?.id === 'plan');
+  const end = reviewIn(f.rt, f.t.id, 'plan');
   await h.store.close();
   return end;
 }
 
 test('#2214 the person’s answer behind a held commit keeps the author’s in-place reply and new title', async () => {
-  const end = await afterHeldReply((f, id) => {
-    f.rt.act(f.t.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Cut this.' }] }, 1);
+  const end = await afterHeldReply(async (f, id) => {
+    await f.rt.act(f.t.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Cut this.' }] }, 1);
     const said = f.rt.store.pending.items(f.t.id).findLast((/** @type {any} */ i) => i.kind === 'voice');
     assert.equal(said.answerTo.title, 'plan-v2.md', 'the answer’s line names the block as written');
   });
@@ -68,11 +69,11 @@ test('#2214 the person’s answer behind a held commit keeps the author’s in-p
 });
 
 test('#2217 a verdict sent again while the first is held behind a commit changes nothing, and is refused', async () => {
-  const end = await afterHeldReply((f, id) => {
+  const end = await afterHeldReply(async (f, id) => {
     const approve = () => f.rt.act(f.t.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
-    approve();
+    await approve();
     assert.equal(f.rt.store.item(f.t.id, id).answered ?? false, false, 'the first isn’t published yet');
-    assert.throws(approve, /Nothing new to send/);
+    await assert.rejects(approve, /Nothing new to send/);
   });
   assert.deepEqual(
     end.reviews.map((/** @type {any} */ r) => r.verdict),
@@ -81,9 +82,9 @@ test('#2217 a verdict sent again while the first is held behind a commit changes
 });
 
 test('#2214 another agent’s review_block behind a held commit keeps the author’s in-place reply', async () => {
-  const end = await afterHeldReply((f) => {
+  const end = await afterHeldReply(async (f) => {
     const critic = arrange.agentIn(f.rt, f.t.id, 'critic');
-    const r = f.rt.toolsFor(critic.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Say why.' }] });
+    const r = await f.rt.toolsFor(critic.id).review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Say why.' }] });
     assert.equal(r.ok, true, r.message);
   });
   assert.equal(end.block.title, 'plan-v2.md');
@@ -103,7 +104,7 @@ test('#2221 an app review answered on the version its page showed is refused, th
   const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
   assert.equal(tools.show_app({ id: 'one', title: 'One', code: '<p>v1</p>', permissions: [] }).ok, true);
   assert.equal(tools.show_block({ block: app }).ok, true);
-  const it = () => f.rt.store.pending.items(f.t.id).find((/** @type {any} */ i) => i.block?.id === 'rv-app');
+  const it = () => reviewIn(f.rt, f.t.id, 'rv-app', f.rt.store.pending.items(f.t.id));
   await h.store.flush();
   h.hold();
   const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
@@ -111,7 +112,7 @@ test('#2221 an app review answered on the version its page showed is refused, th
   // v2 lands behind the held commit; the person approves the v1 their page still shows.
   assert.equal(tools.update_app({ id: 'one', code: '<p>v2</p>' }).ok, true);
   const approve = () => f.rt.act(f.t.id, it().id, 'submit', { verdict: 'approve', comments: [], shownVersion: 1 }, 1);
-  assert.throws(approve, /This changed while you were answering/);
+  await assert.rejects(approve, /This changed while you were answering/);
   h.release();
   await commit;
   await h.store.flush();

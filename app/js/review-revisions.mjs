@@ -9,6 +9,7 @@ import { saidBy } from './profile-tab.mjs';
 import { correctionsIn } from './review-correct.mjs';
 import { verdictDid } from './review-receipt.mjs';
 import { revisionOf } from './review-view.mjs';
+import { isMissing } from './review-whole.mjs';
 import { otherPerson } from './speaker-line.mjs';
 import { openMenu, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
@@ -38,7 +39,7 @@ export function stays(item, threadId) {
  * The threads the person is writing in: a draft reply, a correction, or a reply’s box, open or set aside for another with
  * their words in it. @param {any} item @param {any} d
  */
-function writingIn(item, d) {
+export function writingIn(item, d) {
   const boxes = [d.composing, ...d.parked.map((/** @type {any} */ p) => p.key)];
   const ids = [...d.comments.map((/** @type {any} */ c) => c.threadId), ...boxes.map((key) => key?.threadId), ...correctionsIn(item.id)];
   return new Set(ids.filter((id) => typeof id === 'string'));
@@ -56,8 +57,8 @@ export function inDraft(item, b, d, last) {
   const kept = (/** @type {string} */ id) => writing.has(id) || (pressed?.revision === (item.revision ?? 1) && pressed?.ids.has(id));
   const threads = b.threads ?? [];
   const shown = threads.filter((/** @type {any} */ t) => !filed.has(t.id) || kept(t.id));
-  // A thread its agent deleted, with the person’s unsent reply in it.
-  const gone = [...writing].filter((id) => !threads.some((/** @type {any} */ t) => t.id === id));
+  // A thread its agent deleted, with the person’s unsent reply in it; one may just not be here yet.
+  const gone = isMissing(item) ? [] : [...writing].filter((id) => !threads.some((/** @type {any} */ t) => t.id === id));
   return [
     // In an app’s review a line is only where a comment was, before its format changed.
     ...shown.map((/** @type {any} */ t) => (t.outdated && typeof t.line === 'number' && b.format !== 'app' ? { ...t, line: Math.min(t.line, last) } : t)),
@@ -103,10 +104,11 @@ function filesOn(item, revision) {
   };
 }
 
-/** “4 resolved, 1 outdated”, or nothing. @param {any[]} threads */
-function counts(threads) {
-  const resolved = threads.filter((t) => t.status === 'resolved').length;
-  const outdated = threads.length - resolved;
+/** “4 resolved, 1 outdated”, or nothing, of the threads started on a revision. @param {any} item @param {any} entry  of its past */
+function counts(item, entry) {
+  const threads = item.review ? [] : finishedOn(item.block, entry);
+  const n = threads.filter((/** @type {any} */ t) => t.status === 'resolved').length;
+  const [resolved, outdated] = item.review ? (item.review.finished[entry.revision] ?? [0, 0]) : [n, threads.length - n];
   return [resolved ? `${resolved} resolved` : '', outdated ? `${outdated} outdated` : ''].filter(Boolean).join(', ');
 }
 
@@ -228,7 +230,7 @@ export function revisionMenu(item, b, ctx) {
     { heading: 'Revisions' },
     row(current, `Revision ${current}`, [ago(came), 'current', ...verdictLines(item, current)]),
     ...past.toReversed().map((/** @type {any} */ e) => {
-      const n = counts(finishedOn(b, e));
+      const n = counts(item, e);
       return row(e.revision, `Revision ${e.revision}${n ? ` · ${n}` : ''}`, [e.at ? ago(e.at) : '', ...verdictLines(item, e.revision)]);
     }),
   ];

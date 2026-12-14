@@ -19,7 +19,7 @@ export const PENDING = {
   // and stoppedNeed's block, maybe shown behind one; reviewNeed: the same, as a review comes to be the person’s turn (#2221).
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
-  'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'act'],
+  'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'told'],
   'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   'card-needs.mjs': [
     'threadsOf',

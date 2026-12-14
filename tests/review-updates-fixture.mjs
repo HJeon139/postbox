@@ -36,8 +36,8 @@ export function room(threads, onDeliver) {
   return {
     ...s,
     call,
-    send: (/** @type {any} */ change) => ok(call({ ...base, content: s.item().block.content, ...change })),
-    short: (/** @type {any[]} */ entries) => ok(call({ id: 'plan', threads: entries })),
+    send: async (/** @type {any} */ change) => ok(await call({ ...base, content: s.item().block.content, ...change })),
+    short: async (/** @type {any[]} */ entries) => ok(await call({ id: 'plan', threads: entries })),
     words: (/** @type {string} */ id) => s.thread(id).comments.map((/** @type {any} */ c) => `${c.author} ${c.text}`),
     threads: () => s.item().block.threads,
   };

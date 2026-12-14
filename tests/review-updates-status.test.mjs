@@ -27,22 +27,22 @@ const TABLE = /** @type {const} */ ([
 
 for (const [state, with_, becomes] of TABLE)
   for (const by of state === 'addressed' ? ['@critic', PERSON] : ['@critic', PERSON, '@author'])
-    test(`a comment of ${by}’s that’s ${state} becomes ${becomes.join(', ')}, by what its review’s author sends`, () => {
+    test(`a comment of ${by}’s that’s ${state} becomes ${becomes.join(', ')}, by what its review’s author sends`, async () => {
       for (const [i, sends] of SENDS.entries()) {
         const s = room([on('a', { by, ...with_ })]);
-        s.short([{ id: 'a', ...sends }]);
+        await s.short([{ id: 'a', ...sends }]);
         // Its own is settled by its author, so never waits to be.
         const then = by === '@author' && becomes[i] === 'addressed' ? 'resolved' : becomes[i];
         assert.deepEqual([s.thread('a').status, s.thread('a').comments.length], [then, sends.comments ? 2 : 1], JSON.stringify(sends));
         // addressed means resolved: which of them it is, is its starter’s.
         if (sends.status !== 'resolved') continue;
         const again = room([on('a', { by, ...with_ })]);
-        again.short([{ id: 'a', ...sends, status: 'addressed' }]);
+        await again.short([{ id: 'a', ...sends, status: 'addressed' }]);
         assert.deepEqual(again.thread('a'), s.thread('a'));
       }
     });
 
-test('what the author is told of a comment it can’t settle or open by a status alone', () => {
+test('what the author is told of a comment it can’t settle or open by a status alone', async () => {
   const s = room([
     on('a', { gone: true }),
     on('b', { status: 'resolved' }),
@@ -50,7 +50,7 @@ test('what the author is told of a comment it can’t settle or open by a status
     on('d', { gone: true }),
     on('e', { status: 'addressed' }),
   ]);
-  const said = s.short([
+  const said = await s.short([
     { id: 'a', status: 'resolved' },
     { id: 'b', status: 'open' },
     { id: 'c', status: 'resolved', comments: [{ text: 'Done.' }] },
@@ -74,8 +74,8 @@ async function working(threads) {
   return {
     ...s,
     sets: (/** @type {string} */ status) => s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'a', status }),
-    critic: (/** @type {any} */ args) => {
-      const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: 2, ...args });
+    critic: async (/** @type {any} */ args) => {
+      const r = await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: 2, ...args });
       assert.equal(r.ok, true, r.message);
     },
     /** The wake chain at its cap, so nothing critic says wakes the author. */
@@ -96,8 +96,8 @@ test('6.9 a status the person set that the author hasn’t read stands, with the
     ['addressed', 'open', { status: 'resolved' }],
   ])) {
     const s = await working([on('a', { status: was })]);
-    s.sets(sets);
-    const said = s.short([{ id: 'a', ...sends }]);
+    await s.sets(sets);
+    const said = await s.short([{ id: 'a', ...sends }]);
     assert.equal(s.thread('a').status, sets, `${was}, set ${sets}`);
     assert.equal(s.thread('a').comments.length, 'comments' in sends ? 2 : 1);
     const did = sets === 'open' ? 'reopened' : 'resolved';
@@ -107,7 +107,7 @@ test('6.9 a status the person set that the author hasn’t read stands, with the
     if (sets === 'open') {
       s.rt.sendMessage(s.t.id, { text: '@author carry on' });
       await s.settle();
-      s.short([{ id: 'a', status: 'resolved' }]);
+      await s.short([{ id: 'a', status: 'resolved' }]);
       assert.equal(s.thread('a').status, 'addressed');
     }
     await s.settle();
@@ -116,21 +116,21 @@ test('6.9 a status the person set that the author hasn’t read stands, with the
 
 test('6.9 only the newest change of a status counts: what the person set before a reviewer’s reply doesn’t come back', async () => {
   const s = await working([on('a')]);
-  s.sets('resolved');
-  s.critic({ comments: [{ threadId: 'a', text: 'Not yet.' }] });
+  await s.sets('resolved');
+  await s.critic({ comments: [{ threadId: 'a', text: 'Not yet.' }] });
   assert.equal(s.thread('a').status, 'open');
-  assert.match(s.short([{ id: 'a', status: 'resolved' }]), /critic reopened a, which you haven’t read yet, so it stays open/);
-  s.critic({ resolve: ['a'] });
-  s.short([{ id: 'a', comments: [{ text: 'One more?' }] }]);
+  assert.match(await s.short([{ id: 'a', status: 'resolved' }]), /critic reopened a, which you haven’t read yet, so it stays open/);
+  await s.critic({ resolve: ['a'] });
+  await s.short([{ id: 'a', comments: [{ text: 'One more?' }] }]);
   assert.equal(s.thread('a').status, 'open', 'once critic settles it, nothing unread holds it');
   await s.done();
 });
 
 test('6.9 a reopening its reviewer settled since is past, so it holds nothing the author does later', async () => {
   const s = await working([on('a', { status: 'resolved' })]);
-  s.critic({ reopen: ['a'] });
-  s.critic({ resolve: ['a'] });
-  s.short([
+  await s.critic({ reopen: ['a'] });
+  await s.critic({ resolve: ['a'] });
+  await s.short([
     { id: 'a', comments: [{ text: 'One more?' }] },
     { id: 'a', status: 'resolved' },
   ]);
@@ -140,24 +140,24 @@ test('6.9 a reopening its reviewer settled since is past, so it holds nothing th
 
 test('6.9 what the person set is past once a reviewer’s reply changed it, though the chain’s cap kept the author from hearing it', async () => {
   const s = await working([on('a')]);
-  s.sets('resolved');
+  await s.sets('resolved');
   s.capped();
-  s.critic({ comments: [{ threadId: 'a', text: 'Not yet.' }] });
-  s.short([
+  await s.critic({ comments: [{ threadId: 'a', text: 'Not yet.' }] });
+  await s.short([
     { id: 'a', status: 'resolved' },
     { id: 'a', status: 'open', comments: [{ text: 'Wait, no.' }] },
   ]);
   assert.equal(s.thread('a').status, 'open');
-  s.critic({ resolve: ['a'] });
-  s.short([{ id: 'a', comments: [{ text: 'One more?' }] }]);
+  await s.critic({ resolve: ['a'] });
+  await s.short([{ id: 'a', comments: [{ text: 'One more?' }] }]);
   assert.equal(s.thread('a').status, 'open', 'resolved as the person set it once, but by critic, so a reply opens it');
   await s.done();
 });
 
 test('6.9 an unread status the thread no longer has holds nothing: this update’s text took the comment the person reopened', async () => {
   const s = await working([on('a', { status: 'resolved' })]);
-  s.sets('open');
-  const said = s.send({ content: LINES.toSpliced(1, 1).join('\n'), threads: [{ id: 'a', comments: [{ text: 'Cut.' }] }] });
+  await s.sets('open');
+  const said = await s.send({ content: LINES.toSpliced(1, 1).join('\n'), threads: [{ id: 'a', comments: [{ text: 'Cut.' }] }] });
   assert.equal(s.thread('a').status, 'open', 'the author’s reply opens it');
   assert.doesNotMatch(said, /which you haven’t read yet/);
   await s.done();
@@ -165,28 +165,28 @@ test('6.9 an unread status the thread no longer has holds nothing: this update�
 
 test('6.9 a reviewer’s new comment, or its words in an open one, hold nothing back', async () => {
   const s = await working([on('a')]);
-  s.critic({
+  await s.critic({
     comments: [
       { threadId: 'a', text: 'Also this.' },
       { line: 5, text: 'And here?' },
     ],
   });
   const { id } = s.threads().at(-1);
-  s.short(['a', id].map((x) => ({ id: x, status: 'resolved' })));
+  await s.short(['a', id].map((x) => ({ id: x, status: 'resolved' })));
   assert.deepEqual([s.thread('a').status, s.thread(id).status], ['addressed', 'addressed']);
   await s.done();
 });
 
-test('6.10 one call leaves every comment as the revision and then its entries would in two', () => {
+test('6.10 one call leaves every comment as the revision and then its entries would in two', async () => {
   const states = TABLE.map(([, with_], i) => on(`s${i}`, { ...with_, line: i + 1 }));
   for (const cut of [0, 2, 4])
     for (const sends of SENDS) {
       const entries = states.map(({ id }) => ({ id, ...sends }));
       const content = LINES.toSpliced(cut, 1).join('\n');
       const [one, two] = [room(states), room(states)];
-      one.send({ content, threads: entries });
-      two.send({ content });
-      two.short(entries);
+      await one.send({ content, threads: entries });
+      await two.send({ content });
+      await two.short(entries);
       assert.deepEqual(one.threads(), two.threads(), `line ${cut + 1} cut, ${JSON.stringify(sends)}`);
       assert.deepEqual([one.item().revision, two.item().revision], [3, 3]);
     }
@@ -195,13 +195,13 @@ test('6.10 one call leaves every comment as the revision and then its entries wo
 for (const how of ['dismissed', 'withdrawn'])
   test(`6.22 entries on a ${how} review are written on it, and it stays closed, with nobody asked`, async () => {
     const s = room([on('a')]);
-    if (how === 'dismissed') s.rt.act(s.t.id, s.item().id, 'dismiss', {});
-    else assert.equal(s.call({ id: 'plan', withdraw: 'Superseded.' }).ok, true);
+    if (how === 'dismissed') await s.rt.act(s.t.id, s.item().id, 'dismiss', {});
+    else assert.equal((await s.call({ id: 'plan', withdraw: 'Superseded.' })).ok, true);
     await s.settle();
     const heard = s.heard.length;
     const asks = () => s.rt.delivery.inbox(s.critic.id).filter((/** @type {any} */ e) => e.source === 'rereview').length;
     for (const send of [s.short, (/** @type {any[]} */ threads) => s.send({ threads })]) {
-      const said = send([{ id: 'a', status: 'resolved', comments: [{ text: 'Done.' }] }]);
+      const said = await send([{ id: 'a', status: 'resolved', comments: [{ text: 'Done.' }] }]);
       assert.match(said, /it’s still closed/);
       await s.settle();
       assert.ok(s.item().closed);
@@ -212,14 +212,14 @@ for (const how of ['dismissed', 'withdrawn'])
 
 test('an update that says nothing new, in either form, clears no verdict and asks no one', async () => {
   const s = room([on('a', { status: 'resolved' })]);
-  assert.equal(s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', revision: 2, verdict: 'approve' }).ok, true);
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }, 2);
+  assert.equal((await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', revision: 2, verdict: 'approve' })).ok, true);
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }, 2);
   await s.settle();
   const was = structuredClone(s.item());
   const heard = s.heard.length;
   for (const entries of [[], [{ id: 'a', status: 'resolved' }], [{ id: 'nope', status: 'resolved' }], s.threads()]) {
-    s.short(entries);
-    s.send({ threads: entries });
+    await s.short(entries);
+    await s.send({ threads: entries });
     await s.settle();
     assert.deepEqual([s.item().block, s.item().revision, s.item().reviews, s.item().answered], [was.block, was.revision, was.reviews, was.answered]);
     assert.deepEqual(
@@ -233,16 +233,16 @@ test('an update that says nothing new, in either form, clears no verdict and ask
 /** critic’s two comments, the first addressed, and then “Not yet.” from it there. */
 async function notYet() {
   const s = room([]);
-  const critic = (/** @type {any} */ args) => {
-    const r = s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
+  const critic = async (/** @type {any} */ args) => {
+    const r = await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
     assert.equal(r.ok, true, r.message);
   };
-  critic({ comments: [3, 4].map((line) => ({ line, text: `Why ${line}?` })) });
+  await critic({ comments: [3, 4].map((line) => ({ line, text: `Why ${line}?` })) });
   await s.settle();
   const [a, b] = s.threads().map((/** @type {any} */ t) => t.id);
-  s.short([{ id: a, status: 'resolved', comments: [{ text: 'Done.' }] }]);
+  await s.short([{ id: a, status: 'resolved', comments: [{ text: 'Done.' }] }]);
   await s.settle();
-  critic({ comments: [{ threadId: a, text: 'Not yet.' }] });
+  await critic({ comments: [{ threadId: a, text: 'Not yet.' }] });
   await s.settle();
   const asked = () => s.rereviews('critic').length;
   assert.equal(asked(), 1);
@@ -258,18 +258,18 @@ test('a reviewer that said “not yet” is asked again once the author answers 
     [{ id: s.a, status: 'resolved' }],
     [{ id: s.b, comments: [{ text: 'Looking.' }] }],
   ]) {
-    s.short(entries);
+    await s.short(entries);
     await s.settle();
     assert.equal(s.asked(), 1, JSON.stringify(entries));
   }
-  s.short([{ id: s.a, status: 'resolved', comments: [{ text: 'Fixed there too.' }] }]);
+  await s.short([{ id: s.a, status: 'resolved', comments: [{ text: 'Fixed there too.' }] }]);
   await s.settle();
   assert.equal(s.asked(), 2);
 });
 
 test('a reviewer that said “not yet” is asked again by a revision too, wherever it changes the text', async () => {
   const s = await notYet();
-  s.send({ content: `${LINES.join('\n')}\nMore.` });
+  await s.send({ content: `${LINES.join('\n')}\nMore.` });
   await s.settle();
   assert.equal(s.asked(), 2);
 });
@@ -279,12 +279,12 @@ test('an update that changes nothing keeps the person’s comments on a review a
   const entry = { handle: 'critic', personaId: s.critic.personaId, verdict: 'comment', revision: 2, threads: ['critic-1'], at: 1 };
   const answer = { action: 'submit', values: { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, revision: 2, read: true };
   arrange.setItem(s.rt, s.t.id, s.item().id, { answered: true, answer, reviews: [entry] });
-  s.short([{ id: 'nope', status: 'resolved' }]);
+  await s.short([{ id: 'nope', status: 'resolved' }]);
   const theirs = s.threads().at(-1);
   assert.deepEqual([theirs.status, theirs.comments], ['open', [{ author: PERSON, text: 'Shorter.' }]]);
-  s.short([{ id: 'nope', status: 'resolved' }]);
+  await s.short([{ id: 'nope', status: 'resolved' }]);
   assert.equal(waitsOn(s.item()), 'author', 'and it waits for the answer to them');
-  s.short([{ id: theirs.id, status: 'resolved' }]);
+  await s.short([{ id: theirs.id, status: 'resolved' }]);
   assert.equal(s.thread(theirs.id).status, 'addressed');
   await s.settle();
 });

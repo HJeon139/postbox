@@ -59,7 +59,7 @@ test('#2219 a video with a sound this browser plays and a picture it can’t kee
   const block = await r.open(page);
   await expect(said(block)).toHaveText('This browser can’t show a picture for “The run”. Download clip.mp4');
   await expect(block.locator('video')).toHaveJSProperty('controls', true);
-  r.comment(5);
+  await r.comment(5);
   await synced(page, m.app);
   await expect(block.locator('[data-thread="critic-1"]')).toHaveCount(1);
   await expect(said(block), 'once, also drawn again').toHaveCount(1);
@@ -152,7 +152,7 @@ test('#2219 with no answer from Postbox, the place says so, and asks again when 
   const block = await r.open(page);
   await expect(said(block)).toHaveText('“The run” didn’t load. Check that Postbox is running, then reload the page.');
   away = false;
-  r.comment(5);
+  await r.comment(5);
   await expect.poll(() => block.locator('video').evaluate((v) => v.videoWidth)).toBe(320);
 });
 

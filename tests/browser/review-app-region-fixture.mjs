@@ -58,8 +58,8 @@ export function regionRoom(name) {
     await expect(block.locator('.app-body > .rv-marks'), 'with Postbox’s layer over its frame').toHaveCount(1);
     const answer = () => calls.find((m) => m.kind === 'event' && m.event.blockId === blockId)?.event.values.comments;
     /** The review’s agent updates it, with these fields over the block as shown. */
-    const update = (/** @type {Record<string, any>} */ fields) => {
-      const r = tools.update_block({ block: { ...store.item(thread.id, item.id).block, ...fields } });
+    const update = async (/** @type {Record<string, any>} */ fields) => {
+      const r = await tools.update_block({ block: { ...store.item(thread.id, item.id).block, ...fields } });
       if (!r.ok) throw new Error(r.message);
     };
     return { block, answer, update, item: () => store.item(thread.id, item.id) };

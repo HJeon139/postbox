@@ -42,7 +42,9 @@ import { readJson as json } from './request-body.mjs';
 import { requestGate } from './request-gate.mjs';
 import { settleInterrupted, stopStreaming } from './restart-sweep.mjs';
 import { SAME_ORIGIN_ONLY } from './review-files.mjs';
+import { moveReviews } from './review-pass.mjs';
 import { servedRevision } from './review-revisions.mjs';
+import { servedReview } from './review-route.mjs';
 import { roomFileRoute } from './room-files.mjs';
 import { installRunClock, runClockOn } from './run-clock-install.mjs';
 import { httpError, Runtime } from './runtime.mjs';
@@ -317,6 +319,12 @@ export async function start({
       const [threadId, itemId, name] = m.slice(1).map(decodePath);
       return await rt.assets.sendReviewFile({ threadId, itemId, name, query: url.searchParams }, req, res);
     }
+    // A review’s threads, every one with every comment (#2217); every miss is the same 404.
+    if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/review$/)) && req.method === 'GET') {
+      const served = await servedReview(rt, decodePath(m[1]), decodePath(m[2]));
+      if (!served) throw httpError(404, 'That isn’t a review in this conversation. Reload the page to see it as it is now.');
+      return send(res, 200, served);
+    }
     // An older revision of a review, as text (#2213): only one its item names; every miss is the same 404.
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/revisions\/(\d+)$/)) && req.method === 'GET') {
       const served = await servedRevision(store, decodePath(m[1]), decodePath(m[2]), m[3]);
@@ -460,6 +468,7 @@ export async function start({
     narrator?.stop();
     await viewOf(rt).close();
     if (server.listening) await closeServer(server);
+    await rt.apps.reviews.settled(); // none writes to a folder another Postbox has
     await store.close(); // flushes, and releases the data folder’s lock for the next Postbox
   }
   if (listen) await listenServer(server, port, host, close, () => listening(rt)); // drain (#228), then archive (#305)
@@ -477,12 +486,14 @@ export async function start({
 
 /**
  * Once the server listens: what waited across a restart is drained (#228), then every conversation’s older turns are
- * archived (#305). The archive isn’t awaited, and it never rejects: each pass logs its own failure.
+ * archived (#305), and reviews from before their comments had a file of their own are moved (#2217). Neither is awaited,
+ * and neither rejects: each logs its own failure.
  * @param {any} rt
  */
 function listening(rt) {
   rt.drainAll();
   rt.work.archiveAll();
+  void moveReviews(rt);
 }
 
 // ── HTTP helpers ─────────────────────────────────────────────────────────────────────────

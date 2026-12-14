@@ -1,12 +1,10 @@
-// Where a review’s threads go as its text changes (designs/architecture/review-threads.md, “Changes to a thread”): what
-// a revision writes, and what a thread’s finish and its reopening do. Where a revision puts a comment is one rule, in
-// shared/review-follow.mjs. A finished thread is in no revision’s way: where it reopens is read from the lines each
-// revision since said it kept.
+// Where a review’s finished threads are as its text changes (designs/architecture/review-threads.md, “Changes to a
+// thread”). No revision moves one: where it opens again is read from the lines each revision since said it kept. An open
+// one goes with its text at each revision, by review-place.mjs.
 
 import { quoteOf } from '../shared/review-comments.mjs';
 import { excerptOf, findQuote, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
-import { changed } from './review-index.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Thread} Thread
@@ -16,50 +14,19 @@ import { changed } from './review-index.mjs';
  * @typedef {string | undefined} Text  a review’s text, or none for one of an app
  */
 
-/** The most threads placed before others get a turn, and in one line. */
+/** The most threads in one line, and read before others get a turn. */
 export const BATCH = 500;
-const yieldTurn = () => new Promise((resolve) => setImmediate(resolve));
+export const yieldTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
- * The lines a revision writes: which of the old text’s lines it kept, and each open or addressed thread that moved, or
- * is outdated since its text went. One that opened again after its text went stays where it is.
- * @param {import('./review-index.mjs').ReviewIndex} index @param {{ revision: number, from: Text, to: Text }} change  the new revision, and both texts
- * @returns {Promise<import('./review-index.mjs').Line[]>}
+ * The line of a revision with which of the old text’s lines it kept, as runs. Unchanged text is one whole run, and so is an
+ * app’s review, which has none to change. Between a text and an app, nothing is kept.
+ * @param {number} revision  the new one @param {Text} from @param {Text} to @returns {import('./review-index.mjs').RevisionLine}
  */
-export async function revisionLines(index, { revision, from, to }) {
-  const { kept, at } = moves(from, to);
-  const was = splitLines(from);
-  /** @type {import('./review-index.mjs').Line[]} */
-  const lines = [{ k: 'r', r: revision, kept }];
-  const threads = [...index.open.values()].filter((t) => t.old === null);
-  for (let i = 0; i < threads.length; i += BATCH) {
-    if (i) await yieldTurn();
-    /** @type {[string, Change][]} */
-    const ch = [];
-    for (const thread of threads.slice(i, i + BATCH)) {
-      const { place } = thread;
-      const now = at(place);
-      if (!now) ch.push([thread.id, { s: 'outdated', on: revision - 1, x: oldText(place, was) }]);
-      else if (!samePlace(place, now)) ch.push([thread.id, { p: { ...place, ...now }, on: revision }]);
-    }
-    if (ch.length) lines.push({ k: 's', r: revision, ch });
-  }
-  return lines;
-}
-
-/**
- * What a revision keeps, as runs, and where it puts a comment, or null when its text went. Unchanged text moves
- * nothing, and an app’s review has none to change. Between a text and an app, nothing is kept. A comment on a text with
- * no line of it, as a thread its author adds may be, is on the whole of it, so it stays where it is.
- * @param {Text} from @param {Text} to @returns {{ kept: Run[], at: (place: Place) => Place | null }}
- */
-function moves(from, to) {
-  if (from === to) return { kept: [[1, 1, splitLines(from).length]], at: (place) => place };
-  const onLines = (/** @type {(place: Place) => Place | null} */ at) => (/** @type {Place} */ place) =>
-    typeof from === 'string' && typeof place.line !== 'number' ? place : at(place);
-  if (typeof from !== 'string' || typeof to !== 'string') return { kept: [], at: onLines(() => null) };
-  const { kept, at } = places(from, to);
-  return { kept: runsOf(kept), at: onLines(at) };
+export function keptLine(revision, from, to) {
+  if (from === to) return { k: 'r', r: revision, kept: [[1, 1, splitLines(from).length]] };
+  const isText = typeof from === 'string' && typeof to === 'string';
+  return { k: 'r', r: revision, kept: isText ? runsOf(places(from, to).kept) : [] };
 }
 
 /** Pairs of lines as runs of them. With none kept, one run of no lines says it’s still a text. @param {Map<number, number>} kept @returns {Run[]} */
@@ -74,32 +41,11 @@ function runsOf(kept) {
   return runs.length ? runs : [[0, 0, 0]];
 }
 
-const samePlace = (/** @type {Place} */ a, /** @type {Place} */ b) => ['line', 'col', 'endLine', 'endCol'].every((k) => a[k] === b[k]);
-
 /** A thread’s old text: its lines and those around them, or the part of the app it’s on. @param {Place} place @param {string[]} lines @returns {import('./review-index.mjs').OldText} */
-function oldText(place, lines) {
+export function oldText(place, lines) {
   if (typeof place.line !== 'number') return [place.anchor ?? '', 0];
   const { excerpt, row } = excerptOf(lines, place.line, place.endLine ?? place.line);
   return [excerpt, row];
-}
-
-/** A thread as these lines leave it. @param {Thread} thread @param {import('./review-index.mjs').Line[]} lines @returns {Thread} */
-function after(thread, lines) {
-  let now = thread;
-  for (const line of lines) if (line.k === 's') for (const [id, change] of line.ch) if (id === thread.id) now = { ...now, ...changed(now, change) };
-  return now;
-}
-
-/**
- * What finishing a thread writes: its text then, and the revision it’s on, so it can open again on it. One whose text
- * had gone keeps the old text it has. @param {Thread} thread @param {'resolved' | 'deleted'} status
- * @param {number} revision  the review’s now @param {string[]} lines  its text’s
- * @param {import('./review-index.mjs').Line[]} [made]  what the same change writes before it, as a revision’s lines, which may move the thread
- * @returns {Change}
- */
-export function finish(thread, status, revision, lines, made = []) {
-  const { place, old } = after(thread, made);
-  return old === null ? { s: status, on: revision, x: oldText(place, lines) } : { s: status };
 }
 
 /**

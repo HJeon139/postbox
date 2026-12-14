@@ -7,6 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { startPostbox, synced } from './postbox.mjs';
 
 const fixture = (/** @type {string} */ name) => readFile(new URL(`../fixtures/video/${name}`, import.meta.url));
@@ -61,11 +62,11 @@ export async function mediaRoom(name) {
   const room = (/** @type {string} */ title) => {
     const t = rt.createThread({ projectId, title, personaIds: [arrange.persona(rt, 'librarian').id] });
     const [se] = arrange.sessionsIn(rt, t.id);
-    const itemOf = () => store.items(t.id).find((i) => i.kind === 'block' && i.block.id === 'run');
+    const itemOf = () => reviewIn(rt, t.id, 'run');
     const send = async (/** @type {string} */ tool, /** @type {string} */ content, /** @type {string[]} */ files) => {
       const block = { id: 'run', type: 'review', version: 1, format: 'markdown', fallback: 'The run', content, files: files.map((path) => ({ path })) };
       const { args, settle, ...given } = await arrange.blockFiles(rt, se.id, tool, { block });
-      const r = rt.toolsFor(se.id)[tool](args, given);
+      const r = await rt.toolsFor(se.id)[tool](args, given);
       await settle(r.ok);
       expect(r.ok, r.message).toBe(true);
       await store.flush();

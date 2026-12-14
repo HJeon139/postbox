@@ -46,9 +46,9 @@ test('#486 Preview fills a wide review while conversation prose keeps its readin
   const { rt } = room.app;
   const { thread, block, blockId, sessionOf } = await room.withReview(page, 'Preview width');
   const text = Array.from({ length: 30 }, () => 'The rendered review uses all of the space available for detailed feedback.').join(' ');
-  const updated = rt.toolsFor(sessionOf('drafter').id).update_block({ block: { ...review(thread.id), content: text } });
+  const updated = await rt.toolsFor(sessionOf('drafter').id).update_block({ block: { ...review(thread.id), content: text } });
   expect(updated.ok, updated.message).toBe(true);
-  const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({
+  const reviewed = await rt.toolsFor(sessionOf('reader').id).review_block({
     blockId,
     revision: 2,
     verdict: 'comment',
@@ -179,7 +179,7 @@ test('#248 a draft revised without a revision of its own shows as v2 then v3, an
 test('#248 an outcome recorded on an approved review isn’t a revision: it still reads v1', async ({ page }) => {
   const { rt } = room.app;
   const { thread, block, itemOf } = await room.withReview(page, 'Filed');
-  rt.act(thread.id, itemOf().id, 'submit', { verdict: 'approve', comments: [] });
+  await rt.act(thread.id, itemOf().id, 'submit', { verdict: 'approve', comments: [] });
   await room.idle();
   rt.sendMessage(thread.id, { text: '@drafter file' });
   await expect.poll(() => itemOf().block.outcome, { message: 'the outcome' }).toBe('Filed as #418.');

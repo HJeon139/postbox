@@ -32,7 +32,7 @@ const on = (/** @type {any} */ el) => expect(el).toHaveAttribute('aria-disabled'
 /** A review in Lines, with what the person has sent on it. */
 async function shown(/** @type {any} */ page, /** @type {string} */ title, /** @type {[string, any[]][]} */ sent = []) {
   const r = await room.open(page, title, { content: TEXT });
-  for (const [v, comments] of sent) room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: v, comments });
+  for (const [v, comments] of sent) await room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: v, comments });
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   const type = async (/** @type {string} */ words, line = 3) => {
@@ -185,7 +185,7 @@ test('Submit is off while a send is on its way; refused, the verdict is chosen a
   await page.keyboard.press('Escape');
   await on(submit(r.block));
   // Drawn again, as another agent comments.
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'And two?' }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'And two?' }] })).ok).toBe(true);
   await synced(page, room.app);
   await expect(verdict(r.block, 'Request changes')).toHaveAttribute('aria-checked', 'true');
   await expect(r.block.locator('.status-tag.draft')).toHaveCount(1);
@@ -215,8 +215,8 @@ for (const [lands, refusal] of /** @type {[string, { status: number, error: stri
     await submit(r.block).click();
     await expect.poll(() => sent.length).toBe(1);
     await expect(chosen, 'on its way, nothing else is chosen').toHaveText('Comment');
-    if (refusal) expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'And two?' }] }).ok).toBe(true);
-    else r.reviseTo(`${TEXT}\nFour.`, TEXT);
+    if (refusal) expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: 2, text: 'And two?' }] })).ok).toBe(true);
+    else await r.reviseTo(`${TEXT}\nFour.`, TEXT);
     await synced(page, room.app);
     await off(submit(r.block), 'Your review is on its way');
     const answered = page.waitForResponse('**/act');
@@ -245,7 +245,7 @@ test('an approval refused after the same one landed from elsewhere isn’t chose
   });
   await verdict(r.block, 'Approve').click();
   await submit(r.block).click();
-  room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'approve', comments: [] });
+  await room.app.rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'approve', comments: [] });
   await synced(page, room.app);
   const answered = page.waitForResponse('**/act');
   go();
@@ -273,7 +273,7 @@ test('the arrow keys go between the verdicts, the dimmed one too, and choose non
 test('a reviewer’s approval stays in the line under the header after a comment of its own', async ({ page }) => {
   const r = await shown(page, 'A reviewer’s');
   for (const args of [{ verdict: 'approve' }, { verdict: 'comment', comments: [{ line: 2, text: 'A note.' }] }])
-    expect(r.tools('critic').review_block({ blockId: r.blockId, ...args }).ok).toBe(true);
+    expect((await r.tools('critic').review_block({ blockId: r.blockId, ...args })).ok).toBe(true);
   await synced(page, room.app);
   await expect(r.block.locator('.rv-who')).toContainText('criticapproved(not required)');
 });

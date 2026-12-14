@@ -1,5 +1,6 @@
 // A review as an agent reads it, in its history, read_conversation and read_message (#153, #179): its revision and where it
-// stands, its draft, and its comments by thread.
+// stands, its draft, and its comments by thread. One whose comments are in its journal has here the first page of them, or
+// every one, for read_message (review-whole.mjs).
 
 import { authorName, commentAt, PERSON, underLine } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -7,6 +8,7 @@ import { fenced } from './helpers.mjs';
 import { skippedLine } from './review-skips.mjs';
 import { standsText } from './review-stands.mjs';
 
+const count = (/** @type {number} */ n) => n.toLocaleString('en-US');
 const lines = (/** @type {string[]} */ xs) => xs.map((x) => `- ${x}`).join('\n');
 
 /**
@@ -23,10 +25,9 @@ export function reviewText(store, it, to) {
   // The files it couldn’t take (#2219), which its draft may still name.
   if (it.skipped?.length) out.push(`Files it was sent and shows without:\n${lines(it.skipped.map(skippedLine))}`);
   // With its id, so the block's agent can resolve a thread its revision fixed (update_block's threads, #791).
-  for (const th of b.threads ?? [])
-    out.push(
-      `Comments on ${commentAt(th)}${goneFrom(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(th.comments.map((c) => `${commenter(c.author)}${c.edited ? ' (correcting their earlier comment in this thread)' : ''}: ${c.text}`))}`,
-    );
+  for (const th of b.threads ?? it.review?.first ?? [])
+    out.push(`Comments on ${commentAt(th)}${goneFrom(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(saidIn(th))}`);
+  out.push(restOfReview(it));
   return out;
 }
 
@@ -43,3 +44,30 @@ const goneFrom = (th) => {
  * @param {string} author
  */
 const commenter = (author) => (author === PERSON ? 'The person' : authorName(author));
+
+/** A thread’s comments, a line each; of one with only some here, how many are between them. @param {any} th @returns {string[]} */
+function saidIn(th) {
+  /** @type {[number, any][]} */
+  const said = th.said ?? [...th.comments.entries()];
+  return said.flatMap(([i, c], k) => {
+    const between = k ? i - said[k - 1][0] - 1 : 0;
+    const line = `${commenter(c.author)}${c.edited ? ' (correcting their earlier comment in this thread)' : ''}: ${c.text}`;
+    return [...(between ? [`(${count(between)} more ${between === 1 ? 'comment' : 'comments'})`] : []), line];
+  });
+}
+
+/**
+ * What of a review its item doesn’t have, whose comments are in its journal: read_message has them all, which an agent
+ * on a host gets with Postbox connected. @param {any} it  a review’s item
+ */
+function restOfReview({ id, block, review }) {
+  if (block.threads || !review?.counts.comments) return '';
+  const { comments, open, addressed, resolved, outdated } = review.counts;
+  const lost = review.lost
+    ? ` ${count(review.lost)} ${review.lost === 1 ? 'entry' : 'entries'} of its comments couldn’t be read: their file was damaged or cut short.`
+    : '';
+  const here = review.first.reduce((/** @type {number} */ n, /** @type {any} */ t) => n + t.said.length, 0);
+  if (here === comments) return lost.trim();
+  const threads = open + addressed + resolved + outdated;
+  return `It has ${count(comments)} comments in ${count(threads)} ${threads === 1 ? 'thread' : 'threads'}; read_message { id: "${id}" } has them all while Postbox is connected.${lost}`;
+}

@@ -20,7 +20,7 @@ export async function appRoom(review = { required: ['critic'] }, o = {}) {
   return {
     ...s,
     ok,
-    app: (/** @type {any} */ change) => ok(s.tools('author').update_app({ id: 'one', ...change })),
+    app: async (/** @type {any} */ change) => ok(await s.tools('author').update_app({ id: 'one', ...change })),
     rev: () => s.item().revision ?? 1,
     kinds: () => s.store.items(s.t.id).map((/** @type {any} */ i) => i.block?.type ?? i.kind),
   };

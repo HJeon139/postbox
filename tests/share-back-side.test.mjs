@@ -60,7 +60,7 @@ test('#225: nor does a summary’s review_block, which would wake the block’s 
   assert.equal(rt.toolsFor(beta.id).show_block({ block }).ok, true);
   let said = null;
   adapter.next.push(async (c) => {
-    said = c.tools.review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Shorter.' }] });
+    said = await c.tools.review_block({ blockId: 'plan', comments: [{ line: 1, text: 'Shorter.' }] });
     c.text('Two chapters differ.');
   });
   const before = adapter.calls.length;

@@ -5,6 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
+import { reviewIn } from '../review-item.mjs';
 import { failOnPageErrors, frames, settled } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { away, drawnNow, openReading, replyIn, reviseAbove, scrollTo, staysThrough, toMiddle, update, withReplies } from './review-reading.mjs';
@@ -25,8 +26,10 @@ const PLAIN = Array.from({ length: 80 }, (_v, i) => `Plain paragraph ${i}.`).joi
 const goFull = (/** @type {any} */ r) => r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
 const mark = (/** @type {any} */ r, /** @type {number} */ line) => r.block.locator(`.g-mark[data-line="${line}"]`);
 /** The critic comments on lines. @param {any} r @param {number[]} lines */
-const comments = (r, lines) =>
-  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: lines.map((line) => ({ line, text: 'Say why.' })) }).ok).toBe(true);
+const comments = async (r, lines) =>
+  expect(
+    (await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: lines.map((line) => ({ line, text: 'Say why.' })) })).ok,
+  ).toBe(true);
 /** The person adds the text in the box that’s open as a draft comment. @param {any} r @param {string} text */
 async function add(r, text) {
   const page = r.block.page();
@@ -81,8 +84,8 @@ async function longThread(page, title, line, full = false) {
   const r = await room.open(page, title, { content: PLAIN });
   if (full) await goFull(r);
   await viewRadio(r.block, 'Lines').click();
-  comments(r, [line]);
-  update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 30)) });
+  await comments(r, [line]);
+  await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 30)) });
   if (!full) for (let i = 0; i < 12; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `Below ${i}. ${'words '.repeat(60)}` });
   await drawnNow(page, room);
   const { id } = r.itemOf().block.threads[0];
@@ -133,8 +136,8 @@ for (const full of [false, true])
 
 test('of two threads by one reviewer on a line, Reply in the first opens its box where it was', async ({ page }) => {
   const r = await room.open(page, 'Two threads on a line', { content: PLAIN });
-  comments(r, [81, 81]);
-  update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 2)) });
+  await comments(r, [81, 81]);
+  await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 2)) });
   await drawnNow(page, room);
   const ids = r.itemOf().block.threads.map((/** @type {any} */ t) => t.id);
   for (const id of ids) await r.block.locator(`[data-part="thread:${id}"]`).click();
@@ -165,7 +168,7 @@ for (const full of [false, true]) {
     const r = await room.open(page, `${title}, ${where}`, { content: PLAIN });
     if (full) await goFull(r);
     await viewRadio(r.block, 'Preview').click();
-    comments(r, [41]);
+    await comments(r, [41]);
     await drawnNow(page, room);
     await r.block.locator('.rv-one').click();
     await first(r.block);
@@ -212,7 +215,7 @@ for (const full of [false, true]) {
     const gone = Array.from({ length: 90 }, (_v, i) => `Old paragraph ${i} going away.`);
     const before = [...kept.slice(0, 20), ...gone, ...kept.slice(20)].join('\n\n');
     const r = await room.open(page, `Removed lines, ${where}`, { content: before });
-    r.reviseTo(PLAIN, before);
+    await r.reviseTo(PLAIN, before);
     await drawnNow(page, room);
     if (full) await goFull(r);
     await viewRadio(r.block, 'Changes').click();
@@ -233,9 +236,9 @@ test('the reply read stays as its line is revised away with the person’s unsen
   await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
   await away(page);
   await toMiddle(r.said(20));
-  await staysThrough(room, r.said(20), 'the reply', () => {
+  await staysThrough(room, r.said(20), 'the reply', async () => {
     const was = r.itemOf().block.content;
-    update(r, { content: was.replace(/Paragraph 31 .*/, 'A new sentence here.'), previous: was });
+    await update(r, { content: was.replace(/Paragraph 31 .*/, 'A new sentence here.'), previous: was });
   });
   await expect(r.block.locator(`[data-thread="${r.long}"]`)).toContainText('Its text changed');
 });
@@ -247,9 +250,9 @@ for (const full of [false, true])
     }) => {
       const r = await room.open(page, `Goes to it${long ? ', long' : ''}${full ? ', full' : ''}`, { content: PLAIN });
       if (full) await goFull(r);
-      comments(r, [81]);
+      await comments(r, [81]);
       const words = long ? ['long words here '.repeat(240), 'and more words '.repeat(240)] : ['Because.'];
-      update(r, {
+      await update(r, {
         threads: r
           .itemOf()
           .block.threads.map((/** @type {any} */ t) => ({ ...t, comments: [...t.comments, ...words.map((text) => ({ author: '@author', text }))] })),
@@ -274,19 +277,19 @@ test('in a review of an app, its comment button stays under the mouse as replies
   await expect.poll(() => room.app.rt.store.state.apps[app.id]?.check.status).toMatch(/^(passed|note)$/);
   const block = { id: `rv-${app.id}`, type: 'review', version: 1, title: 'The app', fallback: 'The app', format: 'app', appId: app.id };
   expect(author.show_block({ block }).ok).toBe(true);
-  const said = r.tools('critic').review_block({ blockId: block.id, verdict: 'comment', comments: [{ anchor: 'the whole app', text: 'Say why.' }] });
+  const said = await r.tools('critic').review_block({ blockId: block.id, verdict: 'comment', comments: [{ anchor: 'the whole app', text: 'Say why.' }] });
   expect(said.ok, said.message).toBe(true);
   for (let i = 0; i < 12; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `Below ${i}. ${'words '.repeat(60)}` });
   await drawnNow(page, room);
-  const itemOf = () => room.app.store.items(r.where).find((/** @type {any} */ i) => i.block?.id === block.id);
+  const itemOf = () => reviewIn(room.app.rt, r.where, block.id);
   const review = page.locator(`[data-block-item="${itemOf().id}"]`);
   await review.locator('.rv-one').click();
   const button = review.getByRole('button', { name: 'Comment on the whole app' });
   await scrollTo(button, 550);
   await button.hover();
   await frames(page);
-  await staysThrough(room, button, 'the button', () => {
+  await staysThrough(room, button, 'the button', async () => {
     const threads = itemOf().block.threads.map((/** @type {any} */ t) => withReplies(t, 2));
-    expect(author.update_block({ block: { ...block, threads } }).ok).toBe(true);
+    expect((await author.update_block({ block: { ...block, threads } })).ok).toBe(true);
   });
 });

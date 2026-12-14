@@ -13,6 +13,7 @@ import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
 import { searchConversation } from './search-conversation.mjs';
 import { askForTool } from './tool-ask.mjs';
+import { orderedTools } from './tool-order.mjs';
 import { openTopic } from './topic-open.mjs';
 import { wokeOf } from './turn-marks.mjs';
 
@@ -70,7 +71,7 @@ export function toolsFor(rt, sessionId, turn = null) {
     },
   };
   // Noted inside, recorded outside: a tool that calls another through `this` reaches the bare one, so both count it once.
-  return recordedTools(rt, turn, notedTools(turn, tools));
+  return orderedTools(rt.apps, sessionId, recordedTools(rt, turn, notedTools(turn, tools)));
 }
 
 /**

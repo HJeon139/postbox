@@ -38,7 +38,7 @@ test('3a.1 a review with no list rings in its turn, goes quiet once the person m
   await s.settle();
   await s.done();
   assert.deepEqual([s.need(), openReview(s), waitsOn(s.item())], [null, true, 'person']);
-  s.you('approve');
+  await s.you('approve');
   assert.equal(openReview(s), false);
   await s.done();
 });
@@ -91,7 +91,7 @@ for (const [what, go] of /** @type {[string, (s: any) => any][]} */ ([
 ]))
   test(`3a.13 it needs them no more once ${what}`, async () => {
     const s = await theirs();
-    go(s);
+    await go(s);
     assert.deepEqual([s.need(), openReview(s)], [null, false]);
     await s.done();
   });
@@ -124,10 +124,10 @@ test('3a.13b a need that comes or goes while its author waits to try again leave
 test('3a.16 the author answers every comment of the person’s with the text as it was: they’re asked again, with a list and with none', async () => {
   for (const required of [['you'], undefined]) {
     const s = room({ required });
-    s.you('request_changes', WHY);
+    await s.you('request_changes', WHY);
     await s.settle();
     assert.equal(s.need(), null);
-    s.address();
+    await s.address();
     assert.deepEqual([waitsOn(s.item()), reviewState(s.item()), s.need()?.kind], ['person', 'rejected', required ? 'review' : 'block']);
     await s.done();
     assert.equal(s.rang.at(-1), RING);
@@ -137,12 +137,12 @@ test('3a.16 the author answers every comment of the person’s with the text as 
 
 test('3a.36b, 3a.36d a request for changes is its own person’s to clear, and rings that one alone', async () => {
   const s = room({ required: ['you'] });
-  s.you('request_changes', WHY, { person: 'robin' });
-  s.you('request_changes', [{ line: 4, text: 'For how long?' }], { person: 'sam' });
+  await s.you('request_changes', WHY, { person: 'robin' });
+  await s.you('request_changes', [{ line: 4, text: 'For how long?' }], { person: 'sam' });
   await s.done();
-  s.address();
+  await s.address();
   assert.deepEqual(s.need()?.for, ['robin', 'sam']);
-  s.you('approve', [], { person: 'sam' });
+  await s.you('approve', [], { person: 'sam' });
   assert.deepEqual([reviewState(s.item()), s.need()?.for], ['rejected', ['robin']]);
   assert.deepEqual(
     s.item().block.threads.map((/** @type {any} */ t) => [t.id, t.status]),
@@ -152,7 +152,7 @@ test('3a.36b, 3a.36d a request for changes is its own person’s to clear, and r
     ],
     'and the other’s comments stay as they are',
   );
-  s.you('approve', [], { person: 'robin' });
+  await s.you('approve', [], { person: 'robin' });
   assert.deepEqual([reviewState(s.item()), s.need()], ['accepted', null]);
   await s.done();
 });
@@ -168,10 +168,10 @@ test('3a.37 written behind a held commit, whom it asks and needs is the same as 
   assert.equal((await s.review('critic', 'approve')).ok, true);
   assert.equal((await s.review('perf', 'request_changes', WHY)).ok, true);
   assert.equal(s.need(), null);
-  s.address();
+  await s.address();
   const { asked } = s.item();
   assert.deepEqual(asked, { [s.who('perf')]: 'waits' });
-  s.update({ title: 'b.md' });
+  await s.update({ title: 'b.md' });
   assert.deepEqual(s.item().asked, asked, 'an ask held behind it isn’t made twice');
   assert.equal((await s.review('perf', 'approve')).ok, true);
   assert.equal(s.need()?.kind, 'review');
@@ -181,7 +181,7 @@ test('3a.37 written behind a held commit, whom it asks and needs is the same as 
   await h.store.flush();
   await s.settle();
   assert.deepEqual([s.need()?.kind, s.rang.length], ['review', 1]);
-  s.revise();
+  await s.revise();
   assert.equal(s.need(), null);
   await s.done();
   await h.store.flush();
@@ -214,9 +214,9 @@ test('3a.38 a review from before this asks nobody and rings nothing; answered on
   const old = (/** @type {any} */ patch) => s.rt.threads.patchItem(s.t.id, s.item().id, { asked: undefined, ...patch });
   await s.done();
   s.rt.threads.patchItem(s.t.id, s.item().id, { turnId: null });
-  s.rt.sessions.update(s.se('author').id, { needs: null, state: 'idle' });
+  await s.rt.sessions.update(s.se('author').id, { needs: null, state: 'idle' });
   old({ reviews: [{ handle: 'critic', personaId: s.who('critic'), verdict: 'approve', revision: 1, threads: [], at: 1 }] });
-  s.update({ title: 'b.md' });
+  await s.update({ title: 'b.md' });
   await s.settle();
   assert.deepEqual([s.asks(), s.need(), waitsOnPerson(s.item())], [{ critic: 0, perf: 0 }, null, true]);
   // Answered, with the verdict only in the answer.
@@ -224,7 +224,7 @@ test('3a.38 a review from before this asks nobody and rings nothing; answered on
   assert.deepEqual([reviewState(s.item()), waitsOnPerson(s.item())], ['accepted', false]);
   // One that gains a list asks those on it, whatever they said before, if it’s their turn.
   old({ answered: false, answer: null, reviews: [] });
-  s.update({ required: ['perf'] });
+  await s.update({ required: ['perf'] });
   await s.settle();
   assert.deepEqual(s.asks(), { critic: 0, perf: 1 });
   await s.done();
@@ -236,7 +236,7 @@ test('3a.14 an ask is spent once its reviewer owes no word on this revision, tho
   await s.review('perf', 'approve');
   await s.review('critic', 'request_changes', WHY);
   await s.done();
-  s.revise();
+  await s.revise();
   // The change cleared perf’s approval, and it’s asked once critic approves, not before.
   assert.deepEqual([owes(s.item(), s.who('critic')), owes(s.item(), s.who('perf'))], [true, false]);
   await s.done();

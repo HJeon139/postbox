@@ -113,7 +113,7 @@ test('#2213 an agent’s update while an older text is on its way doesn’t stop
   const one = await slow(page, 1);
   await openRevision(page, r, 1);
   await one.asked();
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await one.land();
   await expect(menuOf(r)).toContainText('Revision 1');
@@ -129,7 +129,7 @@ test('#2213 the revision button keeps focus as its own words change, and Enter o
   await expect(menuOf(r), 'the same button, under its new name (#2241)').toBeFocused();
   // Its time alone, as a minute goes by.
   await menuOf(r).evaluate((b) => b.querySelector('.rv-when')?.replaceChildren(' · updated 1 min ago'));
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await expect(menuOf(r)).toContainText('just now');
   await expect(menuOf(r)).toBeFocused();
@@ -146,7 +146,7 @@ test('#2213 a reload while an older revision is open loses no draft comment', as
   await openRevision(page, r, 1);
   await expect(menuOf(r)).toContainText('Revision 1');
   // Drawn again there, as its agent’s word does.
-  r.comment();
+  await r.comment();
   await synced(page, room.app);
   await page.reload();
   await synced(page, room.app);
@@ -157,10 +157,10 @@ test('#2213 a reload while an older revision is open loses no draft comment', as
 test('#2213 an older revision has the title it had', async ({ page }) => {
   const r = await room.open(page, 'Renamed', { content: 'One.' });
   const base = { id: r.blockId, type: 'review', version: 1, fallback: 'x', format: 'markdown' };
-  const revise = (/** @type {string} */ title, /** @type {string} */ content) =>
-    expect(r.tools('author').update_block({ block: { ...base, title, content } }).ok).toBe(true);
-  revise('plan.md', 'One.\nTwo.');
-  revise('the-plan.md', 'One.\nTwo.\nThree.');
+  const revise = async (/** @type {string} */ title, /** @type {string} */ content) =>
+    expect((await r.tools('author').update_block({ block: { ...base, title, content } })).ok).toBe(true);
+  await revise('plan.md', 'One.\nTwo.');
+  await revise('the-plan.md', 'One.\nTwo.\nThree.');
   await synced(page, room.app);
   const title = r.block.locator('.block-head .title');
   await expect(title).toHaveText('the-plan.md');

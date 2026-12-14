@@ -21,15 +21,32 @@
  */
 /** @typedef {{ at: number, length: number }} Span  where a line is in the journal, in bytes, without its newline */
 /**
- * started: the revision it was started on. on: the revision its place is on. old: its old text, while it isn’t on its
- * own. key: goes up each time a thread opens, finishes or is deleted, so a list in key order is in that order.
- * @typedef {{ id: string, by: string, started: number, status: Status, place: Place, on: number, old: OldText | null, key: number, comments: Span[] }} Thread
+ * n: how many were started before it. started: the revision it was started on, and at, its place there. on: the revision its place is on. old: its old text, while it isn’t on its
+ * own. gone: its text went, so it isn’t on it; a resolved one keeps old either way. key: goes up each time a thread opens, finishes or is deleted, so a list in key order is in that order.
+ * @typedef {{ id: string, n: number, by: string, started: number, at: Place, status: Status, place: Place, on: number, old: OldText | null, gone: boolean, key: number, comments: Span[] }} Thread
  */
 
 /** A thread with a change made: what of it changes. @param {Thread} thread @param {Change} change */
 export const changed = (thread, { s = thread.status, p = thread.place, on = thread.on, x = thread.old }) => ({ status: s, place: p, on, old: x });
 
 export const isOpen = (/** @type {Status} */ status) => status === 'open' || status === 'addressed';
+
+/** Adds to a count kept by key, and drops one that’s 0. @template K @param {Map<K, number>} counts @param {K} key @param {number} by */
+function count(counts, key, by) {
+  const n = (counts.get(key) ?? 0) + by;
+  if (n) counts.set(key, n);
+  else counts.delete(key);
+}
+
+/**
+ * Whether a thread’s text is gone once a change is made: it went, or it finished and opens again without being put back
+ * on it. Put back, or finished on its text, it isn’t. @param {Thread} thread @param {Change} change
+ */
+function goneAfter({ status, gone }, { s = status, x }) {
+  if (x === null) return false;
+  if (s === 'outdated' || (isOpen(s) && !isOpen(status))) return true;
+  return x === undefined && gone;
+}
 
 export class ReviewIndex {
   /** @type {Map<string, Thread>} */
@@ -40,8 +57,16 @@ export class ReviewIndex {
   finished = new Map();
   /** Every comment, with its thread, in the journal’s order, so a send is found by the bytes it fills. @type {(Span & { thread: Thread })[]} */
   comments = [];
-  /** The ids of the person’s comments, so one sent again isn’t added twice. @type {Set<string>} */
-  sent = new Set();
+  /** How many threads have each status. @type {Map<Status, number>} */
+  counts = new Map();
+  /** The comments’ words, in bytes. */
+  words = 0;
+  /** Each starter’s threads that are addressed. @type {Map<string, number>} */
+  addressed = new Map();
+  /** Each starter’s that are outdated, by the revision their text went from. @type {Map<string, Map<number, number>>} */
+  outdated = new Map();
+  /** How many of those started on each revision are resolved, and how many outdated. @type {Map<number, [resolved: number, outdated: number]>} */
+  settled = new Map();
   /** Where each revision’s line is. @type {Map<number, Span>} */
   revisions = new Map();
   /** The journal’s bytes that count, and the lines in them, as the review’s item says. */
@@ -69,7 +94,7 @@ export class ReviewIndex {
       const comment = { ...span, thread };
       thread.comments.push(comment);
       this.comments.push(comment);
-      if (line.i) this.sent.add(line.i);
+      this.words += Buffer.byteLength(line.x);
     } else if (line.k === 's') {
       for (const [id, change] of line.ch) {
         const thread = this.threads.get(id);
@@ -96,20 +121,52 @@ export class ReviewIndex {
   #started({ t, a, p, on }) {
     if (!p || !on) return null;
     /** @type {Thread} */
-    const thread = { id: t, by: a, started: on, status: 'open', place: p, on, old: null, key: ++this.#key, comments: [] };
+    const thread = {
+      id: t,
+      n: this.threads.size,
+      by: a,
+      started: on,
+      at: p,
+      status: 'open',
+      place: p,
+      on,
+      old: null,
+      gone: false,
+      key: ++this.#key,
+      comments: [],
+    };
     this.threads.set(t, thread);
     this.open.set(t, thread);
+    this.#count(thread, 1);
     return thread;
   }
 
   /** @param {Thread} thread @param {Change} change */
   #changed(thread, change) {
     const was = thread.status;
+    this.#count(thread, -1);
+    thread.gone = goneAfter(thread, change);
     const { status: s } = Object.assign(thread, changed(thread, change));
+    this.#count(thread, 1);
     if (s === was || (isOpen(s) && isOpen(was))) return;
     this.#listOf(thread, was).delete(thread.id);
     thread.key = ++this.#key;
     this.#listOf(thread, s).set(thread.id, thread);
+  }
+
+  /** Counts a thread where it is now, or takes it back before it changes. @param {Thread} thread @param {1 | -1} by */
+  #count({ status, by: starter, on, started }, by) {
+    count(this.counts, status, by);
+    if (status === 'addressed') count(this.addressed, starter, by);
+    if (status === 'resolved' || status === 'outdated') {
+      const settled = this.settled.get(started) ?? [0, 0];
+      this.settled.set(started, settled);
+      settled[status === 'resolved' ? 0 : 1] += by;
+    }
+    if (status !== 'outdated') return;
+    const went = this.outdated.get(starter) ?? new Map();
+    this.outdated.set(starter, went);
+    count(went, on, by);
   }
 
   /** @param {Thread} thread @param {Status} status */

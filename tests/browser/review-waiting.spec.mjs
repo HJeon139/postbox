@@ -27,14 +27,14 @@ async function asked(/** @type {import('@playwright/test').Page} */ page, /** @t
   const r = await room.open(page, title, { content: TEXT });
   const { rt } = room.app;
   const mine = [30, 40, 50].map((n) => ({ line: at(n), text: `Yours on ${n}.` }));
-  rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: mine });
+  await rt.act(r.where, r.itemOf().id, 'submit', { verdict: 'comment', comments: mine });
   const theirs = [2, 4].map((n) => ({ line: at(n), text: `Critic on ${n}.` }));
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: theirs }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: theirs })).ok).toBe(true);
   const open = new Set(['Yours on 50.', 'Critic on 2.']);
   const { id, content, threads } = r.itemOf().block;
   const sent = threads.map((/** @type {any} */ t) => (open.has(t.comments[0].text) ? t : { ...t, status: 'resolved' }));
   const block = { id, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content, threads: sent };
-  expect(r.tools('author').update_block({ block }).ok).toBe(true);
+  expect((await r.tools('author').update_block({ block })).ok).toBe(true);
   await synced(page, room.app);
   return r;
 }
@@ -46,7 +46,7 @@ test('3.1, 3.3 the controls start with what waits on the person, others’ addre
   expect(first).toBe('2 open, 2 of yours addressed');
   // Each part only when there are any, changing as the person settles them.
   for (const n of [30, 40])
-    room.app.rt.act(r.where, r.itemOf().id, '@status', {
+    await room.app.rt.act(r.where, r.itemOf().id, '@status', {
       threadId: r.itemOf().block.threads.find((/** @type {any} */ t) => t.line === at(n)).id,
       status: 'resolved',
     });
@@ -84,7 +84,7 @@ for (const from of ['Preview', 'Lines', 'an older revision', 'full screen'])
     if (from === 'Lines') await viewRadio(r.block, 'Lines').click();
     if (from === 'full screen') await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
     if (from === 'an older revision') {
-      r.reviseTo(`${TEXT}\n\nThe end.`, TEXT);
+      await r.reviseTo(`${TEXT}\n\nThe end.`, TEXT);
       await synced(page, room.app);
       await r.block.locator('.rv-revision').click();
       await page.getByRole('menuitem', { name: /^Revision 1/ }).click();
@@ -107,7 +107,7 @@ for (const from of ['Preview', 'Lines', 'an older revision', 'full screen'])
 test('3.5 a comment longer than the window, picked in full screen, has its line in view', async ({ page }) => {
   const r = await room.open(page, 'Longer than the window', { content: TEXT });
   const text = 'A paragraph of it.\n\n'.repeat(80);
-  expect(r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: at(30), text }] }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: r.blockId, comments: [{ line: at(30), text }] })).ok).toBe(true);
   await synced(page, room.app);
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await waiting(r).click();
@@ -126,7 +126,7 @@ for (const [width, height] of [
     const r = await room.open(page, `Many at ${width}`, { content: TEXT });
     for (let k = 0; k < 3; k++) {
       const comments = Array.from({ length: 50 }, (_, i) => ({ line: at(i + 1), text: `Comment ${k}-${i}. ${'Words. '.repeat(40)}` }));
-      expect(r.tools('critic').review_block({ blockId: r.blockId, comments }).ok).toBe(true);
+      expect((await r.tools('critic').review_block({ blockId: r.blockId, comments })).ok).toBe(true);
     }
     await synced(page, room.app);
     await waiting(r).click();
@@ -171,7 +171,7 @@ test('3.18, 3.20 a comment of theirs they reply in isn’t counted among those A
 
 test('3.22 a closed review has no such button', async ({ page }) => {
   const r = await asked(page, 'Closed');
-  r.reviseTo(`${TEXT}\n\nThe end.`, TEXT);
+  await r.reviseTo(`${TEXT}\n\nThe end.`, TEXT);
   await synced(page, room.app);
   await expect(waiting(r)).toBeVisible();
   await r.block.getByRole('button', { name: 'Dismiss' }).click();

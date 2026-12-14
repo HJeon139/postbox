@@ -58,8 +58,8 @@ for (const where of /** @type {Place[]} */ (Object.keys(PLACES)))
 for (const [where, view] of SHARED)
   test(`${where}, in ${view}, the reply a person reads on an older revision stays as threads above and below it finish`, async ({ page }) => {
     const r = await openReading(page, room, `Reads revision 1, ${where}`, where, view);
-    finish(r, (t) => t.id === r.long);
-    reviseAbove(r);
+    await finish(r, (t) => t.id === r.long);
+    await reviseAbove(r);
     await drawnNow(page, room);
     await r.block.locator('.rv-revision').click();
     await page
@@ -79,7 +79,7 @@ for (const [where, view] of SHARED) {
     const r = await openReading(page, room, `Short thread leaves, ${where}`, where, view, { replies: 0 });
     const line = r.block.locator(view === 'Preview' ? '.rv-preview .md > p' : '.rv-line > .tx', { hasText: 'Paragraph 31 ' });
     await toMiddle(r.said(0));
-    finish(r, (t) => t.id === r.long);
+    await finish(r, (t) => t.id === r.long);
     await drawnNow(page, room);
     await staysThrough(room, line, 'its thread leaves, and the text above grows', () => reviseAbove(r));
     await expect(r.said(0), 'the thread left').toHaveCount(0);
@@ -90,7 +90,7 @@ for (const [where, view] of SHARED) {
     const line = r.block.locator(view === 'Preview' ? '.rv-preview .md > p' : '.rv-line > .tx', { hasText: 'Paragraph 31 ' });
     await toMiddle(r.said(20));
     await staysThrough(room, r.said(20), 'it resolves, and nothing of it leaves yet', () => finish(r, (t) => t.id === r.long));
-    reviseAbove(r);
+    await reviseAbove(r);
     await drawnNow(page, room);
     await expect(r.said(20), 'the thread left').toHaveCount(0);
     const below = (await topOf(line)) - (await topOfView(r));
@@ -103,7 +103,7 @@ for (const [where, view] of SHARED) {
     const after = r.block.locator(view === 'Preview' ? '.rv-preview .md > p' : '.rv-line > .tx', { hasText: 'Paragraph 32 ' });
     await toMiddle(r.said(39));
     await expect(after, 'in sight under it').toBeInViewport();
-    finish(r, (t) => t.id === r.long);
+    await finish(r, (t) => t.id === r.long);
     await drawnNow(page, room);
     await staysThrough(room, after, 'the paragraph after it', () => reviseAbove(r));
     await expect(r.said(39), 'the thread left').toHaveCount(0);
@@ -118,8 +118,8 @@ for (const [where, view] of SHARED) {
     for (let turn = 1; turn <= 20; turn++) {
       await page.mouse.wheel(0, -20);
       await frames(page);
-      if (turn === 5) replyIn(r, (t) => t.line < r.line);
-      if (turn === 12) reviseAbove(r);
+      if (turn === 5) await replyIn(r, (t) => t.line < r.line);
+      if (turn === 12) await reviseAbove(r);
     }
     await drawnNow(page, room);
     const by = await scrolledUp();

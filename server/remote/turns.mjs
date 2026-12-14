@@ -54,7 +54,7 @@
 
 import { hostOf } from './placement.mjs';
 import { ended, stopped } from './turns-end.mjs';
-import { onConnected, onHostMessage } from './turns-messages.mjs';
+import { callsIn, onConnected, onHostMessage } from './turns-messages.mjs';
 import { ask } from './turns-prompts.mjs';
 import { cancel, keepsCard, restore } from './turns-restore.mjs';
 import { checkStalls, comesBack, onHostStatus, resume, tick } from './turns-resume.mjs';
@@ -105,6 +105,8 @@ export class RemoteTurns {
     this.needed = new Map();
     /** @type {Set<string>} tool calls being applied, (turn, id) */
     this.applying = new Set();
+    /** @type {Map<string, Set<Promise<any>>>} session → its host turn’s queued calls being applied, which that turn’s end waits for */
+    this.calls = new Map();
     /** @type {Set<string>} prompts that ended on the host, (turn, id): an answer for one isn’t sent */
     this.endedPrompts = new Set();
     /** @type {Map<string, { full: boolean, items: Map<string, Set<string>> }>} sessionId → snapshot changes to send */
@@ -184,6 +186,15 @@ export class RemoteTurns {
   /** A turn starts on this computer: one its agent left on a host it moved off is let go (#1214). @param {string} sessionId */
   leaveMoved(sessionId) {
     leaveMoved(this, sessionId, null);
+  }
+
+  /** A host turn’s run, which ends once the calls its agent queued are in. @param {string} sessionId @param {any} run */
+  async withCalls(sessionId, run) {
+    try {
+      return await run;
+    } finally {
+      await callsIn(this, sessionId);
+    }
   }
 
   /** @param {any} turn @param {any} ctx @param {any} message */

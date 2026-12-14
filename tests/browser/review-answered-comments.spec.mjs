@@ -21,7 +21,7 @@ test('#716 a reviewer’s comments on an answered review show on their lines, an
   await block.getByRole('radio', { name: 'Approve', exact: true }).click();
   await block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect(block.locator('.answered-note')).toBeVisible();
-  const said = rt
+  const said = await rt
     .toolsFor(sessionOf('reader').id)
     .review_block({ blockId, verdict: 'comment', comments: [{ line: 1, text: 'A read of the approved draft.' }] });
   expect(said.ok, said.message).toBe(true);

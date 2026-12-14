@@ -37,23 +37,23 @@ export const withReplies = (t, n) => ({
   ],
 });
 /** The author updates the review: threads, or its text. @param {any} r @param {Record<string, any>} over */
-export function update(r, over) {
+export async function update(r, over) {
   const { id, type, version, title, fallback, format, content, threads } = r.itemOf().block;
-  const said = r.tools('author').update_block({ block: { id, type, version, title, fallback, format, content, threads, ...over } });
+  const said = await r.tools('author').update_block({ block: { id, type, version, title, fallback, format, content, threads, ...over } });
   expect(said.ok, said.message).toBe(true);
 }
 /** The author replies twice in each thread which picks. @param {any} r @param {(t: any) => boolean} which */
 export const replyIn = (r, which) => update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => (which(t) ? withReplies(t, 2) : t)) });
 /** The author says each open thread which picks is done, and its reviewer resolves it. @param {any} r @param {(t: any) => boolean} which */
-export function finish(r, which) {
-  update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => (t.status === 'open' && which(t) ? { ...t, status: 'resolved' } : t)) });
-  r.settle();
+export async function finish(r, which) {
+  await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => (t.status === 'open' && which(t) ? { ...t, status: 'resolved' } : t)) });
+  await r.settle();
 }
 /** The author revises it, with six paragraphs put in at the top, which moves every line down 12. @param {any} r */
-export function reviseAbove(r) {
+export async function reviseAbove(r) {
   const was = r.itemOf().block.content;
   const added = Array.from({ length: 6 }, (_v, i) => `Put in at the top, ${i}.`).join('\n\n');
-  update(r, { content: was.replace('# The storage plan\n', `# The storage plan\n\n${added}\n`), previous: was });
+  await update(r, { content: was.replace('# The storage plan\n', `# The storage plan\n\n${added}\n`), previous: was });
 }
 
 /** Once the page has drawn what agents did, and holds still. @param {import('@playwright/test').Page} page @param {Room} room */
@@ -87,10 +87,10 @@ export async function openReading(page, room, title, where, view, { replies = 39
   const r = await room.open(page, title, { topic });
   if (full) await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await viewRadio(r.block, view).click();
-  r.spread();
+  await r.spread();
   const line = lineOf(1, 31);
   const long = r.itemOf().block.threads.find((/** @type {any} */ t) => t.line === line).id;
-  if (replies) update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === long ? withReplies(t, replies) : t)) });
+  if (replies) await update(r, { threads: r.itemOf().block.threads.map((/** @type {any} */ t) => (t.id === long ? withReplies(t, replies) : t)) });
   await drawnNow(page, room);
   await openAll(r.block);
   await away(page);

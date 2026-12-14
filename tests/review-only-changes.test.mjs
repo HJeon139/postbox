@@ -13,8 +13,8 @@ const STATES = {
   waiting: () => {},
   answered: (s) => s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }),
   dismissed: (s) => s.rt.act(s.t.id, s.item().id, 'dismiss', {}),
-  withdrawn: (s) => {
-    s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] });
+  withdrawn: async (s) => {
+    await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] });
     s.withdrawn = true;
   },
 };
@@ -37,14 +37,14 @@ async function shown(state) {
   const s = /** @type {any} */ (setup());
   const review = (/** @type {any} */ who, /** @type {any} */ args) =>
     s.rt.toolsFor(who.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
-  assert.equal(review(s.critic, { comments: [3, 4].map((line) => ({ line, text: `Why ${line}?` })) }).ok, true);
+  assert.equal((await review(s.critic, { comments: [3, 4].map((line) => ({ line, text: `Why ${line}?` })) })).ok, true);
   await s.settle();
-  s.update(threads(s, (t, i) => (i ? { ...t, status: 'resolved' } : t)));
-  assert.equal(review(s.perf, { verdict: 'approve' }).ok, true);
+  await s.update(threads(s, (t, i) => (i ? { ...t, status: 'resolved' } : t)));
+  assert.equal((await review(s.perf, { verdict: 'approve' })).ok, true);
   await s.settle();
-  STATES[state](s);
+  await STATES[state](s);
   await s.settle();
-  if (s.withdrawn) assert.equal(s.rt.toolsFor(s.author.id).update_block({ block: { id: 'plan', withdraw: 'Superseded.' } }).ok, true);
+  if (s.withdrawn) assert.equal((await s.rt.toolsFor(s.author.id).update_block({ block: { id: 'plan', withdraw: 'Superseded.' } })).ok, true);
   await s.settle();
   return s;
 }
@@ -61,7 +61,7 @@ for (const state of Object.keys(STATES))
       /** @type {any[]} */
       const asking = [];
       s.rt.bus.on('block.asking', (/** @type {any} */ e) => asking.push(e));
-      const { message } = s.update(send(s));
+      const { message } = await s.update(send(s));
       await s.settle();
       const now = s.item();
       if (changes) {
@@ -100,13 +100,13 @@ for (const state of Object.keys(STATES))
 test('a comment addressed while the review was closed, or before, asks its reviewer once changed content opens it', async () => {
   const s = await shown('dismissed');
   const asked = s.rereviews('critic').length;
-  s.update(threads(s, (t) => ({ ...t, status: 'resolved' })));
+  await s.update(threads(s, (t) => ({ ...t, status: 'resolved' })));
   await s.settle();
   assert.equal(s.rereviews('critic').length, asked, 'closed, it asks no one');
-  s.update({ content: `${V1}\nMore.`, previous: V1 });
+  await s.update({ content: `${V1}\nMore.`, previous: V1 });
   await s.settle();
   assert.equal(s.rereviews('critic').length, asked + 1);
-  s.update({ content: `${V1}\nMore still.`, previous: `${V1}\nMore.` });
+  await s.update({ content: `${V1}\nMore still.`, previous: `${V1}\nMore.` });
   await s.settle();
   assert.equal(s.rereviews('critic').length, asked + 1, 'and once: the next revision leaves its text as it was');
 });
@@ -114,13 +114,13 @@ test('a comment addressed while the review was closed, or before, asks its revie
 test('what the agent reported under an answer stays through each update that changes no content, and on a withdrawn review', async () => {
   const s = await shown('answered');
   const tools = s.rt.toolsFor(s.author.id);
-  assert.equal(tools.update_block({ block: { id: 'plan', outcome: 'Filed as #12.' } }).ok, true);
-  assert.match(s.update({}).message, /^Nothing in plan changed/);
-  s.update({ title: 'plan-2.md' });
+  assert.equal((await tools.update_block({ block: { id: 'plan', outcome: 'Filed as #12.' } })).ok, true);
+  assert.match((await s.update({})).message, /^Nothing in plan changed/);
+  await s.update({ title: 'plan-2.md' });
   assert.equal(s.item().block.outcome, 'Filed as #12.');
-  assert.equal(tools.update_block({ block: { id: 'plan', withdraw: 'Done.' } }).ok, true);
-  assert.match(s.update({ title: 'plan-2.md' }).message, /^Nothing in plan changed/);
-  s.update({ title: 'plan-3.md' });
+  assert.equal((await tools.update_block({ block: { id: 'plan', withdraw: 'Done.' } })).ok, true);
+  assert.match((await s.update({ title: 'plan-2.md' })).message, /^Nothing in plan changed/);
+  await s.update({ title: 'plan-3.md' });
   assert.equal(s.item().block.outcome, 'Filed as #12.');
   await s.settle();
 });
@@ -128,7 +128,7 @@ test('what the agent reported under an answer stays through each update that cha
 test('an answer from before its comments were kept as threads makes them once, on a closed review too', async () => {
   for (const closed of [false, true]) {
     const s = /** @type {any} */ (setup());
-    s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'comment', comments: [{ line: 3, text: 'Old words.' }] });
+    await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'comment', comments: [{ line: 3, text: 'Old words.' }] });
     await s.settle();
     const { threads: _t, ...block } = s.item().block;
     // As it was stored then: its comments name no thread.
@@ -139,7 +139,7 @@ test('an answer from before its comments were kept as threads makes them once, o
       reviews: [],
       ...(closed ? { closed: { by: 'agent', handle: 'author', reason: 'x', at: 1 } } : {}),
     });
-    for (const title of ['a', 'b', 'c']) s.update({ title, threads: s.item().block.threads ?? [] });
+    for (const title of ['a', 'b', 'c']) await s.update({ title, threads: s.item().block.threads ?? [] });
     assert.deepEqual(
       s.item().block.threads.map((/** @type {any} */ t) => t.comments[0].text),
       ['Old words.'],

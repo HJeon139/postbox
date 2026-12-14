@@ -20,17 +20,17 @@ test('#2215 a turn that takes one send leaves the answer unread while a later se
       first = false;
       await new Promise((r) => (release = () => r(undefined)));
     } else if (m.kind === 'event' && !m.event.from) {
-      const r = s.rt.toolsFor(s.mine.id).update_block({ block: { ...draft, content: '# Plan\n\nNew text.', threads: s.item().block.threads } });
+      const r = await s.rt.toolsFor(s.mine.id).update_block({ block: { ...draft, content: '# Plan\n\nNew text.', threads: s.item().block.threads } });
       at.push({ heard: m.event.values.comments.map((/** @type {any} */ c) => c.text), ok: r.ok, message: r.message });
     }
   });
   s.rt.sendMessage(s.t.id, { text: '@researcher go' });
   for (let i = 0; i < 200 && first; i++) await sleep(5);
   const send = (/** @type {any} */ values) => s.rt.act(s.t.id, s.item().id, 'submit', values, 1);
-  send({ verdict: 'comment', comments: [{ line: 3, text: 'A.' }] });
+  await send({ verdict: 'comment', comments: [{ line: 3, text: 'A.' }] });
   // Something else between them, so one turn doesn’t take both.
-  s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 4, text: 'Hm.' }] });
-  send({ verdict: 'approve', comments: [{ line: 1, text: 'B: ship it, but never drop line 3.' }] });
+  await s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 4, text: 'Hm.' }] });
+  await send({ verdict: 'approve', comments: [{ line: 1, text: 'B: ship it, but never drop line 3.' }] });
   release();
   await s.settle();
   await sleep(20);
@@ -54,13 +54,13 @@ test('#2215 with a commit held, an answer is read in the turn that brings it', a
   h.hold();
   const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
   await h.atSync;
-  f.rt.act(f.t.id, it().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Cut this.' }] }, 1);
+  await f.rt.act(f.t.id, it().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Cut this.' }] }, 1);
   h.release();
   await commit;
   await h.store.flush();
   await held.until(() => go, 'the answer’s turn');
   assert.equal(it().answer.read, true);
-  assert.equal(tools.update_block({ block: { ...draft, content: '# Plan', threads: it().block.threads } }).ok, true);
+  assert.equal((await tools.update_block({ block: { ...draft, content: '# Plan', threads: it().block.threads } })).ok, true);
   /** @type {any} */ (go)();
   await sleep(20);
   await h.store.close();
@@ -70,15 +70,15 @@ test('#2215 a status the person set stands only until something newer changes it
   for (const who of ['the person', 'critic']) {
     const s = await room();
     await s.busy();
-    s.status('critic-1', 'resolved');
+    await s.status('critic-1', 'resolved');
     const reply = { threadId: 'critic-1', text: 'Wait, it is not done.' };
     if (who === 'critic') {
       // In #2216 a reviewer’s reply reopens it as well; here it leaves it, and its starter can’t settle it yet.
-      assert.equal(s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [reply] }).ok, true);
-    } else s.send([reply]);
+      assert.equal((await s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [reply] })).ok, true);
+    } else await s.send([reply]);
     const stands = s.threads()[0].status;
-    if (who === 'the person') assert.equal(s.update({}).ok, false, 'the author hasn’t read the reply: refused once, with it');
-    const r = s.update({ title: 'Renamed' });
+    if (who === 'the person') assert.equal((await s.update({})).ok, false, 'the author hasn’t read the reply: refused once, with it');
+    const r = await s.update({ title: 'Renamed' });
     assert.equal(r.ok, true, r.message);
     assert.equal(s.threads()[0].status, stands, who);
     if (stands === 'open') assert.doesNotMatch(r.message, /The person set/);
@@ -89,8 +89,8 @@ test('#2215 a status the person set stands only until something newer changes it
 test('#2215 an answer taken by a turn that hasn’t started leaves the answer unread in the turn before it', async () => {
   const s = await room();
   await s.busy();
-  s.send([{ line: 3, text: 'First.' }]);
-  s.send([{ line: 4, text: 'Second.' }]);
+  await s.send([{ line: 3, text: 'First.' }]);
+  await s.send([{ line: 4, text: 'Second.' }]);
   const [first, second] = s.rt.delivery.waiting(s.mine.id).filter((/** @type {any} */ e) => e.source === 'answer');
   // Send now on each: the second’s turn waits behind the first’s, which is live.
   s.rt.delivery.takeOne(s.mine.id, first.id, 'turn_first');
@@ -105,18 +105,18 @@ test('#2215 an answer taken by a turn that hasn’t started leaves the answer un
 
 test('#2215 a status the person set that a failed turn heard, overtaken by their reply, isn’t put back when Retry reads it again', async () => {
   const s = await room();
-  s.status('critic-1', 'resolved');
+  await s.status('critic-1', 'resolved');
   await s.busy();
   // Heard by the live turn, so a reply doesn’t mark it past; then that turn fails, and Retry puts what it took back.
   const live = s.rt.running.turnOf(s.mine.id).id;
-  s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
+  await s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
   assert.equal(s.threads()[0].status, 'open');
   s.rt.delivery.untake(s.mine.id, live);
   const notice = s.rt.delivery.waiting(s.mine.id).find((/** @type {any} */ e) => e.source === 'notice');
   assert.deepEqual([notice.about.status, notice.about.past], ['resolved', undefined]);
   // The refusal over the unread reply comes first.
-  s.update({});
-  const r = s.update({});
+  await s.update({});
+  const r = await s.update({});
   assert.equal(r.ok, true, r.message);
   assert.equal(s.threads()[0].status, 'open', r.message);
   await s.release();
@@ -126,10 +126,10 @@ test('#2215 the person’s resolve rides a turn Send now starts, and waits behin
   for (const slash of [false, true]) {
     const s = await room();
     await s.busy();
-    s.status('critic-1', 'resolved');
+    await s.status('critic-1', 'resolved');
     const before = s.said().length;
     const message = slash ? { message: { kind: 'user', text: '/compact', slash: true } } : {};
-    if (slash) s.rt.delivery.send({ sessionId: s.mine.id, threadId: s.t.id, source: 'person', from: 'you', text: '/compact', ...message });
+    if (slash) await s.rt.delivery.send({ sessionId: s.mine.id, threadId: s.t.id, source: 'person', from: 'you', text: '/compact', ...message });
     else s.rt.sendMessage(s.t.id, { text: '@researcher urgent' });
     const entry = s.rt.delivery.waiting(s.mine.id).find((/** @type {any} */ e) => e.source === 'person');
     sendEntryNow(s.rt, s.t.id, entry.id);
@@ -142,19 +142,19 @@ test('#2215 the person’s resolve rides a turn Send now starts, and waits behin
 
 test('#2215 a resolve or reopen taken by a turn that hasn’t started, as Send now’s can wait behind another, is still unread', async () => {
   const s = await room();
-  s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 4, text: 'And last?' }] });
-  s.status('critic-2', 'resolved');
+  await s.rt.toolsFor(s.theirs.id).review_block({ blockId: 'plan', comments: [{ line: 4, text: 'And last?' }] });
+  await s.status('critic-2', 'resolved');
   await s.settle();
   await s.busy();
-  s.status('critic-1', 'resolved');
-  s.status('critic-2', 'open');
+  await s.status('critic-1', 'resolved');
+  await s.status('critic-2', 'open');
   s.rt.sendMessage(s.t.id, { text: '@researcher urgent' });
   const entry = s.rt.delivery.waiting(s.mine.id).find((/** @type {any} */ e) => e.source === 'person');
   // As Send now takes it, with its notices, for a turn held behind the live one.
   const [, notice] = s.rt.delivery.takeOne(s.mine.id, entry.id, 'turn_held');
   assert.equal(notice.about.threadId, 'critic-1');
   const turned = s.threads().map((/** @type {any} */ t) => ({ ...t, status: t.id === 'critic-1' ? 'open' : 'resolved' }));
-  const r = s.update({ threads: turned });
+  const r = await s.update({ threads: turned });
   assert.deepEqual(
     s.threads().map((/** @type {any} */ t) => t.status),
     ['resolved', 'open'],
@@ -162,7 +162,7 @@ test('#2215 a resolve or reopen taken by a turn that hasn’t started, as Send n
   );
   assert.match(r.message, /The person reopened critic-2, which you haven’t read yet/);
   // Past once the person replies, as for one that waits.
-  s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
+  await s.send([{ threadId: 'critic-1', text: 'No, wait.' }]);
   assert.equal(s.rt.delivery.inbox(s.mine.id).find((/** @type {any} */ e) => e.id === notice.id).about.past, true);
   s.rt.delivery.untake(s.mine.id, 'turn_held');
   await s.release();
@@ -170,10 +170,10 @@ test('#2215 a resolve or reopen taken by a turn that hasn’t started, as Send n
 
 test('#2215 a reopen the live turn carried is read, so the author may settle the thread in that turn', async () => {
   const s = await room();
-  s.status('critic-1', 'resolved');
-  s.status('critic-1', 'open');
+  await s.status('critic-1', 'resolved');
+  await s.status('critic-1', 'open');
   await s.busy();
-  const r = s.update({ threads: s.threads().map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
+  const r = await s.update({ threads: s.threads().map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
   assert.notEqual(s.threads()[0].status, 'open', r.message);
   assert.doesNotMatch(r.message, /haven’t read/);
   await s.release();
@@ -182,16 +182,16 @@ test('#2215 a reopen the live turn carried is read, so the author may settle the
 test('#2215 a status the person set, overtaken by their reply, stays overtaken though the thread comes to read it again', async () => {
   const s = await room();
   const own = { id: 'own-1', status: 'open', line: 4, comments: [{ author: '@researcher', text: 'Note.' }] };
-  assert.equal(s.update({ threads: [...s.threads(), own] }).ok, true);
+  assert.equal((await s.update({ threads: [...s.threads(), own] })).ok, true);
   await s.busy();
-  s.status('own-1', 'resolved');
-  s.send([{ threadId: 'own-1', text: 'No, wait.' }]);
-  assert.equal(s.update({}).ok, false, 'it reads the reply, and not yet that they had resolved it');
+  await s.status('own-1', 'resolved');
+  await s.send([{ threadId: 'own-1', text: 'No, wait.' }]);
+  assert.equal((await s.update({})).ok, false, 'it reads the reply, and not yet that they had resolved it');
   // Its author resolves its own thread, as the person first had, and opens it again with a reply: both are its to do.
   const own1 = (/** @type {any} */ change) => s.threads().map((/** @type {any} */ t) => (t.id === 'own-1' ? { ...t, ...change } : t));
-  assert.equal(s.update({ threads: own1({ status: 'resolved' }) }).ok, true);
+  assert.equal((await s.update({ threads: own1({ status: 'resolved' }) })).ok, true);
   const was = s.threads().find((/** @type {any} */ t) => t.id === 'own-1').comments;
-  const r = s.update({ threads: own1({ status: 'open', comments: [...was, { author: '@researcher', text: 'Not yet.' }] }) });
+  const r = await s.update({ threads: own1({ status: 'open', comments: [...was, { author: '@researcher', text: 'Not yet.' }] }) });
   assert.equal(s.threads().find((/** @type {any} */ t) => t.id === 'own-1').status, 'open', r.message);
   await s.release();
 });

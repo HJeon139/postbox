@@ -56,7 +56,7 @@ for (const width of [375, 1280])
     await expect(block.locator('.answered-note')).toBeVisible();
     await expect.poll(() => store.item(t.id, item.id).answer?.read, { message: 'the agent read the approval' }).toBe(true);
     const at = store.item(t.id, item.id).answer.at;
-    const said = tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nA new export button.` } });
+    const said = await tools.update_block({ block: { ...DRAFT, content: `${DRAFT.content}\n\nA new export button.` } });
     expect(said.ok, said.message).toBe(true);
     await synced(page, app);
     const receipt = block.locator('.review-bar .rv-said');

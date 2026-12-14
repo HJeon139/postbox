@@ -42,7 +42,7 @@ test('an agent whose failure waits to be tried again takes the newer ask once th
   const s = room({ required: ['critic'], config });
   await s.settle();
   await s.end('critic', FAILURES['its provider']());
-  s.revise();
+  await s.revise();
   await s.settle();
   assert.equal(s.asks().critic, 1, 'it waits for the retry');
   dismissFailed(s.rt, s.t.id, failedReply(s).id);
@@ -53,7 +53,7 @@ test('an agent whose failure waits to be tried again takes the newer ask once th
   await s.done();
 });
 
-test('the person’s name is known before a review of theirs is drawn, so no page calls them someone else', () => {
+test('the person’s name is known before a review of theirs is drawn, so no page calls them someone else', async () => {
   const s = room({ required: ['you'] });
   /** @type {string[]} */
   const order = [];
@@ -62,6 +62,6 @@ test('the person’s name is known before a review of theirs is drawn, so no pag
     order.push('drawn');
     return patch(...a);
   };
-  s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }, 1, { id: 'pn_sam', keep: () => order.push('known') });
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] }, 1, { id: 'pn_sam', keep: () => order.push('known') });
   assert.equal(order[0], 'known');
 });

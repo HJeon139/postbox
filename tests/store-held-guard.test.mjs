@@ -39,7 +39,9 @@ const PUBLISHED = {
   'reactions.mjs': ['reactTool'], // reactTool finds an item the agent sees; toggleReaction reads store.pending (#2067)
   'read-message.mjs': ['readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
+  'memory-service.mjs': ['wholeReview'], // which thread a review read_message names is in, as the agent sees it (#2217)
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
+  'review-route.mjs': ['servedReview'], // that it’s a review the page has, as an HTTP answer to it (#2217)
   'review-revisions.mjs': ['servedRevision'], // an older revision’s text, as an HTTP answer to the page (#2213)
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
   'share-back.mjs': ['shareToConversation'], // the topic’s question before the item; the item itself reads store.pending (#2067)
@@ -73,6 +75,7 @@ const DIRECT = {
   'public-state.mjs': ['publicItems', 'publicWork'], // a conversation’s items and work by range, using only published state
   'arriving-uploads.mjs': ['restarted'], // at startup: the files a restart cut off, marked failed (#2064)
   'restart-sweep.mjs': ['dropUnlabeled', 'foldCutOff', 'stopStreaming'], // at startup: a step with no label an earlier crash left (#2091), the steps of turns a restart cut off, and their replies marked stopped
+  'review-pass.mjs': ['moveReviews'], // which reviews to move at startup, each read again as written (#2217)
   'sandbox-routes.mjs': ['sandboxRoute'], // an app version’s sandbox page: an HTTP answer to the page
   'scheduled-wakes.mjs': ['rearmWakes'], // at startup or a reload, when nothing is held (#623)
   'shell-runs.mjs': ['expireStaleCommands'], // at startup

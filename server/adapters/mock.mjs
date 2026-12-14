@@ -848,7 +848,7 @@ async function criticRevise(ev, a, _mem) {
         ],
       };
     });
-    a.update({
+    await a.update({
       id: 'schema-review',
       type: 'review',
       title: 'schema.md',

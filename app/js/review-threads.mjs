@@ -4,6 +4,7 @@
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
+import { isPartial } from '/shared/review-wire.mjs';
 import { enhanceMarkdown } from './apps.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
@@ -11,6 +12,7 @@ import { correctButton, correctingIn, correctionBox, lastMine } from './review-c
 import { composed, markOf, parkComment, saveEdit, stopComment } from './review-draft.mjs';
 import { foldedIn, isOpen, setOpen, threadLine, unfold } from './review-one-line.mjs';
 import { threadActions, threadPlace } from './review-thread-actions.mjs';
+import { askWhole, standIn } from './review-whole.mjs';
 import { jumpBack } from './view-jump.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
@@ -111,7 +113,7 @@ function toggle(node, t, env) {
   setOpen(env.itemId, t.id, !isOpen(env.itemId, t.id));
   /** @type {HTMLElement | null} */ (redrawn(node, t, env).querySelector('.rv-one'))?.focus({ preventScroll: true });
 }
-/** The person asked for the folded replies: focus goes to the first of them. @param {HTMLElement} node @param {any} t @param {any} env */
+/** The person asked for the folded replies: focus goes to the first of them, or to what says it’s loading, whose place it takes. @param {HTMLElement} node @param {any} t @param {any} env */
 function showAll(node, t, env) {
   unfold(env.itemId, t.id);
   /** @type {HTMLElement | undefined} */ (redrawn(node, t, env, '.c').querySelectorAll('.c')[1])?.focus({ preventScroll: true });
@@ -127,23 +129,29 @@ function commentsOf(t, env, { correcting, unfoldIn }) {
         h('button.btn.sm', { type: 'button', 'data-part': `more:${t.id}`, onclick: unfoldIn }, `Show ${folded} more ${folded === 1 ? 'reply' : 'replies'}`),
       )
     : null;
-  const all = t.comments.map((/** @type {any} */ c, /** @type {number} */ i) =>
-    i > 0 && i <= folded
-      ? null
-      : h(
-          'div.c',
-          { tabindex: '-1', 'data-said': `${t.id}:${i}` },
-          h(
-            'span.meta',
-            // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
-            h('b', authorName(c.author).replace(/^@/, '')),
-            i === 0 ? quoted(t.quote) : null,
-            c.edited ? h('span.status-tag', 'Edited') : null,
-            i === mine && !correcting && !env.closed ? correctButton(t, env) : null,
-          ),
-          h('div', { html: trusted(renderMarkdown(c.text)) }),
-        ),
-  );
+  const partial = isPartial(t);
+  if (partial) queueMicrotask(() => askWhole(env.item, env.ctx.threadId));
+  // The first reply’s place has the focus as the folded ones are shown, and again once its words are in (block-focus.mjs).
+  const part = (/** @type {number} */ i) => ({ tabindex: '-1', 'data-said': `${t.id}:${i}`, 'data-part': i === 1 ? `said:${t.id}` : null });
+  // One line for all of a run of them.
+  const loading = (/** @type {number} */ i) => (i > folded + 1 && i > 1 && t.comments[i - 1].missing ? null : h('div.c.small.dim', part(i), standIn(env.item)));
+  const all = t.comments.map((/** @type {any} */ c, /** @type {number} */ i) => {
+    if (i > 0 && i <= folded) return null;
+    if (c.missing) return loading(i);
+    return h(
+      'div.c',
+      part(i),
+      h(
+        'span.meta',
+        // An agent’s comment is stored with its handle as @handle, and shows the name alone; the person’s shows You.
+        h('b', authorName(c.author).replace(/^@/, '')),
+        i === 0 ? quoted(t.quote) : null,
+        c.edited ? h('span.status-tag', 'Edited') : null,
+        i === mine && !partial && !correcting && !env.closed ? correctButton(t, env) : null,
+      ),
+      h('div', { html: trusted(renderMarkdown(c.text)) }),
+    );
+  });
   return [all[0], more, all.slice(1)];
 }
 

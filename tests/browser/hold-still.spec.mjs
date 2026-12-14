@@ -50,7 +50,7 @@ test('reading mid-room, what’s at the middle of the view holds still while age
     await still(page, 'stream above');
   });
   await test.step('the review above is revised, and moves to the end', async () => {
-    tools.update_block({ block: { ...review, content: `# Notes\n\n${'A longer line.\n\n'.repeat(20)}`, previous: review.content } });
+    await tools.update_block({ block: { ...review, content: `# Notes\n\n${'A longer line.\n\n'.repeat(20)}`, previous: review.content } });
     await synced(page, app);
     await still(page, 'review moved');
   });

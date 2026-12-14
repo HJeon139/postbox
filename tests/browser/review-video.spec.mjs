@@ -145,7 +145,7 @@ test('#2219 one video named twice is two players, each with its own time, also o
     ['First', 20],
     ['Second', 60],
   ]);
-  r.comment(3);
+  await r.comment(3);
   await synced(page, m.app);
   await expect(block.locator('[data-thread="critic-1"]')).toHaveCount(1);
   expect(await times()).toEqual([

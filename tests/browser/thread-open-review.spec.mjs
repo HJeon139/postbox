@@ -67,7 +67,7 @@ test('the line follows reviews as they come and go with the thread closed, and r
     ['author', r.blockId],
     ['critic', `second-${r.thread.id}`],
   ]) {
-    const closed = r.tools(handle).update_block({ block: { id, withdraw: 'Handled.' } });
+    const closed = await r.tools(handle).update_block({ block: { id, withdraw: 'Handled.' } });
     expect(closed.ok, closed.message).toBe(true);
   }
   await expect(line).toBeVisible();
