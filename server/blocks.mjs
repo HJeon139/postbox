@@ -7,7 +7,7 @@ import { PERSON, VERDICTS } from '../shared/review-comments.mjs';
 import { sendOf, standing } from '../shared/review-states.mjs';
 import { appCodeOf } from './apps.mjs';
 import { answerQuestion, lateAnswer, waitingQuestion } from './ask-question.mjs';
-import { blockTitle } from './block-update.mjs';
+import { blockTitle } from './block-changes.mjs';
 import { releaseNeed } from './card-needs.mjs';
 import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';

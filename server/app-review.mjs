@@ -5,7 +5,8 @@
 // update_block opens it on the new code.
 
 import { appCodeOf } from './apps.mjs';
-import { asked, blockTitle, revisionOf } from './block-update.mjs';
+import { blockTitle } from './block-changes.mjs';
+import { asked, revisionOf } from './block-written.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { answerThreads } from './review-person.mjs';
 import { standsText } from './review-stands.mjs';
