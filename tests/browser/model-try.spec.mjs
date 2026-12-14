@@ -48,6 +48,9 @@ test('a press tries the model in the field once, says how it ended, and orders t
       'Try it sends the model one short message here and says whether it answered. It uses a little of your Claude Code usage.',
     );
     expect(tries).toHaveLength(0);
+    // Right under the field, with the result after it, so the room kept for a reason is never above words.
+    const [help, result] = await Promise.all([sheet.locator('#pe-m-try-help').boundingBox(), line.boundingBox()]);
+    expect(result?.y).toBeGreaterThan(Number(help?.y));
   });
   await test.step('while it runs the line says so, and more presses start nothing', async () => {
     await tryIt.click();
@@ -62,7 +65,7 @@ test('a press tries the model in the field once, says how it ended, and orders t
     await settled(page);
     const before = await save.boundingBox();
     tries[0].fail(new Error(REFUSED));
-    await expect(line).toHaveText(`This model’s last turn here failed before its first step, just now: ${REFUSED}. It may run now. Try it to find out.`);
+    await expect(line).toHaveText(`This model’s last turn here failed before its first step, just now: ${REFUSED}.`);
     await expect(tryIt).toHaveAttribute('aria-disabled', 'false');
     await expect(tryIt).toBeFocused();
     expect(await marks(sheet)).toEqual([
@@ -83,7 +86,7 @@ test('a press tries the model in the field once, says how it ended, and orders t
   });
   await test.step('the next sheet knows it', async () => {
     const next = await openAgent(page);
-    await expect(next.line).toHaveText(/failed before its first step, just now/);
+    await expect(next.line).toHaveText(/failed before its first step, just now: .* It may run now\. Try it to find out\.$/);
     expect((await marks(next.sheet)).map(([id]) => id)).toEqual(['my-gateway.sonnet', 'claude-sonnet-5-5', 'claude-opus-5-5']);
   });
 });

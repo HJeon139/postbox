@@ -10,7 +10,7 @@ import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
 import { client } from './client.mjs';
 import { ago, h, icon } from './dom.mjs';
-import { tryButton, tryHelpLine, tryWords } from './model-try.mjs';
+import { triedHere, tryButton, tryHelpLine, tryWords } from './model-try.mjs';
 import { ask } from './requests.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
@@ -158,7 +158,7 @@ function markOf(st, m, ran) {
 function modelLine(st) {
   const where = whereOf(st);
   const run = ranOf(st)?.[st.model];
-  return tryWords(st, { source: sourceOf(st), where }) ?? ranWords(run, { where, when: run ? ago(run.at) : '' }) ?? '';
+  return tryWords(st, { source: sourceOf(st), where }) ?? ranWords(run, { where, when: run ? ago(run.at) : '', tried: triedHere(st, sourceOf(st)) }) ?? '';
 }
 
 /** Each suggestion a turn has tried says so beside its name, so the groups are told apart by more than their place. @param {any} st */
@@ -228,9 +228,9 @@ export function modelField(st, paint, { idp }) {
       real ? tryButton(st, { idp }, { source: sourceOf(st), where }, () => showTry(st, idp)) : null,
     ),
     h('datalist', { id: `${idp}-models` }, options(st)),
+    real ? tryHelpLine(st, { idp }, where) : null,
     // Its line kept whether the model in the field has a record or not, so typing moves nothing below it.
     real ? h(`span.help.ran-line${st.tried ? '.tried' : ''}`, { id: `${idp}-m-ran`, 'data-model-ran': '', role: 'status' }, modelLine(st)) : null,
-    real ? tryHelpLine(st, { idp }, where) : null,
     real ? helpSlot(help, idp) : null,
     // Codex picks its own model for `auto`: it isn’t one of Claude’s.
     st.backend === 'codex' ? h('span.help', 'auto is Codex’s default: the model your Codex configuration picks.') : null,

@@ -36,13 +36,13 @@ const sentence = (why) => (/[.!?…]$/.test(why.trim()) ? why.trim() : `${why.tr
 /**
  * What the field says of the model in it, or nothing for one no turn has tried. It states what a past turn did, and
  * never that the model works.
- * @param {ModelRun | null | undefined} run @param {{ where: string, when: string }} said  where: “on build-box” or
+ * @param {ModelRun | null | undefined} run @param {{ where: string, when: string, tried?: boolean }} said  where: “on build-box” or
  *   “here”; when: how long ago, as the page words it. A record with no reason, as a hosted Postbox answers it, says
- *   that it failed and when
+ *   that it failed and when; tried: the person just tried it here, so a failure gives its reason alone
  */
-export function ranWords(run, { where, when }) {
+export function ranWords(run, { where, when, tried = false }) {
   if (run?.ended === 'answered') return `This model’s last turn ${where} answered, ${when}.`;
   if (run?.ended === 'failed')
-    return `This model’s last turn ${where} failed before its first step, ${when}${run.why ? `: ${sentence(run.why)}` : '.'} It may run now. Try it to find out.`;
+    return `This model’s last turn ${where} failed before its first step, ${when}${run.why ? `: ${sentence(run.why)}` : '.'}${tried ? '' : ' It may run now. Try it to find out.'}`;
   return null;
 }

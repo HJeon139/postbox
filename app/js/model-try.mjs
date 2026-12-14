@@ -1,7 +1,7 @@
 // The Model field’s “Try it” (#1977): a press sends the model in the field one short turn, here or on the agent’s host
 // (POST /api/backends/:id/try, server/model-try.mjs), and the field’s line says how it ended. Only a press runs one.
 // How it ended is kept as a turn’s is, so the field orders and marks its suggestions by it; an end that says nothing
-// of the model (the host is away, no sign-in, no answer in time) is said here and kept nowhere.
+// of the model (the host is away, the quota, no answer in time) is said here and kept nowhere.
 
 import { BACKENDS } from '/shared/agent-facts.mjs';
 import { isModelId } from '/shared/model-ids.mjs';
@@ -21,6 +21,9 @@ export function tryWords(st, { source, where }) {
   if (st.trying?.source === source && st.trying.model === st.model) return `Trying ${st.model} ${where}…`;
   return st.tried?.[keyOf(source, st.model)] ?? null;
 }
+
+/** Whether what’s kept of the model in the field is a try this sheet made. @param {any} st @param {string} source */
+export const triedHere = (st, source) => Boolean(st.triedHere?.has(keyOf(source, st.model)));
 
 /** What the button does and what it costs, beside it at all times. @param {any} st @param {string} where */
 const tryHelp = (st, where) =>
@@ -67,6 +70,7 @@ async function tryModel(st, { source, where }, changed) {
   try {
     const r = await ask(`/api/backends/${encodeURIComponent(backend)}/try`, { hostId: st.remote ?? null, model });
     (st.ran ??= {})[source] = r.ran;
+    if (r.ended !== 'unclear') (st.triedHere ??= new Set()).add(key);
     // A hosted Postbox leaves the harness’s words out (server/model-try.mjs).
     if (r.ended === 'unclear')
       st.tried[key] = `Postbox couldn’t tell whether this model runs ${where}. ${r.why ?? 'Its turn ended before the model answered.'}`;

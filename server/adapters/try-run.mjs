@@ -4,7 +4,7 @@
 // they mean for a turn. The CLI gets no tool of Postbox’s, and the message asks for one word.
 //
 // A try resolves when the model answered, and rejects with why when it didn’t. An error that says nothing of the model
-// (the CLI didn’t start, its host went away, it was stopped, it isn’t signed in) is marked notItsModel.
+// (the CLI didn’t start, its host went away, it was stopped, Claude Code isn’t signed in) is marked notItsModel.
 
 import { createInterface } from 'node:readline';
 import { stopOnAbort, stopTurn } from './process-group.mjs';
