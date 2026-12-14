@@ -4,7 +4,8 @@
 import { ASKING } from '../shared/catalog.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import { PERSON, VERDICTS } from '../shared/review-comments.mjs';
-import { sendOf, standing } from '../shared/review-states.mjs';
+import { sendOf } from '../shared/review-send.mjs';
+import { standing } from '../shared/review-states.mjs';
 import { appCodeOf } from './apps.mjs';
 import { answerQuestion, lateAnswer, waitingQuestion } from './ask-question.mjs';
 import { blockTitle } from './block-changes.mjs';
@@ -91,7 +92,7 @@ function refuseStale(rt, threadId, it, revision) {
 }
 
 /**
- * The person’s send on a review, with the verdict it’s taken with (sendOf, shared/review-states.mjs): words sent with the
+ * The person’s send on a review, with the verdict it’s taken with (sendOf, shared/review-send.mjs): words sent with the
  * verdict that stands are a comment. One that would change nothing is refused, since it would wake the review’s agent
  * for nothing (#1975, #2215), and so is any once that agent was removed, since nobody would hear it (#2217). As written,
  * so a send held behind a commit counts. @param {any} rt @param {string} threadId @param {any} it @param {any} values

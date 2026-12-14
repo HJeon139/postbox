@@ -3,7 +3,8 @@
 // settings’ bars do (manage-list.mjs), and stays in the tab order.
 
 import { ADDRESSED, PERSON } from '/shared/review-comments.mjs';
-import { othersThreads, sendOf, standing, turnOf } from '/shared/review-states.mjs';
+import { sendOf } from '/shared/review-send.mjs';
+import { othersThreads, standing, turnOf } from '/shared/review-states.mjs';
 import { dim } from './dom.mjs';
 import { meId } from './needs-mine.mjs';
 import { verdictDid } from './review-receipt.mjs';

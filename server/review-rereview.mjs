@@ -9,7 +9,8 @@
 
 import { ADDRESSED, commentAt, OUTDATED, PERSON, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
-import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, sendOf, standing, unheardBy } from '../shared/review-states.mjs';
+import { sendOf } from '../shared/review-send.mjs';
+import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
@@ -274,7 +275,7 @@ export function reviewStopped(rt, se, e, { how, by }) {
 export const SAY_WHAT = (author) => `Your review wasn’t sent: add a comment that says what to change. ${author} wasn’t woken.`;
 
 /**
- * The verdict a reviewer’s review is taken with, or why it isn’t sent (sendOf, shared/review-states.mjs), as the person’s
+ * The verdict a reviewer’s review is taken with, or why it isn’t sent (sendOf, shared/review-send.mjs), as the person’s
  * is (blocks.mjs, reviewSend): one that changes nothing would wake its author for nothing (#1975). Two are taken though
  * the verdict stands: an approval that resolves comments of the reviewer’s own, and one its author wasn’t woken for, at
  * the chain’s cap, sent again. Request changes needs no words while a comment of the reviewer’s own is open.
