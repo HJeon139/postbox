@@ -268,13 +268,16 @@ export function findReviewFile(assets, threadId, itemId, is) {
  */
 export const SAME_ORIGIN_ONLY = Object.freeze({ 'cross-origin-resource-policy': 'same-origin' });
 
-/** The headers of a review’s file (§4): /api/files’s for an inline image, kept to Postbox’s own page. @param {ReviewFile} file */
+/**
+ * The headers of a review’s file (§4): /api/files’s for an inline image, kept to Postbox’s own page. An SVG opened by its
+ * address could run its script there, so it downloads instead (#2219). @param {ReviewFile} file
+ */
 export const reviewFileHeaders = (file) => ({
   'content-type': file.type,
   'x-content-type-options': 'nosniff',
   'content-security-policy': "sandbox; default-src 'none'",
   // FILE_NAME already allows only letters, digits and - _ . in a name; this keeps the header whole regardless.
-  'content-disposition': `inline; filename="${file.name.replace(/[^\w.-]/g, '_')}"`,
+  'content-disposition': `${file.type === 'image/svg+xml' ? 'attachment' : 'inline'}; filename="${file.name.replace(/[^\w.-]/g, '_')}"`,
   'cache-control': 'private, max-age=31536000, immutable',
   ...SAME_ORIGIN_ONLY,
 });

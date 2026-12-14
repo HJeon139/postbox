@@ -41,7 +41,7 @@ function hold(img) {
   const [width, height] = ['width', 'height'].map((side) => Number(img.getAttribute(side)));
   const scale = Math.min(1, LONGEST / Math.max(width, height, 1));
   const still = /** @type {HTMLCanvasElement} */ (
-    h('canvas', { role: 'img', width: String(Math.round(width * scale)), height: String(Math.round(height * scale)) })
+    h('canvas', { role: 'img', width: String(Math.round(width * scale)), height: String(Math.round(height * scale)), 'data-svg': img.dataset.svg ?? null })
   );
   still.style.width = `${width}px`;
   // Found again by its file once the block is drawn anew, though its words change (block-focus.mjs).

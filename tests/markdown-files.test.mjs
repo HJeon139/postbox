@@ -57,6 +57,7 @@ test('#780 the page keys each file by name and ref, as the route’s same-origin
     width: 4,
     height: 3,
     video: false,
+    svg: false,
     copy: 'ab12',
     name: 'today.png',
     moves: false,

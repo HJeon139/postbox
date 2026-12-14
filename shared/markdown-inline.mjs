@@ -180,8 +180,9 @@ function img(alt, target, ctx) {
   if (file && 'why' in file) return `<span class="md-img-failed">${alt ? `“${escapeHtml(alt)}”` : 'This file'} isn’t shown. ${escapeHtml(file.why)}</span>`;
   if (file?.video) return player(alt || file.name, file);
   if (file) {
-    const moves = file.moves ? ` data-moves data-copy="${escapeHtml(file.copy)}" data-name="${escapeHtml(file.name)}"` : '';
-    return `<img class="md-img" src="${escapeHtml(file.url)}" alt="${escapeHtml(alt)}" width="${Number(file.width) | 0}" height="${Number(file.height) | 0}"${moves} loading="lazy" referrerpolicy="no-referrer">`;
+    const moves = file.moves ? ` data-moves data-copy="${escapeHtml(file.copy)}"` : '';
+    const svg = file.svg ? ' data-svg' : '';
+    return `<img class="md-img" src="${escapeHtml(file.url)}" alt="${escapeHtml(alt)}" width="${Number(file.width) | 0}" height="${Number(file.height) | 0}"${moves}${svg} data-name="${escapeHtml(file.name)}" loading="lazy" referrerpolicy="no-referrer">`;
   }
   const local = LOCAL_HTTP.test(src);
   if (!isSafeUrl(src, { schemes: local ? ['http:'] : ['https:'] })) {

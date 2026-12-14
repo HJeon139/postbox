@@ -1,5 +1,5 @@
 // #780: show_block and update_block take files on a review block, read from the agent’s folders as show_app’s are
-// (note as_BkHPLMds v3, §1–§3). Each is checked by its bytes (PNG, JPEG, GIF or WebP, or since #2219 a video), copied into the
+// (note as_BkHPLMds v3, §1–§3). Each is checked by its bytes (PNG, JPEG, GIF, WebP, AVIF or SVG, or since #2219 a video), copied into the
 // review’s own folder, and kept on the item with its name, kept ref, copy, SHA-256, size, type and dimensions. An update without files keeps
 // the list; one with files replaces it, and the files it replaces stay readable by their copies.
 
@@ -90,12 +90,12 @@ test('#780 a ref is kept only when it’s a plain relative path; otherwise only 
   assert.equal(f.review('c').files[0].ref, null, 'an absolute path');
 });
 
-test('#780 an SVG and an HTML file named .png are never stored, and a block that isn’t a review can’t carry files', async () => {
+test('#780 an HTML file named .svg or .png is never stored, and a block that isn’t a review can’t carry files', async () => {
   const f = await setup();
-  await writeFile(join(f.folder, 'figs/a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  await writeFile(join(f.folder, 'figs/a.svg'), '<!doctype html><svg xmlns="http://www.w3.org/2000/svg"/>');
   await writeFile(join(f.folder, 'figs/b.png'), '<html><script>x()</script></html>');
   const shown = await f.call('show_block', reviewBlock('x', [{ path: 'figs/a.svg' }, { path: 'figs/b.png' }]));
-  assert.match(shown.text, /“a\.svg”: It isn’t a PNG, JPEG, GIF or WebP.*\n.*“b\.png”: It isn’t a PNG, JPEG, GIF or WebP/);
+  assert.match(shown.text, /“a\.svg”: It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG.*\n.*“b\.png”: It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG/);
   assert.deepEqual(f.review('x').files, []);
   assert.deepEqual(await copiesIn(f), []);
   await writeFile(join(f.folder, 'figs/today.png'), png(4, 3));

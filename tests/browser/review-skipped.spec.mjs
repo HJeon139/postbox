@@ -11,7 +11,7 @@ import { viewRadio } from './review.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
 const NOT_AN_IMAGE =
-  'It isn’t a PNG, JPEG, GIF or WebP picture, or an MP4, MOV, WebM or MKV video (Postbox checks its bytes, not its name). Send one of those instead.';
+  'It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG picture, or an MP4, MOV, WebM or MKV video (Postbox checks its bytes, not its name). Send one of those instead.';
 const CONTENT = [
   '# The run, in pictures',
   '![Before](figs/before.png)',

@@ -1,5 +1,5 @@
-// What an image attached to a review is, read from its bytes and never its name (#780). Only the four types the app
-// shows inline (INLINE_TYPES in shared/files.mjs) pass; SVG and HTML, which can carry script, never do. Only headers
+// What an image attached to a review is, read from its bytes and never its name (#780). Here, the four types the app
+// shows inline (INLINE_TYPES in shared/files.mjs); AVIF and SVG have checks of their own (avif-check.mjs, svg-check.mjs). Only headers
 // are read, with no decoding and no dependency: the signature, then the width and height, and the first frame’s in a GIF. Given
 // the start of a longer file, with its length, it reads that (#2219), and refuses one whose size comes later. A
 // header this can’t read is refused, not passed, and so is a size past REVIEW_IMAGES, so a small file can’t decode to a
@@ -8,25 +8,26 @@
 import { REVIEW_IMAGES } from '../shared/limits.mjs';
 
 /** @typedef {'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'} ImageType */
+/** A type whose header is read for its size. @typedef {ImageType | 'image/avif'} SizedType */
 /** @typedef {{ type: ImageType, width: number, height: number }} ImageInfo */
 /** Why an image was refused, as the error’s code. @typedef {'not-an-image' | 'unreadable' | 'too-large'} ImageProblem */
 
-const NOT_AN_IMAGE = 'It isn’t a PNG, JPEG, GIF or WebP image (Postbox checks its bytes, not its name).';
+const NOT_AN_IMAGE = 'It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG image (Postbox checks its bytes, not its name).';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const LABELS = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/webp': 'WebP' };
+const LABELS = { 'image/png': 'a PNG', 'image/jpeg': 'a JPEG', 'image/gif': 'a GIF', 'image/webp': 'a WebP', 'image/avif': 'an AVIF' };
 
 /** @param {ImageProblem} code  @param {string} message */
 const refusal = (code, message) => Object.assign(new Error(message), { code });
 
-/** @param {ImageType} type  @param {string} why  what’s wrong with its header */
-const unreadable = (type, why) =>
-  refusal('unreadable', `It starts like a ${LABELS[type]} image, but ${why}, so Postbox can’t read its size. Send a whole PNG, JPEG, GIF or WebP image.`);
+/** @param {SizedType} type  @param {string} why  what’s wrong with its header */
+export const unreadable = (type, why) =>
+  refusal('unreadable', `It starts like ${LABELS[type]} image, but ${why}, so Postbox can’t read its size. Send a whole PNG, JPEG, GIF, WebP or AVIF image.`);
 
-/** A size past the part that was read. @param {ImageType} type @param {Buffer} buf */
-const tooLate = (type, buf) =>
+/** A size past the part that was read. @param {SizedType} type @param {Buffer} buf */
+export const tooLate = (type, buf) =>
   refusal(
     'unreadable',
-    `It’s a ${LABELS[type]} image whose size comes after its first ${buf.length / 1024 / 1024} MiB, where Postbox looks. Save it again without its metadata, then send it.`,
+    `It’s ${LABELS[type]} image whose size comes after its first ${buf.length / 1024 / 1024} MiB, where Postbox looks. Save it again without its metadata, then send it.`,
   );
 
 /** @param {Buffer} buf  @param {number} at  @param {string} text */
@@ -36,7 +37,7 @@ const isAscii = (buf, at, text) => buf.length >= at + text.length && buf.toStrin
  * The type, width and height of an image, read from its header.
  * @param {Uint8Array} bytes  the whole file, or the start of it @param {number} [size]  the whole file’s length
  * @returns {ImageInfo}
- * @throws {Error} with code 'not-an-image', 'unreadable' or 'too-large', and a message that names the four accepted types
+ * @throws {Error} with code 'not-an-image', 'unreadable' or 'too-large', and a message that names the accepted types
  *   or the limit that failed
  */
 export function imageInfo(bytes, size = bytes.length) {
@@ -195,8 +196,8 @@ function sized(type, width, height) {
   return { type, width, height };
 }
 
-/** @param {ImageInfo} info */
-function checkSize({ width, height }) {
+/** Refuses a picture past the size limits. @param {{ width: number, height: number }} info */
+export function checkSize({ width, height }) {
   const n = (x) => x.toLocaleString('en-US');
   const { reviewImageSide: side, reviewImagePixels: pixels } = REVIEW_IMAGES;
   if (width > side || height > side)

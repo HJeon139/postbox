@@ -35,7 +35,7 @@ test('#2219 a review that names a ZIP shows with its other three files, and the 
   assert.equal(r.isError, false, r.text);
   assert.deepEqual(taken(f, 'fig'), ['a.png', 'b.png', 'c.png']);
   const why =
-    'It isn’t a PNG, JPEG, GIF or WebP picture, or an MP4, MOV, WebM or MKV video (Postbox checks its bytes, not its name). Send one of those instead.';
+    'It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG picture, or an MP4, MOV, WebM or MKV video (Postbox checks its bytes, not its name). Send one of those instead.';
   assert.deepEqual(r.text.split('\n'), ['Shown block fig.', `Skipped “clip.zip”: ${why}`]);
   assert.deepEqual(skipped(f, 'fig'), { 'clip.zip': why });
 });
