@@ -4,8 +4,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { PROFILE, profileFor } from '../tools/uat/offline-launcher.mjs';
+import { outsideEnv } from '../tools/uat/offline-run.mjs';
 import { closedTo, issueText, onIssue } from '../tools/uat/repo-room.mjs';
 import { parseScenario } from '../tools/uat/scenario.mjs';
+import { seedProject } from '../tools/uat/workspace.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 const scenario = (lines) => parseScenario(`# S\n\n${lines}\n\nText.\n\n## Phase 1: Ask\n\nAsk.\n`);
 
@@ -31,11 +35,23 @@ test('ISSUE.md has the comments too, in order, since they say what’s left of a
   assert.equal(text, '# #7 Slow\n\nIt’s slow.\n\n## Comment 1\n\nHalf done.\n\n## Comment 2\n\nThe page is left.\n');
 });
 
-test('its agents can read the run’s own checkout, and neither read nor write another or the person’s Postbox', () => {
-  const [deny, allow] = closedTo('/c/run', '/home', 'worktree /c\nHEAD 1\n\nworktree /c/run\nHEAD 2\n\nworktree /other\nHEAD 3\n').split('\n').slice(-2);
-  for (const path of ['/c/.git', '/c/server', '/c/run', '/other', '/home/.postbox']) assert.ok(deny.includes(`(subpath "${path}")`), path);
-  assert.match(deny, /^\(deny file-read\* file-write\* /);
-  assert.match(allow, /^\(allow file-read\* \(subpath "\/c\/run\/app"\)/);
-  assert.doesNotMatch(allow, /write|tests|\.git/);
-  assert.doesNotMatch(deny, /uat-runs|\(subpath "\/c"\)/, 'the run’s own folder is in the main clone, and stays open');
+test('a room on this repository hands the launcher its closed folders, and no other scenario does', () => {
+  const dir = tempDir('pb-repo-room-');
+  const list = 'worktree /c\n';
+  const env = outsideEnv(scenario('- repo: main\n- outside: none'), dir, (run) => closedTo(run, { root: '/c', home: '/h', list }));
+  assert.match(env.POSTBOX_UAT_CLOSED, /\(deny file-read\* file-write\* \(subpath "\/c"\) \(subpath "\/h\/\.postbox"\)\)/);
+  assert.equal(outsideEnv(scenario('- outside: none'), dir).POSTBOX_UAT_CLOSED, undefined);
+});
+
+test('the launcher puts a room’s rules after its own, since the last that matches a path holds', () => {
+  assert.equal(profileFor({ POSTBOX_UAT_CLOSED: '(deny x)' }), `${PROFILE}\n(deny x)`);
+  assert.equal(profileFor({}), PROFILE);
+});
+
+test('such a room’s workspace is seeded with the repository and its issue, and no other’s is', () => {
+  const seeded = [];
+  const seed = (workspace, issue) => seeded.push([workspace, issue]);
+  seedProject(onIssue(scenario('- repo: main\n- outside: none'), '474'), '/w', seed);
+  seedProject(scenario('- outside: none'), '/w', seed);
+  assert.deepEqual(seeded, [['/w', 474]]);
 });

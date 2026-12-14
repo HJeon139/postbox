@@ -48,6 +48,9 @@ export const PROFILE = `(version 1)
 (deny lsopen)
 (deny process-exec* (literal "/bin/launchctl") (literal "/usr/bin/crontab") (literal "/usr/bin/at") (literal "/usr/bin/batch") (literal "/usr/sbin/sendmail") (literal "/usr/bin/mail"))`;
 
+/** The rules, then what else this run closes, as a room on this repository does (repo-room.mjs). @param {Record<string, string|undefined>} env */
+export const profileFor = (env) => (env.POSTBOX_UAT_CLOSED ? `${PROFILE}\n${env.POSTBOX_UAT_CLOSED}` : PROFILE);
+
 /** Codex’s connectors and its own browser run as the vendor’s, past the proxy’s hosts. @param {string[]} argv */
 export const withoutConnectors = (argv) => (argv[0] === 'app-server' ? [...argv, '-c', 'features.apps=false', '-c', 'features.computer_use=false'] : argv);
 
@@ -98,8 +101,7 @@ async function run() {
     if (log) appendFileSync(log, `${JSON.stringify({ at: Date.now(), refused: target })}\n`);
   });
   const { port } = /** @type {import('node:net').AddressInfo} */ (proxy.address());
-  // What else this run closes: a room on this repository keeps its agents out of the other checkouts (repo-room.mjs).
-  const args = ['-p', `${PROFILE}\n${process.env.POSTBOX_UAT_CLOSED ?? ''}`, real, ...withoutConnectors(argv)];
+  const args = ['-p', profileFor(process.env), real, ...withoutConnectors(argv)];
   const child = spawn('/usr/bin/sandbox-exec', args, { stdio: 'inherit', env: proxyEnv(process.env, port) });
   // A signal to the group reaches the CLI directly, as in claude-launcher.mjs; one to this process alone is passed on.
   process.on('SIGINT', () => {});

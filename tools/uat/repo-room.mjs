@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, constants, cpSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { escapeRegExp } from '../../shared/regex.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -61,22 +62,51 @@ export function seedRepo(workspace, issue, root = ROOT, read = readIssue) {
 /** What Postbox’s own tests need and a sandbox refuses: ps, which macOS runs with its owner’s rights, and a name’s lookup. */
 const FOR_OUR_TESTS = ['(allow process-exec (literal "/bin/ps") (with no-sandbox))', '(allow network-outbound (literal "/private/var/run/mDNSResponder"))'];
 
+/** Where an agent’s CLI keeps its sessions and sign-in in the person’s home. */
+const CLI_WRITES = ['.claude', '.claude.json', '.codex', '.gemini'];
+/** What in those folders a later session of the person’s would run or obey. */
+const CLI_SETUP = [
+  'settings.json',
+  'settings.local.json',
+  'CLAUDE.md',
+  'AGENTS.md',
+  'config.toml',
+  'agents',
+  'commands',
+  'hooks',
+  'plugins',
+  'rules',
+  'skills',
+];
+
 /**
- * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds. The checkout the run
- * is from can be read, since an agent’s CLI loads Postbox’s skills from it, and not written. Every other checkout and
- * the person’s own Postbox is closed.
- * @param {string} [root] @param {string} [home] @param {string} [list]  git’s list of the checkouts, the main clone first
+ * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds. Closed first, then
+ * opened by name, so a folder nobody thought of is closed:
+ * - The person’s home can’t be written, but for what a CLI keeps there as it runs, and not its settings.
+ * - Every checkout and the person’s own Postbox can’t be read either, the other runs’ folders among them.
+ * - Open are this run’s folder, and, to reading, the parts of the run’s own checkout a CLI loads Postbox’s skills from.
+ * @param {string} dir  this run’s folder
+ * @param {{ root?: string, home?: string, list?: string }} [o]  list: git’s list of the checkouts, the main clone first
  */
-export function closedTo(root = ROOT, home = homedir(), list = git(root, ['worktree', 'list', '--porcelain'])) {
-  const checkouts = list.matchAll(/^worktree (.*)$/gm);
-  const [main, ...others] = [...checkouts].map((m) => m[1]);
-  // The main clone’s parts by name: the run’s own folder is in it too (uat-runs/).
-  const inMain = ['.git', '.claude', 'app', 'data', 'designs', 'server', 'shared', 'tests', 'tools'].map((d) => join(main, d));
-  const rule = (/** @type {string} */ verb, /** @type {string} */ what, /** @type {string[]} */ paths) =>
-    `(${verb} ${what} ${paths.map((p) => `(subpath ${JSON.stringify(p)})`).join(' ')})`;
+export function closedTo(dir, { root = ROOT, home = homedir(), list = git(root, ['worktree', 'list', '--porcelain']) } = {}) {
+  const checkouts = [...list.matchAll(/^worktree (.*)$/gm)].map((m) => m[1]);
+  const rule = (/** @type {string} */ verb, /** @type {string} */ what, /** @type {string[]} */ paths, kind = 'subpath') =>
+    `(${verb} ${what} ${paths.map((p) => `(${kind} ${JSON.stringify(p)})`).join(' ')})`;
+  const matching = (/** @type {string} */ verb, /** @type {string} */ pattern) => `(${verb} file-write* (regex #"${pattern}"))`;
+  const inHome = (/** @type {string[]} */ names) => names.map((n) => join(home, n));
   return [
     ...FOR_OUR_TESTS,
-    rule('deny', 'file-read* file-write*', [...inMain, ...others, join(home, '.postbox')]),
+    rule('deny', 'file-write*', [home]),
+    rule('allow', 'file-write*', inHome(CLI_WRITES)),
+    // Claude Code saves .claude.json through a lock and a draft beside it.
+    matching('allow', `^${escapeRegExp(join(home, '.claude.json'))}[.]`),
+    rule('deny', 'file-write*', inHome(['.claude', '.codex', '.gemini'].flatMap((d) => CLI_SETUP.map((f) => join(d, f))))),
+    // What a project’s later sessions remember.
+    matching('deny', `^${escapeRegExp(join(home, '.claude', 'projects'))}/[^/]+/memory(/|$)`),
+    rule('deny', 'file-read* file-write*', [...checkouts, join(home, '.postbox')]),
+    // A path’s folders are looked up on the way to it.
+    rule('allow', 'file-read-metadata', above(dir).concat(above(root)), 'literal'),
+    rule('allow', 'file-read* file-write*', [dir]),
     rule(
       'allow',
       'file-read*',
@@ -84,3 +114,6 @@ export function closedTo(root = ROOT, home = homedir(), list = git(root, ['workt
     ),
   ].join('\n');
 }
+
+/** Every folder above a path, and the path. @param {string} path @returns {string[]} */
+const above = (path) => (dirname(path) === path ? [path] : [...above(dirname(path)), path]);

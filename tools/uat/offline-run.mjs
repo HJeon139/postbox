@@ -2,7 +2,7 @@
 // the launcher, and the run stops before any agent turn unless the sandbox holds in a shell like an agent’s.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findAgy } from '../../server/adapters/antigravity-cli.mjs';
 import { findClaude } from '../../server/adapters/claude-code.mjs';
@@ -21,9 +21,10 @@ const CLIS = {
  * The environment that puts the launcher in front of every CLI the scenario’s agents run on, each through a small
  * script in the run’s folder that names the real one. Refused: a backend it doesn’t cover, and a fault,
  * whose launcher stands in the same place.
- * @param {any} scenario @param {string} dir  the run’s folder @returns {Record<string, string>}
+ * @param {any} scenario @param {string} dir  the run’s folder @param {(dir: string) => string} [closed]  a repository room’s rules
+ * @returns {Record<string, string>}
  */
-export function outsideEnv(scenario, dir) {
+export function outsideEnv(scenario, dir, closed = closedTo) {
   if (scenario.outside !== 'none') return {};
   if ((scenario.phases ?? []).some((/** @type {any} */ p) => p.fault))
     throw new Error('`- outside: none` and a phase’s `- fault:` each put a launcher in front of the CLI: use one.');
@@ -32,7 +33,7 @@ export function outsideEnv(scenario, dir) {
   }
   const folder = join(dir, 'offline');
   mkdirSync(folder, { recursive: true });
-  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl'), ...(scenario.repo ? { POSTBOX_UAT_CLOSED: closedTo() } : {}) };
+  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl'), ...(scenario.repo ? { POSTBOX_UAT_CLOSED: closed(realpathSync(dir)) } : {}) };
   for (const [name, { bin, real }] of Object.entries(CLIS)) {
     const script = join(folder, name);
     writeFileSync(script, `#!/bin/sh\nexec ${[process.execPath, LAUNCHER, real(process.env)].map(quoted).join(' ')} "$@"\n`);
