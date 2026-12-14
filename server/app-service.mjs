@@ -7,7 +7,8 @@
 // block block.withdrawn, so the needs a withdrawn block carried are released where the call was.
 
 import { retireApp } from './app-retire.mjs';
-import { appCheck, appEvent, appFile, appOf, appQuery, appState, registerApp, showApp, updateApp } from './apps.mjs';
+import { reviseReviews } from './app-review.mjs';
+import { appCheck, appCodeOf, appEvent, appFile, appOf, appQuery, appState, registerApp, showApp, updateApp } from './apps.mjs';
 import { showBlock } from './block-show.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { answerDelivered, updateBlock } from './block-update.mjs';
@@ -65,11 +66,15 @@ export class Apps {
   }
 
   /**
-   * update_app: a new version of the agent’s app, brought to the newest point.
+   * update_app: a new version of the agent’s app, brought to the newest point; with new code, each open review of it is
+   * revised in the same write (app-review.mjs).
    * @param {string} sessionId @param {any} turn @param {() => string} threadId @param {() => void} endSegment @param {any} args @param {{ files?: AppFile[] }} [given]
    */
   updateApp(sessionId, turn, threadId, endSegment, args, given) {
-    return updateApp(this, sessionId, turn, threadId, endSegment, args, given);
+    const was = appCodeOf(this, args.id);
+    const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given);
+    if (!r.ok || appCodeOf(this, args.id) === was) return r;
+    return { ...r, message: r.message + reviseReviews(this, args.id, { turn, threadId, endSegment }) };
   }
 
   /** retire_app: the agent’s app shows as one line, and app.retired is signaled. @param {string} sessionId @param {any} args */

@@ -163,7 +163,7 @@ test('#2214 an app review the person approved asks again once its app has a new 
   assert.equal(it().answered, true, 'and the approval stands');
 });
 
-test('#2214 an app review answered on its app’s newer version keeps the answer through a reply', () => {
+test('#2214 an app review answered on its app’s newer version, the review’s next revision, keeps the answer through a reply', () => {
   const { t, rt, mine } = setup();
   const tools = rt.toolsFor(mine.id);
   const app = { id: 'rv-app', type: 'review', version: 1, title: 'The app', fallback: 'Review the app.', format: 'app', appId: 'one' };
@@ -172,11 +172,11 @@ test('#2214 an app review answered on its app’s newer version keeps the answer
   const it = () => rt.store.items(t.id).find((i) => i.block?.id === 'rv-app');
   // The app moves on to v2 before the person looks; they approve what the page shows, v2.
   assert.equal(tools.update_app({ id: 'one', code: '<p>v2</p>' }).ok, true);
-  rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [] }, 1);
+  rt.act(t.id, it().id, 'submit', { verdict: 'approve', comments: [] }, 2);
   it().answer.read = true;
   const reply = () => tools.update_block({ block: { ...app, title: `The app, ${Date.now()}` } });
   assert.equal(reply().ok, true);
-  assert.equal(it().revision ?? 1, 1, 'measured against the app they approved, not the one shown first');
+  assert.equal(it().revision, 2, 'measured against the app they approved, not the one shown first');
   assert.equal(it().answered, true);
 });
 

@@ -22,9 +22,10 @@ const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
  * change asks again. A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
  * @param {any} apps @param {string} where  the thread it’s in @param {any} it  the review’s item, as the write leaves it
  * @param {any} [turn]  the author’s turn whose call moves it, whose block a review that names no one is (#69)
+ * @param {{ after?: any }} [o]  after: a turn still changing what’s reviewed, whose end the agents’ asks wait for
  * @returns {{ patch: Record<string, any>, ask: (itemId?: string) => string[] }}
  */
-export function nextTurn(apps, where, it, turn = null) {
+export function nextTurn(apps, where, it, turn = null, { after } = {}) {
   const author = authorOf(apps, it);
   const due = dueNow(it);
   const had = it.asked ?? Object.fromEntries(due.map((who) => [who, WAITS]));
@@ -43,7 +44,7 @@ export function nextTurn(apps, where, it, turn = null) {
       // No blockItemId: an ask isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
       const entry = { threadId: where, source: 'rereview', itemId, from: it.handle, message: { kind: 'event', event } };
       for (const se of agents) {
-        const sent = apps.delivery.send({ ...entry, sessionId: se.id });
+        const sent = apps.delivery.send({ ...entry, sessionId: se.id }, { after });
         openAsks(apps, se.id).push(sent);
       }
       return agents.map((se) => se.handle);
@@ -101,6 +102,29 @@ function openAsks(rt, sessionId) {
       rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.source === 'rereview'),
     );
   return by.get(sessionId);
+}
+
+/**
+ * Who stays asked as a review’s app changes again (app-review.mjs): an agent whose ask waits to start, since its turn
+ * reads the review as it is then, and which now waits for this turn’s end; and the person, whom the review still needs
+ * from when it rang them. One that names no one is asked as the turn’s own block, which rings as the turn ends (#69).
+ * @param {any} apps @param {any} it  the review’s item @param {any} turn  the turn that changes the app, or null
+ * @returns {Record<string, string>}
+ */
+export function askedStill(apps, it, turn) {
+  const here = apps.sessions.pendingIn(apps.store.pending.session(it.sessionId)?.threadId);
+  const waits = (/** @type {string} */ who) => {
+    if (who === PERSON) return Boolean(it.required);
+    const se = here.find((/** @type {any} */ s) => s.personaId === who && !s.retiredFork);
+    const asks = se ? openAsks(apps, se.id).filter((e) => e.itemId === it.id && apps.store.pending.inboxEntry(se.id, e.id)?.state === 'waiting') : [];
+    if (turn) for (const e of asks) apps.delivery.after.hold(e, turn);
+    return asks.length > 0;
+  };
+  return Object.fromEntries(
+    Object.keys(it.asked ?? {})
+      .filter(waits)
+      .map((who) => [who, WAITS]),
+  );
 }
 
 /** Those of them whose review still waits on the agent’s word. A closed one asks anew if it’s opened again. @param {any} rt @param {any[]} asks @param {any} se */

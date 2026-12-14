@@ -3,6 +3,8 @@
 
 /** store.pending reads in a review’s own modules. */
 export const REVIEW_PENDING = {
+  // The open reviews of an app whose code changed, as written: each, its author and what its update leaves (#2221).
+  'app-review.mjs': ['reviewsOf', 'reviewsOf', 'reviseReviews', 'reviseReviews', 'reviseReviews', 'reviseReviews'],
   'review-comments.mjs': ['record', 'find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214); and the review it leaves, for its answer (#2221)
   'review-copies.mjs': ['place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219)
   'review-correct.mjs': ['correctComment'], // the review’s threads as written, so a second correction behind a held commit keeps the first (#2067)
@@ -14,7 +16,7 @@ export const REVIEW_PENDING = {
   'review-kept.mjs': ['keptReview'],
   'review-required.mjs': ['leaveReviews', 'leaveReview'],
   'review-stands.mjs': ['stuckSays', 'conversationOf'],
-  'review-turns.mjs': ['authorOf', 'ask', 'inHand', 'stillOpen', 'checkAsks', 'checkAsks'], // and the state of each open ask’s entry
+  'review-turns.mjs': ['authorOf', 'ask', 'inHand', 'askedStill', 'askedStill', 'stillOpen', 'checkAsks', 'checkAsks'], // and the state of each open ask’s entry
   'review-status.mjs': ['setThreadStatus'], // the review’s threads as written, so a resolve behind a held commit keeps what it holds (#2067, #2215)
   'review-store.mjs': ['page', 'page', 'page'], // a review’s change and its index, from the item as written: in #change, #mustTake and #index, filed under page (#2217)
 };
