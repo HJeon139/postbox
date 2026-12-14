@@ -17,8 +17,8 @@ import { heard } from './view-heard.mjs';
  * The element held, and the view it was taken in: how far below the view’s top it and its item were, the item before
  * that one, the view’s height, and whether it was following. From the view’s top, as full screen moves the
  * panel’s up (#2211). note: what it is, in a review, so it’s found again once its block is drawn anew (review-mark.mjs);
- * found: it was, and isn’t noted anew yet. near: its review has just moved to the end, where there may not be the room
- * below it to put it back, so it’s held as near as there is.
+ * found: it was, and isn’t noted anew yet. near: its review has just moved to the end, or the person’s own
+ * change is drawn, where there may not be the room below it to put it back, so it’s held as near as there is.
  * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, height: number, stuck: boolean, note: any, found?: boolean, near?: boolean }} Hold
  */
 
@@ -178,14 +178,18 @@ export function holdOf(v, s, { node, item, top = topOf(node), itemTop = topOf(it
   const key = /** @type {string} */ (item.dataset.key);
   return { node, key, after: keyBefore(item), at: top - from, itemAt: itemTop - from, height: s.clientHeight, stuck: v.stuck, note };
 }
-/** Holds el, if it’s in sight and the view isn’t following: the control the person used, as what it asked for is drawn. @param {View} v @param {Element} el */
+/**
+ * Holds el, if it’s in sight and the view isn’t following: the control the person used, as what it asked for is drawn.
+ * Where the page ends sooner for it, as a comment box closes, they read on from where that leaves the view.
+ * @param {View} v @param {Element} el
+ */
 export function keep(v, el) {
   const s = box(v);
   const item = itemOf(v, el);
   if (!s || v.stuck || !item) return;
   // A scroll the view hasn’t heard of yet is where el is now already.
   heard(v, s);
-  if (shows(el, inSight(v))) v.hold = holdOf(v, s, { node: el, item });
+  if (shows(el, inSight(v))) v.hold = { ...holdOf(v, s, { node: el, item }), near: true };
 }
 /** Whether what’s held was drawn anew and isn’t found again yet. @param {View} v */
 export const lost = (v) => !!v.hold?.note && !v.hold.node.isConnected;
@@ -249,13 +253,13 @@ export function holdNode(v, { n, at, item }, s) {
     return false;
   }
   if (v.hold.near) v.hold.at += off;
-  v.hold.near = false;
   v.hold.itemAt = item.getBoundingClientRect().top - viewTop(v, s);
   return renoted(v);
 }
-/** Found again and back where it was, what’s held is noted anew: the block it’s in is another. @param {View} v */
+/** Back where it was, or as near as there’s room; and noted anew if it was found again: the block it’s in is another. @param {View} v */
 function renoted(v) {
   const h = v.hold;
+  if (h) h.near = false;
   if (!h?.found) return true;
   h.note = v.marks.note(h.node, inSight(v)) ?? h.note;
   h.found = false;
