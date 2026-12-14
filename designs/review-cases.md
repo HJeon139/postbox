@@ -243,7 +243,7 @@ Built. The agents’ contract, on today’s storage: [`architecture/review-updat
 
 ## 7. Comments move to the journal
 
-Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with today’s caps. Rows 7.24 to 7.48 came from its low-level design, approved on 12 December 2026 with the words of 7.6, 7.12, 7.16 and 7.17 as they are here.
+Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing anyone sees changes. Every row of 1 to 4 and 6 passes unchanged, with today’s caps. Rows 7.24 to 7.48 came from its low-level design, approved on 12 December 2026 with the words of 7.6, 7.12, 7.16 and 7.17 as they are here, and 7.49 to 7.52 from its review.
 
 | # | When | Then | From |
 |---|---|---|---|
@@ -295,7 +295,10 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 7.46 | An agent’s review is taken, and the chain’s cap stops its wake | it’s kept as unheard, and can be sent again | Design |
 | 7.47 | They follow the end of the conversation, and the rest of a review’s comments come in | it still follows the end, and their next turn of the wheel moves the view by its own amount | Design |
 | 7.48 | “Show 47 more replies” is pressed before they’re here | focus goes to “Loading comments”, then to the first of them as they come | Design |
-| 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | Design |
+| 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | New |
+| 7.50 | The first change of a review from before is a revision, and all its comments have finished | the revision is in its file too: each comment is about the text it was on, and says so once that’s gone, opened again or not | New |
+| 7.51 | A finished comment from an older revision, whose words aren’t on the page, is opened again by a reply | its line says “Loading comments”, then whose it is and its words, with nothing pressed | New |
+| 7.52 | Retry, or a restart, while an Edit box is open on a comment that’s no longer on the page | the review is drawn, the box keeps what was typed, and “Try again” is there if the rest doesn’t load | New |
 
 **Accepted:** a short quote that appears more than once can reopen with its old text, where today it would find its words again.
 

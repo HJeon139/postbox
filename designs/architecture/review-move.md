@@ -1,6 +1,6 @@
 # Comments move to the journal: the low-level design (sheet 7, #2217)
 
-Part of [the architecture](../architecture.md): how a review’s comments went from its item to its journal, and how every change and read of them works since. The decision is [`review-threads.md`](review-threads.md); the rows it answers are 7.1 to 7.49 of [`review-cases.md`](../review-cases.md).
+Part of [the architecture](../architecture.md): how a review’s comments went from its item to its journal, and how every change and read of them works since. The decision is [`review-threads.md`](review-threads.md); the rows it answers are 7.1 to 7.52 of [`review-cases.md`](../review-cases.md).
 
 **Status:** built, 13 December 2026. The plan was approved on 12 December 2026, and checked again once required reviewers, video and an author’s update that sends only changes were in. “What changed from the plan” says where what was built differs, and why.
 
@@ -48,9 +48,7 @@ review: {
 
 ## Who said what
 
-`reviews` keeps its shape, and `shared/review-states.mjs` stays the only file that reads inside it. With each change `folded` leaves out what no function there reads any more: a plain comment its reviewer has said something after, and each thread of an entry that’s finished. Every verdict stays, since the revision menu shows them. So the list is as long as the verdicts given, and one comment for each reviewer, whatever the review has behind it. `tests/review-folded.test.mjs` holds every answer equal, folded and not, over 400 random reviews.
-
-One answer differs, on purpose: a thread one person’s request was in, then finished, then opened again by someone else, is no longer that person’s to clear.
+`reviews` keeps its shape, and `shared/review-states.mjs` stays the only file that reads inside it. With each change `folded` leaves out what no function there reads any more: a plain comment its reviewer has said something after, and each of an agent’s threads that’s finished. Every verdict stays, since the revision menu shows them, and so do the ids of all a person’s threads: another person’s approval leaves those of one whose request stands, and one that finished may be opened again. So the list is as long as the verdicts given, one comment for each reviewer, and an id for each comment people started. `tests/review-folded.test.mjs` holds every answer equal, folded and not, over 400 random reviews.
 
 ## A change
 
@@ -65,7 +63,7 @@ One answer differs, on purpose: a thread one person’s request was in, then fin
 
 - **Anyone may write the item meanwhile.** Withdrawing, dismissing, an answer being read, an ask recorded or an agent leaving take no turn: they’re synchronous, as before. Step 6 compares the item with step 1’s, and if any key was written, the change is decided again on what that left. So a comment on a review dismissed a moment before is refused, saying so, and a revision never puts back an answer’s unread mark. A rule may run twice, so it changes nothing itself: what it does is in its `write`, which runs in step 6.
 - **What a rule reads besides the review** is checked in step 6 too, and if it changed, the change is decided again: whether the reviewers an update names are still here, and which code the app under review has (`still`, in what a rule gives).
-- **An agent’s calls are made in the order it sent them** (`server/tool-order.mjs`). A withdrawal waits for no disk, so sent right after an update it would overtake it, and the update would then open the review again. A host’s agent hears “sent” as each call is queued, so its turn also ends here only once those are in: the last may ask the person in that turn’s name.
+- **An agent’s calls are made in the order it sent them** (`server/tool-order.mjs`). A withdrawal waits for no disk, so sent right after an update it would overtake it, and the update would then open the review again. A host’s agent hears “sent” as each call is queued, so its turn also ends here only once those are in: the last may ask the person in that turn’s name. One that waited for another is refused if its turn was stopped meanwhile.
 - **A Stop** is checked in step 6: nothing of a stopped turn’s call lands. A host’s queued call is exempt, since its agent heard “sent”.
 - **A replaced text’s file and a review’s copied files** are written in step 6 too, one run with the check, so an erase comes before them or takes them.
 - **Reads take their turn,** because the index holds a change’s lines between steps 5 and 6. A read waits for one write at most for each change before it.
@@ -133,11 +131,11 @@ The pass after start (`server/review-pass.mjs`) does only this, for one review a
 | a move’s event | keeps the threads it had inline |
 
 - A thread opens by itself for the person’s own words in an event, never because a load brought them in.
-- While anything is missing, the count of what waits comes from `counts` and `waits`, Edit isn’t offered in a thread whose comments aren’t all here, and no thread counts as deleted. What Approve says it resolves is what the page shows, which is all it sends. After Postbox reads its data again, no words are kept but those of a thread being written in, since another comment may have an unsaved one’s number.
+- While anything is missing, the count of what waits comes from `counts` and `waits`, Edit isn’t offered in a thread whose comments aren’t all here, and no thread counts as deleted. A thread whose first comment isn’t here says “Loading comments” for whose it is and its words, and an Edit box open in one keeps what was typed. What Approve says it resolves is what the page shows, which is all it sends. After Postbox reads its data again, no words are kept but those of a thread being written in, since another comment may have an unsaved one’s number.
 - While the person follows the end, the review holds no place of its own: the conversation keeps the view there, and a place held too took the person’s next turn of the wheel back.
-- A failure says “The rest of the comments didn’t load”, why, and has “Try again”. A review that lost lines says how many.
+- A failure says “The rest of the comments didn’t load”, why, and has “Try again”. A review that lost lines says how many, on the page and in `read_message`, from the file as it’s read.
 
-`GET /api/threads/:id/items/:itemId/review` answers with every thread, in the order they were started, and `{ size, revision, epoch }`, through `publicReview` in `server/public-state.mjs`. Every miss is the same 404 ([security-boundaries.md](security-boundaries.md), “What reaches the browser”).
+`GET /api/threads/:id/items/:itemId/review` answers with every thread, in the order they were started, and `{ size, lost, revision, epoch }`, through `publicReview` in `server/public-state.mjs`. Every miss is the same 404 ([security-boundaries.md](security-boundaries.md), “What reaches the browser”).
 
 ## When something fails
 
