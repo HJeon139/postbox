@@ -9,7 +9,8 @@ import { agyTokens, kiroCredits, runChecks, waitingOnYou } from '../tools/uat/ch
 import { JOBS_ANSWERS } from '../tools/uat/driver.mjs';
 import { readHistory } from '../tools/uat/history.mjs';
 import { CLAUDE_BACKENDS, compatBackends, parseScenario, RELEASE_ONLY, releaseGate } from '../tools/uat/scenario.mjs';
-import { SCHEMA, signInSettings, systemPrompt, unaddressed } from '../tools/uat/tester.mjs';
+import { SCHEMA, systemPrompt, unaddressed } from '../tools/uat/tester.mjs';
+import { signInSettings } from '../tools/uat/tester-sign-in.mjs';
 
 const stream = (name) =>
   readFileSync(new URL(`fixtures/claude-code/${name}.jsonl`, import.meta.url), 'utf8')
