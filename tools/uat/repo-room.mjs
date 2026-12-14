@@ -62,47 +62,41 @@ export function seedRepo(workspace, issue, root = ROOT, read = readIssue) {
 /** What Postbox’s own tests need and a sandbox refuses: ps, which macOS runs with its owner’s rights, and a name’s lookup. */
 const FOR_OUR_TESTS = ['(allow process-exec (literal "/bin/ps") (with no-sandbox))', '(allow network-outbound (literal "/private/var/run/mDNSResponder"))'];
 
-/** Where an agent’s CLI keeps its sessions and sign-in in the person’s home. */
-const CLI_WRITES = ['.claude', '.claude.json', '.codex', '.gemini'];
-/** What in those folders a later session of the person’s would run or obey. */
-const CLI_SETUP = [
-  'settings.json',
-  'settings.local.json',
-  'CLAUDE.md',
-  'AGENTS.md',
-  'config.toml',
-  'agents',
-  'commands',
-  'hooks',
-  'plugins',
-  'rules',
-  'skills',
-];
+/**
+ * What each backend’s CLI writes in the person’s home in a turn and to resume one, as patterns under it, found by
+ * running it with nothing else open: its sessions, what it keeps them by, and its sign-in, which it may renew. Claude
+ * Code’s sign-in is in the keychain, and its sessions are in a folder named for the workspace’s. Codex’s are in databases
+ * its other sessions use too, and it resumes none unless it can write the one of what it remembers.
+ * @type {Record<string, string[]>}
+ */
+const CLI_WRITES = {
+  'claude-code': ['[.]claude/projects/[^/]*-postbox-uat-workspace-[^/]*(/|$)'],
+  codex: [
+    '[.]codex/(sessions|thread-writer-locks)(/|$)',
+    '[.]codex/(goals|logs|memories|queue|state|thread_history)_[0-9]+[.]sqlite(-shm|-wal|-journal)?$',
+    '[.]codex/(installation_id|auth[.]json|auth[.]json[.]lock|auth[.]lock)$',
+  ],
+  'antigravity-cli': ['[.]gemini/antigravity-cli/(brain|conversations|log)(/|$)', '[.]gemini/antigravity-cli/antigravity-oauth-token$'],
+};
 
 /**
  * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds. Closed first, then
  * opened by name, so a folder nobody thought of is closed:
- * - The person’s home can’t be written, but for what a CLI keeps there as it runs, and not its settings.
+ * - The person’s home can’t be written, but for what the CLIs this room runs on must write there (CLI_WRITES).
  * - Every checkout and the person’s own Postbox can’t be read either, the other runs’ folders among them.
  * - Open are this run’s folder, and, to reading, the parts of the run’s own checkout a CLI loads Postbox’s skills from.
  * @param {string} dir  this run’s folder
+ * @param {Iterable<string>} backends  the backends its agents run on
  * @param {{ root?: string, home?: string, list?: string }} [o]  list: git’s list of the checkouts, the main clone first
  */
-export function closedTo(dir, { root = ROOT, home = homedir(), list = git(root, ['worktree', 'list', '--porcelain']) } = {}) {
+export function closedTo(dir, backends, { root = ROOT, home = homedir(), list = git(root, ['worktree', 'list', '--porcelain']) } = {}) {
   const checkouts = [...list.matchAll(/^worktree (.*)$/gm)].map((m) => m[1]);
   const rule = (/** @type {string} */ verb, /** @type {string} */ what, /** @type {string[]} */ paths, kind = 'subpath') =>
     `(${verb} ${what} ${paths.map((p) => `(${kind} ${JSON.stringify(p)})`).join(' ')})`;
-  const matching = (/** @type {string} */ verb, /** @type {string} */ pattern) => `(${verb} file-write* (regex #"${pattern}"))`;
-  const inHome = (/** @type {string[]} */ names) => names.map((n) => join(home, n));
   return [
     ...FOR_OUR_TESTS,
     rule('deny', 'file-write*', [home]),
-    rule('allow', 'file-write*', inHome(CLI_WRITES)),
-    // Claude Code saves .claude.json through a lock and a draft beside it.
-    matching('allow', `^${escapeRegExp(join(home, '.claude.json'))}[.]`),
-    rule('deny', 'file-write*', inHome(['.claude', '.codex', '.gemini'].flatMap((d) => CLI_SETUP.map((f) => join(d, f))))),
-    // What a project’s later sessions remember.
-    matching('deny', `^${escapeRegExp(join(home, '.claude', 'projects'))}/[^/]+/memory(/|$)`),
+    ...[...backends].flatMap((b) => CLI_WRITES[b] ?? []).map((w) => `(allow file-write* (regex #"^${escapeRegExp(home)}/${w}"))`),
     rule('deny', 'file-read* file-write*', [...checkouts, join(home, '.postbox')]),
     // A path’s folders are looked up on the way to it.
     rule('allow', 'file-read-metadata', above(dir).concat(above(root)), 'literal'),
