@@ -65,7 +65,7 @@ Two things changed, both in the text of a turn. Neither is a card, a limit or a 
 
 With one request open they add about 2,000 characters to a turn. With several, the turn says whose each is and calls none of them everyone’s. The request is found through an index of the person’s messages (`shared/marked-items.mjs`), so its cost doesn’t grow with the room.
 
-Three sentences nearby belong to required reviewers ([#2221](https://github.com/HJeon139/postbox/issues/2221)) and weren’t touched: the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions.
+Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside, requires “you”.
 
 ## What the rooms showed
 
@@ -99,8 +99,8 @@ These are small numbers, and the rooms are ones these words were written for. Th
 
 | Gap | Evidence | What would close it |
 |---|---|---|
-| A review another agent approved still shows as waiting on the person | Two of six finished `signoff` rooms Haiku led with `CARRY_ON` | Required reviewers ([#2221](https://github.com/HJeon139/postbox/issues/2221)) |
-| The guide’s row on drafts reads as a rule that the person approves every file | Luna on `main`, with a finished report the person had asked for by that night: “The room’s review workflow requires your approval before I write `report.md`” | Required reviewers, which rewrites that row |
+| A review another agent approved still shows as waiting on the person | Two of six finished `signoff` rooms Haiku led with `CARRY_ON`, before a review could require agents ([#2221](https://github.com/HJeon139/postbox/issues/2221)) | Built: one that requires agents is accepted by their approval. One that names nobody still waits on the person. No `signoff` room has run since |
+| The guide’s row on drafts reads as a rule that the person approves every file | Luna on `main`, with a finished report the person had asked for by that night: “The room’s review workflow requires your approval before I write `report.md`” | Built: that row now requires “you” only when the person asked for the draft or decides it. No room has run since |
 | Nothing restarts a room whose lead stopped with the work undone | One `otherteam` room in three that Luna led, before the sentence on it | The words held in 4 rooms. A room that can tell its work isn’t done is [#1746](https://github.com/HJeon139/postbox/issues/1746) |
 | A teammate’s turn that hangs keeps a finished room from settling | One `signups` room: everything written, and a GPT-6.2 Sol turn still running 20 minutes later | Not looked into |
 | An agent alone in a conversation isn’t told to solve a cause outside it | `CARRY_ON` comes with the room’s other agents, and no run had one agent | A run with one agent first, then a line in the guide, which has no room for one today |

@@ -86,7 +86,7 @@ function verdicts(it) {
 
 /**
  * What waited on the person when a stretch ended: the block each session says it needs them for, with who approved it if it’s a
- * review. A session’s need is what “needs you” shows, so a review that waits on agents alone, once a review can, isn’t
+ * review. A session’s need is what “needs you” shows, so a review that waits on the agents it requires (#2221) isn’t
  * here. @param {any} f @param {Stretch} s
  * @returns {{ id: string, type: string, handle: string, title: string, text: string, approvedBy: string[] }[]}
  */
