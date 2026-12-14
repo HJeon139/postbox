@@ -90,6 +90,25 @@ for (const where of /** @type {Place[]} */ (['in the conversation', 'full screen
     await staysThrough(room, read, 'the comment under the mouse', () => replyIn(r, (t) => t.line > r.line && t.line < at));
   });
 
+test('full screen, the same with the mouse away: what’s at the middle stays', async ({ page }) => {
+  const r = await openReading(page, room, 'Pressed out of sight, mouse away', 'full screen', 'Lines');
+  const line = r.block.locator(`[data-part="thread:${r.long}"]`);
+  await toMiddle(r.said(20));
+  await line.evaluate((n) => n.focus({ preventScroll: true }));
+  await page.keyboard.press('Enter');
+  await expect(line).toHaveAttribute('aria-expanded', 'false');
+  await settled(page);
+  await frames(page);
+  const id = await r.block.evaluate((b) => {
+    const away = (/** @type {Element} */ n) => Math.abs(n.getBoundingClientRect().top - innerHeight / 2);
+    const said = [...b.querySelectorAll('[data-said]')].reduce((best, n) => (away(n) < away(best) ? n : best));
+    return /** @type {HTMLElement} */ (said).dataset.said ?? '';
+  });
+  const read = r.block.locator(`[data-said="${id}"]`);
+  const { line: at } = r.itemOf().block.threads.find((/** @type {any} */ t) => id.startsWith(`${t.id}:`));
+  await staysThrough(room, read, 'the comment at the middle', () => replyIn(r, (t) => t.line > r.line && t.line < at));
+});
+
 test('the scrollbar dragged with the keyboard’s focus still in sight: what’s at the middle holds, not the button', async ({ page }) => {
   const r = await openReading(page, room, 'Scrollbar after a key', 'in the conversation', 'Preview', { replies: 6 });
   const reply = r.block.locator(`[data-reply="${r.long}"]`);

@@ -103,17 +103,17 @@ for (const what of ['Edit', 'Delete']) {
     await staysThrough(room, r.last, 'the last reply sent', () => press(button));
   });
 
-  // Full screen, a comment deleted at the very end leaves the page that much shorter, and the view at its new end.
-  for (const full of what === 'Edit' ? [false, true] : [false])
+  for (const full of [false, true])
     test(`${full ? 'full screen' : 'in the conversation'}, ${what} on a draft comment under a thread longer than the view leaves the view where it is`, async ({
       page,
     }) => {
-      const r = await longThread(page, `${what} under a thread${full ? ', full' : ''}`, 159, full);
-      await mark(r, 159).click();
+      // Full screen, not at the very end, where the page ends sooner without the comment, and Edit’s box needs room.
+      const line = full ? 101 : 159;
+      const r = await longThread(page, `${what} under a thread${full ? ', full' : ''}`, line, full);
+      await mark(r, line).click();
       await add(r, 'My own');
-      const button = r.block.getByRole('button', { name: `${what} your comment on line 159` });
-      if (full) await button.scrollIntoViewIfNeeded();
-      else await scrollTo(button, 450);
+      const button = r.block.getByRole('button', { name: `${what} your comment on line ${line}` });
+      await scrollTo(button, 450);
       await frames(page);
       await staysThrough(room, r.last, 'the last reply sent', () => press(button));
     });
