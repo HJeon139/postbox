@@ -212,6 +212,22 @@ test('a field beside messages the browser hasn’t drawn yet stays as replies la
   }
 });
 
+for (const where of /** @type {Place[]} */ (['in the conversation', 'in a topic thread at 375 px']))
+  test(`${where}, a field that’s below the window as it takes focus, as while what’s above it draws, is brought whole into view`, async ({ page }) => {
+    const r = await ready(page, where, 'a line’s number', LAST, `Below the window, ${where}`);
+    await r.control.click();
+    await page.keyboard.type('Half');
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+    const field = r.block.locator('textarea[data-new-comment]');
+    await field.evaluate((n) => (n.closest('.sp-body') ?? document.documentElement).scrollBy(0, n.getBoundingClientRect().top - innerHeight - 100));
+    await settled(page);
+    // Where the browser’s own scroll to it has been and gone, by then.
+    await field.evaluate((n) => n.focus({ preventScroll: true }));
+    await settled(page);
+    await frames(page);
+    await showsWhole(page, 'with focus');
+  });
+
 test('a person who goes back to the end with a field open follows it, through a reply in the review too, until they type', async ({ page }) => {
   const r = await ready(page, 'in the conversation', 'Reply', LAST, 'Back to the end');
   const transcript = page.locator('#main');
