@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.36.1 (2026-12-14)
+
+### Fixes
+
+- **uat:** a room on this repository opens only what the CLIs it runs on must write
+
 ## 5.36.0 (2026-12-14)
 
 ### Features
