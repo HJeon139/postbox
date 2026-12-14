@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { hashedFiles, wholeJournals } from './review-on-disk.mjs';
 
 /** How many files are read at once. */
 const AT_ONCE = 8;
@@ -77,12 +78,15 @@ function strike(text, looked, uploads) {
  * @param {import('./store.mjs').Store} store @param {import('./blobs.mjs').Blobs} blobs @param {Set<string>} looked
  * @param {Map<string, string>} uploads  the uploads that name one of them, id → hash
  */
-export async function recount({ state, dir }, blobs, looked, uploads) {
+export async function recount(store, blobs, looked, uploads) {
+  const { state, dir } = store;
   const data = /** @type {string} */ (dir);
   /** Each file to read, by path, with its hash when a record names it. @type {Map<string, { sha256: string | null, image?: boolean }>} */ const documents =
     new Map();
   for (const folder of ['assets', 'reviews', 'memory'])
     for await (const path of filesUnder(join(data, folder))) documents.set(path, { sha256: null, image: folder === 'assets' });
+  await wholeJournals(store);
+  for (const { path, sha256, mayBeGone } of hashedFiles(store)) if (!mayBeGone || documents.has(path)) documents.set(path, { sha256 });
   for (const record of records(state)) {
     const text = JSON.stringify(record) ?? '';
     strike(text, looked, uploads);
