@@ -1,6 +1,6 @@
 # Review media: the case sheets for #2219 and #2220
 
-**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design and the plan. Sheet 1 is built (#2252), and sheet 2. Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-media.md`](architecture/review-media.md).
+**Status:** approved by the owner on 12 December 2026, after adversarial reviews of the design and the plan. Sheets 1 (#2252), 2 (#2269) and 3 are built. Each sheet is one pull request’s definition of done: its rows become tests that fail before the code exists. The reasons are in [`review-experience.md`](review-experience.md) and [`architecture/review-media.md`](architecture/review-media.md).
 
 How to read a row: **From** says what decided it. *Design*: one of the two docs. *Ruling*: the owner. *Today*: how it works now, kept. *New*: filled in here.
 
@@ -122,7 +122,7 @@ Reviewed as a security change.
 | 3.6 | Its answer’s headers are read | the sandbox policy, `nosniff`, same-origin, and attachment | Design |
 | 3.7 | It styles itself with `<style>` | it’s drawn with those colors | Design |
 | 3.8 | It has a viewBox and no width or height | it’s drawn in its own shape, no wider than the draft | New |
-| 3.9 | Its DOCTYPE defines entities | skipped, saying so | Design |
+| 3.9 | Its DOCTYPE defines entities, or has any other part in [ ] | skipped, saying so | Design |
 | 3.10 | A comment, an XML line or a plain DOCTYPE comes first | it shows | Design |
 | 3.11 | An HTML page is named `page.svg` | skipped | Design |
 | 3.12 | A still AVIF | a picture | Ruling |
@@ -130,6 +130,17 @@ Reviewed as a security change.
 | 3.14 | An AVIF whose header gives a size over the pixel limits, or none | skipped, saying which | Design |
 | 3.15 | A HEIC, or a PDF | skipped, naming the types a review takes | Ruling (PDF); Design |
 | 3.16 | The browser can’t draw one that was taken | its place shows its alt text and a download link | New |
+| 3.17 | It has only a viewBox, in units under 300 | it’s drawn 300 px on its longer side, so it can be seen | New, from a measurement |
+| 3.18 | It names no SVG namespace, so no browser draws it, or isn’t UTF-8, or names an encoding that could read its text otherwise | skipped, saying what to change | New |
+| 3.19 | It moves, and the person asks for reduced motion | its first frame, with Play, as a GIF’s; an animated AVIF too | Design |
+| 3.20 | It has no background and black lines, and the theme is dark | it’s drawn on white, in its own light colors, so it can be read | New |
+| 3.21 | It has no size and no viewBox | 300 × 150, as browsers draw it, before it loads too | New |
+| 3.22 | An AVIF is turned on its side by its header | its place has its turned size before it loads, so nothing moves | New |
+| 3.23 | An agent comments while focus is on the download link of a picture that can’t be drawn | focus stays, and nothing below it moves | New |
+| 3.24 | A remote host sends an SVG or an AVIF | a picture, held to a host’s limits | New |
+| 3.25 | An SVG repeats itself past a limit | skipped, saying to repeat its parts less or send a PNG | New |
+| 3.26 | It’s a chart of 10,000 marks, a page of text drawn as glyphs, or a Mermaid diagram | a picture | New |
+| 3.27 | It’s longer than 5 MiB | skipped, saying so | New |
 
 ## 4. Any size, copied in the background
 

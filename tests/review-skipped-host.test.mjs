@@ -38,7 +38,7 @@ test('#2219 each bad file from a host is skipped with the words one here gets, a
   const line = (text, name) => text.split('\n').find((l) => l.includes(name));
   const both = (text) => text.split('\n').filter((l) => !/clip\.zip|big\.png/.test(l));
   assert.deepEqual(both(reply.text), both(here.text.replace('here', 'there')));
-  assert.match(line(reply.text, 'clip.zip'), /It isn’t a PNG, JPEG, GIF or WebP image/);
+  assert.match(line(reply.text, 'clip.zip'), /It isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG image/);
   assert.match(
     line(reply.text, 'big.png'),
     /It’s over 5 MiB, the most a picture from a remote host can be, and a remote host can’t send a video yet\. Send a smaller picture\.$/,

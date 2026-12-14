@@ -13,7 +13,7 @@ export const spellings = (name) => [name, `<${name}>`, encodeURI(name)];
  * A file the review couldn’t take (#2219) is under the same names, with why in place of its URL.
  * @param {string} threadId @param {{ id: string, files?: { name: string, ref: string|null, copy?: string, sha256: string, type?: string, width?: number, height?: number, moves?: boolean }[],
  *   skipped?: { name: string, ref: string|null, why: string }[] }} item
- * @returns {Record<string, { url: string, width?: number, height?: number, video: boolean, copy: string, name: string, moves: boolean } | { why: string }> | undefined}  copy: what tells its bytes from another file’s; undefined when it has none
+ * @returns {Record<string, { url: string, width?: number, height?: number, video: boolean, svg: boolean, copy: string, name: string, moves: boolean } | { why: string }> | undefined}  copy: what tells its bytes from another file’s; undefined when it has none
  */
 export function reviewFileKeys(threadId, item) {
   const files = item?.files ?? [];
@@ -26,6 +26,7 @@ export function reviewFileKeys(threadId, item) {
     width: f.width,
     height: f.height,
     video: f.type?.startsWith('video/') ?? false,
+    svg: f.type === 'image/svg+xml',
     copy: f.copy ?? f.sha256,
     name: f.name,
     // A GIF from before Postbox looked may move.

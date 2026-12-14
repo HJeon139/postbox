@@ -7,8 +7,8 @@ import { test } from 'node:test';
 import { imageInfo } from '../server/image-check.mjs';
 import { REVIEW_IMAGES } from '../shared/limits.mjs';
 
-const NOT_AN_IMAGE = /isn’t a PNG, JPEG, GIF or WebP image \(Postbox checks its bytes, not its name\)/;
-const UNREADABLE = /PNG, JPEG, GIF or WebP/;
+const NOT_AN_IMAGE = /isn’t a PNG, JPEG, GIF, WebP, AVIF or SVG image \(Postbox checks its bytes, not its name\)/;
+const UNREADABLE = /PNG, JPEG, GIF, WebP or AVIF/;
 
 const u16be = (n) => [(n >> 8) & 0xff, n & 0xff];
 const u16le = (n) => [n & 0xff, (n >> 8) & 0xff];
@@ -135,7 +135,7 @@ test('an extended WebP (VP8X) is accepted with the canvas size', () => {
   assert.deepEqual(imageInfo(riff('WEBP', vp8x(5000, 3))), { type: 'image/webp', width: 5000, height: 3 });
 });
 
-test('an SVG is refused, as the four accepted types are named', () => {
+test('an SVG isn’t one this reads, and the accepted types are named', () => {
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>');
   assert.throws(() => imageInfo(svg), NOT_AN_IMAGE);
 });

@@ -109,7 +109,7 @@ A live sprint or CI board from the team’s own files is the second case.
 
 ## A review’s media
 
-**Decided** (12 December 2026, for #2219 and #2220). The whole decision is [review-media.md](review-media.md), which says what is built: so far, the first of these, and the third for files on this computer. What it changes here:
+**Decided** (12 December 2026, for #2219 and #2220). The whole decision is [review-media.md](review-media.md), which says what is built: so far, the first two of these, and the third for files on this computer. What it changes here:
 - **A review’s file route answers byte ranges,** at most 2 MiB each, to the same readers as today: the page on this computer, and hosted, a member of the item’s room, checked for each request. It finds a file by its name and copy id on the item, never by a path, and every miss is the same 404. Only the types the check knows are served, with `nosniff`.
 - **An SVG is agent content that could run script on Postbox’s origin if opened as a page.** It is drawn only through `<img>`, where a browser runs none of its script and loads nothing it names, and its route answers with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox; default-src 'none'`, so opening its URL downloads it.
 - **A file is copied only while it is the one that was checked:** it’s opened inside the agent’s folders, never through a link swapped in, and its type is read from that open file. Its size and times are compared as it’s opened and after the last byte, so the bytes copied are the ones checked.
