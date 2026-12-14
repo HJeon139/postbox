@@ -4,15 +4,17 @@
 // scroll (view-state.mjs, pin()). Every jump to an item goes through jumpTo; tests/view-jump-sites.test.mjs finds any
 // that doesn't.
 
+import { isUsed } from './reading-rule.mjs';
 import { drawUntilPainted } from './view-skip.mjs';
 
 /**
  * What a view gives a jump: its scroll box; the page's y where what you can see of it starts and ends, below the top
- * bar in the main pane; halt(), which ends a smooth jump to the end and says whether one ran; and pin(), which makes
- * an item its anchor; held(), which takes the anchor where the view is now, after a move that wasn’t you; and
- * carry(), which scrolls the view by as much as the window put above it, its anchor kept.
+ * bar in the main pane; halt(), which ends a smooth jump to the end and says whether one ran; pin(), which makes an
+ * item its anchor and holds what’s in it; keep(), which holds an element where it is; held(), which takes the anchor
+ * where the view is now, after a move that wasn’t you; and carry(), which scrolls the view by as much as the window put
+ * above it, its anchor kept.
  * @typedef {{ box: () => Element | null, seen: () => { top: number, bottom: number }, halt: () => boolean,
- *   pin: (item: HTMLElement) => void, held: () => void, carry: (px: number) => void }} Jumpable
+ *   pin: (item: HTMLElement, el: Element) => void, keep: (el: Element) => void, held: () => void, carry: (px: number) => void }} Jumpable
  */
 
 /** Each mounted transcript's view, so a jump from anywhere on the page finds the one its target is in. */
@@ -21,6 +23,21 @@ const views = /** @type {WeakMap<Element, Jumpable>} */ (new WeakMap());
 export const register = (el, view) => views.set(el, view);
 /** @param {Element} el */
 export const unregister = (el) => views.delete(el);
+/**
+ * What holds the place in a review full screen, which scrolls in its own box over the transcript (review-full-hold.mjs).
+ * @type {{ keep: (el: Element, pinned: boolean) => void, back: (el: Element, top: number) => void } | null}
+ */
+let full = null;
+/** @param {typeof full} owner */
+export const fullOwner = (owner) => void (full = owner);
+/** The control or field the person used in block, which has focus, stays where it is as what it asked for is drawn. @param {Element} block */
+export function keepUsed(block) {
+  const used = document.activeElement;
+  if (!used || !block.contains(used) || !isUsed(used)) return;
+  if (used.closest('.rv-full')) return full?.keep(used, false);
+  const transcript = used.closest('.transcript');
+  if (transcript) views.get(transcript)?.keep(used);
+}
 /** The transcript el’s view takes its anchor where it is now, as a move by the page, not by you (window.mjs). */
 export const holdView = (/** @type {Element} */ el) => views.get(el)?.held();
 /** The transcript el’s view scrolls by px, for what the window put above it, and keeps its anchor (view-geometry.mjs, carry). */
@@ -62,6 +79,7 @@ export function jumpTo(el, block = 'center') {
   const s = view?.box();
   if (!view || !s || !(item instanceof HTMLElement)) {
     el.scrollIntoView({ block });
+    if (el.closest('.rv-full')) full?.keep(el, true);
     return;
   }
   // A smooth jump to the end that was running ends at this jump’s scroll, but Chromium still applies one more step of
@@ -73,16 +91,17 @@ export function jumpTo(el, block = 'center') {
 }
 
 /**
- * Puts el’s item back with its top at top on the screen, where it was before its transcript was drawn again, and makes
- * it the anchor, kept until you scroll. @param {Element} el @param {number} top
+ * Puts el back with its top at top on the screen, where it was before what it’s in was drawn again, and holds it there
+ * until you scroll. @param {Element} el @param {number} top
  */
 export function jumpBack(el, top) {
+  if (el.closest('.rv-full')) return full?.back(el, top);
   const item = el.closest('.transcript > [data-key]');
   const view = item?.parentElement ? views.get(item.parentElement) : undefined;
   const s = view?.box();
   if (!view || !s || !(item instanceof HTMLElement)) return;
-  s.scrollTop += drawnRect(item, item).top - top;
-  view.pin(item);
+  s.scrollTop += drawnRect(item, el).top - top;
+  view.pin(item, el);
 }
 
 /**
@@ -96,5 +115,5 @@ function place(view, s, item, el, block) {
   const top = r.top - seen.top;
   const wanted = wantedTop(top, r.height, seen.bottom - seen.top, block);
   if (wanted !== null) s.scrollTop += top - wanted;
-  view.pin(item);
+  view.pin(item, el);
 }

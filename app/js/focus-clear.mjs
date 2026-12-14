@@ -6,6 +6,8 @@
 // covers what has focus, and only down, toward the end the view sticks to.
 
 import { isGivenBack } from './focus-back.mjs';
+import { isField } from './reading-rule.mjs';
+import { sightIn } from './review-full-hold.mjs';
 
 /** Room for the focus ring (2 px, 2 px out) and a little air above the composer. */
 const AIR = 8;
@@ -24,18 +26,38 @@ function coverOf(el) {
   return { composer, scope: composer?.parentElement, top: topEdge(), scroller: window };
 }
 
+/** What has to show of el, which has focus: a comment box’s buttons too. @param {Element} el */
+const whole = (el) => (el.closest('.reply') ?? el).getBoundingClientRect();
+
+/**
+ * Scrolls a review full screen so el, a field that has focus, is between its header and its controls: they stick to its
+ * edges, over what the browser takes to be in view (#2217). As far as its end needs, but never past its start.
+ * @param {Element} el @param {HTMLElement} box
+ */
+function keepBetween(el, box) {
+  if (document.activeElement !== el || !isField(el)) return;
+  const r = whole(el);
+  const { top, bottom } = sightIn(box);
+  if (r.top < top) box.scrollTop += r.top - top - AIR;
+  else if (r.bottom > bottom) box.scrollTop += Math.min(r.bottom + AIR - bottom, r.top - top);
+}
+
 /** Scrolls the page, or the panel, so its composer, and the Jump to latest pill above it, don’t cover el, which has focus. */
 function keepClear(el) {
+  const full = /** @type {HTMLElement | null} */ (el.closest('.rv-full'));
+  if (full) return keepBetween(el, full);
   const { composer, scope, top, scroller } = coverOf(el);
   // Only what scrolls under it, by keyboard: a click on a message focuses it too, and mustn’t move it.
   if (!composer || !scope?.contains(el) || composer.contains(el) || document.activeElement !== el || !el.matches(':focus-visible')) return;
-  const r = el.getBoundingClientRect();
+  const r = whole(el);
   // Where the higher of the two that are beside it starts: the composer’s column, which is all of it that’s drawn (#1463).
   const beside = [composer.querySelector('.col'), composer.querySelector('.jump')]
     .map((n) => n?.getBoundingClientRect())
     .filter((b) => b?.height && b.left < r.right && b.right > r.left);
   const cover = Math.min(...beside.map((b) => b.top));
-  if (!beside.length || r.bottom + AIR <= cover || r.top >= innerHeight) return;
+  if (!beside.length || r.bottom + AIR <= cover) return;
+  // Not what’s below the window, but for a field: one that opens can be there for a moment, as what’s above it draws.
+  if (r.top >= innerHeight && !isField(el)) return;
   // Only when the composer is what you’d see there, not a full-screen review or app over it: its card, since the rest of
   // it lets the pointer through to the conversation.
   const c = /** @type {Element} */ (composer.querySelector('.composer-box')).getBoundingClientRect();

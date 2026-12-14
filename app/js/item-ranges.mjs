@@ -14,7 +14,7 @@ import { heldCopy, keepAsks, keepHead, keepTail, keptTail } from './kept-items.m
 /**
  * @typedef {{ type: string, data: any, seq: number, applied: boolean }} Heard
  * @typedef {{ id: string, start: number, items: any[] }} AskRange
- * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, replaces?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[] }} Range
+ * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, replaces?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[], shown?: string }} Range
  * @typedef {{ threadId: string, seq: number, start: number, total: number, items: any[], head?: any[], asks?: AskRange[] }} Answer
  */
 
@@ -181,12 +181,26 @@ function keepBeyond(r, type, d, verdict, moving) {
   if (added) {
     const kept = ((r.beyond ??= { items: {} }).items[d.threadId] ??= []);
     kept.push(structuredClone(added));
-    if (kept.length > BEYOND) kept.splice(0, kept.length - BEYOND);
+    // The oldest goes, but not one the page still shows, full screen (showBeyond). A new list, since item-index.mjs
+    // finds an item by its place in a list that only grows.
+    const goes = kept[0].id === r.shown ? 1 : 0;
+    if (kept.length > BEYOND) r.beyond.items[d.threadId] = kept.filter((_it, i) => i !== goes);
   } else if (r.beyond && type !== 'item.add' && itemOf(r.beyond.items[d.threadId] ?? [], d.id)) apply(r.beyond, type, d);
 }
 
 /** An item added past a conversation’s range, as it is now; undefined when there’s none. @param {Range | undefined} r @param {string} threadId @param {string} id */
 export const beyondItem = (r, threadId, id) => itemOf(r?.beyond?.items[threadId] ?? [], id) ?? undefined;
+
+/**
+ * An item past a conversation’s range that the page still shows, as it is now: a review full screen that a revision
+ * moved there stays on the page until it closes, so it’s kept for the next revision too (#2217).
+ * @param {Range | undefined} r @param {string} threadId @param {string} id
+ */
+export function showBeyond(r, threadId, id) {
+  const item = beyondItem(r, threadId, id);
+  if (r && item) r.shown = id;
+  return item;
+}
 
 /** @param {any} state @param {Range} r @param {string} type @param {any} d @param {number} seq @returns {'apply' | 'skip' | 'reload' | 'beyond' | 'moved'} */
 function judge(state, r, type, d, seq) {
