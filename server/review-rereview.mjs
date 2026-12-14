@@ -37,9 +37,10 @@ const over = (before, after, was, now) =>
  * the write, which patches the item in place. The person’s threads make none: they read them when they look.
  * @param {any} apps @param {any} author  the session that revises @param {any} existing  the review as it is
  * @param {any} patch  the revision to write @param {string} where  the thread the review is in
+ * @param {{ after?: any }} [o]  a turn still changing what’s reviewed, whose end the entries wait for
  * @returns {() => string[]}  sends them, and returns who was asked
  */
-export function rereview(apps, author, existing, patch, where) {
+export function rereview(apps, author, existing, patch, where, { after } = {}) {
   if (patch.block?.type !== 'review') return () => [];
   const before = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   const was = splitLines(existing.block.content);
@@ -58,16 +59,16 @@ export function rereview(apps, author, existing, patch, where) {
   }
   // Read as written, as what decides a write reads (tests/store-held-guard.test.mjs).
   const members = apps.sessions.pendingIn(author.threadId);
-  return () => send(apps, { author, handles, members, existing, patch, where });
+  return () => send(apps, { author, handles, members, existing, patch, where, after });
 }
 
 /**
  * Sends each reviewer its Re-review, pointing at the block, and returns who was asked. One the chain’s cap stopped is
  * kept on the item (unasked), so the author’s next update asks it. @param {any} apps
- * @param {{ author: any, handles: Set<string>, members: any[], existing: any, patch: any, where: string }} r
+ * @param {{ author: any, handles: Set<string>, members: any[], existing: any, patch: any, where: string, after?: any }} r
  * @returns {string[]}
  */
-function send(apps, { author, handles, members, existing, patch, where }) {
+function send(apps, { author, handles, members, existing, patch, where, after }) {
   const asked = [];
   const unasked = new Set(existing.unasked);
   for (const handle of handles) {
@@ -81,15 +82,9 @@ function send(apps, { author, handles, members, existing, patch, where }) {
       continue;
     }
     const event = { blockId: patch.block.id, revision: patch.revision ?? existing.revision ?? 1, action: 'rereview', from: author.handle };
-    apps.delivery.send({
-      sessionId: se.id,
-      threadId: where,
-      source: 'rereview',
-      itemId: existing.id,
-      from: author.handle,
-      // No blockItemId: a re-review isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
-      message: { kind: 'event', event },
-    });
+    // No blockItemId: a re-review isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
+    const message = { kind: 'event', event };
+    apps.delivery.send({ sessionId: se.id, threadId: where, source: 'rereview', itemId: existing.id, from: author.handle, message }, { after });
     asked.push(handle);
     unasked.delete(handle);
   }

@@ -119,6 +119,23 @@ test('3a.23 what’s no longer true wakes no author: the reviewer approved since
   }
 });
 
+test('3a.23 that an earlier revision went unreviewed wakes no author, though the newer one went unreviewed too', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  s.rt.sendMessage(s.t.id, { text: '@author hello' });
+  await s.settle();
+  await s.end('critic');
+  s.revise();
+  await s.settle();
+  await s.end('critic');
+  assert.equal(s.item().asked[s.who('critic')], 'unanswered');
+  await s.done();
+  assert.deepEqual(
+    s.told('no_review').map((m) => m.event.revision),
+    [2],
+  );
+});
+
 test('out of tries, its provider’s failure told the author already: it isn’t told the same again', async () => {
   const s = room({ required: ['critic'], config: { transientRetryMs: [] } });
   await s.settle();

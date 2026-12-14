@@ -36,6 +36,7 @@ function waits(it) {
  * - cards: a card that can still wait for the person.
  * - said: a message the person wrote, not a command (server/standing-ask.mjs).
  * - running: a progress block with a step still running, which a turn's end marks stalled (stallSteps).
+ * - appReviews: an open review of an app, which the app's new code revises (server/app-review.mjs, #2221).
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
@@ -45,6 +46,10 @@ const MARKS = /** @type {const} */ ({
     test: (/** @type {any} */ it) =>
       it?.kind === 'block' && it.block?.type === 'progress' && (it.block.steps ?? []).some((/** @type {any} */ st) => st?.state === 'running'),
     keys: ['block'],
+  },
+  appReviews: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
+    keys: ['block', 'closed'],
   },
 });
 

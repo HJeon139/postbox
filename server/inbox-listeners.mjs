@@ -74,4 +74,10 @@ export function listenInbox(rt) {
     // Send now is the person’s change of course, not their Stop: the room goes on, so the author is woken.
     checkAsks(rt, turn.sessionId, { stopped: turn.stoppedBy === 'you' && turn.stopReason !== 'send-now' });
   });
+  turnsOver(rt);
+}
+
+/** Last, once a turn has ended any way and settled: what waited for its end starts (StartsAfter). @param {any} rt */
+function turnsOver({ bus, delivery }) {
+  for (const end of /** @type {const} */ (['turn.ended', 'turn.failed', 'turn.exited'])) bus.on(end, ({ turn }) => delivery.turnOver(turn));
 }

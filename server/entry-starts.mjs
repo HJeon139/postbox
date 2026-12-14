@@ -34,3 +34,34 @@ export function startsTurn(e, se, held) {
   if (e.source === 'scheduled') return true;
   return PERSON.has(e.source) && !held?.has(e.id);
 }
+
+/**
+ * The waiting entries that start no turn until another agent’s turn ends: an ask to review code its author is still
+ * changing (#2221, app-review.mjs). Kept in memory, since a restart ends that turn too.
+ */
+export class StartsAfter {
+  /** @param {import('./running.mjs').Running} running */
+  constructor(running) {
+    this.running = running;
+    /** @type {Map<string, { sessionId: string, turn: { sessionId: string, id: string } }>} by the entry’s id: whose it is, and the turn */
+    this.held = new Map();
+  }
+
+  /** @param {{ id: string, sessionId: string }} e @param {{ sessionId: string, id: string }} turn */
+  hold(e, { sessionId, id }) {
+    this.held.set(e.id, { sessionId: e.sessionId, turn: { sessionId, id } });
+  }
+
+  /** Whether the turn an entry waits for still runs. @param {{ id: string }} e */
+  holds(e) {
+    const turn = this.held.get(e.id)?.turn;
+    return turn !== undefined && this.running.turnOf(turn.sessionId)?.id === turn.id;
+  }
+
+  /** A turn ended: lets go of what waited for it, and gives whose that was. @param {{ id: string }} turn @returns {Set<string>} */
+  over({ id }) {
+    const mine = [...this.held].filter(([, h]) => h.turn.id === id);
+    for (const [entryId] of mine) this.held.delete(entryId);
+    return new Set(mine.map(([, h]) => h.sessionId));
+  }
+}

@@ -262,16 +262,29 @@ export function updateApp(apps, sessionId, turn, threadId, endSegment, { id, cod
   let moved = false;
   if (followsConversation({ type: 'app' })) {
     if (app.threadId === threadId()) endSegment();
-    moved = apps.threads.bringForward(app.threadId, app.itemId, { what: 'app', title: next.title, v: versions.length }, turn ? { turnId: turn.id } : {});
+    const patch = turn ? { turnId: turn.id } : {};
+    if (code !== app.versions[app.current - 1].code && atNewest(apps, app)) apps.threads.patchItem(app.threadId, app.itemId, patch);
+    else moved = apps.threads.bringForward(app.threadId, app.itemId, { what: 'app', title: next.title, v: versions.length }, patch);
   }
   return withIntentNote(appReceipt(next, `App ${id} is now v${versions.length}${moved ? ', shown at the newest point in the conversation' : ''}.`), intent);
 }
 
 /**
+ * Whether only the app’s own open reviews come after it, which its new code brings to the newest point with it
+ * (app-review.mjs): moved past them, it would leave a line for each version. @param {any} apps @param {any} app
+ */
+function atNewest(apps, app) {
+  const { appReviews, items } = apps.store.pending;
+  const reviews = new Set(appReviews(app.threadId).flatMap((/** @type {any} */ it) => (it.block.appId === app.id ? [it.id] : [])));
+  return items(app.threadId).findLast((/** @type {any} */ it) => !reviews.has(it.id))?.id === app.itemId;
+}
+
+/**
  * What an app review reviews of its app (#2214): its current version’s code, as a short hash. A new code is the
- * review’s next revision; a data-only update_app (#1751) keeps the code, so it isn’t. Read as written, as the
- * revision it decides is written. A permissions-only update keeps the code too, so it isn’t one either. version: the one
- * the person’s page showed, for their answer; the current one by default. null for an app that’s gone.
+ * review’s next revision, at once (app-review.mjs); a data-only update_app (#1751) keeps the code, so it
+ * isn’t. Read as written, as the revision it decides is written. A permissions-only update keeps the code too, so it isn’t
+ * one either. version: the one the person’s page showed, for their answer; the current one by default. null for an app
+ * that’s gone.
  * @param {any} apps @param {string} appId @param {number} [version]
  */
 export function appCodeOf(apps, appId, version = undefined) {

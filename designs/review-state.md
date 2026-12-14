@@ -1,6 +1,6 @@
 # Who a review waits on, and its state
 
-**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Built on sheet 3 of [`review-cases.md`](review-cases.md), but for one part: new code of the app under review becomes the review’s next revision in a pull request of its own (“Settled on the way”). Three independent reviewers attacked the low-level part twice. Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md), and comes before sheet 6.
+**Status:** approved by the owner on 13 December 2026, and its low-level part, from “How it’s built” on, agreed the same day, with “Departures”. Built on sheet 3 of [`review-cases.md`](review-cases.md). Three independent reviewers attacked the low-level part twice. Part of the review overhaul (#2221). It builds on “What a review offers” in [`review-experience.md`](review-experience.md), and comes before sheet 6.
 
 ## Why
 
@@ -479,7 +479,11 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 
 On 13 December 2026, each following from what the owner had ruled, who was told of all three:
 
-1. **New code of the app under review is the review’s next revision at once,** not at its author’s next update of the review (“Only changed content”, whose content is the app’s code too, #2214). It’s a pull request of its own after this one. Several `update_app` calls in one turn ask each reviewer once, for the newest, and a data-only update changes nothing. Until then an app review stays Accepted after `update_app`.
+1. **New code of the app under review is the review’s next revision at once,** not at its author’s next update of the review (“Only changed content”, whose content is the app’s code too, #2214), so no verdict stands on code that has changed (`server/app-review.mjs`):
+   - The app’s version and the revision are one write, for every open review of the app in its conversation, whoever showed it. A data-only update, or the same code sent again, changes nothing.
+   - Several `update_app` calls in one turn ask each reviewer once, for the newest: an ask starts as that turn ends, however it ends, so no reviewer reads code its author is still changing. One still waiting to start stands, and the person isn’t rung again while the review still waits on them. Postbox starting again ends the turn too, so the ask goes then.
+   - A closed review stays closed: whoever closed it said it isn’t needed, and an app goes on changing. Its author’s next `update_block` opens it on the new code, as before (3a.34).
+   - The app and its reviews come to the newest point together. With nothing after them they stay where they are, so a turn’s versions leave no line each.
 2. **With several people, a request for changes is its own person’s to clear,** or changed content’s (“Several people”).
 3. **Every review asks the person again** once their comments are all addressed with the text as it was, one with no `required` too. There it rings as a block of that turn does.
 

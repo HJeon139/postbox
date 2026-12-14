@@ -51,7 +51,7 @@ export const PENDING = {
   'app-retire.mjs': ['retireApp', 'retireApp', 'retireApp'], // retire_app of an app the turn may have just shown
   'ask-again.mjs': ['askAgain'], // the agent’s kept turns, set at its turn’s start maybe behind a held commit, which decide whether its card is re-tied (#1868)
   'ask-question.mjs': ['tellCutOffAnswers', 'handOver'], // the blocks answered for a turn a restart cut off; and for a host question, whose answers go on when the host ends its call (#1059)
-  'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp', 'appCodeOf'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown; an app review’s code as written (#2214)
+  'apps.mjs': ['appCheck', 'endFixes', 'showApp', 'updateApp', 'atNewest', 'appCodeOf'], // the check just recorded, for the reply waiting on it (#337); an agent’s apps left fixing, a sweep that writes back (#1664); show_app and update_app of an app the turn may have just shown, and what comes after it; an app review’s code as written (#2214)
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown; the review just shown, whose reviewers are asked (#2221)
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
