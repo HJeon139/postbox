@@ -9,6 +9,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { excludePlugin, writeAgyPlugin } from '../../server/adapters/agy-plugin.mjs';
 import { PLUGIN_DIR } from '../../server/adapters/agy-plugin-record.mjs';
+import { eio } from '../outage-log.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { git, project } from './agent-worktree-fixture.mjs';
 import { GONE, installed, keeps, LIVE, room } from './worktree-sweep-fixture.mjs';
@@ -153,6 +154,28 @@ test('#2230 a repository made where a removal was cut off keeps the folder', asy
   git(r.dir, ['init', '-q']);
   const said = await r.pass();
   assert.ok(existsSync(join(r.dir, '.git', 'HEAD')), said);
+});
+
+test('#2230 a file only git’s index has keeps what a cut-off removal left', async (t) => {
+  const r = await room(t, await project('index-only'));
+  await cutOff(r, ['README.md']);
+  await writeFile(join(r.dir, 'added.txt'), 'only in the index\n');
+  git(r.dir, ['add', 'added.txt']);
+  await rm(join(r.dir, 'added.txt'));
+  const said = await r.pass();
+  assert.match(said, /aren’t committed/);
+  assert.equal(git(r.dir, ['show', ':added.txt']), 'only in the index\n');
+});
+
+test('#2230 while Postbox can’t save, no worktree is opened or marked: a Retry may bring its agent back', async (t) => {
+  const r = await room(t, await project('closed'));
+  await r.store.flush();
+  r.store.fail(eio());
+  let opened = 0;
+  const exec = /** @type {any} */ ((file, args, o, cb) => ++opened && execFile(file, args, o, cb));
+  await r.pass({ exec });
+  assert.equal(opened, 0);
+  assert.ok(existsSync(join(r.dir, 'README.md')) && !existsSync(`${r.dir}.removing`));
 });
 
 test('#2230 an agent back before the rest of a cut-off removal is deleted keeps what’s left', async (t) => {
