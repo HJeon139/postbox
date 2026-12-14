@@ -120,18 +120,30 @@ for (let stops = 1; stops <= 8; stops++)
     assert.equal(g.height(), 900 + 40 * (stops + 1));
   });
 
-test('a follower whose own content grows is drawn taller, and settles again', () => {
+test('a follower whose own content grows stays at the cap: no height would show more of it', () => {
   const { g, heights, run } = room((w, t) => Math.max(w + 24, t > 20_000 ? 2000 : 0));
   run(19_000);
   assert.equal(g.height(), CAP);
-  run(20_000);
-  assert.ok(
-    heights.some((h) => h >= 2000),
-    'its own growth is given',
-  );
   const { length } = heights;
   run(30_000);
-  assert.equal(heights.length, length, 'and it settles');
+  assert.deepEqual([g.height(), heights.length], [CAP, length]);
+});
+
+test('a page with a hero as tall as its window, and a list that gains a row every 3 s, isn’t sized again once it settles', () => {
+  const { g, heights, run } = room((w, t) => w + 900 + 20 * Math.floor(t / 3000));
+  run(15_000);
+  assert.equal(g.height(), CAP);
+  const { length } = heights;
+  run(60_000);
+  assert.deepEqual([g.height(), heights.length], [CAP, length]);
+});
+
+test('a follower that gets shorter than the cap is an app like any other again', () => {
+  const { g, run } = room((w, t) => (t < 20_000 ? w + 24 : 400));
+  run(19_000);
+  assert.equal(g.height(), CAP);
+  run(5000);
+  assert.equal(g.height(), 400);
 });
 
 test('a follower stays at the cap as the window around Postbox gets shorter and taller', () => {

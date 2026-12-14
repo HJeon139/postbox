@@ -3,11 +3,12 @@
 // `min-height: 100vh` with a margin, then grows with every height it’s given, without end, and no height shows all of it.
 // In the transcript the cap stops it. Here, past that cap, Postbox tells the growth its own resize made from the app’s:
 //
-// - Growth while the frame stood still is the app’s own. It’s always given, and undoes what’s below.
+// - Growth while the frame stood still is the app’s own. It’s given, and what’s below starts over.
 // - Growth right after Postbox’s resize may be either, as a list can gain a row just then. After three in a row the
 //   frame stands still for a moment. Nothing more then, and growth again at the next height, means the app may follow
 //   its frame, so it’s asked: the frame goes back to the cap. Shorter there, it follows, and stays at the cap, the
-//   height it has in the transcript. No shorter, it gets its height back, and grows no more from a resize alone.
+//   height it has in the transcript, whatever grows in it, since a taller frame would show no more of it: until it’s
+//   shorter than the cap, or drawn anew. No shorter, it gets its height back, and grows no more from a resize alone.
 
 /** How soon after Postbox’s resize growth may be its doing, and how long the frame stands still to see. */
 export const SOON_MS = 500;
@@ -51,13 +52,13 @@ export function growth({ cap, size, measure, now = () => performance.now(), late
         is = { ...fresh(), stays: !follows, atCap: follows };
         return follows ? undefined : give(m.height);
       }
+      if (is.atCap && m.height > cap()) return;
       if (!ours || m.height <= cap()) {
-        if (is.atCap && !grew && m.height > cap()) return; // it follows its frame down, too
         cancel(timer);
         is = fresh();
         return give(m.height);
       }
-      if (is.stays || is.atCap) return;
+      if (is.stays) return;
       if (is.quiet) {
         is = { ...fresh(), tall: m.height, atCap: true };
         size();
