@@ -2,6 +2,26 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.35.0 (2026-12-14)
+
+### Features
+
+- **review:** an author’s update sends only what changes in its comments
+
+### Fixes
+
+- **review:** another’s exact words in an unnamed copy are theirs, the last ones too
+- **review:** a short update says the app has changed only where its review isn’t on that code
+- **review:** words with no name that may be another’s aren’t added as the author’s
+- **review:** files sent with changes to comments alone are refused
+- **review:** a region goes when its review stops being of an app
+- **review:** what an author sends is read as it’s meant in four more cases
+- **review:** a reviewer that said “not yet” is asked again when it’s answered
+- **review:** an update that changes nothing keeps the person’s old comments
+- **review:** a comment opened again after its review changed format is drawn, above the draft
+- **review:** an app’s review with a marked region can become a text
+- **guide:** a review requires the person who asked to approve it, not whoever asked for the draft
+
 ## 5.34.0 (2026-12-14)
 
 ### Features
