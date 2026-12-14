@@ -10,6 +10,7 @@ import { liveText } from './live-text.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
 import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
+import { askedFor } from './standing-ask.mjs';
 import { turnStep } from './step-text.mjs';
 import { newId } from './store.mjs';
 import { saveBackendState } from './store-outage.mjs';
@@ -56,6 +57,7 @@ function whatTheTurnIs(rt, se0, turn) {
     thread: { id: turn.threadId, title: thread?.title ?? '', kind: thread?.kind ?? 'thread' },
     handles: rt.personas.handles(),
     room: rt.sessions.roomOf(turn.threadId, se0),
+    asked: askedFor(rt, turn, se0.handle),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),

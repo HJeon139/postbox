@@ -138,7 +138,15 @@ export class ClaudeCodeAdapter {
     if (remote) checkRemoteClaude(remote, Boolean(attach));
     const cwd = remote ? remote.folder : await this.folderFor(persona, ctx.project);
     // On a host, each attachment is its copy in the folder of the host turn the message goes to.
-    const turned = turnGuide(message, { persona, session, handles: ctx.handles, room: ctx.room, project: ctx.project, brief: session?.brief });
+    const turned = turnGuide(message, {
+      persona,
+      session,
+      handles: ctx.handles,
+      room: ctx.room,
+      asked: ctx.asked,
+      project: ctx.project,
+      brief: session?.brief,
+    });
     const promptOn = (/** @type {string | null} */ turn) => formatMessage(turned.message, attachmentPaths(ctx, turn));
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
     // The project’s folder, and the folders the person added for this conversation (#66). On a host, none: they’re

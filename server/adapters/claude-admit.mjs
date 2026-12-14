@@ -44,7 +44,15 @@ export function addDirsFor(ctx, cwd) {
  * @returns {{ args: string[], prompt: string, guide: string }}
  */
 export function argsNow({ workRoot, cwd, session, message, ctx }) {
-  const turned = turnGuide(message, { persona: ctx.persona, session, handles: ctx.handles, room: ctx.room, project: ctx.project, brief: session?.brief });
+  const turned = turnGuide(message, {
+    persona: ctx.persona,
+    session,
+    handles: ctx.handles,
+    room: ctx.room,
+    asked: ctx.asked,
+    project: ctx.project,
+    brief: session?.brief,
+  });
   const id = ctx.state.claudeSessionId;
   const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null });
   return { args: [...args, ...STREAM_INPUT_ARGS], prompt: formatMessage(turned.message, attachmentPaths(ctx, null)), guide: turned.guide };

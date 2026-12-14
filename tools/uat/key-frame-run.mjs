@@ -12,6 +12,7 @@ import { clearDraft, commitOf, conditionsOf, EVENT_THRESHOLD, machineOf, measure
 import { formatReport, shownPath } from '../key-frame-report.mjs';
 import { summarize } from '../key-frame-stats.mjs';
 import { openBigRoom } from './big-room.mjs';
+import { openMidRoom } from './mid-room.mjs';
 
 const INPUTS = { keys: 40, warmup: 10, runs: 1, intervalMs: 50 };
 /** The big room’s size, as tools/uat/big-room.mjs seeds it by default: 1×. */
@@ -44,11 +45,12 @@ export async function openRunRoom({ out, facts, ...room }) {
 
 /**
  * What a scenario adds to its summary once its conversation is open: for `- seed: big-room`, the seeded room’s note,
- * after the room is measured when --measure-key-frame asks; for any other scenario, nothing.
+ * after the room is measured when --measure-key-frame asks; for `- seed: mid-room`, that room’s; for any other scenario, nothing.
  * @param {{ seed?: string }} scenario
  * @param {{ opt: Record<string, unknown>, dir: string } & Record<string, any>} room  what openRunRoom() takes, less out
  */
 export async function seededNote(scenario, { opt, dir, ...room }) {
+  if (scenario.seed === 'mid-room') return `\n\n${await openMidRoom({ ...room, scenario })}`;
   if (scenario.seed !== 'big-room') return '';
   return `\n\n${await openRunRoom({ ...room, scenario, out: keyFrameOut(opt, scenario, dir) })}`;
 }

@@ -8,8 +8,23 @@ import { join } from 'node:path';
 import { hostMode } from './hosts-options.mjs';
 import { tagRepo } from './hosts-stage.mjs';
 import { phasesOf, selectPhases } from './phases.mjs';
-import { compatBackends, parseScenario, releaseGate } from './scenario.mjs';
+import { backendsOf, compatBackends, parseScenario, releaseGate } from './scenario.mjs';
 import { unknownTriggers } from './triggers.mjs';
+
+/**
+ * The scenario with --backends over its own `- backends:`, so one scenario runs on any mix of models. A part it can’t
+ * read, or an agent the scenario doesn’t have, is refused rather than run on Claude.
+ * @param {any} scenario @param {string|undefined} spec
+ */
+export function placedOn(scenario, spec) {
+  if (!spec) return scenario;
+  const backends = backendsOf(spec);
+  const named = Object.keys(backends);
+  if (named.length !== spec.split(',').length) throw new Error(`--backends takes agent=backend:model, separated by commas, not “${spec}”.`);
+  const unknown = named.filter((h) => !scenario.agents.includes(h));
+  if (unknown.length) throw new Error(`--backends names @${unknown.join(', @')}, and the scenario’s agents are @${scenario.agents.join(', @')}.`);
+  return { ...scenario, backends: { ...scenario.backends, ...backends } };
+}
 
 /**
  * @param {Record<string, any>} opt  the runner’s options  @param {string} root  the checkout
@@ -19,7 +34,7 @@ export function runScenario(opt, root) {
   const scenarioFile = existsSync(opt.scenario) ? opt.scenario : join(root, 'tests', 'uat', 'e2e', 'scenarios', `${opt.scenario}.md`);
   const name = opt.scenario.replace(/^.*\//, '').replace(/\.md$/, '');
   // Host mode (#120): agents on other machines over ssh (--host), Claude Code only (tools/uat/hosts-options.mjs).
-  const parsed = parseScenario(readFileSync(scenarioFile, 'utf8'));
+  const parsed = placedOn(parseScenario(readFileSync(scenarioFile, 'utf8')), opt.backends);
   const phases = phasesOf(opt, parsed.phases.length);
   const { hosts, placement, scenario } = hostMode(opt, name, selectPhases(parsed, phases), tagRepo(root));
   const other = compatBackends(scenario);
