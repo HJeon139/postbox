@@ -311,7 +311,8 @@ test('the scenarios parse into phases the tester works through', () => {
     // uat-run.mjs --recheck reads a scenario’s name back from its run folder as word characters.
     assert.match(name, /^[\w-]+$/, name);
     const s = parseScenario(readFileSync(new URL(`${name}.md`, dir), 'utf8'));
-    assert.ok(s.phases.length >= 2 && s.phases.length <= (LONGER[name] ?? 3), name);
+    // A room on an issue of ours is one long phase: the person isn’t back before it’s over.
+    assert.ok(s.phases.length >= (s.repo ? 1 : 2) && s.phases.length <= (LONGER[name] ?? 3), name);
     assert.ok(
       s.agents.every((h) => personas.includes(h)),
       name,

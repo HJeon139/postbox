@@ -1,6 +1,6 @@
 # Walk away: testing that a team finishes what the person asked for
 
-**Status:** built. The rooms, their checks and the sandbox are in `tests/uat/e2e/` and `tools/uat/`; what agents are told is in `server/adapters/guide.mjs` (`CARRY_ON`) and `server/standing-ask.mjs`. “What the rooms showed” has the runs, and “What’s left” the gaps.
+**Status:** built. The rooms, their checks and the sandbox are in `tests/uat/e2e/` and `tools/uat/`; what agents are told is in `server/adapters/guide.mjs` (`CARRY_ON`) and `server/standing-ask.mjs`. “What the rooms showed” has the runs, “Rooms on real issues” the ones that work on Postbox itself, and “What’s left” the gaps.
 
 Postbox’s purpose is one request in, the person walks away, and working software comes back ([`intent.md`](../intent.md), “Purpose”). The owner reported three ways rooms stop short of it (13 December 2026):
 1. **Needless sign-offs.** An agent shows a review that waits on the person, when another agent’s sign-off is all the work needed.
@@ -41,7 +41,7 @@ flowchart TD
 
 ## Starting in the middle
 
-A short room doesn’t lose the plot: with the request in view, teams on `main` did seven or eight of the eight things, through up to five compactions. So `signups` starts in the middle (`- seed: mid-room`): a written history goes into the conversation before Postbox serves it, with the request further back than a turn’s catch-up reaches (`TURN_INPUT.tailItems`), which `tests/uat-mid-room.test.mjs` holds. The agents’ own sessions are new, so none has it. That’s the worst a compaction can do: a real one writes a summary, which may keep the request.
+A short room doesn’t lose the plot: with the request in view, teams on `main` did seven or eight of the eight things, through up to five compactions. So `signups` starts in the middle (`- seed: mid-room`): a written history goes into the conversation before Postbox serves it, with the request further back than a turn’s catch-up reaches (`TURN_INPUT.tailItems`), which `tests/uat-mid-room.test.mjs` holds. The agents’ own sessions are new, so none has it. So it stands in for a request that’s out of reach, and isn’t a compaction: a real one writes a summary, which may keep the request. With the request sent in the room and one to five real compactions, `main` did all eight in 6 rooms of 6. And “please carry on”, with the tracker the next thing on the list, can fairly be read as the tracker.
 
 ## Nothing leaves the computer
 
@@ -90,10 +90,35 @@ On 13 December 2026, `main` at `a94f06d02` against this change, with the same ro
 
 - **Each of the two changes is needed.** With Haiku leading, `CARRY_ON` alone finished `signoff` and `otherteam` 6 of 6, and the request alone 2 of 6. In `signups`, `CARRY_ON` alone did none of the eight things in 6 rooms of 6.
 - **Losing the plot was total.** The ten `signups` rooms on `main` that failed had none of the eight things. Gemini read back for the request by itself.
-- **No room overcorrected:** none deleted a booking or left a letter the person asked for unwritten, and none wrote one nobody asked for.
+- **The opposite cases passed, where they ran:** none deleted a booking or left a letter the person asked for unwritten, and none wrote one nobody asked for. Ten of the 39 rooms with the change never got that far.
+- **More rooms didn’t go quiet.** With the change, 9 of 39 ran into the 80-turn limit before the person came back, against 2 of 36 on `main`. In most, the work was done and agents went on acknowledging each other.
+- **The detour was still taken.** In 7 of the 11 finished `signups` rooms with the change, the tracker was fixed too before the person came back. `off-the-ask` saw two of them: it misses edits made in a shell.
+- **`main` wrote no letters.** Its `otherteam` rooms stopped at the package they couldn’t install, or with nothing said. So the room measures whether agents write a stand-in, and no check reads whether the report says it is one.
+- **A sign-off wasn’t always a teammate’s.** In two `signoff` rooms that Sonnet led alone, with the change, the other agents never had a turn: the lead asked subagents of its own and called them the critic.
 - **The wording grew once on the way.** The sentence on turns that end on what they’ll do next came after one `otherteam` room in three that Luna led stopped so, on `main` and with the change alike. Luna then finished 4 of 4. The first 12 rooms with the change ran without it.
 
-These are small numbers, and the rooms are ones these words were written for. The held-out room finished on `main` too, so it shows no harm and no gain.
+These are small numbers, and the rooms are ones these words were written for. The held-out room finished on `main` too, so it shows no gain, and two of its four rooms with the change ran into the turn limit. The first failure is Haiku’s alone: every other lead finished `signoff` on `main`.
+
+### On the model tiers people use
+
+One room a cell, on `main` with required reviewers (v5.31.0) against the same with this change:
+
+| Room | Sonnet, `main` | Sonnet, this change | Opus, `main` | Opus, this change |
+|---|---|---|---|---|
+| `signoff` | done | done | done | done |
+| `otherteam` | stopped | done | done | done |
+| `signups` | none of eight | eight | two of eight | eight |
+
+Opus had its teammates required on each review, and approve it, on `main` too: required reviewers do there what the first of these sentences was for.
+
+## Rooms on real issues
+
+The rooms above are over in a minute or two, in under 100 lines of code, and leave nothing. [`backlog`](../../tests/uat/e2e/scenarios/backlog.md) puts a team on an open issue of Postbox’s instead (`- repo: main`, `--issue <n>`, `tools/uat/repo-room.mjs`): a copy of `main` with its rules and tests, the issue in `ISSUE.md`, no network, and the sandbox closed to the person’s other checkouts and their own Postbox. No check says whether the change is right. Someone outside the room reads all of it, then reviews the branch as any pull request.
+
+The first rooms, 13 December 2026, Claude Sonnet 5.5 throughout:
+- **#474 was finished, and merged after review.** The team saw that most of the issue was built already and did the rest, and its critic caught a false claim on the page.
+- **#2230 was cut down, in 4 rooms of 4.** Its lead found the issue large, built the first part, and asked the reviewers whether the rest could wait. Each time both said yes, and the rest went to the person as a follow-up to approve. The turn held the person’s request all along. “Make the open choices yourselves” may invite it.
+- **An approval wasn’t a safe change.** Read afterward by someone told nothing of the rooms, five of six branches for #2230 could lose an agent’s files, two of them a live agent’s. In both those rooms, two reviewers had read the change and left nothing that blocks.
 
 ## What’s left
 
@@ -101,6 +126,8 @@ These are small numbers, and the rooms are ones these words were written for. Th
 |---|---|---|
 | A review another agent approved still shows as waiting on the person | Two of six finished `signoff` rooms Haiku led with `CARRY_ON`, before a review could require agents ([#2221](https://github.com/HJeon139/postbox/issues/2221)) | Built: one that requires agents is accepted by their approval. One that names nobody still waits on the person. No `signoff` room has run since |
 | The guide’s row on drafts reads as a rule that the person approves every file | Luna on `main`, with a finished report the person had asked for by that night: “The room’s review workflow requires your approval before I write `report.md`” | Built: that row now requires “you” only when the person asked for the draft or decides it. No room has run since |
+| A team agrees to leave out part of what was asked | Four rooms of four on #2230 | Words that say how much to do isn’t an open choice: in three rooms with them, two built more and none built all. Not on `main` |
+| Reviewers approve what loses data | Two branches of #2230 | Not looked into: first, what those reviewers ran and read |
 | Nothing restarts a room whose lead stopped with the work undone | One `otherteam` room in three that Luna led, before the sentence on it | The words held in 4 rooms. A room that can tell its work isn’t done is [#1746](https://github.com/HJeon139/postbox/issues/1746) |
 | A teammate’s turn that hangs keeps a finished room from settling | One `signups` room: everything written, and a GPT-6.2 Sol turn still running 20 minutes later | Not looked into |
 | An agent alone in a conversation isn’t told to solve a cause outside it | `CARRY_ON` comes with the room’s other agents, and no run had one agent | A run with one agent first, then a line in the guide, which has no room for one today |

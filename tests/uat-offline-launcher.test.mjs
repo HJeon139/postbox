@@ -31,6 +31,7 @@ test('the proxy connects to the model vendors’ hosts over TLS, and to nothing 
 test('the sandbox’s rules refuse connections, Apple events and opening an app, and this computer’s ports stay open', () => {
   for (const rule of ['(deny network-outbound)', '(allow network-outbound (remote ip "localhost:*"))', '(deny appleevent-send)', '(deny lsopen)'])
     assert.ok(PROFILE.includes(rule), rule);
+  assert.ok(PROFILE.includes('(remote unix-socket (regex #"^/private/(tmp|var/folders/[^/]+/[^/]+/T)/pb"))'), 'only the sockets Postbox’s tests make');
   const env = proxyEnv({ KEEP: '1' }, 4000);
   assert.equal(env.HTTPS_PROXY, 'http://127.0.0.1:4000');
   assert.match(String(env.NO_PROXY), /127\.0\.0\.1/, 'Postbox’s own server isn’t behind the proxy');
