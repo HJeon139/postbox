@@ -98,6 +98,9 @@ export const PENDING = {
   ],
   // the item a repeated send's first try posted, and its conversation, either maybe behind a held commit (#1138, #1292)
   'send-message.mjs': ['repeatOf', 'repeatOf'],
+  // Whether an entry’s message waits for a file still uploading decides the take, the message as written is what an
+  // upload’s end patches, and whether another of its files is still uploading decides whether one not begun fails, a message held behind a commit included (#2064).
+  'arriving-uploads.mjs': ['waitsForFile', 'stillArriving', 'settleItem'],
   // A reply that asks a person (#1742): the message its turn took, for its sender; the session and the asks it keeps,
   // as the reply’s mark is written; and every session’s asks on a view. Each may be behind a held commit, as the reply is.
   'person-mentions.mjs': ['peopleAsked', 'keep', 'markAsks', 'readAsks', 'readAsks', 'readAsks', 'nextAsk'],

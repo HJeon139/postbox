@@ -9,6 +9,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { appCheckText } from './app-check-status.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
+import { uploadNote } from './message-attachments.mjs';
 import { skippedLine } from './review-skips.mjs';
 import { standsText } from './review-stands.mjs';
 
@@ -203,7 +204,7 @@ function attachedText(memory, list, reader) {
   const names = list.map((a) => {
     const name = a.name ?? a.path;
     const where = reader && !remote ? memory.assets.attachmentPath(reader.threadId, a) : null;
-    return where ? `${name} at ${where}` : name;
+    return `${where ? `${name} at ${where}` : name}${uploadNote(a)}`;
   });
   const note = remote ? ' Your host can’t open attachments from earlier messages yet: ask the person to paste what you need.' : '';
   return ` [attached: ${names.join(', ')}]${note}`;

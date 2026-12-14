@@ -15,7 +15,7 @@ import { keptIfShown } from '../review-files.mjs';
 import { isSkipCode } from '../review-skips.mjs';
 import { recordedTools } from '../scheduled-wakes.mjs';
 import { withUrgent } from '../subagent-end.mjs';
-import { closedTo, READ_TOOLS } from '../tool-gate.mjs';
+import { closedTo, READ_TOOLS, unsaved } from '../tool-gate.mjs';
 import { linkOf } from './turns-need.mjs';
 import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, send, sessionOfTurn } from './turns-shared.mjs';
 
@@ -40,7 +40,7 @@ export async function onTool(rts, hostId, m) {
   const se = sessionOfTurn(rts, m.turn);
   // Read as written: a reply kept behind a held commit still answers the repeat, which isn’t applied again (#623, #439).
   const done = se && keptReplies(remoteOf(rts, se.id)).find((r) => r.turn === m.turn && r.id === m.id);
-  if (done) return void send(link, 'reply', { turn: m.turn, id: m.id, ok: done.ok, text: done.text });
+  if (done) return answerSaved(rts, link, m, done);
   if (rts.applying.has(k)) return;
   const live = rts.byTurn.get(m.turn);
   // A call from a turn that was stopped or has ended is refused, as on the laptop (#126).
@@ -75,7 +75,19 @@ export async function onTool(rts, hostId, m) {
   // What an update left out, whose agent read “sent” (designs/architecture/review-updates.md, “What the author is told”).
   else if (queued && r.left)
     rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host went through, but not all of it: ${cutText(r.left, 2000)}`);
-  send(link, 'reply', { turn: m.turn, id: m.id, ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.') });
+  return answerSaved(rts, link, m, { ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.') });
+}
+
+/**
+ * Answers a call once what it wrote, and the reply kept for its repeats, are on disk (tool-gate.mjs, unsaved). When they
+ * can’t be, an asked call’s agent is told. A queued one gets no reply, as one the write gate refuses: the host drops a
+ * call once it’s answered, so unanswered, it sends it again.
+ * @param {RemoteTurns} rts @param {any} link @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m @param {{ ok: boolean, text: string }} r
+ */
+async function answerSaved(rts, link, m, { ok, text }) {
+  const lost = await unsaved(rts.rt, m.name);
+  if (!lost) send(link, 'reply', { turn: m.turn, id: m.id, ok, text });
+  else if (toolRoute(m.name, m.args) !== 'queue') send(link, 'reply', { turn: m.turn, id: m.id, ok: false, text: lost });
 }
 
 /**

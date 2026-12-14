@@ -29,6 +29,9 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
   if (repeat) return repeat;
   text = cutText(String(text), 50000);
   attachments = rt.assets.sentAttachments(attachments);
+  // Send now takes its entry at once, so one whose file is still on its way is sent as any message: it goes once the file
+  // arrives, and stops no turn for a file it can’t give yet.
+  if (rt.uploads.awaited(attachments)) sendNow = false;
   if (!text.trim() && !attachments.length) throw httpError(400, 'Write a message or attach a file first.');
   const { named, all, handles } = mentionedIn(rt, threadId, text);
   const personasOf = (/** @type {string[]} */ hs) => hs.map((h) => rt.personas.byHandle(h)).filter(Boolean);
@@ -41,10 +44,7 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
   // so it doesn’t keep them from hearing (#2261).
   rt.placement.refuseUnregisteredSend(personasOf(named));
   const targets = targetsOf(rt, t, personasOf(handles));
-  // With run clocks on: Send now would start a turn a clock holds, which it would only hold (#1526).
-  if (sendNow && rt.runClock) for (const { se } of targets) refuseWhileHeld(rt, se.id, 'send-now');
-  // Send now is a change of course (stopForSendNow), also for one already exiting from a plain Stop (#1040).
-  if (sendNow) for (const { se } of targets) queue.stopForSendNow(rt, se.id);
+  if (sendNow) changeCourse(rt, targets);
   // Posted when it’s sent, with one entry per agent it goes to (designs/rooms-at-scale.md, “What an entry is”): a busy
   // agent’s waits in its inbox, which its queue lists, and an idle one’s starts its turn (#1404).
   // The sender is kept now: nothing can refuse the send any more, and the turn it starts is worded as it posts, which
@@ -53,12 +53,18 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
   const { item } = queue.postUserMessage(
     rt,
     threadId,
-    { text, attachments },
+    // A file still uploading is the stored file if its upload already landed, or waits for it (#2064).
+    { text, attachments: rt.uploads.attached(attachments, sender?.id) },
     targets.map(({ se }) => se.handle),
     { ...(sender ? { personId: sender.id } : {}), ...(all ? { toAll: true } : {}) },
   );
   const entries = targets.map(({ se }) =>
     rt.delivery.send({ sessionId: se.id, threadId, source: 'person', itemId: item.id, from: 'you', retryId }, { wake: false }),
+  );
+  rt.uploads.posted(
+    threadId,
+    item,
+    entries.map((e) => e.sessionId),
   );
   // Send now goes alone: a turn takes its entry ahead of the rest, which wait for the turn after it.
   for (const e of entries) {
@@ -67,6 +73,14 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
   }
   const queued = entries.filter((e) => rt.delivery.waiting(e.sessionId).some((x) => x.id === e.id));
   return queued.length ? { item, queued } : { item };
+}
+
+/** Send now stops what its agents are doing. @param {any} rt @param {{ se: any }[]} targets */
+function changeCourse(rt, targets) {
+  // With run clocks on, it would start a turn a clock holds, which it would only hold (#1526).
+  if (rt.runClock) for (const { se } of targets) refuseWhileHeld(rt, se.id, 'send-now');
+  // Also for one already exiting from a plain Stop (#1040).
+  for (const { se } of targets) queue.stopForSendNow(rt, se.id);
 }
 
 /**

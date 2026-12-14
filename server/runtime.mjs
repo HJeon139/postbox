@@ -9,6 +9,7 @@ import { listProcesses } from './adapters/process-group.mjs';
 import { runAgentCommand } from './agent-commands.mjs';
 import { sendAppMessage } from './app-entries.mjs';
 import { Apps } from './app-service.mjs';
+import { ArrivingUploads } from './arriving-uploads.mjs';
 import { askQuestions, questionBlocks, tellCutOffAnswers } from './ask-question.mjs';
 import { asksPort } from './asks-port.mjs';
 import { Assets } from './asset-service.mjs';
@@ -60,7 +61,7 @@ import { deleteSession, deleteSessionsOf, deleteThread } from './session-lifecyc
 import { Sessions } from './sessions.mjs';
 import { clearSummaryPending, shareText, shareToConversation, summarizeBack, summarizing } from './share-back.mjs';
 import { agentWake, bumpSideLink, resolveHop } from './side-threads.mjs';
-import { watchStore } from './store-outage.mjs';
+import { gated, watchStore } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { Summaries } from './summary-service.mjs';
 import { Threads } from './threads.mjs';
@@ -133,6 +134,8 @@ export class Runtime {
     // holds is past the cap. An entry's size is its text until Turns gives it as turn-input.mjs's entryLine (step 3).
     // What an entry takes of a turn’s budget: its line as the turn gives it (turn-input.mjs), cut at its own ceiling.
     this.delivery = new Delivery({ store, bus: this.bus, running: this.running, chainHeld: () => false, sizeOf: entrySize(store) });
+    // The person’s messages sent while their files upload, whose entries wait for the files (#2064).
+    this.uploads = new ArrivingUploads({ store, threads: this.threads, delivery: this.delivery, gated: (fn) => gated(this, fn) });
     // Turns: the one way a turn starts, each start one of its steps (server/turn-service.mjs), reaching waiting code
     // only through its asks port. A card that opens closes the turn’s reply segment, synchronously, before the card
     // offers its need, so the reply goes on below it (designs/architecture/services.md, “card.opened must be synchronous”).

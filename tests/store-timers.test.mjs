@@ -53,6 +53,7 @@ const PLACED = {
   'narration/narrator.mjs': 1, // stops the narrator: no store
   'net-fetch.mjs': 1, // net.fetch’s deadline, which ends a fetch: no store
   'net-fetch-line.mjs': 1, // the wait between patches of a fetch’s activity step: gated, skips its patch while closed
+  'arriving-uploads.mjs': 2, // a message’s wait for an upload that never began, which fails it: gated; and forgetting an ended upload’s outcome: memory only (#2064)
   'permission-cards.mjs': 1, // expireWait: gated
   'turn-run.mjs': 1, // a microtask: a host turn attached again while its run clock holds the agent is stopped as its adapter follows it; Stop is allowed while closed
   'http-server.mjs': 2, // a request body must keep moving from its arrival until it has all arrived (#2022), and as Postbox quits, an answer nobody reads is cut off (#2219): each closes connections, no store
@@ -141,6 +142,7 @@ const GATED = [
   'claude-mirror.mjs',
   'kept-jobs.mjs',
   'net-fetch-line.mjs',
+  'arriving-uploads.mjs',
   'permission-cards.mjs',
   'run-clock.mjs',
   'thread-summary.mjs',

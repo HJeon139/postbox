@@ -9,6 +9,7 @@ import { linesOnTheirWay } from './outbox.mjs';
 import { unkeptMessages } from './outbox-store.mjs';
 import { correctionsIn } from './review-correct.mjs';
 import { keptReview } from './review-draft-store.mjs';
+import { uploadsGoing } from './uploads-going.mjs';
 
 /** What’s open over the page, or fills it. */
 const OPEN = '.backdrop, .menu, .rv-full, .fullscreen';
@@ -68,7 +69,8 @@ const plays = () => [...document.querySelectorAll('video, audio')].some((m) => !
 const inApp = () => document.hasFocus() && document.activeElement instanceof HTMLIFrameElement;
 
 /** What the browser or the server was to keep, and hasn’t: each is asked of the module that keeps it. */
-const unkept = () => unkeptComposer() || unkeptFiles() || unkeptMessages() || linesOnTheirWay() || unsavedApps();
+// An upload still going counts after its message is sent too (#2064): a load would stop it, and the file wouldn’t arrive.
+const unkept = () => unkeptComposer() || unkeptFiles() || uploadsGoing() || unkeptMessages() || linesOnTheirWay() || unsavedApps();
 
 /** Whether a load now would lose something of the person’s. Where the browser refuses to say what it keeps, it would. */
 export function unsent() {

@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.37.0 (2026-12-14)
+
+### Features
+
+- **uploads:** send a message while its files still upload
+
+### Fixes
+
+- **uploads:** an agent never starts before its file can be read, and no wait outlasts its reason
+
 ## 5.36.1 (2026-12-14)
 
 ### Fixes

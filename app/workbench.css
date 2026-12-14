@@ -953,6 +953,9 @@ html.store-down .sidepanel { padding-bottom: 44px; }
 .composer .hint .mock-tag { line-height: 12px; vertical-align: top; }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; }
 .att { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 9px; border-radius: 6px; background: var(--chip); border: 1px solid var(--line); font-size: 12px; }
+/* A sent file that’s uploading, or that didn’t arrive and says why, may take more than a line (#2064). */
+.att[data-upload] { height: auto; min-height: 28px; max-width: 100%; padding-block: 4px; overflow-wrap: anywhere; }
+.att[data-upload="failed"] { flex-wrap: wrap; }
 .att .thumb { width: 18px; height: 18px; border-radius: 3px; background: var(--line); display: grid; place-items: center; color: var(--dim); }
 /* An image attachment: a fixed 4:3 box, so nothing moves while it loads. The whole card opens the full image. */
 .att-image { display: inline-flex; flex-direction: column; gap: 4px; width: 172px; padding: 5px; border-radius: 6px; background: var(--chip); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: 12px; }

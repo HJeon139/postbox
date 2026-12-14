@@ -86,6 +86,7 @@ const WRITE_ROUTES = {
   'PUT ^\\/api\\/projects\\/([^/]+)\\/push-url$': ['/api/projects/pr_none/push-url'],
   'DELETE ^\\/api\\/projects\\/([^/]+)$': ['/api/projects/pr_none'],
   'POST /api/files': ['/api/files'],
+  'POST ^\\/api\\/uploads\\/([^/]+)\\/stop$': ['/api/uploads/up_none/stop'],
   'POST ^\\/api\\/apps\\/([^/]+)\\/(check|event|note|state|query|open|publish|animating)$': [
     '/api/apps/ap_none/check',
     '/api/apps/ap_none/event',

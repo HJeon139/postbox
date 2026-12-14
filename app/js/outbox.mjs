@@ -9,6 +9,7 @@ import { dropUnsent, keepUnsent, takeUnsent } from './outbox-store.mjs';
 import { ask } from './requests.mjs';
 import { inOrder } from './send-chain.mjs';
 import { say, toast } from './ui.mjs';
+import { asItIsNow } from './uploads-going.mjs';
 
 /**
  * What has left a composer and isn’t in its conversation yet (#2102): each shows as a row there from the press, so the
@@ -87,6 +88,12 @@ function retrySoon() {
   }, delay);
 }
 
+/** An attachment as a try sends it: the file its upload has become since, if it has (#2064). @param {any} a */
+const asSent = (a) => {
+  const now = asItIsNow(a);
+  return now?.fileId ? now : a;
+};
+
 /**
  * Sends the person’s message. `clientId` names it for the server, which stores one message per id, so a try sent again
  * after its response was lost isn’t posted twice (#1138): the outbox keeps it with the message. It shows as being sent
@@ -101,10 +108,13 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
     // With no control held (ask): the composer has emptied itself, so its Send takes the next message at once. And one
     // after another for a conversation (send-chain.mjs), so two sent quickly post in the order they were sent. One
     // that fails offline leaves the chain for the outbox, and a later one may post ahead of it.
-    const r = await inOrder(`send ${threadId}`, () => ask(`/api/threads/${threadId}/messages`, { text, attachments, sendNow, clientId }));
+    const r = await inOrder(`send ${threadId}`, () =>
+      ask(`/api/threads/${threadId}/messages`, { text, attachments: attachments.map(asSent), sendNow, clientId }),
+    );
     dropUnsent(clientId);
     posted = r.item?.id ?? null;
-    if (r.queued) say('Queued. It sends when the agent finishes.');
+    const uploads = r.item?.attachments?.some((/** @type {any} */ a) => a.upload === 'arriving');
+    if (r.queued) say(uploads ? 'Sent. The agent gets it once its files arrive.' : 'Queued. It sends when the agent finishes.');
     retries = 0;
     return true;
   } catch (e) {
@@ -114,8 +124,9 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
       else retrySoon(); // first, so the repaint knows which try comes next
       return true;
     }
-    toast({ title: 'Your message didn’t send', text: e.message, level: 'blocking' });
-    putBack(threadId, text, attachments);
+    const gone = putBack(threadId, text, attachments);
+    const lost = gone.length ? ` ${gone.join(', ')} didn’t finish uploading, so attach ${gone.length > 1 ? 'them' : 'it'} again.` : '';
+    toast({ title: 'Your message didn’t send', text: `${e.message}${lost}`, level: 'blocking' });
     dropUnsent(clientId); // once its draft is kept
     return false;
   } finally {
