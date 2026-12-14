@@ -30,6 +30,7 @@
 import { MAX_HOP_LIMIT } from '../../shared/limits.mjs';
 import { filesOf } from './fixtures.mjs';
 import { expectsOf } from './picture-choice.mjs';
+import { repoOf } from './repo-room.mjs';
 import { switchedTo } from './switch-triggers.mjs';
 import { judgeOf } from './visual-judge.mjs';
 
@@ -136,6 +137,8 @@ export function parseScenario(md) {
     github: meta.github === 'real' ? 'real' : 'none',
     // `- outside: none`: its agents reach nothing outside this computer (tools/uat/offline-launcher.mjs).
     outside: meta.outside === 'none' ? 'none' : 'open',
+    // `- repo: main`: the workspace is this repository, with the issue --issue names (tools/uat/repo-room.mjs).
+    repo: repoOf(meta.repo, meta.outside),
     summary: lines.filter((l) => l && !l.startsWith('#') && !/^- [\w-]+: /.test(l)).join('\n'),
     steps: count(meta.steps),
     // `- chain-limit: 3` (#508): the chain limit the run’s Postbox enforces (POSTBOX_CHAIN_LIMIT, shared/limits.mjs), so a

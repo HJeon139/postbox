@@ -116,6 +116,8 @@ const { values: opt } = parseArgs({
     compat: { type: 'boolean', default: false },
     // Over the scenario’s `- backends:`, such as critic=codex:gpt-6-luna (tools/uat/run-scenario.mjs, placedOn).
     backends: { type: 'string' },
+    // The issue a `- repo: main` scenario’s team works on (tools/uat/repo-room.mjs).
+    issue: { type: 'string' },
     // Host mode’s options (#120, tools/uat/hosts-options.mjs).
     ...HOST_OPTIONS,
     // With `- seed: big-room`, measure the room and write its report here (#508, tools/uat/key-frame-run.mjs).

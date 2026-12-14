@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { findAgy } from '../../server/adapters/antigravity-cli.mjs';
 import { findClaude } from '../../server/adapters/claude-code.mjs';
 import { findCodex } from '../../server/adapters/codex-models.mjs';
+import { closedTo } from './repo-room.mjs';
 
 const LAUNCHER = join(import.meta.dirname, 'offline-launcher.mjs');
 /** Each backend the launcher covers: the variable Postbox reads its CLI from, and where its real one is. */
@@ -31,7 +32,7 @@ export function outsideEnv(scenario, dir) {
   }
   const folder = join(dir, 'offline');
   mkdirSync(folder, { recursive: true });
-  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl') };
+  const env = { POSTBOX_UAT_OUTSIDE_LOG: join(folder, 'refused.jsonl'), ...(scenario.repo ? { POSTBOX_UAT_CLOSED: closedTo() } : {}) };
   for (const [name, { bin, real }] of Object.entries(CLIS)) {
     const script = join(folder, name);
     writeFileSync(script, `#!/bin/sh\nexec ${[process.execPath, LAUNCHER, real(process.env)].map(quoted).join(' ')} "$@"\n`);

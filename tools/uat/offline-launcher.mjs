@@ -93,7 +93,8 @@ async function run() {
     if (log) appendFileSync(log, `${JSON.stringify({ at: Date.now(), refused: target })}\n`);
   });
   const { port } = /** @type {import('node:net').AddressInfo} */ (proxy.address());
-  const args = ['-p', PROFILE, real, ...withoutConnectors(argv)];
+  // What else this run closes: a room on this repository keeps its agents out of the other checkouts (repo-room.mjs).
+  const args = ['-p', `${PROFILE}\n${process.env.POSTBOX_UAT_CLOSED ?? ''}`, real, ...withoutConnectors(argv)];
   const child = spawn('/usr/bin/sandbox-exec', args, { stdio: 'inherit', env: proxyEnv(process.env, port) });
   // A signal to the group reaches the CLI directly, as in claude-launcher.mjs; one to this process alone is passed on.
   process.on('SIGINT', () => {});
