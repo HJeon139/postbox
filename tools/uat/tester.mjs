@@ -297,6 +297,30 @@ export function askOnce({ cwd, model, prompt, schema, budgetUsd = 2, run = spawn
 }
 
 /**
+ * One tester step’s arguments: its first starts a session with the system prompt, and the rest resume it.
+ * @param {{ model: string, session: string|null, system: string, budgetUsd: number }} o
+ */
+const stepArgs = ({ model, session, system, budgetUsd }) => [
+  '-p',
+  '--output-format',
+  'json',
+  '--model',
+  model,
+  '--json-schema',
+  JSON.stringify(SCHEMA),
+  '--tools',
+  'Read',
+  '--setting-sources',
+  'project',
+  ...signIn(),
+  '--permission-mode',
+  'default',
+  '--max-budget-usd',
+  String(budgetUsd),
+  ...(session ? ['--resume', session] : ['--system-prompt', system]),
+];
+
+/**
  * @param {{ cwd: string, model: string, budgetUsd: number, log: (line: string) => void, run?: typeof spawn }} opts  run: a fake spawn, in tests
  */
 export function createTester({ cwd, model, budgetUsd, log, run = spawn }) {
@@ -304,25 +328,7 @@ export function createTester({ cwd, model, budgetUsd, log, run = spawn }) {
   let spent = 0;
   const ask = (prompt, system) =>
     new Promise((resolve, reject) => {
-      const args = [
-        '-p',
-        '--output-format',
-        'json',
-        '--model',
-        model,
-        '--json-schema',
-        JSON.stringify(SCHEMA),
-        '--tools',
-        'Read',
-        '--setting-sources',
-        'project',
-        ...signIn(),
-        '--permission-mode',
-        'default',
-        '--max-budget-usd',
-        String(Math.max(0.5, budgetUsd - spent)),
-        ...(session ? ['--resume', session] : ['--system-prompt', system]),
-      ];
+      const args = stepArgs({ model, session, system, budgetUsd: Math.max(0.5, budgetUsd - spent) });
       const child = run(process.env.POSTBOX_CLAUDE_BIN ?? 'claude', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
       let out = '';
       let err = '';
