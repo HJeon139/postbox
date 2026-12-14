@@ -12,15 +12,17 @@ import { standsText } from './review-stands.mjs';
 import { askedStill } from './review-turns.mjs';
 
 /**
- * Every open review of an app in its conversation, whoever showed it, with the thread each is in.
+ * Every open review of an app in its conversation, whoever showed it, with the thread each is in. Only that
+ * conversation’s threads are looked through, so no other room’s history is read for it.
  * @param {any} apps @param {any} app @returns {{ where: string, found: any }[]}
  */
 function reviewsOf({ store, threads }, app) {
   const room = threads.conversationToWrite(app.threadId);
-  return Object.keys(store.pending.threads()).flatMap((where) =>
+  const here = Object.keys(store.pending.threads()).filter((where) => threads.conversationToWrite(where) === room);
+  return here.flatMap((where) =>
     store.pending
       .appReviews(where)
-      .filter((/** @type {any} */ it) => it.block.appId === app.id && threads.conversationToWrite(where) === room)
+      .filter((/** @type {any} */ it) => it.block.appId === app.id)
       .map((/** @type {any} */ found) => ({ where, found })),
   );
 }

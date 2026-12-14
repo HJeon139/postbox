@@ -125,7 +125,14 @@ test('the outcome of the old code goes with its verdicts, and a review of it in 
   s.ok(s.rt.toolsFor(there.id).show_block({ block: { ...REVIEW, id: 'far' } }));
   await s.review('critic', 'approve');
   s.ok(s.tools('author').update_block({ block: { id: 'plan', outcome: 'Shipped v1.' } }));
+  const read = /** @type {string[]} */ ([]);
+  const { appReviews } = s.store.pending;
+  s.store.pending.appReviews = (/** @type {string} */ where) => {
+    read.push(where);
+    return appReviews(where);
+  };
   s.app({ code: code('v2') });
+  assert.ok(read.includes(s.t.id) && !read.includes(far.id), 'no other conversation’s history is looked through');
   assert.deepEqual([s.rev(), s.item().block.outcome], [2, undefined]);
   assert.equal(s.store.items(far.id).find((/** @type {any} */ i) => i.block?.id === 'far').revision, undefined);
   await s.done();
