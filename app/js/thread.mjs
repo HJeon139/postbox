@@ -28,7 +28,7 @@ import { goToItem } from './go-to-item.mjs';
 import { focusComposer, hopBlock } from './hop-card.mjs';
 import { drawnOr } from './item-boundary.mjs';
 import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
-import { beyondItem } from './item-ranges.mjs';
+import { beyondItem, showBeyond } from './item-ranges.mjs';
 import { keepLive } from './md-enhance.mjs';
 import { agentMenu, agentsFor } from './mention-menu.mjs';
 import { messageActions } from './message-actions.mjs';
@@ -43,9 +43,9 @@ import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
 import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
-import { hasFull, redrawnFull } from './review-full.mjs';
+import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
+import { findMark, noteOf } from './review-mark.mjs';
 import { versionOf } from './review-marks.mjs';
-import { FULL_CLOSED } from './review-view.mjs';
 import { ringFor } from './ring.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
@@ -57,7 +57,7 @@ import { failedOnHost, hostChanged, hostEnd, hostTurnsList, markRemote, ranHere 
 import { threadMenu } from './thread-menu.mjs';
 import { announceStreaming, openMenu, say, toast } from './ui.mjs';
 import { viewAskBlock } from './view-ask-card.mjs';
-import { jumpBack } from './view-jump.mjs';
+import { keepUsed } from './view-jump.mjs';
 import { drawUntilPainted } from './view-skip.mjs';
 import { mountView } from './view-state.mjs';
 import { welcome } from './welcome.mjs';
@@ -115,7 +115,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const hostTurns = hostTurnsList(threadId);
 
   const draw = (it, prev) => {
-    const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => rerender(it.id) };
+    const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => redrawForPerson(it.id), answered };
     const node = renderItem(it, prev, ctx);
     messageActions(node, it, ctx);
     node.dataset.key = it.id;
@@ -133,14 +133,17 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const rerender = (id) => {
     const list = itemsOf(threadId);
     const i = placeIn(threadId, id);
-    // An item outside the window isn’t on the page; it draws from the state when it’s mounted.
-    if (i < 0 || (win && !nodes.has(id))) return;
     const old = nodes.get(id);
+    // A review full screen stays on the page until it closes, though a revision moved it past what’s loaded (#2217).
+    const it = i < 0 && hasFull(old) ? showBeyond(client.ranges.get(threadId), threadId, id) : list[i];
+    const prev = i < 0 ? list.at(-1) : list[i - 1];
+    // An item outside the window isn’t on the page; it draws from the state when it’s mounted.
+    if (!it || (win && !nodes.has(id))) return;
     // Keep focus, and the caret, inside a block that’s being edited.
     const back = holdFocus();
-    const n = render(list[i], list[i - 1]);
+    const n = render(it, prev);
     if (redrawnFull(old, n)) {
-      noteDrawn(/** @type {HTMLElement} */ (old), list[i], list[i - 1]);
+      noteDrawn(/** @type {HTMLElement} */ (old), it, prev);
       return back();
     }
     replaceTranscriptItem(old, n, view);
@@ -150,6 +153,17 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // An item that now draws nothing, or something again, moves the speaker line to or from the one after it (#1654),
     // in place where it can, so an app there keeps its frame.
     if (old && old.hidden !== n.hidden && list[i + 1]) speakerLine(list, i + 1);
+  };
+  /** The person answered something here: focus goes to the message box, and the view back to its end if a field stopped that. */
+  const answered = () => {
+    focusComposer();
+    view.answered();
+  };
+  /** The person asked for it, in the item: what they used there stays where it is (view-jump.mjs). */
+  const redrawForPerson = (/** @type {string} */ id) => {
+    const old = nodes.get(id);
+    if (old) keepUsed(old);
+    rerender(id);
   };
   /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
   const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
@@ -218,26 +232,22 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
   openThread(threadId);
   all();
-  const view = mountView({ el, inPanel, nodes, was });
+  const view = mountView({ el, inPanel, nodes, was, marks: { note: noteOf, find: findMark } });
   placing(threadId, inPanel, view.keep);
   // The main pane skips items off screen, whose contents then leave the accessibility tree, so each says its place
   // (#1048, item-places.mjs).
   if (!inPanel) countItems(el);
   if (!inPanel) nameOnFocus(el);
 
-  // A review full screen that an update moves to the end stays where it is until it closes: moved, its box would lose the
-  // person’s scroll (review-full.mjs). Then the page is built again, in order, around the review, which stays where it
-  // was on the screen, with focus on its button: what was above it can be thousands of pixels from its new place (#2243).
+  // Whether an update moved a review full screen to the end: it stays where it is until it closes (backInPlace).
   let moved = false;
-  el.addEventListener(FULL_CLOSED, (e) => {
-    if (!moved) return;
-    const id = /** @type {HTMLElement} */ (e.target).dataset.blockItem ?? '';
-    const top = nodes.get(id)?.getBoundingClientRect().top ?? 0;
-    heard({ type: 'load', data: { anchor: id } });
-    const review = nodes.get(id);
-    if (!review) return;
-    jumpBack(review, top);
-    /** @type {HTMLElement | null} */ (review.querySelector('.rv-full-btn'))?.focus({ preventScroll: true });
+  backInPlace(el, nodes, {
+    isMoved: () => moved,
+    rebuild: (id) => {
+      const at = placeIn(threadId, id) >= 0 ? id : itemsOf(threadId).findLast((it) => it.kind === 'moved' && it.itemId === id)?.id;
+      heard({ type: 'load', data: { anchor: at } });
+      return at;
+    },
   });
   const heard = (/** @type {any} */ ch) => {
     // A resync that couldn’t load this conversation’s items loads them now, and with the window turned off, all of them.
@@ -276,7 +286,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       const list = itemsOf(threadId);
       const at = placeIn(threadId, d.stub.id);
       const back = holdFocus();
-      // Drawn while the old one is on the page, so a review the person is in keeps their place in it (review-place.mjs),
+      // Drawn while the old one is on the page, so its diagrams and videos move to it (keepLive),
       // and on the page at its real size before the old one goes: a page shorter in between clamps the view, which then
       // reads as the person’s scroll (#2243).
       const drawn = nodes.has(d.id) && !d.past && (!win || win.to === win.total) ? render(list[list.length - 1], list[list.length - 2]) : null;
@@ -291,14 +301,13 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
         nodes.set(d.stub.id, stub);
       }
       nodes.delete(d.id);
-      view.moved(d.id, d.stub.id);
+      view.moved(d.id, d.stub.id, drawn?.querySelector('.rv-box') ? drawn : null);
       // The message after it now follows the stub, so whether it names its speaker can change.
       if (list[at + 1] && list[at + 1].id !== d.id) speakerLine(list, at + 1);
       view.release();
       // Moved past what's loaded, while you read higher up (item-ranges.mjs): its stub alone; it counts on the pill.
       if (d.past) win?.restub(d.stub, d.id);
       else if (!win || win.moved(d.stub, list[list.length - 1])) appendNew(list, list.length - 1, drawn);
-      else drawn?.remove();
       back();
       paintWorking();
       view.grew();
@@ -464,7 +473,7 @@ function renderItem(it, prev, ctx) {
         const sent = it.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(it.block, false) } : values;
         const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
         // A thread’s resolve or reopen keeps focus on the thread’s control (#2215); an answer hands it to the composer.
-        if (action !== '@status') focusComposer();
+        if (action !== '@status') ctx.answered();
         return r;
       };
       return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { ...ctx, act }), it.work ? workChip(it, ctx) : null);

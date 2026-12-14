@@ -17,9 +17,10 @@ import { followOpen, newReviewDraft, reviewDraft, startComment, stopComment } fr
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { reviewBox } from './review-head.mjs';
 import './review-press.mjs';
+import { holdFull } from './review-full-hold.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
+import { drawnOn } from './review-mark.mjs';
 import { openSaid } from './review-one-line.mjs';
-import { holdPlace } from './review-place.mjs';
 import { focusQuote, renderPreview } from './review-preview.mjs';
 import { comparedWith, inDraft, viewed } from './review-revisions.mjs';
 import { keepSelection } from './review-selection.mjs';
@@ -73,7 +74,9 @@ export function renderReview(now, item, ctx, kit) {
   const mode = viewOf(item, b, d, !!b.previous);
   const isDiff = compared !== null && d.view === 'diff' && mode === 'lines';
   const { box, node } = reviewBox(b, mine, { item, mode, isDiff, compared, past, ctx, head, rerender });
-  queueMicrotask(holdPlace(item, node, onPage, d.on));
+  drawnOn(node, b.content);
+  // Once it’s on the page: drawn again, the box there is kept (review-full.mjs).
+  if (box.matches('.rv-full')) queueMicrotask(() => holdFull(document.querySelector('.rv-box.rv-full')));
   queueMicrotask(keepSelection(item.id));
   requestAnimationFrame(keepBlockFocus(item.id, onPage, d.on));
 
@@ -151,9 +154,12 @@ export function renderReview(now, item, ctx, kit) {
     // readers reach), opens its comment box. A click on a link or a thread inside it does its own thing.
     const gutter = (u, cls = '') => {
       const n = String(u.key ?? u.rows[0].o);
-      if (done || u.key === null) return h(`span.g-ln${cls}`, h('span.sr-only', u.key === null ? 'Removed line ' : 'Line '), n);
+      // Its line, or the one a removed line had, is how what’s read there is found again (review-mark.mjs).
+      const dataset = u.key === null ? { old: n } : { line: n };
+      if (done || u.key === null) return h(`span.g-ln${cls}`, { dataset }, h('span.sr-only', u.key === null ? 'Removed line ' : 'Line '), n);
       return h(
         `span.g-ln${cls}`,
+        { dataset },
         h(
           'button.g-mark',
           { type: 'button', 'aria-label': `Comment on line ${u.key}`, dataset: { line: n }, onclick: () => compose(u.key) },

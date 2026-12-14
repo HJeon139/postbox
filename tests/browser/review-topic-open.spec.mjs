@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, settled, synced } from './postbox.mjs';
+import { failOnPageErrors, frames, settled, synced } from './postbox.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -45,6 +45,110 @@ test('a topic thread opens at the top of a review shorter than the panel until i
   await settled(page);
   expect(await topGap(r.block), 'where they scrolled to').toBeLessThan(-150);
 });
+
+/** A review shorter than the panel until its diagram is drawn: draw() lets the diagram come. @param {import('@playwright/test').Page} page @param {string} title */
+async function shortUntilDrawn(page, title) {
+  const diagram = ['```mermaid', 'graph TD', ...Array.from({ length: 24 }, (_v, i) => `  N${i}-->N${i + 1}`), '```'].join('\n');
+  let go = () => {};
+  const held = new Promise((ok) => (go = () => ok(null)));
+  await page.route('**/sandbox/mermaid**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const r = await room.open(page, title, { topic: true, content: `# A short plan\n\nOne paragraph.\n\n${diagram}` });
+  await settled(page);
+  const draw = async () => {
+    go();
+    await expect(r.block.locator('figure.diagram iframe[data-sized]')).toBeAttached();
+    await settled(page);
+    await frames(page);
+    const body = page.locator('.sp-body');
+    expect(await r.block.evaluate((b) => b.clientHeight), 'taller than the panel').toBeGreaterThan(await body.evaluate((b) => b.clientHeight));
+  };
+  return { ...r, draw };
+}
+
+test('a topic thread still opens at its review’s top when a comment lands before the diagram is drawn', async ({ page }) => {
+  const r = await shortUntilDrawn(page, 'Comment before the diagram');
+  expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.' }] }).ok).toBe(true);
+  await synced(page, room.app);
+  await settled(page);
+  await r.draw();
+  expect(Math.abs(await topGap(r.block)), 'the review’s top at the top of the panel').toBeLessThan(2);
+});
+
+for (const [how, act] of /** @type {[string, (page: import('@playwright/test').Page) => Promise<void>][]} */ ([
+  ['clicks', (page) => page.mouse.click(1200, 60)],
+  [
+    'types',
+    async (page) => {
+      await page.locator('#side-input').focus();
+      await page.keyboard.type('Hello');
+    },
+  ],
+]))
+  test(`a person who ${how} before the diagram is drawn keeps what they see where it is`, async ({ page }) => {
+    const r = await shortUntilDrawn(page, `Acts first: ${how}`);
+    await act(page);
+    await settled(page);
+    const was = await topGap(r.block);
+    await r.draw();
+    expect(Math.abs((await topGap(r.block)) - was)).toBeLessThan(2);
+  });
+
+for (const [how, go] of /** @type {[string, (page: import('@playwright/test').Page) => Promise<void>][]} */ ([
+  ['End', (page) => page.keyboard.press('End')],
+  [
+    'the wheel',
+    async (page) => {
+      for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 200);
+    },
+  ],
+]))
+  test(`a person who goes to the end of a topic’s review by ${how} stays there, following it, as a comment lands`, async ({ page }) => {
+    const r = await room.open(page, `To its end by ${how}`, {
+      topic: true,
+      content: Array.from({ length: 80 }, (_v, i) => `Paragraph ${i} of it.`).join('\n\n'),
+    });
+    await settled(page);
+    await r.block.getByText('Paragraph 3 of it.').click();
+    await go(page);
+    const transcript = page.locator('.transcript', { has: r.block });
+    await expect(transcript).toHaveAttribute('data-view-mode', 'following');
+    await settled(page);
+    expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 159, text: 'Say why.' }] }).ok).toBe(true);
+    await synced(page, room.app);
+    await settled(page);
+    await expect(transcript, 'still following').toHaveAttribute('data-view-mode', 'following');
+    expect(await page.locator('.sp-body').evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), 'at its end').toBeLessThanOrEqual(2);
+  });
+
+for (const [how, go] of /** @type {[string, (page: import('@playwright/test').Page, up: boolean) => Promise<void>][]} */ ([
+  ['keys', (page, up) => page.keyboard.press(up ? 'Home' : 'End')],
+  ['the wheel', (page, up) => page.mouse.wheel(0, up ? -900 : 2000)],
+]))
+  test(`a person who reads up a topic that ends in a short review, and comes back to its end by ${how}, follows it as a comment lands`, async ({ page }) => {
+    const r = await room.open(page, `Short at the end, ${how}`, { topic: true, content: '# Short\n\nOne paragraph.' });
+    for (let i = 0; i < 14; i++) arrange.post(room.app.rt, r.where, { kind: 'agent', text: `Note ${i}. ${'words '.repeat(60)}` });
+    r.reviseTo('# Short\n\nOne paragraph, revised.', '# Short\n\nOne paragraph.');
+    await page.reload();
+    await synced(page, room.app);
+    await settled(page);
+    const transcript = page.locator('.transcript', { has: r.block });
+    await r.block.getByText('One paragraph, revised.').click();
+    await go(page, true);
+    await expect(transcript).toHaveAttribute('data-view-mode', 'reading');
+    await settled(page);
+    await go(page, false);
+    await expect(transcript).toHaveAttribute('data-view-mode', 'following');
+    await settled(page);
+    expect(r.tools('critic').review_block({ blockId: r.blockId, verdict: 'comment', comments: [{ line: 3, text: 'Say why.' }] }).ok).toBe(true);
+    await synced(page, room.app);
+    await settled(page);
+    await expect(transcript, 'still following').toHaveAttribute('data-view-mode', 'following');
+    expect(await page.locator('.sp-body').evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), 'at its end').toBeLessThanOrEqual(2);
+  });
 
 test('a topic thread whose newest item is a closed review opens at its top too', async ({ page }) => {
   const r = await room.open(page, 'Closed, topic', { topic: true });

@@ -6,6 +6,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { select, viewRadio } from './review.mjs';
+import { toMiddle } from './review-reading.mjs';
 import { draftAt, lineOf, roundsRoom } from './review-rounds.mjs';
 import { moved } from './review-wheel.mjs';
 
@@ -32,17 +33,12 @@ async function typing(page, r, word) {
 }
 /** Paragraph i in Preview. */
 const paragraph = (block, i) => block.locator('.rv-preview .md > p', { hasText: new RegExp(`^Paragraph ${i} `) });
-/** Paragraph i at the top of the view, and staying there: while the draft’s diagram draws, the page grows and can follow its end. */
+/** Paragraph i at the middle of the view, where it’s read: short of the end, which the page would follow. */
 async function readingAt(r, i) {
   await viewRadio(r.block, 'Preview').click();
+  await r.block.page().mouse.move(5, 5);
   const reading = paragraph(r.block, i);
-  await expect(async () => {
-    await reading.evaluate((x) => x.scrollIntoView({ block: 'start' }));
-    for (let k = 0; k < 3; k++) await settled(r.block.page());
-    // At the top of what scrolls, or the review holds a line above it, and what a revision puts between moves it.
-    const top = await reading.evaluate((x) => x.getBoundingClientRect().top - (x.closest('.sp-body')?.getBoundingClientRect().top ?? 0));
-    expect(Math.abs(top)).toBeLessThan(20);
-  }).toPass();
+  await toMiddle(reading);
   await expect(r.block.page().locator('.transcript', { has: r.block }), 'short of the end, which the page would follow').toHaveAttribute(
     'data-view-mode',
     'reading',
@@ -69,7 +65,7 @@ for (const topic of [false, true]) {
     await expect.soft(box, 'what’s typed next goes in it').toHaveValue('Half a tho!ught');
   });
 
-  test(`${where}, a revision keeps Preview and the paragraph at the top of the view, and Changes shows what it changed`, async ({ page }) => {
+  test(`${where}, a revision keeps Preview and the paragraph at the middle of the view, and Changes shows what it changed`, async ({ page }) => {
     const r = await room.open(page, `View kept${topic ? ', topic' : ''}`, { topic, revisions: 10 });
     const reading = await readingAt(r, 25);
     await settled(page);
@@ -79,7 +75,7 @@ for (const topic of [false, true]) {
     await expect(r.block.locator('.rv-revision')).toContainText('Revision 11');
     await settled(page);
     await expect.soft(viewRadio(r.block, 'Preview'), 'Preview stays').toHaveAttribute('aria-checked', 'true');
-    expect.soft(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
+    expect.soft(Math.abs((await topOf(reading)) - at), 'the paragraph read stays there').toBeLessThan(2);
     await viewRadio(r.block, 'Changes').click();
     await expect.soft(viewRadio(r.block, 'Changes'), 'with focus').toBeFocused();
     await expect.soft(r.block.locator('.app-note')).toHaveText('Changes since revision 10');
@@ -185,7 +181,7 @@ test('a box opened on a selection in Preview stays open, with its text, in Lines
   }
 });
 
-test('paragraphs inserted above the view leave the paragraph at its top where it was', async ({ page }) => {
+test('paragraphs inserted above the view leave the paragraph at its middle where it was', async ({ page }) => {
   // Revision 7 inserts three paragraphs near the top of the draft.
   const r = await room.open(page, 'Inserted above', { revisions: 6 });
   const reading = await readingAt(r, 25);
@@ -195,7 +191,7 @@ test('paragraphs inserted above the view leave the paragraph at its top where it
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 7');
   await settled(page);
-  expect(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
+  expect(Math.abs((await topOf(reading)) - at), 'the paragraph read stays there').toBeLessThan(2);
 });
 
 test('typing in the open box during a burst of comments keeps it held as the block grows above it', async ({ page }) => {
@@ -280,7 +276,7 @@ test('full screen, Changes opens at the first change', async ({ page }) => {
   await expect(r.block.locator('.rv-line.add > .tx, .rv-line.del > .tx').first()).toBeInViewport();
 });
 
-test('full screen, a revision keeps the paragraph at the top of the review’s view', async ({ page }) => {
+test('full screen, a revision keeps the paragraph at the middle of the review’s view', async ({ page }) => {
   const r = await room.open(page, 'Full screen', { revisions: 10 });
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   const reading = await readingAt(r, 25);
@@ -290,5 +286,5 @@ test('full screen, a revision keeps the paragraph at the top of the review’s v
   await synced(page, room.app);
   await expect(r.block.locator('.rv-revision')).toContainText('Revision 11');
   await settled(page);
-  expect(Math.abs((await topOf(reading)) - at), 'the paragraph at the top stays there').toBeLessThan(2);
+  expect(Math.abs((await topOf(reading)) - at), 'the paragraph read stays there').toBeLessThan(2);
 });

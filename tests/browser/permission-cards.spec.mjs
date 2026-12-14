@@ -265,3 +265,27 @@ for (const [label, button] of [
     await expect(ask.getByRole('button', { name: 'Dismiss' }), 'an answered card has nothing to dismiss').toHaveCount(0);
   });
 }
+
+test('a reason typed on a permission card at the end of the conversation, and sent: the view follows what the agent says next', async ({ page }) => {
+  const { rt } = app;
+  const { thread, se, script, idle } = await agent(page, 'reasoned');
+  const says = async (/** @type {string} */ word, /** @type {number} */ n) => {
+    for (let i = 0; i < n; i++) arrange.post(rt, thread.id, { kind: 'agent', sessionId: se.id, text: `${word} ${i}. ${'words '.repeat(60)}` });
+    await synced(page, app);
+    await settled(page);
+  };
+  await says('Before', 12);
+  script((ctx) => ctx.askPermission({ tool: 'Bash', summary: 'run the long tests', input: { command: 'npm run long' } }));
+  rt.sendMessage(thread.id, { text: 'Run the long tests.' });
+  const ask = card(page, 'run the long tests?');
+  await ask.getByRole('button', { name: 'Don’t allow…' }).click();
+  const view = page.locator('#main');
+  await expect(view).toHaveAttribute('data-view-mode', 'reading');
+  await page.keyboard.type('Run the short ones.');
+  await page.keyboard.press('Enter');
+  await expect(ask.locator('.answered-note')).toBeVisible();
+  await idle();
+  await says('After', 4);
+  await expect(view).toHaveAttribute('data-view-mode', 'following');
+  await expect(view.getByText('After 3.')).toBeInViewport();
+});

@@ -58,6 +58,12 @@ export function startComment(draft, key, region = null) {
   draft.composingRegion = region;
 }
 
+/** What names a draft comment while the page is open: kept as it’s edited or its line moves, and no other has it. */
+const MARK = Symbol('mark');
+let marks = 0;
+/** A draft comment’s own mark: its place in the draft is another’s once one is deleted. @param {any} c */
+export const markOf = (c) => String((c[MARK] ??= ++marks));
+
 /** Whether two comment boxes are on the same line, part or selection. @param {any} a @param {any} b */
 const samePlace = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

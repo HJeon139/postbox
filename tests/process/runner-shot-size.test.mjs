@@ -22,7 +22,10 @@ const PAGE =
   '<meta name="viewport" content="width=device-width"><body style="margin:0"><div style="height:3000px"></div><div data-key="far" style="height:200px">Far</div><div style="height:3000px"></div></body>';
 // A shot scrolls through the page’s own jumpTo (#712a), so the page is served beside the real modules it imports.
 const MODULES = Object.fromEntries(
-  ['view-jump.mjs', 'view-skip.mjs'].map((name) => [`/app/js/${name}`, readFileSync(new URL(`../../app/js/${name}`, import.meta.url))]),
+  ['view-jump.mjs', 'view-skip.mjs', 'reading-rule.mjs', 'pointer-rest.mjs'].map((name) => [
+    `/app/js/${name}`,
+    readFileSync(new URL(`../../app/js/${name}`, import.meta.url)),
+  ]),
 );
 
 /** Serves PAGE at / and the modules at their paths on a free port; resolves to its origin and a close(). */
