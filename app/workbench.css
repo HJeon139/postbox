@@ -559,6 +559,11 @@ details.activity > .work-record-link { display: inline-block; margin: 4px 0 0 22
 .held-help > [aria-hidden='true'] { visibility: hidden; }
 /* What a model’s last turn did (#1977): a line of its own height whether it says anything, so typing moves nothing. */
 .ran-line { min-height: 1lh; overflow-wrap: anywhere; }
+/* Once a try was pressed, room for its answer’s reason, so the answer moves nothing below it. */
+.ran-line.tried { min-height: 3lh; }
+/* A field with the button that acts on what’s in it. */
+.input-action { display: flex; gap: 6px; }
+.input-action .btn { flex: none; }
 .err { font-size: 12px; color: var(--alert-ink); display: flex; align-items: center; gap: 5px; }
 .err .i { width: 12px; height: 12px; }
 /* New conversation’s error row keeps a line of the error’s size, shown or not, so the dialog never re-centers (#550). */

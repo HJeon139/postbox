@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { cutText } from '../shared/text-parts.mjs';
 import { httpError } from './helpers.mjs';
 import { ModelRuns } from './model-runs.mjs';
+import { ModelTries } from './model-try.mjs';
 import { hostModels } from './remote/hosts-models.mjs';
 
 /** How long a list is used before the harness is asked again. */
@@ -22,13 +23,15 @@ export class ModelLists {
   /**
    * @param {import('./adapters/adapter.mjs').AdapterRegistry} adapters
    * @param {{ file: string, now?: () => number, listOnHost?: (hostId: string, backend: string) => Promise<string[]>,
-   *   hostIds?: () => string[], reasons?: boolean }} opts  file: where the last lists are kept; listOnHost: what a
+   *   hostIds?: () => string[], reasons?: boolean, tries?: (runs: ModelRuns) => ModelTries }} opts  file: where the last lists are kept; listOnHost: what a
    *   host’s CLI lists (server/remote/hosts-models.mjs); hostIds: the hosts Postbox has, so a deleted one’s lists are
-   *   forgotten; reasons: whether an answer carries a failed model’s reason (server/model-runs.mjs), false when hosted
+   *   forgotten; reasons: whether an answer carries a failed model’s reason (server/model-runs.mjs), false when hosted;
+   *   tries: what runs the field’s “Try it” (server/model-try.mjs), given the record it keeps
    */
-  constructor(adapters, { file, now = Date.now, listOnHost, hostIds, reasons }) {
+  constructor(adapters, { file, now = Date.now, listOnHost, hostIds, reasons, tries }) {
     // How each model’s last turn ended, kept beside the lists and answered with them (server/model-runs.mjs).
     this.runs = new ModelRuns({ file: join(dirname(file), 'model-runs.json'), now, hostIds, reasons });
+    this.tries = tries?.(this.runs) ?? null;
     this.adapters = adapters;
     this.file = file;
     this.now = now;
@@ -50,11 +53,13 @@ export class ModelLists {
   /**
    * Postbox is closing: a list a harness gives from now on still answers its ask, but isn’t kept, since the data
    * folder may be gone by then (#1530: a test’s teardown removed it, and the late write logged an error in the next
-   * test).
+   * test). Resolves once the tries under way have stopped (server/model-try.mjs).
    */
-  close() {
+  async close() {
     this.closed = true;
+    const stopped = this.tries?.close();
     this.runs.close();
+    return stopped;
   }
 
   /** Offers each backend the last list its harness gave, as Postbox starts. Asks no harness. */
@@ -72,25 +77,53 @@ export class ModelLists {
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed, ran?: Record<string, import('./model-runs.mjs').ModelRun> }>}
    */
   async list(backend, hostId = null) {
-    const listed = await this.#list(backend, hostId);
-    const ran = this.runs.of(backend, /** @type {string | null} */ (hostId));
+    const host = this.#place(backend, hostId);
+    const listed = await this.#list(backend, host);
+    const ran = this.runs.of(backend, host);
     // Left out while no turn has said anything, so an answer is as it was until one has.
     return Object.keys(ran).length ? { ...listed, ran } : listed;
   }
 
   /**
-   * @param {string} backend @param {unknown} hostId
-   * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed }>}
+   * What the page asks of a backend’s models (server/index.mjs): the list, or one model tried.
+   * @param {string} asked  models or try @param {string} backend @param {any} body
    */
-  async #list(backend, hostId) {
+  answer(asked, backend, body) {
+    const hostId = body?.hostId ?? null;
+    return asked === 'try' ? this.try(backend, hostId, body?.model) : this.list(backend, hostId);
+  }
+
+  /**
+   * Tries a model with one short turn, as the field’s “Try it” asks (server/model-try.mjs).
+   * @param {string} backend @param {unknown} hostId @param {unknown} model
+   */
+  async try(backend, hostId, model) {
+    const host = this.#place(backend, hostId);
+    if (!this.tries) throw httpError(400, 'Postbox can’t try models here.');
+    return this.tries.try(backend, host, model);
+  }
+
+  /**
+   * Refuses a request about the models of a backend Postbox doesn’t run, or of a host it doesn’t have, whose lists are
+   * then forgotten. @param {string} backend @param {unknown} hostId @returns {string | null} the host’s ID, or null for this computer
+   */
+  #place(backend, hostId) {
     if (!this.adapters.names().includes(backend)) throw httpError(404, `“${cutText(String(backend), 40)}” isn’t one Postbox runs.`);
     if (hostId !== null && (typeof hostId !== 'string' || !/^[\w-]{1,64}$/.test(hostId)))
       throw httpError(400, 'hostId must be a host’s ID, or null for this computer.');
-    const adapter = this.adapters.get(backend);
     if (hostId !== null && this.hostIds && !this.hostIds().includes(hostId)) {
       for (const key of this.hostListedAt.keys()) if (key.endsWith(`@${hostId}`)) this.hostListedAt.delete(key);
       throw httpError(404, 'That host isn’t one Postbox has. Pick another under Runs on.');
     }
+    return hostId;
+  }
+
+  /**
+   * @param {string} backend @param {string | null} hostId
+   * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed }>}
+   */
+  async #list(backend, hostId) {
+    const adapter = this.adapters.get(backend);
     if (hostId !== null) return this.#onHost(adapter, backend, hostId);
     const last = () => adapter.capabilities?.models ?? [];
     // One that runs only on a host has no CLI here to ask.
@@ -211,6 +244,7 @@ export function modelListsIn(dataDir, adapters, hosts, rt, reasons = true) {
     listOnHost: (hostId, backend) => hostModels(hosts, hostId, backend),
     hostIds: () => Object.keys(rt().s.hosts ?? {}),
     reasons,
+    tries: (runs) => new ModelTries({ adapters, runs, dataDir, hosts, hostName: (id) => rt().s.hosts?.[id]?.name ?? 'the host' }),
   });
   models.seed();
   return models;

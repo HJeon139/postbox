@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.40.2 (2026-12-14)
+
+### Fixes
+
+- **remote:** a Resume used on this computer is used up
+- **remote:** a turn lost with its link, then gone from its host, leaves one card
+- **remote:** a resumed turn lets go of its Interrupted card and keeps its question
+- **needs:** a need never names a reply its replay replaced
+
 ## 5.40.1 (2026-12-14)
 
 ### Fixes
