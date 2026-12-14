@@ -85,6 +85,7 @@ test('#2064 stopping a sent message’s upload says on its chip that the file di
   await page.locator('.main .composer textarea').press('Enter');
   const sent = page.locator('.main .me-card .att', { hasText: 'Wrong take.mov' });
   await sent.getByRole('button', { name: 'Stop uploading Wrong take.mov' }).click();
+  await expect(sent, 'in the person’s own words for it').toContainText('You stopped this upload.');
   await expect(sent, 'its chip says so').toContainText('didn’t arrive');
   expect(message(t.id, text).attachments[0].upload).toBe('failed');
   await expect(page.getByText(/Couldn’t attach/), 'no notice beside the chip').toHaveCount(0);
@@ -225,17 +226,56 @@ test('#2064 a small file doesn’t wait behind large ones', async ({ page }) => 
   await expect(chips.filter({ hasText: 'Long 3.mov' }), 'while the large ones go on').toContainText('uploading…');
 });
 
-test('#2064 on a phone, a sent file’s long name and progress aren’t cut off by its chip', async ({ page }) => {
+test('#2064 on a phone, a sent file’s long name, its progress and its Stop all show', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await slowRoom(page, 'Narrow chip');
-  await drop(page, 'Screen Recording of the whole afternoon.mov');
-  await expect(page.locator('.composer .attachments .att')).toContainText(/uploading… \d+%/);
+  for (const name of ['Screen Recording of the whole afternoon.mov', 'IMG_20261214_100233_edited_final_version.mov']) {
+    await drop(page, name);
+    await expect(page.locator('.composer .attachments .att')).toContainText(/uploading… \d+%/);
+    const box = page.locator('.main .composer textarea');
+    await box.fill(`@librarian ${name}`);
+    await box.press('Enter');
+    const sent = page.locator('.main .me-card .att', { hasText: name });
+    await expect(sent).toContainText(/uploading…/);
+    expect(await sent.evaluate((el) => el.scrollHeight - el.clientHeight), `${name}: its words fit in its box`).toBeLessThanOrEqual(0);
+    const stop = sent.getByRole('button', { name: /Stop uploading/ });
+    const at = await stop.boundingBox();
+    expect((at?.x ?? 999) + (at?.width ?? 0), `${name}: Stop is on the screen`).toBeLessThanOrEqual(375);
+    await stop.click();
+    await expect(sent).toContainText('didn’t arrive');
+  }
+});
+
+test('#2064 a sent file the page can’t send says so at once, while another goes on', async ({ page }) => {
+  allowPageError(page, /ERR_FAILED/);
+  const t = await slowRoom(page, 'Unreadable');
+  await drop(page, 'Long.mov');
+  await expect(page.locator('.main .composer .attachments .att').first()).toContainText(/uploading… \d+%/);
+  // Its request never reaches Postbox, as when the file was deleted on disk while it waited.
+  /** @type {() => void} */
+  let posted = () => {};
+  const sentFirst = new Promise((/** @type {(v?: any) => void} */ ok) => {
+    posted = ok;
+  });
+  await page.route('**/api/files', (route) => sentFirst.then(() => route.abort()), { times: 1 });
+  await dropOf(page, 2000, ['notes.log']);
   const box = page.locator('.main .composer textarea');
-  await box.fill('@librarian here it is');
+  await box.fill('@librarian both');
   await box.press('Enter');
-  const sent = page.locator('.main .me-card .att');
-  await expect(sent).toContainText(/uploading… \d+%/);
-  expect(await sent.evaluate((el) => el.scrollHeight - el.clientHeight), 'its words fit in its box').toBeLessThanOrEqual(0);
-  await sent.getByRole('button', { name: /Stop uploading/ }).click();
-  await expect(sent).toContainText('didn’t arrive');
+  const chip = page.locator('.main .me-card .att', { hasText: 'notes.log' });
+  await expect(chip).toContainText('uploading…');
+  posted();
+  await expect(chip).toContainText('couldn’t be sent');
+  expect(message(t.id, '@librarian both').attachments[0].upload, 'the other still uploads').toBe('arriving');
+});
+
+test('#2064 a file of ordinary size goes ahead of long ones waiting', async ({ page }) => {
+  await slowRoom(page, 'Long beside ordinary');
+  await dropOf(page, 26_000_000, ['Long 1.mov']);
+  await dropOf(page, 26_000_000, ['Long 2.mov']);
+  const chips = page.locator('.main .composer .attachments .att');
+  await expect(chips.first()).toContainText(/uploading… \d+%/);
+  await dropOf(page, 2_000_000, ['screenshot.png']);
+  await expect(chips.filter({ hasText: 'screenshot.png' }), 'beside the first long one').toContainText('2.0 MB', { timeout: 8000 });
+  await expect(chips.filter({ hasText: 'Long 2.mov' })).toContainText('uploading…');
 });

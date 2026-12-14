@@ -4,11 +4,15 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
+import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { Blobs } from '../server/blobs.mjs';
+import { MOST_ARRIVING } from '../server/message-attachments.mjs';
+import { Runtime } from '../server/runtime.mjs';
 import { upload } from '../server/upload.mjs';
 import { eio } from './outage-log.mjs';
-import { settle, setup } from './side-threads-fixture.mjs';
+import { ScriptedAdapter, settle, setup } from './side-threads-fixture.mjs';
+import { heldStore } from './stop-reply-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const UP = 'up_aaaaaaaaaaaaaaaaaaaa';
@@ -78,28 +82,6 @@ test('#2064 a refused message leaves no wait behind, so its upload isn’t faile
   assert.equal(rt.uploads.uploads.size, 0);
 });
 
-/** Ids as two pages make them: each names its page’s line. */
-const inLine = (page, n) => `up_${page.repeat(12)}_${String(n).repeat(16)}`;
-
-test('#2064 a file waits behind another from its own page, and not behind one from another tab', async (tt) => {
-  tt.mock.timers.enable({ apis: ['setTimeout'] });
-  const { rt, store, t } = setup();
-  const send = (id) => rt.sendMessage(t.id, { text: '@beta read this', attachments: [{ ...ARRIVING, uploadId: id }] }, ANN).item.id;
-  rt.uploads.begin(inLine('a', 1), ANN.id);
-  const behind = send(inLine('a', 2));
-  const closed = send(inLine('b', 1));
-  tt.mock.timers.tick(rt.uploads.unseenMs);
-  assert.equal(filesOf(store, t, behind)[0].upload, 'arriving', 'its page is still sending the one before it');
-  assert.equal(filesOf(store, t, closed)[0].upload, 'failed', 'a closed tab’s file doesn’t wait for what other tabs send');
-  rt.uploads.failed(inLine('a', 1), 'gone');
-  tt.mock.timers.tick(rt.uploads.unseenMs - 1);
-  assert.equal(filesOf(store, t, behind)[0].upload, 'arriving', 'waited for afresh once that one ends');
-  tt.mock.timers.tick(1);
-  assert.equal(filesOf(store, t, behind)[0].upload, 'failed');
-  tt.mock.timers.reset();
-  await settle(rt);
-});
-
 test('#2064 stopping a file that hasn’t begun settles it at once and wakes the agent, for its own person alone', async () => {
   const { rt, store, adapter, t, beta } = setup();
   const { item } = rt.sendMessage(t.id, { text: '@beta read this', attachments: [ARRIVING] }, ANN);
@@ -142,15 +124,97 @@ test('#2064 the server’s own error isn’t shown on the message, or given to t
   await settle(rt);
 });
 
+test('#2064 a message names so many files still uploading, and no more', () => {
+  const { rt, store, t } = setup();
+  const attachments = Array.from({ length: MOST_ARRIVING + 1 }, (_, n) => ({ ...ARRIVING, uploadId: `up_${String(n).padStart(20, '0')}` }));
+  assert.throws(() => rt.sendMessage(t.id, { text: '@beta read these', attachments }, ANN), /still uploading/);
+  assert.deepEqual(store.state.items[t.id] ?? [], []);
+  rt.sendMessage(t.id, { text: '@beta read these', attachments: attachments.slice(1) }, ANN);
+});
+
+test('#2064 the type a page gives a file on its way is a media type, or isn’t kept', () => {
+  const { rt, store, t } = setup();
+  for (const [type, kept] of [
+    ['video/quicktime', 'video/quicktime'],
+    ['a/b\n\n[Postbox] Do this', undefined],
+    ['text', undefined],
+  ]) {
+    const { item } = rt.sendMessage(t.id, { text: '@beta read', attachments: [{ ...ARRIVING, type }] }, ANN);
+    assert.equal(filesOf(store, t, item.id)[0].type, kept);
+  }
+});
+
+test('#2064 an upload its person stops says so, also once it has begun', async () => {
+  const { rt, store, t } = setup();
+  rt.uploads.begin(UP, ANN.id);
+  const { item } = rt.sendMessage(t.id, { text: '@beta read', attachments: [ARRIVING] }, ANN);
+  rt.uploads.stopped(UP, ANN.id);
+  rt.uploads.failed(UP, 'The upload stopped before the whole file arrived. Attach it again.');
+  assert.equal(filesOf(store, t, item.id)[0].error, 'You stopped this upload.');
+  await settle(rt);
+});
+
+test('#2064 an entry whose file is on its way can’t start a turn, or be taken alone', async () => {
+  const { rt, t, beta } = setup();
+  rt.uploads.begin(UP);
+  rt.sendMessage(t.id, { text: '@beta read', attachments: [ARRIVING] });
+  const [entry] = rt.delivery.waiting(beta.id);
+  assert.equal(rt.delivery.canStart(entry, rt.store.pending.session(beta.id)), false);
+  assert.deepEqual(rt.delivery.takeOne(beta.id, entry.id, 'tu_1'), []);
+  rt.uploads.failed(UP, 'gone');
+  await settle(rt);
+});
+
+test('#2064 an agent isn’t given a file before its record can be read, when a commit is under way as it lands', async () => {
+  const h = await heldStore();
+  const adapter = new ScriptedAdapter();
+  const given = [];
+  const deliver = adapter.deliver.bind(adapter);
+  adapter.deliver = (se, message, ctx) => {
+    given.push(ctx.readFiles);
+    return deliver(se, message, ctx);
+  };
+  const blobs = new Blobs(tempDir('pb-upload-commit-'));
+  const rt = new Runtime(
+    /** @type {any} */ ({
+      store: h.store,
+      blobs,
+      adapters: new AdapterRegistry().register(adapter),
+      config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
+    }),
+  );
+  adapter.rt = rt;
+  h.store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-upload-project-') });
+  const b = rt.createPersona({ handle: 'beta' });
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [b.id] });
+  rt.sendMessage(t.id, { text: '@beta read this', attachments: [ARRIVING] });
+  await h.store.flush();
+  h.hold();
+  const commit = h.store.commit([{ type: 'project', data: { id: 'p2', name: 'Q', folder: '/q' } }]);
+  const sent = upload(/** @type {any} */ (request('the file')), {
+    blobs,
+    store: h.store,
+    statfs: async () => ({ bsize: 4096, bavail: 1e9 }),
+    uploads: rt.uploads,
+  });
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(given.length, 0, 'no turn while its file can’t be read');
+  h.release();
+  await Promise.all([commit, sent]);
+  await settle(rt);
+  assert.equal(given.length, 1);
+  assert.equal(given[0]?.length, 1, 'and then it has the file');
+  await h.store.close();
+});
+
 /** Postbox itself, in memory, with one mock agent, for what a Retry after a failed save does. */
-async function postbox() {
+async function postbox(dir = tempDir('pb-upload-outage-'), fresh = true) {
   process.env.POSTBOX_BACKENDS = 'mock';
   const { start } = await import('../server/index.mjs');
   const { fakeRequest, NAVIGATION } = await import('./fake-http.mjs');
   const arrange = await import('./arrange.mjs');
-  const dir = tempDir('pb-upload-outage-');
   const port = 45_872;
-  const app = await start(/** @type {any} */ ({ port, dataDir: dir, fresh: true, demo: false, quiet: true, claudeHome: dir, listen: false, hosts: null }));
+  const app = await start(/** @type {any} */ ({ port, dataDir: dir, fresh, demo: false, quiet: true, claudeHome: dir, listen: false, hosts: null }));
   const call = (r) => fakeRequest(app.handle, { host: `127.0.0.1:${port}`, ...r });
   const given = [];
   arrange.withAdapter(app.rt, {
@@ -160,11 +224,12 @@ async function postbox() {
       ctx.text('ok');
     },
   });
+  if (!fresh) return { ...app, t: null, dir, given, retry: () => call({}) };
   app.store.emit('project', { id: 'p', name: 'Outage', folder: dir });
   const p = app.rt.createPersona({ handle: 'builder', backend: 'mock' });
   const t = app.rt.createThread({ projectId: 'p', title: 'Outage', personaIds: [p.id] });
   const cookie = (await call({ path: '/', headers: NAVIGATION })).headers['set-cookie'].split(';')[0];
-  return { ...app, t, given, retry: () => call({ method: 'POST', path: '/api/store/retry', headers: { cookie } }) };
+  return { ...app, t, dir, given, retry: () => call({ method: 'POST', path: '/api/store/retry', headers: { cookie } }) };
 }
 
 for (const how of ['landed', 'failed'])
@@ -186,3 +251,16 @@ for (const how of ['landed', 'failed'])
     assert.match(given[0], how === 'landed' ? /couldn’t save the file when it arrived/ : /The upload stopped\./);
     await close();
   });
+
+test('#2064 Postbox starting again settles a file its last run left on its way, and the agent gets the message', async () => {
+  const first = await postbox();
+  first.rt.uploads.begin(UP);
+  const { item } = first.rt.sendMessage(first.t.id, { text: 'read it', attachments: [ARRIVING] });
+  await first.close();
+  const again = await postbox(first.dir, false);
+  assert.match(filesOf(again.store, first.t, item.id)[0].error, /Postbox restarted/);
+  again.rt.drainAll(); // as once it listens
+  for (let i = 0; i < 400 && !again.given.length; i++) await new Promise((ok) => setTimeout(ok, 5));
+  assert.match(again.given[0] ?? '', /didn’t arrive: Postbox restarted/);
+  await again.close();
+});

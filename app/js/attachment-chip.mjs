@@ -53,7 +53,7 @@ function uploadChip(a) {
     a.name,
     note,
     going
-      ? h('button.btn.icon.sm.ghost', { type: 'button', 'aria-label': `Stop uploading ${a.name}`, onclick: () => stopSent(a.uploadId) }, icon('x', 'i-sm'))
+      ? h('button.btn.icon.sm.ghost', { type: 'button', 'aria-label': `Stop uploading ${a.name}`, onclick: () => void stopSent(a.uploadId) }, icon('x', 'i-sm'))
       : null,
   );
 }

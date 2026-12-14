@@ -19,7 +19,8 @@ const KEPT_MS = 10 * 60_000;
 
 const NEVER_BEGAN = 'The upload never reached Postbox: the page that sent it closed or lost its connection first. Attach the file again.';
 const RESTARTED = 'Postbox restarted before the whole file arrived. Attach the file again.';
-const STOPPED = 'The upload was stopped before it began.';
+const STOPPED = 'You stopped this upload.';
+const UNSENT = 'The file couldn’t be sent: it was moved or deleted, or the connection dropped. Attach it again.';
 const NOT_SAVED = 'Postbox couldn’t save the file when it arrived. Attach the file again.';
 
 /** Whether an attachment is still on its way. @param {any} a */
@@ -55,8 +56,8 @@ const settled = (a, outcome) =>
 /**
  * @typedef {{ state: 'landed', file: any } | { state: 'failed', error: string, unseen?: boolean }} Outcome  unseen: it never began
  * @typedef {{ threadId: string, itemId: string, sessionIds: string[] }} Named  a message that names it, and the agents it goes to
- * @typedef {{ by: string | undefined, named: Named[], begun?: boolean, outcome?: Outcome, timer?: NodeJS.Timeout }} Upload
- *   by: whose it is; begun: Postbox has seen its request; outcome: how it ended, once it has
+ * @typedef {{ by: string | undefined, named: Named[], begun?: boolean, since?: number, outcome?: Outcome, timer?: NodeJS.Timeout }} Upload
+ *   by: whose it is; begun: Postbox has seen its request; since: when the wait for it began; outcome: how it ended, once it has
  */
 
 /**
@@ -90,7 +91,7 @@ export class ArrivingUploads {
   begin(id, by) {
     if (typeof id !== 'string' || !UPLOAD_ID.test(id)) return false;
     const u = this.uploads.get(id);
-    if (u && (u.by !== by || u.begun)) return false;
+    if (u && (u.by !== by || u.begun || (u.outcome && !(u.outcome.state === 'failed' && u.outcome.unseen)))) return false;
     clearTimeout(u?.timer);
     this.uploads.set(id, { by, named: u?.outcome ? [] : (u?.named ?? []), begun: true });
     return true;
@@ -98,12 +99,12 @@ export class ArrivingUploads {
 
   /** The upload landed as this stored file. @param {string} id @param {any} file  its record, as s.files has it */
   landed(id, file) {
-    this.settle(id, { state: 'landed', file });
+    this.settle(new Map([[id, { state: 'landed', file }]]));
   }
 
   /** The upload ended without its file, for this reason. @param {string} id @param {string} error */
   failed(id, error) {
-    this.settle(id, { state: 'failed', error });
+    this.settle(new Map([[id, { state: 'failed', error }]]));
   }
 
   /** Whether a message’s files are still on their way, as it’s sent: some haven’t landed or failed. @param {any[]} list  as sentAttachments made them */
@@ -132,25 +133,33 @@ export class ArrivingUploads {
    * waited for. @param {string} threadId @param {any} item @param {string[]} sessionIds  the agents it goes to
    */
   posted(threadId, item, sessionIds) {
+    const now = Date.now();
     for (const a of item.attachments ?? []) {
       const u = arriving(a) ? this.uploads.get(a.uploadId) : undefined;
       if (!u) continue;
       u.named.push({ threadId, itemId: item.id, sessionIds });
-      if (!u.begun) this.waitFor(a.uploadId, u);
+      if (!u.begun) this.waitFor(a.uploadId, u, now);
     }
   }
 
   /**
    * Waits UNSEEN_MS for an upload that hasn’t begun, then fails it, unless its page has another going: a page sends a
-   * few at a time, so it may be behind that one, whose end waits for it again (settle). @param {string} id @param {Upload} u
+   * few at a time, so it may be behind that one, whose end waits for it again (settle). Those waited for from the same
+   * moment fail together, so a message is written once however many of its files never came.
+   * @param {string} id @param {Upload} u @param {number} [since]
    */
-  waitFor(id, u) {
+  waitFor(id, u, since = Date.now()) {
     clearTimeout(u.timer);
-    u.timer = setTimeout(
-      () => this.gated(() => !this.goingWith(id, u) && this.settle(id, { state: 'failed', error: NEVER_BEGAN, unseen: true })),
-      this.unseenMs,
-    );
+    u.since = since;
+    u.timer = setTimeout(() => this.gated(() => this.giveUp(id, u)), this.unseenMs);
     u.timer.unref();
+  }
+
+  /** @param {string} id @param {Upload} u */
+  giveUp(id, u) {
+    const due = [...this.uploads].filter(([other, o]) => other === id || (!o.begun && !o.outcome && o.since && o.since <= /** @type {number} */ (u.since)));
+    const gone = due.filter(([other, o]) => !o.outcome && !this.goingWith(other, o));
+    this.settle(new Map(gone.map(([other]) => [other, /** @type {Outcome} */ ({ state: 'failed', error: NEVER_BEGAN, unseen: true })])));
   }
 
   /** Whether the page this upload is from has another going. @param {string} id @param {Upload} u */
@@ -159,35 +168,48 @@ export class ArrivingUploads {
   }
 
   /**
-   * Its person stopped an upload. One that hasn’t begun ends here, since no request of it will say so; one that has ends
-   * with its request. @param {string} id @param {string} [by]
+   * Its person stopped an upload, or its page couldn’t send it: settled now, with that reason, since a request that never
+   * came, or that only ends, says neither. @param {string} id @param {string} [by] @param {unknown} [why]
    */
-  stopped(id, by) {
+  stopped(id, by, why) {
     const u = this.uploads.get(id);
-    if (!u || u.by !== by) throw httpError(404, 'That upload isn’t one of yours, or ended a while ago.');
-    if (!u.begun) this.settle(id, { state: 'failed', error: STOPPED });
+    if (!UPLOAD_ID.test(id) || (u && u.by !== by)) throw httpError(404, 'That upload isn’t one of yours.');
+    // One no message names has nothing to settle: its message was refused, or it ended a while ago.
+    if (u) this.failed(id, why === 'unsent' ? UNSENT : STOPPED);
     return {};
   }
 
-  /** An upload ended: settled in every message that names it, and kept a while for one that names it later. @param {string} id @param {Outcome} outcome */
-  settle(id, outcome) {
-    const u = this.uploads.get(id);
-    if (!u || u.outcome) return;
-    clearTimeout(u.timer);
-    // One that never began can still begin. Forgotten only once writes are open, so a Retry finds it (reloaded).
-    u.begun = !(outcome.state === 'failed' && outcome.unseen);
-    u.outcome = outcome;
-    u.timer = setTimeout(() => this.gated(() => this.uploads.get(id) === u && this.uploads.delete(id)), KEPT_MS);
-    u.timer.unref();
-    this.settleNamed(id, u);
-    for (const [other, w] of this.uploads) if (!w.begun && !w.outcome && w.named.length && samePage(id, u, other, w)) this.waitFor(other, w);
+  /**
+   * Uploads ended: settled in every message that names them, and kept a while for one that names them later.
+   * @param {Map<string, Outcome>} ends  by the upload’s id
+   */
+  settle(ends) {
+    /** @type {[string, Upload][]} */ const ended = [];
+    for (const [id, outcome] of ends) {
+      const u = this.uploads.get(id);
+      if (!u || u.outcome) continue;
+      clearTimeout(u.timer);
+      u.outcome = outcome;
+      // Forgotten only once writes are open, so a Retry finds it (reloaded).
+      u.timer = setTimeout(() => this.gated(() => this.uploads.get(id) === u && this.uploads.delete(id)), KEPT_MS);
+      u.timer.unref();
+      ended.push([id, u]);
+    }
+    this.settleNamed(ended);
+    const now = Date.now();
+    // One that was going made its page’s others wait behind it. One that never began held up none.
+    for (const [id, u] of ended)
+      if (u.begun)
+        for (const [other, w] of this.uploads) if (!w.begun && !w.outcome && w.named.length && samePage(id, u, other, w)) this.waitFor(other, w, now);
   }
 
-  /** Writes how an upload ended into the messages that name it, and wakes their agents. @param {string} id @param {Upload} u */
-  settleNamed(id, u) {
-    const outcome = /** @type {Outcome} */ (u.outcome);
-    for (const { threadId, itemId, sessionIds } of u.named)
-      if (this.settleItem(threadId, itemId, (a) => a.uploadId === id, outcome)) this.gated(() => this.wake(sessionIds));
+  /** Writes how uploads ended into the messages that name them, each message once, and wakes their agents. @param {[string, Upload][]} ended */
+  settleNamed(ended) {
+    /** @type {Map<string, Named>} */ const messages = new Map();
+    for (const [, u] of ended) for (const m of u.named) messages.set(m.itemId, m);
+    const outcomes = new Map(ended.map(([id, u]) => [id, /** @type {Outcome} */ (u.outcome)]));
+    for (const { threadId, itemId, sessionIds } of messages.values())
+      if (this.settleItem(threadId, itemId, (a) => outcomes.get(a.uploadId))) this.gated(() => this.wake(sessionIds));
   }
 
   /** @param {string[]} sessionIds */
@@ -200,28 +222,31 @@ export class ArrivingUploads {
    * again, before anything that waited starts. A file whose record went with the rest didn’t arrive.
    */
   reloaded() {
-    for (const [id, u] of this.uploads) {
-      if (!u.outcome) continue;
-      if (u.outcome.state === 'landed' && !this.store.state.files[u.outcome.file.id]) u.outcome = { state: 'failed', error: NOT_SAVED };
-      this.settleNamed(id, u);
-    }
+    const ended = [...this.uploads].filter(([, u]) => u.outcome);
+    for (const [, u] of ended)
+      if (u.outcome?.state === 'landed' && !this.store.state.files[u.outcome.file.id]) u.outcome = { state: 'failed', error: NOT_SAVED };
+    this.settleNamed(ended);
   }
 
   /** After a restart, before the inboxes are woken (Delivery’s start, which wakes them): every file still arriving failed. */
   restarted() {
     const failed = /** @type {Outcome} */ ({ state: 'failed', error: RESTARTED });
     for (const [threadId, items] of Object.entries(this.store.state.items))
-      for (const item of items) if (item.attachments?.some(arriving)) this.settleItem(threadId, item.id, () => true, failed);
+      for (const item of items) if (item.attachments?.some(arriving)) this.settleItem(threadId, item.id, () => failed);
   }
 
   /**
-   * Settles the message’s arriving attachments that `which` picks. Whether it had any. @param {string} threadId
-   * @param {string} itemId @param {(a: any) => boolean} which @param {Outcome} outcome
+   * Settles the message’s arriving attachments that have an outcome. Whether it had any. @param {string} threadId
+   * @param {string} itemId @param {(a: any) => Outcome | undefined} outcomeOf
    */
-  settleItem(threadId, itemId, which, outcome) {
-    const attachments = this.store.pending.item(threadId, itemId)?.attachments;
-    if (!attachments?.some((/** @type {any} */ a) => arriving(a) && which(a))) return false;
-    this.threads.patchItem(threadId, itemId, { attachments: attachments.map((/** @type {any} */ a) => (arriving(a) && which(a) ? settled(a, outcome) : a)) });
+  settleItem(threadId, itemId, outcomeOf) {
+    const was = this.store.pending.item(threadId, itemId)?.attachments ?? [];
+    const attachments = was.map((/** @type {any} */ a) => {
+      const outcome = arriving(a) ? outcomeOf(a) : undefined;
+      return outcome ? settled(a, outcome) : a;
+    });
+    if (attachments.every((/** @type {any} */ a, /** @type {number} */ i) => a === was[i])) return false;
+    this.threads.patchItem(threadId, itemId, { attachments });
     return true;
   }
 }

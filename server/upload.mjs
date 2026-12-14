@@ -35,6 +35,9 @@ export async function upload(req, { blobs, store, statfs, uploads, by }) {
   const named = uploads?.begin(id, by) ? uploads : undefined;
   try {
     const f = await stored(req, { blobs, store, statfs });
+    // Its record can’t be read while a commit it came behind is under way, and an agent woken then starts without the
+    // file (#2064). If it can’t be saved, Retry settles it.
+    if (named) await store.flush().catch(() => {});
     named?.landed(id, f);
     return { id: f.id, name: f.name, size: f.size, type: f.type, sha256: f.sha256 };
   } catch (e) {

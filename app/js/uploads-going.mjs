@@ -13,28 +13,45 @@ const going = new Map();
 /** The file each upload of this page became. @type {Map<string, { fileId: string, name: string, size: number, type: string }>} */
 const became = new Map();
 /**
- * How many large uploads go at once. The browser opens six connections to Postbox, its tabs share them, and each tab
- * holds one for its events, so this leaves one for Send and Stop with three tabs open.
+ * How many uploads go at once. The browser opens six connections to Postbox, its tabs share them, and each tab holds
+ * one for its events, so this leaves one for Send and Stop with three tabs open.
  */
 const AT_ONCE = 2;
-/** A file this small, in bytes, is soon sent, so it doesn’t wait behind large ones. */
+/** A file over this size, in bytes, leaves the other place to files that are sooner sent. */
+const LONG = 25_000_000;
+/** A file this small is soon sent, so it waits for none. */
 const SMALL = 1_000_000;
-let running = 0;
-/** @type {(() => void)[]} */
+/** @type {{ long: boolean, start: () => void }[]} those going, and those in line, in the order asked */
+const inPlace = [];
+/** @type {typeof inPlace} */
 const inLine = [];
 
-/** Runs an upload once fewer than AT_ONCE large ones are running, in the order asked. @template T @param {number} size @param {() => Promise<T>} run */
+/** Starts the first in line that has a place, until none has. */
+function startNext() {
+  while (inPlace.length < AT_ONCE) {
+    const at = inLine.findIndex((u) => !u.long || !inPlace.some((x) => x.long));
+    if (at < 0) return;
+    const [u] = inLine.splice(at, 1);
+    inPlace.push(u);
+    u.start();
+  }
+}
+
+/** Runs an upload once it has a place. @template T @param {number} size @param {() => Promise<T>} run */
 export async function inTurn(size, run) {
   if (size <= SMALL) return run();
-  if (running >= AT_ONCE) await new Promise((/** @type {(v?: any) => void} */ next) => inLine.push(next));
-  else running++;
+  const u = { long: size > LONG, start: () => {} };
+  const turn = new Promise((/** @type {(v?: any) => void} */ start) => {
+    u.start = start;
+  });
+  inLine.push(u);
+  startNext();
+  await turn;
   try {
     return await run();
   } finally {
-    // Its place goes straight to the next, so none that asks meanwhile takes it.
-    const next = inLine.shift();
-    if (next) next();
-    else running--;
+    inPlace.splice(inPlace.indexOf(u), 1);
+    startNext();
   }
 }
 
@@ -86,14 +103,20 @@ export function uploadEnded(id) {
 }
 
 /**
- * Stops a sent message’s upload. The server hears it from the request ending; one that hasn’t its request yet is in line
- * behind others, so the server is told, and its agents don’t wait for that. @param {string} id
+ * Tells the server a sent message’s upload won’t come, since the person stopped it (`stopped`) or the page couldn’t send
+ * it (`unsent`), so its agents don’t wait for it. @param {string} id @param {'stopped' | 'unsent'} why
  */
-export function stopSent(id) {
-  going.get(id)?.stop();
+export const wontCome = (id, why) => ask(`/api/uploads/${id}/stop`, { why }).catch(() => {}); // not heard, the server’s own wait for it ends
+
+/** How long Stop waits for the server to hear it, in ms, before the upload’s request ends. */
+const HEARD_MS = 1000;
+
+/** Stops a sent message’s upload: the server hears first, or the request’s end reads as a fault. @param {string} id */
+export async function stopSent(id) {
+  const stop = going.get(id)?.stop;
+  await Promise.race([wontCome(id, 'stopped'), new Promise((ok) => setTimeout(ok, HEARD_MS))]);
+  stop?.();
   going.delete(id);
-  // Not heard, the upload’s turn still comes, and the server’s wait for it ends.
-  void ask(`/api/uploads/${id}/stop`).catch(() => {});
 }
 
 /** The upload with this id, while this page is sending it. @param {string} id */

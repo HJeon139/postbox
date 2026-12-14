@@ -15,6 +15,9 @@ import { shownName, storedName, uploadName } from './upload-name.mjs';
 /** The id a page gives an upload (#2064): “up_” and 16 to 64 letters, digits, “_” or “-”. */
 export const UPLOAD_ID = /^up_[A-Za-z0-9_-]{16,64}$/;
 
+/** The most files still uploading that one message names (#2064): each that ends writes the message’s list of them again. */
+export const MOST_ARRIVING = 100;
+
 /**
  * The attachments to store and deliver, each with only what Postbox knows of it. A file attachment whose upload is known
  * has that upload’s name (cleaned, if it was stored raw), type and size; one whose upload isn’t (removed while the
@@ -27,9 +30,12 @@ export const UPLOAD_ID = /^up_[A-Za-z0-9_-]{16,64}$/;
  */
 export function sentAttachments(assets, list) {
   if (!Array.isArray(list) || !list.every((a) => a !== null && typeof a === 'object')) throw httpError(422, 'attachments is a list of files, each an object.');
+  const onTheirWay = list.filter((a) => a.kind !== 'project-file' && a.fileId === undefined && a.uploadId !== undefined);
+  if (onTheirWay.length > MOST_ARRIVING)
+    throw httpError(422, `A message takes at most ${MOST_ARRIVING} files that are still uploading. Send it once some have finished, or in parts.`);
   return list.map((a) => {
     if (a.kind === 'project-file') return projectFile(a);
-    return a.fileId === undefined && a.uploadId !== undefined ? arriving(a) : upload(assets, a);
+    return onTheirWay.includes(a) ? arriving(a) : upload(assets, a);
   });
 }
 
@@ -41,7 +47,8 @@ export function sentAttachments(assets, list) {
 function arriving(a) {
   if (typeof a.uploadId !== 'string' || !UPLOAD_ID.test(a.uploadId))
     throw httpError(422, 'An attachment still uploading is sent with the id of its upload, and this one’s isn’t one. Attach the file again.');
-  const type = typeof a.type === 'string' && a.type ? { type: a.type.slice(0, 100) } : {};
+  // The page’s word until the upload’s own, and agents read it, so it’s a media type or nothing.
+  const type = typeof a.type === 'string' && /^[\w.+-]{1,60}\/[\w.+-]{1,60}$/.test(a.type) ? { type: a.type } : {};
   const size = Number.isSafeInteger(a.size) && a.size >= 0 ? { size: a.size } : {};
   return { kind: 'file', uploadId: a.uploadId, name: uploadName(String(a.name ?? '')), ...type, ...size, upload: 'arriving' };
 }

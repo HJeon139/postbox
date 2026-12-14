@@ -6,7 +6,7 @@ import { fileSize } from './attachment-chip.mjs';
 import { h } from './dom.mjs';
 import { toast } from './ui.mjs';
 import { uploadFile } from './upload-file.mjs';
-import { goingUpload, inTurn, newUploadId, uploadBecame, uploadBegan, uploadEnded, uploadingNote, uploadProgressed } from './uploads-going.mjs';
+import { goingUpload, inTurn, newUploadId, uploadBecame, uploadBegan, uploadEnded, uploadingNote, uploadProgressed, wontCome } from './uploads-going.mjs';
 
 /** Each attachment chip’s note, as last painted, so an upload’s progress changes its text alone (#870). */
 const chipNotes = new WeakMap();
@@ -85,11 +85,12 @@ async function uploadInto(draft, { file, uploadId, signal }) {
     draft.update(chip(), { fileId, name, size, type, uploading: false, percent: undefined, uploadId: undefined });
   } catch (e) {
     const a = chip();
-    if (!a) return; // sent with its message, whose chip says it didn’t arrive, or removed
-    draft.remove(a);
-    // A removal the person made needs no word about it.
-    if (/** @type {Error} */ (e).name !== 'AbortError')
-      toast({ title: `Couldn’t attach ${file.name}`, text: /** @type {Error} */ (e).message, level: 'blocking' });
+    const stopped = /** @type {Error} */ (e).name === 'AbortError'; // by the person, who needs no word about it
+    if (a) draft.remove(a);
+    if (stopped) return;
+    if (a) toast({ title: `Couldn’t attach ${file.name}`, text: /** @type {Error} */ (e).message, level: 'blocking' });
+    // Sent with its message, whose chip says why: a file the page can’t read sends the server nothing, so it’s told.
+    else void wontCome(uploadId, 'unsent');
   } finally {
     uploadEnded(uploadId);
   }

@@ -396,7 +396,7 @@ export async function start({
     const projectsDid = await projectsRoute(rt, path, req.method, body, url.searchParams, config.hosted);
     if (projectsDid) return send(res, projectsDid.status, projectsDid.body);
     if (path === '/api/files' && req.method === 'POST') return send(res, 201, await upload(req, { blobs, store, uploads: rt.uploads, by: person.id }));
-    if ((m = path.match(/^\/api\/uploads\/([^/]+)\/stop$/)) && req.method === 'POST') return send(res, 200, rt.uploads.stopped(m[1], person.id));
+    if ((m = path.match(/^\/api\/uploads\/([^/]+)\/stop$/)) && req.method === 'POST') return send(res, 200, rt.uploads.stopped(m[1], person.id, body.why));
     if (await storedFileRoute(store, blobs, path, req.method, res)) return;
     if ((m = path.match(/^\/api\/apps\/([^/]+)\/(check|event|note|state|query|open|publish|animating)$/)) && req.method === 'POST') {
       const id = decodePath(m[1]);
