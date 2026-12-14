@@ -40,6 +40,12 @@ async function resumed(r, n = 2) {
   await until(() => starts(r.d).length === n && reads(r, starts(r.d)[n - 1].turn).length > 0, 'the resumed turn to run on the host');
   return starts(r.d)[n - 1].turn;
 }
+/** The host is back with no record of the turn it had. @param {any} r @param {string} turn */
+function backWithout(r, turn) {
+  r.d.turns.delete(turn);
+  r.link.reconnect();
+  return until(() => r.link.connected, 'the link').then(() => r.hosts.emit('status', r.host.id, { state: 'connected' }));
+}
 const failedCards = (/** @type {any} */ r) => items(r).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
 
 /** Each state a host’s turn can reach, as steps, and the need it should have shown on the way. */
@@ -81,6 +87,24 @@ const STATES = {
       r.d.end(await resumed(r));
     },
   },
+  'lost, and gone from the host once it’s back': {
+    shows: 'failed interrupted',
+    steps: async (/** @type {any} */ r, /** @type {string} */ turn) => {
+      await lose(r);
+      await backWithout(r, turn);
+      r.d.end(await resumed(r));
+    },
+  },
+  'lost, then its agent moved to this computer': {
+    shows: 'failed interrupted',
+    steps: async (/** @type {any} */ r, /** @type {string} */ turn) => {
+      await lose(r);
+      r.store.emit('persona', { ...r.rt.persona(r.se().personaId), remote: null });
+      await backWithout(r, turn);
+      await until(() => r.se().remoteTurn.state === 'interrupted', 'Interrupted');
+      dismissFailed(r.rt, r.t.id, need(r).itemId);
+    },
+  },
 };
 
 for (const [who, begin] of Object.entries(STARTS)) {
@@ -115,7 +139,38 @@ for (const [who, begin] of Object.entries(STARTS)) {
     assert.deepEqual([need(r)?.itemId, r.se().state], [asked, 'needs']);
     assert.deepEqual(r.broken, []);
   });
+
+  test(`#2294 a turn ${who}, lost and then gone from its host, has one card, which says it was interrupted`, async () => {
+    const r = watched();
+    const turn = await begin(r);
+    const lost = await lose(r);
+    dismissFailed(r.rt, r.t.id, lost.id);
+    // Its backend isn’t registered here any more, so it waits for the person.
+    r.rt.placement.registeredAdapter = () => null;
+    await backWithout(r, turn);
+    await until(() => r.se().remoteTurn.state === 'interrupted', 'Interrupted');
+    const cards = failedCards(r);
+    assert.deepEqual([cards.length, cards[0].id, cards[0].dismissed], [1, lost.id, false]);
+    assert.match(cards[0].error, /^Interrupted on host\.example\.com: the host has no record of it\.$/);
+    assert.deepEqual([need(r)?.itemId, r.se().state], [lost.id, 'failed'], 'dismissed while lost, it asks again now that it needs Resume');
+  });
 }
+
+test('#2294 a turn lost in a topic thread, then gone from its host, needs the person there', async () => {
+  const r = watched();
+  arrange.putThread(r.rt, { id: 'th_topic', kind: 'topic', parentId: r.t.id, title: 'Topic', members: [], createdAt: 0 });
+  arrange.deliver(r.rt, r.se().id, { kind: 'user', text: 'Here' }, { threadId: 'th_topic' });
+  await until(() => starts(r.d).length === 1 && reads(r, starts(r.d)[0].turn).length > 0, 'the turn to run on the host');
+  await until(() => r.store.items('th_topic').some((/** @type {any} */ i) => i.kind === 'agent'), 'its reply in the topic');
+  r.link.giveUp();
+  await settled(r);
+  r.rt.placement.registeredAdapter = () => null; // so it waits for the person
+  await backWithout(r, starts(r.d)[0].turn);
+  await until(() => r.se().remoteTurn.state === 'interrupted', 'Interrupted');
+  const cards = r.store.items('th_topic').filter((/** @type {any} */ i) => i.status === 'failed');
+  assert.deepEqual([cards.length, need(r)?.itemId, need(r)?.threadId], [1, cards[0].id, 'th_topic']);
+  assert.deepEqual([failedCards(r), r.broken], [[], []]);
+});
 
 test('#2294 a sign-in’s card is the need until the person resumes, and not once the resumed turn starts', async () => {
   const r = watched({ daemon: { lines: signInLines() } });

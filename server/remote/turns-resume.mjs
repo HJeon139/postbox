@@ -266,6 +266,17 @@ function whyNotAttached(handle, persona, { listed, moved }) {
 }
 
 /**
+ * The failed reply a turn left when its link gave up, which says now that the turn was interrupted. A second card for the
+ * same turn left the first counting as a need once the resumed turn had ended well (#2294).
+ * @param {any} rt @param {any} se @returns {{ threadId: string, itemId: string } | null}
+ */
+function lostReply(rt, se) {
+  const { rtTurn, threadId = se.threadId } = se.remoteTurn;
+  const it = rt.store.pending.turnItems(threadId, rtTurn).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.status === 'failed');
+  return it ? { threadId, itemId: it.id } : null;
+}
+
+/**
  * A turn that was on a host and is gone: Interrupted, and resumed once the host is back, unless `unkilled` says its
  * process there may still run, so it waits for the person (resume.unkilled, as turns-end.mjs keeps it for #872).
  * @param {RemoteTurns} rts @param {string} sessionId @param {string} why @param {{ unkilled?: boolean, noBackend?: boolean }} [o]
@@ -276,17 +287,21 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   if (!se?.remoteTurn) return;
   const name = rt.s.hosts?.[se.remoteTurn.hostId]?.name ?? 'its host';
   const message = `Interrupted on ${name}: ${why}.`;
-  const it = rt.threads.addItem(se.threadId, {
-    kind: 'agent',
-    sessionId,
-    personaId: se.personaId,
-    handle: se.handle,
-    turnId: se.remoteTurn.rtTurn ?? null,
-    text: '',
-    status: 'failed',
-    error: message,
-    remote: { state: 'interrupted', hostId: se.remoteTurn.hostId },
-  });
+  const shows = { status: 'failed', error: message, remote: { state: 'interrupted', hostId: se.remoteTurn.hostId } };
+  const lost = lostReply(rt, se);
+  if (lost) rt.threads.patchItem(lost.threadId, lost.itemId, { ...shows, dismissed: false });
+  const { threadId, itemId } = lost ?? {
+    threadId: se.threadId,
+    itemId: rt.threads.addItem(se.threadId, {
+      kind: 'agent',
+      sessionId,
+      personaId: se.personaId,
+      handle: se.handle,
+      turnId: se.remoteTurn.rtTurn ?? null,
+      text: '',
+      ...shows,
+    }).id,
+  };
   /** @type {{ why: string, at: number, unkilled?: boolean, noBackend?: boolean }} */
   const resume = { why: 'interrupted', at: rts.now() };
   if (unkilled) resume.unkilled = true;
@@ -297,7 +312,7 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   forgetWait(rt, sessionId);
   rt.sessions.update(sessionId, {
     state: 'failed',
-    needs: { kind: 'failed', itemId: it.id, text: message },
+    needs: { kind: 'failed', itemId, text: message, ...rt.sessions.awayFrom(se, threadId) },
     // The interrupted turn is the last turn (card-needs.mjs turnsOf), when the host named it, and its Retry counts even
     // if you had stopped it there (#1928, stoppedNeed). Defensive: a turn you stop leaves the host's states (stopped()
     // in turns-end.mjs), so no known path brings it here, but if one does, its Retry isn't kept quiet.
