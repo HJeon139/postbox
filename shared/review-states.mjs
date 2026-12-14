@@ -317,9 +317,9 @@ export function answeredBy(item, threads) {
 
 /**
  * The reviews with what no function here reads any more left out, so they don’t grow with a review’s finished comments
- * (#2217): a plain comment its reviewer has said something after, and each thread that’s finished. A person’s threads go
- * on in their newer entry, since another’s approval leaves them (othersThreads). An entry from before awaits were kept
- * stays whole. @param {any[] | undefined} reviews @param {(threadId: string) => boolean} isOpen
+ * (#2217): a plain comment its reviewer has said something after, and each of an agent’s threads that’s finished. A person’s
+ * all stay, in their newer entry: another’s approval leaves them (othersThreads), one finished and opened again too. An
+ * entry from before awaits were kept stays whole. @param {any[] | undefined} reviews @param {(threadId: string) => boolean} isOpen
  */
 export function folded(reviews, isOpen) {
   /** Each reviewer’s newer entry. @type {Map<string, any>} */
@@ -338,7 +338,7 @@ export function folded(reviews, isOpen) {
   for (const r of (reviews ?? []).toReversed()) {
     if (r.person) person = r.personId ?? person;
     const key = r.person ? `${PERSON} ${person}` : whoOf(r);
-    const entry = r.awaits ? { ...r, threads: r.threads.filter(isOpen) } : r;
+    const entry = r.awaits && !r.person ? { ...r, threads: r.threads.filter(isOpen) } : r;
     const after = newer.get(key);
     if (after?.awaits && r.awaits && !decides(r) && !says.has(r)) {
       if (r.person) after.threads = [...new Set([...entry.threads, ...after.threads])];

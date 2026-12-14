@@ -234,3 +234,24 @@ test('7.50 the first revision of a review whose comments have all finished: each
   await s.done();
   await s.store.close();
 });
+
+test('3a.36a one person’s approval leaves another’s comment that was resolved, then opened again by them', async () => {
+  const s = await room();
+  const bob = (/** @type {string} */ status) => s.rt.act(s.t.id, s.item().id, '@status', { threadId: 'you-1-1', status }, 1, { id: 'bob', keep() {} });
+  const answer = (/** @type {string} */ text) =>
+    s.tools('author').update_block({ block: { id: 'plan', threads: [{ id: 'you-1-1', status: 'resolved', comments: [{ text }] }] } });
+  await s.you('request_changes', LINE, { person: 'bob' });
+  assert.equal((await answer('Done.')).ok, true);
+  await bob('resolved');
+  assert.equal((await s.tools('critic').review_block({ blockId: 'plan', comments: [{ line: 5, text: 'Last of what?' }] })).ok, true);
+  await bob('open');
+  // Its author hears of it first: until then it can’t answer what it hasn’t read.
+  await s.done();
+  s.rt.sendMessage(s.t.id, { text: '@author go on' });
+  await s.settle();
+  assert.equal((await answer('Done again.')).ok, true);
+  await s.you('approve', [], { person: 'ann' });
+  assert.equal(s.item().block.threads.find((/** @type {any} */ t) => t.id === 'you-1-1').status, 'addressed');
+  await s.done();
+  await s.store.close();
+});
