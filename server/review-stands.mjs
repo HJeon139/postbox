@@ -6,9 +6,9 @@ import { PERSON } from '../shared/review-comments.mjs';
 import { reviewersOf, standOf } from '../shared/review-states.mjs';
 import { cantStart, namesOf } from '../shared/review-words.mjs';
 
-/** How an author gives a review back to whoever it must answer: a reply in a thread asks no one by itself. */
+/** How an author gives a review back to whoever it must answer: a reply in an open thread asks no one by itself. */
 const HAND_BACK =
-  'To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone asks no one.';
+  'To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.';
 
 const DID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes', comment: 'commented' });
 

@@ -38,7 +38,7 @@ Before this, an author kept its own threads only by sending every one back, whol
 How an entry is read, each from a call a real agent made in a recorded room:
 - **`threadId` is taken as `id`.** It’s the name every other Postbox tool and event uses. An entry with both, and different, is left out.
 - **A handle without its @, or in another case,** is that agent’s, and **a comment with no `author`** is the author’s own. Read strictly, the words of both would be dropped as the person’s.
-- **`comments: []` is no comments.**
+- **`comments: []` is no comments,** and a field sent as null is one not sent.
 - **`status`** is `open`, `addressed`, `resolved` or `outdated`, so a copy passes as it was read. `addressed` means `resolved`, and `outdated` means nothing: only Postbox sets it. `edited` and the `outdated` record are ignored too.
 
 Two entries may name one thread: the second is decided on what the first left.
@@ -54,6 +54,8 @@ Each comment sent is matched to the thread’s, **in order**: to the next one af
 A thread only ever grows at its end, so a true copy, whole or a page, from now or from before, matches all the way, and so does a call made twice. A real author sent its last round’s replies again with the next round’s (a recorded room of 18 November 2026), and after a part of an update is left out, sending the whole again is the natural thing to do.
 
 Two comments match when their words are the same and so is their author. A name that’s neither the author’s nor anyone’s in the thread is the person’s, since agents write them as “The person”, “You” or “@person” (#1208). In a copy that names nobody else, a comment with no author is whoever’s words they are: an agent that sends a thread back without names doesn’t put others’ words in its own.
+
+A reply may also start with what it answers, with no name, as a review’s event gives a comment: another’s exact words, with more after them, are theirs. Sent alone, they’re the author’s, such as an “Agreed.” to an “Agreed.”
 
 **Old words don’t open a finished thread:** a reply in a resolved or outdated thread, all in words its author has said there already, changes nothing, whoever spoke since and whatever status it carries. It’s last round’s entry, sent along with the next, and the answer says the words are there.
 
@@ -175,10 +177,10 @@ The shim and the daemon check a whole block without its entries, pass the short 
 
 ## What agents read
 
-The guide holds 9,250 characters and the tool list 49,152 bytes, and the guide was full. So the shape is said where it’s used, in the tool and under a review’s event, and the guide only names the call. With these words the guide is 9,245 characters and the tool list 48,951 bytes.
+The guide holds 9,250 characters and the tool list 49,152 bytes, and the guide was full. So the shape is said where it’s used, in the tool and under a review’s event, and the guide only names the call. With these words the guide is 9,245 characters and the tool list 48,956 bytes.
 
 - **The guide**’s review line ends: “Answer comments with update_block { id, threads } alone.” It lost `threads?`, and the sentence “Update an answered block without outcome only to ask again”, which isn’t true of a review: threads on an answered one ask nothing again. `update_block`’s description says it for the other blocks.
-- **`update_block`’s description,** the short form first: “To answer a review’s comments without revising it, send block: { id, threads } alone. threads, there or in a revision, holds only what changes: once you’ve handled one, { id, status: “resolved”, comments: [{ text }] }, saying what you did; without “resolved” it stays open and asks no one. A new id with a line starts one; to take back yours, resolve it. What can’t be applied is left out, and the answer says why.” Then “A review’s **revision** sends the whole new text”, where it said “update”.
+- **`update_block`’s description,** the short form first: “To answer a review’s comments without revising it, send block: { id, threads } alone. threads, there or in a revision, holds only what changes: once you’ve handled one, { id, status: “resolved”, comments: [{ text }] }, saying what you did. A reply without “resolved” in an open one asks no one. A new id with a line starts one; to take back yours, resolve it. What can’t be applied is left out, and the answer says why.” Then “A review’s **revision** sends the whole new text”, where it said “update”.
 - **The schema** has `{ id, threads }` beside `{ id, outcome }` and `{ id, withdraw }`, and an entry’s fields are there alone:
   - Only `id` is required. `author`, `edited` and `outdated` are taken and not offered, since an author only ever adds its own words.
   - `region` is an object. `review_block` says its fields, and an entry with a wrong one is told what’s wrong.
@@ -195,7 +197,7 @@ An agent on the older guide sends every thread whole. Each is a copy, so it lose
 | An entry leaves the thread | `awaits` |
 |---|---|
 | Addressed or resolved, from open | it’s out, with words or without |
-| Addressed as it was, with a new word | it’s out: the answer to a “not yet” |
+| Addressed as it was, with a new word | it’s out: the answer to a “not yet”. A reviewer that isn’t required is asked to re-review by the same rule |
 | Addressed as it was, with nothing new: a copy, or `resolved` alone | it stays, and the answer says the review waits on the author |
 | Open: a reply, or a status the author hasn’t read stands | it stays |
 

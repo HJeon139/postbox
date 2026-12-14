@@ -10,15 +10,15 @@ import { cutText } from '../shared/text-parts.mjs';
 /**
  * Why a comment doesn’t fit this block: a line it doesn’t have, a quote that isn’t the text there, an app review
  * without an anchor, a region on a review that isn’t of an app, or a thread it doesn’t have.
- * @param {any} b @param {any} c @param {number} i
+ * @param {any} b @param {any} c @param {number} i @param {() => string[]} [linesOf]  the draft’s, split once for many comments
  */
-export function placeError(b, c, i) {
+export function placeError(b, c, i, linesOf = () => splitLines(b.content)) {
   if (!c || typeof c !== 'object') return [];
   if (c.threadId !== undefined) return (b.threads ?? []).some((t) => t.id === c.threadId) ? [] : [`comments[${i}]: there’s no thread ${c.threadId} on it.`];
   if (b.format === 'app') return c.anchor === undefined ? [`comments[${i}]: an app review’s comment names a part of the app as anchor.`] : [];
   if (c.region !== undefined) return [`comments[${i}]: only a comment on an app marks a region; a ${b.format} review’s comment is on a line.`];
-  const lines = splitLines(b.content);
   if (c.line === undefined) return [`comments[${i}]: a ${b.format} review’s comment is on a line.`];
+  const lines = linesOf();
   if (c.line > lines.length || (c.endLine ?? c.line) > lines.length) return [`comments[${i}]: the draft has ${lines.length} lines.`];
   if (c.quote === undefined) return [];
   const long = (n) => (lines[n - 1] ?? '').length;
@@ -90,13 +90,13 @@ export function isElsewhere({ format }, place, t) {
 /**
  * Why a new comment can’t go where an author’s entry says, or null: what a reviewer’s is checked for, and a region’s name
  * that another thread has. @param {any} block  the review as the update leaves it @param {Record<string, any>} place
- * @param {any[]} threads  those on it
+ * @param {any[]} threads  those on it @param {() => string[]} linesOf  the draft’s lines
  */
-export function newPlaceError(block, place, threads) {
+export function newPlaceError(block, place, threads, linesOf) {
   const c = /** @type {Record<string, any>} */ ({ ...place, text: 'x' });
   // With no place of the review’s kind, what it lacks is the review’s to say.
   const shape = c.line === undefined && c.anchor === undefined ? [] : commentErrors(c, 'comments[0]');
-  const [why] = [...shape, ...placeError(block, c, 0)];
+  const [why] = [...shape, ...placeError(block, c, 0, linesOf)];
   if (why) return why.replace(/^comments\[0\]: /, '');
   return place.region && regionClashes([...threads, place]).length ? `${place.anchor} is another comment’s region; give this one the next number.` : null;
 }

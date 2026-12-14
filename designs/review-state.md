@@ -324,7 +324,7 @@ No limit moved. Sheet 6 brought its own cuts ([`architecture/review-updates.md`]
 
 The room in the tool list comes from words said twice there, and from `revision` in a review’s block, which agents are offered and nothing reads (`forReview`).
 
-**`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone asks no one.”
+**`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.”
 
 ## Several people
 

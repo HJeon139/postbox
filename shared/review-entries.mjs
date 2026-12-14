@@ -52,7 +52,8 @@ export function checkedEntries(threads) {
   const entries = [];
   /** @type {Wrong[]} */
   const wrong = [];
-  for (const [i, sent] of threads.entries()) {
+  for (const [i, given] of threads.entries()) {
+    const sent = withoutNulls(given);
     const own = sent?.id ?? sent?.threadId;
     const name = typeof own === 'string' && own.length <= 64 ? own : `threads[${i}]`;
     const why = entryError(sent, own);
@@ -60,6 +61,14 @@ export function checkedEntries(threads) {
     else entries.push(entryOf(sent, name));
   }
   return { entries, wrong };
+}
+
+/** An entry without its fields sent as null, which some models send for one they leave out, its comments’ too. @param {any} sent @returns {any} */
+function withoutNulls(sent) {
+  if (sent === null || typeof sent !== 'object') return sent;
+  if (Array.isArray(sent)) return sent;
+  const given = Object.fromEntries(Object.entries(sent).filter(([, v]) => v !== null));
+  return Array.isArray(given.comments) ? { ...given, comments: given.comments.map(withoutNulls) } : given;
 }
 
 /** @param {any} sent @param {unknown} own  its id, under either name @returns {string | undefined} */
@@ -70,6 +79,8 @@ function entryError(sent, own) {
   /** @type {string[]} */
   const errs = [];
   ENTRY(isObject ? { ...sent, id: own } : sent, 'entry', errs);
+  const blank = errs.length || !isObject ? -1 : (sent.comments ?? []).findIndex((/** @type {any} */ c) => !c.text.trim());
+  if (blank >= 0) return `comments[${blank}].text is empty.`;
   return errs[0]?.replace(/^entry\./, '').replace(/^entry /, 'it ');
 }
 

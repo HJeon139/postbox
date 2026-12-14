@@ -178,6 +178,25 @@ test('6.16 in a copy that names someone else, a comment with no name is its auth
   assert.deepEqual(s.words('a'), ['@critic Why?', '@critic Agreed.', '@author Agreed.']);
 });
 
+test('6.16 another’s words with no name, sent before the answer to them, stay theirs; sent alone, they’re the author’s', () => {
+  const more = [own('Done.'), critic('Still wrong.')];
+  const s = room([on('a', { more }), on('b', { more })]);
+  s.short([
+    { id: 'a', status: 'resolved', comments: [{ text: 'Still wrong.' }, { text: 'Fixed.' }] },
+    { id: 'b', comments: [{ text: 'Still wrong.' }] },
+  ]);
+  assert.deepEqual(s.thread('a').comments, [critic('Why?'), ...more, own('Fixed.')]);
+  assert.deepEqual(s.thread('b').comments, [critic('Why?'), ...more, own('Still wrong.')]);
+});
+
+test('6.16 a field sent as null is one not sent', () => {
+  const s = room([on('a')]);
+  s.short([{ id: null, threadId: 'a', status: null, line: null, comments: [{ text: 'Hm.', author: null }] }]);
+  assert.deepEqual(s.words('a'), ['@critic Why?', '@author Hm.']);
+  s.short([{ id: 'a', status: 'resolved', comments: null }]);
+  assert.equal(s.thread('a').status, 'addressed');
+});
+
 test('6.17 a new comment whose place isn’t in the draft is left out, and the review still takes everyone else’s', async () => {
   const s = room([on('a')]);
   const note = (/** @type {string} */ id, /** @type {any} */ place) => ({ id, comments: [{ text: 'Hm.' }], ...place });
@@ -248,12 +267,13 @@ test('6.21 an entry of the wrong shape is named by its id or its place, past fiv
     { id: 'a', comments: ['Done.'] },
     { id: 'a', text: 'Done.' },
     { id: 'a', status: 'done' },
+    { id: 'a', comments: [{ text: ' \n' }] },
     null,
     { id: 'a', status: 'resolved' },
   ]);
   assert.match(said, /The rest was applied\. a was left out: comments\[0\]\.text is longer than 4,000 characters\./);
   assert.match(said, /threads\[1\] was left out: it must be an object, not a string\. threads\[2\] was left out: it has no id\./);
-  assert.match(said, /a was left out: it has an unknown field “text”\. 2 more were left out\./);
+  assert.match(said, /a was left out: it has an unknown field “text”\. 3 more were left out\./);
   assert.equal(s.thread('a').status, 'addressed');
   const list = s.call({ id: 'plan', threads: { id: 'a' } });
   assert.match(list.message, /No comments were applied: threads is a list of up to 1,000 changes\./);

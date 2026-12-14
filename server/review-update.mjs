@@ -4,6 +4,7 @@
 // Nothing here writes the item: server/block-update.mjs does, as a revision or in place.
 
 import { boundsErrors, hasLeft, OUTDATED, tallyOf, wordsBytes } from '../shared/review-comments.mjs';
+import { splitLines } from '../shared/review-diff.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { decide, started } from './review-entries.mjs';
 import { answerThreads } from './review-person.mjs';
@@ -26,6 +27,13 @@ class Threads {
     this.block = block;
     this.byId = new Map(stored.map((t) => [t.id, t]));
     this.tally = tallyOf(stored);
+    /** @type {string[] | null} */
+    this.split = null;
+  }
+  /** The update’s text, split once however many comments it starts. */
+  lines() {
+    this.split ??= splitLines(this.block.content);
+    return this.split;
   }
   list() {
     return [...this.byId.values()];
@@ -111,7 +119,7 @@ function added(threads, entry, own) {
   const did = started(entry, {
     own,
     fits: (words, next) => threads.full(undefined, words, next),
-    placeError: (place) => newPlaceError(block, placeFor(block, place), threads.list()),
+    placeError: (place) => newPlaceError(block, placeFor(block, place), threads.list(), () => threads.lines()),
   });
   if ('left' in did) return [{ why: 'left', said: did.left }];
   const comments = did.words.map((text) => ({ author: own, text }));

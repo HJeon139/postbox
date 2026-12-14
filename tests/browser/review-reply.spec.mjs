@@ -250,7 +250,7 @@ test('#2215 what was said of the draft and what the person sent are apart in the
   expect(gap).toBeGreaterThanOrEqual(8);
 });
 
-test('#2215 a reply being written stays, with its words and focus, when its agent deletes the thread, and can still go as a draft', async ({ page }) => {
+test('#2215 a reply being written stays, with its words and focus, when its thread is gone, and can still go as a draft', async ({ page }) => {
   const r = await room.open(page, 'Deleted thread', { content: 'One.\nTwo.' });
   const base = { id: r.blockId, type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.\nTwo.' };
   const threads = [{ id: 'own-1', status: 'open', line: 2, comments: [{ author: '@author', text: 'A note to myself.' }] }];
@@ -261,7 +261,8 @@ test('#2215 a reply being written stays, with its words and focus, when its agen
   const thread = r.block.locator('[data-thread="own-1"]');
   await thread.getByRole('button', { name: /^Reply/ }).click();
   await page.keyboard.type('Half a ');
-  expect(r.tools('author').update_block({ block: { ...base, threads: [] } }).ok).toBe(true);
+  // No update takes a thread away (#2217), so the store drops it.
+  arrange.setItem(room.app.rt, r.where, r.itemOf().id, { block: { ...r.itemOf().block, threads: [] } });
   await synced(page, room.app);
   await expect(thread).toContainText('Your reply in a comment its agent deleted');
   await page.keyboard.type('thought');
