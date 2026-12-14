@@ -8,13 +8,21 @@
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
+import { settleTaken } from './remote/turns-origin.mjs';
 import { markReacted, planBack, replyBack } from './reply-back.mjs';
+import { checkAsks } from './review-turns.mjs';
 import { entriesFirst } from './turns.mjs';
+
+/** The turn whose entries settle now, once those of the host turn it continues have. @param {any} rt @param {any} turn */
+function settling(rt, turn) {
+  settleTaken(rt, turn);
+  return { sessionId: turn.sessionId, turnId: turn.id };
+}
 
 /** Adds the inbox’s listeners to the runtime’s bus. @param {any} rt */
 export function listenInbox(rt) {
   const { bus, delivery } = rt;
-  const settle = (/** @type {any} */ turn) => ({ sessionId: turn.sessionId, turnId: turn.id });
+  const settle = (/** @type {any} */ turn) => settling(rt, turn);
   bus.on('item.final', (final) => mentionEntries(rt, final));
   // A reply that names a person asks them, and their reading it is its answer (#1742): having the thread open, or
   // writing in it.
@@ -38,6 +46,8 @@ export function listenInbox(rt) {
     const first = entriesFirst(rt, se, turn);
     if (!first) takePending(rt, se, turn, true);
     delivery.turnEnded(settle(turn));
+    // A review it was asked for and didn’t give (#2221); one it spoke on without a verdict, its author heard then.
+    checkAsks(rt, se.id, { told: turn.reviewed });
     wakeMentioned(rt, turn);
     replyBack(rt, turn, se, back);
     if (first) takePending(rt, se, turn, true);
@@ -48,12 +58,20 @@ export function listenInbox(rt) {
   // after it, and fails if it was one (#466).
   bus.on('turn.failed', ({ turn, se, lost, resends }) => {
     if (!resends) delivery.failedWith(se.id);
+    // Out of tries, its provider’s failure was told to whoever sent what it took (tellWaiting, turn-transient.mjs).
+    const triesOut = turn.endErr?.transient ? delivery.takenBy(se.id, turn.id).map(({ itemId }) => ({ itemId })) : [];
     delivery.turnFailed({ ...settle(turn), lost });
+    checkAsks(rt, se.id, { told: [...(turn.reviewed ?? []), ...triesOut] });
     takePending(rt, se, turn, 'wakes');
     wakeMentioned(rt, turn);
   });
   // A turn the person stopped was given what it took; a shutdown’s stop raises nothing, so the restart reopens it once.
   bus.on('turn.stopping', ({ turn }) => delivery.turnEnded(settle(turn)));
   // The stopped turn is gone: entries that arrived during its exit start the next turn, if nothing else did.
-  bus.on('turn.exited', ({ turn }) => delivery.wake(turn.sessionId));
+  // A review it was asked for and won’t give is found only now, once a newer ask has had its turn (#2221).
+  bus.on('turn.exited', ({ turn }) => {
+    delivery.wake(turn.sessionId);
+    // Send now is the person’s change of course, not their Stop: the room goes on, so the author is woken.
+    checkAsks(rt, turn.sessionId, { stopped: turn.stoppedBy === 'you' && turn.stopReason !== 'send-now' });
+  });
 }

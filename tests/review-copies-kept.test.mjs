@@ -52,7 +52,7 @@ test('#2219 a lost or cut copy is put back under its own id when its agent sends
   for (const lose of [() => rm(path), () => truncate(path, 10)]) {
     await lose();
     const r = await f.call('update_block', reviewBlock('fig', FIG));
-    assert.match(r.text, /^Updated the files of fig; it still waits/, 'the page is told, so it draws it');
+    assert.match(r.text, /^Updated the files of fig; it waits on the person/, 'the page is told, so it draws it');
     assert.deepEqual(f.review('fig').files, [file]);
     assert.deepEqual(await copyOf(f, 'fig', file), png(4, 3));
   }
@@ -60,7 +60,7 @@ test('#2219 a lost or cut copy is put back under its own id when its agent sends
   // On one the person approved, it stays approved.
   arrange.setItem(f.rt, f.t.id, f.review('fig').id, { answered: true, answer: { action: 'submit', values: { verdict: 'approve' }, read: true, revision: 1 } });
   await rm(path);
-  assert.match((await f.call('update_block', reviewBlock('fig', FIG))).text, /^Updated the files of fig; it stays answered/);
+  assert.match((await f.call('update_block', reviewBlock('fig', FIG))).text, /^Updated the files of fig; it’s accepted: the person approved revision 1/);
   assert.equal(f.review('fig').answered, true);
   assert.deepEqual(await copyOf(f, 'fig', file), png(4, 3));
 });
@@ -167,7 +167,10 @@ for (const [state, patch] of Object.entries(DONE))
     const [before, place] = [stands(it()), f.store.items(f.t.id).findIndex((i) => i.id === it().id)];
     await rm(join(folderOf(f, 'fig'), file.copy));
     const r = await f.call('update_block', reviewBlock('fig', FIG));
-    assert.match(r.text, state === 'answered' ? /^Updated the files of fig; it stays answered/ : /^Updated the files of fig; it’s still closed/);
+    assert.match(
+      r.text,
+      state === 'answered' ? /^Updated the files of fig; it’s accepted: the person approved revision 1/ : /^Updated the files of fig; it’s still closed/,
+    );
     assert.deepEqual(await copyOf(f, 'fig', file), CLIP);
     assert.deepEqual([it().files, stands(it())], [[file], before]);
     assert.equal(
@@ -203,7 +206,7 @@ test('#2219 a record that says less than Postbox knows now is filled in on an an
   const it = f.review('fig');
   const { moves, ...less } = it.files[0];
   arrange.setItem(f.rt, f.t.id, it.id, { ...DONE.answered, files: [less] });
-  assert.match((await f.call('update_block', reviewBlock('fig', FIG))).text, /^Updated the files of fig; it stays answered/);
+  assert.match((await f.call('update_block', reviewBlock('fig', FIG))).text, /^Updated the files of fig; it’s accepted: the person approved revision 1/);
   assert.deepEqual(f.review('fig').files, [{ ...less, moves }]);
   assert.equal(f.review('fig').answered, true);
 });

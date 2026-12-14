@@ -224,6 +224,7 @@ export const SCHEMAS = {
       language: str({ pattern: LANG, label: 'language name' }),
       filename: str({ max: 200 }),
       revision: int({ min: 1, max: 9999 }),
+      required: list(str(), { max: 50 }),
       threads: list(
         obj(
           {

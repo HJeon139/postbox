@@ -49,7 +49,10 @@ test('#1726 commenting on an app in a review keeps the app as the person left it
   });
   const same = async (what) => {
     await expect(block.locator('iframe.app-iframe[data-kept="yes"]'), `${what}: the same frame`).toHaveCount(1);
-    await expect(block.getByRole('group', { name: 'Corpus summary', exact: true }), `${what}: the block is still named by its title`).toHaveCount(1);
+    await expect(
+      block.getByRole('group', { name: 'Corpus summary In review Waiting on you', exact: true }),
+      `${what}: the block is still named by its title and state`,
+    ).toHaveCount(1);
     await expect(frame.getByRole('textbox', { name: 'Filter' }), `${what}: what the person typed`).toHaveValue('poetry');
     await expect(block.locator('.rv-pins p[data-app-hint]'), `${what}: the hint for the parts the app named`).toHaveText(
       'Or click a highlighted part of the app to comment on it.',

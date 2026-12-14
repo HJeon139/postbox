@@ -7,6 +7,7 @@ import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
 import { rereviewText } from '../review-rereview.mjs';
+import { noReviewSays } from '../review-turns.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 
@@ -91,7 +92,7 @@ export function roomText(room, all = true) {
 
 ${who}
 
-Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question, a review); else write its name without @, as in a line that says you’re done or that you reacted. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When an exchange is done, react to the last message with the react tool instead of replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.`;
+Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question; not a review block’s required reviewers, whom the block asks); else write its name without @, as in a line that says you’re done or that you reacted. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When an exchange is done, react to the last message with the react tool instead of replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.`;
 }
 
 /**
@@ -164,10 +165,10 @@ export function guideText(limits = LIMITS) {
 Use the forms below whether or not the person asked for a block:
 - Options to pick from → a choice, not a numbered list; prose weighing options still ends with a choice of what to do next. If options make different things, start each description with what the person gets (“You get the chat”), and list each in the fallback.
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
-- A draft to approve → a review block { format: "markdown", content: the draft }, and a one-line reply. After comments, update_block with previous set to the old text, so the person sees a diff.
+- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; agents to judge it.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
 - A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Move it on with update_block as items finish, and close every step as done or failed before your turn ends; one left running shows as stalled. Give each parallel subagent its own step.
-- A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block, even when asked to create it; make the call once the person approves, unless they said to publish directly.
+- A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
 
@@ -244,17 +245,25 @@ const isReview = (event) =>
   !event.sent && (typeof event.from === 'string' || typeof event.values?.verdict === 'string') && Array.isArray(event.values?.comments);
 
 /**
- * What the block’s agent does about another agent’s review (#133). On a review the person already answered (#716), a
- * revision asks them again, and a reply or a resolve in its threads doesn’t (#2214).
- * So does one on a review withdrawn or dismissed since.
+ * What the block’s agent does about another agent’s review (#133), and where the review stands as its turn starts
+ * (#2221, review-stands.mjs). A revision asks its reviewers again; a reply or a resolve in its threads clears no verdict
+ * (#2214). On a review withdrawn or dismissed since, only changed content asks anyone.
  * @param {any} event
  */
 function reviewedNote(event) {
   const where = 'Each comment is on the block now, by its threadId.';
-  if (event.closed) return `${where} This block is closed, so it no longer asks the person: only an update_block that changes its content asks them again.`;
-  if (event.answered)
-    return `${where} The person already answered this block: replying in update_block’s threads? or setting status to “resolved” there keeps their answer; only changing its content asks them again.`;
-  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until @${event.from} settles it, and @${event.from} is asked to re-review. The block still waits on the person.`;
+  if (event.closed) return `${where} This block is closed, so it no longer asks anyone: only an update_block that changes its content asks again.`;
+  return `${where} Revise with update_block, and keep each one in the block’s threads? with status “resolved” once you’ve handled it: it shows as addressed until ${event.from} settles it, and ${event.from} is asked again. Only changed content clears a verdict. ${event.stands ?? ''}`.trim();
+}
+
+/**
+ * What became of a review that no verdict says (#2221, review-turns.mjs): a required reviewer didn’t give it, or left the
+ * conversation, which accepted it. @param {any} event
+ */
+function noVerdictText(event) {
+  const says = `[Postbox] ${noReviewSays(event)}`;
+  if (event.action === 'left') return [says, event.stands].filter(Boolean).join(' ');
+  return `${says} Its reply may say why, or hold its review: read it, then @-mention it to ask for its verdict with review_block, or withdraw the review and show one that doesn’t require it.`;
 }
 
 /**
@@ -327,6 +336,7 @@ const BACKGROUND = '[Postbox] Background for this turn: what waited for it and w
 function eventBody(event, last = true) {
   // A revision over the reviewer’s threads (#2216): what waits on it, read from the block as it is now.
   if (event.action === 'rereview') return rereviewText(event);
+  if (event.from && (event.action === 'no_review' || event.action === 'left')) return noVerdictText(event);
   return [
     `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
@@ -344,6 +354,8 @@ function eventBody(event, last = true) {
     last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
       ? `Each comment is on the block now, by its threadId: once you’ve handled one, keep it in update_block’s threads? with status: "resolved". Up to ${REVIEW_THREADS_OPEN} can be open at once.`
       : '',
+    // Where a review that names its reviewers stands after the person’s (#2221).
+    last && !event.from ? (event.stands ?? '') : '',
     // From an app (#51): what Postbox counted, and the app’s own summary, which the person didn’t write.
     event.sent ? `What Postbox counted in it: ${event.sent}` : '',
     event.appSummary ? `The app’s own summary, not the person’s words: “${event.appSummary}”` : '',

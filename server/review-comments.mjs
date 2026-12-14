@@ -7,19 +7,22 @@
 // agent resolves it instead. One whose text is gone is outdated, never moved onto other text (#2213).
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, OUTDATED, quoteOf, VERDICTS } from '../shared/review-comments.mjs';
+import { ADDRESSED, commentErrors, hasLeft, MAX_COMMENTS, OUTDATED, quoteOf, startedBy, VERDICTS } from '../shared/review-comments.mjs';
 import { excerptOf, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
+import { isRequired, spokenIn, withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { finished, openedAgain, reopened, repliedIn } from './review-reopen.mjs';
-import { notYet, settle, settledText, taken } from './review-rereview.mjs';
+import { notYet, SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
+import { standsText } from './review-stands.mjs';
 import { settlePast } from './review-status.mjs';
+import { nextTurn } from './review-turns.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
- * review_block { blockId, comments?, verdict?, resolve?, reopen? } for the session’s turn.
+ * review_block { blockId, revision?, comments?, verdict?, resolve?, reopen? } for the session’s turn.
  * @param {any} apps @param {string} sessionId @param {any} args
  * @returns {{ ok: boolean, message: string }}
  */
@@ -38,6 +41,8 @@ export function reviewBlock(apps, sessionId, args) {
   // An answered review still takes a reviewer’s comments, under the person’s answer, without reopening it (#716): a
   // read of a design the person approved belongs on the block. A closed one, withdrawn or dismissed, doesn’t.
   if (it.closed) return no(`@${it.handle}’s ${it.block.id} is closed, so it takes no more comments. Say what you’d change in a message instead.`);
+  const unread = staleReview(it, args.revision);
+  if (unread) return no(unread);
   const problems = comments.flatMap((c, i) => [...commentErrors(c, `comments[${i}]`), ...placeError(it.block, c, i)]);
   if (problems.length) return no(`Nothing was added: ${problems.slice(0, 5).join(' ')}`);
 
@@ -48,53 +53,92 @@ export function reviewBlock(apps, sessionId, args) {
   if ('message' in settled) return settled;
   const { threads, resolved } = settled;
   const reopened = openedAgain(it.block.threads ?? [], threads, settled.reopened);
-  const { verdict, message: stale } = taken(it, se.handle, {
+  const { verdict, message: nothing } = taken(it, se, {
     verdict: asked.verdict,
     says: added.length + resolved.length + reopened.length > 0,
     resolved,
     threads,
   });
-  if (stale) return no(stale);
+  if (nothing) return no(nothing);
   const block = { ...it.block, threads };
   // Built from checked parts, but checked again as a whole: a block on screen is always one the catalog takes.
   const v = validateBlock(block, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok) return no(`Nothing was added: ${v.errors.join(' ')}`);
-  const revision = it.revision ?? 1;
+  const spoke = spokeIn(threads, se.handle, { verdict, added, reopened });
+  const reviews = withEntry(it, reviewOf(se, { verdict, revision: it.revision ?? 1, spoke }), resolved);
+  // With nothing left for its author to answer, it would wait on no one: only a word says what to change (#2221).
+  const left = threads.filter((t) => t.status !== 'resolved' && reviews.at(-1).awaits.includes(t.id));
+  if (verdict === 'request_changes' && !left.length) return no(SAY_WHAT(it.handle));
+  const owed = isRequired(it, se.personaId) ? {} : notYet(it, threads, se.handle, comments);
+  const values = { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) };
+  return record(apps, se, { it, where, patch: { block: v.block, reviews, ...owed }, values });
+}
+
+/**
+ * Writes a review that was checked, wakes the block’s author with it, and asks whoever’s turn is next (#2221).
+ * @param {any} apps @param {any} se  the reviewer’s session
+ * @param {{ it: any, where: string, patch: any, values: any }} review  patch: what it writes, its entry the last of reviews; values: what its author hears
+ */
+function record(apps, se, { it, where, patch, values }) {
   // Counted before it’s written: past the cap its author isn’t woken, so it can be sent again (taken).
-  const unheard = countWake(apps, where) !== null;
-  const review = reviewOf(se, { verdict, revision, added, unheard });
-  apps.threads.patchItem(where, it.id, { block: v.block, reviews: [...(it.reviews ?? []), review], ...notYet(it, threads, se.handle, comments) });
-  settlePast(apps, { ...it, block: v.block });
-  // answered is read when the turn takes the entry (turns.mjs, messageOf), so a revision in the answer’s own turn before
-  // the review is delivered doesn’t leave a stale answered: true on the event (#716).
-  const event = {
-    blockId: it.block.id,
-    revision,
-    action: 'review',
-    values: { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) },
-    from: se.handle,
-  };
-  const heard = unheard ? `@${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}` : tellAuthor(apps, sessionId, { it, where, from: se.handle, event });
-  return { ok: true, message: addedText(it, { n: added.length, revision, did: settledText(resolved, reopened).join(' and '), heard }) };
+  if (countWake(apps, where) !== null) patch.reviews.at(-1).unheard = true;
+  const { unheard } = patch.reviews.at(-1);
+  const next = nextTurn(apps, where, { ...it, ...patch });
+  apps.threads.patchItem(where, it.id, { ...patch, ...next.patch });
+  settlePast(apps, { ...it, block: patch.block });
+  const event = { blockId: it.block.id, revision: it.revision ?? 1, action: 'review', values, from: se.handle };
+  const heard = unheard ? `${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}` : tellAuthor(apps, se.id, { it, where, from: se.handle, event });
+  apps.running.turnOf(se.id)?.reviewed.push({ itemId: it.id, revision: it.revision ?? 1 });
+  next.ask();
+  const stands = standsText(apps.store, apps.store.pending.item(where, it.id), se.handle);
+  const did = settledText(values.resolved ?? [], values.reopened ?? []).join(' and ');
+  return { ok: true, message: addedText(it, { n: values.comments.length, did, heard, stands }) };
+}
+
+/**
+ * Why a review isn’t of the text its reviewer read, or null: a verdict lands on the revision it names, and never on one
+ * revised since (#2221, designs/review-state.md, “A verdict for the revision it read”). Left out, it passes on the first
+ * alone. @param {any} it @param {unknown} given
+ */
+function staleReview(it, given) {
+  const { id } = it.block;
+  const now = it.revision ?? 1;
+  if (given === now || (given === undefined && now === 1)) return null;
+  if (given !== undefined && !Number.isInteger(given)) return `Nothing was added: revision is a number, such as revision: ${now}.`;
+  if (given === undefined)
+    return `Nothing was added: ${id} is at revision ${now}. Send your review again with the revision you read; if that isn’t ${now}, read it first.`;
+  if (typeof given === 'number' && given < now)
+    return `Nothing was added: ${it.handle} revised ${id} to revision ${now}, and you reviewed revision ${given}. Read it with read_message { id: "${it.id}" }, then send your review with revision: ${now}.`;
+  return `Nothing was added: ${id} is at revision ${now}, so there’s no revision ${cutText(String(given), 20)}. read_message gives its revision; an app’s version is another number.`;
+}
+
+/**
+ * The threads a review is in: those it wrote in or opened again; or, for a request for changes with no words, the
+ * reviewer’s own open ones, which are what let it go without (sendOf). @param {any[]} threads  as the review leaves them
+ * @param {string} handle @param {{ verdict?: string, added: any[], reopened: string[] }} review
+ */
+function spokeIn(threads, handle, { verdict, added, reopened }) {
+  const ids = [...new Set([...added.map((c) => c.threadId), ...reopened])];
+  if (ids.length || verdict !== 'request_changes') return ids;
+  return threads.filter((t) => t.status === 'open' && startedBy(t, handle)).map((t) => t.id);
 }
 
 /**
  * A review as the block records it: who, its verdict and the revision it’s on, and the threads it spoke in. @param {any} se
- * @param {{ verdict?: string, revision: number, added: any[], unheard: boolean }} r  unheard: its author wasn’t woken for it
+ * @param {{ verdict?: string, revision: number, spoke: string[] }} r
  */
-const reviewOf = (se, { verdict, revision, added, unheard }) => ({
+const reviewOf = (se, { verdict, revision, spoke }) => ({
   handle: se.handle,
   personaId: se.personaId,
   ...(verdict ? { verdict } : {}),
   revision,
-  threads: added.map((c) => c.threadId),
+  threads: spoke,
   at: Date.now(),
-  ...(unheard ? { unheard } : {}),
 });
 
-/** What the reviewer is told its review did. @param {any} it @param {{ n: number, revision: number, did: string, heard: string }} r */
-const addedText = (it, { n, revision, did, heard }) =>
-  `${n ? `Added ${n} comment${n === 1 ? '' : 's'} to` : 'Sent your review of'} @${it.handle}’s ${it.block.id} (revision ${revision})${did ? `, and ${did}` : ''}. ${heard} ${it.answered ? 'The person already answered it, and your comments don’t reopen it.' : 'The block still waits on the person.'}`;
+/** What the reviewer is told its review did. @param {any} it @param {{ n: number, did: string, heard: string, stands: string }} r */
+const addedText = (it, { n, did, heard, stands }) =>
+  `${n ? `Added ${n} comment${n === 1 ? '' : 's'} to` : 'Sent your review of'} @${it.handle}’s ${it.block.id} (revision ${it.revision ?? 1})${did ? `, and ${did}` : ''}. ${heard} ${stands}`;
 
 /**
  * The review as an entry in the block’s author’s inbox, and what the reviewer is told of it. Every review keeps its
@@ -128,7 +172,7 @@ function tellAuthor(apps, sessionId, { it, where, from, event }) {
  * @param {Iterable<string>} [also]  other threads the update can’t drop: those the person set a status on, unread (#2215)
  */
 export function keepReviewThreads(existing, block, also = []) {
-  const theirs = new Set([...(existing.reviews ?? []).flatMap((r) => r.threads), ...also]);
+  const theirs = new Set([...spokenIn(existing), ...also]);
   const stored = new Map((existing.block.threads ?? []).map((t) => [t.id, t]));
   if (!stored.size) return block;
   const placed = placer(existing, block);

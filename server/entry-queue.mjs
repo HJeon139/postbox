@@ -4,10 +4,12 @@
 // an entry’s id: only one waiting in the inbox of a session of the route’s own conversation. Functions take the Runtime
 // first, as waiting code does until Turns is a service.
 
+import { isRequired } from '../shared/review-states.mjs';
 import { namesAll, parseMentions } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { clip, httpError } from './helpers.mjs';
 import { stopForSendNow } from './message-queue.mjs';
+import { checkAsks } from './review-turns.mjs';
 import { refuseWhileHeld } from './run-clock-held.mjs';
 import { newId } from './store.mjs';
 import { messageOf, retryMarks, withNotices } from './turns.mjs';
@@ -89,6 +91,8 @@ export function cancelEntry(rt, threadId, entryId) {
   const e = rt.delivery.cancel(se.id, entryId);
   if (e?.source === 'person') return removedUnread(rt, e);
   if (!e?.from) return;
+  // An ask to review is found as one that came to nothing; its author reads so at its next turn.
+  if (e.source === 'rereview' && isRequired(rt.store.pending.item(e.threadId, e.itemId) ?? {}, se.personaId)) return checkAsks(rt, se.id, { stopped: true });
   const sender = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).find((/** @type {any} */ x) => x.handle === e.from);
   const said = clip(rt.store.pending.item(e.threadId, e.itemId)?.text ?? '', 120);
   if (sender && !sender.retiredFork) rt.sessions.tell(sender.id, `The person removed your message (“${said}”) before it was answered. Carry on without it.`);

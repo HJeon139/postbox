@@ -1,12 +1,12 @@
 // What’s waiting on the person, as the UAT runner and its report show it. Split out of room-checks.mjs, which re-exports it, to keep
 // that file to its size.
 
-import { ASKING } from '../../shared/catalog.mjs';
+import { waitsOnPerson } from '../../shared/review-states.mjs';
 import { clip } from '../../shared/text.mjs';
 
 /**
  * What’s waiting on the person in these threads, as the “needs you” count sees it: a block that asks (choice,
- * form, confirm, review) and isn’t answered, an open wake request or proposal, and whatever a session says it
+ * form, confirm) and isn’t answered, a review whose turn is the person’s, an open wake request or proposal, and whatever a session says it
  * needs (a permission card, a failed turn to retry). The runner shows it to the tester every step, and doesn’t
  * move on while it’s there, so a run answers what an agent asked instead of leaving it behind.
  * @param {any} state  @param {string[]} threads
@@ -18,7 +18,7 @@ export function waitingOnYou(state, threads) {
   for (const t of threads)
     for (const it of state.items?.[t] ?? []) {
       const by = it.handle ? `@${it.handle}’s ` : '';
-      if (it.kind === 'block' && it.valid !== false && ASKING.has(it.block?.type) && !it.answered)
+      if (waitsOnPerson({ ...it, valid: it.valid !== false }))
         out.set(it.id, {
           itemId: it.id,
           threadId: t,

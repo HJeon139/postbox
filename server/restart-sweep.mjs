@@ -1,6 +1,6 @@
 // What a restart does with the turns that were running when the server stopped (server/index.mjs).
 
-import { ASKING } from '../shared/catalog.mjs';
+import { waitsOnPerson } from '../shared/review-states.mjs';
 import { liveDetail } from '../shared/step-fold.mjs';
 import { fixEnded } from './apps.mjs';
 import { challengerWins, nextNeed, RANK, stateFor } from './card-needs.mjs';
@@ -22,7 +22,7 @@ function stillWaits(rt, se, need) {
   // A failed reply the person dismissed (#883) waits for nothing, as needOf says.
   if (need.kind === 'failed') return card.status === 'failed' && !card.dismissed;
   if (need.kind === 'permission') return card.status === 'open' && rt.remote.keepsCard(card);
-  if (need.kind === 'block') return card.valid && ASKING.has(card.block?.type) && !card.answered;
+  if (need.kind === 'block' || need.kind === 'review') return waitsOnPerson(card);
   if (need.kind === 'mention') return Boolean(card.asks) && !card.asksSeen;
   return card.status === 'open';
 }

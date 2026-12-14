@@ -36,7 +36,7 @@ test('#2214 replies and resolves at revision 10 leave it revision 10, and the ne
   await expect(r.block.locator('.app-note'), 'the diff is still the content’s').toHaveText('Changes since revision 9');
   await openThreads(r.block);
   await expect(r.block.getByText('Looking.').first(), 'and the replies show').toBeAttached();
-  await expect(r.block.locator('.rv-said')).toContainText('critic asked for changes to revision 10');
+  await expect(r.block.locator('.rv-who')).toContainText('criticasked for changes');
 
   r.revise();
   expect(r.itemOf().revision).toBe(11);

@@ -6,6 +6,7 @@
 import { validateBlock } from '../shared/catalog.mjs';
 import { ADDRESSED, hasLeft, OUTDATED, PERSON, personNext, startedBy, threadsError } from '../shared/review-comments.mjs';
 import { regionAnchor } from '../shared/review-regions.mjs';
+import { othersThreads, withEntry } from '../shared/review-states.mjs';
 import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { keepReviewThreads } from './review-comments.mjs';
@@ -17,8 +18,9 @@ import { keptReopens } from './review-status.mjs';
  * review that records them; and the comments as the agent hears them, each with its threadId. Ids are
  * you-<revision>-<n>, past any the block already has, so no round collides with another. null with no comments.
  * @param {any} it  the review’s item @param {any} values  the answer’s, checked by buildEvent @param {number} revision
+ * @param {string | null} [personId]  who sent it
  */
-export function personReview(it, values, revision) {
+export function personReview(it, values, revision, personId) {
   const given = Array.isArray(values?.comments) ? values.comments : [];
   if (!given.length) return null;
   const threads = [...(it.block.threads ?? [])];
@@ -42,10 +44,13 @@ export function personReview(it, values, revision) {
   });
   return {
     block: { ...it.block, threads },
-    reviews: [...(it.reviews ?? []), { person: true, ...(values.verdict ? { verdict: values.verdict } : {}), revision, threads: [...made] }],
+    reviews: withEntry(it, { ...personEntry(personId), ...(values.verdict ? { verdict: values.verdict } : {}), revision, threads: [...made] }),
     values: { ...values, comments },
   };
 }
+
+/** The start of an entry of the person’s among the reviews: which of them, where Postbox knows. @param {string | null} [personId] */
+const personEntry = (personId) => ({ person: true, ...(personId ? { personId } : {}) });
 
 /**
  * An answered review stored before #1143 holds the person’s comments only in its answer: the item as it would be
@@ -117,12 +122,19 @@ function strayReply(it, values) {
 
 /**
  * The threads the person’s Approve resolves (designs/review-experience.md, decision 1): theirs that the review’s agent
- * addressed, but for any they reply in as they approve. @param {any} block @param {any} values  the answer’s @returns {string[]}
+ * addressed, but for any they reply in as they approve. Only those their page showed as addressed, with as many comments
+ * as it showed: one its agent addressed, or wrote in, a moment before the press isn’t settled unread. Nor is one of
+ * another person’s request for changes that stands. A page from before it sent them settles none.
+ * @param {any} it  the review’s item @param {any} values  the answer’s @param {{ personId?: string | null, settles?: any }} by @returns {string[]}
  */
-export function settledByApproval(block, values) {
-  if (block.type !== 'review' || values?.verdict !== 'approve') return [];
+function settledByApproval(it, values, { personId, settles }) {
+  if (values?.verdict !== 'approve' || !Array.isArray(settles)) return [];
+  const shown = new Map(settles.map((/** @type {any} */ s) => [s?.id, s?.comments]));
   const said = new Set((Array.isArray(values.comments) ? values.comments : []).map((c) => c.threadId));
-  return (block.threads ?? []).filter((t) => t.status === ADDRESSED && t.comments[0]?.author === PERSON && !said.has(t.id)).map((t) => t.id);
+  const others = othersThreads(it, personId);
+  return (it.block.threads ?? [])
+    .filter((t) => t.status === ADDRESSED && t.comments[0]?.author === PERSON && shown.get(t.id) === t.comments.length && !said.has(t.id) && !others.has(t.id))
+    .map((t) => t.id);
 }
 
 /**
@@ -131,23 +143,24 @@ export function settledByApproval(block, values) {
  * approval resolves; and the event the agent hears, each comment with its threadId. null when it isn’t a review. A reply
  * in a thread it doesn’t have, or past the block’s bounds, it’s refused, and nothing is written.
  * @param {any} apps @param {any} given  the review’s item @param {any} event  the answer’s, from buildEvent @param {number} revision
+ * @param {{ personId?: string | null, settles?: any }} [by]  who sent it; settles: { id, comments } for each comment their page showed as addressed
  */
-export function personAnswer(apps, given, event, revision) {
+export function personAnswer(apps, given, event, revision, by = {}) {
   if (given.block.type !== 'review') return null;
   const it = ownedAuthors(given);
   const stray = strayReply(it, event.values);
   if (stray)
     throw httpError(422, `Your review wasn’t sent: it replies in thread “${stray.threadId}”, which this review doesn’t have. Reload the page and reply again.`);
-  const resolved = settledByApproval(it.block, event.values);
-  const said = personReview(it, event.values, revision);
-  const alone = { person: true, verdict: event.values.verdict, revision, threads: [] };
-  if (!said && !resolved.length) return { patch: { reviews: [...(it.reviews ?? []), alone] }, event };
-  const made = said ?? { block: it.block, reviews: [...(it.reviews ?? []), alone], values: event.values };
+  const resolved = settledByApproval(it, event.values, by);
+  const said = personReview(it, event.values, revision, by.personId);
+  const alone = { ...personEntry(by.personId), verdict: event.values.verdict, revision, threads: [] };
+  if (!said && !resolved.length) return { patch: { reviews: withEntry(it, alone) }, event };
+  const made = said ?? { block: it.block, reviews: withEntry(it, alone), values: event.values };
   const threads = made.block.threads.map((/** @type {any} */ t) => (resolved.includes(t.id) ? { ...t, status: 'resolved' } : t));
   // Past its bounds, said as what the person can do: resolve threads, or ask its agent to show a new block.
   const full = [];
   threadsError(threads, full, personNext(it.handle));
-  if (full.length) throw httpError(422, `Your review wasn’t sent, so it still waits on you. ${full.join(' ')}`);
+  if (full.length) throw httpError(422, `Your review wasn’t sent. ${full.join(' ')}`);
   const v = validateBlock({ ...made.block, threads }, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok)
     throw httpError(

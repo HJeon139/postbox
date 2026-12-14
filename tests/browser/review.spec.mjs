@@ -50,6 +50,7 @@ test('#486 Preview fills a wide review while conversation prose keeps its readin
   expect(updated.ok, updated.message).toBe(true);
   const reviewed = rt.toolsFor(sessionOf('reader').id).review_block({
     blockId,
+    revision: 2,
     verdict: 'comment',
     comments: [{ line: 1, text }],
   });

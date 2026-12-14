@@ -1,7 +1,7 @@
 // Comments on the review block (#179, #133):
 // - selecting text in Preview shows a Comment button beside it, which Tab reaches; Enter opens the comment box, and
 //   adding the comment brings focus back to the text, which is marked; the agent gets its line, columns and quote;
-// - another agent’s comments (review_block, #133) show on their lines with its name, the review bar says who reviewed
+// - another agent’s comments (review_block, #133) show on their lines with its name, the line under the header says who reviewed
 //   it, and the block still waits on the person.
 // review.spec.mjs checks Preview and Lines. Each test has a conversation of its own, where a scripted @drafter shows
 // the draft (tests/browser/review.mjs). Moved from tools/check-review.mjs (#303).
@@ -114,7 +114,9 @@ test('#468 text being typed stays in its comment box when another agent comments
   expect(await box.evaluate((x) => /** @type {HTMLTextAreaElement} */ (x).selectionStart)).toBe(24);
 });
 
-test('#133 another agent’s comments show on their lines with its name; the bar says what its verdict was, and it still waits on you', async ({ page }) => {
+test('#133 another agent’s comments show on their lines with its name; the line under the header says what its verdict was, and it still waits on you', async ({
+  page,
+}) => {
   const { rt, store } = room.app;
   const { thread, block, blockId, itemOf, sessionOf } = await room.withReview(page, 'Reviewed');
   // @drafter revises it in a turn of its own, so it needs you for revision 2.
@@ -127,6 +129,7 @@ test('#133 another agent’s comments show on their lines with its name; the bar
   expect(needed?.itemId, 'drafter needs you for revision 2').toBe(itemOf().id);
   const said = rt.toolsFor(sessionOf('reader').id).review_block({
     blockId,
+    revision: 2,
     verdict: 'request_changes',
     comments: [
       { line: 1, text: 'A clearer title.' },
@@ -144,7 +147,7 @@ test('#133 another agent’s comments show on their lines with its name; the bar
     .evaluate((x) => /** @type {HTMLElement | null} */ (x.previousElementSibling?.querySelector('.g-mark'))?.dataset.line);
   expect(first, 'its comment on line 1, under it').toBe('1');
   await expect(block.locator('.review-bar .rv-waiting')).toHaveText('2 open');
-  await expect(block.locator('.review-bar .rv-said')).toHaveText('reader asked for changes to revision 2');
+  await expect(block.locator('.rv-who')).toHaveText('Youhaven’t reviewed it yetreaderasked for changes(not required)');
   await expect(block.getByRole('button', { name: 'Submit review', exact: true }), 'it still waits on you').toBeVisible();
   // Its event is a turn the person didn’t start, so it leaves what @drafter needs from you as it was.
   expect(

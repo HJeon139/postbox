@@ -64,7 +64,7 @@ test('#2219 one gone from the blob store, sent again, gets a copy of its own, in
   const { f, file } = await older();
   await rm(arrange.blobPath(f.rt, file.sha256));
   const r = await f.call('update_block', reviewBlock('fig', [{ path: 'figs/today.png' }]));
-  assert.match(r.text, /^Updated the files of fig; it still waits/);
+  assert.match(r.text, /^Updated the files of fig; it waits on the person/);
   const { files, pastFiles } = f.review('fig');
   assert.deepEqual(await copyOf(f, 'fig', files[0]), png(4, 3));
   assert.equal(pastFiles?.length ?? 0, 0, 'the lost one isn’t filed as replaced');

@@ -58,7 +58,7 @@ test('a host turn awaiting attach holds its agent’s entries like a running one
 
 test('an agent whose session failed starts no turn from its entries until the person acts', () => {
   const { store, delivery, woke } = rig();
-  store.emit('session.patch', { id: 'se_b', patch: { state: 'failed' } });
+  store.emit('session.patch', { id: 'se_b', patch: { state: 'failed', needs: { kind: 'failed' } } });
   delivery.send(mention('it_1'));
   assert.deepEqual(woke, []);
   assert.equal(delivery.waiting('se_b').length, 1, 'the entry is kept, not dropped');

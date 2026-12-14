@@ -12,7 +12,7 @@ async function reviewed() {
   s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: [on(3, 'Why first?')] });
   s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: [on(5, 'Fine.')] });
   await s.settle();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   const mark = (/** @type {string} */ status, /** @type {any} */ block = {}) =>
     s.update({ ...block, threads: s.item().block.threads.map((/** @type {any} */ th) => ({ ...th, status })) });
   return { ...s, critic0: s.critic, critic, mark };

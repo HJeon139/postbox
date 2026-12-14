@@ -4,13 +4,14 @@
 // host’s welcome lists it.
 
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
+import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
 import { forgetWait } from '../turn-transient.mjs';
 import { hostOf, unregisteredWhy } from './placement.mjs';
 import { backgroundStopText, waitingOnBackground } from './turns-background.mjs';
 import { releaseHost } from './turns-need.mjs';
-import { continuing } from './turns-origin.mjs';
+import { continuing, settleTaken } from './turns-origin.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { AUTO_RESUMES, clock, isBack, ON_HOST, remoteOf, remotes, SIGN_IN_RECHECK_MS, updateRemote } from './turns-shared.mjs';
 import { askStop } from './turns-stops.mjs';
@@ -82,6 +83,32 @@ async function trySignInResume(rts, sessionId) {
   if (check?.ok === true) autoResume(rts, sessionId);
 }
 
+/** Whether a turn that stopped on a host may go on there without the person. @param {RemoteTurns} rts @param {any} se */
+function resumable(rts, se) {
+  const { rt } = rts;
+  const r = se.remoteTurn;
+  // Only on the host it stopped on: an agent moved since waits for the person.
+  if (hostOf(rt.personas.forSession(se)) !== r.hostId) return false;
+  // Nor can one whose backend isn’t registered here: a resume would only fail again (#874, #909).
+  if (!rt.placement.registeredAdapter(rt.personas.forSession(se))) return false;
+  // An interruption that keeps coming back waits for the person after a few resumes, and so does one whose process
+  // there may still run (resume.unkilled: one killed that didn’t stop, #872, or one left to end on its own after a
+  // restart, reattach, #909).
+  return !(r.resume?.why === 'interrupted' && (r.resume.unkilled || (r.autoResumes ?? 0) >= AUTO_RESUMES));
+}
+
+/**
+ * Whether an agent’s turn that ended on a host comes back without the person: interrupted and resumed once the host is
+ * back, or its link lost with the turn still there. One that needs a sign-in waits for them. Until it does, what the turn
+ * was asked isn’t lost (review-turns.mjs, checkAsks). @param {RemoteTurns} rts @param {string} sessionId
+ */
+export function comesBack(rts, sessionId) {
+  const se = remoteOf(rts, sessionId);
+  const r = se?.remoteTurn;
+  if (!r) return false;
+  return (r.state === 'lost' && rts.restoring.has(r.turn)) || (r.state === 'interrupted' && Boolean(r.resume) && resumable(rts, se));
+}
+
 /** @param {RemoteTurns} rts @param {string} sessionId */
 function autoResume(rts, sessionId) {
   const rt = rts.rt;
@@ -89,16 +116,9 @@ function autoResume(rts, sessionId) {
   const se = remoteOf(rts, sessionId);
   const r = se?.remoteTurn;
   if (!r?.resume || se.retiredFork || rt.turns.has(sessionId) || rt.exiting.has(sessionId) || rt.closing) return;
-  // Only on the host it stopped on: an agent moved since waits for the person.
-  if (hostOf(rt.personas.forSession(se)) !== r.hostId) return;
-  // Nor can one whose backend isn’t registered here: a resume would only fail again (#874, #909).
-  if (!rt.placement.registeredAdapter(rt.personas.forSession(se))) return;
+  if (!resumable(rts, se)) return;
   // Nor while that host hasn’t confirmed a stop Postbox asked of it for this session (#965).
   if (stopWaitsOn(r, r.hostId)) return;
-  // An interruption that keeps coming back waits for the person after a few resumes, and so does one whose process
-  // there may still run (resume.unkilled: one killed that didn’t stop, #872, or one left to end on its own after a
-  // restart, reattach, #909).
-  if (r.resume.why === 'interrupted' && (r.resume.unkilled || (r.autoResumes ?? 0) >= AUTO_RESUMES)) return;
   updateRemote(rts, sessionId, { resume: { ...r.resume, auto: true }, autoResumes: (r.autoResumes ?? 0) + 1 });
   // It goes on as the turn it continues: where it spoke, who it answers, what it was asked (turns-origin.mjs).
   const go = continuing(rt, remoteOf(rts, sessionId), { kind: 'notice', text: 'Postbox resumed your turn on its own. Carry on where you left off.' });
@@ -193,6 +213,9 @@ function giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregist
   interrupted(rts, sessionId, whyNotAttached(now.handle, persona, { listed: Boolean(listed), moved }), { unkilled: mayRun, noBackend: onlyBackend });
   // Its cards, kept for the attach, can’t be answered now (#965).
   endOrphanCards(rts, [r.turn]);
+  // What it took was given to the agent there, as a failed turn’s is, and a review it won’t give now is told of (#2221).
+  settleTaken(rt, { sessionId, origin: { took: r.origin?.took ?? r.rtTurn } });
+  checkAsks(rt, sessionId);
   // What waited for the attach goes now, unless the turn may still run there and waits for the person (#1135).
   if (!mayRun) rt.delivery.wake(sessionId);
 }

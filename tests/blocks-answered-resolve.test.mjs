@@ -27,7 +27,7 @@ test('#901 resolving a thread on an answered review keeps it answered, shows the
   const s = await answered();
   const r = await turn(s.rt, s.adapter, s.t, (tools) => tools.update_block({ block: draft({ threads: [thread('resolved')] }) }));
   assert.equal(r.ok, true, r.message);
-  assert.match(r.message, /stays answered/);
+  assert.match(r.message, /it’s accepted: the person approved revision 1\. Every verdict on it stands/);
   assert.equal(s.now().answered, true);
   assert.equal(s.now().answer.values.verdict, 'approve', 'the person’s answer stands');
   assert.equal(s.now().revision ?? 1, 1);

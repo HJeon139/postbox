@@ -79,7 +79,7 @@ test('#2214 thirty content revisions with a reply between each read as revision 
   const { rt, theirs, item, update } = setup();
   let content = draft.content;
   for (let n = 1; n <= 30; n++) {
-    rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: `Round ${n}.` }] });
+    rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: n, comments: [{ line: 3, text: `Round ${n}.` }] });
     update({ ...draft, content, threads: replied(item().block.threads, `Reply ${n}.`) });
     const next = `${content}\nLine ${n}.`;
     update({ ...draft, content: next, previous: content, threads: item().block.threads });
@@ -101,7 +101,7 @@ test('#2214 a new title, format, language or filename keeps the revision and its
   assert.equal(item().block.previous, draft.content, 'a revision’s diff is the previous it sent');
   const waiting = update({ ...draft, content: v2, title: 'plan-v2.md' });
   assert.equal(item().revision, 2, 'a title alone is no revision');
-  assert.match(waiting.message, /^Updated the title of plan; it still waits/, 'the reply names what was written');
+  assert.match(waiting.message, /^Updated the title of plan; it waits on the person/, 'the reply names what was written');
   assert.equal(item().block.title, 'plan-v2.md', 'and it’s written');
   assert.equal(item().block.previous, draft.content, 'so the diff stays revision 2’s');
   update({ ...draft, content: v2, title: 'plan-v2.md', format: 'code', language: 'markdown', filename: 'plan.md' });
@@ -113,7 +113,7 @@ test('#2214 a new title, format, language or filename keeps the revision and its
   assert.equal(item().revision, 2);
   assert.equal(item().answered, true);
   assert.equal(item().block.previous, draft.content, 'the answered revision’s diff is kept too');
-  assert.match(r.message, /^Updated the title of plan; it stays answered/, 'the reply names what was written, not the previous it kept');
+  assert.match(r.message, /^Updated the title of plan; it’s accepted/, 'the reply names what was written, not the previous it kept');
 });
 
 test('#2214 an app review’s app is what it reviews: another app is the next revision', () => {

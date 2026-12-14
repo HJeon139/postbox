@@ -3,11 +3,12 @@
 // (review-waiting.mjs), what was said of the draft, the verdict and Submit. After a verdict the bar stays, for more
 // comments and a new verdict (#2215). Nothing goes below it: a block ends at its controls (designs/intent.md, “Dynamic UI”).
 
+import { reviewState } from '/shared/review-states.mjs';
 import { arrowKeys } from './choice-keys.mjs';
 import { h, icon, timeOf } from './dom.mjs';
 import { barText } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
-import { submitOff, verdictOff, watchDraft } from './review-offers.mjs';
+import { settles, submitOff, verdictOff, watchDraft } from './review-offers.mjs';
 import { waitingButton } from './review-waiting.mjs';
 
 /**
@@ -24,7 +25,8 @@ export function reviewFoot(item, b, d, { done, past, over, ctx, kit, threads, re
   const answered = item.answer ? h('span.answered-note', icon('check', 'i-sm'), `${item.answer.voice} · ${timeOf(item.answer.at)}`) : null;
   // Closed, it’s the answer alone, if there was one; else a block that was dismissed says so in its place (block-close.mjs).
   const bar = done ? h('div.block-foot', answered) : reviewBar(item, b, d, { ctx, submit, errLine, rerender, threads, answered, waiting });
-  const outcome = item.answer ? outcomeLine(item) : null;
+  // An accepted review takes an outcome with no answer of the person’s: agents alone may have approved it (#2221).
+  const outcome = item.answer || reviewState(item) === 'accepted' ? outcomeLine({ ...item, answered: true }) : null;
   if (outcome) bar.prepend(outcome);
   return bar;
 }
@@ -54,7 +56,7 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, waitin
         d.verdict = 'comment';
         d.refresh();
         // moved and gone are only for the person: the agent gets each comment where it is now.
-        const values = { verdict: d.sentAs, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c) };
+        const values = { verdict: d.sentAs, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c), settles: settles(item, threads) };
         void Promise.resolve(submit(item, ctx, 'submit', values, setError)).finally(() => {
           d.sending = false;
           d.sentAs = null;

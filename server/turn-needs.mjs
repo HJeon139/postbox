@@ -2,12 +2,15 @@
 // the turn’s open asks or the block it found waiting, the session’s state and unread count, and a notification. Moved
 // from server/turn-finish.mjs.
 
-import { ASKING } from '../shared/catalog.mjs';
 import { positionOf } from '../shared/item-index.mjs';
+import { waitsOnPerson } from '../shared/review-states.mjs';
 import { clip } from './helpers.mjs';
 
 /** The needs that ring the person with a notice at a turn’s end: an ask only they can answer (#1868 adds the view request). */
 const NOTIFIED = new Set(['block', 'toolask', 'viewask']);
+
+/** Whether the card a turn kept still waits: a review on its turns, any other until it’s answered. @param {any} it */
+const stillWaits = (it) => (it.block?.type === 'review' ? waitsOnPerson(it) : !it.answered);
 
 /**
  * What the person needs after a turn that went well: this turn's open asks or the block it found waiting, the
@@ -18,12 +21,10 @@ export function needsAfter(rt, se, turn, items) {
   // Only this turn’s asking blocks make the agent need you. Older ones you left open stay open, and the
   // client shows them quietly (“1 open review”), so moving on clears needs-you (#69). A turn you didn’t start
   // (a lint or app-check pass, another agent’s wake or review) isn’t moving on: the block it was waiting on still counts.
-  const open = rt.store.pending
-    .turnItems(turn.threadId, turn.id)
-    .filter((it) => it.kind === 'block' && it.sessionId === se.id && it.valid && ASKING.has(it.block.type) && !it.answered);
+  const open = rt.store.pending.turnItems(turn.threadId, turn.id).filter((it) => it.sessionId === se.id && waitsOnPerson(it));
   const waiting = rt.turnService.asks.keptBlock(se);
   // It counts as the need wherever it is (#647), but as this thread’s activity only when it’s here (#228).
-  if (!open.length && waiting && !waiting.answered && positionOf(items, waiting.id) >= 0) open.push(waiting);
+  if (!open.length && waiting && stillWaits(waiting) && positionOf(items, waiting.id) >= 0) open.push(waiting);
   const last = items.findLast((it) => it.kind === 'agent' && it.sessionId === se.id && it.text);
   const viewing = rt.threads.isViewing(turn.threadId);
   const topic = turn.threadId !== se.threadId && rt.store.pending.thread(turn.threadId)?.kind === 'topic' ? turn.threadId : null;

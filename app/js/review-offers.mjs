@@ -3,24 +3,36 @@
 // settings’ bars do (manage-list.mjs), and stays in the tab order.
 
 import { ADDRESSED, PERSON } from '/shared/review-comments.mjs';
-import { sendOf, standing } from '/shared/review-states.mjs';
+import { othersThreads, sendOf, standing, turnOf } from '/shared/review-states.mjs';
 import { dim } from './dom.mjs';
+import { meId } from './needs-mine.mjs';
 import { verdictDid } from './review-receipt.mjs';
+import { verdictAlso } from './review-standing.mjs';
+
+/** The verdict of the one looking that stands: each person’s is their own (#2221). @param {any} item */
+const mine = (item) => standing(item, PERSON, meId());
 
 /** “You approved revision 3”: the person’s verdict that stands, or empty. @param {any} item  the review’s item */
 export function stands(item) {
-  const verdict = standing(item, PERSON);
+  const verdict = mine(item);
   return verdict ? `You ${verdictDid(verdict)} revision ${item.revision ?? 1}` : '';
 }
 
-/** Why the person can’t choose a verdict: it stands already. @param {any} item @param {string} verdict */
-export const verdictOff = (item, verdict) => (standing(item, PERSON) === verdict ? stands(item) : '');
+/**
+ * Why the person can’t choose a verdict: it stands already. Asked again about a request for changes, words are the way to
+ * say no once more. @param {any} item @param {string} verdict
+ */
+export function verdictOff(item, verdict) {
+  if (mine(item) !== verdict) return '';
+  const again = verdict === 'request_changes' && turnOf(item, PERSON) === 'reviewer';
+  return again ? `${stands(item)}. Comment to say what’s still missing` : stands(item);
+}
 
 /** Why Submit would do nothing now, by the words typed and the verdict chosen. @param {any} item @param {any} d  the person’s draft */
 export function submitOff(item, d) {
   if (d.sending) return 'Your review is on its way';
   const says = d.comments.length > 0 || (d.composing !== null && Boolean(d.composingText?.trim()));
-  const { nothing } = sendOf(standing(item, PERSON), { verdict: d.verdict, says });
+  const { nothing } = sendOf(mine(item), { verdict: d.verdict, says });
   if (nothing === 'stands') return stands(item);
   if (nothing) return d.verdict === 'request_changes' ? 'Add a comment that says what to change first' : 'Add a comment first';
   return '';
@@ -32,16 +44,31 @@ export const isMine = (t) => t.comments[0]?.author === PERSON;
 export const mineAddressed = (threads) => threads.filter((t) => t.status === ADDRESSED && isMine(t));
 
 /**
- * What Approve settles besides, said before it’s sent: the person’s addressed comments, but for any they reply in as they
- * approve (server/review-person.mjs, settledByApproval). Nothing with another verdict.
- * @param {any} d  the review’s local answer @param {any[]} threads
+ * The comments Approve settles: the one looking’s addressed ones, not those of another person’s request that stands.
+ * @param {any} item @param {any[]} threads
  */
-function approvalSays(d, threads) {
+const settling = (item, threads) => {
+  const others = othersThreads(item, meId());
+  return mineAddressed(threads).filter((t) => !others.has(t.id));
+};
+
+/**
+ * What the send says the page shows as addressed, so the server settles those and no other: each comment, and how many its
+ * thread has (server/review-person.mjs, settledByApproval). @param {any} item @param {any[]} threads
+ */
+export const settles = (item, threads) => settling(item, threads).map((t) => ({ id: t.id, comments: t.comments.length }));
+
+/**
+ * What a verdict does besides, said before it’s sent: whom the review still waits on (review-standing.mjs), and what an
+ * approval settles, the person’s addressed comments but for any they reply in as they approve.
+ * @param {any} item @param {any} d  the review’s local answer @param {any[]} threads
+ */
+function alsoSays(item, d, threads) {
   const replied = new Set(d.comments.map((/** @type {any} */ c) => c.threadId));
   if (d.composingText?.trim()) replied.add(d.composing?.threadId);
-  const n = d.verdict === 'approve' ? mineAddressed(threads).filter((t) => !replied.has(t.id)).length : 0;
-  if (!n) return '';
-  return n === 1 ? 'Approve also resolves your addressed comment' : `Approve also resolves your ${n} addressed comments`;
+  const n = d.verdict === 'approve' ? settling(item, threads).filter((t) => !replied.has(t.id)).length : 0;
+  const resolves = n === 1 ? 'Approve also resolves your addressed comment' : `Approve also resolves your ${n} addressed comments`;
+  return [n ? resolves : '', verdictAlso(item, d.verdict)].filter(Boolean).join(' · ');
 }
 
 /**
@@ -49,7 +76,7 @@ function approvalSays(d, threads) {
  * goes, lands or is refused, with why. All from the draft, so the verdict shown as chosen is the one Submit would send.
  * The draft calls the newest bar’s, and outlives the page it’s on, so it holds them weakly (#856).
  * @param {{ submit: HTMLElement, verdicts: HTMLElement, err: HTMLElement, note: HTMLElement }} bar  verdicts: the radio
- *   group; err: where a refusal goes; note: what Approve resolves besides @param {any} item @param {any} d
+ *   group; err: where a refusal goes; note: what the verdict does besides @param {any} item @param {any} d
  * @param {{ threads: any[], errLine: (message: string | null) => Node | null }} env  threads: those the draft shows
  */
 export function watchDraft({ submit, verdicts, err, note }, item, d, env) {
@@ -73,5 +100,5 @@ const refreshed =
     }
     // Only as it changes: it’s an alert, which would be read out again with each key.
     if (err && err.textContent !== (d.error ?? '')) err.replaceChildren(errLine(d.error) ?? '');
-    if (note) note.textContent = approvalSays(d, threads);
+    if (note) note.textContent = alsoSays(item, d, threads);
   };

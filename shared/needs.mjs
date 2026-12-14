@@ -6,7 +6,7 @@ import { itemOf } from './item-index.mjs';
  * What a session can need you for. Every one makes its ring pulse, so every one counts (#285). A refused call isn't one:
  * the agent works around it, and its card only shows what happened (intent.md, principle 8).
  */
-export const NEEDS_KINDS = ['block', 'failed', 'hop', 'mention', 'permission', 'toolask', 'viewask'];
+export const NEEDS_KINDS = ['block', 'failed', 'hop', 'mention', 'permission', 'review', 'toolask', 'viewask'];
 
 /**
  * Whether a session needs the one looking. `me` is their person id: a need that names people (`needsFor`, #1742) is
@@ -14,6 +14,13 @@ export const NEEDS_KINDS = ['block', 'failed', 'hop', 'mention', 'permission', '
  * and sees every need. @param {any} se @param {string} [me]
  */
 export const needsYouNow = (se, me) => !!se?.needs && NEEDS_KINDS.includes(se.needs.kind) && (!me || !se.needsFor?.length || se.needsFor.includes(me));
+
+/**
+ * Whether a failed agent waits for the person: its failure needs them, as Retry does. Out of quota, or waiting to try
+ * again by itself, it needs no one, so once its quota is back nothing holds what waits for it (#442, #2221).
+ * @param {any} se
+ */
+export const failedForYou = (se) => se?.state === 'failed' && se.needs?.kind === 'failed';
 
 /**
  * The thread an agent’s ask is in: the one its need names, which it does only when the ask is away from the agent’s own

@@ -270,12 +270,12 @@ test('the arrow keys go between the verdicts, the dimmed one too, and choose non
   await expect(verdict(r.block, 'Comment')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('a reviewer’s approval stays in the controls after a comment of its own', async ({ page }) => {
+test('a reviewer’s approval stays in the line under the header after a comment of its own', async ({ page }) => {
   const r = await shown(page, 'A reviewer’s');
   for (const args of [{ verdict: 'approve' }, { verdict: 'comment', comments: [{ line: 2, text: 'A note.' }] }])
     expect(r.tools('critic').review_block({ blockId: r.blockId, ...args }).ok).toBe(true);
   await synced(page, room.app);
-  await expect(r.block.locator('.rv-said')).toContainText('critic approved revision 1');
+  await expect(r.block.locator('.rv-who')).toContainText('criticapproved(not required)');
 });
 
 for (const view of ['Preview', 'Lines'])

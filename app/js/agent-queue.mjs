@@ -1,5 +1,6 @@
 // Queued messages for one agent (#427): a counted mail button in its row, and a bounded dialog with each message’s actions.
 
+import { lastOf } from '/shared/review-states.mjs';
 import { cutText } from '/shared/text-parts.mjs';
 import { api, client, itemIn } from './client.mjs';
 import { h, icon, syncList } from './dom.mjs';
@@ -35,7 +36,7 @@ function waitingFor(sessionId, items = null) {
     .map((e) => {
       const theirs = e.source === 'person';
       const item = itemIn(e.threadId, e.itemId) ?? items?.item(e.itemId);
-      const text = queuedText(e, item);
+      const text = queuedText(e, item, { first: e.source === 'rereview' && !!item && !lastOf(item, S().sessions[sessionId]?.personaId) });
       const want = text === null && !item ? { threadId: e.threadId, itemId: e.itemId } : null;
       const q = {
         id: e.id,

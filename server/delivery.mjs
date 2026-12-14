@@ -16,6 +16,7 @@
 // the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
 
 import { alone, onReview, sameBlockAnswer } from './entry-groups.mjs';
+import { startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
 import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
@@ -23,18 +24,6 @@ import { arrival } from './turn-batch.mjs';
 
 /** Where an entry comes from (designs/rooms-at-scale.md, “What an entry is”). A notice never starts a turn. */
 export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'rereview', 'answer', 'event', 'check', 'scheduled', 'notice']);
-
-/**
- * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed
- * agent’s turn, as it did before entries.
- */
-const PERSON = new Set(['person', 'answer', 'command', 'event']);
-
-/**
- * Whether an agent is out of quota now: a failed turn recorded it (turn-quota.mjs), and the reset the harness gave, if
- * any, is still ahead (#442). @param {{ quota?: { until: number | null } | null }} se
- */
-const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.quota.until > Date.now());
 
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
@@ -176,20 +165,9 @@ export class Delivery {
     return this.waiting(sessionId).some((e) => this.canStart(e, se));
   }
 
-  /**
-   * Whether an entry can start a turn: not a notice, not held at the chain cap, and, for a failed agent, the person’s
-   * own action or its own scheduled wake, since anything else waits for the person; not their messages that were
-   * waiting when its turn failed, though (failedWith). Out of quota, the person’s own action alone (#442).
-   * @param {Entry} e @param {{ id?: string, state?: string, quota?: { until: number | null } | null }} se  the agent’s session
-   */
+  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one the chain cap holds. @param {Entry} e @param {any} se  the agent’s session */
   canStart(e, se) {
-    if (e.source === 'notice' || this.chainHeld(e)) return false;
-    // Out of quota, only the person’s own action tries again before the reset (#442): anything else would fail the same way.
-    if (outOfQuota(se) && !PERSON.has(e.source)) return false;
-    if (se.state !== 'failed') return true;
-    // A scheduled wake is the agent’s own, which started a failed agent’s turn before entries, as its retries rely on (#466).
-    if (e.source === 'scheduled') return true;
-    return PERSON.has(e.source) && !this.heldByFailure.get(e.sessionId)?.has(e.id);
+    return !this.chainHeld(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
   }
 
   /**

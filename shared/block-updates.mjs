@@ -50,3 +50,6 @@ export function hostBlockRefusal(name, block) {
   if (name === 'show_block') return hostShowRefusal(block);
   return null;
 }
+
+/** The keys whose values differ between two blocks. @param {Record<string, any>} a @param {Record<string, any>} b */
+export const changedKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));

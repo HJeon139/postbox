@@ -130,14 +130,11 @@ async function shown() {
   return { ...s, item: () => s.store.items(s.t.id).find((i) => i.kind === 'block') };
 }
 
-test('#133: another agent’s comments become threads on the draft, with its handle, and the block still waits on the person', async () => {
+test('#133: another agent’s comments become threads on the draft, with its handle, and the block waits on the person', async () => {
   const { rt, store, adapter, mine, theirs, item } = await shown();
   const calls = adapter.calls.length;
   const r = rt.toolsFor(theirs.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: [{ line: 4, text: 'Cut it.' }, ranged] });
-  assert.equal(
-    r.message,
-    'Added 2 comments to @researcher’s plan (revision 1). @researcher hears them now, and can revise. The block still waits on the person.',
-  );
+  assert.equal(r.message, 'Added 2 comments to @researcher’s plan (revision 1). @researcher hears them now, and can revise. It waits on the person.');
   assert.deepEqual(item().block.threads, [
     { id: 'critic-1', status: 'open', line: 4, comments: [{ author: '@critic', text: 'Cut it.' }] },
     {
@@ -151,7 +148,8 @@ test('#133: another agent’s comments become threads on the draft, with its han
       comments: [{ author: '@critic', text: 'Say which text.' }],
     },
   ]);
-  const first = /^{"handle":"critic","personaId":"[^"]+","verdict":"request_changes","revision":1,"threads":\["critic-1","critic-2"\],"at":\d+}$/;
+  const first =
+    /^{"handle":"critic","personaId":"[^"]+","verdict":"request_changes","revision":1,"threads":\["critic-1","critic-2"\],"at":\d+,"awaits":\["critic-1","critic-2"\]}$/;
   assert.match(JSON.stringify(item().reviews[0]), first);
   // The person still decides: nothing answered it, and @researcher still needs them.
   assert.equal(item().answered, false);
@@ -192,7 +190,7 @@ test('#133: a reply goes in its thread, and a revision that leaves a reviewer’
     },
   ]);
   // A comment on a line follows that line’s text too.
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 5, text: 'End on a question.' }] }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 2, comments: [{ line: 5, text: 'End on a question.' }] }).ok, true);
   await settle(rt);
   const v3 = ['# Plan', 'Top.', '', 'Intro.', 'We: the quoted text, then more.', 'Last line.'].join('\n');
   adapter.next.push(async (c) => c.tools.update_block({ block: { ...draft, revision: 3, content: v3, previous: v2 } }));
@@ -206,7 +204,7 @@ test('#133: a reply goes in its thread, and a revision that leaves a reviewer’
     ],
   );
   // A reply in it, and then @researcher resolves it by sending it back.
-  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ threadId: 'critic-1', text: 'Better.' }] }).ok, true);
+  assert.equal(rt.toolsFor(theirs.id).review_block({ blockId: 'plan', revision: 3, comments: [{ threadId: 'critic-1', text: 'Better.' }] }).ok, true);
   assert.deepEqual(item().block.threads[0].comments.at(-1), { author: '@critic', text: 'Better.' });
   await settle(rt);
   const resolved = item().block.threads.map((x) => ({ ...x, status: 'resolved' }));

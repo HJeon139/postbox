@@ -57,7 +57,7 @@ import { ended, stopped } from './turns-end.mjs';
 import { onConnected, onHostMessage } from './turns-messages.mjs';
 import { ask } from './turns-prompts.mjs';
 import { cancel, keepsCard, restore } from './turns-restore.mjs';
-import { checkStalls, onHostStatus, resume, tick } from './turns-resume.mjs';
+import { checkStalls, comesBack, onHostStatus, resume, tick } from './turns-resume.mjs';
 import { ON_HOST, remotes, TICK_MS } from './turns-shared.mjs';
 import { flushSnapshots, onStoreEvent } from './turns-snapshot.mjs';
 import { begin, leaveMoved, prepare } from './turns-start.mjs';
@@ -208,6 +208,11 @@ export class RemoteTurns {
 
   restore() {
     return restore(this);
+  }
+
+  /** Whether its turn that ended on a host goes on without the person. @param {string} sessionId */
+  comesBack(sessionId) {
+    return comesBack(this, sessionId);
   }
 
   /** @param {string} sessionId */

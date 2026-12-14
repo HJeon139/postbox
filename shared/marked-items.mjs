@@ -6,7 +6,7 @@
 // taken back, its card answered) leaves the index then. Built lazily from the list, kept beside it in a WeakMap, never
 // in the state.
 
-import { ASKING } from './catalog.mjs';
+import { REVIEW_KEYS, waitsOnPerson } from './review-states.mjs';
 import { dropSorted, placeSorted } from './sorted-positions.mjs';
 
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
@@ -24,7 +24,7 @@ const OPEN_KINDS = new Set(['hop', 'permission', 'toolask', 'viewask']);
  */
 function waits(it) {
   if (OPEN_KINDS.has(it?.kind)) return it.status === 'open';
-  if (it?.kind === 'block') return !it.answered && (ASKING.has(it.block?.type) || it.question === true);
+  if (it?.kind === 'block') return waitsOnPerson(it) || (!it.answered && it.question === true);
   if (it?.kind !== 'agent') return false;
   return (it.status === 'failed' && !it.dismissed) || (Boolean(it.asks) && !it.asksSeen);
 }
@@ -38,7 +38,7 @@ function waits(it) {
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
-  cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen'] },
+  cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen', ...REVIEW_KEYS] },
   running: {
     test: (/** @type {any} */ it) =>
       it?.kind === 'block' && it.block?.type === 'progress' && (it.block.steps ?? []).some((/** @type {any} */ st) => st?.state === 'running'),

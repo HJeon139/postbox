@@ -2,9 +2,10 @@
 // designs/508/a1b-asks.md): when one card is answered, the agent needs you for the newest card that still waits, and a
 // resolver clears only a need that is its own. `nextNeed` is the one place that decides it.
 
-import { ASKING } from '../shared/catalog.mjs';
+import { personFor, waitsOnPerson } from '../shared/review-states.mjs';
 import { clip } from '../shared/text.mjs';
 import { httpError } from './helpers.mjs';
+import { checkAsks } from './review-turns.mjs';
 import { forgetWait } from './turn-transient.mjs';
 
 /** The threads whose cards are the agent's: its own, and the side and topic threads off it, a held one too (#623). */
@@ -26,8 +27,8 @@ const RESUMED = new Set(['interrupted', 'signin']);
 const pastResume = (se, it) => RESUMED.has(it.remote?.state) && se.remoteTurn?.rtTurn !== it.turnId;
 
 /**
- * The need a card makes, or null if it doesn't wait. Wake requests and waiting permission cards wait until
- * answered; asking blocks, refusals and tool requests wait only from the agent's last ended turn, so older ones you
+ * The need a card makes, or null if it doesn't wait. Wake requests, waiting permission cards and a review that names
+ * its reviewers (#2221) wait until answered; asking blocks, refusals and tool requests wait only from the agent's last ended turn, so older ones you
  * moved past stay quiet (#69). `turnIds` are the turns whose cards count (turnsOf); `keep` is a card that still counts
  * whatever its turn (a block a turn you didn't start was waiting on).
  */
@@ -40,6 +41,12 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   // An AskUserQuestion’s block (#521) needs the person while its call waits, mid-turn too, as a permission card does.
   if (it.kind === 'block' && it.sessionId === se.id && !it.answered && rt.permissionWaits.get(it.id)?.question)
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
+  // A review that names its reviewers needs the person on their turn, whatever turn it’s from (designs/review-state.md,
+  // “The person’s need”). `for` is those whose request for changes it’s their turn on; with none, anyone.
+  if (it.sessionId === se.id && it.required && waitsOnPerson(it)) {
+    const asked = personFor(it);
+    return { kind: 'review', itemId: it.id, text: it.block.title ?? clip(it.block.fallback, 120), ...(asked.length ? { for: asked } : {}), ...where };
+  }
   // A reply that names a person asks them (#1742, server/person-mentions.mjs) until they read it, whatever turn it is
   // from: only their reading, or their writing there, ends it, so neither the agent’s later turns nor another person
   // moving on drops it. It comes after every card of the turns that count. `for` is whom it still waits for; with no
@@ -52,12 +59,13 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
   // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
   // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
-  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs).
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !pastResume(se, it)) {
+  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs), nor one its
+  // quota refused, which needed no one (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
+  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it)) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
     return { kind: 'failed', itemId: it.id, text, ...where };
   }
-  if (it.kind === 'block' && it.valid && ASKING.has(it.block?.type) && !it.answered)
+  if (waitsOnPerson(it) && !it.required)
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
   // A refused call (a denial card) is never a need: the agent has the refusal and works around it, and the card shows
   // what happened (intent.md, principle 8).
@@ -72,10 +80,10 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
  * Which need comes first when several wait, as the turn's end has always chosen: a permission the running turn is
  * blocked on, then a failed turn (its Retry: only its own release clears it, and no card but a permission, which a
  * running turn is blocked on, replaces it; on main a wake request's card did too), then the last turn's asking block,
- * its tool request, and last the cards that wait until answered (wake requests). Within a kind,
+ * its tool request, and last the cards that wait until answered (wake requests, reviews). Within a kind,
  * the newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
  */
-export const RANK = Object.freeze({ permission: 0, failed: 1, block: 2, toolask: 4, viewask: 4, hop: 5, mention: 6 });
+export const RANK = Object.freeze({ permission: 0, failed: 1, block: 2, toolask: 4, viewask: 4, hop: 5, review: 5, mention: 6 });
 
 /** The needs tied to a turn: the person moving on clears them (runtime.mjs, the turn's start). The rest wait until answered. */
 export const TURN_TIED = new Set(['failed', 'block', 'toolask', 'viewask']);
@@ -169,6 +177,9 @@ export function nextNeed(rt, se, o = {}) {
   return best?.need ?? null;
 }
 
+/** What the agent still needs the person for once every turn’s cards are passed: what waits until answered. @param {any} rt @param {any} se */
+export const lastingNeed = (rt, se) => nextNeed(rt, se, { turnIds: [], keep: null });
+
 /**
  * A new card offers itself as the agent’s need: it takes it when none is set, when it is the card that already is the
  * need, or when it ranks first by `challengerWins`, as nextNeed chooses (#711). Otherwise it
@@ -229,8 +240,25 @@ function stoppedNeed(rt, turn, by) {
  */
 export function blockNeeds(rt) {
   rt.bus.on('block.withdrawn', ({ se, itemId }) => releaseNeed(rt, se, itemId));
+  rt.bus.on('review.turn', (turn) => reviewNeed(rt, turn));
   rt.bus.on('block.asking', ({ se, item, threadId }) => offerShown(rt, se, item, threadId));
   rt.bus.on('turn.stopping', ({ turn, by }) => stoppedNeed(rt, turn, by));
+}
+
+/**
+ * It’s the person’s turn on a review that names its reviewers, or no longer is (#2221, review-turns.mjs, nextTurn). The
+ * last approval can come while the author’s turn runs or long after it, so this is the one place that raises the need,
+ * with its notice, and ends it. Neither changes the agent’s own recovery: one that failed keeps its state.
+ * @param {any} rt @param {{ se: any, item: any, threadId: string, theirs: boolean }} turn
+ */
+function reviewNeed(rt, { se: caller, item, threadId, theirs }) {
+  const se = rt.store.pending.session(caller.id) ?? caller;
+  if (theirs) {
+    const need = needOf(rt, se, item, threadId, [], null);
+    if (!need) return;
+    offerNeed(rt, se, need, se.state === 'idle' ? 'needs' : se.state);
+    rt.threads.notify('blocking', se, `@${se.handle} needs you`, need.text, need.threadId);
+  } else releaseNeed(rt, se, item.id);
 }
 
 /**
@@ -287,10 +315,16 @@ export function releaseNeed(rt, caller, itemId, busy, { turnIds } = {}) {
   // new one, and a need or a state written behind a held commit is the one to release (#623).
   const se = caller && (rt.store.pending.session(caller.id) ?? rt.s.sessions[caller.id]);
   if (!se || se.needs?.itemId !== itemId) return;
+  // Waiting to try again, or for its quota, it keeps its state, and what’s left is only what waits until answered: a failure
+  // that asks nothing doesn’t start to ring because something else was answered (#442, #1713, #2221).
+  if (recovering(se) && se.needs.kind !== 'failed') return rt.sessions.update(se.id, { needs: lastingNeed(rt, se) });
   const released = rt.store.pending.item(se.needs.threadId ?? se.threadId, itemId);
   const need = nextNeed(rt, se, turnIds === undefined ? { released } : { released, turnIds });
   rt.sessions.update(se.id, { needs: need, state: rt.turns.has(se.id) ? (busy ?? se.state) : stateFor(need) });
 }
+
+/** Whether a failed agent goes again on its own: its provider’s or its wake’s retry, or its quota’s reset. @param {any} se */
+const recovering = (se) => se.state === 'failed' && Boolean(se.autoRetry || se.quota || se.wakeRetry);
 
 /** The session's state for a need it settles on, with no turn running: a failed turn shows Retry. @param {any} need */
 export function stateFor(need) {
@@ -330,5 +364,11 @@ export function dismissFailed(rt, threadId, itemId) {
   // Dismissed, it isn’t tried again on its own either (#1713).
   if (rt.store.pending.session(it.sessionId)?.autoRetry?.itemId === itemId) forgetWait(rt, it.sessionId);
   releaseNeed(rt, rt.s.sessions[it.sessionId], itemId);
+  // One that needed no one, as while it waited to try again, held no need to release: it isn’t failed any more either.
+  const se = rt.store.pending.session(it.sessionId);
+  if (se?.state === 'failed' && !se.autoRetry && !se.wakeRetry && se.needs?.kind !== 'failed') rt.sessions.update(se.id, { state: stateFor(se.needs) });
+  // So it takes what waited for it, and a review it was asked for and won’t get to is told of (#2221).
+  rt.delivery.wake(it.sessionId);
+  checkAsks(rt, it.sessionId);
   return { ok: true };
 }

@@ -100,12 +100,14 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   // so it raises no need and no alert, and the agent isn’t held as failed: its reply shows the failure (#2188; AGENTS.md,
   // “No unactionable alarms”).
   const cli = turn.kind === 'cli';
-  if (cli) need = { needs: null };
-  else if (quota) need = { quota, needs: null };
-  else if (waits) need = transientSession(transient, turn.threadId, target);
-  else if (wake) need = { needs: null, wakeRetry: wake, currentStep: 'Retrying' };
+  // Where the failure needs no one, what waited until answered still does (#2221).
+  const needs = cli || quota || waits || wake ? rt.turnService.asks.lastingNeed(se) : null;
+  if (cli) need = { needs };
+  else if (quota) need = { quota, needs };
+  else if (waits) need = { ...transientSession(transient, turn.threadId, target), needs };
+  else if (wake) need = { needs, wakeRetry: wake, currentStep: 'Retrying' };
   rt.sessions.update(se.id, {
-    state: cli ? 'idle' : 'failed',
+    state: cli ? rt.turnService.asks.stateFor(needs) : 'failed',
     currentStep: 'Failed',
     wakeRetry: null,
     ...need,

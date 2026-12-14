@@ -52,6 +52,7 @@ import { hostTurnsPort } from './remote/host-turns-port.mjs';
 import { Placement } from './remote/placement.mjs';
 import { RemoteTurns } from './remote/turns.mjs';
 import { retireBackends } from './retired-backends.mjs';
+import { checkAsks } from './review-turns.mjs';
 import { Running } from './running.mjs';
 import { armWake, cancelWakeSchedule, rearmWakes, scheduleWake } from './scheduled-wakes.mjs';
 import { sendMessage } from './send-message.mjs';
@@ -383,6 +384,8 @@ export class Runtime {
     // entries is woken.
     tellCutOffAnswers(this);
     this.delivery.start();
+    // And a review an agent was asked for, when the restarts lost the ask (#2221).
+    for (const id of this.delivery.sessionIds()) checkAsks(this, id);
   }
 
   // ── Turns: server/turn-run.mjs, turn-stop.mjs and job-records.mjs ──────────────────
@@ -475,8 +478,8 @@ export class Runtime {
 
   // ── Acting in blocks ───────────────────────────────────────────────────────────────
 
-  act(threadId, itemId, action, values, revision) {
-    return act(this, threadId, itemId, action, values, revision);
+  act(threadId, itemId, action, values, revision, sender) {
+    return act(this, threadId, itemId, action, values, revision, sender);
   }
 
   resolveProposal(threadId, itemId, action) {

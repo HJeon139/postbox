@@ -161,7 +161,7 @@ test('the seeded review is answered as the person’s answer records it, and its
     tools.update_block({ block: { ...seeded.block, content: '# Release plan\n\n1. Freeze.\n2. Tag.\n3. Announce.\n4. Watch.\n' } }),
   );
   assert.equal(revised.ok, true, revised.message);
-  assert.match(revised.message, /asks again at the newest point/);
+  assert.match(revised.message, /to revision \d+, at the newest point in the conversation\. It waits on the person\./);
   const items = store.items(t.id);
   const now = store.item(t.id, landmarks.review);
   assert.equal(now.answered, false);

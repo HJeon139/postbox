@@ -13,6 +13,7 @@ import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
 import { STATUS, setThreadStatus, settlePast } from './review-status.mjs';
+import { nextTurn } from './review-turns.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
 import { resolveViewAsk } from './view-app/consent.mjs';
 import { stopRequested } from './write-intent.mjs';
@@ -63,6 +64,14 @@ function refusal(rt, threadId, it) {
   return null;
 }
 
+/** Refuses an answer the block can’t take now: closed, answered already, or to a revision it has no more. @param {any} rt @param {string} threadId @param {any} it @param {{ locks: boolean, revision?: number }} of */
+function refuseAnswer(rt, threadId, it, { locks, revision }) {
+  const refused = refusal(rt, threadId, it);
+  if (refused) throw refused.answered ? answeredAlready(refused.message) : httpError(409, refused.message);
+  if (revision !== undefined && !Number.isInteger(revision)) throw httpError(422, 'The revision you answered must be a whole number.');
+  if (locks) refuseStale(rt, threadId, it, revision);
+}
+
 /**
  * Refuses an answer to a revision the agent replaced while the person was answering, so an approval never lands on
  * text they didn’t see (#123); their page keeps the draft and shows what changed. The revision as written counts too,
@@ -86,58 +95,67 @@ function refuseStale(rt, threadId, it, revision) {
  * verdict that stands are a comment. One that would change nothing is refused, since it would wake the review’s agent
  * for nothing (#1975, #2215), and so is any once that agent was removed, since nobody would hear it (#2217). As written,
  * so a send held behind a commit counts. @param {any} rt @param {string} threadId @param {any} it @param {any} values
+ * @param {string} [personId]  who sends it: a verdict is measured against their own
  */
-function reviewSend(rt, threadId, it, values) {
+function reviewSend(rt, threadId, it, values, personId) {
   if (it.deletedAgent)
     throw httpError(409, 'That agent isn’t in this conversation any more, so it can’t hear a review. Dismiss it, or say it in a message instead.');
   if (!VERDICTS.includes(values?.verdict)) return values;
-  const stands = standing(rt.store.pending.item(threadId, it.id) ?? it, PERSON);
+  const stands = standing(rt.store.pending.item(threadId, it.id) ?? it, PERSON, personId);
   const { verdict, nothing } = sendOf(stands, { verdict: values.verdict, says: Boolean(values.comments?.length) });
   if (nothing === 'stands') throw httpError(422, 'Nothing new to send: your verdict stands as it is. Add a comment, or choose another verdict.');
   if (nothing) throw httpError(422, 'Add a comment, or approve.');
   return { ...values, verdict };
 }
 
-/** @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123) */
-export function act(rt, threadId, itemId, action, values, revision) {
+/**
+ * @param {any} rt @param {string} threadId @param {string} itemId @param {string} action @param {any} values
+ * @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123)
+ * @param {{ id: string, keep: () => void }} [sender]  who they are, as a message’s sender is (identity/session.mjs): a
+ *   review tells several people apart (#2221)
+ */
+export function act(rt, threadId, itemId, action, values, revision, sender) {
   const it = rt.store.item(threadId, itemId);
   if (!it) throw httpError(404, 'That block doesn’t exist any more.');
   if (Object.hasOwn(NOT_ANSWERS, action)) return NOT_ANSWERS[action](rt, threadId, itemId, values);
   if (Object.hasOwn(ANSWERED_BY, it.kind)) return ANSWERED_BY[it.kind](rt, threadId, itemId, action, values);
   if (it.kind !== 'block' || !it.valid) throw httpError(409, 'This block can’t be acted on.');
-  const refused = refusal(rt, threadId, it);
-  if (refused) throw refused.answered ? answeredAlready(refused.message) : httpError(409, refused.message);
   // Progress, image and code never ask; a card or table action doesn’t lock the block.
   const locks = ASKING.has(it.block.type);
   const current = it.revision ?? 1;
-  if (revision !== undefined && !Number.isInteger(revision)) throw httpError(422, 'The revision you answered must be a whole number.');
-  if (locks) refuseStale(rt, threadId, it, revision);
+  refuseAnswer(rt, threadId, it, { locks, revision });
   // Dismiss closes a block that asks without answering it (#106), and the agent hears it as the person’s answer.
   const dismissed = locks && action === 'dismiss';
-  const given = it.block.type === 'review' && action === 'submit' ? reviewSend(rt, threadId, it, values) : values;
+  const given = it.block.type === 'review' && action === 'submit' ? reviewSend(rt, threadId, it, values, sender?.id) : values;
   const r = dismissed ? dismissal(it.block, current) : buildEvent(it.block, action, given, { revision: current });
   if (!r.ok) throw Object.assign(httpError(422, r.error), { fieldErrors: r.fieldErrors });
   refuseRetired(rt.s.sessions[it.sessionId]);
   // A review’s comments become the person’s threads on it, in the one write that records the answer (#1143), built on
   // the review as written: an author’s in-place reply or title held behind a commit stays (#2214), as review-correct.mjs does.
-  const theirs = locks && !dismissed ? rt.apps.personAnswer(rt.store.pending.item(threadId, itemId) ?? it, r.event, current) : null;
+  const by = { personId: sender?.id, settles: values?.settles };
+  const held = rt.store.pending.item(threadId, itemId) ?? it;
+  const theirs = locks && !dismissed ? rt.apps.personAnswer(held, r.event, current, by) : null;
   const ev = theirs?.event ?? r.event;
   // An AskUserQuestion’s block (#521): the answer is its call’s result, so the agent has it now, and no event goes.
   const asked = waitingQuestion(rt, itemId);
   // read: whether the agent has had the answer in a turn yet. Until then an update can’t reopen the block.
-  if (locks)
-    rt.threads.patchItem(threadId, itemId, {
-      answered: true,
-      answer: { action, values: ev.values, voice: r.voice, at: Date.now(), revision: current, read: asked },
-      ...theirs?.patch,
-      // An app review answered on the app the page shows: that code is what a later reply is measured against (#2214).
-      ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId, values?.shownVersion) } : {}),
-      ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
-    });
+  const patch = {
+    answered: true,
+    answer: { action, values: ev.values, voice: r.voice, at: Date.now(), revision: current, read: asked },
+    ...theirs?.patch,
+    // An app review answered on the app the page shows: that code is what a later reply is measured against (#2214).
+    ...(it.block.type === 'review' && it.block.format === 'app' ? { appCode: appCodeOf(rt.apps, it.block.appId, values?.shownVersion) } : {}),
+    ...(dismissed ? { closed: { by: 'person', at: Date.now() } } : {}),
+  };
+  // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
+  if (it.block.type === 'review') sender?.keep();
+  const next = it.block.type === 'review' ? nextTurn(rt.apps, threadId, { ...held, ...patch }) : null;
+  if (locks) rt.threads.patchItem(threadId, itemId, { ...patch, ...next?.patch });
   // Named as the block is written: a title its agent changed in place, held behind a commit, names it (#2214).
   const written = rt.store.pending.item(threadId, itemId) ?? it;
   rt.threads.addItem(threadId, answerItem(written, r.voice, ev.values));
   settlePast(rt, written);
+  next?.ask();
   const se = rt.s.sessions[it.sessionId];
   releaseNeed(rt, se, itemId);
   // A question whose call has gone gets its answer as an event, with its question and labels in words (#521).

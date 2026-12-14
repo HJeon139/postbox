@@ -23,7 +23,7 @@ const SENDERS = {
     },
   }),
   'a reviewer': (/** @type {any} */ s) => ({
-    who: 'critic',
+    who: s.critic.personaId,
     send: (/** @type {string} */ verdict, /** @type {any[]} */ comments) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict, comments }).ok,
   }),
 };
@@ -83,12 +83,12 @@ test('what stands is each one’s own, and on the revision it was said of: a new
   assert.equal(s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', verdict: 'request_changes', comments: WORDS }).ok, true);
   await s.settle();
   assert.deepEqual(
-    [PERSON, 'critic', 'perf'].map((who) => standing(s.item(), who)),
+    [PERSON, s.critic.personaId, s.perf.personaId].map((who) => standing(s.item(), who)),
     ['approve', 'request_changes', null],
   );
   s.update({ content: `${V1}\nMore.`, previous: V1 });
   assert.deepEqual(
-    [PERSON, 'critic'].map((who) => standing(s.item(), who)),
+    [PERSON, s.critic.personaId].map((who) => standing(s.item(), who)),
     [null, null],
   );
   s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'approve', comments: [] });
@@ -110,7 +110,7 @@ test('a verdict answered before the person’s were kept beside the reviewers’
 
 test('a reviewer’s approval that stands is taken again when it resolves comments of its own', async () => {
   const s = setup();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   assert.equal(critic({ verdict: 'approve', comments: WORDS }).ok, true);
   await s.settle();
   s.update({ threads: s.item().block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' })) });
@@ -126,7 +126,7 @@ test('a reviewer’s approval that stands is taken again when it resolves commen
 
 test('a reviewer’s Request changes without words is taken while a comment of its own is open, on a new revision too, and else asks for one', async () => {
   const s = setup();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   // Another’s comment says nothing of what this one wants.
   assert.equal(s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', comments: WORDS }).ok, true);
   const none = critic({ verdict: 'request_changes' });
@@ -138,9 +138,9 @@ test('a reviewer’s Request changes without words is taken while a comment of i
   // Revised, with its comment left open.
   s.update({ content: `${V1}\nMore.`, previous: V1 });
   await s.settle();
-  assert.equal(standing(s.item(), 'critic'), null);
+  assert.equal(standing(s.item(), s.critic.personaId), null);
   assert.equal(critic({ verdict: 'request_changes' }).ok, true);
-  assert.equal(standing(s.item(), 'critic'), 'request_changes');
+  assert.equal(standing(s.item(), s.critic.personaId), 'request_changes');
   await s.settle();
   // Addressed, it waits on this reviewer, and says nothing to the author.
   s.update({
@@ -154,7 +154,7 @@ test('a reviewer’s Request changes without words is taken while a comment of i
 
 test('a thread named in both resolve and reopen is refused, and named', async () => {
   const s = setup();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   assert.equal(critic({ comments: WORDS }).ok, true);
   await s.settle();
   const { id } = s.item().block.threads[0];
@@ -179,7 +179,7 @@ test('a review whose agent was removed takes no comment or verdict, and is still
 
 test('2a.15 what changes nothing already: a repeated resolve or reopen, an unchanged correction, and anything on a closed review', async () => {
   const s = setup();
-  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', ...args });
+  const critic = (/** @type {any} */ args) => s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: s.item().revision, ...args });
   const act = (/** @type {string} */ action, /** @type {any} */ values) => s.rt.act(s.t.id, s.item().id, action, values);
   assert.equal(critic({ comments: WORDS }).ok, true);
   act('submit', { verdict: 'comment', comments: [{ line: 4, text: 'And then?' }] });

@@ -142,8 +142,11 @@ export class Apps {
     return reviewBlock(this, sessionId, args);
   }
 
-  /** What the person’s answer to a review writes beside it, or null. @param {any} given @param {any} event @param {number} revision */
-  personAnswer(given, event, revision) {
-    return personAnswer(this, given, event, revision);
+  /**
+   * What the person’s answer to a review writes beside it, or null. @param {any} given @param {any} event @param {number} revision
+   * @param {{ personId?: string | null, settles?: any }} [by]  who sent it, and the comments their page showed as addressed
+   */
+  personAnswer(given, event, revision, by) {
+    return personAnswer(this, given, event, revision, by);
   }
 }

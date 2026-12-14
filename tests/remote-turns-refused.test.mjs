@@ -80,7 +80,10 @@ test('#2217 an update from a host that leaves an answered review as it was is to
   r.rt.threads.patchItem(r.t.id, item().id, { answer: { ...item().answer, read: true } });
   await call('same', 'update_block', { ...block, title: 'plan-2.md' });
   assert.equal(told().length, 1);
-  assert.match(told()[0], /^\[Postbox\] Your update_block call from the host went through: Nothing in plan changed, so it stays answered/);
+  assert.match(
+    told()[0],
+    /^\[Postbox\] Your update_block call from the host went through: Nothing in plan changed, so it’s accepted: the person approved revision 1\./,
+  );
   r.d.end(turn);
   // The person’s answer starts its next turn.
   await until(() => [...r.d.turns.keys()].some((id) => id !== turn), 'the answer’s turn');

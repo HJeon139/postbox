@@ -1,8 +1,9 @@
-// A review’s header and the line under it: Preview, Lines or Changes, the revision menu, full screen, and what is
+// A review’s header and the lines under it: its state and whom it waits on (review-standing.mjs), Preview, Lines or Changes, the revision menu, full screen, and what is
 // compared or which older revision is on screen. Moved out of app/js/review.mjs, whose renderer is long.
 
 import { h, icon } from './dom.mjs';
 import { canCompare, loadBefore, movedOn, redraw, revisionMenu, viewedNote } from './review-revisions.mjs';
+import { standingLine, standingTags } from './review-standing.mjs';
 import { fullScreen, seg, setView } from './review-view.mjs';
 import { jumpTo } from './view-jump.mjs';
 
@@ -60,14 +61,23 @@ export function reviewBox(b, d, at) {
   const full = b.format === 'app' ? null : fullScreen(item.id, rerender);
   const views = b.format === 'app' ? [] : [viewChoice(b, d, at)];
   const [hd, titleId] = head(b, [...views, revisionMenu(item, item.block, ctx), full?.btn], `Review · ${FORMATS[b.format]}`);
-  hd.querySelector('.title').classList.add('mono');
-  hd.querySelector('.title').style.fontSize = '13px';
+  const title = hd.querySelector('.title');
+  title.classList.add('mono');
+  title.style.fontSize = '13px';
+  // The title, the state and whom it waits on are one group, which gives way, so no control moves as they change. The
+  // controls are another, which goes to a row of its own whole (block-close.mjs adds Dismiss to it).
+  const standing = standingTags(item, { past: Boolean(past), titleId });
+  title.title = title.textContent;
+  const kind = hd.querySelector('.kind');
+  const controls = [...hd.children].filter((el) => el !== title && el !== kind);
+  hd.replaceChildren(h('div.rv-lead', h('div.rv-standing', title, ...standing.tags), kind), h('div.rv-controls', controls));
   const since = isDiff
     ? h('div.app-note', icon('edit'), h('span', compared.revision > 0 ? `Changes since revision ${compared.revision}` : 'Changes since the text before it'))
     : null;
   // A review takes the transcript’s width (#179); box is what goes full screen.
-  const box = h('div.rv-box', hd, past ? viewedNote(item, item.block, past, ctx) : since);
-  const node = h('div.rv-wide', { 'aria-labelledby': titleId }, box);
-  full?.fit(node, box, titleId);
+  const box = h('div.rv-box', hd, standingLine(item), past ? viewedNote(item, item.block, past, ctx) : since);
+  const node = h('div.rv-wide', { 'aria-labelledby': standing.labelledBy }, box);
+  for (const el of [node, box]) standing.mark(el);
+  full?.fit(node, box, standing.labelledBy);
   return { box, node };
 }
