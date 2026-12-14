@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HOP_LIMIT } from '../shared/limits.mjs';
 import { PERSON } from '../shared/review-comments.mjs';
-import { standing } from '../shared/review-states.mjs';
+import { standing, waitsOn } from '../shared/review-states.mjs';
+import * as arrange from './arrange.mjs';
 import { LINES, on, room } from './review-updates-fixture.mjs';
 
 /** What an entry sends, in the order of the columns below. */
@@ -218,4 +219,19 @@ test('an update that says nothing new, in either form, clears no verdict and ask
     );
     assert.equal(s.heard.length, heard);
   }
+});
+
+test('an update that changes nothing keeps the person’s comments on a review answered before they were threads', async () => {
+  const s = room([on('critic-1', { status: 'resolved' })]);
+  const entry = { handle: 'critic', personaId: s.critic.personaId, verdict: 'comment', revision: 2, threads: ['critic-1'], at: 1 };
+  const answer = { action: 'submit', values: { verdict: 'request_changes', comments: [{ line: 3, text: 'Shorter.' }] }, revision: 2, read: true };
+  arrange.setItem(s.rt, s.t.id, s.item().id, { answered: true, answer, reviews: [entry] });
+  s.short([{ id: 'nope', status: 'resolved' }]);
+  const theirs = s.threads().at(-1);
+  assert.deepEqual([theirs.status, theirs.comments], ['open', [{ author: PERSON, text: 'Shorter.' }]]);
+  s.short([{ id: 'nope', status: 'resolved' }]);
+  assert.equal(waitsOn(s.item()), 'author', 'and it waits for the answer to them');
+  s.short([{ id: theirs.id, status: 'resolved' }]);
+  assert.equal(s.thread(theirs.id).status, 'addressed');
+  await s.settle();
 });

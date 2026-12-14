@@ -41,7 +41,8 @@ export function keptReview(apps, { where, se, turn }, existing, sent, { now, rev
   const answered = open ? answeredBy(existing, block.threads ?? []) : null;
   const ask = open ? rereview(apps, se(), { ...existing, required: required ?? existing.required }, { block }, where) : () => [];
   const answers = {
-    ...(wrote.length ? { block, updatedAt: now, ...reviews, ...skips } : {}),
+    // Its threads and its reviews are written together: either alone would lose what an old answer said (answerThreads).
+    ...(wrote.length || 'reviews' in reviews ? { block, updatedAt: now, ...reviews, ...skips } : {}),
     ...(answered ? { reviews: answered } : {}),
     ...(required ? { required, asked: {} } : {}),
   };
