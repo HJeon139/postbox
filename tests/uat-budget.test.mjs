@@ -126,7 +126,7 @@ test('a turn that ended without reporting its cost is charged a turn’s reserva
   const s = b.summary();
   assert.deepEqual(s?.spent.unreported, { turns: 1, usd: 0.33 });
   assert.equal(s?.spent.agents, 1.51);
-  assert.match(budgetNote(s), /agents \$1\.51 \(@researcher \$0\.84, @critic \$0\.33, \$0\.33 estimated for a turn stopped before reporting\)/);
+  assert.equal(budgetNote(s), ' Budget: $1.51 of $5.00 (--max-cost).');
 });
 
 test('each verifier call is capped at what’s left of the whole cap, and its cost is counted', async () => {
@@ -255,11 +255,12 @@ test('a run stopped at its budget still writes its report and findings, saying s
   const md = readFileSync(join(dir, 'report.md'), 'utf8');
   assert.match(
     md,
-    /Budget: \$4\.50 \(--max-cost\), of which it spent \$1\.91: agents \$1\.71 \(@researcher \$1\.14, @critic \$0\.57\), tester \$0\.20, verifier \$0\.00\. \*\*It stopped at its budget\*\* before step 20: the agents have spent \$1\.71 of their \$2\.00/,
+    /Budget: \$1\.91 of \$4\.50 \(--max-cost\)\. \*\*It stopped at its budget\*\* before step 20: the agents have spent \$1\.71 of their \$2\.00/,
   );
   const saved = JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8'));
   assert.equal(saved.budget.stopped.step, 20);
   assert.equal(saved.budget.spent.total, 1.91);
+  assert.deepEqual(saved.budget.spent.byAgent, { researcher: 1.14, critic: 0.57 });
 });
 
 test('the budget reads only the streams’ results, and reads a stream again only once it has grown', (t) => {

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { sessionTotal } from './cost.mjs';
 import { REVIEW_COMMENTS } from './driver-review.mjs';
 import { signIn } from './tester-sign-in.mjs';
+import { plusTokens } from './tokens.mjs';
 import { STOP_AFTER_MAX_S, TESTER_WAIT_S, WAIT_MAX_S } from './turns.mjs';
 import { judgePrompt, VISUAL_SCHEMA } from './visual-judge.mjs';
 
@@ -272,6 +273,8 @@ const stepArgs = ({ model, session, system, budgetUsd }) => [
 export function createTester({ cwd, model, budgetUsd, log, run = spawn }) {
   let session = null;
   let spent = 0;
+  /** @type {number|null} */
+  let tokens = null;
   const ask = (prompt, system) =>
     new Promise((resolve, reject) => {
       const args = stepArgs({ model, session, system, budgetUsd: Math.max(0.5, budgetUsd - spent) });
@@ -286,6 +289,7 @@ export function createTester({ cwd, model, budgetUsd, log, run = spawn }) {
           const r = JSON.parse(out);
           // The session is resumed every step, so its result’s total is the running one (tools/uat/cost.mjs).
           spent = sessionTotal(spent, r);
+          tokens = plusTokens(tokens, r);
           session = r.session_id ?? session;
           if (r.is_error || !r.structured_output) return reject(new Error(r.result || 'The tester gave no answer.'));
           resolve(r.structured_output);
@@ -298,6 +302,9 @@ export function createTester({ cwd, model, budgetUsd, log, run = spawn }) {
   return {
     get spent() {
       return spent;
+    },
+    get tokens() {
+      return tokens;
     },
     async step(prompt, system) {
       try {

@@ -42,6 +42,9 @@ const LIVE_ONLY = new Set([
 export const runEnd = (saved, record) =>
   Number.isFinite(saved?.started) && Number.isFinite(record?.timing?.totalMs) ? saved.started + record.timing.totalMs : null;
 
+/** What the run’s tester used, from its findings.json: no tokens from a run before they were recorded. @param {any} saved */
+export const savedTester = (saved) => ({ spent: saved.testerSpent ?? 0, tokens: saved.testerTokens ?? null });
+
 /**
  * What a recheck’s checks read from a finished run’s folder: the conversation’s threads, the streams, the history, and
  * the probes, samples, budget and timing the run saved. What the page shows (its apps and UI) is read after.
@@ -200,7 +203,7 @@ export async function recheck(dir, { root, opt, review }) {
         findings,
         timeline: saved.timeline,
         started: saved.started ?? Date.now(),
-        tester: { spent: saved.testerSpent ?? 0 },
+        tester: savedTester(saved),
         facts,
         logLines: [`Rechecked ${new Date().toISOString()} with the current checks and driver.`],
         coverage,

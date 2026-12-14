@@ -11,6 +11,7 @@ import { agentsSpent, dollarStreams, uncosted } from './cost.mjs';
 import { pictureRecord } from './picture-choice.mjs';
 import { kiroCredits } from './room-checks-backends.mjs';
 import { isTargeted, parseScenario } from './scenario.mjs';
+import { agentsTokens } from './tokens.mjs';
 
 /**
  * The folder runs are written to: POSTBOX_UAT_RUNS, else uat-runs/ beside the main checkout’s .git (found through git’s
@@ -99,26 +100,27 @@ function streamInits(folder) {
 
 /**
  * What a run’s report says about its length and cost: “Run on …, 26 min, 15 steps. Usage: agents $28.59, tester $1.50.”
+ * Reports now give usage in tokens (tools/uat/tokens.mjs), and the run’s run.json has both.
  * @param {string} md
  */
 export function reportFacts(md) {
   const N = String.raw`(\d+(?:\.\d+)?)`;
-  // The usage line, as it is written now and as it was (an older report’s names the Agent SDK beside Claude Code,
+  // The usage line as it was written in dollars (an older report’s names the Agent SDK beside Claude Code,
   // from when Postbox had that backend): Kiro’s credits come inside the note on harnesses that report no
   // cost, or after “and”, with Antigravity’s tokens after them.
   const kiro = String.raw`${N} Kiro credits`;
   const alone = String.raw`(?: on Claude Code(?: and the Agent SDK)? alone \((?:[^)]*?${kiro})?[^)]*\))?`;
   const usage = String.raw`Usage: agents \$${N}${alone}(?: and ${kiro})?(?: and [\d,]+ Antigravity tokens)?, tester \$${N}`;
-  const m = new RegExp(String.raw`Run on [^,]*, (?:(\d+) min, )?(\d+) steps[^.]*\. ${usage}`).exec(md ?? '');
+  const m = new RegExp(String.raw`Run on [^,]*, (?:(\d+) min, )?(\d+) steps[^.]*\.(?: ${usage})?`).exec(md ?? '');
   const credits = m?.[4] ?? m?.[5];
   // The runner’s “Agents: @critic claude-haiku-5-5, low effort; …” line, read for its first agent.
   const ran = /Agents: @[\w-]+ (its default model|[\w.:+-]+)(?:, (\w+) effort)?/.exec(md ?? '');
   return {
     minutes: m?.[1] ? Number(m[1]) : null,
     steps: m ? Number(m[2]) : null,
-    agentsUsd: m ? Number(m[3]) : null,
+    agentsUsd: m?.[3] ? Number(m[3]) : null,
     kiroCredits: credits ? Number(credits) : null,
-    testerUsd: m ? Number(m[6]) : null,
+    testerUsd: m?.[6] ? Number(m[6]) : null,
     agentModel: ran && ran[1] !== 'its default model' ? ran[1] : null,
     agentEffort: ran?.[2] ?? null,
   };
@@ -129,7 +131,7 @@ export function reportFacts(md) {
  * streams say they ran, or the runner’s --agent-model where there is one; their effort is what they were seeded with
  * (facts.agentEffort: one level, several joined by “/”, or null for the backend’s default), else the runner’s --agent-effort.
  * @param {{ root: string, dir: string, scenario: any, name: string, opt: Record<string, unknown>, started: number, steps: number, cap: number, startPhase?: number, phases?: number[]|null,
- *   tester: { spent: number }, facts: any, coverage: any[], workspace?: string|null, now?: number, git?: (args: string[], cwd: string) => string|null }} r
+ *   tester: { spent: number, tokens?: number|null }, facts: any, coverage: any[], workspace?: string|null, now?: number, git?: (args: string[], cwd: string) => string|null }} r
  */
 export function runRecord({
   root,
@@ -179,6 +181,7 @@ export function runRecord({
       kiroCredits: credits ? Number(credits.toFixed(2)) : null,
       ...(others.length ? { noCostFrom: others } : {}),
     },
+    tokens: { agents: agentsTokens(facts).total, tester: tester.tokens ?? null },
     coverage,
     ...(facts.timing ? { timing: facts.timing } : {}),
     // Whether the agent drew, when and what, for a judged run (#983).
@@ -233,6 +236,8 @@ export function readRun(dir, { scenarios } = {}) {
     phases: saved.phases ?? null,
     minutes: saved.minutes ?? rep.minutes ?? null,
     cost: { agents: agentsUsd, tester: testerUsd, kiroCredits: saved.cost?.kiroCredits ?? rep.kiroCredits ?? null },
+    // Null for a run from before reports gave tokens.
+    tokens: saved.tokens ?? null,
     coverage: saved.coverage ?? findings.coverage ?? null,
     findings: Array.isArray(findings.findings) ? findings.findings : [],
     // The run’s budget (tools/uat/budget.mjs), when it had --max-cost.
