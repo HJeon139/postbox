@@ -65,6 +65,7 @@ const DIRECT = {
   'app-notes.mjs': ['noteApp', 'clickEvent'], // the page’s note and event, HTTP answers (#1488)
   'app-publish.mjs': ['publishApp', 'readApp'], // the page’s publish, an HTTP answer, and read_app, a read tool (#1478)
   'apps.mjs': ['checked', 'appEvent', 'appState', 'appQuery', 'appFile', 'appOf'], // HTTP answers to the page about an app, and appOf for read_message and the host snapshot (#516's S1): a read tool and what it sends
+  'file-recount.mjs': ['recount'], // at load, when nothing is held: the live apps’ data files (#2230)
   'item-lines.mjs': ['describeItem', 'describeItem'], // a read tool’s app line
   'ledger-git.mjs': ['gitState'], // the Work view’s git state: an answer to the page
   'ledger-answers.mjs': ['published'], // the Work view’s diff and output, answers to the page
@@ -105,6 +106,7 @@ const LEDGER = {
 /** Production commits, with the lists each touches. */
 const COMMITS = {
   'asset-orphans.mjs': ['sweepAssets'], // the released hashes a load deleted: assetReleases only (#516 S3)
+  'file-orphans.mjs': ['sweep'], // the released hashes a load deleted: fileReleases only (#2230)
   'assets.mjs': ['writeAsset'], // an asset version: assets, assetRooms and assetReleases only, none of items, work or apps (#516 S3)
   // turn.archive (#305): touches work and items. During it a pending read still shows the moved turn; what the pending
   // readers decide on, the kept entries and the newest turns, isn’t moved (server/store-held.mjs, T-16).
