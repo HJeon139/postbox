@@ -124,6 +124,19 @@ function withoutReplies(remoteTurn) {
   return rest;
 }
 
+/** How many ended host turns Postbox remembers the agent of, for their late calls (#612). */
+const ENDED_KEPT = 200;
+
+/** A host turn ended or was stopped here: a call it sends late still finds its agent. @param {RemoteTurns} rts @param {string} turn @param {string} sessionId */
+export function rememberEnded(rts, turn, sessionId) {
+  rts.endedTurns.delete(turn);
+  rts.endedTurns.set(turn, sessionId);
+  for (const oldest of rts.endedTurns.keys()) {
+    if (rts.endedTurns.size <= ENDED_KEPT) break;
+    rts.endedTurns.delete(oldest);
+  }
+}
+
 /** The session a host turn is (or was last) of. @param {RemoteTurns} rts @param {string} turn */
 export function sessionOfTurn(rts, turn) {
   // As written: what it finds decides the writes that follow, so a turn recorded behind a held commit is found (#1896).
@@ -133,6 +146,13 @@ export function sessionOfTurn(rts, turn) {
   if (id) return remoteOf(rts, id);
   return remotes(rts).find((se) => se.remoteTurn?.turn === turn) ?? null;
 }
+
+/**
+ * Whether Postbox knows nothing of a host turn: it isn’t running, ended, being attached or being stopped here, so it
+ * may be another Postbox’s (#612). `se` is what sessionOfTurn found for it.
+ * @param {RemoteTurns} rts @param {any} se @param {string} turn
+ */
+export const unowned = (rts, se, turn) => !se && !rts.byTurn.has(turn) && !rts.stopping.has(turn);
 
 /**
  * Whether a live turn’s current host turn may be on the host: its start was written to a connected link, the daemon

@@ -117,6 +117,7 @@ import {
   LOGIN_COMMANDS,
   MESSAGE_FILE,
   PROTOCOL_VERSION,
+  RELAY_PREFIX,
   REMOTE_DIR,
   REMOTE_LIMITS,
   SIGN_IN_CHECK_MS,
@@ -127,6 +128,7 @@ import {
   STDIN_KINDS,
   TOOL_ROUTES,
   TURN_FILES,
+  takenOverText,
   toolRoute,
 } from './remote-protocol-constants.mjs';
 import { hostPaths, socketPathFits, validateExitRecord, validateRunnerRecord, validateStartRecord } from './remote-protocol-files.mjs';
@@ -166,6 +168,7 @@ export {
   messageTypes,
   PROTOCOL_VERSION,
   parseLine,
+  RELAY_PREFIX,
   REMOTE_DIR,
   REMOTE_LIMITS,
   refusesType,
@@ -178,6 +181,7 @@ export {
   socketPathFits,
   TOOL_ROUTES,
   TURN_FILES,
+  takenOverText,
   toolRoute,
   utf8Bytes,
   VALIDATORS,

@@ -2,11 +2,11 @@
 // again after each Postbox hello.
 
 import { REMOTE_READ_TIMEOUT_MS } from '../../../shared/limits.mjs';
-import { armReadTimer, settled, settleOffline } from './broker-offline.mjs';
+import { armReadTimer, settled, settleOffline, settleTaken } from './broker-offline.mjs';
 import { endPrompt, onAnswer, orphaned, promptBody } from './broker-prompts.mjs';
 import { CLOSING, ended, exists, note } from './broker-records.mjs';
 import { saveSnapshot, snapshotItems } from './broker-snapshot.mjs';
-import { CANCELED } from './broker-state.mjs';
+import { CANCELED, otherDriver } from './broker-state.mjs';
 import { onReply, toolBody } from './broker-tools.mjs';
 
 /** @typedef {import('./broker-state.mjs').Broker} Broker */
@@ -68,6 +68,13 @@ export async function onHello(b, send) {
     // Sent on unless answered, or being answered offline. A live reply still being written is neither: if that write fails,
     // nothing else would send the call (the integrator's review of #616).
     if (!t.replied && !t.offline) {
+      // Another Postbox can’t answer for this turn (#612): a read is answered here, an asked call refused, and a queued
+      // one waits for its own Postbox.
+      if (otherDriver(b, t.turn)) {
+        if (t.route === 'read') settleOffline(b, t).catch(b.log);
+        else if (t.route === 'ask') settleTaken(b, t).catch(b.log);
+        continue;
+      }
       if (t.route === 'read') {
         const elapsed = Math.max(0, b.now() - (t.arrived ?? b.now()));
         if (elapsed >= REMOTE_READ_TIMEOUT_MS) {
@@ -79,18 +86,27 @@ export async function onHello(b, send) {
       if (t.route === 'read') armReadTimer(b, t);
     }
   }
-  for (const q of b.prompts.values()) if (!q.answer) send('prompt', promptBody(q));
+  for (const q of b.prompts.values()) if (!q.answer && !otherDriver(b, q.turn)) send('prompt', promptBody(q));
   for (const [k, x] of [...b.expiries]) {
+    if (otherDriver(b, x.turn)) continue;
     send('prompt-expired', { id: x.id, turn: x.turn, at: x.at, reason: x.reason });
     b.expiries.delete(k);
     note(b, x.turn, 'prompts', { op: 'expiry-sent', id: x.id });
   }
 }
 
-/** Postbox's connection is gone and no replacement has said hello: every unsettled read is answered from the snapshot now (#582, link.md). @param {Broker} b */
-export function driverLost(b) {
+/**
+ * Postbox’s connection is gone and no replacement has said hello: every unsettled read is answered from the snapshot now
+ * (#582, link.md). When another Postbox took over, every open asked call is refused too (#612).
+ * @param {Broker} b @param {string} [reason]
+ */
+export function driverLost(b, reason) {
   // The daemon closes the broker before its connections, so the last close of a driver can arrive here after it: the
   // folders may be gone, and nothing is waiting for the answer.
   if (b.closed) return;
-  for (const t of b.tools.values()) if (t.route === 'read' && !settled(t)) settleOffline(b, t).catch(b.log);
+  for (const t of b.tools.values()) {
+    if (settled(t)) continue;
+    if (t.route === 'read') settleOffline(b, t).catch(b.log);
+    else if (t.route === 'ask' && reason === 'taken-over') settleTaken(b, t).catch(b.log);
+  }
 }

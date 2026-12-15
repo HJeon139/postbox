@@ -2,7 +2,7 @@
 // daemon passed in. createBroker (broker.mjs) makes it, and the broker-*.mjs modules take it first, as `b`.
 
 import { promises as fsp } from 'node:fs';
-import { HOST_DEFAULTS, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { HOST_DEFAULTS, RELAY_PREFIX, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 
 /** The protocol’s words for a call the harness gave up on: prompt-expired’s reason, and the shim’s message. */
 export const CANCELED = /** @type {const} */ ('canceled');
@@ -50,7 +50,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  * @typedef {import('./broker-reading.mjs').Snapshot} Snapshot
  * @typedef {{ paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, now?: () => number, io?: { appendFile: Function, readFile: Function, stat: Function }, timers?: Timers,
  *   log?: (line: string) => void, settings?: () => Record<string, any>,
- *   toPostbox: (type: string, body: Record<string, unknown>) => boolean, attached: () => boolean,
+ *   toPostbox: (type: string, body: Record<string, unknown>) => boolean, attached: () => boolean, driverInstance?: () => string | null,
  *   interrupted?: (turn: string) => boolean, writeStdin?: (turn: string, line: string) => Promise<unknown>, codexPollMs?: number,
  *   codexCompleted?: (turn: string) => void,
  *   queueLimits?: { calls: number, bytes: number, recordBytes: number } }} BrokerOptions
@@ -76,6 +76,7 @@ export function brokerState({
   settings = () => HOST_DEFAULTS,
   toPostbox,
   attached,
+  driverInstance = () => null,
   interrupted = () => false,
   writeStdin = async () => {
     throw new Error('this daemon can’t write to a held stdin');
@@ -94,10 +95,13 @@ export function brokerState({
     settings,
     toPostbox,
     attached,
+    driverInstance,
     interrupted,
     writeStdin,
     codexCompleted,
     codexPollMs,
+    /** @type {Map<string, string>} turn → the Postbox `instance` that started it (#612) */
+    drivers: new Map(),
     /** @type {Map<string, Tool>} every call seen, by (turn, id); a replied one keeps no args */
     tools: new Map(),
     /** @type {Map<string, Promise<void>>} each turn’s call being admitted (broker-tools.mjs’s admit) */
@@ -158,3 +162,20 @@ export function toOwner(b, t, type, body) {
   if (t.owner === undefined) return;
   for (const s of b.shims.get(t.turn) ?? []) if (s.owner === t.owner) s.send(type, body);
 }
+
+/**
+ * Whether a Postbox is attached, and isn’t the one that started `turn` (#612). A relay (`relay_…`, #759) speaks for
+ * whichever Postbox drives the newer daemon, so it isn’t counted as another driver here.
+ * @param {Broker} b @param {string} turn
+ */
+export function otherDriver(b, turn) {
+  if (!b.attached()) return false;
+  const owner = b.drivers.get(turn);
+  if (!owner) return false;
+  const cur = b.driverInstance();
+  if (typeof cur === 'string' && cur.startsWith(RELAY_PREFIX)) return false;
+  return cur !== owner;
+}
+
+/** Whether `turn`’s own Postbox (or a relay to it) is attached. @param {Broker} b @param {string} turn */
+export const attachedFor = (b, turn) => b.attached() && !otherDriver(b, turn);

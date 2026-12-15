@@ -2,7 +2,7 @@
 // waiting for Postbox is waiting again. broker.mjs’s header says what each record means.
 
 import { promises as fsp } from 'node:fs';
-import { REMOTE_LIMITS, TOOL_ROUTES, TURN_FILES, validateMessage } from '../../../shared/remote-protocol.mjs';
+import { RELAY_PREFIX, REMOTE_LIMITS, TOOL_ROUTES, TURN_FILES, validateMessage } from '../../../shared/remote-protocol.mjs';
 import { watchCodex } from './broker-codex.mjs';
 import { armOrphan } from './broker-prompts.mjs';
 import { CANCELED, key } from './broker-state.mjs';
@@ -55,6 +55,7 @@ async function loadTurn(b, turn) {
   for (const r of await lines(b.p.turn(turn, TURN_FILES.tools))) {
     const k = key(turn, r.id);
     if (r.op === 'stopping') b.stopping.add(turn);
+    else if (r.op === 'driver' && typeof r.instance === 'string' && !r.instance.startsWith(RELAY_PREFIX)) b.drivers.set(turn, r.instance);
     else if (r.op === 'call' && !b.tools.has(k) && (r.route === 'queue' || r.route === 'ask' || r.route === 'read') && Object.hasOwn(TOOL_ROUTES, r.name)) {
       const body = { turn, id: r.id, name: r.name, args: r.args ?? {} };
       // A record that wouldn’t make a valid tool message is left out, never sent.

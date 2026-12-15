@@ -7,6 +7,13 @@ import { defaultHostSettings, PATH_BYTES } from './remote-settings.mjs';
 /** Bumped on any change a peer of the previous version would refuse or misread. */
 export const PROTOCOL_VERSION = 3;
 
+/** How a relay’s hello (`server/remote/host/relay.mjs`, #759) says it speaks for a newer daemon on the same host. */
+export const RELAY_PREFIX = 'relay_';
+
+/** What an asked call hears when another Postbox is driving the host instead of the one running its turn (#612). */
+export const takenOverText = (/** @type {string} */ name) =>
+  `Another Postbox took over this host, so there’s no answer to ${name} from the Postbox running this turn. If it changes anything, check whether it ran before you call it again.`;
+
 /** How long the daemon lets the host’s signInCheck run before it kills it and answers that the check failed. */
 export const SIGN_IN_CHECK_MS = 30_000;
 /** How long the daemon lets a harness’s sign-in status command run before it’s stopped and reads as unknown (#1608). */

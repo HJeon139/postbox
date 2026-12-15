@@ -24,4 +24,4 @@ Part 3 first, then Parts 1 and 2 (either order). They were built in that order o
 
 - A resending connection can receive the same answer text twice (`settle.md`, "Known wire duplicates (accepted)"); a shim keeps the first.
 - A reply record written after admission, for a read that was attached and then answered offline, can pass the journal's size budget slightly, because the budget is checked at admission only. It either lands or logs a failure, and changes nothing the shim saw.
-- After a takeover, the old session's unsettled `ask` and `queue` calls are still sent to the new Postbox. That is existing behavior, filed as #612, and this change does not touch it.
+- What a takeover owes the old session's unsettled `ask` and `queue` calls isn't part of this change. #612 settled it later (designs/architecture/remote-hosts.md, "One writer").

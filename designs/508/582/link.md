@@ -35,7 +35,7 @@ flowchart TD
 - A shim's connection closing is not the driver's: `wasDriver` is false.
 - A hello refused as busy leaves the driver and its reads alone.
 - Closing twice calls `driverLost` once.
-- `ask` and `queue` calls are untouched. After a takeover the new Postbox is still sent the old session's unsettled ones, as before this change (#612).
+- `ask` and `queue` calls are untouched by this change. #612 settled what a takeover owes them later (designs/architecture/remote-hosts.md, "One writer").
 - A timer on a read that `driverLost` settles is cleared by `settleOffline`, not here.
 
 ## Specs
