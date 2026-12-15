@@ -50,6 +50,29 @@ test('an app that follows its window settles at the height it has in the transcr
   });
 });
 
+for (const [what, code] of /** @type {const} */ ([
+  ['a margin', FOLLOWS],
+  ['a page below its hero', '<header style="height:100vh">Hero</header><div style="height:2880px">Below it</div>'],
+]))
+  test(`an app as tall as its window and ${what} never gets a frame past the cap, on a first load or a reload`, async ({ page }) => {
+    // Every height the review’s frame is given, from the first.
+    await page.addInitScript(() => {
+      const given = [];
+      Object.assign(window, { given });
+      new MutationObserver((changes) => {
+        for (const { target: f } of changes) if (f instanceof HTMLIFrameElement && f.closest('.rv-app')) given.push(parseFloat(f.style.height));
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    });
+    const { block } = await room.review(page, {}, code);
+    const tallest = () => page.evaluate(() => Math.round(Math.max(.../** @type {any} */ (window).given)));
+    expect(await settledHeight(block)).toBe(await capOf(page));
+    expect(await tallest()).toBe(await capOf(page));
+    await page.reload();
+    await expect(block.locator('iframe.app-iframe')).toHaveAttribute('data-sized', '1');
+    expect(await settledHeight(block)).toBe(await capOf(page));
+    expect(await tallest(), 'after the reload').toBe(await capOf(page));
+  });
+
 test('a long app is drawn whole, and stays whole as rows come in and a section opens', async ({ page }) => {
   const LONG = `<main style="padding:12px"><div style="height:1200px">Long</div><div id="rows"></div>
 <details><summary>More</summary><div style="height:500px">Opened</div></details></main>

@@ -74,8 +74,50 @@ for (const [what, tall, answers] of /** @type {const} */ ([
     assert.ok(heights.filter((h) => h > CAP).length <= 5, `few steps past the cap: ${heights.filter((h) => h > CAP)}`);
   });
 
-test('an app that only ever grows on a resize, and never gets shorter, ends a little past the cap', () => {
-  const { g, heights, run } = room((w, _t, was) => Math.max(was, w + 24));
+for (const [what, more] of /** @type {const} */ ([
+  ['a margin', 24],
+  ['a page of content', 2880],
+]))
+  test(`an app as tall as its window and ${what} never gets a frame past the cap, from its first report`, () => {
+    const { g, heights, run } = room((w) => w + more);
+    run(15_000);
+    assert.equal(g.height(), CAP);
+    assert.equal(Math.max(...heights), CAP);
+  });
+
+test('a long app gets the cap, then its full height, and nothing between', () => {
+  const { heights, run } = room(() => 5000);
+  run(15_000);
+  assert.deepEqual(heights, [CAP, 5000]);
+});
+
+test('a long app whose window takes a while to resize, as off screen, still gets its full height', () => {
+  const asks = [];
+  const sizes = [];
+  const g = growth({
+    cap: () => CAP,
+    size: () => sizes.push(g.height()),
+    measure: () => asks.push('now'),
+    now: () => 0,
+    later: (fn) => fn(),
+    cancel: () => {},
+  });
+  g.reported({ height: 5000, window: 200 });
+  g.reported({ height: 5000, window: 200 }); // answered before the frame’s new height reached it
+  assert.deepEqual([sizes, asks.length], [[CAP], 2], 'it’s asked again');
+  g.reported({ height: 5000, window: CAP });
+  assert.deepEqual(sizes, [CAP, 5000]);
+});
+
+test('an app already in a window of the cap, which needn’t be a whole number of pixels, gets its full height when it grows', () => {
+  const g = growth({ cap: () => 720.8, size: () => {}, measure: () => assert.fail('it would answer in the same window, for good') });
+  g.reported({ height: 720, window: 720 });
+  g.reported({ height: 5000, window: 720 });
+  assert.equal(g.height(), 5000);
+});
+
+test('an app that only ever grows on a resize, never gets shorter, and answers 200 ms late, ends a little past the cap', () => {
+  const { g, heights, run } = room((w, _t, was) => Math.max(was, w + 24), { answers: 200 });
   run(15_000);
   const end = g.height();
   const { length } = heights;

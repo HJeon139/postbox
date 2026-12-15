@@ -69,15 +69,15 @@
     } else if (m.type === 'probe') {
       probe(m);
     } else if (m.type === 'measure') {
-      // Back from full screen. The last size sent was the window’s, so measure again, once the frame is back to
-      // its column height (it resizes a moment after this message).
+      // Postbox just sized the frame (back from full screen, or to see whether the app follows it), so measure again
+      // once the window has that height, a moment after this message. On timers: off screen there are no frames to wait for.
       let tries = 0;
       const wait = () => {
         if (Math.abs(innerHeight - m.height) < 2 || ++tries > 60) {
           sizeAgain();
-        } else requestAnimationFrame(wait);
+        } else setTimeout(wait, 16);
       };
-      requestAnimationFrame(wait);
+      setTimeout(wait, 16);
     }
   });
   function report(err, source) {

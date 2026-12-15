@@ -3,6 +3,9 @@
 // `min-height: 100vh` with a margin, then grows with every height it’s given, without end, and no height shows all of it.
 // In the transcript the cap stops it. Here, past that cap, Postbox tells the growth its own resize made from the app’s:
 //
+// - The first height past the cap isn’t given. The frame gets the cap, and the app is measured there. Taller by just
+//   what its window gained, it follows, and stays at the cap, so nobody sees the frame climb. Otherwise it gets the
+//   height it has, and what’s below tells the rest: an app that follows late, or by another measure.
 // - Growth while the frame stood still is the app’s own. It’s given, and what’s below starts over.
 // - Growth right after Postbox’s resize may be either, as a list can gain a row just then. After three in a row the
 //   frame stands still for a moment. Nothing more then, and growth again at the next height, means the app may follow
@@ -15,7 +18,24 @@ export const SOON_MS = 500;
 /** How long a frame put back has before its app is measured: an app can take a moment to answer a resize. */
 export const ASK_MS = 400;
 
-const fresh = () => ({ streak: 0, quiet: false, tall: 0, stays: false, atCap: false });
+const fresh = () => ({ first: false, streak: 0, quiet: false, tall: 0, stays: false, atCap: false });
+
+/**
+ * Whether an app got taller by just what its window gained between two reports, to a pixel’s rounding.
+ * @param {{ height: number, window: number }} was @param {{ height: number, window: number }} now
+ */
+const followed = (was, now) => Math.abs(now.height - now.window - (was.height - was.window)) <= 1;
+
+/** One wait at a time: a new one takes the last one’s place, and stop() ends it. */
+function oneWait(later, cancel) {
+  let timer = null;
+  const stop = () => cancel(timer);
+  const wait = (/** @type {() => void} */ fn, /** @type {number} */ ms) => {
+    stop();
+    timer = later(fn, ms);
+  };
+  return { wait, stop };
+}
 
 /**
  * The height of one app’s frame, past the cap.
@@ -28,10 +48,22 @@ export function growth({ cap, size, measure, now = () => performance.now(), late
   let last = { height: 0, window: 0 };
   let height = 0;
   let sizedAt = 0;
-  let timer = null;
+  const { wait, stop } = oneWait(later, cancel);
   const give = (/** @type {number} */ h) => {
     height = h;
     size();
+  };
+  /** Puts the frame at the cap, to measure the app there. */
+  const toCap = (/** @type {{ first?: boolean, tall?: number }} */ why) => {
+    stop();
+    is = { ...fresh(), ...why, atCap: true };
+    size();
+  };
+  /** An app that follows its frame stays at the cap. Any other gets its height, and what’s seen next starts over. */
+  const settle = (/** @type {boolean} */ follows, /** @type {number} */ h, stays = false) => {
+    stop();
+    is = { ...fresh(), stays, atCap: follows };
+    if (!follows) give(h);
   };
   return {
     /** The frame’s height now. */
@@ -42,30 +74,29 @@ export function growth({ cap, size, measure, now = () => performance.now(), late
     },
     /** The app reported its height, in a window this tall. @param {{ height: number, window: number }} m */
     reported(m) {
-      const grew = m.height > last.height;
-      const ours = grew && last.window > 0 && m.window !== last.window && now() - sizedAt < SOON_MS;
+      const was = last;
+      const ours = m.height > was.height && was.window > 0 && m.window !== was.window && now() - sizedAt < SOON_MS;
       last = m;
-      if (is.tall) {
-        // Asked, with the frame at the cap.
-        const follows = m.height < is.tall;
-        cancel(timer);
-        is = { ...fresh(), stays: !follows, atCap: follows };
-        return follows ? undefined : give(m.height);
+      if (is.first) {
+        if (m.window !== was.window) return settle(followed(was, m), m.height);
+        // Not resized yet: its frame’s new height takes longer to reach an app that’s off screen.
+        return wait(measure, ASK_MS);
       }
+      if (is.tall) return settle(m.height < is.tall, m.height, m.height >= is.tall);
       if (is.atCap && m.height > cap()) return;
-      if (!ours || m.height <= cap()) {
-        cancel(timer);
-        is = fresh();
-        return give(m.height);
+      // Within 2 px of the cap, the cap is no other window to measure it in.
+      if (m.height > cap() && m.window < cap() - 2) {
+        toCap({ first: true });
+        return measure();
       }
+      if (!ours || m.height <= cap()) return settle(false, m.height);
       if (is.stays) return;
       if (is.quiet) {
-        is = { ...fresh(), tall: m.height, atCap: true };
-        size();
-        timer = later(measure, ASK_MS);
+        toCap({ tall: m.height });
+        wait(measure, ASK_MS);
       } else if (++is.streak < 3) give(m.height);
       else
-        timer = later(() => {
+        wait(() => {
           is.quiet = true;
           give(m.height);
         }, SOON_MS);
