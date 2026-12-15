@@ -6,6 +6,7 @@ import { senderName } from '../shared/profile.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
 import { commentAt, underLine } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { amendedLine } from './amended-line.mjs';
 import { appCheckText } from './app-check-status.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
@@ -282,6 +283,8 @@ export function describeItem(memory, i, se, n, reader) {
     }
     case 'system':
       if (i.variant === 'wake') return `${i.from === 'you' ? 'The person' : `@${i.from}`} woke @${i.to}`;
+      // The amender wrote it and knows; the others read the reason and the new text, the old one a read_message away.
+      if (i.variant === 'amended') return i.handle === reader?.handle ? null : amendedLine(memory, i, reader, text);
       if (i.variant === 'joined') return `@${i.to} joined`;
       if (i.variant === 'left') return `@${i.to} left`;
       return null;

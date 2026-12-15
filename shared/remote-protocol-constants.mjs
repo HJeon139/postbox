@@ -127,6 +127,8 @@ export const TOOL_ROUTES = Object.freeze({
   // A second call with the same emoji takes it back, so only Postbox’s answer says which it was, and its refusals (no
   // such item, two blocks with that id) name what to fix, as review_block’s do: it waits.
   react: 'ask',
+  // Whether the message is the agent’s own, and not mid-write, is Postbox’s to say, and a refusal names what to fix: it waits.
+  amend_message: 'ask',
   propose_agent: 'queue',
   // Its answer carries the wake’s id, which only Postbox has, for cancel_wake; both wait (#458).
   schedule_wake: 'ask',

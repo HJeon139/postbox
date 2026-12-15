@@ -3,6 +3,7 @@
 // left, a chain of wakes the loop guard stopped. Moved out of app/js/thread.mjs.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
+import { amendedLine } from './amended.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { scheduledWakeLine } from './scheduled-wake-line.mjs';
 
@@ -79,6 +80,8 @@ export function systemLine(it, _ctx) {
         icon('agent', 'i-sm'),
         `Agents stopped waking each other after ${Number(it.wakes).toLocaleString('en-US')} wakes in a row. Your next message lets them start again.`,
       );
+    case 'amended':
+      return amendedLine(it);
     case 'joined':
       return h('div.col.sys-line', icon('agent', 'i-sm'), h('b', it.to), ' joined');
     case 'left':

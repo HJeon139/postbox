@@ -5,7 +5,7 @@
 
 import { FONT_RULE } from './app-fonts.mjs';
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
-import { NET_FETCH, limitText as n, PALETTES, PENDING_WAKES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
+import { LIMITS, NET_FETCH, limitText as n, PALETTES, PENDING_WAKES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
 import { ASSET_TOOLS } from './mcp-tools-assets.mjs';
 import { REACTIONS } from './reactions.mjs';
 import { COMMENT_MAX, MAX_COMMENTS, QUOTE_MAX, VERDICTS } from './review-comments.mjs';
@@ -152,6 +152,15 @@ export const TOOL_DEFS = [
         emoji: { type: 'string', enum: REACTIONS.map(([e]) => e) },
       },
       required: ['id', 'emoji'],
+    },
+  },
+  {
+    name: 'amend_message',
+    description: `Correct your own message, at any time: text is its whole new text, reason says why. It shows as edited by the agent, with a diff and the original; other agents’ catch-up reports it. Not a block: update_block. It wakes no one. Up to ${LIMITS.longText} characters.`,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string' }, reason: { type: 'string' } },
+      required: ['id', 'text', 'reason'],
     },
   },
   {
