@@ -34,6 +34,8 @@ export const READ_TOOLS = new Set(['read_file', 'view_file', 'list_dir', 'find_b
 // its builtin skills and guide, which a model read unprompted in a UAT: a card nobody can usefully judge (#1074).
 const AGY_READABLE = ['mcp', 'brain', 'builtin'];
 const MCP_TOOLS = new Set(['call_mcp_tool', 'list_resources', 'read_resource']);
+/** The tools decided by what their parameters hold. Another’s own schema may spell a name its own way, as `path`. */
+const DECIDED_BY_NAME = new Set([...WRITE_TOOLS, ...READ_TOOLS, ...MCP_TOOLS, 'run_command']);
 const SUBAGENT_TOOLS = new Set(['invoke_subagent', 'define_subagent', 'send_message', 'manage_subagents', 'manage_task']);
 // A command that names Antigravity’s plugin, this hook or agy’s settings: always a card, flagged.
 export const PROTECTED_CMD = /\.agents\b|agy-hook\.mjs\b|\.gemini[\\/]antigravity-cli\b/i;
@@ -50,7 +52,7 @@ export { isProtectedPath };
  * @param {string} name @param {any} args @param {{ cwd: string, scriptPath: string, home: string, canPublish: boolean }} where
  */
 function refusedOutright(name, args, { cwd, scriptPath, home, canPublish }) {
-  const unclear = unclearName(args);
+  const unclear = unclearName(args, DECIDED_BY_NAME.has(name));
   if (unclear !== null) return `Postbox can’t tell what this call’s “${cutText(unclear, 40)}” is. ${NAME_ONCE}`;
   if (MCP_TOOLS.has(name) && ['postbox_postbox', 'postbox'].includes(String(args.ServerName ?? '')) && String(args.ToolName ?? '') === 'permission_prompt')
     return 'Postbox’s permission_prompt tool is only for the PreToolUse hook.';

@@ -40,6 +40,7 @@ test('a call with a parameter in two spellings is refused in every mode, with or
 
 test('so is one whose only spelling isn’t the schema’s, beside another path or alone', () => {
   assert.equal(decide('read_file', { Path: 'a.txt', targetfile: 'b.txt' }).decision, 'deny');
+  assert.equal(decide('write_to_file', { TargetFile: 'a.txt', path: 'b.txt' }).decision, 'deny');
   for (const args of [{ commandline: 'ls' }, { CommandLine: 'ls', cwd: '.' }]) assert.equal(decide('run_command', args).decision, 'deny');
   assert.equal(decide('call_mcp_tool', { ServerName: 'slack', toolname: 'send_message' }, { mode: 'bypass' }).decision, 'deny');
 });
@@ -47,6 +48,13 @@ test('so is one whose only spelling isn’t the schema’s, beside another path 
 test('a parameter with no one spelling may have either, but once', () => {
   for (const args of [{ Url: 'https://example.com/' }, { url: 'https://example.com/' }]) assert.equal(decide('read_url_content', args).decision, 'allow');
   assert.equal(decide('read_url_content', { Url: 'https://example.com/', url: 'https://example.com/b' }).decision, 'deny');
+});
+
+test('a tool the hook doesn’t decide by those names keeps its own schema’s spelling, but names each once', () => {
+  // agy’s binary has a schema whose `path` is lower-case: refused, its every call would be, however it was made again.
+  assert.equal(decide('read_sandbox_file', { path: '/outputs/a.txt' }).decision, 'ask');
+  assert.equal(decide('generate_image', { path: 'a.png' }, { mode: 'bypass' }).decision, 'allow');
+  assert.equal(decide('generate_image', { path: 'a.png', Path: 'b.png' }, { mode: 'bypass' }).decision, 'deny');
 });
 
 test('letters that only fold to another count as it, and a long name is cut in the reason', () => {

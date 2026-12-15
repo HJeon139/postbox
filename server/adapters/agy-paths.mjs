@@ -191,13 +191,14 @@ const DECIDED_BY = new Map([...PATH_FIELDS, 'CommandLine', 'Cwd', 'ServerName', 
 /**
  * The parameter of a call that can’t be told from another, or null: one given twice in two spellings, or one the hook
  * decides by that isn’t spelled as agy’s schema spells it. What agy would read isn’t Postbox’s to guess.
- * @param {any} args @returns {string | null}
+ * @param {any} args @param {boolean} [decided]  whether the hook decides this tool’s calls by those names
+ * @returns {string | null}
  */
-export function unclearName(args) {
+export function unclearName(args, decided = true) {
   const seen = new Set();
   for (const k of Object.keys(args ?? {})) {
     const name = folded(k);
-    if (seen.has(name) || (DECIDED_BY.has(name) && DECIDED_BY.get(name) !== k)) return k;
+    if (seen.has(name) || (decided && DECIDED_BY.has(name) && DECIDED_BY.get(name) !== k)) return k;
     seen.add(name);
   }
   return null;
