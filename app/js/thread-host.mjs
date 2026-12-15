@@ -115,7 +115,8 @@ export const remoteSig = (it) => {
   if (it.kind !== 'agent' || !it.sessionId) return '';
   const f = it.status === 'failed' ? remoteFailure(it) : null;
   if (f) return [f.state, f.name, f.canResume, f.canResume ? resumeHint(f.se) : ''].join('|');
-  return ranOnHost(S().sessions[it.sessionId], it.turnId) ? 'host' : '';
+  const se = S().sessions[it.sessionId];
+  return ranOnHost(se, it.turnId) ? ['host', ...leftRunning(se)].join('|') : '';
 };
 
 /**
@@ -195,9 +196,16 @@ export function kiroStep(it) {
   return [null, argv ? all.filter((s) => s !== argv) : all];
 }
 
-/** In place of a background job’s Stop, for a turn on a host: the daemon stops the turn as a whole. Null otherwise. @param {any} it */
-export function jobHostNote(it) {
+/** The jobs a session left running on a host when their turn ended (#1614), each with a Stop of its own. @param {any} se */
+const leftRunning = (se) => (se?.jobs ?? []).filter((/** @type {any} */ j) => j.host).map((/** @type {any} */ j) => j.id);
+
+/**
+ * In place of a background job’s Stop, while its turn on a host runs: the daemon stops the turn as a whole. Null
+ * otherwise. @param {any} it @param {string} [job]
+ */
+export function jobHostNote(it, job) {
   const se = S().sessions[it.sessionId];
+  if (leftRunning(se).includes(job)) return null;
   const host = ranOnHost(se, it.turnId) ? hostOf(se) : null;
   return host ? h('span.small.dim.job-host', `A job on a host stops with its turn. Stop ${se.handle} to stop it.`) : null;
 }

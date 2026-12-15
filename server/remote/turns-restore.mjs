@@ -5,6 +5,7 @@
 
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
+import { restoreJobs } from './turns-jobs.mjs';
 import { needHost, releaseHost } from './turns-need.mjs';
 import { openCards } from './turns-prompt-cards.mjs';
 import { endCard } from './turns-prompts.mjs';
@@ -55,6 +56,7 @@ export function restore(rts) {
     }
   }
   restoreKept(rts);
+  restoreJobs(rts);
 }
 
 /**

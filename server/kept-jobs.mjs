@@ -57,6 +57,7 @@ export async function stopJob(rt, sessionId, jobId) {
   const se = rt.session(sessionId);
   const job = (se.jobs ?? []).find((j) => j.id === jobId);
   if (!job) throw httpError(409, 'That background job already ended.');
+  if (job.host) return rt.remote.stopHostJob(job);
   if (job.kept) {
     // Only the groups still the job’s: one that ended may have left its id to another process.
     const procs = await rt.listProcesses().catch(() => []);

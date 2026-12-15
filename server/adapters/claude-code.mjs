@@ -37,6 +37,7 @@ import { addDirsFor } from './claude-admit.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteTurn } from './claude-code-remote.mjs';
+import { hostJobs, keepsJobs } from './claude-host-jobs.mjs';
 import { liveTurns } from './claude-live.mjs';
 import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
 import { runEnd } from './claude-run-end.mjs';
@@ -147,8 +148,9 @@ export class ClaudeCodeAdapter {
       asked: ctx.asked,
       project: ctx.project,
       brief: session?.brief,
-      // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). Not on a host yet.
-      jobsWake: !remote,
+      // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). On a host, the
+      // turn leaves its jobs running and Postbox wakes the agent (claude-host-jobs.mjs), where the host can keep them.
+      jobsWake: !remote || keepsJobs(remote),
     });
     const promptOn = (/** @type {string | null} */ turn) => formatMessage(turned.message, attachmentPaths(ctx, turn));
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
@@ -272,7 +274,9 @@ export class ClaudeCodeAdapter {
         else resolve({});
       };
       const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs, args, cwd, workRoot: this.workRoot });
+      const kept = remote && keepsJobs(ctx.remote) ? hostJobs({ ctx, child }) : null;
       const done = (code) => {
+        kept?.closed();
         if (turns.close(code, stderr())) return; // a process that outlived its first turn ends its own way (claude-live.mjs)
         if (finished) return;
         finished = true;
@@ -288,7 +292,10 @@ export class ClaudeCodeAdapter {
       child.on('exit', (code) => {
         if (ctx.signal.aborted) settle(code);
       });
-      readStream(ctx, child, turns, turns.read);
+      readStream(ctx, child, turns, (e) => {
+        turns.read(e);
+        kept?.read(e);
+      });
     });
   }
 }

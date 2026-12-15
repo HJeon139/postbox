@@ -1,7 +1,8 @@
 // A Claude Code turn waiting on a background task isn’t hung (#847): after its result, Claude Code keeps the process
 // alive until the task ends and prints nothing meanwhile. The recorded stream background-done.jsonl, cut where the task
 // is still open (its result sent, line 33), is that wait. Up to QUIET.backgroundMax; past it the turn is stopped,
-// naming the task.
+// naming the task. On a host that can keep a shell job past the reply the turn ends there instead (#1614,
+// tests/remote-turns-jobs.test.mjs), so these run on one that can’t, as a wait on a subagent or a Monitor does anywhere.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -19,7 +20,7 @@ const listed = (tasks) => JSON.stringify({ type: 'system', subtype: 'background_
 
 /** A turn on the host whose stream is `lines`, all applied, at a clock the test moves. */
 async function quietTurn(lines) {
-  const r = rig({ daemon: { lines } });
+  const r = rig({ daemon: { lines, keepsJobs: false } });
   const clock = { now: 1_000_000 };
   r.rt.remote.now = () => clock.now;
   r.rt.sendMessage(r.t.id, { text: 'hi' });

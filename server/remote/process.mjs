@@ -71,7 +71,7 @@ import { Readable } from 'node:stream';
 import { MESSAGE_FILE } from '../../shared/remote-protocol.mjs';
 import { finish } from './process-end.mjs';
 import { apply, applyIn, handle, onDaemonError, onStarted, settle } from './process-receive.mjs';
-import { ack, build, pump, read, resume, send, sendStart, startFiles } from './process-send.mjs';
+import { ack, build, keepJobs, pump, read, resume, send, sendStart, startFiles } from './process-send.mjs';
 import { makeStdin } from './process-stdin.mjs';
 
 export { ACK_LINES, ACK_MS } from './process-receive.mjs';
@@ -167,6 +167,8 @@ export class RemoteProcess extends EventEmitter {
     this.ackTimer = null;
     this.stopSent = false;
     this.stopPending = false;
+    /** @type {{ id: string, command: string }[] | null} what keepJobs asked to keep, until the host has answered */
+    this.keep = null;
     /** @type {string[]} */
     this.queue = [];
     /** @type {{ line: string, sent: boolean, base: number } | null} */
@@ -203,6 +205,10 @@ export class RemoteProcess extends EventEmitter {
     this.stopSent = true;
     this.stopPending = !this.send('stop', { turn: this.turn });
     return true;
+  }
+
+  keepJobs(keep) {
+    return keepJobs(this, keep);
   }
 
   // ── Sending ─────────────────────────────────────────────────────────────────────────

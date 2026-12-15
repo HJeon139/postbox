@@ -4,6 +4,7 @@
 
 import { toolRoute } from '../../shared/remote-protocol.mjs';
 import { noteBackground } from './turns-background.mjs';
+import { askJobs, onJobs } from './turns-jobs.mjs';
 import { onError, onPrompt, onPromptExpired } from './turns-prompts.mjs';
 import { onRelay } from './turns-relay.mjs';
 import { caughtUp } from './turns-replay.mjs';
@@ -27,6 +28,8 @@ export function onConnected(rts, hostId, welcome) {
     live.lastEvent = Math.max(live.lastEvent, rts.now());
     sendSnapshot(rts, live, live.current);
   }
+  // What ended there while the link was down (#1614).
+  askJobs(rts, hostId);
   const w = welcome ?? rts.hosts?.status(hostId)?.welcome ?? null;
   for (const [turn, s] of [...rts.stopping]) {
     if (s.hostId !== hostId) continue;
@@ -60,6 +63,8 @@ export function onHostMessage(rts, hostId, m) {
       return sawStarted(rts, m.turn);
     case 'caught-up':
       return sawCaughtUp(rts, m);
+    case 'jobs':
+      return onJobs(rts, hostId, m.turn, m.jobs);
     case 'tool':
       return noteCall(rts, m, onTool(rts, hostId, m));
     case 'prompt':
@@ -73,6 +78,8 @@ export function onHostMessage(rts, hostId, m) {
       if (m.re === 'start' && m.code === 'turn-exists') sawStarted(rts, m.turn);
       // The daemon has no such turn, and refuses its start from now on: one Postbox asked to stop won’t run there.
       if (m.re === 'stop' && m.code === 'no-turn') stopConfirmed(rts, m.turn);
+      // The host has no record of the turn whose jobs were asked about, so they aren’t running under it.
+      if (m.re === 'jobs' && m.code === 'no-turn') return onJobs(rts, hostId, m.turn, null);
       return onError(rts, m);
   }
 }

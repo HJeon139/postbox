@@ -103,7 +103,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * exempts from its ceiling), and its key, to tell a change. Undefined for any other event.
  * @param {any} e @returns {{ ids: string[], working: boolean, shells: string[], key: string } | undefined}
  */
-function snapshotOf(e) {
+export function snapshotOf(e) {
   if (e?.type !== 'system' || e.subtype !== 'background_tasks_changed' || !Array.isArray(e.tasks)) return undefined;
   const waiting = Array.isArray(e.waiting_task_ids) ? e.waiting_task_ids : [];
   return {
@@ -117,10 +117,10 @@ function snapshotOf(e) {
 /**
  * The tasks that are Monitors. A snapshot lists a Monitor as `local_bash`, like a shell command, but the CLI times a
  * Monitor out by itself and doesn’t exempt it: its `task_started` names the tool call that started it, and that call’s
- * name says Monitor. Only this exemption reads it; a missed event leaves the task exempt, which never ends work sooner
- * than the CLI would. Returns what reads each event, and the set.
+ * name says Monitor. This exemption reads it, where a missed event leaves the task exempt, which never ends work sooner
+ * than the CLI would; and so does a host turn’s end (claude-host-jobs.mjs). Returns what reads each event, and the set.
  */
-function monitorTasks() {
+export function monitorTasks() {
   const monitors = new Set();
   const calls = new Map();
   return {

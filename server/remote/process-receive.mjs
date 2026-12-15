@@ -25,6 +25,9 @@ export function handle(p, m) {
     case 'caught-up':
       // A read’s first pass has sent what the log had (the Codex rebuild waits for both logs’).
       return void p.emit('caught-up', { log: m.log, size: m.size });
+    case 'jobs':
+      p.keep = null;
+      return void p.emit('jobs', m.jobs);
     case 'ended':
       p.ack();
       return p.finish(m.exit);
