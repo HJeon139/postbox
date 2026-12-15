@@ -25,6 +25,19 @@ export function runningJobs(rt, sessionId, turnId) {
 const runsOn = (job) => `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) runs on:`;
 
 /**
+ * The progress steps running now may follow the job a turn leaves, so they run on with it (#129), beside those that
+ * another thread’s turn left: each stalls when the last job ends (endJob).
+ * @param {any} rt @param {any} turn @param {string} sessionId
+ */
+function holdSteps(rt, turn, sessionId) {
+  const now = runningProgress(rt, turn.threadId, sessionId);
+  rt.sessions.update(sessionId, ({ heldSteps: had }) => {
+    const also = [...new Set([had?.threadId, ...(had?.also ?? [])])].filter((id) => id && id !== turn.threadId);
+    return { heldSteps: { threadId: turn.threadId, keys: [...new Set([...(had?.keys ?? []), ...now])], ...(also.length ? { also } : {}) } };
+  });
+}
+
+/**
  * A job left running on its host when its turn ended at the reply (#1614): the host says when it has ended
  * (server/remote/turns-jobs.mjs), and the agent’s next turn hears that it runs on, against what its CLI will say.
  * @param {any} rt @param {any} turn @param {any} job  its record
@@ -35,9 +48,7 @@ function leftOnHost(rt, turn, job) {
   rt.sessions.update(job.sessionId, (/** @type {any} */ s) => ({
     jobs: (s.jobs ?? []).map((/** @type {any} */ x) => (x.id === job.id ? { ...x, kept: true, host } : x)),
   }));
-  // Its step stays as it is when the turn ends, and so do the progress steps running now, which may follow it (#129).
-  turn.keepJobs.add(job.id);
-  rt.sessions.update(job.sessionId, { heldSteps: { threadId: turn.threadId, keys: runningProgress(rt, turn.threadId, job.sessionId) } });
+  holdSteps(rt, turn, job.sessionId);
   rt.ledger.jobUpdate(job, { kept: true });
   rt.sessions.tell(
     job.sessionId,
@@ -138,7 +149,8 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, 
   const held = now?.heldSteps;
   if ((job.kept || detail === KEEP_LOST) && held && !(now.jobs ?? []).some((j) => j.kept)) {
     rt.sessions.update(sessionId, { heldSteps: null });
-    const problems = rt.turns.has(sessionId) ? [] : rt.checks.stallSteps({ threadId: held.threadId }, rt.store.pending.session(sessionId));
+    const stall = (threadId) => rt.checks.stallSteps({ threadId }, rt.store.pending.session(sessionId));
+    const problems = rt.turns.has(sessionId) ? [] : [held.threadId, ...(held.also ?? [])].flatMap(stall);
     if (problems.length)
       rt.sessions.tell(
         sessionId,

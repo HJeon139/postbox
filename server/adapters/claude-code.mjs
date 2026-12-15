@@ -70,12 +70,11 @@ export function forkPoint(state) {
  * saving the session ID when the init event names a new one, and handing each event to `read` (promptIn’s).
  * Attached after the prompt is written, in the same tick, so no line can come before it.
  * @param {any} ctx @param {any} child @param {{ push: (e: any) => void }} mapper  the turns’ router (claude-live.mjs)
- * @param {(e: any) => void} read @param {() => void} [line]  called for each line first, whatever it holds
+ * @param {(e: any) => void} read @param {() => void} [line]  called after each line, whatever it held
  */
 function readStream(ctx, child, mapper, read, line = () => {}) {
   const record = recorderFor(ctx, process.env.POSTBOX_CLAUDE_RECORD);
-  createInterface({ input: child.stdout }).on('line', (text) => {
-    line();
+  const event = (/** @type {string} */ text) => {
     if (!text.trim()) return;
     record(text);
     let e;
@@ -93,6 +92,10 @@ function readStream(ctx, child, mapper, read, line = () => {}) {
       ctx.saveState({ claudeSessionId: e.session_id });
     }
     read(e);
+  };
+  createInterface({ input: child.stdout }).on('line', (text) => {
+    event(text);
+    line();
   });
 }
 

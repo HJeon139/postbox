@@ -41,11 +41,14 @@ function turn(ids = ['b1']) {
   const read = (/** @type {any[]} */ ...events) => {
     for (const _ of events) child.emit('applied', { next: (next += 10), text: '{}' });
     for (const e of events) {
-      t.line();
       t.read(e);
+      t.line();
     }
   };
-  return { asked, jobs, child, abort, t, read };
+  const start = (/** @type {string} */ id) => {
+    running = [...running, { id, command: `run ${id}` }];
+  };
+  return { asked, jobs, child, abort, t, read, start };
 }
 
 test('the turn ends once the model has replied and its shell job is listed, whichever comes first, as far as that line', () => {
@@ -93,12 +96,32 @@ test('lines that came together are each judged at their own place: the host can 
   const y = turn();
   y.child.emit('applied', { next: 10, text: `{"a":"${String.fromCharCode(0x2028)}"}` });
   y.child.emit('applied', { next: 20, text: '{}' });
-  y.t.line();
+  y.child.emit('applied', { next: 30, text: '{}\r' });
+  y.child.emit('applied', { next: 40, text: 'not an event' });
   y.t.line();
   y.t.read(listed('b1'));
   y.t.line();
   y.t.read(RESULT);
-  assert.deepEqual(y.asked, [['b1', 20]]);
+  y.t.line();
+  y.t.line();
+  // A \r before the line’s own \n is one break, and a line that’s no event is still where the turn has been read to.
+  y.t.line();
+  assert.deepEqual(y.asked, [
+    ['b1', 20],
+    ['b1', 30],
+    ['b1', 40],
+  ]);
+});
+
+test('a turn read again after a restart asks for a job it comes to later, though the host has answered for an earlier one', () => {
+  const x = turn(['b1']);
+  x.read(listed('b1'), RESULT);
+  x.child.emit('jobs', [{ id: 'b1', state: 'running' }]);
+  x.start('b2');
+  x.read(listed('b1', 'b2'), RESULT);
+  assert.deepEqual(x.asked, [['b1', 20]], 'not while one listed has no running record');
+  x.read(listed('b2'), RESULT);
+  assert.deepEqual(x.asked.at(-1), ['b2', 60]);
 });
 
 test('the host’s answer records each job as left running, whatever it says of it: one end, one wake', () => {

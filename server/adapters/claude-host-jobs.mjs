@@ -19,11 +19,12 @@ const SPLITS = /\r|\u2028|\u2029/;
 
 /**
  * Reads a host turn’s events after the mapper has, and ends the turn once it can.
- * - line: each line read from its stdout, before its event, so `at` is where that event was.
+ * - line: a line of its stdout has been read, whatever it held, and its event if it was one: whether the turn can end is
+ *   decided here, as far as that line.
  * - closed: the child closed. A turn this ended before the host’s answer came has its jobs recorded as left running: the
  *   host says later whether each still is. Stop keeps none, whenever it came.
  * @param {{ ctx: any, child: any }} o
- * @returns {{ line: () => void, read: (e: any) => void, closed: () => void }}
+ * @returns {{ read: (e: any) => void, line: () => void, closed: () => void }}
  */
 export function hostJobs({ ctx, child }) {
   const tasks = monitorTasks();
@@ -31,17 +32,16 @@ export function hostJobs({ ctx, child }) {
   let replied = false;
   let looping = false;
   let asked = false;
-  let answered = false;
   /** @type {(number | null)[]} where each line not read yet ends, null for a part of one */
   const ends = [];
-  let at = /** @type {number | null} */ (null);
   const kept = (/** @type {string} */ id) => ctx.job?.({ id, kept: true, onHost: true });
   child.on('applied', (/** @type {{ next: number, text: string }} */ { next, text }) => {
-    if (SPLITS.test(text)) for (let parts = text.split(SPLITS).length; parts > 1; parts--) ends.push(null);
+    // A \r just before the line’s own \n is one break with it.
+    const whole = text.endsWith('\r') ? text.slice(0, -1) : text;
+    if (SPLITS.test(whole)) for (let parts = whole.split(SPLITS).length; parts > 1; parts--) ends.push(null);
     ends.push(next);
   });
   child.on('jobs', (/** @type {{ id: string }[]} */ jobs) => {
-    answered = true;
     // One that has ended since is recorded the same way, so its end takes the one path that wakes its agent.
     if (!ctx.signal.aborted) for (const j of jobs) kept(j.id);
   });
@@ -54,9 +54,6 @@ export function hostJobs({ ctx, child }) {
     return jobs.length === shells.size ? jobs : null;
   };
   return {
-    line() {
-      at = ends.shift() ?? null;
-    },
     read(e) {
       tasks.read(e);
       listed = snapshotOf(e) ?? listed;
@@ -65,14 +62,17 @@ export function hostJobs({ ctx, child }) {
       // Anything but a system event after a result means the model is at work again, and so does a turn’s init.
       if (e?.type === 'result') replied = e.is_error !== true;
       else if (e?.type !== 'system' || e.subtype === 'init') replied = false;
-      const jobs = answered || at === null || ctx.signal.aborted ? null : ready();
+    },
+    line() {
+      const at = ends.shift() ?? null;
+      const jobs = at === null || ctx.signal.aborted ? null : ready();
       if (!jobs) return;
       asked = true;
       child.keepJobs(jobs, at);
     },
     closed() {
       // SIGKILL is how the host ended it: a turn that ended by itself has reported its jobs, and Stop keeps none.
-      if (!asked || answered || ctx.signal.aborted || child.signalCode !== 'SIGKILL') return;
+      if (!asked || ctx.signal.aborted || child.signalCode !== 'SIGKILL') return;
       for (const j of ctx.runningJobs?.() ?? []) kept(j.id);
     },
   };

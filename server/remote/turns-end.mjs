@@ -3,6 +3,7 @@
 // sees.
 
 import { clockStopConfirmed } from '../run-clock.mjs';
+import { stopJobsOf } from './turns-jobs.mjs';
 import { needHost, releaseHost } from './turns-need.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { caughtUp } from './turns-replay.mjs';
@@ -104,6 +105,7 @@ export function stopped(rts, turn, { by, why } = {}) {
   // Its cards nobody waits on can’t be answered now (#800). A shutdown keeps them: the turn goes on on the host and is
   // attached again after the restart.
   if (by !== 'shutdown') endOrphanCards(rts, live.hostTurns);
+  if (by !== 'shutdown') stopJobsOf(rts, turn.sessionId, live.hostTurns, by === 'you');
   // Its process ends through the adapter (its child hears `ended`), but the turn is over here: what comes for it now
   // is refused, as a stopped turn’s calls are on the laptop (#126).
   forget(rts, live);

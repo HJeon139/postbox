@@ -34,8 +34,10 @@ export function onConnected(rts, hostId, welcome) {
   for (const [turn, s] of [...rts.stopping]) {
     if (s.hostId !== hostId) continue;
     const listed = Array.isArray(w?.turns) ? w.turns.find((/** @type {any} */ t) => t.turn === turn) : undefined;
-    if (Array.isArray(w?.turns) && listed?.state !== 'running' && (listed || !s.unconfirmed)) stopConfirmed(rts, turn, listed?.unkilled === true);
-    else sendStop(rts, turn);
+    const over = Array.isArray(w?.turns) && listed?.state !== 'running' && (listed || !s.unconfirmed);
+    // One that has ended may have left jobs running there, kept as Stop was pressed: the stop stops them (#1614).
+    if (!over || (listed && w?.keepsJobs)) sendStop(rts, turn);
+    if (over) stopConfirmed(rts, turn, listed?.unkilled === true);
   }
 }
 

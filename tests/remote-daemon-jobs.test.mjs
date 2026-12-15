@@ -156,6 +156,9 @@ test('a turn that has written more than Postbox had read isn’t cut off, nor on
     const log = '{"type":"result"}\n{"type":"system","subtype":"init"}\n';
     writeFileSync(s.p.turn('t1', TURN_FILES.out), log);
     c.send('stop', { turn: 't1', keep: KEEP, at: 18 });
+    c.send('jobs', { turn: 't1' });
+    assert.equal((await c.msgs.next('error')).code, 'no-jobs', 'its record went too');
+    assert.deepEqual(s.kills, []);
     s.state.jobGroups = [{ id: 'b1', groups: [] }, GROUPS[1]];
     c.send('stop', { turn: 't1', keep: KEEP, at: log.length });
     c.send('jobs', { turn: 't1' });
@@ -203,6 +206,22 @@ test('the record of a turn’s jobs is outside its folder, where a daemon from b
     await s.daemon.cleanup.sweep();
     assert.ok(existsSync(s.p.turnJobs('t1')));
     assert.equal(s.p.turnJobs('t1').startsWith(s.p.turns), false);
+  } finally {
+    await s.done();
+  }
+});
+
+test('the daemon’s sweep deletes old records too', async () => {
+  const clock = fakeClock(Date.now());
+  const s = setup({ clock });
+  try {
+    mkdirSync(s.p.jobs, { recursive: true });
+    writeFileSync(s.p.turnJobs('t1'), JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
+    utimesSync(s.p.turnJobs('t1'), 1, 1);
+    s.state.goneGroups = [7001, 7002, 7003];
+    await s.daemon.start();
+    await clock.tick(60_000);
+    await waitFor(() => !existsSync(s.p.turnJobs('t1')));
   } finally {
     await s.done();
   }

@@ -5,8 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { onJobs, restoreJobs } from '../server/remote/turns-jobs.mjs';
+import { askStop } from '../server/remote/turns-stops.mjs';
 import * as arrange from './arrange.mjs';
-import { rig, settled, sleep, starts, until } from './remote-turns-helpers.mjs';
+import { rig, settled, sleep, starts, startUp, until } from './remote-turns-helpers.mjs';
 import { ALL, checks, JOB, jobs, PLAIN, replied, stopsKeeping, WAITING } from './remote-turns-jobs-rig.mjs';
 
 test('each answer is about the jobs of its own turn on its own host, and one with no record says they’re lost, not ended', async () => {
@@ -163,5 +164,102 @@ test('a host with a job left running can’t be renamed, and removing it ends th
   assert.equal(r.rt.remote.jobTimer, null);
   assert.equal(r.hosts.calls.need.length, r.hosts.calls.release.length);
   assert.equal(checks(r).length, 0);
+  r.rt.remote.close();
+});
+
+/** A room whose turn the host has ended, keeping its job, with the turn’s `ended` not heard here yet. */
+async function keptNotEnded() {
+  const r = rig({ daemon: { lines: WAITING.slice(0, -1) } });
+  r.rt.remote.jobsPollMs = 5;
+  r.rt.sendMessage(r.t.id, { text: 'Run the tests.' });
+  await until(() => jobs(r).length === 1, 'the job');
+  r.d.lines = PLAIN;
+  const { emit } = r.link;
+  r.link.emit = (/** @type {string} */ type, /** @type {any} */ m) => (type === 'message' && m.type === 'ended' ? true : emit.call(r.link, type, m));
+  r.d.append(starts(r.d)[0].turn, WAITING.at(-1));
+  await until(() => jobs(r)[0]?.kept, 'the job to be kept');
+  return { r, hear: () => Object.assign(r.link, { emit }) };
+}
+
+test('Stop pressed after the host’s answer and before the turn’s end stops the job, and its end wakes no one', async () => {
+  const { r, hear } = await keptNotEnded();
+  r.rt.stop(r.se().id, { jobs: 'stop', by: 'you' });
+  hear();
+  await until(() => !jobs(r).length, 'the job to be gone');
+  assert.equal(r.d.jobsKept.get(JOB)?.running, false);
+  await sleep(30);
+  assert.equal(checks(r).length, 0);
+  assert.equal(starts(r.d).length, 1);
+  r.rt.remote.close();
+});
+
+test('a job’s end isn’t heard while its turn is still open here, so a turn read again after a restart wakes once', async () => {
+  const { r } = await keptNotEnded();
+  r.d.jobsKept.get(JOB).running = false;
+  await sleep(30);
+  assert.equal(checks(r).length, 0);
+  assert.equal(jobs(r).length, 1);
+  // Postbox goes away before it hears the turn’s end, and starts again on the same store.
+  r.rt.remote.close();
+  r.d.drop();
+  r.d.connect();
+  const again = rig({ store: r.store, d: r.d });
+  again.rt.remote.jobsPollMs = 5;
+  again.rt.expireStaleJobs();
+  startUp(again);
+  await until(() => checks(again).length > 0, 'the wake');
+  await sleep(50);
+  assert.equal(checks(again).length, 1);
+  again.rt.remote.close();
+});
+
+test('a stop the host never heard goes to a turn that has ended there too, for the jobs it may have left', async () => {
+  const r = await replied();
+  await settled(r);
+  const { turn } = jobs(r)[0].host;
+  arrange.setSession(r.rt, r.se().id, { jobs: [] }); // the host’s answer was lost, so nothing here knows of the job
+  const { send } = r.link;
+  r.link.send = () => true;
+  askStop(r.rt.remote, r.se().id, r.host.id, turn);
+  r.link.send = send;
+  r.link.reconnect();
+  await until(() => !r.rt.remote.stopping.size, 'the stop to be confirmed');
+  await until(() => r.d.jobsKept.get(JOB)?.running === false, 'the job to be stopped');
+  r.rt.remote.close();
+});
+
+test('steps held for a job in one thread stay held when another thread’s turn leaves one, and each stalls at the last end', async () => {
+  const r = await replied();
+  await settled(r);
+  clearInterval(r.rt.remote.jobTimer);
+  const se = r.se();
+  const post = (/** @type {string} */ threadId, /** @type {string} */ id) =>
+    arrange.post(r.rt, threadId, {
+      kind: 'block',
+      sessionId: se.id,
+      valid: true,
+      block: { id, type: 'progress', version: 1, title: id, steps: [{ id: 's', label: 'Run it', state: 'running' }] },
+    });
+  const other = r.rt.createThread({ projectId: 'p1', title: 'Other', personaIds: [] });
+  const blocks = [post(r.t.id, 'one'), post(other.id, 'two')];
+  const turnIn = (/** @type {string} */ threadId) => ({
+    id: `tu_${threadId}`,
+    sessionId: se.id,
+    threadId,
+    first: null,
+    steps: [],
+    keepJobs: new Set(),
+    remote: { hostId: r.host.id, current: `ht_${threadId}` },
+  });
+  for (const [i, threadId] of [r.t.id, other.id].entries()) {
+    const turn = turnIn(threadId);
+    r.rt.recordJob(turn, { id: `j${i}`, command: 'x', state: 'running' });
+    r.rt.recordJob(turn, { id: `j${i}`, kept: true, onHost: true });
+  }
+  const states = () => [r.t.id, other.id].map((t, i) => r.store.item(t, blocks[i].id).block.steps[0].state);
+  for (const j of jobs(r).slice(0, -1)) r.rt.endJob(se.id, j.id, 'done');
+  assert.deepEqual(states(), ['running', 'running']);
+  r.rt.endJob(se.id, jobs(r)[0].id, 'done');
+  assert.deepEqual(states(), ['stalled', 'stalled']);
   r.rt.remote.close();
 });

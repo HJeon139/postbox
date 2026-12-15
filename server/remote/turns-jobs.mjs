@@ -71,6 +71,9 @@ function ask(rts, hostId, type, body) {
  * @param {RemoteTurns} rts @param {string} hostId @param {string} turn @param {{ id: string, state: string }[] | null} jobs
  */
 export function onJobs(rts, hostId, turn, jobs) {
+  // Its turn isn’t over here yet, or is about to be read again from its start after a restart, which records its jobs
+  // again: an end heard now would be heard twice. The next answer after it’s over says the same.
+  if (rts.byTurn.has(turn) || rts.restoring.has(turn)) return;
   // A store that can’t be written ends nothing: the next answer after Retry does.
   if (!rts.rt.store.writable) return;
   const running = new Set((jobs ?? []).filter((j) => j.state === 'running').map((j) => j.id));
@@ -90,7 +93,7 @@ function endText(job, lost) {
 /** A job on a host ended, or was lost: recorded, and its agent woken once, unless the person stopped it. @param {RemoteTurns} rts @param {any} job @param {boolean} lost */
 function ended(rts, job, lost) {
   const { rt } = rts;
-  if (job.stopping) return endJob(rt, job.sessionId, job.id, 'stopped', null, { by: 'you' });
+  if (job.stopping) return endJob(rt, job.sessionId, job.id, 'stopped', null, { by: job.stoppedBy === 'postbox' ? null : 'you' });
   endJob(rt, job.sessionId, job.id, lost ? 'stopped' : 'done', lost ? LOST : null, { tell: false });
   const se = rt.store.pending.session(job.sessionId);
   if (!se || se.retiredFork) return;
@@ -106,6 +109,19 @@ export function stopHostJob(rts, job) {
     jobs: (s.jobs ?? []).map((/** @type {any} */ j) => (j.id === job.id ? { ...j, stopping: true } : j)),
   }));
   return { ok: true };
+}
+
+/**
+ * A turn was stopped after its jobs were recorded as left running, and before it had ended here: Stop stops them too,
+ * and their end wakes no one. The plain stop that goes to the host stops them there (daemon-jobs.mjs, stopLeft).
+ * @param {RemoteTurns} rts @param {string} sessionId @param {Set<string>} turns  the host turns it ran as @param {boolean} byPerson
+ */
+export function stopJobsOf(rts, sessionId, turns, byPerson) {
+  const stopped = { stopping: true, ...(byPerson ? {} : { stoppedBy: 'postbox' }) };
+  if (!jobsOnHosts(rts).some((j) => j.sessionId === sessionId && turns.has(j.host.turn))) return;
+  rts.rt.sessions.update(sessionId, (/** @type {any} */ s) => ({
+    jobs: (s.jobs ?? []).map((/** @type {any} */ j) => (j.host && turns.has(j.host.turn) ? { ...j, ...stopped } : j)),
+  }));
 }
 
 /** Sessions are being deleted: their jobs on hosts are stopped, where the host is connected. @param {RemoteTurns} rts @param {string[]} sessionIds */
