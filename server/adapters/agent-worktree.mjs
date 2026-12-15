@@ -29,9 +29,9 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { storedFolder } from '../folder-path.mjs';
 import { runGit } from '../ledger-git.mjs';
+import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 import { folderName, ownFolderFor, ownFoldersRootFor } from './agent-own-folder.mjs';
 import { addSubmodules } from './agent-submodules.mjs';
-import { gitPointer } from './agy-git-dir.mjs';
 import { agentFolder } from './folder.mjs';
 import { exists, gitsOwnLock, gitsReason, removeWorktree, stateOf } from './worktree-state.mjs';
 

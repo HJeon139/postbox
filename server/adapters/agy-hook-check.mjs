@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from './agy-hook.mjs';
+import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from '../remote/host/agy-hook.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 
 /** Whether an agy version supports PreToolUse hooks (1.4.7 and newer). */

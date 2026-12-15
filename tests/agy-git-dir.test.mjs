@@ -1,14 +1,14 @@
 // #1709, from critic’s review of #1719: an Antigravity agent in its own git worktree runs routine git (status, diff,
 // log) with no card in Auto, as in a checkout. A worktree’s .git is a file naming the main repository’s
 // `.git/worktrees/<name>`, outside the agent’s folders, so the agent can’t have written the config git reads there.
-// A .git file pointing anywhere else still asks (server/adapters/agy-git-dir.mjs).
+// A .git file pointing anywhere else still asks (server/remote/host/agy-git-dir.mjs).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { gitPointer, ownGitDir } from '../server/adapters/agy-git-dir.mjs';
-import { decideAgyTool } from '../server/adapters/agy-hook.mjs';
+import { gitPointer, ownGitDir } from '../server/remote/host/agy-git-dir.mjs';
+import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A main repository and an agent’s worktree of it, as `git worktree add` lays them out. */

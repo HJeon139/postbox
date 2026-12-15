@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool } from '../server/adapters/agy-hook.mjs';
+import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 function aHome() {

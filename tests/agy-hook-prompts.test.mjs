@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { handleMcp } from '../server/mcp.mjs';
 import { expireWait } from '../server/permission-cards.mjs';
+import { runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { callId, hookEvent, promptCard, showCall } from './agy-calls.mjs';

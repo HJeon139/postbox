@@ -9,10 +9,10 @@ import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { decideAgyTool, runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { agyHookVars } from '../server/adapters/antigravity-cli.mjs';
 import { handleMcp } from '../server/mcp.mjs';
 import { inReadFolder, readFolderOffer } from '../server/read-folders.mjs';
+import { decideAgyTool, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { hookEvent, promptCard, showCall } from './agy-calls.mjs';

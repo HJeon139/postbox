@@ -1,6 +1,7 @@
 // Antigravity’s tools in Claude Code’s names. Moved from server/adapters/antigravity-cli.mjs, which is at its size
 // ceiling (designs/architecture/code-size.md, “Module and function size”).
 
+import { stepId } from '../remote/host/agy-step.mjs';
 import { isQuietTool } from '../tool-labels.mjs';
 import { clip } from './agy-refusals.mjs';
 import { AGY_SERVER } from './agy-settings.mjs';
@@ -31,11 +32,7 @@ const AS_CLAUDE = /** @type {Record<string, [string, (p: any) => any]>} */ ({
   search_web: ['WebSearch', (p) => ({ query: p.query ?? p.Query })],
 });
 
-/**
- * A tool step’s id in Postbox: its conversation and its index there, which grows across the conversation’s turns.
- * The UAT’s checks match refused steps by it (tools/uat/checks.mjs), so two agents’ steps never share one.
- */
-export const stepId = (s) => `agy-${String(s?.conversation_id ?? '').slice(0, 8)}-${s?.step_index}`;
+export { stepId };
 
 /**
  * The tool a step stands for, in Claude Code’s naming, so Postbox’s own tools get the same labels and stay quiet:

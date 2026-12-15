@@ -3,7 +3,7 @@
 // --dangerously-skip-permissions in Ask me, Auto or Accept edits. It allows safe calls for the mode, denies edits to
 // Postbox’s plugin, this script or ~/.gemini/antigravity-cli, and asks the person through Postbox’s permission_prompt
 // MCP tool for the rest. In Auto it also allows routine commands, gh’s issue and pull request commands, web searches
-// and public fetches, and MCP tools outside Postbox (server/adapters/agy-auto.mjs); with Shell, reads and edits anywhere
+// and public fetches, and MCP tools outside Postbox (server/remote/host/agy-auto.mjs); with Shell, reads and edits anywhere
 // but Antigravity’s own files (#1710), and without it, asks before an edit in .git.
 // Fails closed to { decision: "deny", reason } on any error; never outputs ask, force_ask or empty stdout, which agy
 // fails open on under --dangerously-skip-permissions.
@@ -14,13 +14,12 @@ import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cutText } from '../../shared/text-parts.mjs';
-import { CARD_WAIT_MS } from '../permission-cards.mjs';
+import { CARD_WAIT_MS, POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
+import { cutText } from '../../../shared/text-parts.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
 import { decideBypass } from './agy-bypass.mjs';
 import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
-import { stepId } from './agy-tools.mjs';
-import { POSTBOX_SERVER } from './setup.mjs';
+import { stepId } from './agy-step.mjs';
 
 export const HOOK_SCRIPT = fileURLToPath(import.meta.url);
 /** Outlasts Postbox’s card wait (CARD_WAIT_MS) so an unanswered card expires to deny before agy times the hook out. */

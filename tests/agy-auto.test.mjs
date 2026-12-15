@@ -1,4 +1,4 @@
-// What Postbox’s Antigravity hook approves on its own in Auto (server/adapters/agy-auto.mjs): routine commands, gh’s
+// What Postbox’s Antigravity hook approves on its own in Auto (server/remote/host/agy-auto.mjs): routine commands, gh’s
 // commands that read issues and pull requests, and public fetches with no query run without a card; everything else
 // still asks, and Ask me and Accept edits are unchanged.
 
@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { publicFetch, words } from '../server/adapters/agy-auto.mjs';
-import { decideAgyTool, runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { agyArgs, modeArgs } from '../server/adapters/antigravity-cli.mjs';
+import { publicFetch, words } from '../server/remote/host/agy-auto.mjs';
+import { decideAgyTool, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { modeHelp, PERMISSIONS } from '../shared/agent-facts.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -155,7 +155,7 @@ test('Auto asks before an edit in .git, and before git where the folder’s .git
 
 test('Auto flags a command that names Antigravity’s plugin, hook or settings on its card', () => {
   const { call } = workspace();
-  for (const c of ['ls .agents/plugins/postbox', 'cat ~/.gemini/antigravity-cli/settings.json', 'cat server/adapters/agy-hook.mjs']) {
+  for (const c of ['ls .agents/plugins/postbox', 'cat ~/.gemini/antigravity-cli/settings.json', 'cat server/remote/host/agy-hook.mjs']) {
     const out = call('run_command', { CommandLine: c, toolSummary: 'Look' });
     assert.equal(out.decision, 'ask', c);
     assert.match(out.input.description, /^Touches Antigravity’s plugin, hook or settings/, c);

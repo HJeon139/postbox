@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool, HOOK_SCRIPT, isProtectedPath, runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { describePermission } from '../server/adapters/claude-permission.mjs';
 import { inReadFolder } from '../server/read-folders.mjs';
+import { decideAgyTool, HOOK_SCRIPT, isProtectedPath, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const READS = ['read_file', 'view_file', 'list_dir', 'find_by_name', 'grep_search'];

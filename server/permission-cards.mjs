@@ -2,9 +2,9 @@
 // Runtime keeps a one-line method for each, so its callers and tests don’t change.
 
 import { isDeepStrictEqual } from 'node:util';
+import { CARD_WAIT_MS } from '../shared/postbox-server.mjs';
 import { cleanSaid, cutText } from '../shared/text-parts.mjs';
 import { adapterOf } from './adapters/adapter.mjs';
-import { POSTBOX_TIMEOUT_MS } from './adapters/setup.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
 import { ON_HOST } from './denial-answer.mjs';
 import { answeredAlready, httpError } from './helpers.mjs';
@@ -24,11 +24,10 @@ export { expireStalePermissions } from './permission-expiry.mjs';
 // A real agent in “ask” mode stops before anything risky, such as running a command. Postbox shows a card
 // in the thread, the agent needs you, and the tool call waits for your answer. Ending the turn, or Stop,
 // turns any open card into “expired” and answers no. So does a card left for CARD_WAIT_MS (#220): Claude Code gives up
-// on the call at POSTBOX_TIMEOUT_MS (server/adapters/setup.mjs), timed from when it sent the call, and an answer after
+// on the call at POSTBOX_TIMEOUT_MS (shared/postbox-server.mjs), timed from when it sent the call, and an answer after
 // that would go nowhere. The card’s wait starts later, when the call arrives, so it ends a margin early, while Claude
 // Code still waits, and the no reaches the call. A minute is far more than a call takes to reach Postbox.
-const EXPIRY_MARGIN_MS = 60 * 1000;
-export const CARD_WAIT_MS = POSTBOX_TIMEOUT_MS - EXPIRY_MARGIN_MS;
+export { CARD_WAIT_MS };
 
 /**
  * input is the call’s input, which Edit changes; agentId names the subagent that asks, when one does.

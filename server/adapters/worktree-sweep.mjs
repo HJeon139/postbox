@@ -14,10 +14,10 @@ import { realpathSync } from 'node:fs';
 import { lstat, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { runGit } from '../ledger-git.mjs';
+import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 import { folderName } from './agent-own-folder.mjs';
 import { WHOLE_TIMEOUT_MS, worktreesRootFor } from './agent-worktree.mjs';
 import { inProgress } from './agent-worktree-commit.mjs';
-import { gitPointer } from './agy-git-dir.mjs';
 import { isOurPlugin, PLUGIN_DIR } from './agy-plugin-record.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
 

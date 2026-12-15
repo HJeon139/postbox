@@ -113,7 +113,7 @@ Each hash is of the file as committed. After the runs, each Claude Code init had
    - Status: Verified live mid-turn steering on active running turn.
 
 3. **Antigravity CLI (`agy` v1.4.12):**
-   - Citation: `agy --help`, `server/adapters/agy-hook.mjs`.
+   - Citation: `agy --help`, `server/remote/host/agy-hook.mjs`.
    - Mechanism:
      - Headless mode spawns with `stdio: ['ignore', 'pipe', 'pipe']`. No streaming stdin channel.
      - `PreToolUse` hook intercepts tool calls before execution. Hook returns `{ decision: "allow" | "deny" }`. Hook cannot steer prompt text directly.

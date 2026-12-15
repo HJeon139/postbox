@@ -1,4 +1,4 @@
-// Run everything for an Antigravity persona (server/adapters/agy-bypass.mjs): agy runs with
+// Run everything for an Antigravity persona (server/remote/host/agy-bypass.mjs): agy runs with
 // --dangerously-skip-permissions, so the PreToolUse hook is all that holds the persona’s limits. With Web off it
 // refuses every tool whose name looks like the web, by its words rather than a list of names, so a tool a later agy
 // adds is refused too, and allows only agy’s own local tools that share those words (PR #1515’s review). Every other
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool } from '../server/adapters/agy-hook.mjs';
+import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** @param {string} name @param {{ tools?: string[], canPublish?: boolean }} [o] */
@@ -147,8 +147,8 @@ test('Run everything with Web off refuses an MCP tool whose server or name says 
 test('no mode lets a file tool change Postbox’s server or shared code, which the hook runs', () => {
   const adapters = new URL('../server/adapters/', import.meta.url).pathname;
   const imported = [
-    `${adapters}agy-bypass.mjs`,
-    `${adapters}agy-paths.mjs`,
+    new URL('../server/remote/host/agy-bypass.mjs', import.meta.url).pathname,
+    new URL('../server/remote/host/agy-paths.mjs', import.meta.url).pathname,
     `${adapters}setup.mjs`,
     new URL('../shared/command-chains.mjs', import.meta.url).pathname,
   ];

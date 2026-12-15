@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool, PROTECTED_WARNING, runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { hookPromptCard } from '../server/adapters/agy-prompt-card.mjs';
+import { decideAgyTool, PROTECTED_WARNING, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** The hook’s prompt for a call, in Ask me, with the agent’s folder `ws`. */

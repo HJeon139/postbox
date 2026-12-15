@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool } from '../server/adapters/agy-hook.mjs';
-import { realTarget } from '../server/adapters/agy-paths.mjs';
 import { kiroRules } from '../server/adapters/kiro-cli-agent.mjs';
 import { appPath } from '../server/adapters/mock-showcase.mjs';
+import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
+import { realTarget } from '../server/remote/host/agy-paths.mjs';
 import { inProject } from '../server/request-words.mjs';
 import { tempDir } from './temp-dirs.mjs';
 

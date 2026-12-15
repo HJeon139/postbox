@@ -4,7 +4,7 @@
 import { access, readFile, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { cutText } from '../../shared/text-parts.mjs';
-import { gitPointer } from './agy-git-dir.mjs';
+import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 
 /**
  * Whether git’s record of the worktree at dir holds git’s own marker for one it’s still making (stateOf), read from

@@ -21,10 +21,10 @@
 // Auto can’t change without a card (agy-hook.mjs), so its config can’t name a program git would run (core.fsmonitor,
 // diff.external, gpg.program). No MCP tool outside Postbox is approved here: what one does can’t be read from its name.
 
-import { splitCommand } from '../../shared/command-chains.mjs';
+import { splitCommand } from '../../../shared/command-chains.mjs';
+import { isPublishingTool } from '../../../shared/publishing-tools.mjs';
 import { ownGitDir } from './agy-git-dir.mjs';
 import { leadsInto, readingsOf, realReadings } from './agy-paths.mjs';
-import { isPublishingTool } from './setup.mjs';
 
 /**
  * The options a command may take: short letters on their own, short letters that take a value, long options on their
