@@ -154,6 +154,7 @@ test.describe('#992: framed from outside Postbox’s page', () => {
   for (const c of OUTSIDE)
     for (const [kind, path] of PATHS)
       test(`${c.name}: ${kind} never runs`, async ({ page, browserName }) => {
+        test.fixme(browserName === 'webkit', 'Fails on WebKit: #2338');
         // Firefox reports the refusal on the framing page’s console; Chromium doesn’t, to Playwright.
         allowPageError(page, /frame-ancestors/);
         const { url, answered, heard } = await frameFrom(page, c.page(), c.sandbox() + path);

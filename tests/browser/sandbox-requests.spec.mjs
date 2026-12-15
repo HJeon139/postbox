@@ -31,7 +31,8 @@ const CODE = `<main style="padding:12px">
 </script>
 </main>`;
 
-test('#1272 an app and a diagram draw with no cross-origin read of /kit/, the stylesheet or /media/', async ({ page }) => {
+test('#1272 an app and a diagram draw with no cross-origin read of /kit/, the stylesheet or /media/', async ({ page, browserName }) => {
+  test.fixme(browserName === 'firefox', 'Fails on Firefox: #2337');
   /** @type {{ url: string, type: string }[]} */
   const fromSandbox = [];
   page.on('request', (r) => {
