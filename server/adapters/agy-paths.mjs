@@ -171,15 +171,34 @@ function protectedAt(at, { scriptPath, home }) {
 /**
  * The folder a command runs in, whole: the one its `Cwd` names, read from `cwd`, or `cwd` when it names none. Null, and
  * the command asks, when that can’t be told: a `Cwd` that isn’t text, or isn’t a folder that’s there by that very path
- * (whether agy expands ~ or trims is unproved); one by any other spelling of its name; or a terminal opened before.
+ * (whether agy expands ~ or trims is unproved), or a terminal opened before.
  * @param {any} args  run_command’s @param {string} cwd @returns {string | null}
  */
 export function commandFolder(args, cwd) {
-  const named = Object.keys(args ?? {}).filter((k) => k.toLowerCase() === 'cwd');
-  if (args?.RequestedTerminalID || named.some((k) => k !== 'Cwd')) return null;
+  if (args?.RequestedTerminalID) return null;
   const folder = args?.Cwd;
   if (folder === undefined || folder === '') return cwd;
   if (typeof folder !== 'string' || folder !== folder.trim() || folder.startsWith('~')) return null;
   const at = isAbsolute(folder) ? folder : `${cwd}${sep}${folder}`;
   return statSync(at, { throwIfNoEntry: false })?.isDirectory() ? at : null;
+}
+
+/** A name without its case, every letter that folds to another read as it. @param {string} k */
+const folded = (k) => k.toUpperCase().toLowerCase();
+/** The parameters the hook decides by, as agy’s schemas spell them, by their folded name. */
+const DECIDED_BY = new Map([...PATH_FIELDS, 'CommandLine', 'Cwd', 'ServerName', 'ToolName'].map((k) => [folded(k), k]));
+
+/**
+ * The parameter of a call that can’t be told from another, or null: one given twice in two spellings, or one the hook
+ * decides by that isn’t spelled as agy’s schema spells it. What agy would read isn’t Postbox’s to guess.
+ * @param {any} args @returns {string | null}
+ */
+export function unclearName(args) {
+  const seen = new Set();
+  for (const k of Object.keys(args ?? {})) {
+    const name = folded(k);
+    if (seen.has(name) || (DECIDED_BY.has(name) && DECIDED_BY.get(name) !== k)) return k;
+    seen.add(name);
+  }
+  return null;
 }

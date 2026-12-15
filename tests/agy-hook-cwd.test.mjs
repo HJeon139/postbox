@@ -94,15 +94,7 @@ test('in a folder it may only read, a command that looks runs and one that chang
 
 test('a command whose folder can’t be told asks', async () => {
   const at = place();
-  for (const more of [
-    { Cwd: ['/etc'] },
-    { Cwd: 3 },
-    { Cwd: null },
-    { cwd: '/etc' },
-    { CWD: at.beside },
-    { Cwd: at.ws, cwd: '/etc' },
-    { RequestedTerminalID: 't1' },
-  ])
+  for (const more of [{ Cwd: ['/etc'] }, { Cwd: 3 }, { Cwd: null }, { RequestedTerminalID: 't1' }])
     assert.equal(await command(at, 'cat notes.txt', more), 'asked', JSON.stringify(more));
 });
 
@@ -116,6 +108,9 @@ test('with Shell, a command asks in Antigravity’s own folders as it does when 
   const shell = { tools: ['shell'] };
   assert.equal(await command(at, 'rm .agents/plugins/postbox/hooks.json', {}, shell), 'asked');
   for (const Cwd of [at.plugin, '.agents', '.agents/plugins', 'src/../.agents']) assert.equal(await command(at, 'rm hooks.json', { Cwd }, shell), 'asked', Cwd);
+  // By a link that leads there too.
+  symlinkSync(at.plugin, join(at.beside, 'in'));
+  assert.equal(await command(at, 'rm hooks.json', { Cwd: join(at.beside, 'in') }, shell), 'asked');
   for (const Cwd of [undefined, 'src', at.beside, '/etc']) assert.equal(await command(at, 'make', { Cwd }, shell), 'allow', Cwd);
 });
 
