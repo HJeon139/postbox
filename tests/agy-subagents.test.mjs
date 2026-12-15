@@ -7,6 +7,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { addedTo } from '../server/adapters/agy-subagents.mjs';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -19,8 +20,8 @@ const until = async (/** @type {() => boolean} */ met) => {
   assert.ok(met(), 'it came in time');
 };
 
-/** The recorded turn, with its subagents’ logs in a folder of the test’s. @param {string} [uri]  a log named in their place */
-function turn(uri) {
+/** The recorded turn, with its subagents’ logs in a folder of the test’s. @param {string} [uri]  a log named in their place @param {typeof addedTo} [read] */
+function turn(uri, read) {
   const brain = tempDir('postbox-agy-brain-');
   const logFile = (/** @type {string} */ id) => join(brain, `${id}.jsonl`);
   const got = { text: '', steps: new Map(), subagents: /** @type {any[]} */ ([]), seen: /** @type {any[]} */ ([]) };
@@ -36,7 +37,7 @@ function turn(uri) {
         got.seen.push(...got.subagents);
       },
     },
-    { io: { brain, everyMs: 1 } },
+    { io: { brain, everyMs: 1, read } },
   );
   const lines = recorded('subagent.jsonl').map((l) => JSON.parse(l));
   /** @type {string[]} */
@@ -97,4 +98,29 @@ test('#2301: a log outside agy’s own folder isn’t read, and its subagent sti
     mapper.close();
     assert.deepEqual(got.subagents, [], 'and it ends with the turn');
   }
+});
+
+test('#2301: each look at a subagent’s log reads only what it gained, and a line on its way is read once it’s whole', async () => {
+  const read = new Map();
+  let looks = 0;
+  const { got, mapper, ids, logFile, before } = turn(undefined, async (path, from) => {
+    const lines = await addedTo(path, from);
+    looks += 1;
+    read.set(path, (read.get(path) ?? '') + lines);
+    return lines;
+  });
+  for (const l of before) mapper.push(l);
+  const log = `${recorded(`subagent-logs/${ids[1].slice(0, 8)}.jsonl`)
+    .slice(0, 5)
+    .join('\n')}\n`;
+  const bytes = Buffer.from(log);
+  // In pieces that cut lines anywhere, a character of more than one byte included.
+  for (let i = 0; i < bytes.length; i += 301) {
+    appendFileSync(logFile(ids[1]), bytes.subarray(i, i + 301));
+    const was = looks;
+    await until(() => looks > was + 4);
+  }
+  mapper.close();
+  assert.equal(read.get(logFile(ids[1])), log, 'every line once, however many looks');
+  assert.ok(got.seen.some((s) => s.doing === 'Read c.txt'));
 });

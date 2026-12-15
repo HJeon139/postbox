@@ -4,7 +4,7 @@
 // log while the subagent works: each model call’s tokens, for its ring, and the step it’s on. Its last line is an answer
 // that calls no tool.
 
-import { readFile } from 'node:fs/promises';
+import { open as openFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,9 +51,25 @@ function tell(emit, id, e, windowOf) {
   return false;
 }
 
-/** The log’s whole lines, as steps: its last line can still be on its way, and one that isn’t a step is null. @param {string} text */
-const stepsOf = (text) =>
-  text
+/**
+ * The whole lines a log has gained past byte `from`: its last line can still be on its way. Only those, since a log
+ * grows to tens of megabytes and is looked at every second. @param {string} path @param {number} from
+ */
+export async function addedTo(path, from) {
+  const file = await openFile(path);
+  try {
+    const bytes = Buffer.alloc(Math.max(0, (await file.stat()).size - from));
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, from);
+    return bytes.subarray(0, bytes.subarray(0, bytesRead).lastIndexOf('\n') + 1);
+  } finally {
+    await file.close();
+  }
+}
+
+/** Whole lines of a log, as steps; one that isn’t a step is null. @param {Buffer} lines */
+const stepsOf = (lines) =>
+  lines
+    .toString('utf8')
     .split('\n')
     .slice(0, -1)
     .map((line) => {
@@ -66,10 +82,10 @@ const stepsOf = (text) =>
 
 /**
  * @param {(e: any) => void} emit
- * @param {{ windowOf: (model: string) => number|null, brain?: string, everyMs?: number, read?: (path: string) => Promise<string> }} opts
+ * @param {{ windowOf: (model: string) => number|null, brain?: string, everyMs?: number, read?: typeof addedTo }} opts
  */
-export function agySubagents(emit, { windowOf, brain = BRAIN, everyMs = EVERY_MS, read = (path) => readFile(path, 'utf8') }) {
-  /** @type {Map<string, { log: string|null, seen: number }>} each subagent at work, by its call */
+export function agySubagents(emit, { windowOf, brain = BRAIN, everyMs = EVERY_MS, read = addedTo }) {
+  /** @type {Map<string, { log: string|null, seen: number }>} each subagent at work, by its call, and the bytes of its log read so far */
   const open = new Map();
   const started = new Set();
   /** @type {NodeJS.Timeout | undefined} */
@@ -81,11 +97,13 @@ export function agySubagents(emit, { windowOf, brain = BRAIN, everyMs = EVERY_MS
   };
   const look = async () => {
     for (const [id, sub] of [...open]) {
-      const steps = sub.log ? stepsOf(await read(sub.log).catch(() => '')) : [];
-      const fresh = steps.slice(sub.seen);
-      sub.seen = steps.length;
+      if (!sub.log) continue;
+      const from = sub.seen;
+      const lines = await read(sub.log, from).catch(() => Buffer.alloc(0));
+      if (sub.seen !== from) continue; // another look, begun as one more subagent started, has told these
+      sub.seen += lines.length;
       // The turn can have ended while the log was read.
-      for (const e of fresh) if (open.has(id) && tell(emit, id, e, windowOf)) end(id);
+      for (const e of stepsOf(lines)) if (open.has(id) && tell(emit, id, e, windowOf)) end(id);
     }
     soon();
   };
