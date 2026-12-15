@@ -49,6 +49,7 @@ export const PENDING = {
   'restart-sweep.mjs': ['settleInterrupted', 'settleFixing', 'settleDeadNeeds', 'cardOf'], // settleInterrupted: a session that waited on a process past its turn, which no restart keeps (#1975). The rest: an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need has nothing to act on, settled
   'app-check-wait.mjs': ['waitForCheck'], // whether a version’s check already settled before the reply’s wait started (#337)
   'archive-runtime.mjs': ['running'], // a job kept behind a held commit, whose turn the archive pass must not move (#623)
+  'amend-message.mjs': ['amendMessage'], // amend_message of a message the turn may have just written behind a held commit (#212)
   'app-retire.mjs': ['retireApp', 'retireApp', 'retireApp'], // retire_app of an app the turn may have just shown
   'ask-again.mjs': ['askAgain'], // the agent’s kept turns, set at its turn’s start maybe behind a held commit, which decide whether its card is re-tied (#1868)
   'ask-question.mjs': ['tellCutOffAnswers', 'handOver'], // the blocks answered for a turn a restart cut off; and for a host question, whose answers go on when the host ends its call (#1059)

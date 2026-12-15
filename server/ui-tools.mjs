@@ -5,6 +5,7 @@
 
 import { termKey } from '../shared/term-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { amendMessage } from './amend-message.mjs';
 import { readApp } from './app-publish.mjs';
 import { bringToConversation } from './bring.mjs';
 import { notedTools } from './empty-reply.mjs';
@@ -50,6 +51,7 @@ export function toolsFor(rt, sessionId, turn = null) {
     define_term: (args) => defineTerm(rt, { turn, se, threadId }, args),
     // A reaction answers: a turn that ends an exchange with one owes no reply (#1523), from any backend (notedTools).
     react: (args) => reactTool(rt.threads, se(), args),
+    amend_message: (args) => amendMessage(rt, sessionId, args),
     propose_agent: (args) => proposeAgent(rt, sessionId, { turn, se, threadId, endSegment }, args),
     schedule_wake: (args) => scheduleWakeTool(rt, sessionId, args),
     cancel_wake: (args) => cancelWake(rt, sessionId, args),

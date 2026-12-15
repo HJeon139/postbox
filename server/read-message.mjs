@@ -3,6 +3,7 @@
 // with Memory first (designs/architecture/services.md, “Memory”).
 import { READING } from '../shared/limits.mjs';
 import { fenceFor, partOf } from '../shared/text-parts.mjs';
+import { readByAgents } from './amended-line.mjs';
 import { appCheckText, appVersionText } from './app-check-status.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { clipItem } from './item-lines.mjs';
@@ -89,7 +90,7 @@ export function readConversation(memory, se, { limit = 50, skip = 0, thread = nu
   const id = typeof thread === 'string' && thread.trim() ? thread.trim().slice(0, 100) : se.threadId;
   if (!memory.threads.conversationThreads(se.threadId).includes(id))
     throw httpError(404, `There’s no thread ${id} in this conversation. Read one of its own threads: the id is in the catch-up line or the link.`);
-  const items = memory.store.items(id).filter((i) => i.kind !== 'system' || i.variant === 'wake');
+  const items = memory.store.items(id).filter(readByAgents);
   const n = Math.max(1, Math.min(200, Number(limit) || 50));
   const end = Math.max(0, items.length - Math.max(0, Number(skip) || 0));
   const slice = items.slice(Math.max(0, end - n), end);

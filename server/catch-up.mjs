@@ -4,6 +4,7 @@
 
 import { positionOf } from '../shared/item-index.mjs';
 import { READING } from '../shared/limits.mjs';
+import { readByAgents } from './amended-line.mjs';
 import { keepFor, leftOut, mentions } from './catch-up-keep.mjs';
 import { reactionLines, threadLines } from './thread-catch-up.mjs';
 
@@ -59,7 +60,7 @@ export function turnTail(memory, se, exclude) {
   const at = se.seenItem ? positionOf(items, se.seenItem) : -1;
   memory.sessions.update(se.id, { seenItem: items.at(-1)?.id ?? null });
   const root = se.seenItem === null ? memory.topicRootLine(se, t) : null;
-  const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && (i.kind !== 'system' || i.variant === 'wake'));
+  const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && readByAgents(i));
   const tail = fresh.flatMap((i) => {
     const line = memory.readLine(i, se);
     return line ? [`[${i.id}] ${line}`] : [];

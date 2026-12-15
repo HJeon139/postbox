@@ -155,6 +155,15 @@ export const TOOL_DEFS = [
     },
   },
   {
+    name: 'amend_message',
+    description: `Correct your own message, at any time: text is its whole new text, reason says why. It shows as edited by the agent, with a diff and the original; other agents’ catch-up reports it. Not a block: update_block. Up to ${SENDING.message} characters.`,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string' }, reason: { type: 'string' } },
+      required: ['id', 'text', 'reason'],
+    },
+  },
+  {
     name: 'propose_agent',
     description: 'Propose a new teammate. The person sees a card and decides; tools beyond yours are highlighted.',
     inputSchema: {

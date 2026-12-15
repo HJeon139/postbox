@@ -11,6 +11,7 @@
 
 import { encodedBytes, REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
+import { readByAgents } from '../amended-line.mjs';
 import { appOf } from '../apps.mjs';
 import { linkOf } from './turns-need.mjs';
 import { SNAPSHOT_FLUSH_MS, send } from './turns-shared.mjs';
@@ -39,10 +40,7 @@ export function snapshotOf(rts, se) {
 
 /** read_conversation’s items for a thread. @param {RemoteTurns} rts @param {string} threadId */
 function readable(rts, threadId) {
-  return rts.rt.store
-    .items(threadId)
-    .filter((/** @type {any} */ i) => i.kind !== 'system' || i.variant === 'wake')
-    .slice(-REMOTE_LIMITS.snapshotItems);
+  return rts.rt.store.items(threadId).filter(readByAgents).slice(-REMOTE_LIMITS.snapshotItems);
 }
 
 /** @param {RemoteTurns} rts @param {any} i @param {any} se */

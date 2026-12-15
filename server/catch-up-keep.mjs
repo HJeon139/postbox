@@ -4,6 +4,7 @@
 
 import { positionOf } from '../shared/item-index.mjs';
 import { parseMentions } from '../shared/text.mjs';
+import { readByAgents } from './amended-line.mjs';
 import { CATCH_UP_CHARS } from './block-unread.mjs';
 
 export const CATCH_UP_ITEMS = 40;
@@ -59,7 +60,7 @@ export function leftOut(kept, left, items, handle, thread = null) {
   let newest = -1;
   for (const e of left) newest = Math.max(newest, at(e));
   // Counted as read_conversation counts, which lists a system line only if it’s a wake.
-  const after = items.slice(newest + 1).filter((i) => i.kind !== 'system' || i.variant === 'wake').length;
+  const after = items.slice(newest + 1).filter(readByAgents).length;
   const call = thread
     ? `read_conversation { thread: "${thread}"${newest < 0 ? '' : `, skip: ${after}`} }`
     : `read_conversation${newest < 0 ? '' : ` with skip: ${after}`}`;

@@ -6,6 +6,7 @@
 import { positionOf } from '../shared/item-index.mjs';
 import { READING } from '../shared/limits.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
+import { readByAgents } from './amended-line.mjs';
 import { keepFor, leftOut, mentions } from './catch-up-keep.mjs';
 import { clipText } from './helpers.mjs';
 import { lineOf, SAID } from './thread-summary.mjs';
@@ -61,7 +62,7 @@ export function threadTail(memory, se, threadId, exclude) {
   memory.sessions.update(se.id, { seenIn: { ...(se.seenIn ?? {}), [threadId]: items.at(-1)?.id ?? null } });
   const lines = items
     .slice(at + 1)
-    .filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && (i.kind !== 'system' || i.variant === 'wake'))
+    .filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && readByAgents(i))
     .flatMap((i) => {
       const line = memory.readLine(i, se);
       return line ? [`[${i.id}] ${line}`] : [];
