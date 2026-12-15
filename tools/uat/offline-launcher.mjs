@@ -87,12 +87,33 @@ export function startProxy(refused) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+/**
+ * The run’s own settings, which its Postbox reads and its agents have no use for. An agent of a room on this repository
+ * runs Postbox’s tests, and with these each test’s made-up agents recorded their streams among the run’s: 631 of them in
+ * one room (#2310), which the run’s checks then took for its agents’ work.
+ */
+const THE_RUNS = /^POSTBOX_(UAT_\w+|\w+_RECORD|\w+_BIN|RUN_CLOCK|CHAIN_LIMIT)$/;
+const withoutTheRuns = (/** @type {NodeJS.ProcessEnv} */ env) => Object.fromEntries(Object.entries(env).filter(([name]) => !THE_RUNS.test(name)));
+
 /** The CLI’s environment, with the proxy for everything but this computer. @param {NodeJS.ProcessEnv} env @param {number} port */
 export function proxyEnv(env, port) {
   const url = `http://127.0.0.1:${port}`;
   const here = '127.0.0.1,localhost,::1';
-  return { ...env, HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url, ALL_PROXY: url, all_proxy: url, NO_PROXY: here, no_proxy: here };
+  return {
+    ...withoutTheRuns(env),
+    HTTPS_PROXY: url,
+    https_proxy: url,
+    HTTP_PROXY: url,
+    http_proxy: url,
+    ALL_PROXY: url,
+    all_proxy: url,
+    NO_PROXY: here,
+    no_proxy: here,
+  };
 }
+
+/** How long the CLI’s last output has to pass once it has exited. */
+const LAST_WORDS_MS = 2_000;
 
 async function run() {
   const [real, ...argv] = process.argv.slice(2);
@@ -102,7 +123,11 @@ async function run() {
   });
   const { port } = /** @type {import('node:net').AddressInfo} */ (proxy.address());
   const args = ['-p', profileFor(process.env), real, ...withoutConnectors(argv)];
-  const child = spawn('/usr/bin/sandbox-exec', args, { stdio: 'inherit', env: proxyEnv(process.env, port) });
+  // Its output goes through pipes of its own. Sharing this process’s, the CLI’s was made non-blocking, and Codex ends its
+  // whole stream at the first write that would have to wait: a message over the buffer’s size hung the turn (#2310).
+  const child = spawn('/usr/bin/sandbox-exec', args, { stdio: ['inherit', 'pipe', 'pipe'], env: proxyEnv(process.env, port) });
+  child.stdout.pipe(process.stdout);
+  child.stderr.pipe(process.stderr);
   // A signal to the group reaches the CLI directly, as in claude-launcher.mjs; one to this process alone is passed on.
   process.on('SIGINT', () => {});
   process.on('SIGTERM', () => child.kill('SIGTERM'));
@@ -110,7 +135,9 @@ async function run() {
     console.error(`The offline launcher couldn’t start ${real}: ${e.message}`);
     process.exit(127);
   });
-  child.on('exit', (code) => process.exit(code ?? 1));
+  // Once its output has been passed on, which a job it left running can hold open: then shortly after it exits.
+  child.on('close', (code) => process.exit(code ?? 1));
+  child.on('exit', (code) => setTimeout(() => process.exit(code ?? 1), LAST_WORDS_MS).unref());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

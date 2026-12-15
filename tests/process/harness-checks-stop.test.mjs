@@ -41,32 +41,52 @@ async function freePort() {
   return port;
 }
 
+/** Starts the checks on the stand-in, in a group of their own, as a terminal gives a command. */
+async function startChecks() {
+  writeFileSync(join(dir, 'claude'), CLI);
+  chmodSync(join(dir, 'claude'), 0o755);
+  mkdirSync(temp, { recursive: true });
+  return spawn(process.execPath, ['tools/harness-checks.mjs', 'claude-code', '--checks', 'answers', '--port', String(await freePort())], {
+    cwd: ROOT,
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, POSTBOX_CLAUDE_BIN: join(dir, 'claude'), POSTBOX_UAT_RUNS: join(dir, 'runs'), TMPDIR: temp },
+  });
+}
+const temp = join(dir, 'tmp');
+const tempFolders = () => readdirSync(temp).filter((f) => f.startsWith('postbox-harness-'));
+const ctrlC = (/** @type {number} */ pid) => signalGroupId(pid, 'SIGINT', process.kill);
+
+/** Waits for something of a command that’s still running. @param {import('node:child_process').ChildProcess} command @param {() => boolean} met */
+async function during(command, met) {
+  while (!met() && command.exitCode === null) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(met(), 'it came before the command ended');
+}
+
 for (const [how, stop] of /** @type {[string, (pid: number) => unknown][]} */ ([
-  ['Ctrl-C, which the terminal sends to the whole group', (pid) => signalGroupId(pid, 'SIGINT', process.kill)],
+  ['Ctrl-C, which the terminal sends to the whole group', ctrlC],
   ['a signal to the command alone', (pid) => process.kill(pid, 'SIGTERM')],
 ]))
   test(`the checks’ agents stop with them: ${how}`, { timeout: 60_000 }, async () => {
-    writeFileSync(join(dir, 'claude'), CLI);
-    chmodSync(join(dir, 'claude'), 0o755);
-    const temp = join(dir, 'tmp');
-    mkdirSync(temp, { recursive: true });
     const before = agents().length;
-    const command = spawn(process.execPath, ['tools/harness-checks.mjs', 'claude-code', '--checks', 'answers', '--port', String(await freePort())], {
-      cwd: ROOT,
-      detached: true, // a group of its own, as a terminal gives a command
-      stdio: 'ignore',
-      env: { ...process.env, POSTBOX_CLAUDE_BIN: join(dir, 'claude'), POSTBOX_UAT_RUNS: join(dir, 'runs'), TMPDIR: temp },
-    });
+    const command = await startChecks();
     const ended = once(command, 'close');
-    while (agents().length === before && command.exitCode === null) await new Promise((r) => setTimeout(r, 50));
-    assert.ok(agents().length > before, 'an agent works');
+    await during(command, () => agents().length > before);
     stop(Number(command.pid));
     const [code] = await ended;
     assert.notEqual(code, 0, 'a run cut short is no pass');
     assert.deepEqual(agents().filter(alive), []);
-    assert.deepEqual(
-      readdirSync(temp).filter((f) => f.startsWith('postbox-harness-')),
-      [],
-      'its temp folder goes too',
-    );
+    assert.deepEqual(tempFolders(), [], 'its temp folder goes too');
   });
+
+test('stopped while its Postbox is still starting, the checks start no agent and leave no temp folder', { timeout: 60_000 }, async () => {
+  const before = agents().length;
+  const command = await startChecks();
+  const ended = once(command, 'close');
+  await during(command, () => tempFolders().length > 0);
+  ctrlC(Number(command.pid));
+  const [code] = await ended;
+  assert.notEqual(code, 0);
+  assert.equal(agents().length, before);
+  assert.deepEqual(tempFolders(), []);
+});
