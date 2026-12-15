@@ -3,8 +3,10 @@
 
 import { spawn } from 'node:child_process';
 import { findAgy } from '../../server/adapters/antigravity-cli.mjs';
+import { findClaude } from '../../server/adapters/claude-bin.mjs';
 import { findCodex } from '../../server/adapters/codex-models.mjs';
 import { agyCheck } from './agy.mjs';
+import { claudeCheck } from './claude.mjs';
 import { codexStartCheck } from './codex-start.mjs';
 import { codexTurnsCheck } from './codex-turns.mjs';
 import { withProbeHome } from './probe-home.mjs';
@@ -12,6 +14,7 @@ import { sandboxEnv } from './sandbox-env.mjs';
 
 /** The backends, each with its CLI and its checks. */
 export const BACKENDS = {
+  claude: { bin: () => findClaude(), checks: [claudeCheck] },
   codex: { bin: () => findCodex(), checks: [codexStartCheck, codexTurnsCheck] },
   agy: { bin: () => findAgy(), checks: [agyCheck] },
 };
