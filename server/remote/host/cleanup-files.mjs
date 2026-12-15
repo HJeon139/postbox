@@ -22,7 +22,6 @@ export const KEEP = new Set([
   TURN_FILES.start,
   TURN_FILES.prompts,
   TURN_FILES.tools,
-  TURN_FILES.jobs,
   ACK_FILE,
   AGENT_RECORD,
 ]);
@@ -41,7 +40,7 @@ export const INSTALLED = /^\d+\.\d+\.\d+$/;
  * @typedef {{ home: string, version: string, p: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>,
  *   now: () => number, log: (line: string) => void, settings: () => { logRetention: number, logMaxBytes: number },
  *   sameProcess: (r: { pid: number, bootId: string, startTime: number }) => boolean | Promise<boolean>,
- *   keepsRunning: (turn: string) => Promise<boolean>, stopTurn: (turn: string) => Promise<unknown>, onCap: (turn: string, text: string) => void,
+ *   stopTurn: (turn: string) => Promise<unknown>, onCap: (turn: string, text: string) => void,
  *   ids: number, capped: Set<string>, linked: Set<string>, queue: Promise<unknown> }} Cleanup
  */
 

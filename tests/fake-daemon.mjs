@@ -109,6 +109,7 @@ export function createFakeDaemon(opts = {}) {
         d.lines = lines;
       },
       jobsKept: d.jobsKept,
+      jobsEnded: d.jobsEnded,
       answers: d.answers,
       replies: d.replies,
       checks: d.checks,
@@ -172,6 +173,7 @@ function fakeState({
     errors: [],
     stops: [],
     jobsKept: new Map(),
+    jobsEnded: new Set(),
     keepsJobs,
     checks: [],
     removes: 0,

@@ -76,6 +76,24 @@ test('#120 Stop says first that the host’s background jobs stop with the turn,
   expect(store.state.sessions[s.runner.id].stopAsk ?? null).toBe(null);
 });
 
+test('#1614 a job left running on the host has a Stop of its own, and its agent takes the next message meanwhile', async ({ page }) => {
+  const { rt } = s.app;
+  await open(page, s.dm);
+  rt.sendMessage(s.dm.id, { text: 'Start the job and leave it running.' });
+  const stop = jobRow(page).getByRole('button', { name: 'Stop the background job “Run the whole test suite”' });
+  await expect(stop, 'the job’s own Stop').toBeVisible();
+  await expect.soft(page.locator('.job-host'), 'no word that it stops with the turn').toHaveCount(0);
+  await expect.soft(page.locator('.stop-note')).toHaveCount(0);
+  await expect.soft(stopButton(page), 'nothing left to stop in the composer').toHaveCount(0);
+  expect.soft(await axe(page), 'axe, with the job row').toEqual([]);
+  await page.locator('#composer-input').fill('Anything new?');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Carrying on where I left off.').last()).toBeVisible();
+  await expect.soft(stop, 'the job still runs, under its own reply').toBeVisible();
+  rt.endJob(s.runner.id, 'bgjob1', 'done');
+  await expect(jobRow(page), 'its row goes when it ends').toHaveCount(0);
+});
+
 test('#120 the ! hint says it runs on this computer, in the project’s folder, not on the host', async ({ page }) => {
   await open(page, s.dm);
   await page.locator('#composer-input').fill('!ls');

@@ -2,10 +2,11 @@
 // ends the CLI at once and leaves them, any later daemon can say which still run, and nothing loses or forgets one.
 
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { tidyJobs } from '../server/remote/host/daemon-jobs.mjs';
 import { TURN_FILES } from '../shared/remote-protocol.mjs';
-import { fakeClock, hello, makeTurn, setup, startMsg } from './remote-daemon-setup.mjs';
+import { fakeClock, hello, makeTurn, setup, startMsg, waitFor } from './remote-daemon-setup.mjs';
 
 const KEEP = [
   { id: 'b1', command: 'npm test' },
@@ -37,7 +38,7 @@ test('a stop that keeps jobs kills the CLI at once, with no SIGINT and no signal
   const { s, c, pid } = await running({ clock });
   try {
     assert.equal(c.welcome.keepsJobs, true);
-    c.send('stop', { turn: 't1', keep: KEEP });
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
     const said = await c.msgs.next('jobs');
     assert.deepEqual(said.jobs, [
       { id: 'b1', state: 'running' },
@@ -56,7 +57,7 @@ test('a stop that keeps jobs kills the CLI at once, with no SIGINT and no signal
 test('asked later, a job whose groups have all gone has ended, and one with a group left runs; a second stop kills nothing', async () => {
   const { s, c } = await running();
   try {
-    c.send('stop', { turn: 't1', keep: KEEP });
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
     await c.msgs.next('jobs');
     s.state.goneGroups = [7001, 7003];
     c.send('jobs', { turn: 't1' });
@@ -64,7 +65,7 @@ test('asked later, a job whose groups have all gone has ended, and one with a gr
       (await c.msgs.next('jobs')).jobs.map((j) => j.state),
       ['running', 'ended'],
     );
-    c.send('stop', { turn: 't1', keep: KEEP });
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
     await c.msgs.next('jobs');
     assert.equal(s.kills.length, 1);
   } finally {
@@ -76,7 +77,8 @@ test('a job’s end is known to a daemon that never saw it run, and after a rebo
   const s = setup();
   try {
     makeTurn(s.p, 't1', { exit: { code: null, signal: 'SIGKILL', at: 1 } });
-    writeFileSync(s.p.turn('t1', TURN_FILES.jobs), JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
+    mkdirSync(s.p.jobs, { recursive: true });
+    writeFileSync(s.p.turnJobs('t1'), JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
     const c = await hello(s);
     const ask = async () => {
       c.send('jobs', { turn: 't1' });
@@ -94,7 +96,7 @@ test('when the host’s processes can’t be listed, the turn runs on: a job is 
   const { s, c } = await running();
   try {
     s.state.jobGroups = null;
-    c.send('stop', { turn: 't1', keep: KEEP });
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
     const e = await c.msgs.next('error');
     assert.deepEqual([e.re, e.turn], ['stop', 't1']);
     assert.deepEqual(s.kills, []);
@@ -104,11 +106,32 @@ test('when the host’s processes can’t be listed, the turn runs on: a job is 
   }
 });
 
+test('a runner that isn’t the turn’s any more is never signaled, and a tool call from the ended turn is refused first', async () => {
+  const gone = await running({ same: false });
+  try {
+    gone.c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    assert.equal((await gone.c.msgs.next('error')).code, 'no-jobs');
+    assert.deepEqual(gone.s.kills, []);
+  } finally {
+    await gone.s.done();
+  }
+  /** @type {any[]} */
+  const order = [];
+  const { s, c } = await running({ broker: { stopping: async (/** @type {string} */ turn) => void order.push([turn, s.kills.length]) } });
+  try {
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await c.msgs.next('jobs');
+    assert.deepEqual(order, [['t1', 0]]);
+  } finally {
+    await s.done();
+  }
+});
+
 test('job-stop signals that job’s groups alone, and kills what’s left after the grace period', async () => {
   const clock = fakeClock();
   const { s, c } = await running({ clock });
   try {
-    c.send('stop', { turn: 't1', keep: KEEP });
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
     await c.msgs.next('jobs');
     s.kills.length = 0;
     c.send('job-stop', { turn: 't1', job: 'b1' });
@@ -126,23 +149,92 @@ test('job-stop signals that job’s groups alone, and kills what’s left after 
   }
 });
 
-test('a turn’s folder outlives logRetention while a job it kept runs, and goes once none does', async () => {
+test('a turn that has written more than Postbox had read isn’t cut off, nor one whose job has ended: it runs on, unrecorded', async () => {
+  const { s, c, pid } = await running();
+  try {
+    // Its CLI has gone on since the result: a kill now would end a turn at work.
+    const log = '{"type":"result"}\n{"type":"system","subtype":"init"}\n';
+    writeFileSync(s.p.turn('t1', TURN_FILES.out), log);
+    c.send('stop', { turn: 't1', keep: KEEP, at: 18 });
+    s.state.jobGroups = [{ id: 'b1', groups: [] }, GROUPS[1]];
+    c.send('stop', { turn: 't1', keep: KEEP, at: log.length });
+    c.send('jobs', { turn: 't1' });
+    assert.equal((await c.msgs.next('error')).code, 'no-jobs');
+    assert.deepEqual(s.kills, []);
+    assert.equal(existsSync(s.p.turnJobs('t1')), false);
+    s.state.jobGroups = GROUPS;
+    c.send('stop', { turn: 't1', keep: KEEP, at: log.length });
+    await c.msgs.next('jobs');
+    assert.deepEqual(s.kills, [[-pid, 'SIGKILL']], 'read to its end, with both jobs running, it ends');
+  } finally {
+    await s.done();
+  }
+});
+
+test('a plain stop that comes as the turn ended stops the jobs it left, and one for any other ended turn signals nothing', async () => {
+  const clock = fakeClock();
+  const { s, c } = await running({ clock });
+  try {
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await c.msgs.next('jobs');
+    s.kills.length = 0;
+    c.send('stop', { turn: 't1' });
+    await waitFor(() => s.kills.length === 3);
+    assert.deepEqual(
+      s.kills.map(([, sig]) => sig),
+      ['SIGINT', 'SIGINT', 'SIGINT'],
+    );
+    makeTurn(s.p, 't2', { exit: { code: 0, signal: null, at: 1 } });
+    c.send('stop', { turn: 't2' });
+    c.send('jobs', { turn: 't2' });
+    await c.msgs.next('error');
+    assert.equal(s.kills.length, 3);
+  } finally {
+    await s.done();
+  }
+});
+
+test('the record of a turn’s jobs is outside its folder, where a daemon from before it deletes what it doesn’t know', async () => {
   const s = setup();
   try {
     makeTurn(s.p, 't1', { exit: { code: null, signal: 'SIGKILL', at: 1 } });
-    writeFileSync(s.p.turn('t1', TURN_FILES.jobs), JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
-    const old = () => {
-      // Every file, the ack the sweep itself writes included.
-      for (const f of readdirSync(s.p.turn('t1'))) utimesSync(`${s.p.turn('t1')}/${f}`, 1, 1);
-      utimesSync(s.p.turn('t1'), 1, 1);
-    };
-    old();
+    mkdirSync(s.p.jobs, { recursive: true });
+    writeFileSync(s.p.turnJobs('t1'), JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
     await s.daemon.cleanup.sweep();
-    assert.ok(existsSync(s.p.turn('t1', TURN_FILES.jobs)), 'the only record of the job stays');
+    assert.ok(existsSync(s.p.turnJobs('t1')));
+    assert.equal(s.p.turnJobs('t1').startsWith(s.p.turns), false);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a record goes once it’s older than logRetention and none of its jobs runs, or might', async () => {
+  const s = setup();
+  try {
+    mkdirSync(s.p.jobs, { recursive: true });
+    const path = s.p.turnJobs('t1');
+    const groupsLeft = (/** @type {any[]} */ groups) => (s.state.goneGroups ? groups.filter((g) => !s.state.goneGroups?.includes(g.pgid)) : null);
+    const d = /** @type {any} */ ({
+      p: s.p,
+      now: Date.now,
+      settings: { logRetention: 60_000 },
+      proc: { bootId: () => s.state.boot, groupsLeft },
+      log: () => {},
+    });
+    writeFileSync(path, JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
     s.state.goneGroups = [7001, 7002, 7003];
-    old();
-    await s.daemon.cleanup.sweep();
-    assert.equal(existsSync(s.p.turn('t1')), false);
+    await tidyJobs(d);
+    assert.ok(existsSync(path), 'a new one stays');
+    utimesSync(path, 1, 1);
+    s.state.goneGroups = [];
+    await tidyJobs(d);
+    assert.ok(existsSync(path), 'one runs');
+    s.state.goneGroups = null;
+    await tidyJobs(d);
+    assert.ok(existsSync(path), 'the host’s processes can’t be listed');
+    s.state.goneGroups = [7001, 7002, 7003];
+    await tidyJobs(d);
+    assert.equal(existsSync(path), false);
   } finally {
     await s.done();
   }
@@ -151,7 +243,7 @@ test('a turn’s folder outlives logRetention while a job it kept runs, and goes
 test('removing Postbox from the host stops the jobs it kept there, whose records go with it', async () => {
   const { s, c } = await running();
   try {
-    c.send('stop', { turn: 't1', keep: KEEP });
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
     await c.msgs.next('jobs');
     s.kills.length = 0;
     c.send('remove');

@@ -5,7 +5,7 @@ import { promises as fsp } from 'node:fs';
 import { FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { readExit, readJson } from './daemon-files.mjs';
 import { follow } from './daemon-follow.mjs';
-import { stopKeeping } from './daemon-jobs.mjs';
+import { stopKeeping, stopLeft } from './daemon-jobs.mjs';
 import { killShells, recordShells, signal } from './daemon-kill.mjs';
 import { needTurn } from './daemon-reply.mjs';
 
@@ -31,9 +31,12 @@ export async function stop(d, c, m) {
   d.stoppedFirst.delete(m.turn);
   if (m.keep) {
     // Its reply has come, and its jobs run on (daemon-jobs.mjs).
-    if (!(await stopKeeping(d, c, m.turn, m.keep))) return;
+    if (!(await stopKeeping(d, c, m))) return;
     pokeTurn(d, m.turn);
-  } else await stopTurn(d, m.turn);
+  } else {
+    await stopTurn(d, m.turn);
+    await stopLeft(d, m.turn);
+  }
   if (!c.follows.has(`${m.turn}:out`)) follow(d, c, m.turn, 'out', 0, true);
 }
 /**

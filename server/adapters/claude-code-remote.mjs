@@ -9,8 +9,9 @@
 //   --permission-prompts none instead of --permission-prompt-tool (D2). A resume after an interrupted turn sets
 //   CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1, so the cut-off turn goes on (D2). Every turn sets CLAUDE_CODE_TERMINAL_MCP_TOOLS
 //   to Postbox’s react, which the daemon adds to the host’s own list (#1712). No other variable crosses.
-// - Stop goes through the daemon (process-group.mjs’s remote branch). Background jobs aren’t kept and have no Stop of
-//   their own: the runtime doesn’t offer either for a remote turn, and a keep that reaches here anyway is reported stopped.
+// - Stop goes through the daemon (process-group.mjs’s remote branch). Stop keeps no background job, and while the
+//   turn runs a job has no Stop of its own: the runtime offers neither, and a keep that reaches here is reported stopped.
+//   Jobs still running at the reply are another matter: the turn ends there and they run on (claude-host-jobs.mjs).
 // - After a Postbox restart, ctx.remote.attach names a turn already on the host: it’s read from the start into a fresh
 //   mapper (the reply is rebuilt whole), nothing is sent to it, and no fallback starts another.
 // server/adapters/claude-code.mjs runs the turn; this module holds what only a host needs.

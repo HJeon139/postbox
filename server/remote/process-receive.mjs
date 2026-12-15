@@ -52,7 +52,10 @@ export function apply(p, m) {
   if (m.cut) {
     p.emit('cut', { offset: m.offset, next: m.next });
     p.note(`A line of the agent’s output at byte ${m.offset} was too long to send from the host, so it was left out.`);
-  } else p.stdout.push(`${m.text}\n`);
+  } else {
+    p.emit('applied', m);
+    p.stdout.push(`${m.text}\n`);
+  }
   p.next = m.next;
   if (++p.unacked >= ACK_LINES) p.ack();
   else if (!p.ackTimer) {

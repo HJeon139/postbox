@@ -54,7 +54,7 @@
 
 import { hostOf } from './placement.mjs';
 import { ended, stopped } from './turns-end.mjs';
-import { dropJobs, JOBS_POLL_MS, stopHostJob, watchJobs } from './turns-jobs.mjs';
+import { dropJobs, hostGone, JOBS_POLL_MS, stopHostJob, watchJobs } from './turns-jobs.mjs';
 import { callsIn, onConnected, onHostMessage } from './turns-messages.mjs';
 import { ask } from './turns-prompts.mjs';
 import { cancel, keepsCard, restore } from './turns-restore.mjs';
@@ -251,6 +251,11 @@ export class RemoteTurns {
   /** @param {string[]} sessionIds */
   dropJobs(sessionIds) {
     return dropJobs(this, sessionIds);
+  }
+
+  /** @param {string} hostId */
+  hostGone(hostId) {
+    return hostGone(this, hostId);
   }
 
   /** @param {any} it */

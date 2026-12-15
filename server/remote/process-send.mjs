@@ -76,12 +76,13 @@ export function pump(p) {
 /**
  * Ends the turn, whose reply has come, and leaves these background jobs running on the host (#1614). The host answers
  * with 'jobs', which says which still run, and the turn’s `ended`; it’s asked again at each welcome until it has.
- * @param {RemoteProcess} p @param {{ id: string, command: string }[]} keep
+ * The host does nothing if the turn has written past `at`, the offset of out.jsonl this was decided at.
+ * @param {RemoteProcess} p @param {{ id: string, command: string }[]} keep @param {number} at
  */
-export function keepJobs(p, keep) {
+export function keepJobs(p, keep, at) {
   if (p.ended || p.killed) return;
-  p.keep = keep.map(({ id, command }) => ({ id, command }));
-  p.send('stop', { turn: p.turn, keep: p.keep });
+  p.keep = { keep: keep.map(({ id, command }) => ({ id, command })), at };
+  p.send('stop', { turn: p.turn, ...p.keep });
 }
 
 /** Whatever didn’t reach the daemon, at a welcome. @param {RemoteProcess} p */
@@ -93,7 +94,7 @@ export function resume(p) {
     // after the person asked to stop it.
     p.stopPending = !p.send('stop', { turn: p.turn });
   } else if (p.stopPending) p.stopPending = !p.send('stop', { turn: p.turn });
-  if (p.keep && !p.killed) p.send('stop', { turn: p.turn, keep: p.keep });
+  if (p.keep && !p.killed) p.send('stop', { turn: p.turn, ...p.keep });
   if (!p.killed && p.startSent && !p.started && p.startBody) {
     // It may have reached the daemon before the drop: a turn-exists answer then means it did.
     p.startResent = true;

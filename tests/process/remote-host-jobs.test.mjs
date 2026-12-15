@@ -54,6 +54,8 @@ test('a job is its shell’s group and the group under it, outlives its CLI, and
     for (let i = 0; i < 100 && groupsLeft(jobs[0].groups)?.length; i++) await sleep(50);
     assert.deepEqual(groupsLeft(jobs[0].groups), []);
     assert.equal(groupsLeft(jobs[1].groups)?.length, 1, 'the other job is untouched');
+    // One whose only process has exited and waits to be reaped has ended.
+    assert.deepEqual(groupsLeft(jobs[1].groups, { dead: () => true }), []);
     // The same group id led by a process that started at another time isn’t the job’s.
     assert.deepEqual(groupsLeft([{ ...jobs[1].groups[0], startTime: 1 }]), []);
   } finally {

@@ -9,7 +9,6 @@ import { createCleanup, SWEEP_MS } from './cleanup.mjs';
 import { acceptSocket, connectStreams } from './daemon-conn.mjs';
 import { POLL_MS, REMOVE_WAIT_MS, RUNNER_START_MS, STOP_GRACE_MS } from './daemon-constants.mjs';
 import { ensureToken } from './daemon-files.mjs';
-import { keepsRunning } from './daemon-jobs.mjs';
 import { attached, fail, toPostbox } from './daemon-reply.mjs';
 import { armSweep, checkIdle, scan } from './daemon-scan.mjs';
 import { stopTurn } from './daemon-stop.mjs';
@@ -158,7 +157,6 @@ function daemonCleanup(d) {
     log: d.log,
     settings: () => ({ logRetention: d.settings.logRetention, logMaxBytes: d.settings.logMaxBytes }),
     sameProcess: (r) => d.proc.sameProcess(/** @type {any} */ (r)),
-    keepsRunning: (turn) => keepsRunning(d, turn),
     stopTurn: (turn) => stopTurn(d, turn),
     onCap(turn, text) {
       d.problems.set('log-cap', text);

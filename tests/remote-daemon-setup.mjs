@@ -75,7 +75,7 @@ export function fakeClock(t0 = 1_760_000_000_000) {
  * the processes can’t be listed), and jobLookups what it was asked. launching: what launchRunner waits for before its runner is up. logind: what the
  * daemon’s logind check finds (runner.mjs’s logindFacts), and logindAsks how often it was asked. boot: this boot’s ID.
  * @param {boolean} same
- * @returns {{ same: boolean, scoped: boolean, lingerOff: boolean, refuse: string, groups: any[][] | null, goneGroups: number[], jobGroups: any[] | null, jobLookups: any[], launching: Promise<void> | null,
+ * @returns {{ same: boolean, scoped: boolean, lingerOff: boolean, refuse: string, groups: any[][] | null, goneGroups: number[] | null, jobGroups: any[] | null, jobLookups: any[], launching: Promise<void> | null,
  *   logind: { killUserProcesses: boolean | null, linger: boolean | null }, logindAsks: number, boot: string }}
  */
 function fakeState(same) {
@@ -209,8 +209,8 @@ function fakeRunners(state, { alive, launches, asks, groupLookups, sameProcess =
         state.jobLookups.push({ pgid, jobs });
         return state.jobGroups;
       },
-      groupsLeft: (groups) => groups.filter((g) => !state.goneGroups.includes(g.pgid)),
-      liveGroups: (groups) => groups.filter((g) => !state.goneGroups.includes(g.pgid)),
+      groupsLeft: (groups) => (state.goneGroups ? groups.filter((g) => !state.goneGroups?.includes(g.pgid)) : null),
+      liveGroups: (groups) => groups.filter((g) => !state.goneGroups?.includes(g.pgid)),
     },
   };
 }

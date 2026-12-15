@@ -205,6 +205,7 @@ export const ERROR_CODES = Object.freeze(
     'no-tool', // a reply to a tool that isn’t queued
     'disconnected', // to the shim: an asked tool while Postbox isn’t connected
     'no-node', // the host has no Node 22 or later to run the daemon (the `host` launcher, or the daemon’s own check)
+    'no-jobs', // no record here of background jobs kept at that turn’s end (#1614)
     'no-check', // a `check` when the driver’s hello sent no signInCheck
     'internal',
   ]),
@@ -231,8 +232,6 @@ export const TURN_FILES = Object.freeze({
   start: 'start.json',
   /** The runner’s Unix socket. */
   socket: 'sock',
-  /** The background jobs Postbox kept when the turn ended, with their process groups (#1614). */
-  jobs: 'jobs.json',
   /** A silent runner’s silence, kept by the daemon across its restarts: { pid, bootId, at } (#872). */
   silence: 'silence.json',
   /** The turn’s own token, which its shims prove in their hello (#120): written by the daemon before start.json. */

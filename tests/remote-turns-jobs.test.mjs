@@ -6,33 +6,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Store } from '../server/store.mjs';
-import { createFakeDaemon, fixtureLines } from './fake-daemon.mjs';
+import { createFakeDaemon } from './fake-daemon.mjs';
 import { messageOf, rig, settled, sleep, starts, startUp, until } from './remote-turns-helpers.mjs';
-
-const ALL = fixtureLines('background-done');
-/** The run up to its result: its job is listed, and nothing more comes until the job ends. */
-const WAITING = ALL.slice(0, ALL.findIndex((l) => JSON.parse(l).type === 'result') + 1);
-const JOB = 'by2p2pps3';
-/** What a turn with no background job prints. */
-const PLAIN = fixtureLines('block');
-
-/** A room whose agent has replied on its host, with its job still running there. @param {object} [o] */
-async function replied({ lines = WAITING, ...o } = {}) {
-  const r = rig({ daemon: { lines, ...o } });
-  r.rt.remote.jobsPollMs = 5;
-  r.rt.sendMessage(r.t.id, { text: 'Run the tests.' });
-  await until(() => r.store.items(r.t.id).some((/** @type {any} */ i) => i.kind === 'agent' && i.text), 'the reply');
-  r.d.lines = PLAIN; // what its later turns print
-  return r;
-}
-const jobs = (/** @type {any} */ r) => r.se().jobs ?? [];
-const stopsKeeping = (/** @type {any} */ r) => r.d.received.filter((/** @type {any} */ m) => m.type === 'stop' && m.keep);
-const checks = (/** @type {any} */ r) => r.rt.delivery.inbox(r.se().id).filter((/** @type {any} */ e) => e.source === 'check');
+import { checks, JOB, jobs, PLAIN, replied, stopsKeeping, WAITING } from './remote-turns-jobs-rig.mjs';
 
 test('a message sent while an agent’s background job runs on its host starts a turn before the job ends', async () => {
   const r = await replied();
   await settled(r);
   assert.equal(r.se().state, 'idle', 'the agent is free');
+  assert.match(starts(r.d)[0].argv.join(' '), /Background work is fine: you’re woken when it ends/);
   assert.equal(r.store.items(r.t.id).findLast((/** @type {any} */ i) => i.kind === 'agent').status, 'done', 'its reply finished, and wasn’t stopped');
   assert.deepEqual(
     jobs(r).map((/** @type {any} */ j) => [j.id, j.kept, j.state]),
@@ -68,6 +50,8 @@ test('the job’s end wakes its agent once, with the job and where its output is
 test('a job that ended while Postbox was disconnected is found at the next welcome, and wakes its agent once', async () => {
   const r = await replied();
   await settled(r);
+  // Found by the welcome itself, not by a poll that happens to come after it.
+  clearInterval(r.rt.remote.jobTimer);
   r.link.connected = false;
   r.d.jobsKept.get(JOB).running = false;
   await sleep(30);

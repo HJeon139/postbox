@@ -114,8 +114,12 @@ export const POSTBOX_CHANNELS = {
       id(m.id, 'reply.id') ||
       bool(m.ok, 'reply.ok') ||
       str(m.text, 'reply.text', REMOTE_LIMITS.replyChars),
-    /** { turn, keep? }: keep names the background jobs to leave running, for a turn whose reply has come (#1614). */
-    stop: (m) => fields(m, 'stop', ['turn'], ['keep']) || turnId(m.turn, 'stop.turn') || opt(m.keep, checkKeep),
+    /** { turn, keep?, at? }: keep names the background jobs to leave running, for a turn whose reply has come, as far as
+     * Postbox has read: at is that offset of out.jsonl, and the turn runs on if it has written more since (#1614). */
+    stop: (m) =>
+      m.keep === undefined
+        ? fields(m, 'stop', ['turn']) || turnId(m.turn, 'stop.turn')
+        : fields(m, 'stop', ['turn', 'keep', 'at']) || turnId(m.turn, 'stop.turn') || checkKeep(m.keep) || int(m.at, 'stop.at', 0, Number.MAX_SAFE_INTEGER),
     /** { turn }: which of the jobs kept at that turn’s end still run, answered by `jobs`. */
     jobs: (m) => fields(m, 'jobs', ['turn']) || turnId(m.turn, 'jobs.turn'),
     /** { turn, job }: stop one of them, answered by `jobs`. */

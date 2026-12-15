@@ -35,6 +35,9 @@ function leftOnHost(rt, turn, job) {
   rt.sessions.update(job.sessionId, (/** @type {any} */ s) => ({
     jobs: (s.jobs ?? []).map((/** @type {any} */ x) => (x.id === job.id ? { ...x, kept: true, host } : x)),
   }));
+  // Its step stays as it is when the turn ends, and so do the progress steps running now, which may follow it (#129).
+  turn.keepJobs.add(job.id);
+  rt.sessions.update(job.sessionId, { heldSteps: { threadId: turn.threadId, keys: runningProgress(rt, turn.threadId, job.sessionId) } });
   rt.ledger.jobUpdate(job, { kept: true });
   rt.sessions.tell(
     job.sessionId,

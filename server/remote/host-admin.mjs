@@ -54,7 +54,7 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
   if (dest !== h.name && hosts.hostTurns.busyOn(id))
     throw httpError(
       409,
-      `${h.name} can’t be renamed while agents’ turns run there or wait to go on there: they’d carry on on ${h.name} while new ones went to ${dest}. Stop them or let them finish, then rename it.`,
+      `${h.name} can’t be renamed while agents’ turns or background jobs run there, or turns wait to go on there: they’d carry on on ${h.name} while new ones went to ${dest}. Stop them or let them finish, then rename it.`,
     );
   const { short: _was, ...rest } = h;
   // A short name not in the patch is kept as stored, unchecked: one kept before #1052’s check refused hidden
@@ -92,6 +92,7 @@ export async function removeHost(hosts, id, { waitMs = REMOVE_HOST_WAIT_MS } = {
   const { stopped, given } = await stopTurnsOn(hosts, id, waitMs);
   await refuseWhileRunning(hosts, h, id, until);
   if (hosts.manager) await leaveHost(hosts, h, id);
+  hosts.hostTurns.gone(id);
   // It may have been removed meanwhile, by a second click.
   if (!hosts.store.state.hosts?.[id]) return { ok: true, stopped: stopped.length + given };
   // As written: a project deleted behind a held commit isn’t emitted back (#119).

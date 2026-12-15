@@ -66,7 +66,7 @@ export async function tidy(cl, turn, done) {
   if (!dir) return null;
   const st = await stateOf(cl, dir);
   const { logRetention, logMaxBytes } = cl.settings();
-  if (st.state !== 'running' && st.state !== 'starting' && cl.now() - (await newest(dir)) > logRetention && !(await cl.keepsRunning(turn))) {
+  if (st.state !== 'running' && st.state !== 'starting' && cl.now() - (await newest(dir)) > logRetention) {
     await dropAgentFile(cl, turn, dir);
     await fsp.rm(dir, { recursive: true, force: true });
     cl.capped.delete(turn);

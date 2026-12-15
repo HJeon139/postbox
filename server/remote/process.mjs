@@ -167,7 +167,7 @@ export class RemoteProcess extends EventEmitter {
     this.ackTimer = null;
     this.stopSent = false;
     this.stopPending = false;
-    /** @type {{ id: string, command: string }[] | null} what keepJobs asked to keep, until the host has answered */
+    /** @type {{ keep: { id: string, command: string }[], at: number } | null} what keepJobs asked, until the host has answered */
     this.keep = null;
     /** @type {string[]} */
     this.queue = [];
@@ -207,8 +207,8 @@ export class RemoteProcess extends EventEmitter {
     return true;
   }
 
-  keepJobs(keep) {
-    return keepJobs(this, keep);
+  keepJobs(keep, at) {
+    return keepJobs(this, keep, at);
   }
 
   // ── Sending ─────────────────────────────────────────────────────────────────────────

@@ -78,8 +78,8 @@ export function onHostMessage(rts, hostId, m) {
       if (m.re === 'start' && m.code === 'turn-exists') sawStarted(rts, m.turn);
       // The daemon has no such turn, and refuses its start from now on: one Postbox asked to stop won’t run there.
       if (m.re === 'stop' && m.code === 'no-turn') stopConfirmed(rts, m.turn);
-      // The host has no record of the turn whose jobs were asked about, so they aren’t running under it.
-      if (m.re === 'jobs' && m.code === 'no-turn') return onJobs(rts, hostId, m.turn, null);
+      // The host has no record of the jobs it was asked about.
+      if (m.re === 'jobs' && m.code === 'no-jobs') return onJobs(rts, hostId, m.turn, null);
       return onError(rts, m);
   }
 }

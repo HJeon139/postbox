@@ -27,7 +27,7 @@ const BEFORE_SIGNINS = JSON.parse(readFileSync(new URL('./fixtures/remote/signin
  *   tools: Map<string, { turn: string, id: string, name: string, args: object }>,
  *   prompts: Map<string, { turn: string, id: string, request: object }>,
  *   answers: { turn: string, id: string, result: object }[], replies: { turn: string, id: string, ok: boolean, text: string }[],
- *   received: any[], sent: any[], errors: any[], stops: string[], jobsKept: Map<string, { turn: string, running: boolean }>, keepsJobs: boolean, checks: string[][], removes: number, ids: number,
+ *   received: any[], sent: any[], errors: any[], stops: string[], jobsKept: Map<string, { turn: string, running: boolean }>, jobsEnded: Set<string>, keepsJobs: boolean, checks: string[][], removes: number, ids: number,
  *   conns: Set<Conn>, driver: Conn | null, current: Conn }} FakeState
  *   pending: snapshots sent before their turn’s start. tools and prompts: what waits for Postbox, keyed by key(turn,
  *   id), since a prompt’s or a tool call’s identity is both. answers and replies: those that reached a waiting prompt
@@ -173,11 +173,14 @@ export const HANDLERS = {
     if (!t) return fail(d, c, 'no-turn', `There’s no turn ${m.turn} on this host.`, 'stop', m.turn);
     d.stops.push(m.turn);
     if (m.keep) {
-      // As daemon-jobs.mjs: the CLI goes, the jobs stay, and d.jobsKept says which still run when asked.
-      for (const j of m.keep) if (!d.jobsKept.has(j.id)) d.jobsKept.set(j.id, { turn: m.turn, running: true });
+      // As daemon-jobs.mjs: the CLI goes and the jobs stay, unless the turn has written more than Postbox had read, or a
+      // job has ended (d.jobsEnded). d.jobsKept says which still run when asked.
+      if (!t.exit && (size(t.out) !== m.at || m.keep.some((/** @type {any} */ j) => d.jobsEnded.has(j.id)))) return;
+      for (const j of m.keep) if (!t.exit && !d.jobsKept.has(j.id)) d.jobsKept.set(j.id, { turn: m.turn, running: true });
       HANDLERS.jobs(d, c, m);
       return finish(d, t, { code: null, signal: 'SIGKILL' });
     }
+    for (const j of d.jobsKept.values()) if (j.turn === m.turn) j.running = false;
     if (!d.stopExit) return;
     const reading = c.follows.has(`${m.turn}:out`);
     finish(d, t, d.stopExit);
@@ -185,8 +188,8 @@ export const HANDLERS = {
     if (!reading) sendEnded(d, c, t);
   },
   jobs(d, c, m) {
-    if (!d.turns.has(m.turn)) return fail(d, c, 'no-turn', `There’s no turn ${m.turn} on this host.`, 'jobs', m.turn);
     const kept = [...d.jobsKept].filter(([, j]) => j.turn === m.turn);
+    if (!kept.length) return fail(d, c, 'no-jobs', `This host has no record of background jobs kept from turn ${m.turn}.`, 'jobs', m.turn);
     send(d, c, 'jobs', { turn: m.turn, jobs: kept.map(([id, j]) => ({ id, state: j.running ? 'running' : 'ended' })) });
   },
   'job-stop'(d, c, m) {

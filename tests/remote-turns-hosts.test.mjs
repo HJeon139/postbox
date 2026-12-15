@@ -29,7 +29,7 @@ test('#120: a host isn’t renamed while turns run there, here two; once both ar
   const rename = () => r.rt.updateHost(r.host.id, { name: 'renamed.example.com' });
   assert.throws(rename, (e) => {
     assert.equal(e.status, 409);
-    assert.match(e.message, /^host\.example\.com can’t be renamed while agents’ turns run there or wait to go on there/);
+    assert.match(e.message, /^host\.example\.com can’t be renamed while agents’ turns or background jobs run there, or turns wait to go on there/);
     return true;
   });
   r.d.end(first);

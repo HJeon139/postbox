@@ -4,10 +4,12 @@
 export const JOB_CASES = {
   'postbox-to-daemon': {
     stop: {
-      ok: { turn: 't1', keep: [{ id: 'bw7otx144', command: 'npm test' }] },
+      ok: { turn: 't1', keep: [{ id: 'bw7otx144', command: 'npm test' }], at: 5120 },
       bad: [
         [{}, /stop needs “turn”/],
-        [{ turn: 't1', keep: [{ id: 'b1' }] }, /stop\.keep\[0\] needs “command”/],
+        [{ turn: 't1', keep: [{ id: 'b1', command: 'a' }] }, /stop needs “at”/],
+        [{ turn: 't1', at: 5 }, /“at” isn’t a field of stop/],
+        [{ turn: 't1', keep: [{ id: 'b1' }], at: 5 }, /stop\.keep\[0\] needs “command”/],
         [
           {
             turn: 't1',
@@ -15,6 +17,7 @@ export const JOB_CASES = {
               { id: 'b1', command: 'a' },
               { id: 'b1', command: 'b' },
             ],
+            at: 5,
           },
           /names the job “b1” twice/,
         ],
