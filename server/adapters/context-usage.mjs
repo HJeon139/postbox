@@ -45,3 +45,14 @@ export function codexContextPercent(inputTokens, window) {
   if (!isCount(inputTokens) || !isCount(window) || window <= 0 || inputTokens <= 0) return null;
   return Math.min(100, Math.round((inputTokens / window) * 100));
 }
+
+// Default context windows until a turn’s result reports the real one.
+const WINDOWS = /** @type {[RegExp, number][]} */ ([[/^claude-(?:opus|sonnet|fable)-5/, 1_000_000]]);
+export const windowFor = (model, fallback = 200_000) => WINDOWS.find(([re]) => re.test(String(model ?? '')))?.[1] ?? fallback;
+
+/** The share of the context window a request used, in percent. */
+export function contextPercent(usage, window) {
+  if (!usage || !window) return null;
+  const used = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+  return Math.min(100, (used / window) * 100);
+}

@@ -5,18 +5,17 @@
 // the ctx calls, so recorded streams can test it.
 
 import { HarnessEvents } from '../harness-events.mjs';
-import { contentBlocks } from './claude-content.mjs';
+import { contentBlocks, isToolBlock } from './claude-content.mjs';
 import { commandsOf, postboxServerStatus } from './claude-init.mjs';
+import { subagentEvent } from './claude-subagent.mjs';
 import { addTokens, forkOf, resultTokens, sessionTotals, turnCost } from './claude-usage.mjs';
+import { contextPercent } from './context-usage.mjs';
 import { claudeQuota, emitQuota } from './quota-windows.mjs';
 
 export { describePermission } from './claude-permission.mjs';
 export { forkPointMissing, resultError } from './claude-result.mjs'; // moved; its importers keep this path
 export { commandsOf }; // moved to claude-init.mjs; its importers keep this path
 
-// Default context windows until a turn’s result reports the real one.
-const WINDOWS = /** @type {[RegExp, number][]} */ ([[/^claude-(?:opus|sonnet|fable)-5/, 1_000_000]]);
-export const windowFor = (model, fallback = 200_000) => WINDOWS.find(([re]) => re.test(String(model ?? '')))?.[1] ?? fallback;
 // A call that goes on in the background returns at once with the job's id, and the job runs on (#129). Recorded on
 // claude 2.1.296:
 // - Bash with run_in_background: “Command running in background with ID: <id>. Output is being written to: <file>. …”,
@@ -43,13 +42,6 @@ const resultText = (content) =>
           .map((c) => c.text)
           .join(' ')
       : '';
-
-/** The share of the context window a request used, in percent. */
-export function contextPercent(usage, window) {
-  if (!usage || !window) return null;
-  const used = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
-  return Math.min(100, (used / window) * 100);
-}
 
 /**
  * Feeds one stream to a turn context: reads Claude Code’s events into the harness-event contract
@@ -119,8 +111,6 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
   };
 }
 
-const isToolBlock = (/** @type {any} */ b) => b?.type === 'tool_use' || b?.type === 'server_tool_use' || b?.type === 'mcp_tool_use';
-
 /** Handles one parsed line of the stream. */
 function pushEvent(/** @type {any} */ ctx, /** @type {(e: any) => void} */ emit, /** @type {any} */ st, /** @type {any} */ e) {
   if (!e || typeof e !== 'object') return;
@@ -137,27 +127,6 @@ function pushEvent(/** @type {any} */ ctx, /** @type {(e: any) => void} */ emit,
   const overage = limit?.overageStatus === 'allowed' || limit?.overageStatus === 'allowed_warning';
   if (limit?.status === 'rejected' && !overage) st.quota = { until: secondsToMs(limit.resetsAt) };
   if (limit) emitQuota(emit, claudeQuota(limit)); // and its usage, for the composer’s quota line
-}
-
-/** Events from inside a subagent carry the call that started it; its calls, words and thoughts are its own (#73). */
-function subagentEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {string} */ parent, /** @type {any} */ e) {
-  if (e.type === 'assistant') {
-    for (const b of contentBlocks(e.message?.content))
-      if (isToolBlock(b)) emit({ kind: 'tool_call', id: b.id, name: b.name, input: b.input, final: true, parent });
-      else if (b.type === 'text') emit({ kind: 'text', text: b.text, parent });
-      else if (b.type === 'thinking') emit({ kind: 'thinking', text: b.thinking, whole: true, parent });
-    return;
-  }
-  const ev = e.type === 'stream_event' ? e.event : null;
-  if (ev?.type === 'message_start') {
-    const pct = contextPercent(ev.message?.usage, st.contextWindow);
-    if (pct !== null) emit({ kind: 'context', percent: pct, parent });
-  } else if (ev?.type === 'content_block_start') {
-    const b = ev.content_block ?? {};
-    if (b.type === 'thinking' || b.type === 'redacted_thinking') emit({ kind: 'thinking', text: '', parent });
-    else if (b.type === 'text') emit({ kind: 'text', text: '', parent });
-    else if (isToolBlock(b)) emit({ kind: 'tool_call', id: b.id, name: b.name, input: b.input, parent });
-  }
 }
 
 /** The session’s own events: its start, its commands, refusals, background work, a commit and a compaction. */
