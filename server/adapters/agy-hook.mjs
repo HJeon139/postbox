@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CARD_WAIT_MS } from '../permission-cards.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
@@ -233,7 +233,9 @@ async function evaluateHook(stdinText, { cwd = process.cwd(), env = process.env,
     return { decision: 'deny', reason: 'Postbox’s Antigravity hook received invalid JSON on stdin.' };
   }
   const { mode, folders, reads, mcpUrl } = resolveHookContext(event, cwd, env);
-  const check = decideAgyTool(event, { mode, folders, reads, cwd, scriptPath, home, ...personaOf(env) });
+  // A call’s relative paths are read from the folder agy says the agent’s commands run in.
+  const from = typeof event?.cwd === 'string' && isAbsolute(event.cwd) ? event.cwd : cwd;
+  const check = decideAgyTool(event, { mode, folders, reads, cwd: from, scriptPath, home, ...personaOf(env) });
   if (check.decision === 'allow' || check.decision === 'deny') return check;
   if (!mcpUrl) return { decision: 'deny', reason: 'Postbox’s MCP URL is missing, so the hook couldn’t ask for permission.' };
   // The call’s id as the turn’s stream shows it, so Postbox holds the prompt to that call (#907).
@@ -257,7 +259,7 @@ async function evaluateHook(stdinText, { cwd = process.cwd(), env = process.env,
     return { decision: 'deny', reason: rpc?.error?.message || rpc?.result?.content?.[0]?.text || 'Postbox refused the permission request.' };
   const decision = JSON.parse(String(rpc?.result?.content?.[0]?.text ?? ''));
   if (decision?.behavior === 'allow') {
-    const overwrite = buildOverwrite(check, event?.toolCall?.args ?? {}, decision.updatedInput, { cwd, scriptPath, home });
+    const overwrite = buildOverwrite(check, event?.toolCall?.args ?? {}, decision.updatedInput, { cwd: from, scriptPath, home });
     if (overwrite === 'denied') return { decision: 'deny', reason: 'Postbox doesn’t allow editing Antigravity’s plugin, hook or settings files.' };
     return overwrite ? { decision: 'allow', overwrite } : { decision: 'allow' };
   }
