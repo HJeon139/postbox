@@ -162,6 +162,8 @@ export function runRecord({
     kind: isTargeted(scenario) ? 'targeted' : 'exploratory',
     ...gitInfo(root, git),
     agents: { model: streamModel(dollarStreams(facts)) ?? flag('agent-model'), effort: 'agentEffort' in facts ? facts.agentEffort : flag('agent-effort') },
+    // `agents` above is Claude’s streams alone, so each agent’s own backend, and the model the scenario gives it there.
+    backends: agentBackends(scenario),
     testerModel: flag('tester-model'),
     steps,
     stepCap: cap,
@@ -191,8 +193,23 @@ export function runRecord({
   };
 }
 
+/** `{ developer: 'codex:gpt-6-luna', critic: 'claude-code' }`. @param {{ agents?: string[], backends?: Record<string, { backend: string, model: string|null }> }} scenario */
+const agentBackends = ({ agents = [], backends = {} }) =>
+  Object.fromEntries(
+    [...new Set([...agents, ...Object.keys(backends)])].map((h) => [h, [backends[h]?.backend ?? 'claude-code', backends[h]?.model].filter(Boolean).join(':')]),
+  );
+
 /** A run folder’s scenario name: from its run.json, else its name after the time (2026-10-23T04-30-34-p0 → p0). */
 const scenarioOfDir = (dir) => basename(dir).replace(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, '');
+
+/** What a run’s agents ran on: Claude’s model and effort, and each agent’s backend where the run recorded it. @param {any} saved @param {any} rep @param {any[]} inits */
+const savedAgents = (saved, rep, inits) => ({
+  agents: {
+    model: saved.agents?.model ?? rep.agentModel ?? streamModel(inits) ?? null,
+    effort: saved.agents?.effort ?? rep.agentEffort ?? null,
+  },
+  ...(saved.backends ? { backends: saved.backends } : {}),
+});
 
 /**
  * A run’s record: its run.json, filled in from its report, findings and streams where run.json is missing or older,
@@ -223,10 +240,7 @@ export function readRun(dir, { scenarios } = {}) {
     kind: kind ?? 'exploratory',
     branch: saved.branch ?? null,
     commit: saved.commit ?? null,
-    agents: {
-      model: saved.agents?.model ?? rep.agentModel ?? streamModel(inits) ?? null,
-      effort: saved.agents?.effort ?? rep.agentEffort ?? null,
-    },
+    ...savedAgents(saved, rep, inits),
     testerModel: saved.testerModel ?? null,
     steps: saved.steps ?? rep.steps ?? (Array.isArray(findings.timeline) ? findings.timeline.length : 0),
     // What the run played (--phases, --phase, its step cap): a recheck checks only those, and rewrites run.json from

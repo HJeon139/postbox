@@ -4,14 +4,13 @@
 // `- backends: critic=kiro-cli:qwen3-coder-next, researcher=claude-code` puts agents on a backend other than the one a
 // fresh install picks, with a model if one follows the colon (#117). Agents it doesn’t name keep the default.
 //
-// A scenario that puts an agent on a backend other than Claude’s (the Kiro CLI today; agy and Codex as they come) is a
-// compatibility run. It checks that a harness still works with Postbox, and it costs that harness’s credits, so it runs
+// Regular runs put agents on Claude Code, Codex and Antigravity, which the owner pays for (15 December 2026). A scenario
+// that puts one on another backend (the Kiro CLI) is a compatibility run: it costs that harness’s credits, so it runs
 // only when asked (--compat), never as part of a regular pass.
 //
 // A backend can also be kept to version releases (RELEASE_ONLY): `--release`. Outside a release run, a scenario that
 // puts an agent on one is refused, and Postbox starts without it, so the tester can’t pick it in a sheet either. None is
-// today. The Antigravity CLI (#143) was, while it ran on a free tier; since 25 October 2026 the maintainer pays for it,
-// so it runs with --compat like Codex and the Kiro CLI.
+// today. The Antigravity CLI (#143) was, while it ran on a free tier; since 25 October 2026 the maintainer pays for it.
 //
 // How long a run is (see tests/uat/e2e/README.md, “How long a run is”): `- steps: N` in the header caps a scenario’s
 // steps, and --steps overrides it. `- chain-limit: 3` in the header starts the run’s Postbox with that cap of agent wakes
@@ -27,6 +26,7 @@
 // on a host: `- host: researcher` names it, `- host-triggers: …` replace its triggers then, and the text under a
 // `### On a host` heading replaces the phase’s text then (tools/uat/hosts-scenario.mjs).
 
+import { PERMISSION_MODES } from '../../server/permission-modes.mjs';
 import { MAX_HOP_LIMIT } from '../../shared/limits.mjs';
 import { filesOf } from './fixtures.mjs';
 import { expectsOf } from './picture-choice.mjs';
@@ -34,18 +34,19 @@ import { repoOf } from './repo-room.mjs';
 import { switchedTo } from './switch-triggers.mjs';
 import { judgeOf } from './visual-judge.mjs';
 
-/** The backend that runs Claude. Every other one makes a scenario a compatibility run. */
-export const CLAUDE_BACKENDS = new Set(['claude-code']);
+/** The backends a regular run’s agents may be on. Any other makes a scenario a compatibility run. */
+export const REGULAR_BACKENDS = new Set(['claude-code', 'codex', 'antigravity-cli']);
+
+/** Every backend a scenario puts agents on, at the start or by switching one there in a phase (#1315). @param {{ backends: Record<string, { backend: string }>, phases?: { triggers?: string[] }[] }} scenario */
+export const backendsIn = (scenario) => [
+  ...new Set([...Object.values(scenario.backends).map((b) => b.backend), ...switchedTo({ phases: scenario.phases ?? [] })]),
+];
 
 /**
- * The backends other than Claude’s that a scenario puts agents on, at the start or by switching one there in a phase
- * (#1315): empty for a regular scenario.
+ * The backends a scenario puts agents on that a regular run doesn’t: empty for a regular scenario.
  * @param {{ backends: Record<string, { backend: string }>, phases?: { triggers?: string[] }[] }} scenario
  */
-export const compatBackends = (scenario) =>
-  [...new Set([...Object.values(scenario.backends).map((b) => b.backend), ...switchedTo({ phases: scenario.phases ?? [] })])].filter(
-    (b) => !CLAUDE_BACKENDS.has(b),
-  );
+export const compatBackends = (scenario) => backendsIn(scenario).filter((b) => !REGULAR_BACKENDS.has(b));
 
 /**
  * `critic=codex:gpt-6-luna, researcher=claude-code`: the backend each named agent runs on, and its model.
@@ -99,6 +100,16 @@ function visualMeasure(meta) {
     // `- expects: words` (#983): the answer the first message should get, a picture or words (tools/uat/picture-choice.mjs).
     expects: expectsOf(meta.expects),
   };
+}
+
+/**
+ * Why a scenario can’t show what it’s for: it starts an agent in a mode Postbox retired, which runs as Auto, so the
+ * cards its phases wait for never come. Null for any other. @param {{ permissionModes: Record<string, string> }} scenario
+ */
+export function retiredMode({ permissionModes }) {
+  const [handle, mode] = Object.entries(permissionModes).find(([, m]) => !PERMISSION_MODES.includes(m)) ?? [];
+  if (!handle) return null;
+  return `This scenario starts @${handle} in “${mode}”, which Postbox retired (server/permission-modes.mjs): it runs as Auto, so the cards its phases wait for never come, and a run would show nothing. Rewrite those phases first.`;
 }
 
 export function parseScenario(md) {
@@ -165,7 +176,7 @@ const NO_BIN = '/nonexistent/postbox-release-only';
  */
 export function releaseGate(scenario, { release = false } = {}) {
   if (release) return { error: null, env: {} };
-  const gated = new Set(compatBackends(scenario).filter((b) => Object.hasOwn(RELEASE_ONLY, b)));
+  const gated = new Set(backendsIn(scenario).filter((b) => Object.hasOwn(RELEASE_ONLY, b)));
   const on = Object.entries(scenario.backends).filter(([, b]) => gated.has(b.backend));
   if (on.length)
     return {

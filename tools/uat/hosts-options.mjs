@@ -15,13 +15,13 @@ import { checkDestination, checkHostSettings } from '../../shared/remote-setting
 import { forHosts } from './hosts-scenario.mjs';
 import { TAG_RE } from './hosts-stage.mjs';
 import { selectPhases } from './phases.mjs';
-import { compatBackends } from './scenario.mjs';
+import { backendsIn } from './scenario.mjs';
 
 /** A checkout with no tags, for a caller that gives none. */
 const NO_TAGS = { current: () => '', versionAt: () => null };
 
 /** Scenarios host mode refuses by name: Codex’s, and the rooms with a Kiro or an Antigravity agent. */
-export const NOT_ON_HOSTS = ['codex', 'mixedroom', 'geminiroom'];
+export const NOT_ON_HOSTS = ['mixedroom', 'geminiroom'];
 const UNITS = { ms: 1, s: 1000, min: 60_000, h: 3_600_000, d: 86_400_000, days: 86_400_000 };
 
 /**
@@ -175,7 +175,7 @@ export function hostsOf(opt) {
  * @param {string} name  the scenario’s file name @param {{ backends: Record<string, { backend: string }> }} scenario
  */
 export function refusal(name, scenario) {
-  const other = compatBackends(scenario);
+  const other = backendsIn(scenario).filter((b) => b !== 'claude-code');
   if (!NOT_ON_HOSTS.includes(name) && !other.length) return null;
   return `--host runs Claude Code agents only, and ${other.length ? `this scenario puts agents on ${other.join(' and ')}` : `“${name}” needs a CLI other than Claude Code`}. Run it without --host, or pick a Claude-only scenario such as remotehosts, p0 or workroom.`;
 }
