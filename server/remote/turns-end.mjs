@@ -7,7 +7,7 @@ import { needHost, releaseHost } from './turns-need.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { caughtUp } from './turns-replay.mjs';
 import { whenBack } from './turns-resume.mjs';
-import { ON_HOST, mayBeOnHost, rememberEnded, remoteError, remoteOf, unconfirmed, updateRemote } from './turns-shared.mjs';
+import { mayBeOnHost, ON_HOST, rememberEnded, remoteError, remoteOf, unconfirmed, updateRemote } from './turns-shared.mjs';
 import { offsetAt } from './turns-start.mjs';
 import { askStop } from './turns-stops.mjs';
 

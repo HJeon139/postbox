@@ -1,18 +1,16 @@
 // The host broker during and after a takeover (#612): turn ownership by Postbox `instance` persisted in tools.jsonl,
 // new `read`, `ask`, `queue` and `prompt` calls while another Postbox drives the host, a reconnect after a drop and
-// daemon restart, `#759` relays, keyless takeovers, and an `ask` paused in admission across a takeover.
+// daemon restart, and `#759` relays. remote-broker-takeover-ask.test.mjs has the asked calls’ edge cases.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { createDaemon } from '../server/remote/host/daemon.mjs';
 import { encode, hostPaths, MESSAGE_FILE, message, PROTOCOL_VERSION, TURN_FILES } from '../shared/remote-protocol.mjs';
 import { FIXTURE_PROMPT, readMessages } from './fake-daemon.mjs';
 import { inProcessDaemon, socketShim } from './remote-broker-daemon-setup.mjs';
-import { BLOCK, BOOT, connectShim, makeBroker, makeHome, TOKEN, until, VERSION } from './remote-broker-fixtures.mjs';
-import { holdingIo, reached } from './remote-settle-io.mjs';
+import { BLOCK, TOKEN, until, VERSION } from './remote-broker-fixtures.mjs';
 import { hostHome } from './socket-base.mjs';
 
 const ME = 'a'.repeat(32);
@@ -78,15 +76,20 @@ async function makeRoom() {
   };
 }
 
+/** ME’s running turn t1, with a snapshot to read from, and its shim. */
+async function startWithSnapshot(r) {
+  const first = r.postbox({ instance: ME });
+  await first.msgs.next('welcome');
+  first.send('snapshot', { turn: 't1', home: 'th', threads: [{ id: 'th', items: [{ id: 'i1', line: 'You: hello', text: 'You: hello' }] }] });
+  first.send('start', { turn: 't1', harness: 'claude-code', folder: r.work, argv: [], env: {}, stdin: 'file', files: [{ name: MESSAGE_FILE, text: '{}\n' }] });
+  await first.msgs.next('started');
+  return r.shim();
+}
+
 test('#612 while another Postbox drives the host, the running turn’s new read answers offline, its ask gets the takeover reason, and its queue and prompt wait', async () => {
   const r = await makeRoom();
   try {
-    const first = r.postbox({ instance: ME });
-    await first.msgs.next('welcome');
-    first.send('snapshot', { turn: 't1', home: 'th', threads: [{ id: 'th', items: [{ id: 'i1', line: 'You: hello', text: 'You: hello' }] }] });
-    first.send('start', { turn: 't1', harness: 'claude-code', folder: r.work, argv: [], env: {}, stdin: 'file', files: [{ name: MESSAGE_FILE, text: '{}\n' }] });
-    await first.msgs.next('started');
-    const s = await r.shim();
+    const s = await startWithSnapshot(r);
 
     const taker = r.postbox({ instance: OTHER, takeover: true });
     await taker.msgs.next('welcome');
@@ -134,23 +137,27 @@ test('#612 while another Postbox drives the host, the running turn’s new read 
   }
 });
 
+/** ME’s turn with a queued call, an asked call and a prompt all unsettled, then ME’s link dropped and the daemon restarted. */
+async function parkAndRestart(r) {
+  const first = r.postbox({ instance: ME });
+  await first.msgs.next('welcome');
+  first.send('start', { turn: 't1', harness: 'claude-code', folder: r.work, argv: [], env: {}, stdin: 'file', files: [{ name: MESSAGE_FILE, text: '{}\n' }] });
+  await first.msgs.next('started');
+  const s = await r.shim();
+  s.shimSend('call', { id: 'q1', name: 'show_block', args: { block: BLOCK } });
+  await first.msgs.next('tool');
+  s.shimSend('call', { id: 'a1', name: 'search_assets', args: { query: 'x' } });
+  await first.msgs.next('tool');
+  s.shimSend('permission', { id: 'p1', request: FIXTURE_PROMPT });
+  await first.msgs.next('prompt');
+  first.input.end();
+  await r.restart();
+}
+
 test('#612 after a drop and daemon restart, another Postbox connecting settles a parked ask and leaves queued calls, prompts and expiries for the owner', async () => {
   const r = await makeRoom();
   try {
-    const first = r.postbox({ instance: ME });
-    await first.msgs.next('welcome');
-    first.send('start', { turn: 't1', harness: 'claude-code', folder: r.work, argv: [], env: {}, stdin: 'file', files: [{ name: MESSAGE_FILE, text: '{}\n' }] });
-    await first.msgs.next('started');
-    const s1 = await r.shim();
-    s1.shimSend('call', { id: 'q1', name: 'show_block', args: { block: BLOCK } });
-    await first.msgs.next('tool');
-    s1.shimSend('call', { id: 'a1', name: 'search_assets', args: { query: 'x' } });
-    await first.msgs.next('tool');
-    s1.shimSend('permission', { id: 'p1', request: FIXTURE_PROMPT });
-    await first.msgs.next('prompt');
-
-    first.input.end();
-    await r.restart();
+    await parkAndRestart(r);
     const s2 = await r.shim();
 
     // OTHER connects (no takeover flag needed: no driver is attached).
@@ -188,99 +195,5 @@ test('#612 after a drop and daemon restart, another Postbox connecting settles a
     assert.equal((await relay.msgs.next('tool')).id, 'q1');
   } finally {
     await r.done();
-  }
-});
-
-test('#612 a keyless takeover settles a parked ask inside Conn.close, and an ask paused in admission settles as taken-over when it resumes', async () => {
-  const h = makeHome();
-  try {
-    h.turn('t1');
-    let cur = ME;
-    const k = makeBroker(h, { driverInstance: () => cur });
-    await k.b.starting('t1', ME);
-    const holdCall = holdingIo((c) => c.kind === 'appendFile' && c.path.endsWith(TURN_FILES.tools));
-    const k2 = makeBroker(h, { io: holdCall.io, driverInstance: () => cur });
-    await k2.b.load([{ turn: 't1', state: 'running' }]);
-    const s = connectShim(k2.b, 't1');
-    await s.next('welcome');
-    const pending = s.call('a_race', 'search_assets', { query: 'race' });
-    pending.catch(() => {});
-    await reached(holdCall);
-    // Another Postbox takes over while the call record is still writing.
-    cur = OTHER;
-    holdCall.release();
-    await until(() => s.got.some((m) => m.type === 'result' && m.id === 'a_race') || k2.sent.some((m) => m.type === 'tool' && m.id === 'a_race'), 'a_race');
-    assert.equal(
-      k2.sent.some((m) => m.type === 'tool' && m.id === 'a_race'),
-      false,
-      'an ask whose call record finished after takeover isn’t sent to OTHER',
-    );
-    const res = await pending;
-    assert.equal(res.ok, false);
-    assert.match(res.text, /Another Postbox took over this host/);
-  } finally {
-    await h.done();
-  }
-
-  // Keyless takeover on createDaemon: driverLost('taken-over') still settles a parked ask.
-  const home = hostHome('pbkeyless-');
-  const p = hostPaths(home, VERSION);
-  mkdirSync(p.root, { recursive: true, mode: 0o700 });
-  writeFileSync(p.token, TOKEN, { mode: 0o600 });
-  const work = join(home, 'work');
-  mkdirSync(work);
-  const daemon = createDaemon({
-    home,
-    version: VERSION,
-    logind: () => ({ killUserProcesses: null, linger: null }),
-    async launchRunner(o) {
-      writeFileSync(o.paths.turn(o.turn, TURN_FILES.runner), JSON.stringify({ turn: o.turn, version: VERSION, pid: 5001, bootId: BOOT, startTime: 1 }));
-      return { pid: 5001, scoped: false, lingerOff: false };
-    },
-    askRunner: async () => true,
-    proc: { sameProcess: async () => true, bootId: () => null, toolGroups: () => [], liveGroups: () => [] },
-    findPrograms: async () => ({
-      node: { path: '/usr/bin/node', version: 'v22.12.0' },
-      harnesses: [{ name: 'claude-code', path: '/usr/bin/claude', version: '2.1.300', looked: [] }],
-      problems: [],
-    }),
-    probeLoginPath: async () => ({ ok: false, why: 'test' }),
-    kill: () => {},
-    log: () => {},
-  });
-  try {
-    await daemon.start();
-    const open = (extra = {}) => {
-      const input = new PassThrough();
-      const output = new PassThrough();
-      daemon.connect({ input, output });
-      const msgs = readMessages(output);
-      const send = (type, body = {}) => input.write(encode(message('postbox-to-daemon', type, body)));
-      send('hello', { version: PROTOCOL_VERSION, token: TOKEN, ...extra });
-      return { msgs, send };
-    };
-    const a = open();
-    await a.msgs.next('welcome');
-    a.send('start', { turn: 't1', harness: 'claude-code', folder: work, argv: [], env: {}, stdin: 'file', files: [{ name: MESSAGE_FILE, text: '{}\n' }] });
-    await a.msgs.next('started');
-    const s = socketShim(daemon);
-    s.shimSend('hello', { token: readFileSync(p.turn('t1', TURN_FILES.shimToken), 'utf8'), turn: 't1', shim: 'k'.repeat(32) });
-    await until(() => s.got.find((m) => m.type === 'welcome'), 'shim welcome');
-    s.shimSend('call', { id: 'a1', name: 'search_assets', args: { query: 'x' } });
-    await a.msgs.next('tool');
-    const b = open({ takeover: true });
-    await b.msgs.next('welcome');
-    await until(() => s.got.some((m) => m.type === 'result' && m.id === 'a1') || b.msgs.messages.some((m) => m.type === 'tool' && m.id === 'a1'), 'a1');
-    assert.equal(
-      b.msgs.messages.some((m) => m.type === 'tool' && m.id === 'a1'),
-      false,
-      'a parked ask isn’t resent to the taker',
-    );
-    const r1 = s.got.find((m) => m.type === 'result' && m.id === 'a1');
-    assert.equal(r1?.ok, false);
-    assert.match(r1?.text ?? '', /Another Postbox took over this host/);
-  } finally {
-    await daemon.close();
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 });
   }
 });

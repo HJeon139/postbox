@@ -153,6 +153,17 @@ async function takeOverAndWork(b, hd, during = async () => {}) {
   await until(() => b.se().remoteTurn?.state === 'done', 'B’s turn to finish');
 }
 
+/** A queued and an asked call reach the host while Postbox’s replies are held back, so both are unsettled at a takeover. */
+async function parkQueueAndAsk(hd, shim) {
+  hd.setHoldReplies(true);
+  shim.shimSend('call', { id: 'q1', name: 'show_block', args: { block: BLOCK } });
+  const ack = await until(() => shim.got.find((m) => m.type === 'result' && m.id === 'q1'), 'the queued ack');
+  assert.equal(ack.ok, true);
+  shim.shimSend('call', { id: 'a1', name: 'search_assets', args: { query: 'plan' } });
+  await until(() => hd.daemon.broker.pending.tools.length === 2, 'both calls parked in the broker');
+  hd.setHoldReplies(false);
+}
+
 test('#612 a takeover refuses an unsettled ask with the takeover reason, keeps a queued show_block for its own Postbox, and shows it once taken back', async () => {
   const hd = await makeHostDaemon();
   const a = makeWorkstation(hd);
@@ -163,14 +174,7 @@ test('#612 a takeover refuses an unsettled ask with the takeover reason, keeps a
     const turn = a.se().remoteTurn.turn;
     const shim = await hd.shimFor(turn);
 
-    // Both calls reach the host while A’s replies are held back, so both are unsettled when B takes over.
-    hd.setHoldReplies(true);
-    shim.shimSend('call', { id: 'q1', name: 'show_block', args: { block: BLOCK } });
-    const q1Ack = await until(() => shim.got.find((m) => m.type === 'result' && m.id === 'q1'), 'the queued ack');
-    assert.equal(q1Ack.ok, true);
-    shim.shimSend('call', { id: 'a1', name: 'search_assets', args: { query: 'plan' } });
-    await until(() => hd.daemon.broker.pending.tools.length === 2, 'both calls parked in the broker');
-    hd.setHoldReplies(false);
+    await parkQueueAndAsk(hd, shim);
 
     // Workstation B takes over the host and runs its own work there.
     await takeOverAndWork(b, hd);
@@ -187,7 +191,10 @@ test('#612 a takeover refuses an unsettled ask with the takeover reason, keeps a
     assert.doesNotMatch(a1Res.text, /stopped or has ended/);
 
     // Workstation B neither showed the block nor wiped it from the host’s queue.
-    assert.equal(b.store.items(b.t.id).some((i) => i.kind === 'block'), false);
+    assert.equal(
+      b.store.items(b.t.id).some((i) => i.kind === 'block'),
+      false,
+    );
     assert.deepEqual(
       hd.daemon.broker.pending.tools.map((x) => x.id),
       ['q1'],
