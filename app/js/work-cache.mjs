@@ -9,7 +9,7 @@ const byState = new WeakMap();
 export function workCache(state, convId) {
   let rooms = byState.get(state);
   if (!rooms) byState.set(state, (rooms = new Map()));
-  if (!rooms.has(convId)) rooms.set(convId, { byId: new Map(), ordered: [], requests: new Set(), overviewRequests: new Set() });
+  if (!rooms.has(convId)) rooms.set(convId, { byId: new Map(), ordered: [], requests: new Set(), overviewRequests: new Set(), readers: new Set() });
   return rooms.get(convId);
 }
 
@@ -35,7 +35,7 @@ export function hearWork(state, type, data, seq) {
   const watched = overview || cache.overviewRequests.size;
   const was = watched && type === 'work.patch' && known && known.seq < seq ? { ...known.entry } : null;
   const changed = applyLiveEntry(state, cache, type, data, id, known, seq);
-  if (!watched) return changed;
+  if (!watched) return changed || cache.readers.size > 0;
   const event = { type, data: type === 'work.add' ? { ...data, entry: { ...data.entry } } : data, seq, known: was };
   for (const pending of cache.overviewRequests) pending.push(event);
   if (overview) applyWorkOverview(overview, event, state.work[convId] ?? []);

@@ -9,6 +9,7 @@ import { searchText } from '../shared/search-text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { publicItems } from './public-state.mjs';
+import { workDetail } from './work-detail.mjs';
 import { workHistory } from './work-history.mjs';
 import { workOverview } from './work-overview.mjs';
 
@@ -105,6 +106,7 @@ export function itemsRoute(store, search, path, method, url, headers, getGit = a
   const threadId = decodedId(m[1]);
   if (threadId === null || !Object.hasOwn(store.state.threads, threadId)) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');
   if (m[2] === 'work' && url.searchParams.has('overview')) return workOverview(store, threadId, url.searchParams, getGit);
+  if (m[2] === 'work' && url.searchParams.has('detail')) return workDetail(store, threadId, url.searchParams, getGit);
   if (m[2] === 'work') return workHistory(store, threadId, url.searchParams);
   const list = publicItems(store.state, threadId);
   if (!list) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');

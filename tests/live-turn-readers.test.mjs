@@ -234,6 +234,7 @@ const KINDS = {
   ],
   'view-app/consent.mjs': [['showCard:rt.turns.get'], 'identity'],
   'wake-cards.mjs': [['needsCard:rt.turns.has'], 'the ring'],
+  'work-detail.mjs': [['projectPage:[...row.turns]', 'workDetail:for-of:s.turns'], 'another list named turns: Work’s own rows'],
   'write-intent.mjs': [['<top>:rt.turns.get', '<top>:rt.turns.get', 'settledCall:rt.turns.get', 'settledCall:rt.turns.get'], 'identity'],
 };
 
