@@ -37,6 +37,8 @@ test('#120: a remote turn runs on the host: the stdio shim for Postbox’s serve
     argOf(start.argv, '--append-system-prompt'),
     /runs on a remote host, in \/home\/user\/postbox-work\/coder\. The folders added to this conversation \(\/Users\/someone\/notes\) are on Postbox’s computer/,
   );
+  // Nothing wakes an agent on a host when its background work ends yet (#1614), so it isn’t told that it’s woken.
+  assert.doesNotMatch(argOf(start.argv, '--append-system-prompt'), /Background work is fine/);
   assert.ok(start.argv.includes('--permission-prompt-tool') && !start.argv.includes('--permission-prompts'));
   assert.ok(start.argv.includes('--session-id'));
   assert.equal(start.argv[0], '-p', 'argv has no program: the daemon runs the claude it found');

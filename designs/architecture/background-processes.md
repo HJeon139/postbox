@@ -4,7 +4,7 @@ An agent whose background job is still running takes new messages right away. Th
 
 How, in one of two ways. Where a harness is shown to take a new message while its background work runs, its process stays alive and gets the message: that’s live input, and it comes first, for Claude Code on this computer. Where that isn’t proven, the turn ends when the model has replied, the job runs on, and its end wakes the agent that started it, once. Agents start background work their harness’s own way, with `run_in_background`, `&`, `nohup` or `tmux`, and Postbox adds no tool for it.
 
-**Where it stands:** proposed for [#1614](https://github.com/HJeon139/postbox/issues/1614), and nothing here is built. On `main` an agent is held busy for its background work on every backend but Codex, as “The problem” lists. The first step’s open questions were decided on 8 December 2026, after review by the team’s agents and the owner’s approval: “The first step” says what was decided, and the reference design is on [#1975](https://github.com/HJeon139/postbox/issues/1975#issuecomment-7528622216). The checks before it were run on Claude Code 2.1.339 the same day. **What’s next:** recording the two checks still open, then the step, in the slices “The order of the first step” lists.
+**Where it stands:** for [#1614](https://github.com/HJeon139/postbox/issues/1614). The first step, live input for Claude Code on this computer, is built ([#2128](https://github.com/HJeon139/postbox/pull/2128), [#2158](https://github.com/HJeon139/postbox/pull/2158), [#2160](https://github.com/HJeon139/postbox/pull/2160), [#2165](https://github.com/HJeon139/postbox/pull/2165), [#2166](https://github.com/HJeon139/postbox/pull/2166), [#2172](https://github.com/HJeon139/postbox/pull/2172), [#2173](https://github.com/HJeon139/postbox/pull/2173)), except its third slice, a message during a turn ([#1975](https://github.com/HJeon139/postbox/issues/1975)). On every other backend, and for Claude Code on a host, an agent is held as “The problem” lists. The first step’s design was decided on 8 December 2026, after review by the team’s agents and the owner’s approval, and the reference design is on [#1975](https://github.com/HJeon139/postbox/issues/1975#issuecomment-7528622216). **What’s next:** runs of the `longcheck` scenario with and without the guide’s new section (“The guide and intent.md”), then step 2, Claude Code on a host.
 
 **How this document got here:**
 - An earlier draft added four Postbox tools and a launcher. On [#1615](https://github.com/HJeon139/postbox/pull/1615) the owner directed that Postbox integrate with each harness instead, because agents use their harness’s own way and fumble Postbox-specific mechanisms.
@@ -19,7 +19,7 @@ Postbox ends a turn only when the harness’s process closes (the `child.on('clo
 
 | Backend | What holds the agent after its reply, on `main` | The longest a message waits |
 |---|---|---|
-| Claude Code, this computer | The CLI stays alive until its background tasks end, then reports them in a turn of its own | The job’s whole run. Postbox sets no bound |
+| Claude Code, this computer | Nothing, since the first step. Before it, the CLI stayed alive until its background tasks ended, then reported them in a turn of its own | Before the first step, the job’s whole run, with no bound. Since then, only while the agent itself waits in its turn (“The guide and intent.md”) |
 | Claude Code, on a host | The same wait, on the host | 2 h. Then the turn is stopped as hung (#847, `server/remote/turns-background.mjs`) |
 | Kiro and Antigravity, this computer | An unredirected `cmd &` holds the CLI’s pipes, so `close` comes only when `cmd` ends | The job’s whole run. No bound |
 | Kiro, on a host | Not verified. The host’s runner ends the harness at `exit`, not `close` (`server/remote/host/runner-turn.mjs`), so the held-`close` wait probably doesn’t exist there | Not verified. A quiet turn on a host with no running step is stopped as hung after the host’s `stallTimeout`, 15 minutes by default (`shared/remote-settings.mjs`, `server/remote/turns-resume.mjs`) |
@@ -367,8 +367,12 @@ Stopping a job:
 
 ## The guide and intent.md
 
-- **A backend whose step has landed** gets one line in its guide: “Background work is fine: you’re woken when it ends.” It’s true under both fixes: with live input the harness starts the turn that reports the job, and otherwise Postbox sends the wake. For Codex it replaces `TURN_ENDS`. Without it an agent that doesn’t know it’s woken polls its job with `sleep`, which holds its turn open as before.
-- **A backend whose step hasn’t landed** keeps what its guide says today.
+- **A backend whose step has landed** is told that background work is fine, since it’s woken when it ends. It’s true under both fixes: with live input the harness starts the turn that reports the job, and otherwise Postbox sends the wake. For Codex it replaces `TURN_ENDS`.
+- **Claude Code on this computer** is told in two places (`server/adapters/guide.mjs`), which its adapter asks for with `jobsWake`:
+  - `LONG_COMMANDS`, a section of the system prompt: start a long command with `run_in_background` and no `&` or `nohup` in it, don’t wait for it in the turn, and say what’s running and what’s left to do before ending the turn.
+  - `JOBS_WAKE`, a sentence in each turn’s message in a room. The line before it said nothing wakes an agent to do what it left for later, which was no longer true. It also reaches a conversation whose system prompt Claude Code recorded before the section existed. An agent alone in such a conversation is told only after a compaction.
+- **Why the first step wasn’t enough without it.** Claude Code’s transcripts of the UAT runs of 14 December 2026 (CLI 2.1.339) have 26 calls of a minute or more, in 10 sessions, that waited for something, 142 minutes in all, as `heldWithin` in `tools/uat/full-check-log.mjs` counts them. Most were `until grep -q … ; do sleep 10; done` on a job the agent had started itself. One agent wrote that its turn “would otherwise end with nothing to bring me back”. Others had put `( … ) &` inside a background call, so Claude Code reported the wrapper’s end. Which Postbox version those runs used isn’t recorded here.
+- **A backend whose step hasn’t landed**, and Claude Code on a host, keeps what its guide says today.
 - **designs/intent.md** states the rule under “Function first”, says in its sessions row that background work isn’t busy, and says in its scheduled-wake row that a kept job’s end wakes its agent. Each marks what’s planned.
 
 ## How it’s tested
@@ -396,6 +400,8 @@ The first step, live input for Claude Code on this computer:
 - **`tests/process/`, with real processes:** Stop of a running turn reaches the live process and its shells, and a job’s own Stop reaches it while no turn runs.
 - **Unit tests:** the one queue per process, and the agent’s state words.
 - **A browser spec** for “job running: …” on a free agent, run plain and with `POSTBOX_STREAM_LAG=300`.
+
+What agents do with it is their choice, so only a run with real agents shows it: the [`longcheck` scenario](../../tests/uat/e2e/scenarios/longcheck.md) has an agent run a four-minute check while the person, then another agent, sends it a question. `long-command-waits` says how long its turn was held and how long each message waited, `message-held-by-wait` finds a message that waited behind it, and `check-result-dropped` finds an agent that ended its turn and never came back to the check. No run has been made yet.
 
 Ending the turn at the reply:
 - **The room outcome, through the normal turn path,** with recorded Claude Code streams.
@@ -434,5 +440,5 @@ None of these stops messages piling up behind a background job, so none is part 
 
 - When a live check is run: its result goes in its table here, pass or fail, and a failed check changes its step in the same change.
 - If a kept job’s Stop is seen to stop the wrong shell, or a wake names the wrong job, build the exact matching under “Later, not part of #1614”.
-- If agents are seen holding their turns open with `sleep` after their backend’s step lands, the guide line isn’t working, and the fix is there.
+- If agents that have the guide’s section still hold their turns open with `sleep`, or leave a check running and never come back to it, the wording isn’t working. Change it against `longcheck` first. Reaching an agent during its turn (#1975) helps less here: a message is read when the call that’s running returns, and one `sleep` loop runs for up to ten minutes.
 - If a wait in “When a turn still waits” is measured holding messages after its backend’s step, it moves up the order ahead of whatever is next.
