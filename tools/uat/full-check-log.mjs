@@ -31,6 +31,7 @@ function callsOf(f) {
       }
       if (!Array.isArray(e?.message?.content)) continue;
       const at = Date.parse(e.timestamp);
+      if (!Number.isFinite(at)) continue;
       for (const b of e.message.content) {
         if (b?.type === 'tool_use')
           calls.set(b.id, {
@@ -75,14 +76,21 @@ const holds = (c) => {
 };
 
 /**
- * The part of each of the agent’s waiting calls that fell within a stretch, in ms. A call that hasn’t returned runs to
- * the stretch’s end. @param {any} f @param {string} handle @param {number} from @param {number} to
+ * How long the agent’s waiting calls held its turn within a stretch, in ms: calls it made at once count once, and one
+ * that hasn’t returned runs to the stretch’s end. @param {any} f @param {string} handle @param {number} from @param {number} to
  */
 export function heldWithin(f, handle, from, to) {
-  return (callsOf(f).get(handle) ?? [])
+  const spans = (callsOf(f).get(handle) ?? [])
     .filter(holds)
-    .map((c) => Math.min(c.to ?? to, to) - Math.max(c.from, from))
-    .filter((ms) => ms > 0);
+    .map((c) => ({ from: Math.max(c.from, from), to: Math.min(c.to ?? to, to) }))
+    .sort((a, b) => a.from - b.from);
+  let held = 0;
+  let reached = from;
+  for (const s of spans) {
+    held += Math.max(0, s.to - Math.max(s.from, reached));
+    reached = Math.max(reached, s.to);
+  }
+  return held;
 }
 
 /** The time a session event gives, from this place in the history on. @param {any[]} events @param {number} i @param {string} sessionId */
@@ -130,9 +138,12 @@ export function activeAfter(f, handle, after) {
   return null;
 }
 
-/** The latest time the history gives, so a check that has only just ended isn’t judged. @param {any} f */
+/**
+ * The last moment the run’s records cover, so a check that has only just ended isn’t judged: until, when the runner last
+ * read them, since a room that went quiet has no later event. @param {any} f
+ */
 export const lastSeen = (f) =>
   (f.events ?? []).reduce(
     (/** @type {number} */ t, /** @type {any} */ e) => Math.max(t, e?.data?.updatedAt ?? 0, e?.data?.item?.at ?? 0, e?.data?.entry?.at ?? 0),
-    0,
+    Number.isFinite(f.until) ? f.until : 0,
   );

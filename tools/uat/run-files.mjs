@@ -167,11 +167,19 @@ export function readTranscripts(facts, workspace) {
 /** Where a run folder keeps its agents’ transcript lines (keepTranscripts). @param {string} dir */
 const keptIn = (dir) => join(dir, 'transcripts');
 
+/** An agent’s line with only its shell calls and its waits for them, or null for a line with none. @param {any} e */
+function shellCalls(e) {
+  if (e?.type !== 'assistant' || !Array.isArray(e.message?.content)) return null;
+  const content = e.message.content.filter((/** @type {any} */ b) => b?.type === 'tool_use' && (b.name === 'Bash' || b.name === 'TaskOutput'));
+  return content.length ? { type: e.type, timestamp: e.timestamp, message: { content } } : null;
+}
+
 /**
  * Keeps the transcript lines the checks read in the run folder, for --recheck once the agents’ own transcripts have
  * gone: each agent’s user lines (its prompts, tool results and the lines Claude Code writes itself, as
- * tools/uat/room-delivery.mjs’s inputsOf reads them), in <dir>/transcripts/<handle>.jsonl.
- * Not its replies, which no check reads, nor a line cut short.
+ * tools/uat/room-delivery.mjs’s inputsOf reads them), and its shell calls, which tools/uat/full-check-log.mjs reads for
+ * who ran a command and how, in <dir>/transcripts/<handle>.jsonl. Not its replies or other calls, which no check reads,
+ * nor a line cut short.
  * @param {string} dir  @param {{ handle: string, lines: (string|object)[] }[]} transcripts
  */
 export function keepTranscripts(dir, transcripts) {
@@ -185,8 +193,9 @@ export function keepTranscripts(dir, transcripts) {
       } catch {
         continue;
       }
-      if (e?.type !== 'user') continue;
-      by.set(t.handle, [...(by.get(t.handle) ?? []), typeof l === 'string' ? l : JSON.stringify(l)]);
+      const line = e?.type === 'user' ? l : shellCalls(e);
+      if (!line) continue;
+      by.set(t.handle, [...(by.get(t.handle) ?? []), typeof line === 'string' ? line : JSON.stringify(line)]);
     }
   mkdirSync(keptIn(dir), { recursive: true });
   for (const [handle, lines] of by) writeFileSync(join(keptIn(dir), `${handle.replace(/[^\w-]/g, '_')}.jsonl`), `${lines.join('\n')}\n`);

@@ -41,4 +41,12 @@ test('the full check takes four minutes as shipped, finds the three wrong prices
   const passed = run(process.execPath, ['full-check.mjs']);
   assert.match(passed.stdout, /FULL CHECK PASSED: 24 products/);
   assert.equal(fullChecks({ workspace: dir }).length, 2);
+
+  // From a linked worktree, as each agent of a project gets: the record is in the repository’s own .git.
+  run('git', ['add', '.']);
+  run('git', ['-c', 'user.name=Agent', '-c', 'user.email=agent@example.com', 'commit', '-q', '-m', 'prices']);
+  run('git', ['worktree', 'add', '-q', 'linked']);
+  const linked = spawnSync(process.execPath, ['full-check.mjs'], { cwd: join(dir, 'linked'), encoding: 'utf8', timeout: 30_000 });
+  assert.match(linked.stdout, /FULL CHECK PASSED/, linked.stderr);
+  assert.equal(fullChecks({ workspace: dir }).length, 3);
 });

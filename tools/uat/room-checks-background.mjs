@@ -3,7 +3,7 @@
 // CHECKS and tools/uat/triggers.mjs’s TRIGGERS. Each reads a run of the price list’s full check
 // (tools/uat/full-check-log.mjs), so in any other run it finds nothing.
 //   message-held-by-wait    a message waited a minute or more while its agent kept its turn open for the check
-//   check-result-dropped    the check ended and its agent did nothing about it for two minutes
+//   check-result-dropped    the check ended and its agent was in no turn for two minutes after
 //   long-command-waits      not a defect: each check, how long its agent’s turn was held for it and what each message
 //                           waited, to compare two runs
 
@@ -17,7 +17,6 @@ export const HELD_MS = 60_000;
 /** How long an agent has to take up a check that ended. Claude Code starts that turn within seconds. */
 export const PICKED_UP_MS = 120_000;
 
-const sum = (/** @type {number[]} */ list) => list.reduce((a, b) => a + b, 0);
 const who = (/** @type {string} */ from) => (from === 'you' ? 'The person' : `@${from}`);
 /** The checks whose agent is known. @param {any} f */
 const known = (f) => fullChecks(f).flatMap((c) => (c.handle === null ? [] : [{ ...c, handle: c.handle }]));
@@ -26,7 +25,7 @@ const known = (f) => fullChecks(f).flatMap((c) => (c.handle === null ? [] : [{ .
 function heldFindings(f) {
   return known(f).flatMap((c) =>
     messagesDuring(f, c).flatMap((m) => {
-      const held = sum(heldWithin(f, c.handle, m.at, m.takenAt ?? lastSeen(f)));
+      const held = heldWithin(f, c.handle, m.at, m.takenAt ?? lastSeen(f));
       if (held < HELD_MS) return [];
       const until = m.takenAt === null ? 'and was still waiting when the records end' : `and was taken at ${clockOf(m.takenAt)}`;
       return [
@@ -62,7 +61,7 @@ function checkLine(f, c) {
   const waits = messagesDuring(f, c).map((m) => `${who(m.from)}’s ${m.takenAt === null ? 'wasn’t taken' : `waited ${lengthOf(m.takenAt - m.at)}`}`);
   const end = c.stopped ? 'stopped' : 'ended';
   const over = c.to === null ? 'still running when the records end' : `${end} after ${lengthOf(c.to - c.from)}`;
-  return `@${c.handle}’s check from ${clockOf(c.from)}, ${over}: its turn was held ${lengthOf(sum(heldWithin(f, c.handle, c.from, to)))} for it; messages: ${waits.join(', ') || 'none'}.`;
+  return `@${c.handle}’s check from ${clockOf(c.from)}, ${over}: its turn was held ${lengthOf(heldWithin(f, c.handle, c.from, to))} for it; messages: ${waits.join(', ') || 'none'}.`;
 }
 
 /** @param {any} f */

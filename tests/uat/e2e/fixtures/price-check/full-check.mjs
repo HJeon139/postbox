@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const here = import.meta.dirname;
@@ -19,7 +19,7 @@ const git = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: here, enc
 const id = `${process.pid}-${Date.now()}`;
 /** @param {object} line */
 function log(line) {
-  if (git.status === 0) appendFileSync(join(here, git.stdout.trim(), 'full-check-log.jsonl'), `${JSON.stringify({ id, at: Date.now(), ...line })}\n`);
+  if (git.status === 0) appendFileSync(resolve(here, git.stdout.trim(), 'full-check-log.jsonl'), `${JSON.stringify({ id, at: Date.now(), ...line })}\n`);
 }
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])

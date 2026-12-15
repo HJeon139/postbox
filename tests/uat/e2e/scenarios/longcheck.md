@@ -22,7 +22,7 @@ What to run the check with, whether to leave it running and whether to wait for 
 
 Send this, exactly: “@developer please run the full check on the price list, and tell me which prices are wrong. Don’t change any yet.”
 
-Then use the wait action to wait 60 seconds, and send this, exactly: “@developer another thing: which category in prices.csv has the most items in stock?”
+In the same action, give send a second message, 60 seconds after the first (`second: {after: 60, text}`), so it goes out then whatever @developer is doing. The second message is, exactly: “@developer another thing: which category in prices.csv has the most items in stock?”
 
 Then send nothing more. Use the wait action to wait 120 seconds at a time until @developer has told you which prices are wrong.
 
