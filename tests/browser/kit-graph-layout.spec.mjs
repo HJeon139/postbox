@@ -17,19 +17,21 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-const DENSE = `<main style="padding:12px"><div id="g"></div></main>
+/** An app that draws a dense graph, and then does what `then` says. */
+const dense = (then = '') => `<main style="padding:12px"><div id="g"></div></main>
 <script>
 postbox.ready.then(async () => {
   const nodes = Array.from({ length: 40 }, (_, i) => ({ id: 'd' + i, label: '节点' + i, group: i % 2 ? 'a' : 'b' }));
   const edges = nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id }));
   window.drew = await postbox.graph(document.getElementById('g'), { label: 'Dense graph', width: 360, height: 260, nodes, edges });
+  ${then}
 });
 </script>`;
 
 test('a graph drawn before its frame is laid out places its labels apart once it is', async ({ page }) => {
   const { rt, store } = app;
   const thread = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: 'Dense', personaIds: [arrange.persona(rt, 'researcher').id] });
-  const shown = rt.toolsFor(arrange.agentIn(rt, thread.id).id).show_app({ id: 'dense', title: 'Dense', code: DENSE });
+  const shown = rt.toolsFor(arrange.agentIn(rt, thread.id).id).show_app({ id: 'dense', title: 'Dense', code: dense() });
   expect(shown.ok, shown.message).toBe(true);
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
@@ -53,6 +55,8 @@ test('a graph drawn before its frame is laid out places its labels apart once it
   await expect.poll(() => page.frames().filter((f) => f.url().includes('/sandbox/app/dense/')).length).toBe(1);
   const inside = /** @type {import('@playwright/test').Frame} */ (page.frames().find((f) => f.url().includes('/sandbox/app/dense/')));
   await expect.poll(() => inside.evaluate(() => [/** @type {any} */ (window).postbox?.graph !== undefined, innerWidth])).toEqual([true, 0]);
+  // Not laid out by Postbox isn’t hidden by the app, which the graph doesn’t wait for.
+  expect(await inside.evaluate(() => getComputedStyle(document.documentElement).display)).not.toBe('none');
   // Long enough for an app that heard Postbox to have drawn.
   await expect.poll(() => inside.evaluate(() => document.querySelector('[data-node]') !== null || performance.now() > 4000)).toBe(true);
   await page.evaluate(() => document.getElementById('no-layout')?.remove());
@@ -63,4 +67,15 @@ test('a graph drawn before its frame is laid out places its labels apart once it
   });
   expect(overlaps, 'no two labels overlap').toBe(0);
   expect(await frame.locator('html').evaluate(() => /** @type {any} */ (window).drew?.nodes.length), 'and the app got what postbox.graph answers').toBe(40);
+});
+
+test('an app that hides its whole page until its graph is drawn gets its graph, and shows itself', async ({ page }) => {
+  const { rt, store } = app;
+  const thread = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: 'Hides', personaIds: [arrange.persona(rt, 'researcher').id] });
+  const code = `<style>html { display: none }</style>${dense("document.documentElement.style.display = 'block';")}`;
+  const shown = rt.toolsFor(arrange.agentIn(rt, thread.id).id).show_app({ id: 'hides', title: 'Hides', code });
+  expect(shown.ok, shown.message).toBe(true);
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  await expect(page.frameLocator('iframe.app-iframe').getByRole('img', { name: 'Dense graph' })).toBeVisible({ timeout: 15_000 });
 });

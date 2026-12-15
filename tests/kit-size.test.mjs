@@ -17,12 +17,14 @@ function page() {
   const sent = [];
   const waits = [];
   let boxes = 0;
+  let display = 'block';
   let id = 0;
   const doc = { scrollHeight: 0, getClientRects: () => ({ length: boxes }) };
   const context = vm.createContext({
     innerWidth: 0,
     innerHeight: 200,
     document: { documentElement: doc },
+    getComputedStyle: () => ({ display }),
     addEventListener: (type, fn) => on.set(type, [...(on.get(type) ?? []), fn]),
     setTimeout: (fn, ms) => {
       timers.push({ id: ++id, fn, ms });
@@ -40,6 +42,10 @@ function page() {
     waits,
     size: context.__pbSize((m) => sent.push(m.height)),
     whenLaidOut: () => context.__pbLaidOut(),
+    /** The app hides its own page, so its document has no boxes, laid out or not. */
+    hides() {
+      display = 'none';
+    },
     /** The frame’s window has a size; its document still has no boxes, and reads as tall as the window. */
     window() {
       context.innerWidth = 980;
@@ -144,4 +150,20 @@ test('in a page laid out already there’s nothing to wait for, so a graph is dr
   const p = page();
   p.laidOut(320);
   assert.equal(p.whenLaidOut(), undefined);
+});
+
+test('an app that hides its own page isn’t waited for, at once or while waiting, and reports no height until it shows itself', async () => {
+  const hidden = page();
+  hidden.window();
+  hidden.hides();
+  assert.equal(hidden.whenLaidOut(), undefined, 'it may show itself only once its graph is drawn');
+  hidden.fire('load');
+  hidden.later();
+  assert.deepEqual(hidden.sent, []);
+  const later = page();
+  const waiting = later.whenLaidOut();
+  later.hides();
+  later.later();
+  await waiting;
+  assert.equal(later.later(), 0);
 });

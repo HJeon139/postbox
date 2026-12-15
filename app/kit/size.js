@@ -11,18 +11,21 @@
   const LATEST_MS = 1000;
   /** Whether the app’s page is laid out, so a size measured in it is real. */
   const laidOut = () => innerWidth > 0 && document.documentElement.getClientRects().length > 0;
+  /** Whether the app hides its own page, as one may until it has drawn: no layout is coming until it shows itself. */
+  const hidden = () => getComputedStyle(document.documentElement).display === 'none';
   /** @type {Promise<void> | null} */
   let waiting = null;
   /**
-   * Nothing to wait for in a page that’s laid out, or a promise for when it is: one for all who ask meanwhile, so they
-   * go on in the order they asked, and a graph drawn again isn’t replaced by its first drawing.
+   * Nothing to wait for in a page that’s laid out, or that the app itself hides. Otherwise a promise for when it is, one
+   * for all who ask meanwhile, so they go on in the order they asked, and a graph drawn again isn’t replaced by its first
+   * drawing.
    */
   window.__pbLaidOut = () => {
-    if (waiting !== null || laidOut()) return waiting ?? undefined;
+    if (waiting !== null || laidOut() || hidden()) return waiting ?? undefined;
     waiting = new Promise((done) => {
       let wait = SOON_MS;
       const look = () => {
-        if (!laidOut()) {
+        if (!laidOut() && !hidden()) {
           setTimeout(look, wait);
           wait = Math.min(wait * 2, LATEST_MS);
           return;
