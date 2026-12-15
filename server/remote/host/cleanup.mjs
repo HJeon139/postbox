@@ -14,7 +14,8 @@
 //   and `.ack` stay, as do prompts.jsonl and tools.jsonl (the broker’s queue for Postbox, which may still owe a reply
 //   after the turn ends), until the folder goes.
 // - A turn folder whose newest file is older than logRetention is deleted whole, acked or not, unless its runner is
-//   still running: the runner holds its logs open, and it’s still Postbox’s turn.
+//   still running: the runner holds its logs open, and it’s still Postbox’s turn. Nor while a background job it kept
+//   runs (daemon-jobs.mjs): the folder holds the only record of its processes.
 // - A log over logMaxBytes. For a running turn, out.jsonl and in.jsonl can’t be cut safely: Postbox addresses lines by
 //   byte offset, so truncating would point every offset it holds at other bytes, and deleting a file the harness still
 //   has open frees no space until the harness exits. The runner can’t be told to stop writing, either. So the daemon
@@ -57,11 +58,37 @@ export const SWEEP_MS = 60_000;
  *   now?: () => number, log?: (line: string) => void,
  *   settings: () => { logRetention: number, logMaxBytes: number },
  *   sameProcess: (r: { pid: number, bootId: string, startTime: number }) => boolean | Promise<boolean>,
- *   stopTurn?: (turn: string) => Promise<unknown>, onCap?: (turn: string, text: string) => void }} o
+ *   keepsRunning?: (turn: string) => Promise<boolean>, stopTurn?: (turn: string) => Promise<unknown>, onCap?: (turn: string, text: string) => void }} o
  */
-export function createCleanup({ home, version, paths: p, now = Date.now, log = () => {}, settings, sameProcess, stopTurn = async () => {}, onCap = () => {} }) {
+export function createCleanup({
+  home,
+  version,
+  paths: p,
+  now = Date.now,
+  log = () => {},
+  settings,
+  sameProcess,
+  keepsRunning = async () => false,
+  stopTurn = async () => {},
+  onCap = () => {},
+}) {
   /** @type {Cleanup} */
-  const cl = { home, version, p, now, log, settings, sameProcess, stopTurn, onCap, ids: 0, capped: new Set(), linked: new Set(), queue: Promise.resolve() };
+  const cl = {
+    home,
+    version,
+    p,
+    now,
+    log,
+    settings,
+    sameProcess,
+    keepsRunning,
+    stopTurn,
+    onCap,
+    ids: 0,
+    capped: new Set(),
+    linked: new Set(),
+    queue: Promise.resolve(),
+  };
   return {
     readAck: (/** @type {string} */ turn) => serial(cl, () => readAck(cl, turn)),
     /** @param {string} turn @param {number} upTo */

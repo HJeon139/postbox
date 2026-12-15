@@ -31,10 +31,11 @@ import {
 } from '../shared/remote-protocol.mjs';
 import { checkHostPath, defaultHostSettings } from '../shared/remote-settings.mjs';
 import { CASES as OTHER_CASES, request, start, TOKEN } from './remote-protocol-cases.mjs';
+import { JOB_CASES } from './remote-protocol-cases-jobs.mjs';
 import { SIGNIN_CASES } from './remote-protocol-cases-signin.mjs';
 
 /** Every type’s cases: the sign-in messages’ are beside the rest (#1608). */
-const CASES = Object.fromEntries(Object.entries(OTHER_CASES).map(([ch, types]) => [ch, { ...types, ...SIGNIN_CASES[ch] }]));
+const CASES = Object.fromEntries(Object.entries(OTHER_CASES).map(([ch, types]) => [ch, { ...types, ...SIGNIN_CASES[ch], ...JOB_CASES[ch] }]));
 
 // ── Validators ──────────────────────────────────────────────────────────────────────
 

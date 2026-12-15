@@ -75,6 +75,11 @@
 //   the stop sent on the next one. A stop that comes while its turn’s start is under way waits for that start to
 //   answer, and the start launches nothing if its runner hadn’t launched yet. So `no-turn` to a stop means the turn
 //   won’t run there. The daemon keeps this in memory only: a restart ends the old channels too.
+// - A `stop` with `keep` ends a turn whose reply has come while the background jobs it names run on (#1614): the CLI is
+//   killed, each job’s processes are recorded in the turn’s folder, and `jobs { turn, jobs: [{ id, state }] }` says which
+//   still run. Postbox asks again with `jobs { turn }`, answered from what runs at that moment, so an end that came while
+//   Postbox was away needs no message of its own; `job-stop { turn, job }` stops one. A daemon that takes these says
+//   `keepsJobs` in its welcome; with one that doesn’t, Postbox waits for the CLI to exit, as before.
 // - Settings that the host enforces (HOST_ENFORCED) go in `hello.settings`, with remote-settings.mjs’s names, units
 //   and ranges; HOST_DEFAULTS applies to any not sent. The rest of a host’s settings stay on the laptop.
 // - `check` asks the daemon to run the host’s sign-in check, the signInCheck its driver’s hello sent, as an argument

@@ -3,6 +3,7 @@
 
 import { TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { readJson } from './daemon-files.mjs';
+import { signalJobs } from './daemon-jobs.mjs';
 import { fail, send } from './daemon-reply.mjs';
 import { scan } from './daemon-scan.mjs';
 import { stopTurn } from './daemon-stop.mjs';
@@ -57,7 +58,10 @@ async function stopAll(d) {
   // is scanned and stopped like the rest, never launched from files this removal deleted.
   while (d.starting.size) await Promise.all(d.starting.values());
   const records = [];
-  for (const t of (await scan(d)).filter((x) => x.state === 'running')) {
+  const turns = await scan(d);
+  // The jobs Postbox kept there: with their records deleted, nothing could find them again (#1614).
+  for (const t of turns) await signalJobs(d, t.turn, 'SIGKILL');
+  for (const t of turns.filter((x) => x.state === 'running')) {
     await stopTurn(d, t.turn);
     const rec = validateRunnerRecord(await readJson(d.p.turn(t.turn, TURN_FILES.runner)));
     if (rec.ok) records.push({ turn: t.turn, rec: rec.msg });

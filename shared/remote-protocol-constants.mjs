@@ -27,6 +27,9 @@ export const REMOTE_LIMITS = Object.freeze({
    * turn’s record of its calls (tools.jsonl), which a daemon reads whole when it restarts.
    */
   waitingCalls: 256,
+  /** The background jobs a stop may keep, as many as Postbox keeps on a session, and the length of each one’s command (#1614). */
+  jobs: 50,
+  commandChars: 8000,
   waitingCallBytes: 64 * MiB,
   callRecordBytes: 256 * MiB,
   /** One out.jsonl or in.jsonl line as text; a longer one is sent cut (see the header). A `write` line too. */
@@ -228,6 +231,8 @@ export const TURN_FILES = Object.freeze({
   start: 'start.json',
   /** The runner’s Unix socket. */
   socket: 'sock',
+  /** The background jobs Postbox kept when the turn ended, with their process groups (#1614). */
+  jobs: 'jobs.json',
   /** A silent runner’s silence, kept by the daemon across its restarts: { pid, bootId, at } (#872). */
   silence: 'silence.json',
   /** The turn’s own token, which its shims prove in their hello (#120): written by the daemon before start.json. */
