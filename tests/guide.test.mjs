@@ -219,6 +219,8 @@ test('#1614 an agent woken by its background work is told so, to start it plainl
   assert.match(g, /run_in_background/);
   assert.match(g, /no & or nohup/);
   assert.match(g, /Don’t wait for it in your turn/);
+  // The turn its end starts took no one’s message, so its reply goes back to no one (reply-back.mjs).
+  assert.match(g, /@mention any agent waiting for the result: that reply goes back to no one by itself/);
   // The room’s facts say nothing else wakes it, in every turn, so they name the exception too.
   const facts = turnFacts({ ...who, jobsWake: true });
   assert.match(facts, /since nothing wakes you to do it\. The exception is a command you started with run_in_background: its end wakes you,/);

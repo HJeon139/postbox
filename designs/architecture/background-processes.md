@@ -15,7 +15,7 @@ How, in one of two ways. Where a harness is shown to take a new message while it
 
 ## The problem
 
-Postbox ends a turn only when the harness’s process closes (the `child.on('close', …)` handler in `server/adapters/claude-code.mjs`, `kiro-cli.mjs` and `antigravity-cli.mjs`). Until then `Running.busy()` stays true, `Delivery.ready()` (`server/delivery.mjs`) returns false, and every message to the agent waits in its inbox.
+Except for Claude Code on this computer since the first step, Postbox ends a turn only when the harness’s process closes (the `child.on('close', …)` handler in `server/adapters/claude-code.mjs`, for a host, `kiro-cli.mjs` and `antigravity-cli.mjs`). Until then `Running.busy()` stays true, `Delivery.ready()` (`server/delivery.mjs`) returns false, and every message to the agent waits in its inbox.
 
 | Backend | What holds the agent after its reply, on `main` | The longest a message waits |
 |---|---|---|
@@ -369,9 +369,10 @@ Stopping a job:
 
 - **A backend whose step has landed** is told that background work is fine, since it’s woken when it ends. It’s true under both fixes: with live input the harness starts the turn that reports the job, and otherwise Postbox sends the wake. For Codex it replaces `TURN_ENDS`.
 - **Claude Code on this computer** is told in two places (`server/adapters/guide.mjs`), which its adapter asks for with `jobsWake`:
-  - `LONG_COMMANDS`, a section of the system prompt: start a long command with `run_in_background` and no `&` or `nohup` in it, don’t wait for it in the turn, and say what’s running and what’s left to do before ending the turn.
+  - `LONG_COMMANDS`, a section of the system prompt: start a long command with `run_in_background` and no `&` or `nohup` in it, don’t wait for it in the turn, and say what’s running and what’s left to do before ending the turn. The turn its end starts took no one’s message, so its reply goes back to no one (`server/reply-back.mjs`), and the agent is told to @mention whoever waits for the result.
   - `JOBS_WAKE`, a sentence in each turn’s message in a room. The line before it said nothing wakes an agent to do what it left for later, which was no longer true. It also reaches a conversation whose system prompt Claude Code recorded before the section existed. An agent alone in such a conversation is told only after a compaction.
-- **Why the first step wasn’t enough without it.** Claude Code’s transcripts of the UAT runs of 14 December 2026 (CLI 2.1.339) have 26 calls of a minute or more, in 10 sessions, that waited for something, 142 minutes in all, as `heldWithin` in `tools/uat/full-check-log.mjs` counts them. Most were `until grep -q … ; do sleep 10; done` on a job the agent had started itself. One agent wrote that its turn “would otherwise end with nothing to bring me back”. Others had put `( … ) &` inside a background call, so Claude Code reported the wrapper’s end. Which Postbox version those runs used isn’t recorded here.
+  - A job Postbox kept after a Stop or Send now is the exception: its CLI is gone, so its end starts no turn. The notice about it (`server/job-records.mjs`) says so, and to use `schedule_wake`.
+- **Why the first step wasn’t enough without it.** Claude Code’s transcripts of the UAT runs of 14 December 2026 (CLI 2.1.339) have 31 calls of a minute or more, in 11 sessions, that waited for something, 165 minutes in all, as `heldWithin` in `tools/uat/full-check-log.mjs` counts them. Most were `until grep -q … ; do sleep 10; done` on a job the agent had started itself. One agent wrote that its turn “would otherwise end with nothing to bring me back”. Others had put `( … ) &` inside a background call, so Claude Code reported the wrapper’s end. Which Postbox version those runs used isn’t recorded here.
 - **A backend whose step hasn’t landed**, and Claude Code on a host, keeps what its guide says today.
 - **designs/intent.md** states the rule under “Function first”, says in its sessions row that background work isn’t busy, and says in its scheduled-wake row that a kept job’s end wakes its agent. Each marks what’s planned.
 

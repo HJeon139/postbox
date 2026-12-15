@@ -86,7 +86,8 @@ const EVERYONE = ' @all wakes every agent here: write it only when each of them 
  * The exception to carryOn’s “nothing wakes you”, for an agent whose background work does. It’s in each turn’s message,
  * so it also reaches a conversation whose system prompt was recorded before LONG_COMMANDS was in it.
  */
-const JOBS_WAKE = ' The exception is a command you started with run_in_background: its end wakes you, so end your turn rather than wait for it.';
+const JOBS_WAKE =
+  ' The exception is a command you started with run_in_background: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.';
 
 /**
  * A team finishes while the person is away (intent.md, “Purpose”). Rooms stopped short of it in two ways
@@ -170,7 +171,7 @@ const LONG_COMMANDS = `## Long commands
 
 Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early.
 
-Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work. Never report a result you haven’t read.`;
+Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
 /**
  * Codex agents wrote less and less Markdown over a long room, and their hand-offs ran words together
