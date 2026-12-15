@@ -178,3 +178,42 @@ test('a refusal with no time waits for the reset its harness had just reported, 
   assert.ok((await started) >= until);
   stopTimers(f.rt);
 });
+
+test('an undated refusal takes the latest reset of the windows used up, and none when one of them doesn’t say or has reset', async () => {
+  const hour = 3_600_000;
+  const at = Date.now() + hour;
+  for (const [says, windows, until] of /** @type {[string, any[], number | null][]} */ ([
+    [
+      'the later of two',
+      [
+        { name: '5 h', used: 1, resetsAt: at },
+        { name: '7 d', used: 1, resetsAt: at + hour },
+      ],
+      at + hour,
+    ],
+    [
+      'one that doesn’t say',
+      [
+        { name: '5 h', used: 1, resetsAt: at },
+        { name: '7 d', used: 1 },
+      ],
+      null,
+    ],
+    ['one that has reset', [{ name: '5 h', used: 1, resetsAt: 1 }], null],
+    [
+      'one that has reset beside one used up',
+      [
+        { name: '5 h', used: 1, resetsAt: 1 },
+        { name: '7 d', used: 1, resetsAt: at },
+      ],
+      at,
+    ],
+  ])) {
+    const f = setup();
+    f.adapter.next.push(refusedUndated(windows));
+    f.rt.sendMessage(f.t.id, { text: '@beta go' });
+    await settle(f.rt);
+    assert.equal(f.rt.s.sessions[f.beta.id].quota?.until, until, says);
+    stopTimers(f.rt);
+  }
+});

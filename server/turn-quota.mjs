@@ -41,7 +41,7 @@ function quotaName(rt, se) {
  * Null when no window is used up, or one doesn’t say. @param {any} rt @param {string} key @returns {number | null}
  */
 function resetOf(rt, key) {
-  const full = (rt.s.quota?.[key]?.windows ?? []).filter((/** @type {any} */ w) => w.used >= 1 && !(w.resetsAt <= Date.now()));
+  const full = (rt.s.quota?.[key]?.windows ?? []).filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || w.resetsAt > Date.now()));
   return full.length && full.every((/** @type {any} */ w) => w.resetsAt) ? Math.max(...full.map((/** @type {any} */ w) => w.resetsAt)) : null;
 }
 
