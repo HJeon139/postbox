@@ -16,6 +16,7 @@ import { reviewFoot } from './review-bar.mjs';
 import { followOpen, newReviewDraft, reviewDraft, startComment, stopComment } from './review-draft.mjs';
 import { keepReviewDraft } from './review-draft-store.mjs';
 import { reviewBox } from './review-head.mjs';
+import { threadsInItem } from './review-places.mjs';
 import './review-press.mjs';
 import { holdFull } from './review-full-hold.mjs';
 import { inlineMd, itemWords, words } from './review-inline.mjs';
@@ -250,7 +251,7 @@ export function renderReview(now, item, ctx, kit) {
         const threads = threadsOf(u);
         if (!threads.length) return;
         if (g.type === 'table') el.after(h('tr.rv-thread-row', h('td.rv-gut'), h('td', { colspan: String(cols) }, threads)));
-        else el.append(...threads);
+        else threadsInItem(el, threads);
       });
       return [h('div.rv-line.rv-block', { role: 'listitem' }, h('span.g-ln', { 'aria-hidden': 'true' }), box), hiddenRows(g.hidden, g.depth).flat()];
     };

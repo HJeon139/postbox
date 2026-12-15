@@ -765,8 +765,8 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-thread:has(> .rv-one:only-child) { margin-bottom: 4px; }
 /* Threads on one line sit together, as Work’s rows do. What’s opened moves only what’s under it. */
 .rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -2px; }
-.rv-preview .rv-thread:has(> .rv-one:only-child) { margin-bottom: 0; }
-.rv-preview .rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -8px; }
+.rv-preview .md > .rv-thread:has(> .rv-one:only-child) { margin-bottom: 0; }
+.rv-preview .md > .rv-thread:has(> .rv-one:only-child) + .rv-thread[data-thread] { margin-top: -8px; }
 /* A thread is one line until it’s opened, as a row of Work’s is (.work-item). */
 .rv-one { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
 .rv-one:hover { background: var(--sunk); }
@@ -855,6 +855,14 @@ iframe.app-iframe:not(.live) { pointer-events: none; }
 .rv-preview:focus:not(:focus-visible) { outline: none; }
 .rv-preview .md p, .rv-preview .md li, .rv-preview .rv-thread { max-width: none; }
 .rv-preview .rv-thread { margin: 0; }
+/* In a list item, a table’s row or a quote, which have no gap of their own; and a quote’s dim color isn’t the comment’s. */
+.rv-preview :is(li, td, blockquote) > .rv-thread { margin: 6px 0; }
+.rv-preview blockquote .rv-thread { color: var(--text); }
+/* A small table widens for a comment in it, and one wider than the review scrolls under its comments.
+   The review is a container only with a comment in a table: every Preview as one cost each jump in a room a layout. */
+.md .md-table table:has(.rv-thread-row) { min-width: min(100%, 480px); }
+.rv-preview:has(.rv-thread-row) { container-type: inline-size; }
+.rv-preview td > .rv-thread { position: sticky; left: 10px; max-width: calc(100cqw - 22px); }
 .rv-preview .rv-sel { position: absolute; z-index: 2; }
 .rv-preview .md > *, .rv-preview .rv-fig { cursor: text; }
 ::highlight(rv-quote) { background-color: var(--mark); }
