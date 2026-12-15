@@ -1,120 +1,122 @@
-// What the person asked for, kept in front of an agent that a teammate woke (designs/architecture/walk-away-uat.md).
-// Such a turn’s request is the teammate’s message, and “your task is this turn’s request” made that the whole task: the
-// person’s own words were only in the agent’s earlier context, which a compaction drops, or were never given to an
-// agent the person didn’t address. So the turn carries them, in the person’s words, as facts of the room, and so does a
-// turn their “carry on” starts. A turn whose request says what they want has it already.
+// What the person has said, kept in front of every agent in every turn (designs/architecture/walk-away-uat.md). An
+// agent’s own memory of it goes at a compaction, and one that was never addressed, or joined late, never had it.
 //
-// The person may have a request open with each of several agents. A turn carries those it could be for: the agent’s own,
-// and that of the teammate who started it. Where neither is known, as for an agent a third one brought in, it carries
-// each agent’s. It never says one of several is everyone’s.
+// It’s a list, with nothing worked out: which message is the request, whom it’s for and whether a newer one replaces it
+// are the agent’s to judge. Postbox used to judge them, by length, recency and whom each was to. A later message then
+// took the goal’s place in every turn after it, and a turn the person started carried nothing from before (#2310).
+//
+// Each says whether the agents it’s to have answered it: they were given it, in a turn that ended. Without that, an agent
+// asked its teammates about requests they had answered long ago (tried live, 15 December 2026).
+//
+// The newest are whole, as many as fit. Each before them is a line, cut and never reworded, with the id that reads the
+// rest. What the turn gives anyway, the person’s messages that started it, isn’t given twice.
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
 
-/** The most of one request a turn carries: most are whole, and a long one’s start comes with the id that reads the rest. */
+/** The most of one message a turn carries whole. */
 export const ASK_CHARS = 1_500;
-/** The most of all of them together. */
-const ALL_CHARS = 3_000;
-/** A message shorter than this (“thanks”, “go on”) is given with the one before it to the same agent, which it’s about. */
-const SHORT = 120;
-/** The most messages a turn carries, and how many of the person’s newest it looks through for them. */
-const MOST = 3;
-const LOOKS = 20;
+/** The most of all the whole ones together, and of all the lines. Both together are about 1,000 tokens. */
+const WHOLE_CHARS = 2_000;
+const LINES_CHARS = 2_000;
+/** How much of an older message its line has. */
+const LINE = 100;
 
-/** @typedef {{ id: string, text: string, to: string[] }} Said  one message of the person’s, and whom it was to */
-/** @typedef {{ said: Said[], alone: boolean }} Asked  what a turn carries, and whether it’s all the person has open */
+/** @typedef {{ id: string, text: string, to: string[], answered?: boolean }} Said  one message of the person’s, whom it was to, and whether they’ve answered */
+/** @typedef {{ said: Said[], left: number }} Asked  the messages a turn carries, oldest first, and how many came before them */
 
-const NOTHING = Object.freeze({ said: [], alone: true });
-const isShort = (/** @type {unknown} */ text) => typeof text === 'string' && text.length < SHORT;
-const bare = (/** @type {unknown} */ handle) => String(handle ?? '').replace(/^@/, '');
+const NOTHING = Object.freeze({ said: [], left: 0 });
+
+/** The ids of the person’s messages a turn gives by itself. @param {any} message @returns {Set<string>} */
+const givenBy = (message) =>
+  new Set((message?.entries ?? message?.messages ?? (message ? [message] : [])).map((/** @type {any} */ p) => p.itemId).filter(Boolean));
 
 /**
- * Who started a turn: the ids of the person’s messages it gives, the teammates whose messages or reviews it gives, and
- * whether it says what they want by itself: they acted on a block in it, or its words are there. @param {any} message
- * @returns {{ ids: Set<string>, from: string[], says: boolean }}
+ * The person’s messages some agent here hasn’t answered: its entry waits, or its turn still runs or failed. It reads
+ * each inbox once as a turn starts, as Delivery does for what waits. @param {any} rt @param {string} conversationId
+ * @returns {Set<string>}
  */
-function startedBy(message) {
-  const parts = message?.entries ?? message?.messages ?? (message ? [message] : []);
-  const ids = new Set();
-  const from = [];
-  let says = false;
-  for (const p of parts) {
-    const event = p.message?.event ?? p.event;
-    // A review and a re-review are a teammate’s; an event with no sender is the person’s act on a block.
-    const sender = bare(event ? event.from : p.from);
-    if (p.kind === 'user' || (sender === 'you' && p.source === 'person')) {
-      ids.add(p.itemId);
-      if (typeof p.text === 'string' && !isShort(p.text)) says = true;
-    } else if (sender === 'you' || (event && !sender)) says = true;
-    else if (sender) from.push(sender);
+const unanswered = (rt, conversationId) =>
+  new Set(
+    rt.sessions
+      .in(conversationId)
+      .flatMap((/** @type {any} */ se) => rt.delivery.inbox(se.id))
+      .filter((/** @type {any} */ e) => e.source === 'person' && e.state !== 'delivered')
+      .map((/** @type {any} */ e) => e.itemId),
+  );
+
+/** The most messages that could fit, were each the shortest line. */
+const MOST = Math.ceil((WHOLE_CHARS + LINES_CHARS) / 20);
+
+/**
+ * The person’s messages where the turn runs, its conversation’s before a topic thread’s own. It reads only the newest of
+ * an index of them, so its cost doesn’t grow with the room. @param {any} rt @param {any} turn @returns {Asked}
+ */
+export function askedFor(rt, turn) {
+  const given = givenBy(turn.asked?.message);
+  let left = 0;
+  const said = rt.threads.lineage(turn.threadId).map((/** @type {string} */ id) => {
+    const here = markedItemsOf(rt.store.items(id), 'said');
+    left += Math.max(0, here.length - MOST);
+    return here.slice(-MOST);
+  });
+  const list = said
+    .reverse()
+    .flat()
+    .filter((/** @type {any} */ it) => !given.has(it.id));
+  const open = list.length ? unanswered(rt, rt.threads.lineage(turn.threadId).at(-1)) : new Set();
+  return {
+    said: list.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [], answered: Boolean(it.to?.length) && !open.has(it.id) })),
+    left,
+  };
+}
+
+/** One message as the turn gives it, whole up to `most`. @param {Said} m @param {number} most @param {string} rest */
+function line({ id, text, to, answered }, most, rest) {
+  const words = text.length > most ? `${text.slice(0, partEnd(text, most))}…${rest}` : text;
+  return `[${id}] To ${to.length ? to.join(' and ') : 'the room'}${answered ? ', answered' : ''}: ${words}`;
+}
+
+const oneLine = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * The messages as the turn gives them, newest first until each budget is full: whole ones, then lines. Once one doesn’t
+ * fit whole, none before it is whole, so the list reads in one order. @param {Asked} asked
+ */
+function fitted({ said, left }) {
+  /** @type {string[]} */
+  const whole = [];
+  /** @type {string[]} */
+  const lines = [];
+  let room = WHOLE_CHARS;
+  let i = said.length - 1;
+  for (; i >= 0; i--) {
+    const text = line(said[i], ASK_CHARS, ` (read_message { id: "${said[i].id}" } has the rest)`);
+    if (text.length > room) break;
+    room -= text.length;
+    whole.unshift(text);
   }
-  return { ids, from, says };
-}
-
-/**
- * The person’s newest messages where the turn runs, oldest first: in a topic thread, those there, and its
- * conversation’s before them only when nothing there says what they want. @param {any} rt @param {string} threadId
- * @returns {Said[]}
- */
-function saidIn(rt, threadId) {
-  /** @type {Said[]} */
-  let said = [];
-  for (const id of rt.threads.lineage(threadId)) {
-    const here = markedItemsOf(rt.store.items(id), 'said').slice(-LOOKS);
-    said = [...here.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [] })), ...said];
-    if (here.some((/** @type {any} */ it) => !isShort(it.text))) break;
+  room = LINES_CHARS;
+  for (; i >= 0; i--) {
+    const text = line({ ...said[i], text: oneLine(said[i].text) }, LINE, '');
+    if (text.length > room) break;
+    room -= text.length;
+    lines.unshift(text);
   }
-  return said;
+  return { whole, lines, before: left + i + 1 };
 }
-
-/** What the person has open with one agent: their newest request to it, and what they’ve said to it since. @param {Said[]} said @param {string} handle */
-function openWith(said, handle) {
-  const theirs = said.filter((m) => !m.to.length || m.to.includes(handle));
-  const from = theirs.findLastIndex((m) => !isShort(m.text));
-  return from < 0 ? [] : theirs.slice(from);
-}
-
-/**
- * What the person asked for, for a turn whose own request doesn’t say it. It reads the newest of an index of their
- * messages, so its cost doesn’t grow with the room.
- * @param {any} rt @param {any} turn @param {string} handle  the turn’s agent @returns {Asked}
- */
-export function askedFor(rt, turn, handle) {
-  const { ids, from, says } = startedBy(turn.asked?.message);
-  if (says) return NOTHING;
-  const said = saidIn(rt, turn.threadId);
-  if (said.some((m) => ids.has(m.id) && !isShort(m.text))) return NOTHING;
-  const everyone = [...new Set(said.flatMap((m) => m.to))];
-  const open = new Map(everyone.map((h) => [h, openWith(said, h)]));
-  const mine = openWith(said, handle);
-  const theirs = from.map((h) => openWith(said, h));
-  // A teammate the person never addressed works on someone’s request, and which isn’t recorded; so does this agent, woken
-  // by nobody’s message.
-  const unknown = theirs.some((asks) => !asks.length) || (!from.length && !mine.length);
-  const picked = new Set([...mine, ...theirs.flat(), ...(unknown ? [...open.values()].flat() : [])]);
-  const requests = new Set([...open.values(), mine].flatMap((asks) => asks.filter((m) => !isShort(m.text))));
-  // Requests before what was said since, when there’s no room for both.
-  const kept = new Set([...picked].sort((a, b) => Number(isShort(a.text)) - Number(isShort(b.text))).slice(0, MOST));
-  return { said: said.filter((m) => kept.has(m) && !ids.has(m.id)), alone: requests.size <= 1 };
-}
-
-/** One message as the turn gives it. @param {Said} m @param {number} most */
-function line({ id, text, to }, most) {
-  const words = text.length > most ? `${text.slice(0, partEnd(text, most))}… (read_message { id: "${id}" } has the rest)` : text;
-  return `[${id}] To ${to.length ? to.join(' and ') : 'the room'}: ${words}`;
-}
-
-const ONE = 'That’s what everyone’s work here is for, and it stays so until it’s done, however many agents raise something else.';
-const SEVERAL =
-  'The person has more than one request open. Each is for the agents it’s to, and for those they bring in: a teammate’s message is about theirs, unless it answers something you asked for yours. The one this turn is for stays so until it’s done, however many agents raise something else, and the others aren’t yours to drop or to take over.';
 
 /** The section a turn’s facts carry, or nothing. @param {Asked} [asked] */
-export function askedText({ said, alone } = NOTHING) {
-  if (!said.length) return '';
-  const most = Math.min(ASK_CHARS, Math.floor(ALL_CHARS / said.length));
-  return `## What the person asked for
+export function askedText(asked = NOTHING) {
+  if (!asked.said.length) return '';
+  const { whole, lines, before } = fitted(asked);
+  const earlier = before ? `${before} earlier ${before === 1 ? 'one isn’t' : 'ones aren’t'} listed: search_conversation finds one by its words.` : '';
+  const cut = lines.length ? `Cut to their start; read_message { id } has the rest:\n${lines.join('\n')}` : '';
+  return `## What the person has said here
 
-${said.map((m) => line(m, most)).join('\n\n')}
+Oldest first. “Answered” means the agent it’s to has replied, so a question is closed, but a job or a rule holds until it’s done or a later message changes it, however many agents raise something else. Where two disagree, the later one counts.
 
-${alone ? ONE : SEVERAL} Before you start or ask for work, check which part of it that serves. What serves none of it, however real, goes in the report in a line. Whoever leads checks each part is done before the last report.`;
+${[earlier, cut, ...whole].filter(Boolean).join('\n\n')}
+
+A message is for the agents it’s to, and for those they bring in. Don’t ask another agent about one it has answered, or do its work again. Before you start or ask for work, check which part of them that serves. What serves none of it, however real, goes in the report in a line. Whoever leads checks each part is done before the last report.`;
 }

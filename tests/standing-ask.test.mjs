@@ -1,4 +1,4 @@
-// What the person asked for, in a turn a teammate started (server/standing-ask.mjs).
+// What the person has said, in every turn (server/standing-ask.mjs).
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -14,111 +14,121 @@ const ASK =
 const OTHER =
   'Please rewrite the landing page so that it’s half as long, keep the three customer quotes, and tell me which sentences you cut and why each could go.';
 
-/** A conversation th with these items, newest last, and a topic thread tp off it. @param {any[]} items @param {any[]} [topic] */
-const room = (items, topic = []) => ({
+/** A conversation th with these items, newest last, and a topic thread tp off it. @param {any[]} items @param {any[]} [topic]
+ * @param {string[]} [open]  the ids of those not answered yet */
+const room = (items, topic = [], open = []) => ({
   store: { items: (/** @type {string} */ id) => ({ th: items, tp: topic })[id] ?? [] },
   threads: { lineage: (/** @type {string} */ id) => (id === 'tp' ? ['tp', 'th'] : [id]) },
+  sessions: { in: () => [{ id: 'se_1' }] },
+  delivery: { inbox: () => open.map((itemId) => ({ source: 'person', itemId, state: 'taken' })) },
 });
 const said = (id, text, to = ['developer']) => ({ id, kind: 'user', text, to });
-const batch = (...entries) => ({ asked: { message: { kind: 'input', entries } }, threadId: 'th' });
-const by = (from) => batch({ from, source: 'mention', itemId: 'it_m' });
-const byPerson = (...itemIds) => batch(...itemIds.map((itemId) => ({ from: 'you', source: 'person', itemId })));
-const asksOf = (items, turn, handle, topic) => askedFor(room(items, topic), turn, handle);
-const ids = (...args) => asksOf(...args).said.map((m) => m.id);
+const turnOf = (entries, threadId = 'th') => ({ asked: { message: { kind: 'input', entries } }, threadId });
+const byTeammate = (threadId) => turnOf([{ from: 'steward', source: 'mention', itemId: 'it_m' }], threadId);
+const byPerson = (...itemIds) => turnOf(itemIds.map((itemId) => ({ from: 'you', source: 'person', itemId })));
+const textOf = (items, turn, topic) => askedText(askedFor(room(items, topic), turn));
+/** The ids a section names, in its order. @param {string} text */
+const idsIn = (text) => [...text.matchAll(/^\[(\w+)\] To /gm)].map((m) => m[1]);
 
-test('a turn a teammate started carries what the person asked, in their words, from a topic thread too', () => {
-  const items = [said('it_1', ASK), { id: 'it_2', kind: 'agent', text: '118 times have no zone.' }];
-  assert.deepEqual(asksOf(items, by('steward'), 'developer'), { said: [{ id: 'it_1', text: ASK, to: ['developer'] }], alone: true });
-  assert.deepEqual(ids(items, { ...by('developer'), threadId: 'tp' }, 'critic'), ['it_1']);
-});
-
-test('a turn whose request says what the person wants has it already, and one their “carry on” starts gets the ask', () => {
-  assert.deepEqual(ids([said('it_1', ASK)], byPerson('it_1'), 'developer'), []);
-  assert.deepEqual(ids([said('it_1', ASK), said('it_2', 'I’m boarding now. Please carry on.')], byPerson('it_2'), 'developer'), ['it_1']);
-  const acted = { asked: { message: { kind: 'event', event: { blockId: 'b', action: 'submit' } } }, threadId: 'th' };
-  assert.deepEqual(ids([said('it_1', ASK)], acted, 'developer'), [], 'their answer to a block');
-  assert.deepEqual(ids([said('it_1', ASK)], batch({ from: 'you', source: 'answer' }), 'developer'), []);
-  assert.deepEqual(
-    ids([said('it_1', ASK)], { asked: { message: { kind: 'user', text: OTHER } }, threadId: 'th' }, 'developer'),
-    [],
-    'words given with no item',
-  );
-});
-
-test('with a request open with each of two agents, “go on” brings the one to that agent', () => {
-  const items = [said('it_x', ASK, ['alpha']), said('it_y', OTHER, ['beta']), said('it_go', 'Go on.', ['alpha'])];
-  assert.deepEqual(ids(items, byPerson('it_go'), 'alpha'), ['it_x']);
-  assert.equal(asksOf(items, byPerson('it_go'), 'alpha').alone, false, 'and it isn’t called everyone’s');
-});
-
-test('with a request open with each of two agents, a turn one starts for the other carries both, each with whom it’s to', () => {
-  const items = [said('it_x', ASK, ['alpha']), said('it_y', OTHER, ['beta'])];
-  for (const [from, handle] of [
-    ['alpha', 'beta'],
-    ['beta', 'alpha'],
-  ]) {
-    const asked = asksOf(items, by(from), handle);
-    assert.deepEqual([asked.said.map((m) => m.id), asked.alone], [['it_x', 'it_y'], false], `@${from} to @${handle}`);
-  }
-});
-
-test('an agent the person never addressed gets its teammate’s request, or each open one when that isn’t known', () => {
-  const items = [said('it_x', ASK, ['alpha']), said('it_y', OTHER, ['beta'])];
-  assert.deepEqual(ids(items, by('alpha'), 'critic'), ['it_x']);
-  assert.deepEqual(ids(items, by('critic'), 'steward'), ['it_x', 'it_y'], 'critic works on one of the two');
-  assert.deepEqual(ids(items, by('critic'), 'beta'), ['it_x', 'it_y'], 'and beta’s own may not be it');
+test('every turn carries what the person has said, whoever started it and whoever each message was to', () => {
+  const items = [said('it_1', ASK), { id: 'it_2', kind: 'agent', text: '118 times have no zone.' }, said('it_3', OTHER, ['beta']), said('it_4', 'Go on.', [])];
+  assert.deepEqual(idsIn(textOf(items, byTeammate())), ['it_1', 'it_3', 'it_4']);
+  assert.match(textOf(items, byTeammate()), /\[it_3\] To beta, answered: Please rewrite[\s\S]*\[it_4\] To the room: Go on\./);
   const wake = { asked: { message: { kind: 'wake', note: 'Look again.' } }, threadId: 'th' };
-  assert.deepEqual(ids(items, wake, 'alpha'), ['it_x'], 'a wake it scheduled is for its own');
-  assert.deepEqual(ids(items, wake, 'critic'), ['it_x', 'it_y']);
+  assert.deepEqual(idsIn(textOf(items, wake)), ['it_1', 'it_3', 'it_4']);
 });
 
-test('a teammate’s review, and being asked to look again, carry it as a teammate’s message does', () => {
-  for (const action of ['review', 'rereview']) {
-    const turn = { asked: { message: { kind: 'event', event: { blockId: 'b', action, from: 'beta' } } }, threadId: 'th' };
-    assert.deepEqual(ids([said('it_1', ASK, ['alpha'])], turn, 'alpha'), ['it_1'], action);
-  }
+test('#2310 the room of 16 December: an instruction to go on is there, after the older one to park that went to another agent', () => {
+  const items = [
+    said('it_goal', 'Please run the burndown with everyone here.', ['scrum-master']),
+    said('it_park', 'Quota is short: finish the open PRs, start nothing new, park #2096.', ['scrum-master']),
+    said('it_go', 'You’re on GPT again: go on with #2096.', ['builder-b']),
+    said('it_last', 'Withdraw the #2096 review.', ['builder-b', 'builder-d']),
+  ];
+  const text = textOf(items, byTeammate());
+  assert.deepEqual(idsIn(text), ['it_goal', 'it_park', 'it_go', 'it_last']);
+  assert.match(text, /\[it_go\] To builder-b, answered: You’re on GPT again: go on with #2096\./);
+  assert.match(text, /Where two disagree, the later one counts\./);
 });
 
-test('a short message comes with the one it’s about, a new ask to the same agent replaces the old one, and a command isn’t one', () => {
-  const to = (items) => ids(items, by('steward'), 'developer');
-  assert.deepEqual(to([said('it_0', 'x'.repeat(200)), said('it_1', ASK), said('it_2', 'Yes, go on.')]), ['it_1', 'it_2']);
-  assert.deepEqual(to([said('it_1', ASK), said('it_2', `Now something else: ${ASK}`)]), ['it_2']);
-  assert.deepEqual(to([said('it_1', ASK), said('it_2', '/compact')]), ['it_1']);
-  assert.deepEqual(to([said('it_1', ASK), ...[2, 3, 4, 5].map((n) => said(`it_${n}`, 'ok'))]), ['it_1', 'it_2', 'it_3'], 'the ask first, and three in all');
-  assert.deepEqual(to([]), []);
-  const busy = [said('it_x', ASK, ['alpha']), ...[1, 2, 3].map((n) => said(`it_${n}`, 'ok', ['alpha'])), said('it_y', OTHER, ['beta'])];
-  assert.deepEqual(ids(busy, by('beta'), 'alpha'), ['it_x', 'it_1', 'it_y'], 'and no short one takes a request’s place');
+test('a message says it was answered once no agent’s turn holds it, and one to the room never does', () => {
+  const items = [said('it_1', ASK), said('it_2', OTHER, ['beta']), said('it_3', 'Go on.', [])];
+  const text = askedText(askedFor(room(items, [], ['it_2']), byTeammate()));
+  assert.match(text, /^\[it_1\] To developer, answered: /m);
+  assert.match(text, /^\[it_2\] To beta: /m);
+  assert.match(text, /^\[it_3\] To the room: /m);
 });
 
-test('in a topic thread, what the person asked there comes before what they asked in the conversation', () => {
-  const turn = { ...by('steward'), threadId: 'tp' };
-  const there = [said('it_t', OTHER)];
-  assert.deepEqual(ids([said('it_1', ASK)], turn, 'developer', there), ['it_t']);
-  assert.deepEqual(ids([said('it_1', ASK)], by('steward'), 'developer', there), ['it_1'], 'and the conversation’s own turns keep theirs');
-  const toBeta = asksOf([said('it_1', ASK)], { ...by('beta'), threadId: 'tp' }, 'developer', [said('it_t', OTHER, ['beta'])]);
-  assert.deepEqual([toBeta.said.map((m) => m.id), toBeta.alone], [['it_t'], true], 'a teammate’s there too, with nothing of the conversation’s');
+test('#2310 a turn the person starts carries what they said before, and not the message it gives anyway', () => {
+  const items = [said('it_1', ASK), said('it_2', OTHER), said('it_3', 'And one more thing.')];
+  assert.deepEqual(idsIn(textOf(items, byPerson('it_3'))), ['it_1', 'it_2']);
+  assert.deepEqual(idsIn(textOf(items, byPerson('it_2', 'it_3'))), ['it_1']);
+  assert.equal(textOf([said('it_1', ASK)], byPerson('it_1')), '', 'nothing, on the first');
+});
+
+test('#2310 neither later messages nor many to another agent take the goal out of a turn', () => {
+  const later = Array.from({ length: 25 }, (_, i) => said(`it_b${i}`, `Benchmark note ${i}.`, ['beta']));
+  const text = textOf([said('it_goal', ASK), ...later], byTeammate());
+  assert.ok(text.includes(ASK), 'whole, while there’s room');
+  const long = Array.from({ length: 12 }, (_, i) => said(`it_l${i}`, `${i} ${OTHER}`));
+  const lined = textOf([said('it_goal', ASK), ...long], byTeammate());
+  assert.match(lined, /^\[it_goal\] To developer, answered: Please write the report of who has waited/m);
+  assert.ok(!lined.includes(ASK), 'a line of it, once there isn’t');
+});
+
+test('the newest are whole, each before them is a line on one line, and the rest are counted', () => {
+  const items = Array.from({ length: 80 }, (_, i) => said(`it_${i}`, `Message ${i}.\n\n${OTHER}`));
+  const text = textOf(items, byTeammate());
+  const ids = idsIn(text);
+  assert.equal(ids.at(-1), 'it_79');
   assert.deepEqual(
-    ids([said('it_1', ASK)], turn, 'developer', [said('it_t', 'Which is better?')]),
-    ['it_1', 'it_t'],
-    'a short one there comes with the ask it’s about',
+    ids,
+    items.slice(-ids.length).map((it) => it.id),
+    'the newest, in order, with no gap',
   );
+  assert.ok(text.includes(`Message 79.\n\n${OTHER}`), 'the last is whole');
+  assert.match(text, /^\[it_\d+\] To developer, answered: Message \d+\. Please rewrite the landing page.*…$/m);
+  assert.match(text, new RegExp(`^${80 - ids.length} earlier ones aren’t listed: search_conversation`, 'm'));
+  assert.ok(text.length < 5_200, `${text.length} characters, however many there are`);
 });
 
-test('the turn’s facts say one request is everyone’s only when it’s the one open, and cut a long one with the id that reads the rest', () => {
+test('a long message is cut with the id that reads the rest, and doesn’t end the list', () => {
+  const text = textOf([said('it_1', ASK), said('it_9', 'y'.repeat(ASK_CHARS + 500))], byTeammate());
+  assert.match(text, /To developer, answered: y+… \(read_message \{ id: "it_9" \} has the rest\)/);
+  assert.deepEqual(idsIn(text), ['it_1', 'it_9']);
+});
+
+test('in a topic thread, the conversation’s messages come before the thread’s own, and a command isn’t one', () => {
+  const items = [said('it_1', ASK), said('it_2', '/compact')];
+  assert.deepEqual(idsIn(textOf(items, byTeammate('tp'), [said('it_t', OTHER)])), ['it_1', 'it_t']);
+  assert.deepEqual(idsIn(textOf(items, byTeammate(), [said('it_t', OTHER)])), ['it_1'], 'and the conversation’s own turns don’t have the thread’s');
+});
+
+test('what a turn carries costs the same however much the person has said', () => {
+  let read = 0;
+  const many = new Proxy(
+    Array.from({ length: 50_000 }, (_, i) => said(`it_${i}`, `Note ${i}.`)),
+    {
+      get(list, key) {
+        if (/^\d+$/.test(String(key))) read++;
+        return Reflect.get(list, key);
+      },
+    },
+  );
+  const rt = room(many);
+  askedText(askedFor(rt, byTeammate()));
+  read = 0;
+  askedText(askedFor(rt, byTeammate()));
+  assert.ok(read < 1_000, `a second turn read ${read} of 50,000`);
+});
+
+test('the turn’s facts have the section last, and say what the list is and isn’t', () => {
   const who = { persona: { handle: 'critic', tools: {} }, handles: ['critic', 'developer'], room: [{ handle: 'developer', role: 'Builds.' }], session: null };
-  const x = { id: 'it_1', text: ASK, to: ['developer'] };
-  const facts = turnFacts({ ...who, asked: { said: [x], alone: true } });
+  const facts = turnFacts({ ...who, asked: { said: [{ id: 'it_1', text: ASK, to: ['developer'] }], left: 0 } });
   assert.ok(facts.includes(`[it_1] To developer: ${ASK}`));
-  assert.match(facts, /That’s what everyone’s work here is for, and it stays so until it’s done/);
-  assert.ok(!turnFacts(who).includes('What the person asked for'));
-  for (const list of [[x], [x, { id: 'it_2', text: OTHER, to: ['beta'] }]]) {
-    const several = askedText({ said: list, alone: false });
-    assert.doesNotMatch(several, /everyone’s work/);
-    assert.match(several, /more than one request open.*the others aren’t yours to drop or to take over/);
-  }
-  const long = askedText({ said: [{ id: 'it_9', text: 'y'.repeat(ASK_CHARS + 500), to: [] }], alone: true });
-  assert.match(long, /To the room: y+… \(read_message \{ id: "it_9" \} has the rest\)/);
-  assert.ok(long.length < ASK_CHARS + 600);
+  assert.match(facts, /a job or a rule holds until it’s done or a later message changes it/);
+  assert.match(facts, /before the last report\.$/);
+  assert.ok(!turnFacts(who).includes('What the person has said here'));
 });
 
 /** A real room whose agents note what each turn’s context carries: [handle, the texts]. */
@@ -148,7 +158,7 @@ test('in a real room, the agent a teammate wakes is given what the person asked 
   ]);
 });
 
-test('in a real room with two requests open, “go on” gives each agent its own, and their messages to each other never lose one', async () => {
+test('in a real room with two requests open, “go on” comes with both, each with whom it’s to, and messages between agents never lose one', async () => {
   const { rt, adapter, t, given, says } = noting();
   adapter.next.push(says('Started.'));
   rt.sendMessage(t.id, { text: X });
@@ -160,7 +170,7 @@ test('in a real room with two requests open, “go on” gives each agent its ow
   rt.sendMessage(t.id, { text: '@alpha go on' });
   await settle(rt);
   assert.deepEqual(given.slice(2, 5), [
-    ['alpha', [X]],
+    ['alpha', [X, Y]],
     ['beta', [X, Y, '@alpha go on']],
     ['alpha', [X, Y, '@alpha go on']],
   ]);

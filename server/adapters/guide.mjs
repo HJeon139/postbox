@@ -49,7 +49,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * Postbox knows of the session, and the tools turned off.
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
- * asked: what the person asked for, on a turn whose request doesn’t say it (standing-ask.mjs), last, beside the request;
+ * asked: what the person has said here (standing-ask.mjs), last, beside the request;
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,

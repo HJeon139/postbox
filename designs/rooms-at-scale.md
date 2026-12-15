@@ -213,7 +213,7 @@ sequenceDiagram
 
 Three parts, in this order. The room’s facts that come with each turn today are not changed here.
 
-Those facts include **what the person asked for**, in their words, when the turn’s own request doesn’t say it: in a turn a teammate started, or one the person’s “carry on” did (`server/standing-ask.mjs`; [architecture/walk-away-uat.md](architecture/walk-away-uat.md), “What agents are told”). Without it, a teammate’s message was the whole task once the request was further back than the tail.
+Those facts include **what the person has said here**, in their words, in every turn but one that has nothing before it (`server/standing-ask.mjs`; [architecture/walk-away-uat.md](architecture/walk-away-uat.md), “What agents are told”): the newest whole, a line each for those before, and a count of the rest. Without it, a teammate’s message was the whole task once the request was further back than the tail.
 
 1. **The agent’s waiting entries in one thread, oldest first.** Each has its id, who it is from and when, and its item’s whole text up to the ceiling for one entry. In a topic or side thread they start with that thread’s title and id.
 2. **The tail:** the newest items since the agent’s last turn that are not among its entries, one line each, cut as `read_conversation` cuts them.

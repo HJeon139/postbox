@@ -212,8 +212,8 @@ const textOf = (content) =>
           .join('\n')
       : '';
 
-/** The person’s request, which a turn repeats on purpose (server/standing-ask.mjs, askedText): not a delivery of it. */
-const ASKED = /## What the person asked for\n[\s\S]*?Whoever leads checks each part is done before the last report\./g;
+/** What the person has said, which each turn repeats on purpose (server/standing-ask.mjs, askedText): not a delivery of it. */
+const ASKED = /## What the person has said here\n[\s\S]*?Whoever leads checks each part is done before the last report\./g;
 
 /**
  * What reached an agent, in order: each prompt its turns began with, and each tool result, read from its Claude Code
