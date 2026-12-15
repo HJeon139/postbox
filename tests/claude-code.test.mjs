@@ -661,6 +661,7 @@ test('the deny list matches what a real init offered that publishes, and nothing
     'Artifact',
     'ArtifactComments',
     'ArtifactData',
+    'DesignSync',
     'PushNotification',
     'mcp__claude_ai_Claude_Docs__batch',
     'mcp__claude_ai_Claude_Docs__create',
@@ -670,10 +671,11 @@ test('the deny list matches what a real init offered that publishes, and nothing
     'mcp__claude_ai_Google_Drive__share_file',
     'mcp__claude_ai_Google_Drive__update_file',
   ]);
-  // Claude Code itself removed exactly those, so the globs work as deny rules.
+  // Claude Code itself removed exactly those, so the globs work as deny rules. DesignSync joined the list after this was
+  // recorded, so the recording still has it.
   assert.deepEqual(
     fixed.tools,
-    own.tools.filter((t) => !denied(t)),
+    own.tools.filter((t) => t === 'DesignSync' || !denied(t)),
   );
   assert.ok(fixed.tools.includes('mcp__claude_ai_Google_Drive__search_files') && fixed.tools.includes('mcp__claude_ai_Claude_Docs__read'));
   // The flag-settings overlay beats the person’s own output style.
@@ -681,8 +683,11 @@ test('the deny list matches what a real init offered that publishes, and nothing
   assert.equal(fixed.output_style, 'default');
   // Postbox’s own tools must never be denied: deny beats --allowedTools mcp__postbox.
   for (const t of TOOL_DEFS) assert.ok(!denied(`mcp__postbox__${t.name}`), t.name);
-  // Connectors other people have, matched by the verb in their names: outward verbs on any server, and create
-  // or upload only on claude.ai connectors.
+});
+
+test('the deny list matches other people’s connectors by the verb in their names, and spares local tools', () => {
+  const denied = deniedBy(PUBLISHING_TOOLS);
+  // Outward verbs on any server, and create or upload only on claude.ai connectors.
   for (const t of [
     'mcp__slack__slack_send_message',
     'mcp__gmail__send_email',
