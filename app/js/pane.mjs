@@ -11,22 +11,12 @@ import { refocusClosed } from './pane-focus.mjs';
 import { openLateThread } from './pane-late-thread.mjs';
 import { mountDivider } from './pane-split.mjs';
 import { mountWidth } from './pane-width.mjs';
+import { loadPaneWork, reloadPaneWork } from './pane-work-load.mjs';
 import { mountSidePanel } from './side-panel.mjs';
 import { navigate, paneHref, rememberWork, route, setPaneFull } from './ui.mjs';
 import { mountWorkPane } from './work.mjs';
-import { loadWork } from './work-load.mjs';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
-
-function loadPaneWork(convId, r) {
-  if (!r.at) void loadWork(convId, { overview: true, selected: r.turn ?? undefined });
-}
-
-function reloadPaneWork(convId, fullKind, ch) {
-  if (ch.type !== 'load' || fullKind === 'work') return;
-  const r = route();
-  if (r.threadId === convId && r.work) loadPaneWork(convId, r);
-}
 
 /** Back to the conversation, where it has no room for the pane beside it: what’s open there closes. */
 const closeAll = (convId) => {
