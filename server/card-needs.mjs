@@ -21,10 +21,14 @@ const RESUMED = new Set(['interrupted', 'signin']);
 
 /**
  * Whether a host turn's Interrupted or Sign-in card can't be resumed any more: a later turn of the agent has started
- * there, or the agent left the host, so Resume is gone (app/js/thread-host.mjs, canResume) and it would be a need with
+ * there, or it was resumed elsewhere, so Resume is gone (app/js/thread-host.mjs, canResume) and it would be a need with
  * nothing to act on (#2087). It stays in the room as a record. @param {any} se @param {any} it
  */
-const pastResume = (se, it) => RESUMED.has(it.remote?.state) && se.remoteTurn?.rtTurn !== it.turnId;
+const pastResume = (se, it) => RESUMED.has(it.remote?.state) && (se.remoteTurn?.rtTurn !== it.turnId || !se.remoteTurn.resume);
+
+/** Whether such a card has no Resume for now: the agent is at work, so it isn't the need until the turn ends (#2294). */
+const noResumeNow = (/** @type {any} */ rt, /** @type {any} */ se, /** @type {any} */ it) =>
+  it?.status === 'failed' && RESUMED.has(it.remote?.state) && rt.turns.has(se.id);
 
 /**
  * The need a card makes, or null if it doesn't wait. Wake requests, waiting permission cards and a review that names
@@ -154,6 +158,19 @@ export function keptTurns(rt, se) {
 }
 
 /**
+ * The need a turn starts with (turn-new.mjs, atWork), read from the session as it was. The person moving on clears a
+ * need tied to a turn; the cards that wait until answered stay. A turn that doesn't move on keeps it, unless it is a
+ * host turn's card whose Resume goes as this turn starts (noResumeNow): then it goes to what else waits (#2294).
+ * @param {any} rt @param {any} se @param {boolean} movesOn
+ */
+export function needAtStart(rt, se, movesOn) {
+  const need = se.needs;
+  if (movesOn) return TURN_TIED.has(need?.kind) ? lastingNeed(rt, se) : need;
+  const card = need?.kind === 'failed' ? rt.store.pending.item(need.threadId ?? se.threadId, need.itemId) : null;
+  return noResumeNow(rt, se, card) ? nextNeed(rt, se, { turnIds: keptTurns(rt, se), keep: null }) : need;
+}
+
+/**
  * The card of the agent that comes first among those that still wait for the person, as a `needs` value, or null. It
  * reads pending: its result decides a write, so a card held behind a commit counts (#601). The turn's end passes its
  * own turn and the block it kept; a release passes the released card, for `turnsOf`, and a running turn's kept block
@@ -170,7 +187,7 @@ export function nextNeed(rt, se, o = {}) {
   for (const threadId of threadsOf(rt, se))
     for (const it of rt.store.pending.cards(threadId)) {
       const need = needOf(rt, se, it, threadId, turnIds, keep);
-      if (!need) continue;
+      if (!need || noResumeNow(rt, se, it)) continue;
       const at = it.at ?? 0;
       if (comesFirst(need, at, best)) best = { at, need, it };
     }

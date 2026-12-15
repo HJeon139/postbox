@@ -7,7 +7,7 @@
 - project: Line counter
 - conversation: Across machines
 
-A run with hosts only (`--host`, twice): @researcher works on host1, @critic on host2, and @developer on this computer, all on Claude Code. @critic is in Ask me: Claude Code asks before any command that changes something, such as one that writes a file, and runs a read-only one (`uname`, `pwd`, `ls`, `sleep`, `date`) without asking, by its own rule, here as on a host. So a read-only command of @critic’s with no permission card isn’t a defect. Each phase is there to make Postbox show one part of #120 working: a turn on each machine, blocks and a permission card from a host, a file you attach reaching an agent on another machine, agents waking each other across machines, Stop on a host, and the connection breaking on purpose. Watch for an agent that says it ran somewhere it didn’t, a card or an answer that’s lost, a reply that shows a line twice after a reconnect, and a host that never reads Connected again.
+A run with hosts only (`--host`, twice): @researcher works on host1, @critic on host2, and @developer on this computer, all on Claude Code. @critic is in Ask me: Claude Code asks before any command that changes something, such as one that writes a file, and runs a read-only one (`uname`, `pwd`, `ls`, `sleep`, `date`) without asking, by its own rule, here as on a host. So a read-only command of @critic’s with no permission card isn’t a defect. Each phase is there to make Postbox show one part of #120 working: a turn on each machine, blocks and a permission card from a host, a file you attach reaching an agent on another machine, agents waking each other across machines, Stop on a host, and the connection breaking on purpose, on turns you started and on one another agent woke. Watch for an agent that says it ran somewhere it didn’t, a card or an answer that’s lost, a reply that shows a line twice after a reconnect, and a host that never reads Connected again.
 
 ## Phase 1: A turn on each machine, with a block, a review and a slow permission card
 
@@ -25,10 +25,12 @@ Attach a screenshot of @researcher’s draft and send it to @critic, asking it t
 
 ## Phase 3: Breaking the connection on purpose
 
-- triggers: fault-kill-ssh, remote-card-while-disconnected, fault-restart-postbox, fault-kill-daemon
-- steps: 12
+- triggers: fault-kill-ssh, remote-card-while-disconnected, fault-restart-postbox, fault-kill-daemon, woken-turn-replayed
+- steps: 16
 
 Ask @critic to run the review once more now that the script is revised and, when it’s done (give it about 20 seconds: have it wait that long first, as a slow check would), to append a dated line with its verdict to `checklist.md` and show you the file’s last lines. When its permission card appears, kill its ssh connection first (fault kill-ssh, target host2), and only then allow the card: Postbox should show host2 reconnecting and then Connected again on its own, and the write should happen once, after your answer, adding one line. Then ask @researcher to check that the script’s count is steady: to make a `steady/` folder of three small text files in its own folder, writing the script there first if that folder doesn’t have it, and run the script over `steady/` six times, numbering each run, with a ten-second pause between runs, and to summarize what the six runs printed; about 15 seconds into that turn restart Postbox (an interrupt with fault restart-postbox): the reply should come back from the start once Postbox is up, with each run once, and end done. Last, ask @researcher for the same six runs again, and about 15 seconds in kill Postbox’s daemon on host1 (an interrupt with fault kill-daemon, target host1): the host should reconnect on its own, and the reply should finish with each run once.
+
+Then do it to a turn you didn’t start (#2294). Ask @developer to ask @researcher, by @-mention, for the same six runs once more, and to have @researcher end by asking you, in a choice block, whether to keep the `steady/` folder; send @researcher nothing yourself. Once @researcher is at work on it, about 15 seconds in, cut Postbox off host1 until it gives up on the connection (fault lose-link, target host1): @researcher reads Lost, and needs you for that. When host1 is back, the reply comes back from the start, and the lost one is gone from the conversation. From then on @researcher needs you only for what you can see: while it works, going to what needs you (`go_to_needs`) has nothing of @researcher’s to go to, and once its question shows, it lands on the question. Answer it. An agent that needs you with nothing there to act on, a question that isn’t counted, or a run shown twice is a finding.
 
 ## Phase 4: An older Postbox on the host
 

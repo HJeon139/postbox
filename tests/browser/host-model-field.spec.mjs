@@ -148,7 +148,7 @@ test('suggestions are ordered and marked by how each model’s last turn on the 
   const box = await sheet.getByRole('button', { name: 'Save' }).boundingBox();
   await field.fill('gpt-9-new');
   await expect(line).toHaveText(
-    'This model’s last turn on bedrock.example.com failed before its first step, 5 min ago: 403 gpt-9-new is not available for this account. It may run now: Postbox doesn’t know until a turn tries.',
+    'This model’s last turn on bedrock.example.com failed before its first step, 5 min ago: 403 gpt-9-new is not available for this account. It may run now. Try it to find out.',
   );
   await field.fill('gpt-5.6-terra');
   await expect(line).toHaveText('This model’s last turn on bedrock.example.com answered, 5 min ago.');
@@ -159,11 +159,11 @@ test('suggestions are ordered and marked by how each model’s last turn on the 
   expect.soft((await sheet.getByRole('button', { name: 'Save' }).boundingBox())?.y).toBe(box?.y);
 });
 
-test('with nothing kept for a host the field is as it was: the harness’s order, and no line', async ({ page }) => {
+test('with nothing kept for a host the field is as it was: the harness’s order, and an empty line', async ({ page }) => {
   const { persona } = hostWith('fresh.example.com', (harness) => ({ type: 'listed', harness, models: ['gpt-6.1-sol', 'gpt-5.6-terra'] }));
   const sheet = await openPersona(page, persona);
   await expect.poll(() => suggested(sheet)).toEqual(['gpt-6.1-sol', 'gpt-5.6-terra', 'auto']);
-  await expect(sheet.locator('[data-model-ran]')).toHaveCount(0);
+  await expect(sheet.locator('[data-model-ran]')).toHaveText('');
 });
 
 test('the model Postbox fills in for a new agent is one that answered where it runs now, through a move to another host and back', async ({ page }) => {

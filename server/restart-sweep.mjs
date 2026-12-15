@@ -1,11 +1,13 @@
 // What a restart does with the turns that were running when the server stopped (server/index.mjs).
 
+import { replacedReply } from '../shared/marked-items.mjs';
 import { waitsOnPerson } from '../shared/review-states.mjs';
 import { liveDetail } from '../shared/step-fold.mjs';
 import { fixEnded } from './apps.mjs';
-import { challengerWins, nextNeed, RANK, stateFor } from './card-needs.mjs';
+import { challengerWins, nextNeed, RANK, releaseNeed, stateFor } from './card-needs.mjs';
 import { endLiveProcess } from './live-stop.mjs';
 import { wakeAfterCrash } from './live-wakes.mjs';
+import { forgetAsk } from './person-mentions.mjs';
 import { heldOfCutOff } from './turn-held.mjs';
 import { foldSteps } from './turn-steps.mjs';
 
@@ -37,6 +39,7 @@ export function settleInterrupted(rt) {
   // First, while each session still says whether it waited on a process that outlived its turn (#1975, live-wakes.mjs):
   // settling its state below ends that wait.
   wakeAfterCrash(rt);
+  dropReplacedAsks(rt);
   // No process outlives a restart: a change it waited for applies now (shared/agent-facts.mjs).
   for (const se of Object.values(rt.store.pending.sessions())) endLiveProcess(rt, se.id);
   for (const se of Object.values(rt.s.sessions)) {
@@ -45,7 +48,7 @@ export function settleInterrupted(rt) {
     // Its turn ended with the restart, so a progress step it left running reads as stalled (#1715).
     rt.sessions.update(se.id, { ...settledNeed(rt, se), subagents: [], currentStep: 'Interrupted by a restart', stopAsk: null, finishedAt: Date.now() });
   }
-  settleRetiredNeeds(rt);
+  settleDeadNeeds(rt);
   dropUnlabeled(rt);
   foldCutOff(rt);
   settleFixing(rt);
@@ -109,15 +112,29 @@ export function stopStreaming(rt) {
 const RUNNING = ['think', 'gen', 'tool', 'stopping'];
 
 /**
- * A need of a kind Postbox no longer raises, saved before it stopped (a refused call, intent.md's principle 8): an idle
- * agent's is settled to whatever else waits, so its ring doesn't pulse for nothing. An interrupted turn's was settled
- * above, since stillWaits drops it. @param {any} rt
+ * A replaced reply asks no one. A Postbox from before #2294 left its mark of asking the person, which made it the need
+ * again whenever nothing else was. First, so whatever settles a need below passes it by. @param {any} rt
  */
-function settleRetiredNeeds(rt) {
+function dropReplacedAsks(rt) {
+  for (const [threadId, list] of Object.entries(rt.s.items))
+    for (const it of list) {
+      if (!replacedReply(it) || !it.asks) continue;
+      rt.threads.patchItem(threadId, it.id, { asks: null });
+      forgetAsk(rt, it.sessionId, it.id);
+    }
+}
+
+/**
+ * A need saved with nothing to act on goes to whatever else waits, as when a card is answered, so a ring doesn’t pulse
+ * for nothing: one of a kind Postbox no longer raises (a refused call, intent.md’s principle 8), or one whose item is
+ * gone or was replaced by its replay, as a Postbox from before #2294 left it. @param {any} rt
+ */
+function settleDeadNeeds(rt) {
   for (const id of Object.keys(rt.s.sessions)) {
     const se = rt.store.pending.session(id);
-    if (!se?.needs || Object.hasOwn(RANK, se.needs.kind) || RUNNING.includes(se.state)) continue;
-    rt.sessions.update(id, settledNeed(rt, se));
+    if (!se?.needs) continue;
+    const card = cardOf(rt, se, se.needs);
+    if (!card || replacedReply(card) || !Object.hasOwn(RANK, se.needs.kind)) releaseNeed(rt, se, se.needs.itemId);
   }
 }
 

@@ -3,7 +3,7 @@
 // a refusal, expires its permission cards and reads or releases what the person needs only through these calls.
 // The composition root builds it with the Runtime and hands it to Turns as `asks`.
 
-import { keptBlock, keptTurns, lastingNeed, nextNeed, releaseNeed, stateFor, TURN_TIED } from './card-needs.mjs';
+import { keptBlock, keptTurns, lastingNeed, needAtStart, nextNeed, releaseNeed, stateFor } from './card-needs.mjs';
 
 /** @param {any} rt */
 export function asksPort(rt) {
@@ -23,8 +23,8 @@ export function asksPort(rt) {
     keptBlock: (se) => keptBlock(rt, se),
     /** The turns still asking the person something, which a turn that doesn’t move on keeps. @param {any} se */
     keptTurns: (se) => keptTurns(rt, se),
-    /** Whether a need is tied to a turn, so the person moving on clears it. @param {string} kind */
-    turnTied: (kind) => TURN_TIED.has(kind),
+    /** The need a turn starts with, given whether it’s the person moving on. @param {any} se @param {boolean} movesOn */
+    needAtStart: (se, movesOn) => needAtStart(rt, se, movesOn),
     /** @param {any} se @param {string} itemId @param {string} [busy] @param {{ turnIds?: string[] }} [opts] */
     releaseNeed: (se, itemId, busy, opts) => releaseNeed(rt, se, itemId, busy, opts),
     /** @param {any} se @param {{ turnIds?: string[], keep?: string|null }} [opts] */

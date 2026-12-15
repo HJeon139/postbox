@@ -74,8 +74,7 @@
       let tries = 0;
       const wait = () => {
         if (Math.abs(innerHeight - m.height) < 2 || ++tries > 60) {
-          lastH = 0;
-          sizeNow();
+          sizeAgain();
         } else requestAnimationFrame(wait);
       };
       requestAnimationFrame(wait);
@@ -98,17 +97,8 @@
   });
   addEventListener('unhandledrejection', (e) => report(e.reason));
 
-  // Size: Postbox sizes the frame to the content, up to its cap.
-  let lastH = 0;
-  const sizeNow = () => {
-    const h = Math.ceil(document.documentElement.scrollHeight);
-    if (h !== lastH) {
-      lastH = h;
-      post({ type: 'size', height: h });
-    }
-  };
-  addEventListener('load', sizeNow);
-  if (window.ResizeObserver) new ResizeObserver(sizeNow).observe(document.documentElement);
+  // Postbox sizes the frame to the content, up to its cap.
+  const { now: sizeNow, again: sizeAgain } = window.__pbSize(post); // app/kit/size.js, inlined before this
 
   // Review mode: registered anchors get a dashed amber outline and a name tag; clicking one pins a comment.
   function paintAnchors() {

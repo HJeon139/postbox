@@ -127,7 +127,7 @@ test('#1530: a list its harness gives after Postbox closed writes nothing and lo
   const asked = lists.list('kiro-cli');
   await new Promise((r) => setImmediate(r));
   // As a test’s teardown does once its Postbox has closed: the data folder goes.
-  lists.close?.();
+  await lists.close?.();
   rmSync(dirname(file), { recursive: true, force: true });
   answer(['m-late']);
   assert.deepEqual(await asked, { models: ['m-late'], fresh: true }, 'the ask still gets its answer');

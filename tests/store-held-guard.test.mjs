@@ -76,7 +76,7 @@ const DIRECT = {
   'permission-expiry.mjs': ['expireStalePermissions'], // at startup
   'public-state.mjs': ['publicItems', 'publicWork'], // a conversation’s items and work by range, using only published state
   'arriving-uploads.mjs': ['restarted'], // at startup: the files a restart cut off, marked failed (#2064)
-  'restart-sweep.mjs': ['dropUnlabeled', 'foldCutOff', 'stopStreaming'], // at startup: a step with no label an earlier crash left (#2091), the steps of turns a restart cut off, and their replies marked stopped
+  'restart-sweep.mjs': ['dropUnlabeled', 'foldCutOff', 'stopStreaming', 'dropReplacedAsks'], // at startup: a step with no label an earlier crash left (#2091), the steps of turns a restart cut off, their replies marked stopped, and a replaced reply’s old mark of asking the person (#2294)
   'review-pass.mjs': ['moveReviews'], // which reviews to move at startup, each read again as written (#2217)
   'sandbox-routes.mjs': ['sandboxRoute'], // an app version’s sandbox page: an HTTP answer to the page
   'scheduled-wakes.mjs': ['rearmWakes'], // at startup or a reload, when nothing is held (#623)

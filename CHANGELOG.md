@@ -2,6 +2,56 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.41.1 (2026-12-14)
+
+### Fixes
+
+- **kit:** an app off screen gets its own height after a reload
+
+## 5.41.0 (2026-12-14)
+
+### Features
+
+- **models:** “Try it” beside the Model field finds out whether a model runs
+
+### Fixes
+
+- **models:** a try’s result follows the help, and a fresh failure gives its reason alone
+- **models:** a model’s “when” is its last answer’s, not its first since a failure
+
+## 5.40.2 (2026-12-14)
+
+### Fixes
+
+- **remote:** a Resume used on this computer is used up
+- **remote:** a turn lost with its link, then gone from its host, leaves one card
+- **remote:** a resumed turn lets go of its Interrupted card and keeps its question
+- **needs:** a need never names a reply its replay replaced
+
+## 5.40.1 (2026-12-14)
+
+### Fixes
+
+- **needs:** the next start repairs a need left on a replaced reply
+- **remote:** a replayed turn keeps the question it asked as the need
+- **remote:** a replayed host turn’s need leaves the reply it replaced
+
+## 5.40.0 (2026-12-14)
+
+### Features
+
+- **review:** a review’s comments are in a file of their own
+
+### Fixes
+
+- **review:** a review with one comment says so in the singular
+- **review:** an unread notice is past once its comment has finished, named or not
+- **review:** a comment that isn’t here yet says so, and what a damaged file lost is told
+- **review:** a call that waited for another isn’t made once its turn was stopped
+- **review:** one person’s approval leaves another’s comment that was opened again
+- **review:** a first change that’s a revision is in the journal, whatever has finished
+- **store:** a folder that can’t say it holds a newer format isn’t opened
+
 ## 5.39.0 (2026-12-14)
 
 ### Features

@@ -27,6 +27,7 @@ import { SWITCH_TRIGGERS } from './switch-triggers.mjs';
 import { cell as esc } from './trigger-facts.mjs';
 import { HOST_TRIGGERS } from './triggers-host.mjs';
 import { JOB_TRIGGERS } from './triggers-jobs.mjs';
+import { LOST_TRIGGERS } from './triggers-lost.mjs';
 import { MEASURE_TRIGGERS } from './triggers-measure.mjs';
 import { P0_TRIGGERS } from './triggers-p0.mjs';
 import { VIEW_TRIGGERS } from './view-triggers.mjs';
@@ -44,6 +45,7 @@ export const TRIGGERS = {
   ...P0_TRIGGERS,
   ...JOB_TRIGGERS,
   ...HOST_TRIGGERS,
+  ...LOST_TRIGGERS,
   ...NEEDS_TRIGGERS,
   ...ALLOW_ONCE_TRIGGERS,
   ...GIT_PUSH_TRIGGERS,

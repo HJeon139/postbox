@@ -84,7 +84,10 @@ const KINDS = {
   'ask-again.mjs': [['askAgain:rt.turns.get'], 'identity'],
   'ask-question.mjs': [['askOne:rt.turns.get', 'handOver:rt.turns.get'], 'identity'],
   'block-unread.mjs': [['mixedHeld:running.turnOf', 'stillWaits:running.turnOf', 'unreadAnswer:running.turnOf', 'unreadSends:running.turnOf'], 'identity'],
-  'card-needs.mjs': [['<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'], 'identity and the ring'],
+  'card-needs.mjs': [
+    ['<top>:rt.turns.has', '<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'],
+    'identity and the ring',
+  ],
   'claude-mirror.mjs': [['pollMirror:rt.turns.has', 'pollMirror:running.executionOf'], 'identity: the live process’s own lines are skipped too'],
   'delivery.mjs': [
     ['<top>:running.turnOf', 'ready:running.busy'],

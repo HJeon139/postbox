@@ -37,11 +37,16 @@ test('the words say what a past turn did, with the harness’s reason, and never
   assert.equal(ranWords(RAN.sonnet, said), 'This model’s last turn on build-box answered, 5 minutes ago.');
   assert.equal(
     ranWords(RAN['opus-new'], said),
-    'This model’s last turn on build-box failed before its first step, 5 minutes ago: 403 opus-new is not available for this account. It may run now: Postbox doesn’t know until a turn tries.',
+    'This model’s last turn on build-box failed before its first step, 5 minutes ago: 403 opus-new is not available for this account. It may run now. Try it to find out.',
   );
   assert.equal(
     ranWords(RAN.haiku, { where: 'here', when: 'just now' }),
-    'This model’s last turn here failed before its first step, just now. It may run now: Postbox doesn’t know until a turn tries.',
+    'This model’s last turn here failed before its first step, just now. It may run now. Try it to find out.',
+  );
+  // Just tried in this sheet: the reason alone, with no advice to do what they just did.
+  assert.equal(
+    ranWords(RAN['opus-new'], { where: 'here', when: 'just now', tried: true }),
+    'This model’s last turn here failed before its first step, just now: 403 opus-new is not available for this account.',
   );
   // Words that end a sentence already aren’t given a second full stop.
   assert.match(String(ranWords({ ended: 'failed', at: 1, why: 'Sign in again. ' }, said)), /ago: Sign in again\. It may run now/);

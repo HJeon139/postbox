@@ -8,13 +8,14 @@
 //   sessions of their own, and outlive a killed CLI as children of PID 1, so neither the runner’s session nor the
 //   turn’s ID in a command line finds them. A Stop with nothing seen under its turn beforehand can’t be judged, and
 //   says so;
-// - fault(): what the tester breaks on purpose, kill-ssh, kill-daemon, remove-postbox or restart-postbox, and what
+// - fault(): what the tester breaks on purpose, kill-ssh, lose-link, kill-daemon, remove-postbox or restart-postbox, and what
 //   Postbox showed after, until each host it touched reads Connected again or 3 minutes pass
 //   (tools/uat/hosts-recovery.mjs); for kill-ssh, also which processes it killed; and stop-runner, which leaves the
 //   host connected, with the process and turn it stopped (#872).
 
 import { spawnSync } from 'node:child_process';
 import { sleep } from '../browser.mjs';
+import { loseLink } from './hosts-lose-link.mjs';
 import { localListeners, newListeners, remoteListeners, treeOf } from './hosts-probe.mjs';
 import { recovery, says } from './hosts-recovery.mjs';
 import { leftInFolder, measureOn, onHost, parseTree, SCRIPTS, stillRunning, treeScript, turnTrees } from './hosts-ssh.mjs';
@@ -248,6 +249,7 @@ function killSsh(hr, h) {
 /** What each fault on a host breaks, in the words the tester reads, and what the fault did to it. */
 const FAULT_WHAT = {
   'kill-ssh': { what: (/** @type {string} */ label) => `Postbox’s ssh to ${label}`, did: 'Killed', none: 'kill' },
+  'lose-link': { what: (/** @type {string} */ label) => `Postbox’s link to ${label}`, did: 'Cut', none: 'cut' },
   'kill-daemon': { what: (/** @type {string} */ label) => `Postbox’s daemon on ${label}`, did: 'Killed', none: 'kill' },
   'remove-postbox': { what: (/** @type {string} */ label) => `Postbox’s folder on ${label}`, did: 'Removed', none: 'remove' },
   'stop-runner': { what: (/** @type {string} */ label) => `runner of ${label}’s newest turn`, did: 'Stopped the', none: 'stop' },
@@ -282,20 +284,25 @@ export async function fault(hr, { fault: kind, target }, page, input = () => {},
   let hit;
   /** @type {string[]} */
   let killed = [];
+  /** @type {Awaited<ReturnType<typeof loseLink>> | null} */
+  let lost = null;
   if (kind === 'kill-ssh') hit = (killed = killSsh(hr, h)).length;
-  else if (kind === 'kill-daemon') {
+  else if (kind === 'lose-link') {
+    lost = await loseLink(hr, h, { cut: () => killSsh(hr, h), run });
+    hit = (killed = lost.killed).length;
+  } else if (kind === 'kill-daemon') {
     const r = await run(h.destination, SCRIPTS.killDaemon);
     if (r.code !== 0) throw new Error(`Couldn’t kill Postbox’s daemon on ${h.label}: ${r.stderr || `pkill exited ${r.code}`}`);
     hit = r.stdout.trim() === 'killed' ? 1 : 0;
   } else if (kind === 'remove-postbox') hit = await removePostbox(h, run);
-  else throw new Error(`A fault is kill-ssh, kill-daemon, remove-postbox, stop-runner or restart-postbox, not “${kind}”.`);
+  else throw new Error(`A fault is kill-ssh, lose-link, kill-daemon, remove-postbox, stop-runner or restart-postbox, not “${kind}”.`);
   const words = FAULT_WHAT[kind];
   const what = words.what(h.label);
   if (!hit) {
     hr.record.faults.push({ fault: kind, label: h.label, at, states: [], recovered: null, shown: `There was no ${what} to ${words.none}.` });
     return `There was no ${what} to ${words.none}, so nothing happened.`;
   }
-  const r = await recovery(hr, h, at);
+  const r = lost ?? (await recovery(hr, h, at));
   const shown = says(h.label, r, await rowsOf(hr, [h.label]));
   hr.record.faults.push({ fault: kind, label: h.label, at, ...r, shown, ...(killed.length ? { killed } : {}) });
   hr.log(`fault ${kind} on ${h.label}: ${shown}`);

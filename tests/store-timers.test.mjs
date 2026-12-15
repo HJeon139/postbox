@@ -50,6 +50,7 @@ const PLACED = {
   'live-buffer.mjs': 1, // a turn’s coalesced session frame, at the end of its tick: sendLive, which holds it behind the store’s held writes
   'live-text.mjs': 1, // stores a running reply’s words as its window ends: an item.text emit, memory-only while closed like stream text (I1)
   'live-streams.mjs': 3, // sends frames, the events’ and the live frames’ lag alike: reads
+  'model-try.mjs': 2, // stops a model’s try that took too long, and bounds a close’s wait for one: no store (#1977)
   'narration/narrator.mjs': 1, // stops the narrator: no store
   'net-fetch.mjs': 1, // net.fetch’s deadline, which ends a fetch: no store
   'net-fetch-line.mjs': 1, // the wait between patches of a fetch’s activity step: gated, skips its patch while closed
