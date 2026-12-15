@@ -8,6 +8,7 @@ import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexStartMessage, codexTurnMapper } from './codex-browser-guide.mjs';
+import { codexInput } from './codex-input.mjs';
 import { codexEffortOf, codexError, errorText } from './codex-mapper.mjs';
 import { codexMcpApprovalConfig, postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
@@ -170,10 +171,11 @@ async function openAndStart(ctx, request, send, cwd, session, message, platform)
   // /compact is Codex’s own compaction of the thread, not a prompt (#425): it runs as a turn of its own.
   if (compact) return { started: await request('thread/compact/start', { threadId: id }), model: model ?? opened?.model ?? null };
   const { message: input, rememberGuide } = codexStartMessage(ctx, turnMessage, { id, fresh, platform, permissions });
-  const inputText = formatMessage(input, attachmentPaths(ctx, ctx.remote?.turn));
+  const pathOf = attachmentPaths(ctx, ctx.remote?.turn);
+  const inputText = formatMessage(input, pathOf);
   const started = await request('turn/start', {
     threadId: id,
-    input: [{ type: 'text', text: inputText }],
+    input: codexInput(inputText, input, pathOf),
     ...(model ? { model } : {}),
     effort: codexEffortOf(ctx.persona),
     cwd,
