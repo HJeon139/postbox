@@ -102,7 +102,8 @@ export async function settle({
     // back to `tool` while the card still waits, and the turn can’t end until the tester answers it (the gitpush run).
     const working = sessions.filter((se) => ['think', 'tool', 'gen'].includes(se.state) && !se.needs);
     const checking = Object.values(st.apps).some((a) => ids.includes(a.threadId) && ['pending', 'fixing'].includes(a.check?.status));
-    const thinking = working.filter((se) => se.state !== 'gen').map((se) => se.handle);
+    // A turn in a topic thread shows there, and the page has the conversation open (app/js/thread.mjs, paintWorking).
+    const thinking = working.filter((se) => se.state !== 'gen' && !se.sideTurn).map((se) => se.handle);
     if (thinking.length) facts.samples.push({ busy: thinking, rows: (await d.working()).length });
     const asks = asking(st, ids, sessions);
     const due = handBack ? dueAsks(asks, { told, since, working: working.length > 0, again }) : [];

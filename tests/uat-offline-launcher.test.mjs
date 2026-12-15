@@ -32,10 +32,12 @@ test('the sandbox’s rules refuse connections, Apple events and opening an app,
   for (const rule of ['(deny network-outbound)', '(allow network-outbound (remote ip "localhost:*"))', '(deny appleevent-send)', '(deny lsopen)'])
     assert.ok(PROFILE.includes(rule), rule);
   assert.ok(PROFILE.includes('(remote unix-socket (regex #"^/private/(tmp|var/folders/[^/]+/[^/]+/T)/pb"))'), 'only the sockets Postbox’s tests make');
-  const env = proxyEnv({ KEEP: '1' }, 4000);
+  const env = proxyEnv({ KEEP: '1', POSTBOX_MEDIA: '/m', POSTBOX_CLAUDE_RECORD: '/s', POSTBOX_UAT_RECORD: '1', POSTBOX_CODEX_BIN: '/b' }, 4000);
   assert.equal(env.HTTPS_PROXY, 'http://127.0.0.1:4000');
   assert.match(String(env.NO_PROXY), /127\.0\.0\.1/, 'Postbox’s own server isn’t behind the proxy');
   assert.equal(env.KEEP, '1');
+  const ours = Object.keys(env).filter((name) => name.startsWith('POSTBOX_'));
+  assert.deepEqual(ours, ['POSTBOX_MEDIA'], 'tests an agent runs record nothing among the run’s streams');
 });
 
 test('Codex’s connectors are off in a turn, and another CLI’s arguments are its own', () => {

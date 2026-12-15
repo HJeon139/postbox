@@ -130,6 +130,22 @@ test('the wait between steps hands back to the tester as soon as Stop asks about
   assert.ok(again >= 60_000, `waited for the turn the second time (${again} ms)`);
 });
 
+test('a turn in a topic thread isn’t sampled against the conversation’s screen, which doesn’t show it (#2310)', async (t) => {
+  const samples = async (/** @type {object} */ se) => {
+    const facts = { samples: [] };
+    const api = fakeApi({ askAt: null, endAt: 10_000 });
+    const here = async () => {
+      const { state } = await api();
+      Object.assign(Object.values(state.sessions)[0], se);
+      return { state };
+    };
+    await onFakeClock(t, () => settle(ctx(here, { facts })));
+    return facts.samples.length;
+  };
+  assert.ok((await samples({})) > 0);
+  assert.equal(await samples({ sideTurn: { threadId: 'th_topic', by: 'critic' } }), 0);
+});
+
 test('the wait hands back a block that asks once its turn has gone on BLOCK_GRACE_MS past it', async (t) => {
   const took = await onFakeClock(t, async () => {
     await settle(ctx(fakeApi({ askAt: null, block: { at: 20_000 } }), { told: new Set(), handBack: true }));
