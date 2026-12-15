@@ -13,6 +13,7 @@
 
 import { reportedStale } from '../shared/agent-facts.mjs';
 import { itemOf } from '../shared/item-index.mjs';
+import { stoppedBy } from './entry-starts.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { sessionPatch } from './session-patch.mjs';
 import { newId } from './store.mjs';
@@ -98,7 +99,10 @@ export class Sessions {
     const seen = new Set([se.handle]);
     return this.in(conv)
       .filter((x) => !x.retiredFork && !seen.has(x.handle) && seen.add(x.handle))
-      .map((x) => ({ handle: x.handle, role: clipText(String(this.personas.get(x.personaId)?.description ?? ''), 200) }));
+      .map((x) => {
+        const stopped = stoppedBy(x);
+        return { handle: x.handle, role: clipText(String(this.personas.get(x.personaId)?.description ?? ''), 200), ...(stopped && { stopped }) };
+      });
   }
 
   /**
