@@ -2,43 +2,19 @@
 // ends the CLI at once and leaves them, any later daemon can say which still run, and nothing loses or forgets one.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { tidyJobs } from '../server/remote/host/daemon-jobs.mjs';
 import { TURN_FILES } from '../shared/remote-protocol.mjs';
-import { fakeClock, hello, makeTurn, setup, startMsg, waitFor } from './remote-daemon-setup.mjs';
-
-const KEEP = [
-  { id: 'b1', command: 'npm test' },
-  { id: 'b2', command: 'sleep 9' },
-];
-const GROUPS = [
-  {
-    id: 'b1',
-    groups: [
-      { pgid: 7001, startTime: 5 },
-      { pgid: 7002, startTime: 6 },
-    ],
-  },
-  { id: 'b2', groups: [{ pgid: 7003, startTime: 7 }] },
-];
-
-/** A daemon with one turn running and the jobs above under it. @param {any} [o] */
-async function running(o = {}) {
-  const s = setup(o);
-  s.state.jobGroups = GROUPS;
-  const c = await hello(s);
-  c.send('start', startMsg('t1'));
-  await c.msgs.next('started');
-  return { s, c, pid: JSON.parse(readFileSync(s.p.turn('t1', TURN_FILES.runner), 'utf8')).pid };
-}
+import { GROUPS, KEEP, quiet, running } from './remote-daemon-jobs-rig.mjs';
+import { fakeClock, hello, makeTurn, setup, waitFor } from './remote-daemon-setup.mjs';
 
 test('a stop that keeps jobs kills the CLI at once, with no SIGINT and no signal to a job, and says which run', async () => {
-  const clock = fakeClock();
-  const { s, c, pid } = await running({ clock });
+  const { s, c, clock, pid } = await running();
   try {
     assert.equal(c.welcome.keepsJobs, true);
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     const said = await c.msgs.next('jobs');
     assert.deepEqual(said.jobs, [
       { id: 'b1', state: 'running' },
@@ -55,9 +31,10 @@ test('a stop that keeps jobs kills the CLI at once, with no SIGINT and no signal
 });
 
 test('asked later, a job whose groups have all gone has ended, and one with a group left runs; a second stop kills nothing', async () => {
-  const { s, c } = await running();
+  const { s, c, clock } = await running();
   try {
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     await c.msgs.next('jobs');
     s.state.goneGroups = [7001, 7003];
     c.send('jobs', { turn: 't1' });
@@ -93,10 +70,11 @@ test('a job’s end is known to a daemon that never saw it run, and after a rebo
 });
 
 test('when the host’s processes can’t be listed, the turn runs on: a job is never lost to a guess', async () => {
-  const { s, c } = await running();
+  const { s, c, clock } = await running();
   try {
     s.state.jobGroups = null;
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     const e = await c.msgs.next('error');
     assert.deepEqual([e.re, e.turn], ['stop', 't1']);
     assert.deepEqual(s.kills, []);
@@ -117,9 +95,10 @@ test('a runner that isn’t the turn’s any more is never signaled, and a tool 
   }
   /** @type {any[]} */
   const order = [];
-  const { s, c } = await running({ broker: { stopping: async (/** @type {string} */ turn) => void order.push([turn, s.kills.length]) } });
+  const { s, c, clock } = await running({ broker: { stopping: async (/** @type {string} */ turn) => void order.push([turn, s.kills.length]) } });
   try {
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     await c.msgs.next('jobs');
     assert.deepEqual(order, [['t1', 0]]);
   } finally {
@@ -128,10 +107,10 @@ test('a runner that isn’t the turn’s any more is never signaled, and a tool 
 });
 
 test('job-stop signals that job’s groups alone, and kills what’s left after the grace period', async () => {
-  const clock = fakeClock();
-  const { s, c } = await running({ clock });
+  const { s, c, clock } = await running();
   try {
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     await c.msgs.next('jobs');
     s.kills.length = 0;
     c.send('job-stop', { turn: 't1', job: 'b1' });
@@ -150,7 +129,7 @@ test('job-stop signals that job’s groups alone, and kills what’s left after 
 });
 
 test('a turn that has written more than Postbox had read isn’t cut off, nor one whose job has ended: it runs on, unrecorded', async () => {
-  const { s, c, pid } = await running();
+  const { s, c, clock, pid } = await running();
   try {
     // Its CLI has gone on since the result: a kill now would end a turn at work.
     const log = '{"type":"result"}\n{"type":"system","subtype":"init"}\n';
@@ -161,12 +140,14 @@ test('a turn that has written more than Postbox had read isn’t cut off, nor on
     assert.deepEqual(s.kills, []);
     s.state.jobGroups = [{ id: 'b1', groups: [] }, GROUPS[1]];
     c.send('stop', { turn: 't1', keep: KEEP, at: log.length });
+    await quiet(clock);
     c.send('jobs', { turn: 't1' });
     assert.equal((await c.msgs.next('error')).code, 'no-jobs');
     assert.deepEqual(s.kills, []);
     assert.equal(existsSync(s.p.turnJobs('t1')), false);
     s.state.jobGroups = GROUPS;
     c.send('stop', { turn: 't1', keep: KEEP, at: log.length });
+    await quiet(clock);
     await c.msgs.next('jobs');
     assert.deepEqual(s.kills, [[-pid, 'SIGKILL']], 'read to its end, with both jobs running, it ends');
   } finally {
@@ -175,10 +156,10 @@ test('a turn that has written more than Postbox had read isn’t cut off, nor on
 });
 
 test('a plain stop that comes as the turn ended stops the jobs it left, and one for any other ended turn signals nothing', async () => {
-  const clock = fakeClock();
-  const { s, c } = await running({ clock });
+  const { s, c, clock } = await running();
   try {
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     await c.msgs.next('jobs');
     s.kills.length = 0;
     c.send('stop', { turn: 't1' });
@@ -260,9 +241,10 @@ test('a record goes once it’s older than logRetention and none of its jobs run
 });
 
 test('removing Postbox from the host stops the jobs it kept there, whose records go with it', async () => {
-  const { s, c } = await running();
+  const { s, c, clock } = await running();
   try {
     c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
     await c.msgs.next('jobs');
     s.kills.length = 0;
     c.send('remove');

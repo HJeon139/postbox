@@ -31,13 +31,22 @@ export async function stop(d, c, m) {
   d.stoppedFirst.delete(m.turn);
   if (m.keep) {
     // Its reply has come, and its jobs run on (daemon-jobs.mjs).
-    if (!(await stopKeeping(d, c, m))) return;
-    pokeTurn(d, m.turn);
-  } else {
-    await stopTurn(d, m.turn);
-    await stopLeft(d, m.turn);
+    return stopKeeping(d, c, m, () => ended(d, c, m.turn));
   }
-  if (!c.follows.has(`${m.turn}:out`)) follow(d, c, m.turn, 'out', 0, true);
+  await stopTurn(d, m.turn);
+  await stopLeft(d, m.turn);
+  followQuietly(d, c, m.turn);
+}
+
+/** A turn ended with its jobs kept: those reading it hear so now, and so does who asked. @param {Daemon} d @param {Conn} c @param {string} turn */
+function ended(d, c, turn) {
+  pokeTurn(d, turn);
+  followQuietly(d, c, turn);
+}
+
+/** The connection hears the turn’s end though it isn’t reading it. @param {Daemon} d @param {Conn} c @param {string} turn */
+function followQuietly(d, c, turn) {
+  if (!c.follows.has(`${turn}:out`)) follow(d, c, turn, 'out', 0, true);
 }
 /**
  * Stop without a connection to answer (the cap and `remove` use it too): whether a runner was signaled.

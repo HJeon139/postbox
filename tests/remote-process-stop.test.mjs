@@ -165,9 +165,14 @@ test('#1614 a turn asked to keep its jobs is asked again at each welcome until t
   child.keepJobs([{ id: 'b1', command: 'npm test' }], child.next);
   assert.equal(keeps(), 0);
   connection.send = send;
-  const answered = new Promise((r) => child.once('jobs', r));
+  /** @type {any} */
+  let answered = null;
+  child.once('jobs', (/** @type {any} */ jobs) => {
+    answered = jobs;
+  });
   connection.emit('connected');
-  assert.deepEqual(await answered, [{ id: 'b1', state: 'running' }]);
+  await until(() => answered, 'the host’s answer to the request sent again');
+  assert.deepEqual(answered, [{ id: 'b1', state: 'running' }]);
   connection.emit('connected');
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(keeps(), 1, 'answered, so it isn’t asked again');

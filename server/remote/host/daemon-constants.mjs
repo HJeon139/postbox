@@ -6,6 +6,12 @@ import { PROGRAMS } from './paths.mjs';
 
 /** Stop’s grace period between SIGINT to the turn’s group and SIGKILL (C5: SIGINT ends a Claude Code turn). */
 export const STOP_GRACE_MS = 10_000;
+/**
+ * How long a turn whose reply has come has to have written nothing before its CLI is killed and its jobs kept (#1614).
+ * Claude Code writes its own session file a little behind its output, and all of it only as it exits, which a SIGKILL
+ * skips: killed at once, it could resume without the reply the person has read. How far behind isn’t documented.
+ */
+export const KEEP_QUIET_MS = 1000;
 /** How often a follower looks at its log when no file event came (fs.watch can miss events, or be unavailable). */
 export const POLL_MS = 1000;
 /** How long a runner has to answer a liveness check. */

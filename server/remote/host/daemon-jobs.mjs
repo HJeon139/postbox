@@ -5,6 +5,7 @@
 
 import { promises as fsp, mkdirSync } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
+import { KEEP_QUIET_MS } from './daemon-constants.mjs';
 import { readExit, readJson, sizeOf, writeAtomic } from './daemon-files.mjs';
 import { signal } from './daemon-kill.mjs';
 import { fail, send } from './daemon-reply.mjs';
@@ -13,37 +14,68 @@ import { fail, send } from './daemon-reply.mjs';
 /** @typedef {import('./proc-jobs.mjs').Job} Job */
 
 /**
- * Ends a turn’s CLI after its reply and keeps its jobs, if the turn is still where Postbox saw it (`at`) and each job
- * still runs; otherwise it runs on, and Postbox decides again from what the turn writes next. Whether the turn is over.
- * Asked again, or for a turn that has ended, it signals nothing. One whose jobs can’t be found runs on too: losing a
- * job is worse than waiting for it.
+ * Ends a turn’s CLI after its reply and keeps its jobs, once it has been quiet for KEEP_QUIET_MS, so its own record of
+ * the reply is written. On a timer, since the connection’s other messages wait for this one, other turns’ included;
+ * whatever comes meanwhile (more output, Stop, a later request) is seen when it fires. A turn that has ended is only
+ * answered for.
+ * @param {Daemon} d @param {Conn} c @param {{ turn: string, keep: { id: string, command: string }[], at: number }} m
+ * @param {() => void} over  called once the turn is over
+ */
+export async function stopKeeping(d, c, m, over) {
+  if (!(await liveRunner(d, m.turn))) {
+    await sendJobs(d, c, m.turn);
+    return over();
+  }
+  d.timers.setTimeout(async () => {
+    // A connection that went asks again at its next welcome, or reads the turn from its start after a restart.
+    if (d.closed || d.removing || c.closed) return;
+    try {
+      if (await endKeeping(d, c, m)) over();
+    } catch (e) {
+      d.log(`Keeping the background jobs of turn ${m.turn} failed, so it runs on: ${e.stack ?? e.message}`);
+    }
+  }, KEEP_QUIET_MS);
+}
+
+/** runner.json, while the turn hasn’t ended and it names its process still, else null. @param {Daemon} d @param {string} turn */
+async function liveRunner(d, turn) {
+  const runner = validateRunnerRecord(await readJson(d.p.turn(turn, TURN_FILES.runner)));
+  return !(await readExit(d, turn)) && runner.ok && (await d.proc.sameProcess(runner.msg)) ? runner.msg : null;
+}
+
+/**
+ * The end itself, if the turn is still where Postbox saw it and each job still runs; otherwise it runs on, and Postbox
+ * decides again from what the turn writes next. Whether the turn is over. One whose jobs can’t be found runs on too:
+ * losing a job is worse than waiting for it.
  * @param {Daemon} d @param {Conn} c @param {{ turn: string, keep: { id: string, command: string }[], at: number }} m @returns {Promise<boolean>}
  */
-export async function stopKeeping(d, c, { turn, keep, at }) {
-  const runner = validateRunnerRecord(await readJson(d.p.turn(turn, TURN_FILES.runner)));
-  const live = !(await readExit(d, turn)) && runner.ok && (await d.proc.sameProcess(runner.msg));
-  if (live) {
-    const jobs = d.proc.jobGroups(runner.msg.pid, keep);
-    if (!jobs) {
-      fail(c, 'internal', 'This host’s processes can’t be listed, so the turn runs on until its background jobs end.', 'stop', turn);
-      return false;
-    }
-    if (jobs.some((j) => !j.groups.length)) return false;
-    // Written before the kill: once the CLI is gone, nothing else says which processes were the turn’s jobs.
-    mkdirSync(d.p.jobs, { recursive: true, mode: DIR_MODE });
-    await writeAtomic(d, d.p.turnJobs(turn), JSON.stringify({ bootId: d.proc.bootId(), jobs }));
-    // Looked at last: the CLI may have started a turn of its own meanwhile, which a kill would cut off.
-    if ((await sizeOf(d.p.turn(turn, TURN_FILES.out))) !== at) {
-      await fsp.unlink(d.p.turnJobs(turn)).catch(() => {});
-      return false;
-    }
-    await d.brk.stopping?.(turn);
-    // SIGKILL at once: on SIGINT the CLI would stop its jobs itself. It had sent its result, so the turn ended well.
-    signal(d, runner.msg.pid, 'SIGKILL', turn);
-    await fsp
-      .writeFile(d.p.turn(turn, TURN_FILES.exit), JSON.stringify({ code: null, signal: 'SIGKILL', at: d.now() }), { mode: FILE_MODE, flag: 'wx' })
-      .catch((e) => d.log(`Couldn’t record the end of turn ${turn}: ${e.message}`));
+async function endKeeping(d, c, m) {
+  const { turn } = m;
+  const runner = await liveRunner(d, turn);
+  if (!runner) return false;
+  const jobs = d.proc.jobGroups(runner.pid, m.keep);
+  if (!jobs) {
+    fail(c, 'internal', 'This host’s processes can’t be listed, so the turn runs on until its background jobs end.', 'stop', turn);
+    return false;
   }
+  if (jobs.some((j) => !j.groups.length)) return false;
+  // Written before the kill: once the CLI is gone, nothing else says which processes were the turn’s jobs.
+  mkdirSync(d.p.jobs, { recursive: true, mode: DIR_MODE });
+  await writeAtomic(d, d.p.turnJobs(turn), JSON.stringify({ bootId: d.proc.bootId(), jobs }));
+  // The CLI may have started a turn of its own meanwhile, which a kill would cut off. One that starts in the moment
+  // after this look is: it can only be reporting a job’s end, which wakes the agent anyway.
+  const still = (await sizeOf(d.p.turn(turn, TURN_FILES.out))) === m.at;
+  if (still) await d.brk.stopping?.(turn);
+  // Looked at last, with nothing awaited before the kill: Stop may have come since, and it keeps no job.
+  if (!still || d.killTimers.has(turn)) {
+    await fsp.unlink(d.p.turnJobs(turn)).catch(() => {});
+    return false;
+  }
+  // SIGKILL: on SIGINT the CLI would stop its jobs itself. It had sent its result, so the turn ended well.
+  signal(d, runner.pid, 'SIGKILL', turn);
+  await fsp
+    .writeFile(d.p.turn(turn, TURN_FILES.exit), JSON.stringify({ code: null, signal: 'SIGKILL', at: d.now() }), { mode: FILE_MODE, flag: 'wx' })
+    .catch((e) => d.log(`Couldn’t record the end of turn ${turn}: ${e.message}`));
   await sendJobs(d, c, turn);
   return true;
 }

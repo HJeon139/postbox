@@ -294,6 +294,7 @@ Built for Claude Code. Before it, a turn on a host waited up to 2 h.
 - **The laptop decides, and the daemon keeps.** Postbox on the laptop already reads the turn’s stream, so it applies the rule of “Ending the turn at the reply” (`server/adapters/claude-host-jobs.mjs`) and sends the daemon’s `stop` with the jobs to keep. A message can reach an agent only while the laptop is up, because delivery runs there, so nothing is lost by deciding there.
 - **What the laptop has read may be old,** when it was away as the result came, or reads a turn from its start after a restart. The CLI may be at work again since, reporting its job’s end. So the `stop` says how far the laptop had read (`at`, an offset of `out.jsonl`), and the daemon ends nothing if the turn has written more, or if one of the jobs has ended, which the CLI is about to report. The laptop hears those lines and decides again at each.
 - **The daemon’s stop gains `keep`** (`daemon-jobs.mjs`): it records each job’s process groups in `~/.postbox-remote/jobs/<turn>.json`, then sends SIGKILL to the runner’s group. The record isn’t in the turn’s folder: a daemon of an older version can still run on the host after an upgrade (#759), and it sweeps every turn’s folder of what it doesn’t know. A run on a real host lost a record that way, and the agent was told its job had ended while it ran. A job is its tool shell’s group and every group under it (`proc-jobs.mjs`), each matched later by when its leader started. If the host’s processes can’t be listed, the turn runs on: a job is never lost to a guess.
+- **The CLI is killed only once the turn has been quiet for a second** (`KEEP_QUIET_MS`). Claude Code appears to write its session file through a queue a little behind its output, and all of it only as it exits, which a SIGKILL skips. Killed at once, it could resume without the reply the person has read. How far behind it runs isn’t documented. In the session files of 15 killed turns of 15 December, 12 through Postbox and 3 killed on the host itself with no wait, the last reply was there before the next message in all 15; the time from result to kill wasn’t recorded. The second is on a timer, so no other turn’s message waits for it.
 - **Nothing watches a job on the host, and no end is stored there.** Whether a job runs can be read from its groups at any moment, by this daemon or a later version’s, so the laptop asks every 5 s while connected, and at once at each welcome (`server/remote/turns-jobs.mjs`). An end that came while the laptop slept or Postbox was down is found then. A host with no record says so (`no-jobs`), and the agent is woken to check for itself, never told that the job ended. An earlier draft had the daemon poll its groups, store each end and wait for an acknowledgment, with five messages; this has three, and no state that can be lost or sent twice.
 - **The job’s end and its agent’s one wake are written together** on the laptop, so a restart finds both or neither. The host stays connected while a job is left there.
 - **The person’s Stop wins over the keep,** whenever it comes: pressed as the turn ends, it stops the jobs too.
@@ -309,7 +310,7 @@ sequenceDiagram
   participant J as Job on the host
   D-->>L: the turn’s stream, with its result and a shell job still running
   L->>D: stop, keeping the job
-  D->>D: records J’s groups, then SIGKILL to the runner’s group
+  D->>D: waits a quiet second, records J’s groups, then SIGKILL to the runner’s group
   D-->>L: jobs: J is running. The turn ended
   Note over L: The agent is free, and messages arrive
   loop every 5 s while connected
@@ -335,6 +336,8 @@ Run on a real host on 15 December 2026, through Postbox and over ssh, with Claud
 | `ea9b20b31`, Opus 5.5 | 3 s | Yes | Once, 7 s after its end |
 | `ea9b20b31`, Haiku 5.5, with the daemon of `3712e38bb` left running on the host | 7 s | Yes | Once, 5 s after its end |
 | `ea9b20b31`, Haiku 5.5, with Postbox stopped before the job ended and started after | Not asked | | Once, 5 s after Postbox was back |
+
+These runs were before the quiet second was added, which holds the agent for about a second more after its reply.
 
 What’s still to check for Kiro on a host: what a turn does today while an unredirected `cmd &` runs, and Kiro’s own check. For Codex on a host: Codex’s own check.
 
