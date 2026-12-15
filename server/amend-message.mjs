@@ -16,7 +16,7 @@ const REASON = 500;
 export function amendMessage(rt, sessionId, { id, text, reason } = {}) {
   const se = rt.session(sessionId);
   const key = String(id ?? '').trim();
-  if (!key) return { ok: false, message: 'Name your message: amend_message { id, text, reason }, with an id from read_conversation.' };
+  if (!key) return { ok: false, message: `Name your message: amend_message { id, text, reason }.${latestOf(rt, se)}` };
   // One line: a reason with line breaks would read in another agent’s catch-up as lines of its own.
   const why = String(reason ?? '')
     .replace(/\s+/g, ' ')
@@ -32,11 +32,11 @@ export function amendMessage(rt, sessionId, { id, text, reason } = {}) {
     const it = rt.store.pending.item(th, key);
     return it ? [[th, it]] : [];
   });
-  if (!found.length) return { ok: false, message: `There’s no message “${cutText(key, 80)}” in this conversation. read_conversation gives each item’s id.` };
+  if (!found.length) return { ok: false, message: `There’s no message “${cutText(key, 80)}” in this conversation.${latestOf(rt, se)}` };
   const [[threadId, it]] = found;
   // Only an agent’s own words: the person’s and another agent’s are not this agent’s to change.
   if (it.kind !== 'agent' || it.sessionId !== se.id)
-    return { ok: false, message: 'You can amend only your own messages, not the person’s or another agent’s.' };
+    return { ok: false, message: `You can amend only your own messages, not the person’s or another agent’s.${latestOf(rt, se)}` };
   if (it.status === 'retried') return { ok: false, message: 'That message was retried, and its retry replaced it. Amend the retry.' };
   if (it.status === 'streaming') return { ok: false, message: 'That message is still being written. Amend it once it’s done.' };
   if (!it.text) return { ok: false, message: 'That message has no text to amend.' };
@@ -58,4 +58,13 @@ function unwoken(rt, threadId, before, after) {
   const was = parseMentions(before, handles);
   const named = parseMentions(after, handles).filter((h) => !was.includes(h));
   return named.length ? ` An edit wakes no one: to reach ${named.map((h) => `@${h}`).join(' and ')}, name them in a new message.` : '';
+}
+
+/** The agent’s latest messages where it works, with their ids: a turn gives it the others’ ids and not its own. @param {any} rt @param {any} se */
+function latestOf(rt, se) {
+  const mine = rt.store.pending
+    .items(se.threadId)
+    .filter((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && i.text && i.status !== 'streaming');
+  const named = mine.slice(-3).map((/** @type {any} */ i) => `${i.id} “${cutText(i.text.replace(/\s+/g, ' '), 60)}”`);
+  return named.length ? ` Your latest: ${named.join('; ')}.` : ' You have none here yet.';
 }

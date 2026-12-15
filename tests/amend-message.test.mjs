@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { catchUp } from '../server/catch-up.mjs';
+import { snapshotOf } from '../server/remote/turns-snapshot.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { startTopic } from '../server/topic-open.mjs';
@@ -124,6 +126,17 @@ test('#212: each edit is told with its own reason, and the new text once', () =>
   assert.match(read, /because Second reason\. It now reads: Third version\./);
 });
 
+test('#212: a message’s new text goes once in every form another agent reads it in', () => {
+  const { rt, t, other, mine, tools } = setup();
+  tools.amend_message({ id: mine.id, text: 'Unique words.', reason: 'Wrong' });
+  const times = (/** @type {string} */ s) => s.split('Unique words.').length - 1;
+  const rts = /** @type {any} */ ({ rt });
+  const { items } = snapshotOf(rts, other).threads.find((/** @type {any} */ x) => x.id === t.id);
+  assert.equal(times(items.map((/** @type {any} */ i) => i.line).join('\n')), 1, 'a host’s snapshot');
+  assert.equal(times(items.map((/** @type {any} */ i) => i.text).join('\n')), 1);
+  assert.equal(times(catchUp(rt.memory, rt.session(other.id)) ?? ''), 1, 'a catch-up');
+});
+
 test('#212: an edit in a topic thread reaches the other agents in the conversation, once', async () => {
   const { rt, t, se, other, tools } = setup();
   const root = arrange.post(rt, t.id, { kind: 'user', text: 'Which diagram?' });
@@ -143,6 +156,14 @@ test('#212: an edit that names an agent wakes no one, and says so', () => {
   assert.match(r.message, /An edit wakes no one: to reach @critic, name them in a new message\./);
   assert.equal(rt.running.turnOf(other.id), undefined);
   assert.doesNotMatch(tools.amend_message({ id: mine.id, text: '@critic please check it.', reason: 'Shorter' }).message, /wakes no one/);
+});
+
+test('#212: a refusal names the agent’s own latest messages, whose ids its turn doesn’t give it', () => {
+  const { rt, t, mine, tools, theirs } = setup();
+  const person = arrange.post(rt, t.id, { kind: 'user', text: 'That’s wrong.' });
+  for (const id of [person.id, 'it_nope', ''])
+    assert.ok(tools.amend_message({ id, text: 'New', reason: 'x' }).message.endsWith(`Your latest: ${mine.id} “Answer: 42. The diagram: four boxes”.`));
+  assert.match(theirs.amend_message({ id: mine.id, text: 'New', reason: 'x' }).message, /You have none here yet\.$/);
 });
 
 test('#212: amend_message is an MCP tool that requires its id, text and reason', () => {

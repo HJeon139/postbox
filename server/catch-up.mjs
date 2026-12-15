@@ -26,9 +26,10 @@ export function catchUp(memory, se, exclude = []) {
   // Its first catch-up in a topic thread starts with the message the thread is about, unless it holds it already.
   const root = se.seenItem === null ? memory.topicRootLine(se, t) : null;
   const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id);
+  // A message addressed to the agent comes whole, up to a bound of its own (#499).
+  const read = lineReader(memory, se, fresh, (i) => memory.describeItem(i, se, mentions(i, se.handle) ? READING.mention : READING.item));
   const entries = fresh
-    // A message addressed to the agent comes whole, up to a bound of its own (#499).
-    .map((item) => ({ item, line: memory.describeItem(item, se, mentions(item, se.handle) ? READING.mention : READING.item) }))
+    .map((item) => ({ item, line: read(item) }))
     .filter((e) => e.line)
     // Its topic and side threads with something new, each a line it may read (#228); the person’s new reactions (#251);
     // the messages held for it on a card that waits for the person (#693), which the catchUpLines port gives.

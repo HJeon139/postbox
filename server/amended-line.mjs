@@ -23,13 +23,14 @@ export function amendedLine(memory, i, se, text) {
 }
 
 /**
- * Reads the items of one catch-up or read_conversation: an amendment of a message that’s among them leaves its text to it.
- * @param {any} memory @param {any} se @param {any[]} items @returns {(i: any) => string|null}
+ * Reads the items of one catch-up, read_conversation or host’s snapshot: an amendment of a message that’s among them leaves
+ * its text to it. @param {any} memory @param {any} se @param {any[]} items
+ * @param {(i: any) => string|null} [read]  how it reads every other item @returns {(i: any) => string|null}
  */
-export function lineReader(memory, se, items) {
+export function lineReader(memory, se, items, read = (i) => memory.readLine(i, se)) {
   const here = new Set(items.map((i) => i.id));
   return (i) => {
-    if (i.variant !== 'amended' || !here.has(i.itemId)) return memory.readLine(i, se);
+    if (i.variant !== 'amended' || !here.has(i.itemId)) return read(i);
     return i.sessionId === se.id ? null : amendedLine(memory, i, se, null); // its own edit, it knows
   };
 }
