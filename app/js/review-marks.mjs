@@ -9,7 +9,7 @@
 
 import { regionText } from '/shared/review-regions.mjs';
 import { onReleaseApps, shownVersion } from './apps.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { h } from './dom.mjs';
 import { startComment } from './review-draft.mjs';
 import { probeRegion } from './review-probe.mjs';
@@ -26,12 +26,14 @@ const TOUCH_SLOP = 8;
 /** What each arrow key does to a box: moves it, or with Shift, moves its right or bottom edge. */
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+/** @typedef {{ el: HTMLElement, watch: MutationObserver | null, env: any, width: number | null, resize: ResizeObserver | null }} Layer */
+
 /**
  * Each review’s layer over its app’s frame, by its item, with the latest render’s view of the review (env): kept
  * across renders, as the frame is (review-app.mjs, rerenderAround), so a repaint never takes focus from it. Held
  * weakly: the layer’s own listeners keep it while its element is on the page or in a render being built, and a review
  * the page let go of, as when the person leaves its room, takes its layer, and the render it saw, with it.
- * @type {Map<string, WeakRef<{ el: HTMLElement, watch: MutationObserver | null, env: any, width: number | null }>>}
+ * @type {Map<string, WeakRef<Layer>>}
  */
 const layers = new Map();
 onReleaseApps(releaseMarks);
@@ -40,7 +42,7 @@ const clamp = (/** @type {number} */ v, /** @type {number} */ lo, /** @type {num
 
 /** The version of the app the review shows, as apps.mjs mounts it, or null when the app is gone. @param {any} b @param {boolean} done */
 export function versionOf(b, done) {
-  const app = client.state.apps[b.appId];
+  const app = S().apps[b.appId];
   return app ? shownVersion(app, !done) : null;
 }
 
@@ -71,7 +73,7 @@ function sizeOf(l) {
 /** The width of a layer’s frame in CSS px, normalized to null when unlaid-out so !== matches l.width. @param {any} l */
 const widthOf = (l) => sizeOf(l)?.width ?? null;
 
-/** The layer for a review, made once. @param {string} itemId */
+/** The layer for a review, made once. @param {string} itemId @returns {Layer} */
 function layerOf(itemId) {
   let l = layers.get(itemId)?.deref();
   if (!l) {
@@ -131,7 +133,7 @@ export function attachMarks(itemId, appEl) {
 
 /**
  * Draws a review’s regions over its app, and the box being marked, if the person is marking one.
- * @param {string} itemId @param {{ b: any, d: any, done: boolean, version: number | null, rerender: () => HTMLElement }} env
+ * @param {string} itemId @param {{ b: any, d: any, done: boolean, version: number | null, rerender: () => HTMLElement, shown?: any, pins?: Element | null }} env
  */
 export function paintMarks(itemId, env) {
   const l = layerOf(itemId);
@@ -158,7 +160,7 @@ export function paintMarks(itemId, env) {
   el.replaceChildren(...drawn.map(([a, r]) => regionBox(r, a.slice('region '.length))), ...(marking ? [regionBox(marking, '', 'marking')] : []));
   // Whether each is drawn is said in the list of comments, which a resize changes without a render.
   for (const note of env.pins?.querySelectorAll('[data-region-note]') ?? [])
-    note.textContent = regionNote(regions.get(/** @type {HTMLElement} */ (note).dataset.regionNote), version, width);
+    note.textContent = regionNote(regions.get(/** @type {HTMLElement} */ (note).dataset.regionNote ?? ''), version, width);
   syncButton(itemId, l);
 }
 

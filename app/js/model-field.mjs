@@ -8,20 +8,20 @@
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
-import { client } from './client.mjs';
+import { client, pageConfig, S } from './client.mjs';
 import { ago, h, icon } from './dom.mjs';
 import { triedHere, tryButton, tryHelpLine, tryWords } from './model-try.mjs';
 import { ask } from './requests.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
-export const capsOf = (backend) => client.config.backends?.[backend] ?? {};
+export const capsOf = (backend) => pageConfig().backends?.[backend] ?? {};
 /** The models to suggest for a backend: the last its harness listed, else its preferred model (Antigravity’s Gemini), else none. */
 export const modelsFor = (backend) => capsOf(backend).models ?? (capsOf(backend).preferModel ? [capsOf(backend).preferModel.id] : []);
 
 /** Where the suggestions come from: the backend here, or on the host the agent runs on (st.remote). */
 const sourceOf = (st) => (st.remote ? `${st.backend}@${st.remote}` : st.backend);
 /** Where a model would run, as the field’s words say it. */
-const whereOf = (st) => (st.remote ? `on ${client.state.hosts?.[st.remote]?.name ?? 'the host'}` : 'here');
+const whereOf = (st) => (st.remote ? `on ${S().hosts?.[st.remote]?.name ?? 'the host'}` : 'here');
 /** The models to suggest: the host’s for an agent that runs on one, else this computer’s. */
 const suggested = (st) => byRan(st.remote ? (st.modelLists?.[sourceOf(st)]?.models ?? []) : modelsFor(st.backend), ranOf(st));
 /** How each model’s last turn ended there, as the last answer about it gave it: the list’s, or a try’s. */
@@ -46,7 +46,7 @@ function askModels(st, paint) {
       const models = Array.isArray(r?.models) ? r.models : [];
       st.modelLists[source] = { models, fresh: r?.fresh === true, why: r?.why ?? null };
       if (r?.ran) (st.ran ??= {})[source] = r.ran;
-      const caps = client.config.backends?.[backend];
+      const caps = pageConfig().backends?.[backend];
       if (!hostId && caps && models.length) caps.models = models;
       pickModel(st);
       paint();
@@ -88,7 +88,7 @@ function listHelp(st) {
   /** @type {Record<string, { some: string, none: string }>} */
   let answers;
   let asking;
-  const host = st.remote ? (client.state.hosts?.[st.remote]?.name ?? 'the host') : undefined;
+  const host = st.remote ? (S().hosts?.[st.remote]?.name ?? 'the host') : undefined;
   if (!st.remote) {
     asking = `Asking ${name} for its models…`;
     answers = {

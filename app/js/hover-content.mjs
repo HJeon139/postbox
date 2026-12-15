@@ -2,7 +2,7 @@
 // made a reaction (#320).
 
 import { REACTIONS } from '/shared/reactions.mjs';
-import { client, itemIn } from './client.mjs';
+import { itemIn, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { reactors, who } from './reactions.mjs';
 import { mdNode } from './ui.mjs';
@@ -47,8 +47,8 @@ export function hoverContent(trigger) {
       ],
     };
   }
-  const t = client.state.threads[threadId];
-  const glossary = { ...(client.state.glossary[t?.parentId] ?? {}), ...(client.state.glossary[threadId] ?? {}) };
+  const t = S().threads[threadId];
+  const glossary = { ...(S().glossary[t?.parentId] ?? {}), ...(S().glossary[threadId] ?? {}) };
   const g = Object.hasOwn(glossary, trigger.dataset.term) ? glossary[trigger.dataset.term] : null;
   if (!g)
     return {

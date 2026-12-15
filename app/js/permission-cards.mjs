@@ -2,7 +2,7 @@
 // refused, and an agent asking for a tool that’s turned off for it.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { focusComposer } from './hop-card.mjs';
 import { scrollStop } from './scroll-stop.mjs';
@@ -229,7 +229,7 @@ function draftView(draft) {
  * @param {any} it @param {(action: string) => Promise<unknown>} act
  */
 function dismissFoot(it, act) {
-  const se = client.state.sessions?.[it.sessionId];
+  const se = S().sessions?.[it.sessionId];
   if (se?.needs?.itemId !== it.id) return null;
   return h(
     'div.block-foot',

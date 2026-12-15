@@ -9,13 +9,12 @@
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
 import { quotaKeyOf } from '/shared/quota-key.mjs';
 import { fontOf, textWidth } from './canvas-font.mjs';
-import { client, sessionsOf } from './client.mjs';
+import { S, sessionsOf } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { onChangeWhileAlive, WeakElements } from './held-weakly.mjs';
 import { fitBars, namesAt } from './quota-fit.mjs';
 import { age, resetTime } from './quota-words.mjs';
 
-const S = () => client.state;
 const HOUR = 3_600_000;
 const STALE_MS = HOUR;
 const REPAINT_ON = new Set(['quota', 'persona', 'session', 'thread', 'host', 'load']);

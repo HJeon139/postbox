@@ -3,7 +3,7 @@
     "target": "es2023",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": ["es2023"],
+    "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node"],
     "allowJs": true,
     "checkJs": true,
@@ -11,8 +11,9 @@
     "strictNullChecks": true,
     "noImplicitAny": false,
     "useUnknownInCatchVariables": false,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {"/shared/*": ["./shared/*"]}
   },
-  "include": ["shared/**/*.mjs", "server/**/*.mjs", "bin/**/*.mjs", "tools/uat/room-*.mjs", "tools/uat/block-use.mjs", "tools/uat/waiting-on-you.mjs"],
+  "include": ["app/js/**/*.mjs", "shared/**/*.mjs", "server/**/*.mjs", "bin/**/*.mjs", "tools/uat/room-*.mjs", "tools/uat/block-use.mjs", "tools/uat/waiting-on-you.mjs"],
   "exclude": ["node_modules"]
 }

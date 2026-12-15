@@ -10,7 +10,7 @@
 import { applyOnPage } from '/shared/inbox-page.mjs';
 import { itemOf, positionOf } from '/shared/item-index.mjs';
 import { needsYouNow } from '/shared/needs.mjs';
-import { ownState, PUBLIC_EVENT_TYPES, STREAM } from '/shared/state.mjs';
+import { emptyState, ownState, PUBLIC_EVENT_TYPES, STREAM } from '/shared/state.mjs';
 import { fetchRange, gate, loading, place } from './item-ranges.mjs';
 import { holdPress } from './press-once.mjs';
 import { refillQuery } from './refill-query.mjs';
@@ -22,6 +22,7 @@ import { hearWork } from './work-cache.mjs';
 const EVENT_TYPES = [STREAM.cursor, ...PUBLIC_EVENT_TYPES];
 
 export const client = {
+  /** @type {ReturnType<typeof emptyState> | null} */
   state: null,
   // Each thread’s header facts (shared/thread-header.mjs, #1155), from /api/state and then the stream’s header frames.
   headers: {},
@@ -34,6 +35,7 @@ export const client = {
   workRooms: new Set(),
   // File declarations change which inline references have a target, even when the page hasn’t loaded that ledger.
   workFileSeq: new Map(),
+  /** @type {ReturnType<typeof import('../../server/page-state.mjs').pageState>['config'] | null} */
   config: null,
   /** @type {((text: string) => Promise<boolean>) | null} asks whether a save may stop running work (narrow-confirm.mjs) */
   confirmNarrowing: null,
@@ -137,11 +139,12 @@ function hear(t, e) {
   // A session’s change comes as only its changed fields (designs/508, “Store events”); listeners hear the whole
   // session, as they did when the server sent it whole.
   if (t === 'session.patch' || t === 'session.reply') {
-    const se = client.state.sessions[data.id];
+    const se = S().sessions[data.id];
     if (se) client.emit({ type: 'session', data: se });
   } else client.emit({ type: t, data });
 }
 
+/** @type {EventSource | null} */
 let es = null;
 /**
  * Opens the page's stream, in place of any open one. `quiet`: the page's own reconnect for the conversations it has
@@ -165,7 +168,7 @@ export function connect({ quiet = false } = {}) {
     client.connection = 'reconnecting';
     client.emit({ type: 'connection' });
     // EventSource retries by itself, resending Last-Event-ID. If it gave up, start again.
-    if (es.readyState === EventSource.CLOSED) setTimeout(connect, Math.min(8000, 1000 * client.attempts));
+    if (es?.readyState === EventSource.CLOSED) setTimeout(connect, Math.min(8000, 1000 * client.attempts));
   };
   for (const t of EVENT_TYPES) es.addEventListener(t, (e) => hear(t, /** @type {MessageEvent} */ (e)));
   // The epoch the stream runs on, its first frame. The page’s epoch is only ever the one that came with a state it
@@ -211,6 +214,7 @@ export function reopen() {
 // Loads the state again and reconnects on the epoch it came with; one at a time, so the epoch frame and the resync
 // frame the server sends together load once. While the load fails, the page keeps its state and its epoch, and
 // connects again shortly: naming the old epoch, it’s told to resync again, until a load succeeds.
+/** @type {Promise<void> | null} */
 let resyncing = null;
 export function resync() {
   es?.close(); // the old stream stops applying another history’s events onto this state while the load runs
@@ -257,7 +261,15 @@ export function api(path, body, method = 'POST') {
 
 // ── Selectors ───────────────────────────────────────────────────────────────────────────
 
-export const S = () => client.state;
+export function S() {
+  if (!client.state) throw new Error('Postbox’s state has not loaded yet.');
+  return client.state;
+}
+/** The page configuration arrives with its state. */
+export function pageConfig() {
+  if (!client.config) throw new Error('Postbox’s configuration has not loaded yet.');
+  return client.config;
+}
 /** A project’s conversations: direct messages and rooms. Side threads and topic threads hang off them. */
 export const threadsOf = (projectId) => Object.values(S().threads).filter((t) => t.projectId === projectId && t.kind !== 'side' && t.kind !== 'topic');
 export const topicsOf = (projectId) => Object.values(S().threads).filter((t) => t.projectId === projectId && t.kind === 'topic' && S().threads[t.parentId]);

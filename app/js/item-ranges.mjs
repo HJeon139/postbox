@@ -15,7 +15,7 @@ import { heldCopy, keepAsks, keepHead, keepTail, keptTail } from './kept-items.m
  * @typedef {{ type: string, data: any, seq: number, applied: boolean }} Heard
  * @typedef {{ id: string, start: number, items: any[] }} AskRange
  * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, replaces?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[], shown?: string }} Range
- * @typedef {{ threadId: string, seq: number, start: number, total: number, items: any[], head?: any[], asks?: AskRange[] }} Answer
+ * @typedef {{ threadId: string, seq: number, start: number, total: number, items: any[], head?: any[], asks?: AskRange[], epoch?: string }} Answer
  */
 
 /** A conversation’s items from the server: the latest, or before, after or around an item. @param {string} threadId @param {string} [query] */

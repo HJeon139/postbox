@@ -7,9 +7,12 @@ import { scrollStop } from './scroll-stop.mjs';
 /**
  * The steps there is something to draw of. A stored step can hold no label: only the fields of a patch that reached
  * the store before the step did, which a crash left that way (#2091). It has nothing to show, and one of them stopped
- * the whole page from loading. @param {any[]} steps
+ * the whole page from loading. @param {import('../../shared/stored-types.mjs').Step[]} steps
  */
-const drawable = (steps) => steps.filter((s) => typeof s.label === 'string');
+const drawable = (steps) => steps.filter(hasLabel);
+
+/** @param {import('../../shared/stored-types.mjs').Step} step @returns {step is import('../../shared/stored-types.mjs').Step & {label: string}} */
+const hasLabel = (step) => typeof step.label === 'string';
 
 export function activityLabel(every) {
   const all = drawable(every);
@@ -57,7 +60,7 @@ export function stepTree(every) {
 /** Whether a step’s label already says its input’s first value, as “Ran npm test” says “command: npm test”. */
 const saidBy = (/** @type {string} */ label, /** @type {string} */ input) => {
   const first = /^[^:]+: (.*?)(?: · |$)/.exec(input)?.[1]?.trim();
-  return Boolean(first) && label.includes(first.slice(0, 60));
+  return first !== undefined && first.length > 0 && label.includes(first.slice(0, 60));
 };
 
 /** Whether a step’s output already says its note, whitespace and a cut’s ellipsis aside. */

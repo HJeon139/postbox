@@ -32,7 +32,6 @@ import { dur, effortSection, externalSection, publishSection, readsSection, sect
 import { shownList, shownSection } from './work-shown.mjs';
 import { paneViewer } from './work-viewer.mjs';
 
-const S = () => client.state;
 const STATE_WORDS = {
   uncommitted: 'Uncommitted',
   committed: 'Committed, not pushed',

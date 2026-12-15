@@ -5,7 +5,7 @@
 // at once instead.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { errEl, field } from './hosts-fields.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
@@ -13,7 +13,6 @@ import { FIELDS, GROUPS, PROGRAMS_HELP, parse, shown } from './hosts-settings.mj
 import { shortField, shortPatch } from './hosts-short.mjs';
 import { toast } from './ui.mjs';
 
-const S = () => client.state;
 /** The toggle’s key, in its id and in the editor’s errors. */
 const KEEP_UPDATED = 'keepUpdated';
 

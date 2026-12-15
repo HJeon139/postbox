@@ -1,14 +1,12 @@
 // The actions under a message: its thread, sending it to the conversation, its Copy link, and React.
 
-import { api, client, hrefOf } from './client.mjs';
+import { api, hrefOf, S } from './client.mjs';
 import { $, ago, h, plural } from './dom.mjs';
 import { itemLink } from './item-address.mjs';
 import { threadReviewsEl } from './open-asks.mjs';
 import { focusUntouched } from './pane-focus.mjs';
 import { reactTo } from './reactions.mjs';
 import { navigate, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** “3 replies” when the message has a topic thread, or “Reply in thread” to start one. @param {any} it @param {any} ctx */
 function threadAction(it, ctx) {

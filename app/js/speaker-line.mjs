@@ -2,7 +2,7 @@
 
 import { replacedReply } from '/shared/marked-items.mjs';
 import { recordMoved } from './activity-paint.mjs';
-import { busy, client, itemsOf } from './client.mjs';
+import { busy, client, itemsOf, S } from './client.mjs';
 
 /**
  * Whether the transcript draws nothing for a reply: one replaced by its replay (#120, a turn on a host attached again
@@ -15,7 +15,7 @@ export const drawsNothing = (it, threadId) => replacedReply(it) || (it.kind === 
  * The id of the person a message is from when that is someone else this Postbox knows (#1742), else nothing: your own
  * messages, and those that name no sender, share one “You” line as before. @param {any} it
  */
-export const otherPerson = (it) => (it.personId && it.personId !== client.config?.me?.id && client.state.people?.[it.personId] ? it.personId : '');
+export const otherPerson = (it) => (it.personId && it.personId !== client.config?.me?.id && S().people?.[it.personId] ? it.personId : '');
 
 /** @param {any} it @param {string} threadId */
 function speaker(it, threadId) {

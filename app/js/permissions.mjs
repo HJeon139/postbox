@@ -10,7 +10,7 @@
 
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
 import { decide } from '/shared/permission-match.mjs';
-import { api, client, sessionsOf } from './client.mjs';
+import { api, S, sessionsOf } from './client.mjs';
 import { fill, h, icon } from './dom.mjs';
 import { checkField } from './hosts-parts.mjs';
 import { hooksSection } from './permission-hooks.mjs';
@@ -18,8 +18,6 @@ import { mcpSection } from './permission-mcp.mjs';
 import { MODES } from './run-choice.mjs';
 import { capsOf, openFolderPicker } from './sheets.mjs';
 import { keepFocus, openDialog, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** What a folder in the panel is to the agent: where it works, the project’s, read only (#338), or where it came from. */
 function folderLabel(f) {

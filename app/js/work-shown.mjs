@@ -3,7 +3,7 @@
 // conversation, as full-screen Work’s “Shown in the conversation” does.
 
 import { appsAndReviews, retiredApp } from '/shared/work-list.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { readingHold } from './reading-hold.mjs';
 import { row, sec, short } from './work-pane-parts.mjs';
@@ -22,9 +22,9 @@ export function shownList(convId, pane, repaint) {
   return {
     /** The list to draw: the newest, or the one shown while the person reads. */
     current(overview) {
-      if (!hold.reading()) list = overview ?? appsAndReviews(client.state.work?.[convId] ?? []);
+      if (!hold.reading()) list = overview ?? appsAndReviews(S().work?.[convId] ?? []);
       drawn.clear();
-      for (const p of list) if (p.what === 'app') drawn.set(p.blockId, retiredApp(client.state.apps?.[p.blockId]));
+      for (const p of list) if (p.what === 'app') drawn.set(p.blockId, retiredApp(S().apps?.[p.blockId]));
       return list;
     },
     /** Whether an app event changed a listed app’s Retired tag: its saved state, or a check, draws nothing. @param {any} app */

@@ -12,7 +12,7 @@ import { amendedNote } from './amended.mjs';
 import { enhanceMarkdown, releaseApps, renderAppItem } from './apps.mjs';
 import { attChip } from './attachment-chip.mjs';
 import { renderBlock } from './blocks.mjs';
-import { api, busy, client, hrefOf, itemsOf, placeIn, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
+import { api, busy, client, hrefOf, itemsOf, pageConfig, placeIn, S, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
@@ -73,7 +73,6 @@ import { fillWorkRow } from './working-rows.mjs';
 
 export { focusComposer } from './hop-card.mjs';
 
-const S = () => client.state;
 /** Where a shell line runs when the conversation has no folder: the agent’s own workspace, unless it’s a mock. */
 const workspaceLine = (se, here) =>
   se ? ['Runs in ', h('b', se.handle), '’s own workspace', here ?? ',', ' as you, with Enter. '] : 'This conversation has no folder to run commands in. ';
@@ -382,7 +381,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       const last = itemsOf(threadId).at(-1);
       const away = !!win && !!last && win.to < win.total;
       if (away) win?.reach(last.id);
-      return view.scrollToEnd(smooth && !away);
+      return view.scrollToEnd(!!smooth && !away);
     },
     setJump: view.setJump,
     destroy() {
@@ -547,9 +546,9 @@ function renderItem(it, prev, ctx) {
 
 /** A turn’s list from the work ledger (#132, #195), leading to Work, headed by its line unless its record says it. */
 function workChip(it, ctx) {
-  const t = client.state.threads[ctx.threadId];
+  const t = S().threads[ctx.threadId];
   const conv = (t?.kind === 'side' || t?.kind === 'topic') && t.parentId ? t.parentId : ctx.threadId;
-  const s = client.state;
+  const s = S();
   const folders = [s.projects?.[s.threads[conv]?.projectId]?.folder, s.personas?.[s.sessions?.[it.sessionId]?.personaId]?.folder];
   return workList(it, conv, folders, !hasRecord(it, ctx.threadId));
 }
@@ -726,7 +725,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   // The draft’s files are kept with its text (#849): the list is the thread’s, shared by each composer mounted for it.
   const draft = draftAttachments(threadId);
   const attachments = draft.list();
-  let mention = null; // { start, query, index }
+  let mention = /** @type {{ kind: string, start: number, query: string, index: number } | null} */ (null);
   const ta = h('textarea', {
     id: side ? 'side-input' : 'composer-input',
     rows: '1',
@@ -746,8 +745,9 @@ export function mountComposer(threadId, { side = false } = {}) {
   plus.append(icon('plus'));
   // The / menu (#67): Postbox’s commands and the agents’ skills, by typing / or from the menu above. Only in a
   // conversation’s own composer, where ! runs commands too.
-  let slash = null; // { query, index }
-  let slashTarget = null; // the agent skill or command picked: { sessionId, handle, name, argumentHint }
+  let slash = /** @type {{ query: string, index: number } | null} */ (null);
+  // The agent skill or command picked.
+  let slashTarget = /** @type {{ sessionId: string, handle: string, name: string, argumentHint: string } | null} */ (null);
   const openCommands = () => {
     if (!ta.value.startsWith('/')) ta.value = `/${ta.value.trimStart()}`;
     ta.focus();
@@ -803,7 +803,7 @@ export function mountComposer(threadId, { side = false } = {}) {
             'button.btn.icon.sm.ghost',
             {
               type: 'button',
-              'aria-label': `Remove ${a.name ?? a.path}`,
+              'aria-label': `Remove ${a.kind === 'project-file' ? a.path : a.name}`,
               onclick: () => removeChip(draft, a),
             },
             icon('x', 'i-sm'),
@@ -835,7 +835,7 @@ export function mountComposer(threadId, { side = false } = {}) {
         'hr',
         { heading: 'New agent' },
         { label: 'From a boilerplate', desc: boilerplateDesc(), icon: 'agent', run: () => openNewAgent({ threadId }) },
-        ...((client.config.adapters ?? []).includes('claude-code')
+        ...((pageConfig().adapters ?? []).includes('claude-code')
           ? [{ label: 'Attach a Claude Code session', desc: 'One you started in a terminal', icon: 'link', run: () => openAttachSession(t?.projectId) }]
           : []),
         ...(last
@@ -881,6 +881,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   };
   const isMock = (se) => S().personas[se?.personaId]?.backend === 'mock';
   /** Postbox’s own commands, which act on Postbox without a turn, for se: the agent named (#405), else target(). */
+  /** @type {[string, string, (se?: any, named?: any) => unknown][]} */
   const POSTBOX = [
     ['permissions', 'Its mode, rules, folders and MCP servers', (se = target()) => openPermissions({ threadId, sessionId: se?.id })],
     // Its settings are edited in one place, its sheet.
@@ -915,6 +916,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     if (isMock(se)) return toast({ title: 'Nothing to compact', text: `${se.handle} is a mock agent.` });
     void runAgentCommand(se, '/compact');
   }
+  /** @param {{ id: string, handle: string } | null} [only] */
   function stopAll(only = null) {
     // In a conversation, Stop reaches its side threads too (#121), but not a turn in a topic thread: it has its own (#228).
     // only: the agent `@handle /stop` names (#405).
@@ -929,6 +931,7 @@ export function mountComposer(threadId, { side = false } = {}) {
       );
   }
   /** An agent’s skills and commands: its session’s, else the latest from another session of its persona. */
+  /** @param {any} se @returns {{ list: any[], earlier: boolean }} */
   function agentCommands(se) {
     if (se.commands?.list?.length) return { list: se.commands.list, earlier: false };
     const other = Object.values(S().sessions)
@@ -940,6 +943,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   function slashOptions() {
     const q = slash?.query ?? '';
     const match = (name) => name.toLowerCase().includes(q);
+    /** @type {{ label: string, options: { name: string, desc: string, hint?: string, se?: any, run?: (se?: any, named?: any) => unknown }[] }[]} */
     const groups = [{ label: 'Postbox', options: POSTBOX.filter(([n]) => match(n)).map(([name, desc, run]) => ({ name, desc, run })) }];
     for (const se of sessionsOf(threadId).filter((x) => !x.retiredFork)) {
       const { list, earlier } = agentCommands(se);
@@ -962,7 +966,7 @@ export function mountComposer(threadId, { side = false } = {}) {
       return;
     }
     const query = upto.slice(1).toLowerCase();
-    slash = { query, index: slash?.query === query ? slash.index : 0 };
+    slash = { query, index: slash?.query === query ? (slash?.index ?? 0) : 0 };
     paintSlash();
   }
   function paintSlash() {
@@ -996,15 +1000,15 @@ export function mountComposer(threadId, { side = false } = {}) {
               {
                 role: 'option',
                 id: `slash-${k}`,
-                'aria-selected': String(k === slash.index),
-                class: k === slash.index ? 'active' : '',
+                'aria-selected': String(k === slash?.index),
+                class: k === slash?.index ? 'active' : '',
                 onmousedown: (e) => {
                   e.preventDefault();
                   pickSlash(o);
                 },
               },
               h('span.grow', h('span.mono', `/${o.name}`), o.hint ? h('span.dim.mono', ` ${o.hint}`) : null, h('span.d', o.desc)),
-              k === slash.index ? h('span.k', 'Enter') : null,
+              k === slash?.index ? h('span.k', 'Enter') : null,
             );
           }),
         ),
@@ -1064,9 +1068,9 @@ export function mountComposer(threadId, { side = false } = {}) {
         },
       };
     const r = resolved(text);
-    if (!r || r.missing) return null;
+    if (!r || 'missing' in r) return null;
     // Postbox’s own command typed with an argument it can’t go without: nothing is sent, as the hint says (#546).
-    if (r.refused) return { server: false, run: refusal(r, threadId) };
+    if ('refused' in r) return { server: false, run: refusal(r, threadId) };
     if (r.own)
       return {
         server: false,
@@ -1097,7 +1101,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   function submit(sendNow = false) {
     const text = ta.value.trim();
     if (!text && !attachments.length) return;
-    const command = !attachments.length || resolved(text)?.refused ? commandFor(text) : null;
+    const command = !attachments.length || /** @type {{ refused?: true } | null} */ (resolved(text))?.refused ? commandFor(text) : null;
     if (command && !command.server) {
       void command.run().then((done) => done && clear());
       return;
@@ -1129,7 +1133,12 @@ export function mountComposer(threadId, { side = false } = {}) {
       return;
     }
     const query = m[3].toLowerCase();
-    mention = { kind: m[2], start: upto.length - m[3].length - 1, query, index: mention?.query === query && mention.kind === m[2] ? mention.index : 0 };
+    mention = {
+      kind: m[2],
+      start: upto.length - m[3].length - 1,
+      query,
+      index: mention?.query === query && mention?.kind === m[2] ? (mention?.index ?? 0) : 0,
+    };
     paintMention();
   }
   /** The conversation’s side and topic threads, newest first, other than this one. */
@@ -1141,9 +1150,11 @@ export function mountComposer(threadId, { side = false } = {}) {
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   }
   function candidates() {
+    if (!mention) return [];
+    const { query } = mention;
     if (mention.kind === '#')
       return threadsHere()
-        .filter((x) => x.title.toLowerCase().includes(mention.query))
+        .filter((x) => x.title.toLowerCase().includes(query))
         .slice(0, 6)
         .map((x) => ({ thread: x }));
     return agentsFor(threadId, mention.query);
@@ -1170,7 +1181,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   }
   // “Did you mean @critic?” (#134): the @ goes before the name the draft opens with, and the caret stays where it was.
   function addAt() {
-    const at = ta.selectionStart + (ta.selectionStart >= /^\s*/.exec(ta.value)[0].length ? 1 : 0);
+    const at = ta.selectionStart + (ta.selectionStart >= (/^\s*/.exec(ta.value)?.[0].length ?? 0) ? 1 : 0);
     ta.value = ta.value.replace(/^(\s*)/, '$1@');
     ta.focus();
     ta.setSelectionRange(at, at);
@@ -1178,6 +1189,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     paint();
   }
   function insertText(text) {
+    if (!mention) return;
     const before = ta.value.slice(0, mention.start);
     const after = ta.value.slice(ta.selectionStart);
     ta.value = `${before}${text} ${after}`;
@@ -1410,7 +1422,7 @@ export function mountComposer(threadId, { side = false } = {}) {
         h('b', '! runs commands only in the conversation’s own composer.'),
         ` Here, this goes to ${topic ? 'the agent' : 'the agents'} as a message. To run it, send it from the conversation.`,
       );
-    if (mode === 'skill') return commandHint({ name: slashTarget.name, hint: slashTarget.argumentHint, named: slashTarget }, threadId);
+    if (mode === 'skill' && slashTarget) return commandHint({ name: slashTarget.name, hint: slashTarget.argumentHint, named: slashTarget }, threadId);
     if (mode === 'command') return commandHint(resolved(line), threadId);
     if (offline) return h('span', 'You’re offline. Messages you send now go out when the connection is back.');
     const draft = !!ta.value.trim();

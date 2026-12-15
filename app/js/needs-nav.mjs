@@ -5,7 +5,7 @@
 
 import { conversationOf, needsOrder, whereNeeds } from '/shared/needs.mjs';
 import { answerControl } from './answer-control.mjs';
-import { client, itemIn, liveSessions } from './client.mjs';
+import { itemIn, liveSessions, S } from './client.mjs';
 import { meId, needsMe } from './needs-mine.mjs';
 import { reach } from './open-threads.mjs';
 import { messagePane } from './pane-route.mjs';
@@ -13,7 +13,6 @@ import { navigate, paneHref, route, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
 import { mountFor } from './window-live.mjs';
 
-const S = () => client.state;
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
 /** Where the page is: the thread on screen (the side panel’s when it’s open) and its conversation. */

@@ -1,6 +1,6 @@
 // A blocking event from an agent: said aloud when its conversation is in view, else a toast that goes there.
 
-import { client, hrefOf } from './client.mjs';
+import { hrefOf, S } from './client.mjs';
 import { meId } from './needs-mine.mjs';
 import { ringFor } from './ring.mjs';
 import { navigate, route, say, toast } from './ui.mjs';
@@ -16,7 +16,7 @@ export function notify(d) {
     say(`${d.title}. ${d.text}`);
     return;
   }
-  const se = client.state.sessions[d.sessionId];
+  const se = S().sessions[d.sessionId];
   toast({
     title: d.title,
     text: d.text,

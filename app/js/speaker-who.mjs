@@ -3,13 +3,11 @@
 // app/js/thread.mjs, which draws the transcript and calls it for each message that names its speaker.
 
 import { mockMarker } from './agent-facts.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { dayOf, h, timeOf } from './dom.mjs';
 import { saidBy } from './profile-tab.mjs';
 import { replyLine } from './reply-rings.mjs';
 import { namesSpeaker } from './speaker-line.mjs';
-
-const S = () => client.state;
 
 // What woke the turn (#135): “woken by @critic”, “after @researcher replied in a side thread”, or its scheduled wake.
 function wokeText({ by, reply, in: at, scheduled }) {

@@ -3,7 +3,7 @@
 import './ring.mjs';
 import { onThemeChange } from './apps.mjs';
 import { CAPTURE, mountCapture } from './capture-view.mjs';
-import { client, connect, hrefOf, load, needsYou } from './client.mjs';
+import { client, connect, hrefOf, load, needsYou, S } from './client.mjs';
 import { $, h, icon } from './dom.mjs';
 import './focus-clear.mjs';
 import { hoverContent } from './hover-content.mjs';
@@ -41,7 +41,7 @@ let conversation = null;
  * @param {any} r @param {boolean} rebuild @param {string | undefined} waited  the conversation render already waited for
  */
 function heldForItems(r, rebuild, waited) {
-  if (r.view !== 'thread' || r.threadId === waited || !client.state.threads[r.threadId] || loaded(r.threadId)) return false;
+  if (r.view !== 'thread' || r.threadId === waited || !S().threads[r.threadId] || loaded(r.threadId)) return false;
   const id = r.threadId;
   void whenLoaded(id).then(() => {
     if (route().threadId === id) shownOr(root, () => render({ rebuild, waited: id }));
@@ -73,13 +73,13 @@ function render({ rebuild = false, waited = undefined } = {}) {
   pane = null;
   // Set again only by a room’s view: kept while the project or Threads page shows, it held the room you left (#945).
   conversation = null;
-  if (r.view === 'thread' && !client.state.threads[r.threadId]) {
+  if (r.view === 'thread' && !S().threads[r.threadId]) {
     navigate('#/');
     return;
   }
   current = r;
   if (r.view === 'project' || r.view === 'threads') {
-    const project = client.state.projects[r.projectId];
+    const project = S().projects[r.projectId];
     if (!project) {
       navigate('#/');
       return;
@@ -110,7 +110,7 @@ function render({ rebuild = false, waited = undefined } = {}) {
   }
   // There’s no overview or Archived page (#320): Postbox opens the conversation you were last in, else a project’s.
   if (r.view === 'overview') return goHome(root);
-  const t = client.state.threads[r.threadId];
+  const t = S().threads[r.threadId];
   // Side threads and topic threads open in the panel beside their conversation.
   if (t.kind === 'side' || t.kind === 'topic') {
     navigate(hrefOf(t.id));
@@ -188,7 +188,7 @@ client.on((ch) => {
     if (client.connection === 'reconnecting' && client.attempts === 1) say('Connection lost. Reconnecting.');
     if (client.connection === 'open' && ch.was === 'reconnecting') say('Reconnected.');
   }
-  setAttention(needsYou().length, current?.view === 'thread' ? (client.state.threads[current.threadId]?.title ?? 'Postbox') : 'Postbox');
+  setAttention(needsYou().length, current?.view === 'thread' ? (S().threads[current.threadId]?.title ?? 'Postbox') : 'Postbox');
 });
 
 // ── Hover cards: citations and glossary terms ───────────────────────────────────────────

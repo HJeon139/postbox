@@ -79,7 +79,7 @@ export function partSteps(it, threadId) {
 /**
  * The drawn parts of a reply that a step patch on its first part draws again: all its later ones, when the step shows
  * in one of them or moves to one from the part before (server/reply-segment.mjs, placeStep).
- * @param {{ id: string, activityStep?: any }} d  the item.patch's data @param {string} threadId @param {any[]} drawn
+ * @param {{ id: string, activityStep?: any, foldSteps?: boolean }} d  the item.patch's data @param {string} threadId @param {any[]} drawn
  */
 export function laterParts(d, threadId, drawn) {
   // Or the turn ended, or a finished turn’s step changed: its record may show on a later part (work-record.mjs).

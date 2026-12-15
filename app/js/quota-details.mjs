@@ -4,13 +4,12 @@
 // paints itself again as reports, hosts and the page’s state change, and each minute, as ages and resets move.
 
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
-import { client } from './client.mjs';
+import { pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { onChangeWhileAlive, WeakElements } from './held-weakly.mjs';
 import { age, resetTime } from './quota-words.mjs';
 import { keepFocus } from './ui.mjs';
 
-const S = () => client.state;
 const nameOf = (/** @type {string} */ backend) => BACKEND_NAMES[backend] ?? backend;
 const REPAINT_ON = new Set(['quota', 'host', 'load']);
 const shown = new WeakElements();
@@ -59,7 +58,7 @@ function quotaTable(q, now) {
 function details(now) {
   const quotas = Object.values(S().quota ?? {}).sort((a, b) => nameOf(a.backend).localeCompare(nameOf(b.backend)));
   const reported = new Set(quotas.filter((q) => !q.host).map((q) => q.backend));
-  const silent = (client.config.adapters ?? []).filter((b) => b !== 'mock' && !reported.has(b));
+  const silent = (pageConfig().adapters ?? []).filter((b) => b !== 'mock' && !reported.has(b));
   return [...quotas.map((q) => quotaTable(q, now)), ...silent.map((b) => h('p.small.dim', `${nameOf(b)} reports no quota.`))];
 }
 

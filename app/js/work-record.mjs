@@ -5,14 +5,14 @@
 import { turnLine } from '/shared/work.mjs';
 import { ledgerIndex } from '/shared/work-index.mjs';
 import { firstPart, PARTS_WITHIN } from './activity-live.mjs';
-import { client, itemsOf, placeIn } from './client.mjs';
+import { client, itemsOf, placeIn, S } from './client.mjs';
 import { fill, h } from './dom.mjs';
 import { openWork, paneHref } from './ui.mjs';
 import { loadTurnWork, workAffects } from './work-load.mjs';
 
 /** The conversation whose Work a thread’s turns are in: a side thread’s or a topic’s is its parent’s. @param {string} threadId */
 export function convOf(threadId) {
-  const t = client.state.threads[threadId];
+  const t = S().threads[threadId];
   return (t?.kind === 'side' || t?.kind === 'topic') && t.parentId ? t.parentId : threadId;
 }
 
@@ -34,7 +34,7 @@ export function recordWords(it, threadId, fallback) {
   if (it.turnId) loadTurnWork(conv, it.turnId);
   const el = h('span.work-record');
   const paint = () => {
-    const line = it.turnId ? turnLine(client.state.work?.[conv] ?? [], it.turnId) : null;
+    const line = it.turnId ? turnLine(S().work?.[conv] ?? [], it.turnId) : null;
     fill(el, ...(line ? words(line) : fallback));
   };
   paint();
@@ -45,7 +45,7 @@ export function recordWords(it, threadId, fallback) {
     if (shownOnce && !el.isConnected) return off();
     if (ch.type === 'work.load' && workAffects(ch.data, conv, it.turnId)) return paint();
     if ((ch.type !== 'work.add' && ch.type !== 'work.patch') || ch.data.convId !== conv) return;
-    if ((ch.data.entry ?? ledgerIndex(client.state.work?.[conv] ?? []).byId.get(ch.data.id))?.turnId === it.turnId) paint();
+    if ((ch.data.entry ?? ledgerIndex(S().work?.[conv] ?? []).byId.get(ch.data.id))?.turnId === it.turnId) paint();
   });
   return el;
 }

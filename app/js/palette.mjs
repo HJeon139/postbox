@@ -2,12 +2,11 @@
 // sheets, the appearance modes and, in a conversation, the messages there that match (message-hits.mjs). The sheets
 // come from its caller, shell.mjs, so this module doesn’t import sheets.mjs and join its import cycle.
 
-import { api, client, sessionsOf } from './client.mjs';
+import { api, S, sessionsOf } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { messageAsker } from './message-hits.mjs';
 import { navigate, openDialog, route } from './ui.mjs';
 
-const S = () => client.state;
 const JUMPS = 12;
 
 /** @typedef {{ content: (Node | string)[], run: () => void, item?: string }} Row */

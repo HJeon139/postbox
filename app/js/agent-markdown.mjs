@@ -4,12 +4,11 @@
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { foldTerm } from '/shared/term-key.mjs';
 import { textFrom } from './activity-live.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { h } from './dom.mjs';
 import { writeMarkdown } from './md-patch.mjs';
 import { forgetStreaming, writeStreaming } from './md-stream.mjs';
 
-const S = () => client.state;
 /**
  * The handles a mention can name. A stored persona with no handle has none to name: left in, it stopped every
  * composer, and every message’s Markdown, in every conversation (#2094).

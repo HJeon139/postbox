@@ -4,7 +4,7 @@
 // only whose they are, with no state or context, and their words are empty. So a session change draws one ring and
 // one word, not one of each for every reply the agent ever wrote.
 
-import { client, itemIn } from './client.mjs';
+import { client, itemIn, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { restRing, ringFor, stateWordOf } from './ring.mjs';
 import { latestReply } from './speaker-line.mjs';
@@ -110,7 +110,7 @@ function sessionOf({ type, data: d }) {
   if (type === 'session') return d;
   // A patch can change which reply names its speaker (a reply replaced), before the transcript draws it again.
   const it = type === 'item.patch' ? itemIn(d.threadId, d.id) : movedOrAdded(type, d);
-  return it?.sessionId ? client.state.sessions[it.sessionId] : null;
+  return it?.sessionId ? S().sessions[it.sessionId] : null;
 }
 
 /** The message a change adds or moves, or null. @param {string} type @param {any} d */
@@ -125,7 +125,7 @@ function movedOrAdded(type, d) {
 client.on((ch) => {
   // A load (a resync) replaces every session at once, and fires none of their events: each line is painted again.
   if (ch.type === 'load') {
-    for (const id of followers.keys()) if (client.state.sessions[id]) paintLines(client.state.sessions[id]);
+    for (const id of followers.keys()) if (S().sessions[id]) paintLines(S().sessions[id]);
     return;
   }
   const se = sessionOf(ch);

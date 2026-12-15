@@ -3,15 +3,13 @@
 // warning as a notice, a background job that stops only with its turn, and a `!` command that ran on this computer.
 // What the composer says of a host is in app/js/composer-host.mjs.
 
-import { api, busy, client, itemIn, sessionsOf } from './client.mjs';
+import { api, busy, itemIn, S, sessionsOf } from './client.mjs';
 import { h, icon, syncList } from './dom.mjs';
 import { dismissButton } from './failed-actions.mjs';
 import { heldLine } from './held-line.mjs';
 import { slot } from './press-still.mjs';
 import { hostOf, ranOnHost, resumeHint } from './remote.mjs';
 import { say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 // ── The transcript ──────────────────────────────────────────────────────────────────────
 
