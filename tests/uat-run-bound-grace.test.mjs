@@ -41,15 +41,21 @@ test('past --max-minutes, a run whose Postbox answers nothing for the grace reac
   );
 });
 
-test('past --max-minutes, a run in a long wait it chose, with Postbox answering, isn’t cleaned up', async () => {
+test('past --max-minutes, a run in a long wait it chose, with Postbox answering, isn’t cleaned up', async (ctx) => {
+  // On a fake clock: on a real one, a busy computer’s pause between two answers read as a Postbox that gives none.
+  ctx.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
   const t = clock();
   const bound = runBound({ minutes: '5', now: t.now });
   let cleaned = 0;
+  let answered = 0;
   // A phase’s named wait of minutes, say: the runner is busy, and Postbox answers every read.
   const end = watchRun({
     bound,
     budget: { on: false },
-    api: async () => ({ state: { sessions: {} } }),
+    api: async () => {
+      answered += 1;
+      return { state: { sessions: {} } };
+    },
     threadsUnderTest: () => [],
     stop: async () => {},
     every: 1,
@@ -57,10 +63,13 @@ test('past --max-minutes, a run in a long wait it chose, with Postbox answering,
     overdue: () => (cleaned += 1),
   });
   t.pass(6);
-  await until(() => bound.stopped);
-  await new Promise((r) => setTimeout(r, 150));
+  for (let ms = 0; ms < 150; ms++) {
+    ctx.mock.timers.tick(1);
+    await new Promise(setImmediate);
+  }
   end();
   assert.ok(bound.stopped, 'the run stops at its bound');
+  assert.ok(answered > 100, `Postbox answered all along (${answered} times)`);
   assert.equal(cleaned, 0, 'and finishes its wait, to report as any run does');
 });
 
