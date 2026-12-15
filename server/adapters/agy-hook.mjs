@@ -14,10 +14,11 @@ import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cutText } from '../../shared/text-parts.mjs';
 import { CARD_WAIT_MS } from '../permission-cards.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
 import { decideBypass } from './agy-bypass.mjs';
-import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath } from './agy-paths.mjs';
+import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
 import { stepId } from './agy-tools.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 
@@ -32,14 +33,31 @@ export const READ_TOOLS = new Set(['read_file', 'view_file', 'list_dir', 'find_b
 // agy’s own folders a model reads with no card: its MCP tools’ schemas and its notes (agy-tools.mjs’s AGY_FILE), and
 // its builtin skills and guide, which a model read unprompted in a UAT: a card nobody can usefully judge (#1074).
 const AGY_READABLE = ['mcp', 'brain', 'builtin'];
+const MCP_TOOLS = new Set(['call_mcp_tool', 'list_resources', 'read_resource']);
 const SUBAGENT_TOOLS = new Set(['invoke_subagent', 'define_subagent', 'send_message', 'manage_subagents', 'manage_task']);
 // A command that names Antigravity’s plugin, this hook or agy’s settings: always a card, flagged.
 export const PROTECTED_CMD = /\.agents\b|agy-hook\.mjs\b|\.gemini[\\/]antigravity-cli\b/i;
 /** What a card for such a command says first (#907’s check holds a prompt to it). */
 export const PROTECTED_WARNING = 'Touches Antigravity’s plugin, hook or settings';
+const NAME_ONCE = 'Make the call again with each parameter named once, spelled as the tool’s schema spells it.';
 const PUBLISH_OFF = 'This agent can’t publish outside Postbox (its persona’s “Can publish outside Postbox” is off), so Postbox refused this tool.';
 
 export { isProtectedPath };
+
+/**
+ * Why a call is refused whatever the mode, or null. One that names a parameter unclearly is refused rather than asked
+ * about: no card could show what it would do, and the agent can make the call again at once.
+ * @param {string} name @param {any} args @param {{ cwd: string, scriptPath: string, home: string, canPublish: boolean }} where
+ */
+function refusedOutright(name, args, { cwd, scriptPath, home, canPublish }) {
+  const unclear = unclearName(args);
+  if (unclear !== null) return `Postbox can’t tell what this call’s “${cutText(unclear, 40)}” is. ${NAME_ONCE}`;
+  if (MCP_TOOLS.has(name) && ['postbox_postbox', 'postbox'].includes(String(args.ServerName ?? '')) && String(args.ToolName ?? '') === 'permission_prompt')
+    return 'Postbox’s permission_prompt tool is only for the PreToolUse hook.';
+  if (WRITE_TOOLS.has(name) && protectedWrite(args, { cwd, scriptPath, home }))
+    return 'Postbox doesn’t allow editing Antigravity’s plugin, hook or settings files.';
+  return !canPublish && publishingCall(name, args) ? PUBLISH_OFF : null;
+}
 
 /**
  * Classifies one Antigravity tool call for the persona’s mode: 'allow', 'deny' (with reason), or 'ask' (with the
@@ -56,14 +74,11 @@ export function decideAgyTool(
   const name = `${event?.toolCall?.name ?? ''}`.trim().toLowerCase();
   const args = event?.toolCall?.args && typeof event.toolCall.args === 'object' ? event.toolCall.args : {};
   if (!name) return { decision: 'deny', reason: 'Postbox’s Antigravity hook received no tool name.' };
-  const mcp = name === 'call_mcp_tool' || name === 'list_resources' || name === 'read_resource';
+  const refused = refusedOutright(name, args, { cwd, scriptPath, home, canPublish });
+  if (refused) return { decision: 'deny', reason: refused };
+  const mcp = MCP_TOOLS.has(name);
   const server = String(args.ServerName ?? '');
   const tool = String(args.ToolName ?? '');
-  if (mcp && (server === 'postbox_postbox' || server === 'postbox') && tool === 'permission_prompt')
-    return { decision: 'deny', reason: 'Postbox’s permission_prompt tool is only for the PreToolUse hook.' };
-  if (WRITE_TOOLS.has(name) && protectedWrite(args, { cwd, scriptPath, home }))
-    return { decision: 'deny', reason: 'Postbox doesn’t allow editing Antigravity’s plugin, hook or settings files.' };
-  if (!canPublish && publishingCall(name, args)) return { decision: 'deny', reason: PUBLISH_OFF };
   if (mode === 'bypass') return decideBypass(name, { tools }, args);
   const roots = /** @type {string[]} */ ((folders.length ? folders : [cwd]).map((f) => realTarget(f, cwd)).filter(Boolean));
   const command = name === 'run_command' ? String(args.CommandLine ?? '') : '';
