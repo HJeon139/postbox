@@ -152,3 +152,29 @@ test('#442 the re-arm reads the clock the early timer read, so a millisecond tic
   await settle(again);
   stopTimers(again);
 });
+
+/** A harness that says how much is used and when it resets, then refuses the turn with no time, as Codex does. */
+const refusedUndated = (/** @type {any[]} */ windows) => async (/** @type {any} */ c) => {
+  c.quota({ status: 'ok', windows });
+  throw withQuota(new Error('You’ve hit your usage limit.'), { until: null });
+};
+
+test('a refusal with no time waits for the reset its harness had just reported, and the work starts then by itself', async () => {
+  const { f, until, started } = await withClockHeld(async (at) => {
+    const f = setup();
+    const until = at + 150;
+    f.adapter.next.push(
+      refusedUndated([
+        { name: '5 h', used: 1, resetsAt: until },
+        { name: '7 d', used: 0.33, resetsAt: at + 3_600_000 },
+      ]),
+    );
+    f.rt.sendMessage(f.t.id, { text: '@beta go' });
+    await settle(f.rt);
+    f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'scheduled', text: 'Check the run.' }, { wake: false });
+    return { f, until, started: nextTurn(f.adapter, 2000) };
+  });
+  assert.deepEqual(f.rt.s.sessions[f.beta.id].quota, { until });
+  assert.ok((await started) >= until);
+  stopTimers(f.rt);
+});
