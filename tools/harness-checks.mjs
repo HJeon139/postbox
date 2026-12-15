@@ -42,14 +42,17 @@ const onStop = (stop) => {
 
 /** One harness’s checks, one after another, in this process. @param {keyof typeof HARNESSES} harness @param {string} dir */
 async function checkOne(harness, dir) {
-  const room = await openRoom({ harness, model: opt.model, port: Number(opt.port), dir });
   const results = [];
   /** @type {Promise<void> | undefined} */
   let closing;
-  // Its agents run in process groups of their own, which no Ctrl-C reaches: Postbox stops them as it closes.
+  // Its agents run in process groups of their own, which no Ctrl-C reaches: Postbox stops them as it closes. Before the
+  // room is made, so a stop while Postbox is still starting waits for it, then closes it, temp folder and all.
   onStop(() => {
-    closing ??= room.close().finally(() => process.exit(130));
+    closing ??= opening.then((room) => room.close()).finally(() => process.exit(130));
   });
+  const opening = openRoom({ harness, model: opt.model, port: Number(opt.port), dir });
+  const room = await opening;
+  if (closing) return closing;
   try {
     for (const check of checks) {
       const r = await judge(check, room);
