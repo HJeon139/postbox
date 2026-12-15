@@ -117,6 +117,7 @@ for (const [what, key] of [
   });
 
 test('a draft canceled at the end, with nothing below it: the comment read there stays where it is as replies come above it', async ({ page }) => {
+  test.setTimeout(60_000); // at a sixth of the speed it passed in up to 27 s on CI, and ran out of 30
   // Slowed, the page is drawn shorter, without the box, before the replies come.
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
   const r = await review(page, 'Canceled at the end');
