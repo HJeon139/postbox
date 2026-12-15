@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.42.2 (2026-12-15)
+
+### Fixes
+
+- **kit:** an app that hides its page until its graph is drawn still gets it
+- **kit:** a graph drawn before its app is laid out places its labels apart
+
 ## 5.42.1 (2026-12-15)
 
 ### Fixes
