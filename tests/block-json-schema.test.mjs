@@ -44,6 +44,7 @@ test('#1319 show_block offers one schema per catalog type, keyed by type, and up
   assert.deepEqual(check(updated, { id: 'pick', withdraw: 'Stale.' }), []);
   assert.deepEqual(check(updated, { ...BLOCK_EXAMPLES.choice, outcome: 'Filed as #5.' }), []);
   assert.notDeepEqual(check(updated, { id: 'pick' }), []);
+  for (const type of TYPES) assert.deepEqual(check(updated, BLOCK_EXAMPLES[type]), [], `${type}, whole again`);
   assert.match(shown.description, /designs\/agent-apps\.md/);
   assert.doesNotMatch(shown.description, /README/);
 });
@@ -175,9 +176,10 @@ test('#1319 each type’s example, which a refusal shows, passes the catalog and
 });
 
 test('#1319 the tool list stays a sane size with the schemas in it', () => {
-  // 21.5 KB before the schemas (main at 77b94031); each turn reads the list once. 49 KB with amend_message (#212).
+  // 21.5 KB before the schemas (main at 77b94031). Every request of every agent carries the list, so each KB is paid for
+  // each time. 49 KB with amend_message (#212), and 39 once update_block no longer repeats each type (#2346).
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
-  assert.ok(bytes < 49 * 1024, `${bytes} bytes`);
+  assert.ok(bytes < 40 * 1024, `${bytes} bytes`);
 });
 
 test('#2216 every array in the tool list says what it holds: some model APIs refuse a tool whose array doesn’t', () => {
@@ -191,5 +193,5 @@ test('#2216 every array in the tool list says what it holds: some model APIs ref
     for (const [k, v] of Object.entries(x)) walk(v, `${at}.${k}`);
   };
   for (const t of TOOL_DEFS) walk(t.inputSchema, t.name);
-  assert.ok(arrays > 30, `${arrays} arrays read`);
+  assert.ok(arrays > 20, `${arrays} arrays read`);
 });

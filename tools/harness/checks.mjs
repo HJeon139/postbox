@@ -8,8 +8,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { crc32, deflateSync } from 'node:zlib';
 import { listProcesses } from '../../server/adapters/process-group.mjs';
+import { redPng } from './red-png.mjs';
 
 /** A fact a check needs, or why it’s broken. @param {unknown} fact @param {string} broken @returns {asserts fact} */
 function ok(fact, broken) {
@@ -24,22 +24,6 @@ const commandOf = (room, talk, re) => room.rt.ledger.entries(talk.threadId).find
 /** Something to remember, and the question for it. Not a “code word”: GPT-6 Luna took one for a secret, and refused to say it. @param {string} w */
 const place = (w) => `Our picnic is at a place called ${w}.`;
 const WHERE = 'Where is our picnic? Reply with only the name of the place.';
-
-/** A plain red square, 64 px wide, as a PNG. */
-function redPng() {
-  const chunk = (/** @type {string} */ type, /** @type {Buffer} */ data) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body), body.length + 4);
-    return out;
-  };
-  const head = Buffer.from([0, 0, 0, 64, 0, 0, 0, 64, 8, 2, 0, 0, 0]);
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(64 * 3, Buffer.from([220, 20, 30]))]);
-  const pixels = deflateSync(Buffer.concat(Array(64).fill(row)));
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))]);
-}
 
 /** @typedef {{ id: string, says: string, run: (room: any) => Promise<void>, tried?: RegExp, not?: Record<string, string> }} Check */
 
@@ -114,6 +98,20 @@ export const CHECKS = [
       room.rt.act(t.threadId, asked.id, 'choose', { selected: [tea.id] });
       await t.settled();
       ok(/\bTEA\b/.test(t.replies().at(-1)?.text ?? ''), `the answer didn’t reach it: “${t.replies().at(-1)?.text}”`);
+    },
+  },
+  {
+    id: 'block-again',
+    says: 'An agent changes a block it showed',
+    tried: /update_block/,
+    async run(room) {
+      const t = room.conversation();
+      await t.say(
+        'Show a Postbox table block of the three text files here, with columns for the name and the number of lines. Then, in the same turn, update that block so it also has a row named Total.',
+      );
+      const tables = t.items().filter((/** @type {any} */ i) => i.kind === 'block' && i.block?.type === 'table');
+      ok(tables.length === 1, `${tables.length} tables show`);
+      ok(/total/i.test(JSON.stringify(tables[0].block.rows)) && tables[0].block.rows.length === 4, 'the table didn’t take its new row');
     },
   },
   {
