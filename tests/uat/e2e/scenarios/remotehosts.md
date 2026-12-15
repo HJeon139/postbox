@@ -3,11 +3,10 @@
 - persona: An engineer who keeps two lab machines for long jobs and works from a laptop. Wants agents on each machine to work together the way they do on one, checks where each command really ran, and isn’t shy about pulling a cable to see what breaks. Writes short messages.
 - agents: researcher, critic, developer
 - place: researcher=host1, critic=host2, developer=local
-- permission_modes: critic=ask
 - project: Line counter
 - conversation: Across machines
 
-A run with hosts only (`--host`, twice): @researcher works on host1, @critic on host2, and @developer on this computer, all on Claude Code. @critic is in Ask me: Claude Code asks before any command that changes something, such as one that writes a file, and runs a read-only one (`uname`, `pwd`, `ls`, `sleep`, `date`) without asking, by its own rule, here as on a host. So a read-only command of @critic’s with no permission card isn’t a defect. Each phase is there to make Postbox show one part of #120 working: a turn on each machine, blocks and a permission card from a host, a file you attach reaching an agent on another machine, agents waking each other across machines, Stop on a host, and the connection breaking on purpose, on turns you started and on one another agent woke. Watch for an agent that says it ran somewhere it didn’t, a card or an answer that’s lost, a reply that shows a line twice after a reconnect, and a host that never reads Connected again.
+A run with hosts only (`--host`, twice): @researcher works on host1, @critic on host2, and @developer on this computer, all on Claude Code. Every agent is in Auto, where Claude Code asks only about what its classifier can’t settle, so a command with no permission card isn’t a defect. The phases’ card triggers were written for a mode Postbox has since retired: one that doesn’t fire is a coverage gap, as the report says. Each phase is there to make Postbox show one part of #120 working: a turn on each machine, blocks and a permission card from a host, a file you attach reaching an agent on another machine, agents waking each other across machines, Stop on a host, and the connection breaking on purpose, on turns you started and on one another agent woke. Watch for an agent that says it ran somewhere it didn’t, a card or an answer that’s lost, a reply that shows a line twice after a reconnect, and a host that never reads Connected again.
 
 ## Phase 1: A turn on each machine, with a block, a review and a slow permission card
 

@@ -13,6 +13,7 @@ import { readingAtTop as atTop } from './view-smooth-fixture.mjs';
 // Tracing is off: Playwright’s trace snapshots walk all 1,000 items with their skipped styles each action, which
 // takes longer than the test.
 test.use({ colorScheme: 'light', trace: 'off', reducedMotion: 'no-preference' });
+test.describe.configure({ timeout: 60_000 }); // a room of 1,000 items takes up to 28 s on CI, of 30
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;

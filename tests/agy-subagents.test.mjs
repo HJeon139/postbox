@@ -7,7 +7,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { addedTo } from '../server/adapters/agy-subagents.mjs';
+import { addedTo, agySubagents } from '../server/adapters/agy-subagents.mjs';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -123,4 +123,36 @@ test('#2301: each look at a subagent’s log reads only what it gained, and a li
   mapper.close();
   assert.equal(read.get(logFile(ids[1])), log, 'every line once, however many looks');
   assert.ok(got.seen.some((s) => s.doing === 'Read c.txt'));
+});
+
+test('#2301: two looks at once, as one more subagent starts, tell each line once', async () => {
+  const brain = tempDir('postbox-agy-brain-');
+  const said = (/** @type {number} */ tokens) =>
+    `${JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', input_tokens: tokens, tool_calls: [{ name: 'view_file' }] })}\n`;
+  const log = join(brain, 'a.jsonl');
+  writeFileSync(log, said(1));
+  /** @type {number[]} */
+  const told = [];
+  /** @type {(() => void)[]} */
+  const held = [];
+  const subagents = agySubagents((e) => e.kind === 'context' && told.push(e.tokens), {
+    windowOf: () => null,
+    brain,
+    everyMs: 1,
+    read: async (path, from) => {
+      const lines = await addedTo(path, from);
+      if (held.length < 2) await new Promise((go) => held.push(() => go(undefined)));
+      return lines;
+    },
+  });
+  subagents.step({ step_index: 1, state: 'DONE', subagent_info: { subagents: [{ log_uri: pathToFileURL(log).href }] } });
+  await until(() => held.length === 1);
+  subagents.step({ step_index: 2, state: 'DONE', subagent_info: { subagents: [{}] } });
+  await until(() => held.length === 2);
+  for (const go of held) go();
+  await until(() => told.length > 0);
+  appendFileSync(log, said(2));
+  await until(() => told.includes(2));
+  subagents.close();
+  assert.deepEqual(told, [1, 2]);
 });

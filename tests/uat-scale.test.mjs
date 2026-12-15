@@ -363,6 +363,7 @@ describe('run folders that outlive worktrees', () => {
       branch: 'uat-scale',
       commit: 'abc123',
       agents: { model: 'claude-haiku-5-5', effort: 'low' },
+      backends: { researcher: 'claude-code', critic: 'claude-code' },
       testerModel: 'claude-sonnet-5-5',
       steps: 15,
       stepCap: 28,
