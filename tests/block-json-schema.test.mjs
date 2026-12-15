@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { guideText } from '../server/adapters/guide.mjs';
 import { BLOCK_EXAMPLES } from '../shared/block-examples.mjs';
 import { typeSchema } from '../shared/block-json-schema.mjs';
 import { CATALOG, validateBlock } from '../shared/catalog.mjs';
@@ -47,6 +48,17 @@ test('#1319 show_block offers one schema per catalog type, keyed by type, and up
   for (const type of TYPES) assert.deepEqual(check(updated, BLOCK_EXAMPLES[type]), [], `${type}, whole again`);
   assert.match(shown.description, /designs\/agent-apps\.md/);
   assert.doesNotMatch(shown.description, /README/);
+});
+
+test('#2346 the guide update_block points to lists every type’s required fields, for an agent that hasn’t loaded show_block', () => {
+  assert.match(JSON.stringify(blockOf('update_block')), /your Postbox guide’s “Blocks”/);
+  const blocks = guideText().split('## Blocks')[1].split('\n## ')[0];
+  // An app is made and changed with show_app and update_app, which have schemas of their own.
+  for (const type of TYPES.filter((t) => t !== 'app')) {
+    const line = blocks.split('\n').find((l) => l.startsWith(`- ${type}: `)) ?? '';
+    const own = typeSchema(type).required.filter((k) => !['id', 'type', 'version', 'fallback'].includes(k));
+    for (const field of own) assert.ok(line.includes(field), `${type}: ${field}`);
+  }
 });
 
 test('#1319 every rule in the catalog says its JSON Schema: none is left as “anything”', () => {

@@ -79,15 +79,15 @@ function entrySchema() {
 }
 
 /**
- * A whole block again, whatever its type: the fields every type has, with each type’s own left to show_block’s schema,
- * which is in the same list. Both lists of types took a quarter of what every agent’s tools add to each request (#2346),
+ * A whole block again, whatever its type: the fields every type has, with each type’s own left to the agent guide
+ * (“Blocks”), which every agent always has, since a harness that loads tools on demand may hold this one without show_block. Both lists of types took a quarter of what every agent’s tools add to each request (#2346),
  * and the catalog checks the block either way (validateBlock), with the type’s example in its refusal.
  */
 function wholeAgain() {
   const { id, title, fallback, outcome } = typeSchema('choice').properties;
   return {
     type: 'object',
-    description: 'The whole block again, with its type’s fields as show_block’s block gives them.',
+    description: 'The whole block again, with its type’s fields as your Postbox guide’s “Blocks” lists them.',
     properties: { id, type: { type: 'string', enum: TYPES }, version: { type: 'integer', minimum: 1 }, title, fallback, outcome },
     required: ['id', ...COMMON_REQUIRED.filter((k) => k !== 'id')],
   };
