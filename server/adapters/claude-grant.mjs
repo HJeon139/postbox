@@ -58,6 +58,7 @@ export function grantOf(args) {
     deniedServers: list(settings.deniedMcpServers),
     skillsOff: new Set(Object.keys(settings.skillOverrides ?? {})),
     hooksOff: settings.disableAllHooks === true,
+    claudeAiOff: settings.disableClaudeAiConnectors === true,
   };
 }
 
@@ -67,7 +68,7 @@ const lacks = (a, b) => [...a].some((x) => !b.has(x));
 /**
  * Whether a process started with `next` may do less than one started with `now`: an allowance left out (an allowed
  * tool or allow rule, a folder, an MCP server, a plugin, a setting source), a denial or an ask added (a disallowed tool,
- * a deny or ask rule, a server or skill turned off, hooks turned off), `--strict-mcp-config` added, prompts refused, or a
+ * a deny or ask rule, a server or skill turned off, hooks turned off, what claude.ai adds left out), `--strict-mcp-config` added, prompts refused, or a
  * permission mode that allows less. A change that only widens, or changes no grant, narrows nothing.
  * @param {string[]} now @param {string[]} next
  */
@@ -78,6 +79,6 @@ export function narrows(now, next) {
   if (lacks(a.mcpServers, b.mcpServers) || lacks(a.plugins, b.plugins) || lacks(a.sources, b.sources)) return true;
   if (lacks(b.disallowed, a.disallowed) || lacks(b.ask, a.ask) || lacks(b.deny, a.deny)) return true;
   if (lacks(b.deniedServers, a.deniedServers) || lacks(b.skillsOff, a.skillsOff)) return true;
-  if ((!a.strict && b.strict) || (!a.hooksOff && b.hooksOff) || (!a.noPrompts && b.noPrompts)) return true;
+  if ((!a.claudeAiOff && b.claudeAiOff) || (!a.strict && b.strict) || (!a.hooksOff && b.hooksOff) || (!a.noPrompts && b.noPrompts)) return true;
   return (MODE_RANK[/** @type {keyof typeof MODE_RANK} */ (b.mode)] ?? 0) < (MODE_RANK[/** @type {keyof typeof MODE_RANK} */ (a.mode)] ?? 0);
 }

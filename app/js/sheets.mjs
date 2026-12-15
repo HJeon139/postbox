@@ -16,6 +16,7 @@ import {
   selectBackend,
 } from '/shared/agent-facts.mjs';
 import { memoryLine } from '/shared/agent-memory.mjs';
+import { LEAN, setupChoice } from '/shared/claude-setup.mjs';
 
 import { boilerplateRow } from './boilerplate-row.mjs';
 import { checkField } from './check-field.mjs';
@@ -152,7 +153,7 @@ function mcpField(st, paint, { idp, personaId = null, projectId = null }) {
     h('legend.label', 'MCP servers'),
     body,
     st.usesHostSetup !== false && Array.isArray(list) && list.length
-      ? h('span.help', 'Yours load as in your terminal. Untick one to keep it from loading for this agent. The status is from its latest turn.')
+      ? h('span.help', 'Untick one to keep it from loading for this agent. The status is from its latest turn.')
       : null,
   );
 }
@@ -370,7 +371,7 @@ function newAgentChoices({ preset, bps, threadId }) {
     effort: client.config.defaultEffort ?? 'medium',
     contextWindow: null,
     permissionMode: 'auto',
-    usesHostSetup: true,
+    usesHostSetup: LEAN,
     canPublish: false,
     mcpOff: [],
     skillsOff: [],
@@ -851,7 +852,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
       contextWindow: p.contextWindow ?? null,
       permissionMode: sheetMode(p.permissionMode),
       folder: p.folder ?? '',
-      usesHostSetup: p.usesHostSetup !== false,
+      usesHostSetup: setupChoice(p),
       canPublish: p.canPublish === true,
       mcpOff: [...(p.mcpOff ?? [])],
       skillsOff: [...(p.skillsOff ?? [])],
