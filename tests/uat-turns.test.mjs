@@ -166,7 +166,7 @@ test('a phase’s own waits are read from its text, and send_then_stop’s delay
   assert.deepEqual(phaseWaits('remotehosts'), [70, 0, 0, 0, 0, 180, 0, 0]);
   assert.deepEqual(phaseWaits('hostexpiry'), [70, 0]);
   assert.equal(phaseWaits('p0').at(-1), 60, 'twice, a minute apart');
-  assert.deepEqual(phaseWaits('codex'), [0, 0, 0, 0]);
+  assert.deepEqual(phaseWaits('geminiroom'), [0, 0]);
   assert.equal(namedWait('Leave it open, then wait 10 minutes.'), WAIT_MAX_S);
 });
 

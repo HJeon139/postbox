@@ -98,14 +98,14 @@ test('#120 host mode: placement is the scenario’s `- place:` line, then --plac
   assert.deepEqual(placementOf({ agents: ['researcher'] }, [], 1), { researcher: 'local' });
 });
 
-test('#120 host mode refuses codex, mixedroom and geminiroom, and any scenario with an agent off Claude Code', () => {
-  for (const name of ['codex', 'mixedroom', 'geminiroom']) {
+test('#120 host mode refuses mixedroom and geminiroom, and any scenario with an agent off Claude Code', () => {
+  for (const name of ['mixedroom', 'geminiroom']) {
     const why = refusal(name, scenario(name));
     assert.match(String(why), /--host runs Claude Code agents only/, name);
   }
   assert.match(String(refusal('mine', { backends: { critic: { backend: 'kiro-cli' } } })), /puts agents on kiro-cli/);
   for (const name of ['remotehosts', 'p0', 'workroom', 'scifact']) assert.equal(refusal(name, scenario(name)), null, name);
-  assert.throws(() => hostMode({ host: ['a.example.com'] }, 'codex', scenario('codex')), /Claude Code agents only/);
+  assert.throws(() => hostMode({ host: ['a.example.com'] }, 'geminiroom', scenario('geminiroom')), /Claude Code agents only/);
   // Without --host, nothing changes.
   const p0 = scenario('p0');
   assert.equal(hostMode({}, 'p0', p0).scenario, p0);

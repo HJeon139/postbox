@@ -9,7 +9,7 @@ import { hostMode } from './hosts-options.mjs';
 import { tagRepo } from './hosts-stage.mjs';
 import { phasesOf, selectPhases } from './phases.mjs';
 import { onIssue } from './repo-room.mjs';
-import { backendsOf, compatBackends, parseScenario, releaseGate } from './scenario.mjs';
+import { backendsOf, compatBackends, parseScenario, releaseGate, retiredMode } from './scenario.mjs';
 import { unknownTriggers } from './triggers.mjs';
 
 /**
@@ -41,12 +41,14 @@ export function runScenario(opt, root) {
   const other = compatBackends(scenario);
   if (other.length && !opt.compat && !opt.release)
     throw new Error(
-      `This scenario puts agents on ${other.join(' and ')}, so it’s a compatibility run, which runs only when asked: it uses that harness’s credits, and a regular pass is Claude only. Pass --compat to run it.`,
+      `This scenario puts agents on ${other.join(' and ')}, so it’s a compatibility run, which runs only when asked: it uses that harness’s credits, and a regular pass is on Claude Code, Codex and Antigravity. Pass --compat to run it.`,
     );
   // A release-only backend (none today: tools/uat/scenario.mjs) runs only in a release run; otherwise Postbox starts
   // without it, so the tester can’t put an agent on it from a sheet either.
   const gate = releaseGate(scenario, { release: opt.release });
   if (gate.error) throw new Error(gate.error);
+  const retired = retiredMode(scenario);
+  if (retired) throw new Error(retired);
   const unknown = unknownTriggers(scenario);
   if (unknown.length) throw new Error(`This scenario names triggers that don’t exist: ${unknown.join(', ')}. See tools/uat/triggers.mjs.`);
   return { name, hosts, placement, scenario, phases, gate };

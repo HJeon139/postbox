@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BOARD } from '../tools/uat/board-log.mjs';
 import { IDLE_MIN_MS } from '../tools/uat/room-checks-idle.mjs';
-import { compatBackends, isTargeted, parseScenario, stepCap } from '../tools/uat/scenario.mjs';
+import { backendsIn, isTargeted, parseScenario, stepCap } from '../tools/uat/scenario.mjs';
 import { unknownTriggers } from '../tools/uat/triggers.mjs';
 import { namedWait } from '../tools/uat/turns.mjs';
 
@@ -33,9 +33,9 @@ test('each ceremony of the sprint has a trigger, in the phase it happens in, and
 });
 
 test('idleroom runs on Claude Code alone, and its twin on all four backends with the same phases, word for word', () => {
-  assert.deepEqual(compatBackends(solo), []);
+  assert.deepEqual(backendsIn(solo), []);
   assert.deepEqual(solo.backends, {});
-  assert.deepEqual(compatBackends(compat).sort(), ['antigravity-cli', 'codex', 'kiro-cli']);
+  assert.deepEqual(backendsIn(compat).sort(), ['antigravity-cli', 'codex', 'kiro-cli']);
   assert.equal(compat.backends.researcher, undefined);
   assert.deepEqual(compat.phases, solo.phases);
   assert.equal(compat.persona, solo.persona);
