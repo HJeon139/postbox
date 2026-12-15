@@ -6,6 +6,7 @@
 // and turn/start’s input names their copies in the turn’s folder there (remote-turn.mjs’s attachmentPaths).
 // server/adapters/codex.mjs runs the turn; this module holds what only a host needs.
 
+import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { codexPromptId } from '../remote/host/broker.mjs';
 import { remoteSpawn } from '../remote/process.mjs';
 import { checkRemoteContext } from './adapter.mjs';
@@ -149,6 +150,7 @@ export function spawnRemoteCodex(remote, attach, cwd, bin, persona) {
  */
 function rebuildOut(s, msg) {
   const p = msg?.params ?? {};
+  if (isSubagentTurn(p)) return; // a subagent’s turn isn’t the one to pick up, and its end isn’t this one’s
   if (msg?.id != null && msg.method) s.requests.set(idKey(msg.id), msg);
   else if (msg?.id != null) {
     s.seeId(msg.id);

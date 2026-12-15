@@ -27,6 +27,7 @@ const PLACED = {
   'adapters/agy-context.mjs': 1, // stops the context metadata probe: no store
   'adapters/agy-hook-check.mjs': 1, // the hook probe’s kill after its timeout: no store
   'adapters/agy-hook.mjs': 1, // a request’s socket timeout: no store
+  'adapters/agy-subagents.mjs': 1, // reads a subagent’s log while its turn runs, and stops at its end: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-bin.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-stdin.mjs': 2, // ends a held-open Claude Code CLI at its wait limit (#1975), as the CLI ends itself at its ceiling on main, outage or not; the turn then settles as after any exit

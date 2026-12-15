@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
+import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
@@ -309,7 +310,7 @@ export class CodexAdapter {
         return;
       }
       if (host?.rebuilding && msg.id != null) return; // a response to the Postbox before the restart
-      if (msg.method === 'turn/started') activeTurnId = msg.params?.turn?.id ?? activeTurnId;
+      if (msg.method === 'turn/started' && !isSubagentTurn(msg.params)) activeTurnId = msg.params?.turn?.id ?? activeTurnId;
       const result = mapper.push(msg);
       if (result?.completed) {
         const err =

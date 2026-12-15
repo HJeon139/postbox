@@ -295,7 +295,7 @@ test('the rules file: the guide, the note on refusals, and what the persona turn
   assert.ok(off.startsWith('GUIDE\n\n## Refused tool calls'));
   assert.match(
     off,
-    /turned these off for you in Postbox: running commands \(shell\); messaging, scheduling or starting agents outside Postbox \(agents\.outside\); publishing/,
+    /turned these off for you in Postbox: running commands \(shell\); messaging, scheduling or starting agents outside Postbox, though not your harness’s own subagents \(agents\.outside\); publishing/,
   );
   // It can ask to have one turned on (#104).
   assert.match(off, /ask_for_tool \{ tool: "shell", why \}/);

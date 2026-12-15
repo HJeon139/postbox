@@ -145,6 +145,8 @@ export function paintSubagents(list, after, subs, se) {
     if (ring?.getAttribute('name') !== sub.name) ring?.setAttribute('name', sub.name);
     if (ring?.getAttribute('state') !== sub.state) ring?.setAttribute('state', sub.state);
     if (ring?.getAttribute('ctx') !== ctx) ring?.setAttribute('ctx', ctx);
+    const tokens = String(sub.tokens ?? '');
+    if (ring?.getAttribute('tokens') !== tokens) ring?.setAttribute('tokens', tokens);
     const asked = sub.asked && sub.asked !== sub.name ? sub.asked : null;
     fill(li.querySelector('.sub-head'), h('b', sub.name), ` · ${sub.bg ? 'subagent in the background' : 'subagent'}`, asked ? `: ${asked}` : '');
     const now = /** @type {HTMLElement} */ (li.querySelector('.sub-now'));

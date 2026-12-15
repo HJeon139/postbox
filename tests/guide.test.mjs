@@ -106,7 +106,7 @@ test('an agent is told which tools are turned off for it, and how to ask for one
   const g = turnFacts(who);
   assert.match(g, /## Turned off for you/);
   assert.match(g, /running commands \(shell\)/);
-  assert.match(g, /messaging, scheduling or starting agents outside Postbox \(agents\.outside\)/);
+  assert.match(g, /messaging, scheduling or starting agents outside Postbox, though not your harness’s own subagents \(agents\.outside\)/);
   assert.doesNotMatch(g, /fetching web pages or searching the web \(web\.fetch\)/);
   assert.match(g, /don’t say the computer or the person lacks it: call ask_for_tool \{ tool: "shell"/);
   assert.ok(TOOL_DEFS.some((t) => t.name === 'ask_for_tool'));

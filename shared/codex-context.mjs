@@ -10,13 +10,19 @@ export const CODEX_CONTEXT_OPTIONS = /** @type {const} */ ([
   [String(EXTENDED_CODEX_CONTEXT_WINDOW), 'Extended (1.05M tokens)'],
 ]);
 
+/** A count of tokens in short, such as “25k” or “1.05M”; '' when there is none. @param {unknown} tokens */
+export function formatTokens(tokens) {
+  if (typeof tokens !== 'number' || !Number.isFinite(tokens) || tokens <= 0) return '';
+  if (tokens >= 999_500) return `${Number((tokens / 1_000_000).toFixed(2))}M`;
+  return tokens < 1000 ? String(Math.round(tokens)) : `${Math.round(tokens / 1_000)}k`;
+}
+
 /**
  * Formats a harness-reported context window for display (“1.05M context”, “828k context”, “258k context”), or '' when
  * none was reported. Never inferred from the model name (#2118).
  * @param {unknown} tokens
  */
-export function formatContextWindow(tokens) {
-  if (typeof tokens !== 'number' || !Number.isFinite(tokens) || tokens <= 0) return '';
-  if (tokens >= 999_500) return `${Number((tokens / 1_000_000).toFixed(2))}M context`;
-  return `${Math.round(tokens / 1_000)}k context`;
-}
+export const formatContextWindow = (tokens) => {
+  const n = formatTokens(tokens);
+  return n && `${n} context`;
+};

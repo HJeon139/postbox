@@ -112,3 +112,7 @@ One `codex app-server` turn, codex-cli 0.174.0, recorded on 10 December 2026 (UT
 ## The rollout file’s name
 
 Codex names a thread’s rollout file for the local time it started, as in `rollout-<date>T<hh-mm-ss>-<thread id>.jsonl`, while every other time in a recording, such as `createdAt`, is in UTC. In every Codex fixture (this folder and `tests/fixtures/delivery-routes/codex-turn-steer.jsonl`), the time in that name is `00-00-00`, as in `/home/.codex/sessions/2026/11/27/rollout-2026-11-27T00-00-00-thr-1.jsonl`, so no fixture carries a local clock time. The date is left as recorded: in the three `compact` recordings and `auto-compact.jsonl` it’s also the UTC date of `createdAt`, and in some older ones it’s the local date, a day off. This keeps no secret a commit’s own date doesn’t already show (git records each with its time-zone offset), and older commits still hold the full names. No other field in those four recordings holds a local time: the rest are Unix times.
+
+## `subagent.jsonl`
+
+One turn, codex-cli 0.174.0 on GPT-6 Luna, recorded on 15 December 2026 for #2301: an agent starts two subagents at once, waits for both and answers. The agent’s thread ends in 01 and its subagents’ in 03 and 05. Kept are the item, turn and token-usage notifications; the thread and turn IDs are placeholders, and paths are `/work`. `tests/codex-subagents.test.mjs` replays it.
