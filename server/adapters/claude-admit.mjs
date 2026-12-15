@@ -59,7 +59,7 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
   const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null });
   return {
     args: [...args, ...STREAM_INPUT_ARGS],
-    prompt: personaGuideUpdate(ctx.persona, ctx.state) + formatMessage(turned.message, attachmentPaths(ctx, null)),
+    prompt: personaGuideUpdate(ctx.persona, ctx.state, message) + formatMessage(turned.message, attachmentPaths(ctx, null)),
     guide: turned.guide,
   };
 }

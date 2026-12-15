@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { argsNow } from '../server/adapters/claude-admit.mjs';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
+import { saveGuideRevision } from '../server/adapters/persona-guide.mjs';
 import { idleProcess, lines } from './live-admission-room.mjs';
 import { until } from './live-process-room.mjs';
 
@@ -162,4 +163,34 @@ test('an unchanged legacy fork and unchanged turns add no replacement or revisio
   assert.doesNotMatch(sent[0].prompt, /replace/i);
   await deliver();
   assert.equal(saves.filter((patch) => 'claudeGuideRevision' in patch).length, 0);
+});
+
+// A command runs only when the prompt starts with it (#67), so the change waits for the next ordinary turn.
+test('a slash command after an edit is sent bare, and the following turn has the replacement', async () => {
+  const { sent, ctx } = setup();
+  const adapter = new ClaudeCodeAdapter({ workRoot: '/work' });
+  adapter.folderFor = async () => '/work';
+  adapter.run = async (turn) => {
+    sent.push(turn);
+    return {};
+  };
+  ctx.state.claudeSessionId = 'session';
+  ctx.persona = { ...ctx.persona, instructions: 'Changed', guideRevision: 1 };
+  await adapter.deliver({}, { kind: 'user', text: '/compact', slash: true }, ctx);
+  assert.equal(sent[0].prompt, '/compact');
+  assert.equal(ctx.state.claudeGuideRevision ?? 0, 0);
+  await adapter.deliver({}, { kind: 'user', text: 'Do the task.' }, ctx);
+  assert.match(sent[1].prompt, /Changed/);
+  assert.equal(ctx.state.claudeGuideRevision, 1);
+});
+
+// The runtime keeps a slash command out of a live process (live-admit.mjs, mayUse); the adapter holds the rule too.
+test('the live path builds a slash command bare and records nothing for it', () => {
+  const { ctx, saves } = setup();
+  ctx.state.claudeSessionId = 'session';
+  ctx.persona = { ...ctx.persona, instructions: 'Changed', guideRevision: 1 };
+  const message = { kind: 'user', text: '/compact', slash: true };
+  assert.equal(argsNow({ workRoot: '/work', cwd: '/work', session: {}, message, ctx }).prompt, '/compact');
+  saveGuideRevision(ctx, message);
+  assert.deepEqual(saves, []);
 });

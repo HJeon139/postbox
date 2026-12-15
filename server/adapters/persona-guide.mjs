@@ -11,18 +11,21 @@ export function changedGuideRevision(before, after) {
 
 /**
  * The message for a resumed session whose persona changed. Zero is the baseline for sessions created before this
- * revision existed; a fresh session gets its current role and instructions in its system prompt instead.
- * @param {any} persona @param {any} state @param {{ fork?: boolean }} [o]
+ * revision existed; a fresh session gets its current role and instructions in its system prompt instead. A slash
+ * command gets none: it runs only when the prompt starts with it (#67), so the change waits for the next turn.
+ * @param {any} persona @param {any} state @param {any} message @param {{ fork?: boolean }} [o]
  */
-export function personaGuideUpdate(persona, state, { fork = false } = {}) {
+export function personaGuideUpdate(persona, state, message, { fork = false } = {}) {
+  if (message.slash) return '';
   const revision = guideRevision(persona);
   const previous = Number.isSafeInteger(state.claudeGuideRevision) ? state.claudeGuideRevision : 0;
   if ((!state.claudeSessionId && !fork) || (!fork && previous === revision) || (fork && revision === 0)) return '';
   return `[Postbox] Your role and instructions have changed. These replace the role and instructions you were given earlier:\n\nYour role: ${persona.description || '(none)'}\n\nThe person’s instructions for you:\n${persona.instructions || '(none)'}\n\n`;
 }
 
-/** Save only after a turn has completed, so a failed delivery retries the change. @param {any} ctx */
-export function saveGuideRevision(ctx) {
+/** Save only after a turn that could carry the change has completed, so anything else retries it. @param {any} ctx @param {any} message */
+export function saveGuideRevision(ctx, message) {
+  if (message.slash) return;
   const revision = guideRevision(ctx.persona);
   if ((ctx.state.claudeGuideRevision ?? 0) === revision) return;
   ctx.state.claudeGuideRevision = revision;

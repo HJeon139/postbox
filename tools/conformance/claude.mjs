@@ -137,7 +137,7 @@ export function claudeCheck({ bin }) {
       const guide = markedGuide('claude-code', newMarker('start'));
       const marker = newMarker('resume');
       const changed = { ...persona, description: `Role ${marker}`, instructions: `Instructions ${marker}`, guideRevision: 1 };
-      const update = personaGuideUpdate(changed, { claudeSessionId: sessionId });
+      const update = personaGuideUpdate(changed, { claudeSessionId: sessionId }, {});
       /** @param {boolean} resume @param {string} prompt */
       const turn = async (resume, prompt) => {
         const before = fake.seen.length;
@@ -148,7 +148,7 @@ export function claudeCheck({ bin }) {
       const results = [{ ...claudeStepResult(start.code, start.requests, { guide }), name: 'a start sends its guide' }];
       const first = await turn(true, `${update}Reply with ok.`);
       results.push(claudeUpdateResult(first.code, first.requests, { update, changed: true }));
-      const settled = personaGuideUpdate(changed, { claudeSessionId: sessionId, claudeGuideRevision: 1 });
+      const settled = personaGuideUpdate(changed, { claudeSessionId: sessionId, claudeGuideRevision: 1 }, {});
       const next = await turn(true, `${settled}Reply with ok.`);
       results.push(claudeUpdateResult(next.code, next.requests, { update, changed: false }));
       results.push({

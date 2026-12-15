@@ -151,7 +151,7 @@ export class ClaudeCodeAdapter {
       // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). Not on a host yet.
       jobsWake: !remote,
     });
-    const update = attach ? '' : personaGuideUpdate(persona, ctx.state, { fork: !ctx.state.claudeSessionId && Boolean(forkPoint(ctx.state)) });
+    const update = attach ? '' : personaGuideUpdate(persona, ctx.state, message, { fork: !ctx.state.claudeSessionId && Boolean(forkPoint(ctx.state)) });
     const promptOn = (/** @type {string | null} */ turn) => update + formatMessage(turned.message, attachmentPaths(ctx, turn));
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
     // The project’s folder, and the folders the person added for this conversation (#66). On a host, none: they’re
@@ -197,7 +197,7 @@ export class ClaudeCodeAdapter {
       turn = await hostTurn();
       first = await this.run({ ctx, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, turn });
     }
-    if (!ctx.signal?.aborted && !first.missingSession && !first.missingForkPoint && !first.tooLarge) saveGuideRevision(ctx);
+    if (!ctx.signal?.aborted && !first.missingSession && !first.missingForkPoint && !first.tooLarge) saveGuideRevision(ctx, message);
   }
 
   /**

@@ -195,7 +195,7 @@ class LiveTurns {
           mapper,
           settle: (/** @type {any} */ err) => {
             if (err) return reject(err);
-            if (!ctx.signal.aborted) saveGuideRevision(ctx);
+            if (!ctx.signal.aborted) saveGuideRevision(ctx, message);
             resolve({});
           },
           stop,
