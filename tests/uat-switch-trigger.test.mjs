@@ -12,7 +12,7 @@ import { recorderFor } from '../server/adapters/setup.mjs';
 import { keepEvent } from '../tools/uat/history.mjs';
 import { PANEL_CHECKS } from '../tools/uat/room-checks-panels.mjs';
 import { readStreams } from '../tools/uat/run-files.mjs';
-import { compatBackends, parseScenario } from '../tools/uat/scenario.mjs';
+import { backendsIn, parseScenario } from '../tools/uat/scenario.mjs';
 import { TRIGGERS, unknownTriggers } from '../tools/uat/triggers.mjs';
 import { settle, setup, sleep } from './side-threads-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -201,10 +201,10 @@ test('the switch scenarios name only triggers that exist', () => {
   }
 });
 
-test('a scenario that switches an agent to Codex, Kiro or Antigravity is a compatibility run; one that stays on Claude isn’t', () => {
-  const backends = (name) => compatBackends(parseScenario(readFileSync(new URL(`uat/e2e/scenarios/${name}.md`, import.meta.url), 'utf8')));
-  assert.deepEqual(backends('switch'), []);
-  assert.deepEqual(backends('switch-compat'), ['codex', 'kiro-cli', 'antigravity-cli']);
+test('a scenario that switches an agent to Codex, Kiro or Antigravity says each backend it needs; one that stays on Claude says that alone', () => {
+  const backends = (name) => backendsIn(parseScenario(readFileSync(new URL(`uat/e2e/scenarios/${name}.md`, import.meta.url), 'utf8')));
+  assert.deepEqual(backends('switch'), ['claude-code']);
+  assert.deepEqual(backends('switch-compat'), ['codex', 'claude-code', 'kiro-cli', 'antigravity-cli']);
 });
 
 // The switch checks (tools/uat/room-checks-panels.mjs) read the same switches, and say what went wrong.

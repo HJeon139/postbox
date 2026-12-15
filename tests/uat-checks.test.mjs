@@ -8,7 +8,7 @@ import { toPlainText } from '../shared/markdown-plain.mjs';
 import { agyTokens, kiroCredits, runChecks, waitingOnYou } from '../tools/uat/checks.mjs';
 import { JOBS_ANSWERS } from '../tools/uat/driver.mjs';
 import { readHistory } from '../tools/uat/history.mjs';
-import { CLAUDE_BACKENDS, compatBackends, parseScenario, RELEASE_ONLY, releaseGate } from '../tools/uat/scenario.mjs';
+import { compatBackends, parseScenario, REGULAR_BACKENDS, RELEASE_ONLY, releaseGate, retiredMode } from '../tools/uat/scenario.mjs';
 import { SCHEMA, systemPrompt, unaddressed } from '../tools/uat/tester.mjs';
 import { signInSettings } from '../tools/uat/tester-sign-in.mjs';
 
@@ -306,7 +306,7 @@ test('the scenarios parse into phases the tester works through', () => {
     .filter((n) => n.endsWith('.md'))
     .map((n) => n.slice(0, -3));
   const personas = JSON.parse(readFileSync(new URL('uat/e2e/personas.json', import.meta.url), 'utf8')).map((p) => p.handle);
-  for (const name of ['scifact', 'hotpotqa', 'codex', 'diagnosis', ...EXIT]) assert.ok(names.includes(name), name);
+  for (const name of ['scifact', 'hotpotqa', 'diagnosis', ...EXIT]) assert.ok(names.includes(name), name);
   for (const name of names) {
     // uat-run.mjs --recheck reads a scenario’s name back from its run folder as word characters.
     assert.match(name, /^[\w-]+$/, name);
@@ -319,11 +319,6 @@ test('the scenarios parse into phases the tester works through', () => {
     );
     assert.ok(s.persona.length > 40 && s.project && s.conversation && s.summary, name);
   }
-  const codex = parseScenario(readFileSync(new URL('codex.md', dir), 'utf8'));
-  assert.deepEqual(codex.backends.critic, { backend: 'codex', model: null });
-  assert.deepEqual(codex.permissionModes, { critic: 'ask' });
-  assert.ok(codex.phases.some((p) => /resume/i.test(p.title)));
-  assert.ok(codex.phases.some((p) => /fork/i.test(p.title)));
 });
 
 test('the M1 exit scenarios never name a block', () => {
@@ -560,10 +555,10 @@ test('Kiro credits are added up from each turn’s completion; Claude streams ad
   assert.equal(kiroCredits([{ handle: 'researcher', events: [{ type: 'result', total_cost_usd: 1 }] }]), 0);
 });
 
-test('a scenario with agents on a backend other than Claude’s is a compatibility run; Claude Code alone isn’t', () => {
+test('a scenario with an agent on the Kiro CLI is a compatibility run; Claude Code, Codex and Antigravity are regular ones', () => {
   const mixed = parseScenario(readFileSync(new URL('uat/e2e/scenarios/mixedroom.md', import.meta.url), 'utf8'));
   assert.deepEqual(compatBackends(mixed), ['kiro-cli']);
-  assert.deepEqual(compatBackends(parseScenario('# T\n- backends: a=codex, b=agy:m1, c=codex\n')), ['codex', 'agy']);
+  assert.deepEqual(compatBackends(parseScenario('# T\n- backends: a=codex, b=antigravity-cli:m1, c=kiro-cli\n')), ['kiro-cli']);
   assert.deepEqual(compatBackends(parseScenario('# T\n- backends: a=claude-code:claude-opus-5-5, b=claude-code\n')), []);
   assert.deepEqual(compatBackends(parseScenario('# T\n')), []);
   // The README lists each scenario where it belongs: compatibility runs under their own heading, regular ones above it.
@@ -590,18 +585,23 @@ test('a scenario can put agents on another backend, with a model', () => {
   assert.deepEqual(parseScenario('# T\n- permission_modes: @critic=ask, reviewer=bypass\n').permissionModes, { critic: 'ask', reviewer: 'bypass' });
 });
 
-test('the Antigravity CLI is a compatibility backend like the others, no longer kept to release runs (#143)', () => {
+test('no backend is kept to release runs, and Codex and Antigravity need no flag (#143)', () => {
   // Since 25 October 2026 the maintainer pays for Antigravity, so no backend is release-only today.
   assert.deepEqual(RELEASE_ONLY, {});
   const gem = parseScenario('# T\n- backends: critic=antigravity-cli:gemini-3.8-flash-high, researcher=kiro-cli\n');
   assert.deepEqual(releaseGate(gem), { error: null, env: {} });
   assert.deepEqual(releaseGate(gem, { release: true }), { error: null, env: {} });
-  // It’s still a compatibility run, which needs --compat: Antigravity is never one of Claude’s backends.
-  assert.ok(!CLAUDE_BACKENDS.has('antigravity-cli'));
+  assert.deepEqual([...REGULAR_BACKENDS], ['claude-code', 'codex', 'antigravity-cli']);
   const gemini = parseScenario(readFileSync(new URL('uat/e2e/scenarios/geminiroom.md', import.meta.url), 'utf8'));
   assert.deepEqual(gemini.backends, { critic: { backend: 'antigravity-cli', model: 'gemini-4-hydrogen-high' } });
-  assert.deepEqual(compatBackends(gemini), ['antigravity-cli']);
+  assert.deepEqual(compatBackends(gemini), []);
   assert.equal(releaseGate(gemini).error, null);
+});
+
+test('a scenario that starts an agent in a mode Postbox retired is refused, since its cards never come', () => {
+  assert.match(retiredMode(parseScenario('# T\n- permission_modes: critic=ask\n')), /@critic in “ask”, which Postbox retired/);
+  assert.equal(retiredMode(parseScenario('# T\n- permission_modes: critic=auto, developer=bypass\n')), null);
+  assert.equal(retiredMode(parseScenario('# T\n')), null);
 });
 
 test('the tester keeps how your Claude Code signs in, and nothing else of your settings', () => {

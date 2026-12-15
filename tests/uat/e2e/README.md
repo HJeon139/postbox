@@ -215,13 +215,13 @@ When a defect is filed from a run, add a check for it here if it can be caught d
   - [Paper survey: a job that takes minutes](scenarios/papersurvey.md)
   - [Long research: a dataset scan and a use case to file](scenarios/longresearch.md): ten turns or more, where prose is tempting late in the session, a list of datasets to sort, and a document to sign off before the team sees it ([#63](https://github.com/HJeon139/postbox/issues/63), [#112](https://github.com/HJeon139/postbox/issues/112))
 
+- [Gemini room: a Claude Code agent and an Antigravity CLI agent](scenarios/geminiroom.md) ([#143](https://github.com/HJeon139/postbox/issues/143)), kept short. Two phases: the critic on Gemini reviews a ten-line plan and remembers its concern across turns; then a topic thread where its command may be refused, and its settings and permissions panel.
+
 ### Compatibility scenarios
 
-A scenario that puts an agent on a backend other than Claude’s is a **compatibility run**. That’s the Kiro CLI, Codex and the Antigravity CLI. A compatibility run checks that the harness still works with Postbox, and it spends that harness’s credits. So it’s never part of a regular pass, such as a wave’s integration run. A batch UAT is the exception: it runs its scenarios on every backend (designs/review-guide.md, “Batch UAT”). Run one occasionally, or when a change touches that backend’s adapter, with `--compat`. Without the flag, the runner refuses the scenario and says why.
+A regular run’s agents are on Claude Code, Codex or Antigravity, which the owner pays for (15 December 2026). A scenario that puts an agent on another backend, the Kiro CLI today, is a **compatibility run**: it spends that harness’s credits, so it’s never part of a regular pass, and the runner refuses it without `--compat`. A batch UAT is the exception (designs/review-guide.md, “Batch UAT”). Run one occasionally, or when a change touches that backend’s adapter.
 - [Mixed room: a Claude Code agent and a Kiro CLI agent](scenarios/mixedroom.md) ([#117](https://github.com/HJeon139/postbox/issues/117)): the researcher on Claude Code, the critic on the Kiro CLI; options, a second opinion, wakes both ways, and a topic thread where the Kiro agent is refused a command. Its model must be one your Kiro account offers (`kiro-cli chat --list-models`).
 - [Thread focus: a request in a topic thread is answered there](scenarios/thread-focus.md) (#504): a long room hand-off for one task competes with a short grammar request in a topic thread. Run once with beta on Kiro and once on Claude Code; `thread-request-first` checks that the thread request led the prompt.
-- [Codex: persistent turns, MCP and a topic fork](scenarios/codex.md) ([#144](https://github.com/HJeon139/postbox/issues/144)): resume a Codex app-server thread, call a Postbox tool, branch a topic thread, approve a command and stop a long turn. Needs a signed-in Codex CLI.
-- [Gemini room: a Claude Code agent and an Antigravity CLI agent](scenarios/geminiroom.md) ([#143](https://github.com/HJeon139/postbox/issues/143)), a compatibility run (`--compat`), kept short, since its turns use the Antigravity quota. Two phases: the critic on Gemini reviews a ten-line plan and remembers its concern across turns; then a topic thread where its command may be refused, and its settings and permissions panel.
 - [Attach an image on every backend](scenarios/attachimage-compat.md) ([#1307](https://github.com/HJeon139/postbox/issues/1307)), attachimage’s compatibility run: Claude Code, Codex, Antigravity and Kiro each get the same picture, and `attached-image-read-by-each` needs every one to name it; then the Kiro and Antigravity agents get it again (`attached-image-read-again`). `node tools/uat-run.mjs --scenario attachimage-compat --compat --budget 2 --max-cost 8 --file no`.
 - [Switch an agent across every backend and back](scenarios/switch-compat.md) ([#1315](https://github.com/HJeon139/postbox/issues/1315)), switch’s compatibility run: one agent goes from Claude Code to Codex on its default, Claude Code by its backend alone, Kiro on its router, Antigravity, and back to Claude Code, with a turn after each. It counts as a compatibility run because its phases switch an agent to those backends (`compatBackends`, `tools/uat/scenario.mjs`).
 - [Harness mix: one contract for four harnesses](scenarios/harnessmix.md), a compatibility run (`--compat`), kept short: @researcher on Claude Code (Haiku), @critic on Codex with GPT Luna, @developer on the Antigravity CLI with Gemini 4 Hydrogen and @alpha on the Kiro CLI with Qwen3 Coder Next, each with tools to call. The tester judges whether every backend’s running reply reads the same in the live view, a failed call says why, each finished turn folds into its work record, and Work lists each agent’s calls the same way, since every adapter reports through one harness-event contract (`server/harness-events.mjs`).
@@ -231,16 +231,14 @@ A scenario that puts an agent on a backend other than Claude’s is a **compatib
 
 ```bash
 node tools/uat-run.mjs --scenario mixedroom --compat
-node tools/uat-run.mjs --scenario codex --compat
-node tools/uat-run.mjs --scenario geminiroom --compat
 node tools/uat-run.mjs --scenario idleroom-compat --compat --max-turns 400 --max-minutes 60 --turn-timeout 1800 --budget 3 --max-cost 12 --file no
 ```
 
 A scenario is Markdown:
 - a title
 - settings: the persona the tester plays, the agents, the project and the conversation’s name. A fresh install has only generic agents (@researcher, @developer and @critic), so the runner seeds the scenario’s agents from [`personas.json`](personas.json), through `agents.json` in the run’s data folder. Since #5, a real agent can use only the tools its persona ticks, so both personas tick `shell` and `web.fetch`: they keep the commands and web access they had before, and a run on this branch differs from `main` only in what agents are told.
-- optionally, `backends`: agents to run on another backend, with a model, such as `critic=kiro-cli:qwen3-coder-next`. Agents it doesn’t name run on the default backend, Claude Code. An agent on any backend but Claude Code makes the scenario a compatibility run (`--compat`, below). A Kiro agent is Isolated, with Postbox’s own Kiro home, so a run never writes into your `~/.kiro`. Codex scenarios use your local Codex sign-in and configuration; install and sign in to Codex first, or set `POSTBOX_CODEX_BIN`.
-- optionally, `permission_modes`: agent handles and modes, such as `critic=ask`, for testing a backend under a specific permission mode.
+- optionally, `backends`: agents to run on another backend, with a model, such as `critic=kiro-cli:qwen3-coder-next`. Agents it doesn’t name run on the default backend, Claude Code. An agent on the Kiro CLI makes the scenario a compatibility run (`--compat`, above). A Kiro agent is Isolated, with Postbox’s own Kiro home, so a run never writes into your `~/.kiro`. Codex scenarios use your local Codex sign-in and configuration; install and sign in to Codex first, or set `POSTBOX_CODEX_BIN`.
+- optionally, `permission_modes`: agent handles and modes, `auto` or `bypass`, such as `critic=bypass`. The runner refuses a scenario that starts an agent in a mode Postbox retired (`ask`, `acceptEdits`): it would run as Auto, and the cards its phases wait for would never come. `gitpush` and `hostexpiry` need rewriting for that reason.
 - optionally, `chain-limit`: the cap of agent wakes in a chain the run’s Postbox enforces, a whole number from 1 to 10,000, such as `chain-limit: 3`. The runner starts its Postbox with `POSTBOX_CHAIN_LIMIT` set to it (and restarts it with the same), and `shared/limits.mjs` reads that as `HOP_LIMIT` when it’s set: the wake after that many in a chain doesn’t go, and the room says so in one line (#1623). Without it, the cap is 1,000 (#1035; 50 from #541). A value that isn’t a whole number from 1 to 10,000 is refused, by the parser and by the server, so a mistyped one can’t run as the default and a shell can’t turn the backstop off.
 - optionally, `github: real`: lets the run’s agents use the person’s real GitHub. Without it, every run’s agents have no `gh` login and git refuses every remote that isn’t a local path (`tools/uat/github-guard.mjs`). No scenario needs it today. A `--file no` run stops only the runner’s filing, and `- gh: none` only Postbox’s own File issue, so neither is what keeps agents off GitHub. The runner’s own reading and filing of issues still use your login.
 - a summary
@@ -275,6 +273,29 @@ node tools/uat-run.mjs --scenario wikisearch
 node tools/uat-run.mjs --recheck uat-runs/<run>
 ```
 
+## Live harness checks
+
+```bash
+node tools/harness-checks.mjs                                    # every check, on Claude Code, Codex and Antigravity
+node tools/harness-checks.mjs codex --checks subagent,stop       # two of them, on one
+```
+
+Each check is one function that a harness carries its own way, such as a subagent, Stop or a scheduled wake, as one short fixed job for a real agent on its low tier model ([`tools/harness/checks.mjs`](../../../tools/harness/checks.mjs)). It reads what Postbox recorded, not what the agent says it did, and gives one of four verdicts:
+
+| Verdict   | What it means                                                                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| works     | Postbox recorded what it should. “Second try” says the first failed: read both conversations.                                                            |
+| broken    | It failed twice, and the harness’s own stream shows the agent went for it. The command exits 1.                                                          |
+| not tried | It failed, and nothing in the stream shows the agent tried. The check showed nothing: look at the model and at what the guide says. The command exits 2. |
+| can’t     | The harness has no such thing, with where the design says so.                                                                                            |
+
+**Why they’re apart from the scenarios.** On 15 December 2026 a Codex agent’s subagents had been ending its turns, with every unit test, browser spec and UAT green ([#2301](https://github.com/HJeon139/postbox/issues/2301)). No scenario had a subagent, Codex runs needed a flag, and a run in which the agent never used a function still passed. A scenario asks whether a team does real work through the page, so it can’t promise that one function comes up. A check does nothing else.
+- **What they don’t show:** the page, which the browser specs and scenarios cover, and how well agents work. No one plays a person here: the check sends fixed messages through Postbox’s own functions, so it’s no evidence of a person’s experience (“The person is whoever drives the page”, below).
+- **What they cost:** one run of every check is about 30 short turns on each harness, less than 1% of a week’s quota on GPT-6 Luna when they were written. They still need the owner’s go-ahead, as any paid run does.
+- **Where a run goes:** `uat-runs/<time>-harness-checks`, with the table in `report.md`, each try’s conversation and work ledger in `conversations/`, and the harnesses’ raw streams in `streams/`.
+- **Safety:** the agents work in a temp folder with no remote, no `gh` login and no network git, as a scenario’s do.
+- **A new function that reaches agents comes with a check,** and a row in [`coverage.md`](coverage.md). Show the check broken, or not tried, on the code without it.
+
 ## How long a run is
 
 **An exploratory run is 15 steps.** A scenario can set its own cap in its header (`- steps: 20`), and `--steps` overrides both. Fifteen comes from the 11 runs that had finished by 22 October 2026, which found 8 defects later confirmed and filed (#69, #70, #71, #147, #149–#152):
@@ -291,8 +312,10 @@ Refit it as runs accumulate (“Refitting the scale”, below), and change `DEFA
 ## Which runs a change needs
 
 A run takes 5 to 14 minutes, and a matrix of them an hour or more: #508’s plan ran one scenario on four backends, on a baseline and on the head, eight runs. Each run’s `report.md` says where its time went in its first paragraph (“Time: agents …, tester …, waits …, verifier …”), and `run.json`’s `timing` has every step’s. Every run spends real usage, so it needs the owner’s go-ahead (AGENTS.md, “Scope”). So, by default, once you have it:
-- **For a pull request:** run only the phases the change touches, on Claude Code only, with `--phases` (`--phases 1,2`).
-- **Nightly, weekly or before a launch:** every scenario, the four-backend matrix, and every `--compat` run.
+- **For a change to how a harness works with Postbox** (an adapter, the tools agents call, the guide, or how turns and messages move): the live harness checks that cover it, on all three harnesses (“Live harness checks”, below). [`coverage.md`](coverage.md) says which. They take a few minutes and no tester.
+- **For any other pull request:** run only the phases the change touches, with `--phases` (`--phases 1,2`). Pick the harness that last showed the function least, not Claude Code by habit: `--backends researcher=codex:gpt-6-luna` puts a scenario’s agent on another.
+- **When a harness’s CLI has a new version:** every live check on it.
+- **Nightly, weekly or before a launch:** every live check on every harness, every scenario, and every `--compat` run.
 - **A baseline:** where what changed is a check or a trigger, recheck a stored run of the baseline with the head’s checks (`--recheck <run> --file no`, no model call) instead of running the baseline again. Run the baseline live only when what’s compared is what the product did.
 
 ## Phase 2: A draft that changes while you answer it

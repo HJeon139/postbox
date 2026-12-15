@@ -64,6 +64,7 @@ for (const [what, fill] of /** @type {[string, (r: any) => void][]} */ ([
   });
 
 test('at the end of what’s loaded, with the rest still on its way, a review that moves is drawn nowhere but at its line', async ({ page }) => {
+  test.setTimeout(60_000); // up to 26 s on CI, of 30
   const r = await room.open(page, 'The rest on its way', {});
   // The review comes to the end of the first messages loaded, and more come after it.
   for (let i = 0; i < 170; i++) arrange.post(room.app.rt, r.thread.id, { kind: 'agent', text: `Note ${i}.` });

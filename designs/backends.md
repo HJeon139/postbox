@@ -24,14 +24,14 @@ Postbox never reads, stores or asks for an API key. Claude Code uses its own sig
 
 **Try it.** The button beside the **Model** field sends the model in it one short message, “Reply with the word OK.”, here or on the agent’s host, and the field says how it ended ([`server/model-try.mjs`](../server/model-try.mjs), #1977). Only a press runs it, since it uses a little of the account’s usage, and the help under the field says so. It runs the backend’s own CLI at low effort and reads its stream with the mapper a turn is read with, so a model that answered, or failed before its first step, is kept just as a turn’s is. Claude Code runs it with no tools, MCP servers, hooks or saved session, but with your settings, which can name the provider; Kiro with an agent file that has no tools, removed after; Codex in a read-only thread it doesn’t keep; Antigravity without Postbox’s plugin. Kiro and Antigravity keep the one-line conversation in their own history, as they keep any. On a host it is an ordinary turn of the host’s daemon, so it needs nothing new there and a host on an older Postbox runs it too. An end that says nothing of the model is said and not kept: the host is away, the quota, the network, a CLI that didn’t start, or no answer in 50 seconds, when it’s stopped. A CLI that isn’t signed in is one of those only on Claude Code, whose stream marks it. On Kiro, Codex and Antigravity it is kept as that model’s failure, as a turn’s is, with the CLI’s own words, until a turn or a try with the model answers. Pressed twice, or in two sheets, a model is tried once. On a hosted Postbox the harness’s words are left out, as they are from the list.
 
-**Permissions.** Each persona has one of four modes:
+**Permissions.** Each persona has one of two modes ([`server/permission-modes.mjs`](../server/permission-modes.mjs)):
 
 | Mode | The agent… |
 |---|---|
-| Auto (the default) | runs routine actions without asking: Claude Code’s safety classifier approves them. When it can’t decide, the agent asks you, the same way as Ask me. |
-| Ask me | asks before it runs a command or changes a file. Postbox shows the exact command in a card in the thread, the agent needs you, and the tool call waits for **Allow** or **Don’t allow**. Stop answers no. |
-| Accept edits | edits files in its folders freely, and asks before it runs commands |
+| Auto (the default) | runs routine actions without asking: Claude Code’s safety classifier approves them. When it can’t decide, the agent asks you. Postbox shows the exact command in a card in the thread, the agent needs you, and the tool call waits for **Allow** or **Don’t allow**. Stop answers no. |
 | Run everything | never asks. Use it only in a folder you can lose. |
+
+Ask me and Accept edits were retired in November 2026, and an agent stored with one runs as Auto. Where the sections below still name them, they say how an adapter maps the mode, which no agent runs in now.
 
 Postbox always passes the mode explicitly, so a default from your own Claude Code settings never changes it. A change to a persona’s mode, or to where it runs, reaches its conversations from their next turn.
 
