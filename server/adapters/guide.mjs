@@ -22,10 +22,11 @@ export const FRESH_START_TEXT = 'Your earlier conversation in this thread couldn
  * and how to use Postbox (#515). Claude Code records the system prompt on a conversation’s first request and keeps it
  * on --resume until a compaction, so anything that changes during a room goes in each turn’s message instead
  * (turnFacts), and the prompt cache stays warm.
- * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean }} who  setup: false leaves out how to
+ * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out how to
  *   check a setup (#131), for a backend whose rules file has no room for it (agy)
+ * jobsWake: the end of the agent’s background work starts a turn of its own (#1614), which its adapter knows
  */
-export function agentGuide({ persona, session, setup = true }) {
+export function agentGuide({ persona, session, setup = true, jobsWake = false }) {
   const codex = setup && (persona?.backend ?? session?.backend) === 'codex';
   return [
     `You are @${persona.handle}, an agent in Postbox: a chat room where one person directs several AI agents, and where agents reply with Markdown, interactive blocks and small apps they write.`,
@@ -34,6 +35,7 @@ export function agentGuide({ persona, session, setup = true }) {
     setup ? SETUP_CHECK : '',
     codex ? TURN_ENDS : '',
     codex ? CODEX_WRITING : '',
+    jobsWake ? LONG_COMMANDS : '',
     guideText(),
   ]
     .filter(Boolean)
@@ -49,14 +51,14 @@ export function agentGuide({ persona, session, setup = true }) {
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean }} who  setup: false leaves out what Postbox knows
- *           of the session (#131), as agentGuide leaves out the setup check
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out what Postbox knows
+ *           of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s
  */
-export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true }) {
+export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
   const here = new Set(room.map((r) => r.handle));
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
-    roomText(room, allIsFree(handles)),
+    roomText(room, { all: allIsFree(handles), jobsWake }),
     others.length
       ? `${room.length ? 'Other agents in Postbox' : 'Agents in Postbox'}: ${others.map((h) => `@${h}`).join(', ')}. Mention one with @handle to bring it in.`
       : '',
@@ -81,11 +83,20 @@ export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: {
 const EVERYONE = ' @all wakes every agent here: write it only when each of them must act next, and “everyone” otherwise.';
 
 /**
+ * The exception to carryOn’s “nothing wakes you”, for an agent whose background work does. It’s in each turn’s message,
+ * so it also reaches a conversation whose system prompt was recorded before LONG_COMMANDS was in it.
+ */
+const JOBS_WAKE =
+  ' The exception is a command you started with run_in_background: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.';
+
+/**
  * A team finishes while the person is away (intent.md, “Purpose”). Rooms stopped short of it in two ways
  * (designs/architecture/walk-away-uat.md): a plan another agent had cleared waited for the person’s approval, and work
  * stopped on a package another team had to install, with the answer already worked out.
  */
-const CARRY_ON = `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.
+const carryOn = (
+  /** @type {boolean} */ jobsWake,
+) => `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.${jobsWake ? JOBS_WAKE : ''}
 
 A cause outside this room (another team’s code, a missing package, a service that’s down) is still yours to solve: work around it in what you can change, check the result, and report what you did and what should change there. Work isn’t finished by naming who else should do it, and you write to people outside only when the person asks.`;
 
@@ -96,9 +107,10 @@ A cause outside this room (another team’s code, a missing package, a service t
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
  * @param {{ handle: string, role: string }[]} room
- * @param {boolean} [all]  whether @all names the room’s agents (#2261), which an agent of that name takes from it
+ * @param {{ all?: boolean, jobsWake?: boolean }} [opts]  all: whether @all names the room’s agents (#2261), which an
+ *   agent of that name takes from it; jobsWake: as agentGuide’s
  */
-export function roomText(room, all = true) {
+export function roomText(room, { all = true, jobsWake = false } = {}) {
   if (!room.length) return '';
   const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}`).join('\n');
   return `## In this conversation
@@ -107,7 +119,7 @@ ${who}
 
 Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question; not a review block’s required reviewers, whom the block asks); else write its name without @, as in a line that says you’re done or that you reacted. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When an exchange is done, react to the last message with the react tool instead of replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.
 
-${CARRY_ON}`;
+${carryOn(jobsWake)}`;
 }
 
 /**
@@ -148,6 +160,18 @@ Your own model calls work, so don’t ask the person to change their setup or cr
 const TURN_ENDS = `## When your turn ends
 
 Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, and don’t end with “results will follow”. If something must outlive your turn, call schedule_wake with a note to yourself and say when you’ll check.`;
+
+/**
+ * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
+ * it ended, and every message to them waited (#1614). Some also put `( … ) &` inside a background call, so Claude Code
+ * reported the wrapper’s end and the agent polled for the rest. Only for an agent this is true of: a Claude Code
+ * process on this computer (designs/architecture/background-processes.md, “The guide and intent.md”).
+ */
+const LONG_COMMANDS = `## Long commands
+
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early.
+
+Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
 /**
  * Codex agents wrote less and less Markdown over a long room, and their hand-offs ran words together

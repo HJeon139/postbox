@@ -210,6 +210,25 @@ test('a Codex agent’s guide says its turn ends when it replies, to finish a ch
     assert.doesNotMatch(agentGuide({ persona: { handle: 'x', backend }, handles: ['x'] }), /When your turn ends/, backend);
 });
 
+// On this computer a Claude Code process outlives its turn and the end of its background work starts a turn (#1614), but
+// agents that weren’t told so kept their turns open with `sleep` loops, and the messages to them waited.
+test('#1614 an agent woken by its background work is told so, to start it plainly, and not to wait for it in its turn', () => {
+  const who = { persona: { handle: 'dev', backend: 'claude-code' }, session: {}, handles: ['dev', 'critic'], room: [{ handle: 'critic', role: 'Reviews' }] };
+  const g = agentGuide({ ...who, jobsWake: true });
+  assert.match(g, /## Long commands\n\nBackground work is fine: you’re woken when it ends\./);
+  assert.match(g, /run_in_background/);
+  assert.match(g, /no & or nohup/);
+  assert.match(g, /Don’t wait for it in your turn/);
+  // The turn its end starts took no one’s message, so its reply goes back to no one (reply-back.mjs).
+  assert.match(g, /@mention any agent waiting for the result: that reply goes back to no one by itself/);
+  // The room’s facts say nothing else wakes it, in every turn, so they name the exception too.
+  const facts = turnFacts({ ...who, jobsWake: true });
+  assert.match(facts, /since nothing wakes you to do it\. The exception is a command you started with run_in_background: its end wakes you,/);
+  // Without live input nothing wakes it (a host, Kiro, Codex, Antigravity), so it isn’t told that.
+  assert.doesNotMatch(agentGuide(who), /Long commands|woken when it ends/);
+  assert.doesNotMatch(turnFacts(who), /run_in_background/);
+});
+
 test('#838 the guide shows an option’s shape for a choice and a form’s select, description and all', () => {
   const g = guideText();
   assert.match(g, /- choice: options \[\{ id, label, description\? \(up to 200 characters, shown under the label\) \}\] \(1–\d+\)/);

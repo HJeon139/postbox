@@ -33,6 +33,9 @@ const SETTLES_LAST = new Set([
   'quiet-stretches',
   'after-ceremony',
   'story-sizes',
+  'message-held-by-wait',
+  'check-result-dropped',
+  'long-command-waits',
   ...[...AWAY_CHECKS, ...ON_TASK_CHECKS].map((c) => c.id),
 ]);
 

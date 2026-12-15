@@ -85,7 +85,7 @@ export function render(out) {
   mkdirSync(join(out, 'agents'), { recursive: true });
   const write = (rel, text) => writeFileSync(join(out, rel), `${text.trim()}\n`);
   const agent = { handle: 'agent', tools: Object.keys(TOOL_RULES) };
-  const guide = agentGuide({ persona: agent, handles: ['agent'] });
+  const guide = agentGuide({ persona: agent, jobsWake: true });
   write('scan/guide.md', guide);
   // What changes during a room goes in each turn’s message, not the system prompt (#515).
   write(
@@ -95,6 +95,7 @@ export function render(out) {
       handles: ['agent', 'reviewer'],
       room: [{ handle: 'reviewer', role: 'Reviews' }],
       brief: 'You were asked in.',
+      jobsWake: true,
     }),
   );
   write(
@@ -119,8 +120,8 @@ export function render(out) {
       join('agents', `${source}-${p.handle}.md`),
       // The system prompt, then what each turn’s message adds about the room (#515).
       [
-        agentGuide({ persona: p, session: { backend } }),
-        turnFacts({ persona: p, handles: [p.handle], session: { backend }, toolRules: RULES_OF[backend] ?? null }),
+        agentGuide({ persona: p, session: { backend }, jobsWake: backend === 'claude-code' }),
+        turnFacts({ persona: p, handles: [p.handle], session: { backend }, toolRules: RULES_OF[backend] ?? null, jobsWake: backend === 'claude-code' }),
       ].join('\n\n'),
     );
   }

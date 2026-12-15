@@ -147,6 +147,8 @@ export class ClaudeCodeAdapter {
       asked: ctx.asked,
       project: ctx.project,
       brief: session?.brief,
+      // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). Not on a host yet.
+      jobsWake: !remote,
     });
     const promptOn = (/** @type {string | null} */ turn) => formatMessage(turned.message, attachmentPaths(ctx, turn));
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
