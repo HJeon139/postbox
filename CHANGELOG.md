@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.43.1 (2026-12-15)
+
+### Fixes
+
+- **guide:** say a result that comes after the turn reaches a teammate only by name
+- **guide:** tell agents whose background work wakes them not to wait for it
+
 ## 5.43.0 (2026-12-15)
 
 ### Features
