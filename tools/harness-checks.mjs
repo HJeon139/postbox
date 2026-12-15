@@ -35,10 +35,21 @@ if (unknown.length) {
 }
 const checks = CHECKS.filter((c) => ids.includes(c.id));
 
+/** Runs `stop` when the command is stopped, with Ctrl-C or a signal. @param {() => void} stop */
+const onStop = (stop) => {
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, stop);
+};
+
 /** One harness’s checks, one after another, in this process. @param {keyof typeof HARNESSES} harness @param {string} dir */
 async function checkOne(harness, dir) {
   const room = await openRoom({ harness, model: opt.model, port: Number(opt.port), dir });
   const results = [];
+  /** @type {Promise<void> | undefined} */
+  let closing;
+  // Its agents run in process groups of their own, which no Ctrl-C reaches: Postbox stops them as it closes.
+  onStop(() => {
+    closing ??= room.close().finally(() => process.exit(130));
+  });
   try {
     for (const check of checks) {
       const r = await judge(check, room);
@@ -47,7 +58,7 @@ async function checkOne(harness, dir) {
     }
   } finally {
     writeFileSync(join(dir, `${harness}.json`), `${JSON.stringify(results, null, 2)}\n`);
-    await room.close();
+    await (closing ?? room.close());
   }
 }
 
@@ -55,10 +66,16 @@ async function checkOne(harness, dir) {
 async function checkAll(dir) {
   const { commit } = gitInfo(ROOT); // before the run: the checkout can move while it goes on
   const self = fileURLToPath(import.meta.url);
+  /** @type {import('node:child_process').ChildProcess[]} */
+  const running = [];
+  onStop(() => {
+    for (const child of running) child.kill();
+  });
   const run = (/** @type {string} */ harness, /** @type {number} */ i) =>
     new Promise((done) => {
       const args = [self, harness, '--into', dir, '--port', String(Number(opt.port) + i), '--checks', ids.join(',')];
-      spawn(process.execPath, opt.model ? [...args, '--model', opt.model] : args, { stdio: 'inherit' }).on('close', done);
+      const child = spawn(process.execPath, opt.model ? [...args, '--model', opt.model] : args, { stdio: 'inherit' });
+      running.push(child.on('close', done));
     });
   await Promise.all(asked.map(run));
   const read = (/** @type {string} */ h) => {
