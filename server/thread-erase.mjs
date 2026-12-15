@@ -16,10 +16,9 @@ export function eraseThreads(rt, ids, why, stopped = []) {
   // What they hold is set aside before it’s removed, to read below which files they named (#2230).
   rt.store.emit('file.erase', { threads: ids });
   // Background jobs Postbox kept running for them would run on with no record (#129).
-  rt.stopKeptJobs(
-    ids.flatMap((id) => rt.store.pending.thread(id)?.members ?? []).filter((sid) => !stopped.includes(sid)),
-    why,
-  ).catch((e) => console.error(`Postbox couldn’t stop the background jobs of a removed conversation: ${e.message}`));
+  const sessions = ids.flatMap((id) => rt.store.pending.thread(id)?.members ?? []).filter((sid) => !stopped.includes(sid));
+  rt.remote?.dropJobs(sessions);
+  rt.stopKeptJobs(sessions, why).catch((e) => console.error(`Postbox couldn’t stop the background jobs of a removed conversation: ${e.message}`));
   for (const id of ids) {
     for (const sid of rt.store.pending.thread(id)?.members ?? []) {
       // A turn it still has, or a process that outlived its last turn (#1975), would run on for a session that’s gone.

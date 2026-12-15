@@ -37,6 +37,7 @@ import { addDirsFor } from './claude-admit.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteTurn } from './claude-code-remote.mjs';
+import { hostJobs, keepsJobs } from './claude-host-jobs.mjs';
 import { liveTurns } from './claude-live.mjs';
 import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
 import { runEnd } from './claude-run-end.mjs';
@@ -70,16 +71,16 @@ export function forkPoint(state) {
  * saving the session ID when the init event names a new one, and handing each event to `read` (promptIn’s).
  * Attached after the prompt is written, in the same tick, so no line can come before it.
  * @param {any} ctx @param {any} child @param {{ push: (e: any) => void }} mapper  the turns’ router (claude-live.mjs)
- * @param {(e: any) => void} read
+ * @param {(e: any) => void} read @param {() => void} [line]  called after each line, whatever it held
  */
-function readStream(ctx, child, mapper, read) {
+function readStream(ctx, child, mapper, read, line = () => {}) {
   const record = recorderFor(ctx, process.env.POSTBOX_CLAUDE_RECORD);
-  createInterface({ input: child.stdout }).on('line', (line) => {
-    if (!line.trim()) return;
-    record(line);
+  const event = (/** @type {string} */ text) => {
+    if (!text.trim()) return;
+    record(text);
     let e;
     try {
-      e = JSON.parse(line);
+      e = JSON.parse(text);
     } catch {
       return; // not every line has to be JSON (a warning, say)
     }
@@ -92,6 +93,10 @@ function readStream(ctx, child, mapper, read) {
       ctx.saveState({ claudeSessionId: e.session_id });
     }
     read(e);
+  };
+  createInterface({ input: child.stdout }).on('line', (text) => {
+    event(text);
+    line();
   });
 }
 
@@ -148,8 +153,9 @@ export class ClaudeCodeAdapter {
       asked: ctx.asked,
       project: ctx.project,
       brief: session?.brief,
-      // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). Not on a host yet.
-      jobsWake: !remote,
+      // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). On a host, the
+      // turn leaves its jobs running and Postbox wakes the agent (claude-host-jobs.mjs), where the host can keep them.
+      jobsWake: !remote || keepsJobs(remote),
     });
     const update = attach ? '' : personaGuideUpdate(persona, ctx.state, message, { fork: !ctx.state.claudeSessionId && Boolean(forkPoint(ctx.state)) });
     const promptOn = (/** @type {string | null} */ turn) => update + formatMessage(turned.message, attachmentPaths(ctx, turn));
@@ -275,7 +281,9 @@ export class ClaudeCodeAdapter {
         else resolve({});
       };
       const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs, args, cwd, workRoot: this.workRoot });
+      const kept = remote && keepsJobs(ctx.remote) ? hostJobs({ ctx, child }) : null;
       const done = (code) => {
+        kept?.closed();
         if (turns.close(code, stderr())) return; // a process that outlived its first turn ends its own way (claude-live.mjs)
         if (finished) return;
         finished = true;
@@ -291,7 +299,11 @@ export class ClaudeCodeAdapter {
       child.on('exit', (code) => {
         if (ctx.signal.aborted) settle(code);
       });
-      readStream(ctx, child, turns, turns.read);
+      const readEach = (/** @type {any} */ e) => {
+        turns.read(e);
+        kept?.read(e);
+      };
+      readStream(ctx, child, turns, readEach, kept?.line);
     });
   }
 }

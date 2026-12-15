@@ -27,7 +27,7 @@ const BEFORE_SIGNINS = JSON.parse(readFileSync(new URL('./fixtures/remote/signin
  *   tools: Map<string, { turn: string, id: string, name: string, args: object }>,
  *   prompts: Map<string, { turn: string, id: string, request: object }>,
  *   answers: { turn: string, id: string, result: object }[], replies: { turn: string, id: string, ok: boolean, text: string }[],
- *   received: any[], sent: any[], errors: any[], stops: string[], checks: string[][], removes: number, ids: number,
+ *   received: any[], sent: any[], errors: any[], stops: string[], jobsKept: Map<string, { turn: string, running: boolean }>, jobsEnded: Set<string>, keepsJobs: boolean, checks: string[][], removes: number, ids: number,
  *   conns: Set<Conn>, driver: Conn | null, current: Conn }} FakeState
  *   pending: snapshots sent before their turn’s start. tools and prompts: what waits for Postbox, keyed by key(turn,
  *   id), since a prompt’s or a tool call’s identity is both. answers and replies: those that reached a waiting prompt
@@ -172,11 +172,30 @@ export const HANDLERS = {
     const t = d.turns.get(m.turn);
     if (!t) return fail(d, c, 'no-turn', `There’s no turn ${m.turn} on this host.`, 'stop', m.turn);
     d.stops.push(m.turn);
+    if (m.keep) {
+      // As daemon-jobs.mjs: the CLI goes and the jobs stay, unless the turn has written more than Postbox had read, or a
+      // job has ended (d.jobsEnded). d.jobsKept says which still run when asked.
+      if (!t.exit && (size(t.out) !== m.at || m.keep.some((/** @type {any} */ j) => d.jobsEnded.has(j.id)))) return;
+      for (const j of m.keep) if (!t.exit && !d.jobsKept.has(j.id)) d.jobsKept.set(j.id, { turn: m.turn, running: true });
+      HANDLERS.jobs(d, c, m);
+      return finish(d, t, { code: null, signal: 'SIGKILL' });
+    }
+    for (const j of d.jobsKept.values()) if (j.turn === m.turn) j.running = false;
     if (!d.stopExit) return;
     const reading = c.follows.has(`${m.turn}:out`);
     finish(d, t, d.stopExit);
     // As the real daemon’s quiet follower: a connection that isn’t reading the turn hears its `ended` on its own.
     if (!reading) sendEnded(d, c, t);
+  },
+  jobs(d, c, m) {
+    const kept = [...d.jobsKept].filter(([, j]) => j.turn === m.turn);
+    if (!kept.length) return fail(d, c, 'no-jobs', `This host has no record of background jobs kept from turn ${m.turn}.`, 'jobs', m.turn);
+    send(d, c, 'jobs', { turn: m.turn, jobs: kept.map(([id, j]) => ({ id, state: j.running ? 'running' : 'ended' })) });
+  },
+  'job-stop'(d, c, m) {
+    const j = d.jobsKept.get(m.job);
+    if (j) j.running = false;
+    HANDLERS.jobs(d, c, m);
   },
   ack(d, c, m) {
     const t = d.turns.get(m.turn);
@@ -243,6 +262,8 @@ function welcome(d) {
         : { name, path: null, version: null, looked: [`${home}/.local/bin`, '/usr/local/bin'] },
     ),
     problems: d.problems,
+    // As daemon-hello.mjs; a daemon from before it could keep jobs says nothing.
+    ...(d.keepsJobs ? { keepsJobs: true } : {}),
     turns: [...d.turns.values()].map((t) => ({
       turn: t.turn,
       harness: t.harness,

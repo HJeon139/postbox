@@ -86,6 +86,7 @@ function removeSession(rt, se, { t, others, erase }) {
   rt.remote.cancel(sessionId);
   dropWakes(rt, se, 'removed');
   // Background jobs Postbox kept running for it would run on with no record (#129).
+  rt.remote.dropJobs([sessionId]);
   rt.stopKeptJobs([sessionId], 'Its session was deleted.').catch((e) => console.error(`Couldn’t stop a deleted session’s jobs: ${e.message}`));
   if (erase) eraseThreads(rt, erase, 'Its session was deleted.', [sessionId]);
   else if (t) {

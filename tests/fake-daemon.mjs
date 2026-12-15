@@ -70,7 +70,7 @@ export const callLine = (request) => (typeof request?.tool_use_id === 'string' &
  *           harnesses?: string[], problems?: { code: string, message: string }[], holdCaughtUp?: ('out' | 'in')[],
  *           check?: (argv: string[]) => { code: number | null } | Promise<{ code: number | null }>,
  *           remove?: 'removed' | 'refuse' | 'silent' | 'drop', callLines?: boolean,
- *           signins?: SignInsHow | (() => SignInsHow) }} [opts]
+ *           keepsJobs?: boolean, signins?: SignInsHow | (() => SignInsHow) }} [opts]
  *   lines: what each started turn’s out.jsonl holds (the fixture by default). autoEnd: a started turn has already
  *   exited with `exit` (true by default); false keeps it running until end() or a stop. stopExit: how a stopped turn
  *   ends (SIGINT, C5), or null for one that hears the stop and runs on until end(), as a turn handling its SIGINT in
@@ -104,6 +104,12 @@ export function createFakeDaemon(opts = {}) {
       errors: d.errors,
       turns: d.turns,
       stops: d.stops,
+      /** What a turn started from now on prints. @param {string[]} lines */
+      set lines(lines) {
+        d.lines = lines;
+      },
+      jobsKept: d.jobsKept,
+      jobsEnded: d.jobsEnded,
       answers: d.answers,
       replies: d.replies,
       checks: d.checks,
@@ -139,6 +145,7 @@ function fakeState({
   remove: removing = 'removed',
   callLines = false,
   signins = {},
+  keepsJobs = true,
 } = {}) {
   return {
     callLines,
@@ -165,6 +172,9 @@ function fakeState({
     sent: [],
     errors: [],
     stops: [],
+    jobsKept: new Map(),
+    jobsEnded: new Set(),
+    keepsJobs,
     checks: [],
     removes: 0,
     ids: 0,

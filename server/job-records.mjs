@@ -21,6 +21,42 @@ export function runningJobs(rt, sessionId, turnId) {
   return (rt.store.pending.session(sessionId)?.jobs ?? []).filter((j) => j.turnId === turnId && j.state === 'running' && !j.kept);
 }
 
+/** How the note that a job runs on starts, so its end can take back one the agent hasn’t read. @param {any} job */
+const runsOn = (job) => `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) runs on:`;
+
+/**
+ * The progress steps running now may follow the job a turn leaves, so they run on with it (#129), beside those that
+ * another thread’s turn left: each stalls when the last job ends (endJob).
+ * @param {any} rt @param {any} turn @param {string} sessionId
+ */
+function holdSteps(rt, turn, sessionId) {
+  const now = runningProgress(rt, turn.threadId, sessionId);
+  rt.sessions.update(sessionId, ({ heldSteps: had }) => {
+    const also = [...new Set([had?.threadId, ...(had?.also ?? [])])].filter((id) => id && id !== turn.threadId);
+    return { heldSteps: { threadId: turn.threadId, keys: [...new Set([...(had?.keys ?? []), ...now])], ...(also.length ? { also } : {}) } };
+  });
+}
+
+/**
+ * A job left running on its host when its turn ended at the reply (#1614): the host says when it has ended
+ * (server/remote/turns-jobs.mjs), and the agent’s next turn hears that it runs on, against what its CLI will say.
+ * @param {any} rt @param {any} turn @param {any} job  its record
+ */
+function leftOnHost(rt, turn, job) {
+  if (job.kept || !turn.remote?.current) return;
+  const host = { hostId: turn.remote.hostId, turn: turn.remote.current };
+  rt.sessions.update(job.sessionId, (/** @type {any} */ s) => ({
+    jobs: (s.jobs ?? []).map((/** @type {any} */ x) => (x.id === job.id ? { ...x, kept: true, host } : x)),
+  }));
+  holdSteps(rt, turn, job.sessionId);
+  rt.ledger.jobUpdate(job, { kept: true });
+  rt.sessions.tell(
+    job.sessionId,
+    `${runsOn(job)} your turn ended at your reply, and the job didn’t. If your CLI says it was stopped, that’s only because the process that started it has ended: it wasn’t stopped.${job.outputFile ? ` Its output is in ${job.outputFile}.` : ''} You’re woken when it ends.`,
+  );
+  rt.remote.watchJobs();
+}
+
 /** What the adapter reports about a background job (ctx.job), bounded. */
 export function recordJob(rt, turn, j) {
   // Pending: a job recorded a moment ago, behind a held commit, is the one this report updates, not a new one (#623).
@@ -52,6 +88,7 @@ export function recordJob(rt, turn, j) {
     });
     return;
   }
+  if (j.kept === true && j.onHost === true) return leftOnHost(rt, turn, old);
   const groups = j.kept === true ? keptGroupsOf(j) : [];
   if (groups.length) {
     turn.keptAny = true;
@@ -80,16 +117,20 @@ export function recordJob(rt, turn, j) {
  * A job ended: it leaves the session’s list, and its step shows how.
  * @param {any} rt  the runtime
  * @param {string} sessionId @param {string} jobId @param {string} state @param {string|null} [detail]
- * @param {{ by?: 'you' | null }} [opts]
+ * @param {{ by?: 'you' | null, tell?: boolean }} [opts]  tell: false when the agent hears it another way, or is gone
  */
-export function endJob(rt, sessionId, jobId, state, detail = null, { by = null } = {}) {
+export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, tell = true } = {}) {
   // Pending, so a job ended or kept behind a held commit is seen (#957).
   const se = rt.store.pending.session(sessionId);
   const job = se?.jobs?.find((j) => j.id === jobId);
   if (!se || !job) return;
   // Work says how it ended too: its turn may have ended thinking it was still running (#164).
   rt.ledger.jobUpdate(job, { state, by });
-  rt.sessions.update(sessionId, (s) => ({ jobs: (s.jobs ?? []).filter((j) => j.id !== jobId) }));
+  rt.sessions.update(sessionId, (s) => ({
+    jobs: (s.jobs ?? []).filter((j) => j.id !== jobId),
+    // It no longer runs on, if its agent hasn’t been told that yet.
+    ...(job.host ? { context: (s.context ?? []).filter((x) => !x.startsWith(`[Postbox] ${runsOn(job)}`)) } : {}),
+  }));
   if (rt.keptPoll && !rt.keptJobs().length) {
     clearInterval(rt.keptPoll);
     rt.keptPoll = null;
@@ -97,7 +138,7 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null }
   // A kept job’s step loses what it said while running (keepUnsure); another’s keeps why its CLI said it failed.
   setJobStep(rt, job, { state: stepState(state), ms: Date.now() - job.startedAt, ...(detail || job.kept ? { detail } : {}) });
   // A job Postbox kept running ended after its CLI had gone, so the agent hears it on its next turn.
-  if (job.kept)
+  if (job.kept && tell)
     rt.sessions.tell(
       sessionId,
       `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) ${by === 'you' ? 'was stopped by the person' : 'has ended'}.${job.outputFile ? ` Its output is in ${job.outputFile}.` : ''}`,
@@ -108,7 +149,8 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null }
   const held = now?.heldSteps;
   if ((job.kept || detail === KEEP_LOST) && held && !(now.jobs ?? []).some((j) => j.kept)) {
     rt.sessions.update(sessionId, { heldSteps: null });
-    const problems = rt.turns.has(sessionId) ? [] : rt.checks.stallSteps({ threadId: held.threadId }, rt.store.pending.session(sessionId));
+    const stall = (threadId) => rt.checks.stallSteps({ threadId }, rt.store.pending.session(sessionId));
+    const problems = rt.turns.has(sessionId) ? [] : [held.threadId, ...(held.also ?? [])].flatMap(stall);
     if (problems.length)
       rt.sessions.tell(
         sessionId,
@@ -152,9 +194,9 @@ export function settleJobs(rt, turn) {
     if (it.stopReason === 'kept-jobs') rt.threads.patchItem(turn.threadId, it.id, { stopReason: 'stop' });
 }
 
-/** After a restart, no background job Postbox knew of is its to track any more. */
+/** After a restart, no background job Postbox knew of here is its to track any more. One left on a host is (turns-jobs.mjs). */
 export function expireStaleJobs(rt) {
   for (const se of Object.values(rt.s.sessions))
-    for (const j of se.jobs ?? [])
+    for (const j of (se.jobs ?? []).filter((/** @type {any} */ x) => !x.host))
       endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox didn’t shut down cleanly, it may still be running.');
 }

@@ -5,6 +5,7 @@
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
+import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
@@ -130,6 +131,8 @@ function turnHooks(rt, turn, live) {
     job(j) {
       rt.recordJob(turn, j);
     },
+    /** The background jobs this turn started that run under its CLI now: [{ id, command }]. */
+    runningJobs: () => runningJobs(rt, turn.sessionId, turn.id).map((j) => ({ id: j.id, command: j.command })),
     /** The backend refused a tool call without asking: { toolUseId, tool, input, label, reason, reasonType, who }. */
     denied(d) {
       if (!live()) return;
