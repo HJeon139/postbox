@@ -3,7 +3,7 @@
 // 1.4.7 logged “rollout flag off” on every run here), and a hook’s allow only hands the call on to agy’s policy
 // (antigravity.google/docs/hooks), so in Auto Postbox decides here and everything else becomes a card:
 // - a command whose every part (splitCommand) is a routine one, with only the options listed for it below, and every
-//   path it names inside the agent’s folders and none of Antigravity’s own files: a read (ls, cat, grep, find…),
+//   path it names inside the agent’s folders, the one it runs in too, and none of Antigravity’s own files: a read (ls, cat, grep, find…),
 //   mkdir, touch, cp or mv, git that reads or stages, and gh’s commands that read issues, pull requests and releases. A word the
 //   reader can’t be sure of ($, `, a redirect other than to /dev/null, a subshell) makes it a card. So does an option
 //   that isn’t listed, since some run a program (git grep -O, sort --compress-program, rg --pre);
@@ -224,9 +224,11 @@ function routineWords(w, where) {
   // A read-only command may also name what the agent may only read (readRoots: an agent in its own worktree reads the
   // project’s folder, #1709). git keeps to its own folders, and ownGitDir to the folders it may edit.
   const look = (x) => staysIn(x, { ...where, roots: [...where.roots, ...(where.readRoots ?? [])] }, false);
-  if (cmd === 'find') return findOk(args, look);
-  if (Object.hasOwn(READS, cmd)) return optionsOk(args, READS[cmd], look);
-  if (Object.hasOwn(WRITES, cmd)) return optionsOk(args, WRITES[cmd], write);
+  // `.` is the folder it runs in, held to the same: `ls` names no path, and looks there.
+  if (cmd === 'find') return look('.') && findOk(args, look);
+  if (Object.hasOwn(READS, cmd)) return look('.') && optionsOk(args, READS[cmd], look);
+  if (Object.hasOwn(WRITES, cmd)) return write('.') && optionsOk(args, WRITES[cmd], write);
+  if (!read('.')) return false;
   if (cmd === 'gh') return GH_COMMANDS.has(`${args[0]} ${args[1]}`) && optionsOk(args.slice(2), GH, read);
   if (cmd === 'git')
     return Object.hasOwn(GIT, args[0]) && ownGitDir(where.cwd, where.roots) && optionsOk(args.slice(1), GIT[args[0]], args[0] === 'add' ? write : read);
@@ -234,7 +236,8 @@ function routineWords(w, where) {
 }
 
 /**
- * Whether Postbox runs this command without a card in Auto: every part routine, every path in the agent’s folders.
+ * Whether Postbox runs this command without a card in Auto: every part routine, every path in the agent’s folders, `where.cwd`, the folder
+ * it runs in, among them.
  * @param {string} command
  * @param {{ roots: string[], readRoots?: string[], cwd: string, home: string, isProtected: (p: string) => boolean }} where
  *   readRoots: folders it may only read, which a read-only command may name

@@ -212,6 +212,9 @@ const textOf = (content) =>
           .join('\n')
       : '';
 
+/** The person’s request, which a turn repeats on purpose (server/standing-ask.mjs, askedText): not a delivery of it. */
+const ASKED = /## What the person asked for\n[\s\S]*?Whoever leads checks each part is done before the last report\./g;
+
 /**
  * What reached an agent, in order: each prompt its turns began with, and each tool result, read from its Claude Code
  * transcripts. Null when this run has no transcript of it, so a check can’t tell what it got.
@@ -237,7 +240,7 @@ export function inputsOf(f, handle) {
       const c = e.message.content;
       const results = Array.isArray(c) ? c.filter((b) => b?.type === 'tool_result') : [];
       if (results.length) for (const r of results) out.push({ at, kind: 'result', text: textOf(r.content) });
-      else out.push({ at, kind: 'prompt', text: textOf(c) });
+      else out.push({ at, kind: 'prompt', text: textOf(c).replace(ASKED, '') });
     }
   return out.filter((x) => Number.isFinite(x.at) && x.text).map((x) => ({ ...x, key: plain(x.text) }));
 }
