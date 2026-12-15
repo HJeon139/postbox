@@ -75,7 +75,7 @@ test('the shapes are these, so a field added to one is a decision this test sees
     'diff',
   ]);
   assert.deepEqual(TOOL_CALL_FIELDS, ['name', 'state', 'ms']);
-  assert.deepEqual(SUBAGENT_FIELDS, ['id', 'name', 'state', 'ctx', 'doing', 'thinking', 'asked', 'said', 'since', 'parent', 'bg']);
+  assert.deepEqual(SUBAGENT_FIELDS, ['id', 'name', 'state', 'ctx', 'tokens', 'doing', 'thinking', 'asked', 'said', 'since', 'parent', 'bg']);
   assert.deepEqual(SESSION_FIELDS, ['toolCalls', 'toolCount', 'currentStep', 'glimpse', 'subagents']);
   assert.deepEqual(Object.keys(LIVE), ['step', 'session', 'snapshot']);
   assert.deepEqual(LIVE.step.shape.fields, ['threadId', 'itemId', 'rev']);

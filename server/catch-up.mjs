@@ -4,6 +4,7 @@
 
 import { positionOf } from '../shared/item-index.mjs';
 import { READING } from '../shared/limits.mjs';
+import { lineReader, readByAgents } from './amended-line.mjs';
 import { keepFor, leftOut, mentions } from './catch-up-keep.mjs';
 import { reactionLines, threadLines } from './thread-catch-up.mjs';
 
@@ -25,9 +26,10 @@ export function catchUp(memory, se, exclude = []) {
   // Its first catch-up in a topic thread starts with the message the thread is about, unless it holds it already.
   const root = se.seenItem === null ? memory.topicRootLine(se, t) : null;
   const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id);
+  // A message addressed to the agent comes whole, up to a bound of its own (#499).
+  const read = lineReader(memory, se, fresh, (i) => memory.describeItem(i, se, mentions(i, se.handle) ? READING.mention : READING.item));
   const entries = fresh
-    // A message addressed to the agent comes whole, up to a bound of its own (#499).
-    .map((item) => ({ item, line: memory.describeItem(item, se, mentions(item, se.handle) ? READING.mention : READING.item) }))
+    .map((item) => ({ item, line: read(item) }))
     .filter((e) => e.line)
     // Its topic and side threads with something new, each a line it may read (#228); the person’s new reactions (#251);
     // the messages held for it on a card that waits for the person (#693), which the catchUpLines port gives.
@@ -59,9 +61,10 @@ export function turnTail(memory, se, exclude) {
   const at = se.seenItem ? positionOf(items, se.seenItem) : -1;
   memory.sessions.update(se.id, { seenItem: items.at(-1)?.id ?? null });
   const root = se.seenItem === null ? memory.topicRootLine(se, t) : null;
-  const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && (i.kind !== 'system' || i.variant === 'wake'));
+  const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && readByAgents(i));
+  const read = lineReader(memory, se, fresh);
   const tail = fresh.flatMap((i) => {
-    const line = memory.readLine(i, se);
+    const line = read(i);
     return line ? [`[${i.id}] ${line}`] : [];
   });
   const notes = [...threadLines(memory, se, items[at]?.at ?? 0), ...reactionLines(memory, se, se.threadId), ...memory.catchUpLines(se)];

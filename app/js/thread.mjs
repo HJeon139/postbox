@@ -8,6 +8,7 @@ import { activityParts, drawnStale, hasRecord, paintActivity, paintPatch } from 
 import { agentMarkdown, handles, markTerms, paintAgentMarkdown, usesTerm } from './agent-markdown.mjs';
 import { paintOfflineQueue } from './agent-queue.mjs';
 import { allowedCallLine } from './allowed-call.mjs';
+import { amendedNote } from './amended.mjs';
 import { enhanceMarkdown, releaseApps, renderAppItem } from './apps.mjs';
 import { attChip } from './attachment-chip.mjs';
 import { renderBlock } from './blocks.mjs';
@@ -422,6 +423,7 @@ function renderItem(it, prev, ctx) {
         showWho ? who(it, ctx) : null,
         ...activityParts(it, ctx.threadId),
         it.text || it.status === 'streaming' ? h('div.md') : null,
+        amendedNote(it),
         // What the turn changed, ran and published, under its last reply (#132, #195), leading to Work.
         it.work ? workChip(it, ctx) : null,
         hostEnd(it, ctx.threadId),

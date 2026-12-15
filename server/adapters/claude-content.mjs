@@ -5,3 +5,6 @@ export function contentBlocks(content) {
   if (Array.isArray(content)) return content;
   return typeof content === 'string' ? [{ type: 'text', text: content }] : [];
 }
+
+/** Whether a block is a tool call, of Claude Code’s own or a server’s. */
+export const isToolBlock = (/** @type {any} */ b) => b?.type === 'tool_use' || b?.type === 'server_tool_use' || b?.type === 'mcp_tool_use';

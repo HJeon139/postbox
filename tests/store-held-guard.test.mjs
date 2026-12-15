@@ -25,6 +25,7 @@ import { PENDING } from './store-held-pending-sites.mjs';
 
 /** store.items() and item(): published reads. */
 const PUBLISHED = {
+  'amended-line.mjs': ['amendedLine'], // the line another agent reads of an amendment (#212): the message it names, as read_conversation reads it
   'app-notes.mjs': ['clickEvent'], // the app’s lines in your voice this last minute, for the page’s click event (#1488)
   'blocks.mjs': ['act'], // the person’s answer to a block they see
   'card-needs.mjs': ['dismissFailed'], // the person’s Dismiss on a failed reply they see (#883)

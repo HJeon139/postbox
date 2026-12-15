@@ -222,14 +222,20 @@ export class HarnessTools {
   }
 }
 
+/** What a subagent’s ring is full at when neither its harness nor its model says: its tokens are what it has to show. */
+const UNTOLD_WINDOW = 1_000_000;
+
 /**
  * A subagent’s ring moves with what it does: its state, its step now (a thought when thinking), and its latest
  * narration (#73). `since`: its step changed after its narration, so the line says both.
- * @param {any} sub @param {{ state?: string, doing?: string, thinking?: boolean, said?: string, ctx?: number }} change
+ * @param {any} sub @param {{ state?: string, doing?: string, thinking?: boolean, said?: string, tokens?: number, window?: number|null }} change
  */
-export function moveSubagent(sub, { state, doing, thinking = false, said, ctx: pct }) {
+export function moveSubagent(sub, { state, doing, thinking = false, said, tokens, window }) {
   if (state) sub.state = state;
-  if (typeof pct === 'number') sub.ctx = pct;
+  if (Number.isFinite(tokens) && Number(tokens) > 0) {
+    sub.tokens = tokens;
+    sub.ctx = Math.min(100, (Number(tokens) / (window || UNTOLD_WINDOW)) * 100);
+  }
   if (doing !== undefined) {
     if (clip(doing, 120) !== sub.doing) sub.since = !!sub.said;
     sub.doing = clip(doing, 120);

@@ -175,9 +175,9 @@ test('#1319 each type’s example, which a refusal shows, passes the catalog and
 });
 
 test('#1319 the tool list stays a sane size with the schemas in it', () => {
-  // 21.5 KB before the schemas (main at 77b94031); each turn reads the list once.
+  // 21.5 KB before the schemas (main at 77b94031); each turn reads the list once. 49 KB with amend_message (#212).
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
-  assert.ok(bytes < 48 * 1024, `${bytes} bytes`);
+  assert.ok(bytes < 49 * 1024, `${bytes} bytes`);
 });
 
 test('#2216 every array in the tool list says what it holds: some model APIs refuse a tool whose array doesn’t', () => {

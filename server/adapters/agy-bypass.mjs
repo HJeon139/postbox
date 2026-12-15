@@ -21,8 +21,8 @@ export const isWebTool = (name) => WEB_WORDS.test(name) && !LOCAL_SEARCHES.has(n
 const CODE_TOOLS = new Set(['run_command', 'send_command_input', 'notebook_execution', 'notebook_edit', 'run_workflow', 'sed_file', 'schedule']);
 /**
  * agy’s tools that work only in the agent’s folder, the conversation, Postbox (call_mcp_tool, judged by agy-hook.mjs’s
- * guards) or agy itself, allowed whatever the persona has. Not invoke_subagent or manage_subagents, since whether agy
- * runs hooks inside a subagent is unproved, nor send_message, which can reach agents outside the turn.
+ * guards) or agy itself, allowed whatever the persona has. Not send_message, which can reach agents outside the turn,
+ * nor invoke_subagent and manage_subagents, since a subagent answers with it (#2301; the hook does run inside one).
  */
 const LOCAL_TOOLS = new Set([
   ...LOCAL_SEARCHES,

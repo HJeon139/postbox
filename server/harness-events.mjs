@@ -25,7 +25,9 @@
 // - tool_end  { id?, job?, status, summary?, outputFile? }   a call that went on in the background ended.
 // - refused   { id, tool, input?, agentId?, reason?, reasonType?, fromResult? }   the harness refused a call itself.
 // - task      { task, id }                 a subagent’s own id (a refusal’s agentId), for the call that started it.
-// - context   { percent, parent? }         how much of the context window the last request used.
+// - context   { percent } or { tokens, window?, parent }   how much context the last request used: the agent’s as a
+//                                          share of its window, a subagent’s as its tokens, with its model’s window
+//                                          when the harness or the model says it (moveSubagent).
 // - progress  { text, parent? }            what a subagent, or the harness, says it’s doing now.
 // - status    { state?, step? }            the harness’s own state, such as summarizing the conversation.
 // - message_end { calledTools }            the model ended a message; one that called no tool waits on what runs on.
@@ -223,7 +225,7 @@ export class HarnessEvents {
 
   /** @param {any} e */
   on_context(e) {
-    if (e.parent) this.moveSub(e.parent, { ctx: e.percent });
+    if (e.parent) this.moveSub(e.parent, { tokens: e.tokens, window: e.window });
     else if (e.percent !== this.st.ctx) {
       this.st.ctx = e.percent;
       this.status({ ctx: e.percent });

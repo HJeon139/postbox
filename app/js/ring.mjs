@@ -5,7 +5,7 @@
 // pulses amber. With reduced motion everything holds still (see workbench.css). What moves is drawn in an
 // overlay of its own that turns and fades as one, so the page isn’t painted again each frame (#463).
 //
-//   <pb-ring name="indexer" state="tool" ctx="62" subs="gen:22:chunker,tool:31:embedder" size="sm">
+//   <pb-ring name="indexer" state="tool" ctx="62" subs="gen:22:chunker:220000,tool:31:embedder:310000" size="sm">
 //
 // An agent on a host (#120) also says where it runs in its label: where="on host.example.com, connected, last heard
 // from 2 min ago" (app/js/remote.mjs), in words, since the ring’s color says only what the agent is doing.
@@ -20,6 +20,7 @@
 // when the agent needs the person now (needs="you", from shared/needs.mjs).
 
 import { quotaOut, retryingNow } from '/shared/agent-state.mjs';
+import { formatTokens } from '/shared/codex-context.mjs';
 import { needsAnother, needsMe } from './needs-mine.mjs';
 import { ringWhere } from './remote.mjs';
 
@@ -143,10 +144,24 @@ const parseSubs = (spec) =>
     .split(',')
     .filter(Boolean)
     .map((p) => {
-      const [state, ctx, name] = p.split(':');
+      const [state, ctx, name, tokens] = p.split(':');
       // An empty ctx is unknown (#189): the subagent sent no usage, so it isn’t shown as 0%.
-      return { state, ctx: ctx === '' || ctx === undefined || Number.isNaN(+ctx) ? null : Math.max(0, Math.min(100, +ctx)), name: name || 'subagent' };
+      return {
+        state,
+        ctx: ctx === '' || ctx === undefined || Number.isNaN(+ctx) ? null : Math.max(0, Math.min(100, +ctx)),
+        name: name || 'subagent',
+        tokens: Number(tokens) || 0,
+      };
     });
+
+/**
+ * What a ring says of its context: a subagent’s tokens, since no harness says the window of every subagent’s model, and an
+ * agent’s share of its window. @param {number|null} ctx @param {number} tokens
+ */
+function contextWords(ctx, tokens) {
+  if (tokens) return `${formatTokens(tokens)} tokens of context`;
+  return ctx == null ? 'context unknown' : `${ctx}% of context used`;
+}
 
 /**
  * Builds the subs attribute from a session’s subagents. A stored session can hold null there, which is none: its ring
@@ -154,10 +169,12 @@ const parseSubs = (spec) =>
  * @param {any[] | null} [subagents]
  */
 export const subsAttr = (subagents) =>
-  (subagents ?? []).map((s) => `${s.state}:${Number.isFinite(s.ctx) ? Math.round(s.ctx) : ''}:${String(s.name).replace(/[,:]/g, ' ')}`).join(',');
+  (subagents ?? [])
+    .map((s) => `${s.state}:${Number.isFinite(s.ctx) ? Math.round(s.ctx) : ''}:${String(s.name).replace(/[,:]/g, ' ')}:${s.tokens ?? ''}`)
+    .join(',');
 
 class PbRing extends HTMLElement {
-  static observedAttributes = ['state', 'ctx', 'subs', 'size', 'name', 'where', 'needs', 'theirs'];
+  static observedAttributes = ['state', 'ctx', 'tokens', 'subs', 'size', 'name', 'where', 'needs', 'theirs'];
   connectedCallback() {
     this.render();
   }
@@ -186,10 +203,10 @@ class PbRing extends HTMLElement {
     const movers = rings.map((x) => x.moving && moverBox(S, x.moving)).filter((m) => m !== null);
     const subText = subs.length
       ? `; ${subs.length} subagent${subs.length === 1 ? '' : 's'}: ` +
-        subs.map((x) => `${x.name} ${stateWord(x.state).toLowerCase()}, ${x.ctx == null ? 'context unknown' : `${x.ctx}%`}`).join('; ')
+        subs.map((x) => `${x.name} ${stateWord(x.state).toLowerCase()}, ${contextWords(x.ctx, x.tokens)}`).join('; ')
       : '';
     const where = this.getAttribute('where') || '';
-    const ctxText = ctx != null ? `${ctx}% of context used` : 'context unknown';
+    const ctxText = contextWords(ctx, Number(this.getAttribute('tokens')));
     const label =
       state === 'rest'
         ? name

@@ -6,6 +6,7 @@
 import { positionOf } from '../shared/item-index.mjs';
 import { READING } from '../shared/limits.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
+import { lineReader, readByAgents } from './amended-line.mjs';
 import { keepFor, leftOut, mentions } from './catch-up-keep.mjs';
 import { clipText } from './helpers.mjs';
 import { lineOf, SAID } from './thread-summary.mjs';
@@ -59,13 +60,12 @@ export function threadTail(memory, se, threadId, exclude) {
   const seen = se.seenIn?.[threadId];
   const at = seen ? positionOf(items, seen) : -1;
   memory.sessions.update(se.id, { seenIn: { ...(se.seenIn ?? {}), [threadId]: items.at(-1)?.id ?? null } });
-  const lines = items
-    .slice(at + 1)
-    .filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && (i.kind !== 'system' || i.variant === 'wake'))
-    .flatMap((i) => {
-      const line = memory.readLine(i, se);
-      return line ? [`[${i.id}] ${line}`] : [];
-    });
+  const fresh = items.slice(at + 1).filter((i) => !exclude.includes(i.id) && i.sessionId !== se.id && readByAgents(i));
+  const read = lineReader(memory, se, fresh);
+  const lines = fresh.flatMap((i) => {
+    const line = read(i);
+    return line ? [`[${i.id}] ${line}`] : [];
+  });
   return { lines: [...lines, ...reactionLines(memory, se, threadId)], root: seen === undefined ? memory.topicRootLine(se, t) : null };
 }
 
@@ -113,13 +113,13 @@ export function threadLines(memory, se, since) {
   const told = now.threadsTold ?? {};
   const out = Object.values(memory.store.state.threads)
     .filter((t) => (t.kind === 'topic' || t.kind === 'side') && t.parentId === se.threadId)
-    .map((t) => ({ t, line: lineOf(memory.store, t), last: memory.store.items(t.id).findLast(SAID) }))
+    .map((t) => ({ t, line: lineOf(memory.store, t), last: memory.store.items(t.id).findLast((i) => SAID(i) || i.variant === 'amended') }))
     .filter(({ t, line, last }) => line && last && last.at > since && last.sessionId !== se.id && !(t.kind === 'side' && line.at > since))
     .filter(({ t, last }) => told[t.id] !== last.id && !readUpTo(memory, now, t.id, last));
   const newly = Object.fromEntries(out.map(({ t, last }) => [t.id, last.id]));
   // Built from the pending session, so a thread told behind a held commit stays told (#796's class in sessions).
   if (out.length) memory.sessions.update(se.id, (s) => ({ threadsTold: { ...(s.threadsTold ?? {}), ...newly } }));
-  return out.map(({ t, line }) => describeThread(t, line));
+  return out.map(({ t, line, last }) => describeThread(t, line, last));
 }
 
 /** Whether a session’s catch-up in a thread (threadCatchUp) has reached an item of it. */
@@ -130,11 +130,11 @@ function readUpTo(memory, se, threadId, item) {
 }
 
 /** A thread as one line: what it is, how much is in it, its summary, and how to read it. */
-export function describeThread(t, line) {
+export function describeThread(t, line, last) {
   const n = (t.kind === 'side' ? line.count : line.replies) ?? 0;
   const what = t.kind === 'side' ? `The side thread “${t.title}”` : `The thread “${t.title}”`;
   const summary = line.threadSummary ? `; in short, as a model summarized it: “${line.threadSummary}”` : '';
-  return `${what} has new messages (${n} in all${summary}; read_conversation with thread: "${t.id}" reads it).`;
+  return `${what} has ${last.variant === 'amended' ? 'a corrected message' : 'new messages'} (${n} in all${summary}; read_conversation with thread: "${t.id}" reads it).`;
 }
 
 // ── Reactions (#251) ────────────────────────────────────────────────────────────────────────────────────

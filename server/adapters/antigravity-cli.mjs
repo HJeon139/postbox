@@ -74,10 +74,11 @@ import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from '
 import { agyHookVars } from './agy-hook-env.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
-import { agyStartError, clip, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
+import { agyStartError, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
 import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
-import { stepId, toolOf } from './agy-tools.mjs';
+import { agySubagents } from './agy-subagents.mjs';
+import { nameOf, stepId, toolOf } from './agy-tools.mjs';
 import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
@@ -176,9 +177,6 @@ export { agyPlugin, excludeFile, excludePlugin, PLUGIN_DIR, refusalFollowUp, ste
 // failed for …: user denied permission …”, and the result lists it in denied_actions. The turn still succeeds.
 export const REFUSED = /permission check failed|user denied permission/;
 // agy words a refusal as the person’s answer, but nobody was asked: the step says what happened instead.
-/** A step’s name: Claude Code’s for a tool Postbox knows, else agy’s name for it, spaced out. @param {{ name: string, input: any }} tool */
-const nameOf = ({ name, input }) => (name.startsWith('mcp__') || Object.keys(input).length || name === 'ToolSearch' ? name : clip(name.replace(/_/g, ' '), 80));
-
 // A refusal agy doesn’t mark on its step (recorded: with --mode auto unavailable for the account, the command’s
 // step ended DONE with no output, and only the result’s denied_actions said it was refused). Each one, by its
 // display_name (RunCommand is run_command), is the last step of that tool that ended done with no output.
@@ -207,44 +205,48 @@ function refusalReason(why, refused, quiet, mode) {
   return hookWhy === undefined ? '' : firstSentence(hookWhy || why, 300);
 }
 
+/** What the mapper keeps of a turn as its stream goes by. */
+const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean} */ wrote) => ({
+  sessionId: /** @type {string|null} */ (null),
+  model: /** @type {string|null} */ (null),
+  contextWindow,
+  finished: /** @type {any} */ (null),
+  error: /** @type {string|null} */ (null),
+  quota: /** @type {{ until: number | null }|null} */ (null),
+  missingSession: false,
+  wrote,
+  // The refused call the turn ended on, with nothing said after it: agy ends a turn at a refusal.
+  refusedLast: /** @type {string|null} */ (null),
+  textSinceTool: false,
+  // Whether a model call failed, and whether the turn went on after the last one (agy retries a failed call).
+  retried: false,
+  // Whether the model got anywhere this turn (a tool step or a reply), and whether the last thing was a failed call.
+  went: false,
+  stuck: false,
+  writing: false,
+  stepUsage: false, // a step reported its context, so the result’s turn total isn’t it
+  tools: new Map(), // each step’s call, for refusals agy reports later (deniedAfter)
+});
+
 /**
  * Turns agy’s stream-json output into Postbox’s turn context. Every line is { event, … }: init (the conversation,
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null, io?: { brain?: string, everyMs?: number } }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
  *   windowOf: a model’s context window, if known (agy-context.mjs, #2041)
  */
-export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, windowOf = agyWindowFor } = {}) {
+export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, windowOf = agyWindowFor, io = {} } = {}) {
   const emit = new HarnessEvents(ctx, { now, wrote }).event;
-  const st = {
-    sessionId: /** @type {string|null} */ (null),
-    model: /** @type {string|null} */ (null),
-    contextWindow: windowOf(ctx?.persona?.model),
-    finished: /** @type {any} */ (null),
-    error: /** @type {string|null} */ (null),
-    quota: /** @type {{ until: number | null }|null} */ (null),
-    missingSession: false,
-    wrote,
-    // The refused call the turn ended on, with nothing said after it: agy ends a turn at a refusal.
-    refusedLast: /** @type {string|null} */ (null),
-    textSinceTool: false,
-    // Whether a model call failed, and whether the turn went on after the last one (agy retries a failed call).
-    retried: false,
-    // Whether the model got anywhere this turn (a tool step or a reply), and whether the last thing was a failed call.
-    went: false,
-    stuck: false,
-    writing: false,
-    stepUsage: false, // a step reported its context, so the result’s turn total isn’t it
-    tools: new Map(), // each step’s call, for refusals agy reports later (deniedAfter)
-  };
+  const st = startState(windowOf(ctx?.persona?.model), wrote);
   const context = (/** @type {any} */ usage) => {
     const pct = usage ? agyContextPercent(usage, st.contextWindow) : null;
     if (pct !== null) emit({ kind: 'context', percent: pct });
     else if (!st.contextWindow) emit({ kind: 'context', percent: null });
   };
   if (!st.contextWindow) emit({ kind: 'context', percent: null });
+  const subagents = agySubagents(emit, { windowOf, ...io });
   const key = (/** @type {any} */ s) => `${s.conversation_id ?? ''}:${s.step_index}`;
   const startTool = (/** @type {any} */ s) => {
     const tool = toolOf(s);
@@ -314,6 +316,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
         Object.assign(st, { wrote: true, refusedLast: null, textSinceTool: true, writing: true });
         return emit({ kind: 'text', text });
       }
+      case 'subagent':
+        return subagents.step(s);
       case 'tool':
         if (s.state === 'DONE' || s.state === 'ERROR') endTool(s);
         else if (!st.tools.has(key(s))) startTool(s);
@@ -328,6 +332,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   };
 
   return {
+    /** Stops reading what its subagents do, once agy has exited. */
+    close: subagents.close,
     get sessionId() {
       return st.sessionId;
     },
@@ -383,6 +389,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           return;
         case 'result': {
           const r = e.result ?? {};
+          subagents.close();
           st.finished = r;
           deniedAfter(r.denied_actions, st, ctx, emit);
           // The result’s usage is the whole turn’s total: the context only when no step reported its own.
@@ -626,6 +633,7 @@ export class AntigravityCliAdapter {
       });
       const finish = (code) => {
         stop.off();
+        mapper.close();
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});

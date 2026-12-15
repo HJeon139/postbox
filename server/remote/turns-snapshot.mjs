@@ -9,8 +9,10 @@
 // second over a link that takes less than that grew the heap until Postbox ran out. Each says how the conversation is
 // when it’s built, so waiting loses nothing: the next one sent has every change since.
 
+import { READING } from '../../shared/limits.mjs';
 import { encodedBytes, REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
+import { lineReader, readByAgents } from '../amended-line.mjs';
 import { appOf } from '../apps.mjs';
 import { linkOf } from './turns-need.mjs';
 import { SNAPSHOT_FLUSH_MS, send } from './turns-shared.mjs';
@@ -39,19 +41,19 @@ export function snapshotOf(rts, se) {
 
 /** read_conversation’s items for a thread. @param {RemoteTurns} rts @param {string} threadId */
 function readable(rts, threadId) {
-  return rts.rt.store
-    .items(threadId)
-    .filter((/** @type {any} */ i) => i.kind !== 'system' || i.variant === 'wake')
-    .slice(-REMOTE_LIMITS.snapshotItems);
+  return rts.rt.store.items(threadId).filter(readByAgents).slice(-REMOTE_LIMITS.snapshotItems);
 }
 
 /** @param {RemoteTurns} rts @param {any} i @param {any} se */
 function itemOf(rts, i, se) {
+  const { memory } = rts.rt;
+  // The host holds the amended message too, so its amendment leaves the text to it (#212).
+  const read = (/** @type {number} */ n) => lineReader(memory, se, [{ id: i.itemId }], () => memory.readLine(i, se, n))(i) ?? '';
   // Never inside a character (#675).
-  const line = cutText(String(rts.rt.memory.readLine(i, se) ?? ''), REMOTE_LIMITS.snapshotLineChars);
+  const line = cutText(read(READING.item), REMOTE_LIMITS.snapshotLineChars);
   // An app's code isn't in the snapshot (#516's S1): read with Postbox away, its item says how to read it.
   const offline = appOf(rts.rt, i) ? `\n\n${appCodeOfflineLine(i.id)}` : '';
-  const text = cutText(`${rts.rt.memory.readLine(i, se, Number.POSITIVE_INFINITY) ?? ''}${offline}`, REMOTE_LIMITS.snapshotTextChars);
+  const text = cutText(`${read(Number.POSITIVE_INFINITY)}${offline}`, REMOTE_LIMITS.snapshotTextChars);
   return { id: i.id, line, text, ...(i.kind === 'block' && i.valid && typeof i.block?.id === 'string' ? { blockId: i.block.id } : {}) };
 }
 

@@ -336,7 +336,7 @@ export const REAL_BACKEND_TOOLS = [['agents.outside', 'Message, schedule or star
 export const TOOL_WORDS = /** @type {Record<string, string>} */ ({
   shell: 'running commands',
   'web.fetch': 'fetching web pages or searching the web',
-  'agents.outside': 'messaging, scheduling or starting agents outside Postbox',
+  'agents.outside': 'messaging, scheduling or starting agents outside Postbox, though not your harness’s own subagents',
 });
 
 /**
