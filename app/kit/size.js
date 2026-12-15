@@ -1,6 +1,7 @@
 // Inlined before the kit in every app page: how tall the app is, which the kit reports to Postbox, and Postbox sizes the
-// app’s frame to it, up to its cap (app/js/apps.mjs). Moved out of kit.js.
-window.__pbSize = (/** @type {(msg: { type: 'size', height: number }) => void} */ post) => {
+// app’s frame to it, up to its cap (app/js/apps.mjs), or past it (app/js/app-height.mjs, which reads how tall the window
+// was). Moved out of kit.js.
+window.__pbSize = (/** @type {(msg: { type: 'size', height: number, window: number }) => void} */ post) => {
   let last = 0;
   // A frame off screen can load before the page has laid it out. Its document has no boxes for a moment then, though it
   // may have a window already, and nothing says when they come: the browser runs no ResizeObserver there. So the kit
@@ -23,7 +24,7 @@ window.__pbSize = (/** @type {(msg: { type: 'size', height: number }) => void} *
     const height = Math.ceil(document.documentElement.scrollHeight);
     if (height === last) return;
     last = height;
-    post({ type: 'size', height });
+    post({ type: 'size', height, window: innerHeight });
   };
   // Not on resize: each height reported resizes the frame, so an app as tall as 110% of its window would grow for good.
   addEventListener('load', now);

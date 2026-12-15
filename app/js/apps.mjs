@@ -4,6 +4,7 @@
 
 import { afterAppChecks, appChecksRunning, installAppChecks, recordAppCheck } from './app-check.mjs';
 import { crashCard, errorStrip } from './app-crash.mjs';
+import { growth } from './app-height.mjs';
 import { openAppLink } from './app-links.mjs';
 import { live, nearBodies, relookSoon, setAppFrameTest } from './app-pointer.mjs';
 import { publishLater } from './app-publish.mjs';
@@ -71,8 +72,11 @@ addEventListener('message', async (e) => {
     case 'size':
       // Full screen, the frame is the window’s height, so the app measures at least that; keep the height it
       // had in the column for when it comes back, and ask it to measure again then (see exitFull).
-      if (!isFull(rec)) rec.height = m.height;
-      sizeFrame(rec);
+      if (rec.growth && !isFull(rec)) rec.growth.reported(m);
+      else {
+        if (!isFull(rec)) rec.height = m.height;
+        sizeFrame(rec);
+      }
       break;
     case 'escape':
       // Escape pressed inside the app, where this page doesn’t hear it. All an app can do with this is leave full screen.
@@ -261,13 +265,17 @@ function activated(e, rec) {
 
 function sizeFrame(rec) {
   if (!rec.iframe?.isConnected || rec.check) return;
-  const h0 = Math.max(120, rec.height ?? 200);
+  const h0 = Math.max(120, rec.growth?.height() || rec.height || 200);
+  rec.growth?.sized();
   // Full screen, CSS sizes the frame to the overlay.
-  rec.iframe.style.height = isFull(rec) ? '100%' : `${rec.review || rec.fullHeight ? h0 : Math.min(h0, cap())}px`;
+  rec.iframe.style.height = isFull(rec) ? '100%' : `${rec.growth ? h0 : Math.min(h0, cap())}px`;
   rec.iframe.dataset.sized = '1';
   const body = rec.iframe.closest('.app-body');
   if (body) requestAnimationFrame(() => keyboardScroll(body));
 }
+
+/** Has an app report its height again, once its frame is at the height Postbox just gave it. */
+const measureAgain = (rec) => rec.iframe.contentWindow?.postMessage({ __pb: 1, type: 'measure', height: parseFloat(rec.iframe.style.height) }, '*');
 
 /** When an app is taller than its box, the box scrolls, and the keyboard has to be able to scroll it too. */
 function keyboardScroll(body) {
@@ -319,7 +327,10 @@ function frame(
     style: check ? { width: `${width}px`, ...(height ? { height: `${height}px` } : {}) } : { height: '200px' },
   });
   // Messages are matched to this record by the frame’s window, so the kit’s first hello is never missed.
-  frames.add({ appId, version, iframe, check, review, fullHeight, onPin, onAnchors, onCrash, onError });
+  const rec = { appId, version, iframe, check, review, fullHeight, onPin, onAnchors, onCrash, onError };
+  // No cap on its height: what else stops an app that’s always taller than its window (app-height.mjs).
+  if (!check && (review || fullHeight)) Object.assign(rec, { growth: growth({ cap, size: () => sizeFrame(rec), measure: () => measureAgain(rec) }) });
+  frames.add(rec);
   madeFrames.add(iframe);
   return iframe;
 }
@@ -698,8 +709,7 @@ function exitFull({ focus = true } = {}) {
   rec.slot.style.minHeight = '';
   for (const f of framesOf(rec.appId)) {
     sizeFrame(f);
-    // Its size messages were the window’s while full screen; it measures again at its column height.
-    f.iframe.contentWindow?.postMessage({ __pb: 1, type: 'measure', height: parseFloat(f.iframe.style.height) }, '*');
+    measureAgain(f); // its size messages were the window’s while full screen
   }
   if (focus && rec.btn.isConnected) rec.btn.focus();
 }

@@ -21,6 +21,7 @@ function page() {
   const doc = { scrollHeight: 0, getClientRects: () => ({ length: boxes }) };
   const context = vm.createContext({
     innerWidth: 0,
+    innerHeight: 200,
     document: { documentElement: doc },
     addEventListener: (type, fn) => on.set(type, [...(on.get(type) ?? []), fn]),
     setTimeout: (fn, ms) => {
