@@ -1,6 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -56,6 +58,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  */
 export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
   const here = new Set(room.map((r) => r.handle));
+  const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
@@ -65,12 +68,21 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    offText(toolsOff(persona, toolRules)),
+    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
+    offText(off),
     askedText(asked),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
+ * Only an agent with a shell, company, and a project in a git repository can meet it, so it’s in the turn’s facts, not
+ * the guide every agent reads.
+ */
+const SHARED_STASH =
+  'Git worktrees share one `git stash`, so a pop can take another agent’s entry. To set work aside, make a WIP commit, or run `git stash create` and apply that SHA.';
 
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
@@ -440,4 +452,10 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
+}
+
+/** Whether folder, or a folder above it, holds a `.git` (a directory, or the file a linked worktree has). @param {string} [folder] */
+function inGitRepository(folder) {
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (existsSync(join(dir, '.git'))) return true;
+  return false;
 }
