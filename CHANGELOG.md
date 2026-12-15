@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.44.0 (2026-12-15)
+
+### Features
+
+- **uat:** check each function on Claude Code, Codex and Antigravity with real agents
+
+### Fixes
+
+- **uat:** stopping the live harness checks stops their agents
+
 ## 5.43.2 (2026-12-15)
 
 ### Fixes
