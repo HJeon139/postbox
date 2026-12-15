@@ -18,7 +18,7 @@ async function load(env) {
   }
   return loaded;
 }
-const config = await load({});
+const config = await load({ POSTBOX_ENGINES: '1' });
 
 const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, p]));
 const specs = readdirSync(new URL('browser/', import.meta.url)).filter((f) => f.endsWith('.spec.mjs'));
@@ -54,8 +54,10 @@ for (const name of ['firefox', 'webkit'])
     for (const f of ['demo-a11y.spec.mjs', 'header.spec.mjs', 'reactions.spec.mjs', 'mock-refused-blocks.spec.mjs']) assert.ok(!runs(name, f), f);
   });
 
-test('#670 on CI a run is Chromium alone, unless it asks for the other engines', async () => {
+test('#670 a run is Chromium alone, locally and on CI, unless it asks for the other engines', async () => {
   const names = async (/** @type {Record<string, string>} */ env) => (await load(env)).projects.map((/** @type {any} */ p) => p.name);
+  assert.deepEqual(await names({}), ['chromium']);
   assert.deepEqual(await names({ CI: '1' }), ['chromium']);
+  assert.deepEqual(await names({ POSTBOX_ENGINES: '1' }), ['chromium', 'firefox', 'webkit']);
   assert.deepEqual(await names({ CI: '1', POSTBOX_ENGINES: '1' }), ['chromium', 'firefox', 'webkit']);
 });
