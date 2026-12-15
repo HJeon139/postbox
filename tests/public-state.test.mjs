@@ -39,6 +39,10 @@ const TYPES = [
   'asset.version',
   'asset.erase',
   'asset.released',
+  // What an erased conversation held, and the files it released in the blob folder (#2230): private.
+  'file.erase',
+  'file.release',
+  'file.released',
   // An old turn leaving the state (#305): its summary entry and its replies’ step counts, none of the moved detail.
   'turn.archive',
   // Each agent's inbox (designs/rooms-at-scale.md, “What an entry is”): ids, states and times, and only the own text of
@@ -63,7 +67,7 @@ const TYPES = [
   'clock.ended',
 ];
 /** The types the page may not see: each reaches it as a cursor (designs/architecture/security-boundaries.md). */
-const PRIVATE_TYPES = ['app.publish', 'app.note', 'app.notes.dropped', 'app.notes.read'];
+const PRIVATE_TYPES = ['app.publish', 'app.note', 'app.notes.dropped', 'app.notes.read', 'file.erase', 'file.release', 'file.released'];
 
 test('the event table has exactly the known types, each with a handler and a public flag, public but for the private ones', () => {
   assert.deepEqual(Object.keys(EVENTS).sort(), [...TYPES].sort());
@@ -93,7 +97,7 @@ test('every key of the state is either public or private, never both and never n
   for (const k of PUBLIC_STATE_KEYS) assert.equal(PRIVATE_STATE_KEYS.includes(k), false, k);
   assert.equal(PUBLIC_STATE_KEYS.length, 25); // with people (#558), and hostStops (#1796)
   assert.deepEqual(LAZY_STATE_KEYS, ['clocks']);
-  assert.deepEqual(PRIVATE_STATE_KEYS, ['published', 'appNotes']);
+  assert.deepEqual(PRIVATE_STATE_KEYS, ['published', 'appNotes', 'erased', 'fileReleases', 'incomplete']);
 });
 
 test('the public state keeps the public keys, as the store’s own values, and drops any other key', () => {

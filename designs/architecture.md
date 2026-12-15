@@ -160,6 +160,7 @@ Each is one line: the decision, why, and where its detail is.
 | [diagram-legibility.md](architecture/diagram-legibility.md) | The checks on a reply, and the pipeline that brings their findings to the agent |
 | [reading-place.md](architecture/reading-place.md) | What the person is reading stays where it is (#2217): one owner of the place for each box that scrolls, holding one element with a note of what it is, so it’s found again once its review is drawn anew |
 | [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background into the review’s own folder, served at most 2 MiB a range, played while they copy, and commented on by time, frame, region and line |
+| [disk.md](architecture/disk.md) | What Postbox clears from the data folder: a deleted agent’s or project’s worktree when nothing in it would be lost, and a deleted conversation’s files in `blobs/` when nothing else names them |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |
 | [people.md](architecture/people.md) | Who is asking, a person’s record and profile, and what agents are told of them |
 | [hosted.md](architecture/hosted.md) | One Postbox for a team on a server (proposed): the address it answers, sign-in at the load balancer, who may reach a room, what assumed one computer, and the slices |

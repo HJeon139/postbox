@@ -2,6 +2,7 @@
 // last agent (#320). Kept apart from server/runtime.mjs, which is at its size; it takes the runtime first. It reads the
 // threads and sessions pending, as the deletes that call it do: one made behind a held commit is erased too.
 
+import { releaseErased } from './erased-files.mjs';
 import { removeAside } from './review-folders.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
 
@@ -12,6 +13,8 @@ import { dropSchedulesOf } from './scheduled-wakes.mjs';
  * @param {string[]} [stopped]
  */
 export function eraseThreads(rt, ids, why, stopped = []) {
+  // What they hold is set aside before it’s removed, to read below which files they named (#2230).
+  rt.store.emit('file.erase', { threads: ids });
   // Background jobs Postbox kept running for them would run on with no record (#129).
   rt.stopKeptJobs(
     ids.flatMap((id) => rt.store.pending.thread(id)?.members ?? []).filter((sid) => !stopped.includes(sid)),
@@ -31,6 +34,9 @@ export function eraseThreads(rt, ids, why, stopped = []) {
   // side thread alone is never a room, so it takes none.
   for (const id of ids) if (!rt.store.pending.thread(id)?.parentId) rt.store.emit('asset.erase', { room: id, at: Date.now() });
   for (const id of [...ids].reverse()) rt.store.emit('remove', { kind: 'thread', id });
+  releaseErased(rt.store).catch((e) =>
+    console.error(`Postbox couldn’t release a deleted conversation’s files yet: ${e.message}. It finishes at the next start.`),
+  );
   // Its reviews’ files were set aside before any of this (withReviewsAside), and go once the erase is on disk.
   removeAside(rt.store, ids).catch((e) =>
     console.error(

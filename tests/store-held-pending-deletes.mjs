@@ -22,4 +22,10 @@ export const DELETE_PENDING = {
   // The project a delete takes, the projects it counts so the last one stays, and its conversations, any of them maybe
   // made or deleted behind a held commit (#119).
   'project-delete.mjs': ['deleteProject', 'deleteProject', 'deleteProject'],
+  // Whether a deleted agent’s or project’s worktree is really one’s, and whether anyone else was given its folder, either
+  // maybe behind a held commit, so it’s kept (#2230).
+  'adapters/worktree-sweep.mjs': ['known', 'inUse', 'inUse'],
+  // Whether a deleted session still has a process exiting, which its worktree’s removal waits for, maybe made behind a
+  // held commit (#2230).
+  'index.mjs': ['start'],
 };

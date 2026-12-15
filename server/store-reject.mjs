@@ -41,12 +41,13 @@ const messageOf = (error) => String(error?.message ?? error);
 
 /**
  * Keeps a rejection on `holder` (the store, or a load's candidate): a count, and the first few by seq.
- * @param {{ rejected: { count: number, first: { seq: number, type: string, error: string }[] } | null }} holder
+ * @param {{ rejected: { count: number, first: { seq: number, type: string, error: string }[] } | null, state?: any }} holder
  * @param {number} seq @param {string} type @param {unknown} error
  */
 export function noteRejected(holder, seq, type, error) {
   holder.rejected ??= { count: 0, first: [] };
   holder.rejected.count++;
+  if (holder.state) holder.state.incomplete = true; // a snapshot keeps it, when the log no longer says so (#2230)
   if (holder.rejected.first.length < KEEP) holder.rejected.first.push({ seq, type, error: messageOf(error) });
 }
 

@@ -284,6 +284,8 @@ async function recordAt(git, top, theirs) {
 /** What git leaves half done in a worktree, by the file it keeps while it’s under way. */
 const MIDWAY = {
   MERGE_HEAD: 'merge',
+  // All a `git merge --squash --autostash` in conflict leaves: what the agent hadn’t committed, until git commit puts it back.
+  MERGE_AUTOSTASH: 'merge',
   CHERRY_PICK_HEAD: 'cherry-pick',
   REVERT_HEAD: 'revert',
   'rebase-merge': 'rebase',
@@ -295,7 +297,7 @@ const MIDWAY = {
  * Which operation is half done in the worktree, or null. @param {(args: string[]) => ReturnType<Git>} git  git pinned
  * to the worktree @param {string} cwd  where it runs, which a relative --git-path is from
  */
-async function inProgress(git, cwd) {
+export async function inProgress(git, cwd) {
   const names = Object.keys(MIDWAY);
   const paths = await git(['rev-parse', ...names.flatMap((n) => ['--git-path', n])]);
   if (paths.code !== 0) return 'git operation';

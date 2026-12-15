@@ -17,10 +17,10 @@ import { readFileSync } from 'node:fs';
 export const FORMAT_FILE = 'format.json';
 
 /** The data format this Postbox reads and writes. */
-export const DATA_FORMAT = 4;
+export const DATA_FORMAT = 5;
 
 /** This Postbox’s version, from its package.json, for the refusal to name. */
-const OURS = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+export const OURS = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 /**
  * The format a record names. A record from before formats, which names only a version (#683’s first head), is format
