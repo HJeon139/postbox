@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { guideText } from '../../server/adapters/guide.mjs';
+import { guideText, turnFacts } from '../../server/adapters/guide.mjs';
 import { git, project } from './agent-worktree-fixture.mjs';
 
 /** Two lanes, each in its own worktree of one repository, each with a change of its own. @param {string} name */
@@ -46,9 +46,14 @@ test('#1607 a WIP commit, or a stash made by `stash create` and applied by its S
   assert.equal(git(b, ['ls-files', 'a.txt']).trim(), '');
 });
 
-test('#1607 the guide tells agents that worktrees share one stash, and to use a WIP commit or stash create instead', () => {
-  const g = guideText();
-  assert.match(g, /Worktrees share one `git stash`/);
-  assert.match(g, /WIP commit/);
-  assert.match(g, /git stash create/);
+test('#1607 an agent with a shell and others in the room is told worktrees share one stash; one alone or without a shell isn’t', () => {
+  const room = [{ handle: 'b', role: 'builds' }];
+  const facts = (/** @type {any} */ persona, /** @type {any} */ r) => turnFacts({ persona, handles: ['a', 'b'], room: r });
+  const told = facts({ handle: 'a', tools: ['shell'] }, room);
+  assert.match(told, /Git worktrees share one `git stash`/);
+  assert.match(told, /WIP commit/);
+  assert.match(told, /git stash create/);
+  assert.doesNotMatch(facts({ handle: 'a', tools: ['shell'] }, []), /git stash/, 'alone in the room');
+  assert.doesNotMatch(facts({ handle: 'a', tools: [] }, room), /git stash/, 'no shell');
+  assert.doesNotMatch(guideText(), /git stash/, 'not in the guide every agent reads');
 });
