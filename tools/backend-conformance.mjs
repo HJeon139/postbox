@@ -2,7 +2,7 @@
 // saved or sent, with no model, no sign-in and no token. Opt-in: it starts real CLIs, so it never runs in npm run
 // check or CI. Run it again when a backend’s version changes (tools/AGENTS.md, “Backend conformance”).
 //
-//   node tools/backend-conformance.mjs [codex] [agy] [--record <folder>]
+//   node tools/backend-conformance.mjs [claude] [codex] [agy] [--record <folder>]
 //
 // Prints each backend’s version and each check’s result, and exits 1 when any check fails. --record writes the Codex
 // fixtures into the folder (tools/conformance/record.mjs), such as tests/fixtures/codex-conformance.
