@@ -213,8 +213,6 @@ export const PENDING = {
     // the session whose last messages it keeps, maybe written behind a held commit (#623)
     'recordAgentMessage',
   ],
-  // Whether a session with a process still exiting exists, maybe made behind a held commit (#2230).
-  'index.mjs': ['start'],
   // A thread’s apps, removed in a sweep; and the threads’ members and sessions it erases, maybe made behind a held commit.
   'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
   // The thread a turn answers in, as deliver chose it from pending, and the topic a turn's end settles: a topic

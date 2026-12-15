@@ -25,4 +25,7 @@ export const DELETE_PENDING = {
   // Whether a deleted agent’s or project’s worktree is really one’s, and whether anyone else was given its folder, either
   // maybe behind a held commit, so it’s kept (#2230).
   'adapters/worktree-sweep.mjs': ['known', 'inUse', 'inUse'],
+  // Whether a deleted session still has a process exiting, which its worktree’s removal waits for, maybe made behind a
+  // held commit (#2230).
+  'index.mjs': ['start'],
 };
