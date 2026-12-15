@@ -206,7 +206,7 @@ test('#612 a takeover refuses an unsettled ask with the takeover reason, keeps a
     await a.hosts.connect(a.host.id, { takeover: true });
     await until(() => a.se().remoteTurn?.state === 'done', 'A to reattach and finish the turn');
     assert.equal(a.store.items(a.t.id).filter((i) => i.kind === 'block' && i.block?.id === BLOCK.id).length, 1);
-    assert.deepEqual(hd.daemon.broker.pending.tools, []);
+    await until(() => hd.daemon.broker.pending.tools.length === 0, 'the reply written down');
   } finally {
     await a.done();
     await b.done();
