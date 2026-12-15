@@ -33,6 +33,7 @@ import { APP_CHECKS } from './room-checks-apps.mjs';
 import { ASK_CHECKS } from './room-checks-asks.mjs';
 import { AWAY_CHECKS } from './room-checks-away.mjs';
 import { BACKEND_CHECKS } from './room-checks-backends.mjs';
+import { BACKGROUND_CHECKS } from './room-checks-background.mjs';
 import { DELIVERY_CHECKS } from './room-checks-delivery.mjs';
 import { IDLE_CHECKS } from './room-checks-idle.mjs';
 import { NEEDS_CHECKS } from './room-checks-needs.mjs';
@@ -75,6 +76,7 @@ export const CHECKS = [
   ...POINTER_CHECKS,
   ...DELIVERY_CHECKS,
   ...IDLE_CHECKS,
+  ...BACKGROUND_CHECKS,
   ...AWAY_CHECKS,
   ...ON_TASK_CHECKS,
   ...SPRINT_CHECKS,

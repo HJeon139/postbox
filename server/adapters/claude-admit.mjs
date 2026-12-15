@@ -52,6 +52,7 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
     asked: ctx.asked,
     project: ctx.project,
     brief: session?.brief,
+    jobsWake: true,
   });
   const id = ctx.state.claudeSessionId;
   const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null });

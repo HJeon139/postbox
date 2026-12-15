@@ -21,6 +21,7 @@ import { MEMBERS_TRIGGERS } from './members-triggers.mjs';
 import { PROFILE_TRIGGERS } from './profile-triggers.mjs';
 import { REFUSAL_TRIGGERS } from './refusal-triggers.mjs';
 import { REVIEW_FIGURE_TRIGGERS } from './review-figures-triggers.mjs';
+import { BACKGROUND_TRIGGERS } from './room-checks-background.mjs';
 import { NEEDS_TRIGGERS } from './room-checks-needs.mjs';
 import { SPRINT_TRIGGERS } from './sprint-triggers.mjs';
 import { SWITCH_TRIGGERS } from './switch-triggers.mjs';
@@ -62,6 +63,7 @@ export const TRIGGERS = {
   ...SWITCH_TRIGGERS,
   ...REFUSAL_TRIGGERS,
   ...IDLE_TRIGGERS,
+  ...BACKGROUND_TRIGGERS,
   ...SPRINT_TRIGGERS,
 };
 

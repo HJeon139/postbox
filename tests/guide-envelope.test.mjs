@@ -188,6 +188,7 @@ test('CX-3: a tool turned off mid-session shows as off in a resumed Claude Code 
   // Claude Code would keep the first turn’s system prompt anyway; Postbox passes the same one, so nothing is lost.
   assert.equal(system(next), system(first));
   assert.doesNotMatch(system(next), /Turned off for you/);
+  assert.match(system(first), /Background work is fine: you’re woken when it ends/, 'on this computer its background work wakes it (#1614)');
   assert.doesNotMatch(sentText(first.stdin), /Turned off for you/);
   assert.ok(sentText(next.stdin).startsWith('Run them again.'), 'the request leads the turn');
   assert.match(sentText(next.stdin), /## Turned off for you[\s\S]*running commands \(shell\)/);

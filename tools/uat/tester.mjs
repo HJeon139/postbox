@@ -114,6 +114,12 @@ export const SCHEMA = {
           description: 'fault, in a run with hosts: what to break; target is the host.',
         },
         seconds: { type: 'integer' },
+        second: {
+          type: 'object',
+          description: 'send: another message to send so many seconds after the first, even while an agent works.',
+          properties: { after: { type: 'integer' }, text: { type: 'string' } },
+          required: ['after', 'text'],
+        },
         verdict: { enum: ['approve', 'request_changes', 'comment'], description: 'review: your verdict.' },
         comments: REVIEW_COMMENTS,
         answer: { enum: ['stop', 'keep'], description: 'jobs: stop the background jobs too, or keep them running.' },
@@ -167,7 +173,7 @@ Judge every step, and report findings: anything a careful user would call wrong.
 ${issues.map((i) => `#${i.number} ${i.title}`).join('\n') || '(none listed)'}
 
 Then choose one action:
-- send {text}: a message in the conversation. To talk to an agent, write its handle with the @, as in “@critic, what’s your biggest concern?”. “critic: …” or the bare name isn’t addressing: a message that @-mentions no agent goes to whichever agent spoke last.
+- send {text, second?: {after, text}}: a message in the conversation; with second, another one that many seconds later, sent with Enter whether or not an agent is at work, for a phase that asks for a message while one works. To talk to an agent, write its handle with the @, as in “@critic, what’s your biggest concern?”. “critic: …” or the bare name isn’t addressing: a message that @-mentions no agent goes to whichever agent spoke last.
 - send_then_stop {text, seconds?}: send a message, wait that many seconds (default 2, at most ${STOP_AFTER_MAX_S}), then press Stop on the active reply. Use this for a deliberate cancellation check. If Postbox asks whether to stop background jobs too, you get its question: answer it with jobs.
 - thread {item, text}: reply in a topic thread on that message, which opens it in the right pane.
 - thread_reply {text}: reply in the thread that’s open in the right pane. Messages inside the pane have no “Reply in thread” of their own.

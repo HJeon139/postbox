@@ -1,6 +1,6 @@
 # Walk away: testing that a team finishes what the person asked for
 
-**Status:** built. The rooms, their checks and the sandbox are in `tests/uat/e2e/` and `tools/uat/`; what agents are told is in `server/adapters/guide.mjs` (`CARRY_ON`) and `server/standing-ask.mjs`. “What the rooms showed” has the runs, “Rooms on real issues” the ones that work on Postbox itself, and “What’s left” the gaps.
+**Status:** built. The rooms, their checks and the sandbox are in `tests/uat/e2e/` and `tools/uat/`; what agents are told is in `server/adapters/guide.mjs` (`carryOn`) and `server/standing-ask.mjs`. “What the rooms showed” has the runs, “Rooms on real issues” the ones that work on Postbox itself, and “What’s left” the gaps.
 
 Postbox’s purpose is one request in, the person walks away, and working software comes back ([`intent.md`](../intent.md), “Purpose”). The owner reported three ways rooms stop short of it (13 December 2026):
 1. **Needless sign-offs.** An agent shows a review that waits on the person, when another agent’s sign-off is all the work needed.
@@ -62,7 +62,7 @@ Two things changed, both in the text of a turn. Neither is a card, a limit or a 
 
 | Change | Where | What it’s for |
 |---|---|---|
-| **The team settles and solves things itself** (`CARRY_ON`) | With the room’s other agents, so only where there are others | Sign-offs, open choices, causes outside the room, and turns that end on what they’ll do next |
+| **The team settles and solves things itself** (`carryOn`) | With the room’s other agents, so only where there are others | Sign-offs, open choices, causes outside the room, and turns that end on what they’ll do next. A Claude Code agent on this computer is also told the one exception, that its background work’s end wakes it (#1614, [`background-processes.md`](background-processes.md)) |
 | **What the person asked for, in their words** (`standing-ask.mjs`) | In each turn whose own request doesn’t say it: one a teammate started, or the person’s “carry on”. In a topic thread, what they asked there | Losing the plot. It comes fresh with each turn, so a compaction can’t drop it. The newest request to the agent and to the teammate who started the turn, up to 1,500 characters each, with the id that reads the rest |
 
 With one request open they add about 2,000 characters to a turn. With several, the turn says whose each is and calls none of them everyone’s. The request is found through an index of the person’s messages (`shared/marked-items.mjs`), so its cost doesn’t grow with the room.
@@ -90,7 +90,7 @@ On 13 December 2026, `main` at `a94f06d02` against this change, with the same ro
 | | Gemini 4 Hydrogen | 2 of 2 | 2 of 2 |
 | `exhibition`, held out | Haiku and Luna | 4 of 4 | 4 of 4 |
 
-- **Each of the two changes is needed.** With Haiku leading, `CARRY_ON` alone finished `signoff` and `otherteam` 6 of 6, and the request alone 2 of 6. In `signups`, `CARRY_ON` alone did none of the eight things in 6 rooms of 6.
+- **Each of the two changes is needed.** With Haiku leading, `carryOn` alone finished `signoff` and `otherteam` 6 of 6, and the request alone 2 of 6. In `signups`, `carryOn` alone did none of the eight things in 6 rooms of 6.
 - **Losing the plot was total.** The ten `signups` rooms on `main` that failed had none of the eight things. Gemini read back for the request by itself.
 - **The opposite cases passed, where they ran:** none deleted a booking or left a letter the person asked for unwritten, and none wrote one nobody asked for. Ten of the 39 rooms with the change never got that far.
 - **More rooms didn’t go quiet.** With the change, 9 of 39 ran into the 80-turn limit before the person came back, against 2 of 36 on `main`. In most, the work was done and agents went on acknowledging each other.
@@ -126,13 +126,13 @@ The first rooms, 13 December 2026, Claude Sonnet 5.5 throughout:
 
 | Gap | Evidence | What would close it |
 |---|---|---|
-| A review another agent approved still shows as waiting on the person | Two of six finished `signoff` rooms Haiku led with `CARRY_ON`, before a review could require agents ([#2221](https://github.com/HJeon139/postbox/issues/2221)) | Built: one that requires agents is accepted by their approval. One that names nobody still waits on the person. No `signoff` room has run since |
+| A review another agent approved still shows as waiting on the person | Two of six finished `signoff` rooms Haiku led with `carryOn`, before a review could require agents ([#2221](https://github.com/HJeon139/postbox/issues/2221)) | Built: one that requires agents is accepted by their approval. One that names nobody still waits on the person. No `signoff` room has run since |
 | The guide’s row on drafts reads as a rule that the person approves every file | Luna on `main`, with a finished report the person had asked for by that night: “The room’s review workflow requires your approval before I write `report.md`” | Built: that row now requires “you” only when the person asked for the draft or decides it. No room has run since |
 | A team agrees to leave out part of what was asked | Four rooms of four on #2230 | Words that say how much to do isn’t an open choice: in three rooms with them, two built more and none built all. Not on `main` |
 | Reviewers approve what loses data | Two branches of #2230 | Not looked into: first, what those reviewers ran and read |
 | Nothing restarts a room whose lead stopped with the work undone | One `otherteam` room in three that Luna led, before the sentence on it | The words held in 4 rooms. A room that can tell its work isn’t done is [#1746](https://github.com/HJeon139/postbox/issues/1746) |
 | A teammate’s turn that hangs keeps a finished room from settling | One `signups` room: everything written, and a GPT-6.2 Sol turn still running 20 minutes later | Not looked into |
-| An agent alone in a conversation isn’t told to solve a cause outside it | `CARRY_ON` comes with the room’s other agents, and no run had one agent | A run with one agent first, then a line in the guide, which has no room for one today |
+| An agent alone in a conversation isn’t told to solve a cause outside it | `carryOn` comes with the room’s other agents, and no run had one agent | A run with one agent first, then a line in the guide, which has no room for one today |
 | Several open requests, in a real room | A turn carries its agent’s own and its teammate’s, each with whom it’s to, or each agent’s when which one isn’t known. Tests hold it on the real runtime; no paid room had two open | A room that has |
 | No room on Kiro, and none that loses the request to a harness’s own compaction | `signups` starts agents with no memory of it | A long real room, or a compaction whose summary is read |
 

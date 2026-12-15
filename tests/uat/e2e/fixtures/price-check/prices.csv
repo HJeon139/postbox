@@ -1,0 +1,25 @@
+sku,name,category,price,stock
+P01,Enamel mug,kitchen,8.68,40
+P02,Bread knife,kitchen,20.30,12
+P03,Oak board,kitchen,26.60,9
+P04,Tea towel,kitchen,5.32,85
+P05,Cast-iron pan,kitchen,37.26,6
+P06,Pepper mill,kitchen,23.66,14
+P07,Glass jar,kitchen,3.64,120
+P08,Salad bowl,kitchen,17.22,17
+P09,Garden twine,garden,2.66,66
+P10,Hand trowel,garden,10.78,31
+P11,Watering can,garden,21.28,8
+P12,Seed tray,garden,3.36,54
+P13,Pruning shears,garden,24.94,11
+P14,Kneeling mat,garden,12.32,23
+P15,Plant labels,garden,2.10,140
+P16,Wool blanket,home,47.60,5
+P17,Beeswax candle,home,6.44,72
+P18,Linen cushion,home,19.46,19
+P19,Door hook,home,4.34,48
+P20,Cotton throw,home,30.68,7
+P21,Notebook,desk,4.06,95
+P22,Brass ruler,desk,7.56,26
+P23,Pencil set,desk,5.74,63
+P24,Desk lamp,desk,36.12,4
