@@ -154,3 +154,13 @@ test('setupFor gives the folder a persona works in: its own, else the project’
   assert.equal(personas.setupFor(none.id, 'p1').folder, '/work/p1');
   assert.equal(personas.setupFor(null, null).persona, null);
 });
+
+test('the guide revision changes only when the role or instructions change', () => {
+  const { personas } = rig();
+  const p = personas.create({ handle: 'alpha', description: 'A', instructions: 'One' });
+  assert.equal(p.guideRevision ?? 0, 0);
+  assert.equal(personas.update(p.id, { model: 'another' }).guideRevision ?? 0, 0);
+  assert.equal(personas.update(p.id, { description: 'A' }).guideRevision ?? 0, 0);
+  assert.equal(personas.update(p.id, { instructions: 'Two' }).guideRevision, 1);
+  assert.equal(personas.update(p.id, { description: 'B' }).guideRevision, 2);
+});
