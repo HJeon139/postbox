@@ -46,14 +46,20 @@ test('#1607 a WIP commit, or a stash made by `stash create` and applied by its S
   assert.equal(git(b, ['ls-files', 'a.txt']).trim(), '');
 });
 
-test('#1607 an agent with a shell and others in the room is told worktrees share one stash; one alone or without a shell isn’t', () => {
+test('#1607 an agent with a shell, company and a project in a repository is told worktrees share one stash; others aren’t', async () => {
+  const { project: p } = await project('stash-told');
   const room = [{ handle: 'b', role: 'builds' }];
-  const facts = (/** @type {any} */ persona, /** @type {any} */ r) => turnFacts({ persona, handles: ['a', 'b'], room: r });
-  const told = facts({ handle: 'a', tools: ['shell'] }, room);
+  const facts = (/** @type {any} */ persona, /** @type {any} */ r, /** @type {any} */ proj = p) =>
+    turnFacts({ persona, handles: ['a', 'b'], room: r, project: proj });
+  const shell = { handle: 'a', tools: ['shell'] };
+  const told = facts(shell, room);
   assert.match(told, /Git worktrees share one `git stash`/);
   assert.match(told, /WIP commit/);
   assert.match(told, /git stash create/);
-  assert.doesNotMatch(facts({ handle: 'a', tools: ['shell'] }, []), /git stash/, 'alone in the room');
+  assert.match(facts(shell, room, { ...p, folder: join(p.folder, 'sub') }), /git stash/, 'a folder below the repository’s top');
+  assert.doesNotMatch(facts(shell, []), /git stash/, 'alone in the room');
   assert.doesNotMatch(facts({ handle: 'a', tools: [] }, room), /git stash/, 'no shell');
+  assert.doesNotMatch(facts(shell, room, { id: 'x', folder: '/postbox-no-such-folder/project' }), /git stash/, 'no repository');
+  assert.doesNotMatch(facts(shell, room, null), /git stash/, 'no project');
   assert.doesNotMatch(guideText(), /git stash/, 'not in the guide every agent reads');
 });

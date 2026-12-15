@@ -1,6 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -66,7 +68,7 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    room.length && !off.includes('shell') ? SHARED_STASH : '',
+    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
     offText(off),
     askedText(asked),
   ]
@@ -75,8 +77,8 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
 }
 
 /**
- * Worktrees of one repository share one stash stack, so one lane’s \`git stash pop\` took another’s entry in the
- * 21–22 November 2026 room (#1607). Only an agent with a shell and company needs it, so it’s in the turn’s facts, not
+ * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
+ * Only an agent with a shell, company, and a project in a git repository can meet it, so it’s in the turn’s facts, not
  * the guide every agent reads.
  */
 const SHARED_STASH =
@@ -450,4 +452,10 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
+}
+
+/** Whether folder, or a folder above it, holds a `.git` (a directory, or the file a linked worktree has). @param {string} [folder] */
+function inGitRepository(folder) {
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (existsSync(join(dir, '.git'))) return true;
+  return false;
 }
