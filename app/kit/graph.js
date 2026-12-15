@@ -158,6 +158,10 @@
     layout.runForceLayout(d3, state);
     const regions = layout.groupRegions(d3, state.groups, state.nodes);
     el.classList.add('pb-graph');
+    // Each label is placed by its measured size, which is 0 in a page not laid out yet: they’d all fit, on top of each
+    // other, for good. So the graph is drawn once it can measure, and nothing before (app/kit/size.js).
+    const layingOut = window.__pbLaidOut();
+    if (layingOut !== undefined) await layingOut;
     const candidates = measureLabels(labelCandidates(state, regions));
     const labels = window.__pbGraphLabels(candidates, state.nodes, state.width, state.height);
     mountGraph(el, state, drawSvg(state, regions, labels, `pbg-${++seq}`));

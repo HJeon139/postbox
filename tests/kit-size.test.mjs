@@ -17,12 +17,14 @@ function page() {
   const sent = [];
   const waits = [];
   let boxes = 0;
+  let display = 'block';
   let id = 0;
   const doc = { scrollHeight: 0, getClientRects: () => ({ length: boxes }) };
   const context = vm.createContext({
     innerWidth: 0,
     innerHeight: 200,
     document: { documentElement: doc },
+    getComputedStyle: () => ({ display }),
     addEventListener: (type, fn) => on.set(type, [...(on.get(type) ?? []), fn]),
     setTimeout: (fn, ms) => {
       timers.push({ id: ++id, fn, ms });
@@ -39,6 +41,11 @@ function page() {
     sent,
     waits,
     size: context.__pbSize((m) => sent.push(m.height)),
+    whenLaidOut: () => context.__pbLaidOut(),
+    /** The app hides its own page, so its document has no boxes, laid out or not. */
+    hides() {
+      display = 'none';
+    },
     /** The frame’s window has a size; its document still has no boxes, and reads as tall as the window. */
     window() {
       context.innerWidth = 980;
@@ -52,6 +59,7 @@ function page() {
     fire(type) {
       for (const fn of on.get(type) ?? []) fn();
     },
+    waiting: () => [...timers],
     /** Runs the timers waiting now, and says how many there were. */
     later() {
       const due = timers;
@@ -104,4 +112,58 @@ test('the frame’s own resize, which each height reported causes, isn’t measu
   p.laidOut(242); // 110% of the window it was just given
   p.fire('resize');
   assert.deepEqual(p.sent, [220]);
+});
+
+test('the kit waits on timers until the app is laid out, for what it can measure only then, such as a graph’s labels', async () => {
+  const p = page();
+  let laid = false;
+  const waiting = p.whenLaidOut().then(() => {
+    laid = true;
+  });
+  await Promise.resolve();
+  assert.equal(laid, false, 'not before it has boxes');
+  assert.equal(p.later(), 1);
+  p.laidOut(320);
+  p.later();
+  await waiting;
+  assert.equal(laid, true);
+  assert.equal(p.later(), 0, 'and it stops looking');
+});
+
+test('what waits for the layout goes on in the order it asked, so a graph drawn again isn’t replaced by its first drawing', async () => {
+  const p = page();
+  const went = [];
+  const first = p.whenLaidOut().then(() => went.push('first'));
+  for (let i = 0; i < 4; i++) p.later();
+  const second = p.whenLaidOut().then(() => went.push('second'));
+  p.laidOut(320);
+  // The timer asked for last is the soonest due: the first has been looking less and less often.
+  for (const t of p.waiting().reverse()) {
+    t.fn();
+    await Promise.resolve();
+  }
+  await Promise.all([first, second]);
+  assert.deepEqual(went, ['first', 'second']);
+});
+
+test('in a page laid out already there’s nothing to wait for, so a graph is drawn at once', () => {
+  const p = page();
+  p.laidOut(320);
+  assert.equal(p.whenLaidOut(), undefined);
+});
+
+test('an app that hides its own page isn’t waited for, at once or while waiting, and reports no height until it shows itself', async () => {
+  const hidden = page();
+  hidden.window();
+  hidden.hides();
+  assert.equal(hidden.whenLaidOut(), undefined, 'it may show itself only once its graph is drawn');
+  hidden.fire('load');
+  hidden.later();
+  assert.deepEqual(hidden.sent, []);
+  const later = page();
+  const waiting = later.whenLaidOut();
+  later.hides();
+  later.later();
+  await waiting;
+  assert.equal(later.later(), 0);
 });
