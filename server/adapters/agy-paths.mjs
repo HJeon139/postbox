@@ -1,7 +1,7 @@
 // Where an Antigravity file call’s paths lead, for its PreToolUse hook (agy-hook.mjs). Moved from agy-hook.mjs, which
 // is at its size ceiling (designs/architecture/code-size.md, “Module and function size”).
 
-import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 
@@ -166,4 +166,20 @@ function protectedAt(at, { scriptPath, home }) {
   const agyDir = resolve(home, '.gemini', 'antigravity-cli');
   const realAgyDir = (realTarget(agyDir, '/') ?? agyDir).toLowerCase();
   return inside(abs, agyDir.toLowerCase()) || reals.some((r) => inside(r, realAgyDir));
+}
+
+/**
+ * The folder a command runs in, whole: the one its `Cwd` names, read from `cwd`, or `cwd` when it names none. Null, and
+ * the command asks, when that can’t be told: a `Cwd` that isn’t text, or isn’t a folder that’s there by that very path
+ * (whether agy expands ~ or trims is unproved); one by any other spelling of its name; or a terminal opened before.
+ * @param {any} args  run_command’s @param {string} cwd @returns {string | null}
+ */
+export function commandFolder(args, cwd) {
+  const named = Object.keys(args ?? {}).filter((k) => k.toLowerCase() === 'cwd');
+  if (args?.RequestedTerminalID || named.some((k) => k !== 'Cwd')) return null;
+  const folder = args?.Cwd;
+  if (folder === undefined || folder === '') return cwd;
+  if (typeof folder !== 'string' || folder !== folder.trim() || folder.startsWith('~')) return null;
+  const at = isAbsolute(folder) ? folder : `${cwd}${sep}${folder}`;
+  return statSync(at, { throwIfNoEntry: false })?.isDirectory() ? at : null;
 }

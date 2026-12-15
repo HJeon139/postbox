@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { CARD_WAIT_MS } from '../permission-cards.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
 import { decideBypass } from './agy-bypass.mjs';
-import { isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath } from './agy-paths.mjs';
+import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath } from './agy-paths.mjs';
 import { stepId } from './agy-tools.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 
@@ -67,13 +67,18 @@ export function decideAgyTool(
   if (mode === 'bypass') return decideBypass(name, { tools }, args);
   const roots = /** @type {string[]} */ ((folders.length ? folders : [cwd]).map((f) => realTarget(f, cwd)).filter(Boolean));
   const command = name === 'run_command' ? String(args.CommandLine ?? '') : '';
-  const isProtected = (p) => isProtectedPath(p, { cwd, scriptPath, home });
+  const isProtected = (p, from = cwd) => isProtectedPath(p, { cwd: from, scriptPath, home });
+  // Where a command runs: the folder its `Cwd` names, else the agent’s. One that can’t be told asks.
+  const runsIn = name === 'run_command' ? commandFolder(args, cwd) : cwd;
+  const namesAgy = PROTECTED_CMD.test(command) || (runsIn !== null && runsIn !== cwd && (PROTECTED_CMD.test(runsIn) || isProtected(runsIn)));
   // In Auto, Postbox approves routine calls and what the persona’s tools allow (agy-auto.mjs, #416); a command naming
-  // Antigravity’s files asks.
+  // Antigravity’s files, or running among them, asks.
   if (
     mode === 'auto' &&
-    !PROTECTED_CMD.test(command) &&
-    (autoAllows(name, args, { roots, readRoots: readable(reads, cwd), cwd, home, isProtected }) || personaAllows(name, args, tools))
+    runsIn !== null &&
+    !namesAgy &&
+    (autoAllows(name, args, { roots, readRoots: readable(reads, cwd), cwd: runsIn, home, isProtected: (p) => isProtected(p, runsIn) }) ||
+      personaAllows(name, args, tools))
   )
     return { decision: 'allow' };
   // With shell, a read or an edit follows the shell’s rule too (#1710): a command reaches any file with no card, so a
