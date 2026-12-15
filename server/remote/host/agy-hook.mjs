@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { CARD_WAIT_MS, POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
-import { decideBypass } from './agy-bypass.mjs';
+import { decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
 import { askShim } from './agy-hook-ask.mjs';
 import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
 import { stepId } from './agy-step.mjs';
@@ -110,7 +110,7 @@ export function decideAgyTool(
     const input = args.Arguments && typeof args.Arguments === 'object' ? args.Arguments : {};
     return { decision: 'ask', toolName: `mcp__${server || 'mcp'}__${tool || name}`, input };
   }
-  if (SUBAGENT_TOOLS.has(name)) return { decision: 'allow' };
+  if (SUBAGENT_TOOLS.has(name) || TURN_TOOLS.has(name)) return { decision: 'allow' };
   if (WRITE_TOOLS.has(name)) return decideWrite(name, args, { mode, roots, cwd, scriptPath, home });
   if (READ_TOOLS.has(name)) return decideRead(args, { roots: [...roots, ...readable(reads, cwd)], cwd, home });
   if (name === 'run_command') {
