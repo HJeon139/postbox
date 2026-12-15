@@ -414,7 +414,6 @@ details.amended .amended-body { margin: 6px 0; display: grid; gap: 4px; }
 details.amended .amend-diff { margin: 0; max-height: 240px; overflow: auto; }
 .amend-add { background: color-mix(in srgb, var(--div-pos) 22%, transparent); }
 .amend-del { background: color-mix(in srgb, var(--div-neg) 22%, transparent); text-decoration: line-through; }
-details.amended-was { margin: 4px 0 4px 12px; }
 
 /* Activity line */
 details.activity { font-size: 12px; color: var(--dim); }

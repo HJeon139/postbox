@@ -37,7 +37,6 @@ test('#212: an amended message shows it was edited, why, a diff and the original
   await expect(mark.locator(':scope > summary')).toContainText('The answer showed above its question.');
   await mark.locator(':scope > summary').click();
   await expect(mark.locator('.amend-del').first(), 'the diff shows what went').toContainText('The answer is 42.');
-  await mark.locator('details.amended-was summary').first().click();
-  await expect(mark.locator('details.amended-was pre')).toContainText('The answer is 42.');
+  await expect(mark.locator('pre').last(), 'what it said first, in the same click').toContainText('The answer is 42.');
   await expect(page.locator('.transcript .sys-line', { hasText: 'edited a message: The answer showed above its question.' })).toBeVisible();
 });

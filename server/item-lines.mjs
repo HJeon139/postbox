@@ -14,7 +14,6 @@ import { uploadNote } from './message-attachments.mjs';
 import { reviewText } from './review-text.mjs';
 
 const COMMAND_CONTEXT = 4000;
-
 const count = (n) => n.toLocaleString('en-US');
 /**
  * An item’s text cut to n characters for an agent’s history. A cut says how much was kept and gives the id

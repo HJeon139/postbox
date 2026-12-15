@@ -3,7 +3,7 @@
 // with Memory first (designs/architecture/services.md, “Memory”).
 import { READING } from '../shared/limits.mjs';
 import { fenceFor, partOf } from '../shared/text-parts.mjs';
-import { readByAgents } from './amended-line.mjs';
+import { lineReader, readByAgents } from './amended-line.mjs';
 import { appCheckText, appVersionText } from './app-check-status.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { clipItem } from './item-lines.mjs';
@@ -94,7 +94,11 @@ export function readConversation(memory, se, { limit = 50, skip = 0, thread = nu
   const n = Math.max(1, Math.min(200, Number(limit) || 50));
   const end = Math.max(0, items.length - Math.max(0, Number(skip) || 0));
   const slice = items.slice(Math.max(0, end - n), end);
-  const lines = slice.flatMap((i) => (memory.readLine(i, se) ? [`[${i.id}] ${memory.readLine(i, se)}`] : []));
+  const read = lineReader(memory, se, slice);
+  const lines = slice.flatMap((i) => {
+    const line = read(i);
+    return line ? [`[${i.id}] ${line}`] : [];
+  });
   const before = end - slice.length;
   return `${lines.join('\n\n') || 'The conversation is empty.'}${before ? `\n\n(${before} earlier ${before === 1 ? 'item' : 'items'}; call again with skip: ${items.length - before} to read them.)` : ''}`;
 }

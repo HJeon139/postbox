@@ -1,5 +1,5 @@
-// An agent’s amended message (#212): under the new text, a note that says it was edited by the agent and why, with
-// what it said before one click away, and a diff of the change. The server keeps each earlier text in `edits`.
+// An agent’s amended message (#212): under the new text, a note that says it was edited by the agent and why, and,
+// opened, a diff of the latest change and what it said first. The server keeps those two earlier texts in `edits`.
 
 import { diffRows } from '/shared/diff.mjs';
 import { h, icon } from './dom.mjs';
@@ -17,26 +17,24 @@ function diffView(before, after) {
   );
 }
 
-/** @param {any} it  an agent message */
+/**
+ * The note under an amended message; nothing under any other. What it holds is built when it’s first opened, so a
+ * conversation with many edits draws one line for each. @param {any} it  an agent message
+ */
 export function amendedNote(it) {
   const edits = Array.isArray(it.edits) ? it.edits : [];
   if (!edits.length) return null;
   const last = edits.at(-1);
+  const body = h('div.amended-body');
+  const fillBody = () => {
+    if (body.childElementCount) return;
+    body.append(h('b', 'What changed'), diffView(last.text, it.text), h('b', 'What it said first'), h('pre.md-code', h('code', edits[0].text)));
+  };
   return h(
     'details.amended',
-    h('summary', icon('edit', 'i-sm'), ` Edited by the agent${edits.length > 1 ? ` · ${edits.length} times` : ''} · ${last.reason}`),
-    h('div.amended-body', h('b', 'What changed'), diffView(last.text, it.text)),
-    edits
-      .slice()
-      .reverse()
-      .map((e, i) =>
-        h(
-          'details.amended-was',
-          h('summary', i === 0 ? 'What it said before' : 'An earlier version'),
-          h('pre.md-code', h('code', e.text)),
-          h('div.dim.small', e.reason),
-        ),
-      ),
+    { ontoggle: fillBody },
+    h('summary', icon('edit', 'i-sm'), ` Edited by the agent${last.n > 1 ? ` · ${last.n} times` : ''} · ${last.reason}`),
+    body,
   );
 }
 

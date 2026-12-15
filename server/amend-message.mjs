@@ -1,12 +1,12 @@
 // amend_message (#212): an agent corrects its own message, at any time. The message keeps its place and shows the new
-// text, marked as edited with the reason, and keeps each earlier text (`edits`) one click away. The edit also shows as
-// a line of its own in the conversation (a system line, variant 'amended'), which other agents’ catch-up reports.
+// text, marked as edited with the reason. `edits` keeps two earlier texts, however often it’s amended: the original, which
+// stays one click away, and the one before the latest, for the diff. Each edit also shows as a line of its own in the
+// conversation (a system line, variant 'amended'), which other agents’ catch-up reports (amended-line.mjs).
 
-import { SENDING } from '../shared/limits.mjs';
+import { LIMITS } from '../shared/limits.mjs';
+import { parseMentions } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 
-/** The most characters its earlier texts keep in all, newest first: past it the oldest go, so one message stays bounded. */
-const KEPT_CHARS = 4 * SENDING.message;
 const REASON = 500;
 
 /**
@@ -23,10 +23,10 @@ export function amendMessage(rt, sessionId, { id, text, reason } = {}) {
     .trim();
   if (!why) return { ok: false, message: 'amend_message needs a reason, which the person reads beside the edit.' };
   if (typeof text !== 'string' || !text.trim()) return { ok: false, message: 'amend_message needs the whole new text of the message.' };
-  if (text.length > SENDING.message)
+  if (text.length > LIMITS.longText)
     return {
       ok: false,
-      message: `The new text is ${text.length.toLocaleString('en-US')} characters. A message holds up to ${SENDING.message.toLocaleString('en-US')}.`,
+      message: `The new text is ${text.length.toLocaleString('en-US')} characters. A message holds up to ${LIMITS.longText.toLocaleString('en-US')}.`,
     };
   const found = rt.threads.conversationThreads(se.threadId).flatMap((th) => {
     const it = rt.store.pending.item(th, key);
@@ -41,20 +41,21 @@ export function amendMessage(rt, sessionId, { id, text, reason } = {}) {
   if (it.status === 'streaming') return { ok: false, message: 'That message is still being written. Amend it once it’s done.' };
   if (!it.text) return { ok: false, message: 'That message has no text to amend.' };
   if (it.text === text) return { ok: false, message: 'That’s the text it already has. Send the corrected text.' };
-  const edit = { text: it.text, reason: cutText(why, REASON), at: Date.now() };
-  rt.threads.patchItem(threadId, it.id, { text, edits: keepNewest([...(it.edits ?? []), edit]) });
-  rt.threads.addItem(threadId, { kind: 'system', variant: 'amended', handle: se.handle, itemId: it.id, reason: edit.reason });
-  return { ok: true, message: `Amended your message ${it.id}. It shows as edited, with your reason and what it said before.` };
+  const edits = it.edits ?? [];
+  const note = unwoken(rt, threadId, it.text, text); // before the write, which changes `it`
+  const edit = { n: (edits.at(-1)?.n ?? 0) + 1, text: it.text, reason: cutText(why, REASON), at: Date.now() };
+  rt.threads.patchItem(threadId, it.id, { text, edits: [...edits.slice(0, 1), edit] });
+  rt.threads.addItem(threadId, { kind: 'system', variant: 'amended', handle: se.handle, sessionId: se.id, itemId: it.id, n: edit.n, reason: edit.reason });
+  return {
+    ok: true,
+    message: `Amended your message ${it.id}. It shows as edited, with your reason and what it said before.${note}`,
+  };
 }
 
-/** The newest edits whose texts fit KEPT_CHARS in all, and always the latest. @param {{ text: string }[]} edits */
-function keepNewest(edits) {
-  let total = 0;
-  const kept = [];
-  for (const e of edits.toReversed()) {
-    total += e.text.length;
-    if (kept.length && total > KEPT_CHARS) break;
-    kept.unshift(e);
-  }
-  return kept;
+/** An edit wakes no one, as a block’s text doesn’t, so an agent it newly names is told of in the answer. @param {any} rt @param {string} threadId @param {string} before @param {string} after */
+function unwoken(rt, threadId, before, after) {
+  const handles = rt.sessions.in(rt.threads.conversationToWrite(threadId)).map((/** @type {any} */ x) => x.handle);
+  const was = parseMentions(before, handles);
+  const named = parseMentions(after, handles).filter((h) => !was.includes(h));
+  return named.length ? ` An edit wakes no one: to reach ${named.map((h) => `@${h}`).join(' and ')}, name them in a new message.` : '';
 }

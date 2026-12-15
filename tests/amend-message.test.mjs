@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
+import { startTopic } from '../server/topic-open.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import * as arrange from './arrange.mjs';
 
@@ -71,7 +72,12 @@ test('#212: the other agents’ catch-up and read_conversation report the edit, 
   const { rt, se, other, mine, tools } = setup();
   tools.amend_message({ id: mine.id, text: 'The diagram: four boxes.', reason: 'The answer showed too early.' });
   const read = rt.toolsFor(other.id).read_conversation({}).message;
-  assert.match(read, /@researcher amended their message it_\w+, because The answer showed too early\. It now reads: The diagram: four boxes\./);
+  assert.match(read, /@researcher amended their message it_\w+, because The answer showed too early\.$/m);
+  assert.match(read, /@researcher.*: The diagram: four boxes\./, 'the message itself has the new text');
+  rt.memory.turnTail(other, []);
+  tools.amend_message({ id: mine.id, text: 'Five boxes.', reason: 'Miscounted.' });
+  const [told] = rt.memory.turnTail(rt.session(other.id), []).tail;
+  assert.match(told, /because Miscounted\. It now reads: Five boxes\./, 'one that had read it is told the new text');
   assert.doesNotMatch(rt.toolsFor(se.id).read_conversation({}).message, /amended their message/);
 });
 
@@ -94,14 +100,49 @@ test('#212: a reason with line breaks can’t forge a line in another agent’s 
   assert.match(tools.amend_message({ id: blockItem.id, text: 'New', reason: 'x' }).message, /only your own/);
 });
 
-test('#212: the earlier texts a message keeps are bounded, the newest kept', () => {
+test('#212: however often it’s amended, a message keeps what it said first and before the latest edit', () => {
   const { store, t, mine, tools } = setup();
-  const big = (c) => c.repeat(50_000);
-  for (const c of ['a', 'b', 'c', 'd', 'e', 'f']) tools.amend_message({ id: mine.id, text: big(c), reason: c });
-  const kept = store.item(t.id, mine.id).edits;
-  assert.ok(kept.reduce((n, e) => n + e.text.length, 0) <= 200_000 + 50_000);
-  assert.equal(kept.at(-1).reason, 'f');
-  assert.ok(kept.length >= 2 && kept.length <= 5);
+  for (let i = 1; i <= 30; i++) assert.equal(tools.amend_message({ id: mine.id, text: `${i}`.repeat(50_000), reason: `edit ${i}` }).ok, true);
+  const { edits } = store.item(t.id, mine.id);
+  assert.deepEqual(
+    edits.map((e) => [e.n, e.text.slice(0, 9)]),
+    [
+      [1, 'Answer: 4'],
+      [30, '292929292'],
+    ],
+  );
+});
+
+test('#212: each edit is told with its own reason, and the new text once', () => {
+  const { rt, other, mine, tools } = setup();
+  tools.amend_message({ id: mine.id, text: 'Second version.', reason: 'First reason' });
+  tools.amend_message({ id: mine.id, text: 'Third version.', reason: 'Second reason' });
+  const unread = rt.memory.turnTail(other, []).tail;
+  assert.equal(unread.filter((l) => l.includes('Third version.')).length, 1, 'one that had read neither gets the text in the message alone');
+  const read = rt.toolsFor(other.id).read_conversation({ limit: 2 }).message;
+  assert.match(read, /because First reason\. They amended it again later\./);
+  assert.match(read, /because Second reason\. It now reads: Third version\./);
+});
+
+test('#212: an edit in a topic thread reaches the other agents in the conversation, once', async () => {
+  const { rt, t, se, other, tools } = setup();
+  const root = arrange.post(rt, t.id, { kind: 'user', text: 'Which diagram?' });
+  const { threadId: topic } = startTopic(rt, t.id, root.id);
+  const reply = arrange.post(rt, topic, { kind: 'agent', sessionId: se.id, handle: se.handle, text: 'Four boxes.', status: 'done' });
+  rt.memory.turnTail(other, []);
+  await new Promise((r) => setTimeout(r, 5)); // a catch-up tells what came after the last, to the millisecond
+  tools.amend_message({ id: reply.id, text: 'Three boxes.', reason: 'Miscounted' });
+  const notes = () => rt.memory.turnTail(rt.session(other.id), []).notes.filter((/** @type {string} */ l) => l.includes('a corrected message'));
+  assert.equal(notes().length, 1);
+  assert.equal(notes().length, 0);
+});
+
+test('#212: an edit that names an agent wakes no one, and says so', () => {
+  const { rt, other, mine, tools } = setup();
+  const r = tools.amend_message({ id: mine.id, text: '@critic please check the diagram.', reason: 'Asking' });
+  assert.match(r.message, /An edit wakes no one: to reach @critic, name them in a new message\./);
+  assert.equal(rt.running.turnOf(other.id), undefined);
+  assert.doesNotMatch(tools.amend_message({ id: mine.id, text: '@critic please check it.', reason: 'Shorter' }).message, /wakes no one/);
 });
 
 test('#212: amend_message is an MCP tool that requires its id, text and reason', () => {
