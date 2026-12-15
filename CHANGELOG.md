@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.42.0 (2026-12-15)
+
+### Features
+
+- **blobs:** delete a deleted conversation’s files when nothing else names them
+- **worktrees:** remove a deleted agent’s or project’s worktree when nothing in it would be lost
+
+### Fixes
+
+- **disk:** a review’s damaged comments, texts and copies stop the pass
+- **disk:** a folder in use counts however its case is typed
+- **disk:** a folder given behind a commit under way counts as in use
+- **disk:** keep a worktree in use or with refs of its own, and what a damaged file names
+
 ## 5.41.1 (2026-12-14)
 
 ### Fixes
