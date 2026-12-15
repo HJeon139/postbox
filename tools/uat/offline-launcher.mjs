@@ -112,9 +112,6 @@ export function proxyEnv(env, port) {
   };
 }
 
-/** How long the CLI’s last output has to pass once it has exited. */
-const LAST_WORDS_MS = 2_000;
-
 async function run() {
   const [real, ...argv] = process.argv.slice(2);
   const log = process.env.POSTBOX_UAT_OUTSIDE_LOG;
@@ -135,9 +132,9 @@ async function run() {
     console.error(`The offline launcher couldn’t start ${real}: ${e.message}`);
     process.exit(127);
   });
-  // Once its output has been passed on, which a job it left running can hold open: then shortly after it exits.
-  child.on('close', (code) => process.exit(code ?? 1));
-  child.on('exit', (code) => setTimeout(() => process.exit(code ?? 1), LAST_WORDS_MS).unref());
+  // Once all its output has been passed on, however slowly Postbox reads it: the turn’s end is the last of it. A job the
+  // CLI left running can hold its output open, and holds this one open with it, as it holds Postbox’s without a sandbox.
+  child.on('close', (code) => process.stdout.write('', () => process.exit(code ?? 1)));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

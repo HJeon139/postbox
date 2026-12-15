@@ -60,3 +60,13 @@ test('a CLI in the sandbox writes to a pipe of its own, never the launcher’s o
   assert.equal(text.length, 'its own\n'.length + 300_000);
   assert.equal(ran.status, 3);
 });
+
+test('what comes after the CLI in the sandbox has exited is passed on too, as without one', {
+  skip: process.platform !== 'darwin' && 'sandbox-exec is macOS’s',
+}, () => {
+  const launcher = join(import.meta.dirname, '..', '..', 'tools', 'uat', 'offline-launcher.mjs');
+  // A job the CLI left running, which holds its output open for longer than any pause a reader would guess at.
+  const ran = spawnSync(process.execPath, [launcher, '/bin/sh', '-c', '(sleep 3; echo the job) & echo the CLI; exit 3'], { encoding: 'utf8', timeout: 20_000 });
+  assert.equal(ran.stdout, 'the CLI\nthe job\n');
+  assert.equal(ran.status, 3);
+});
