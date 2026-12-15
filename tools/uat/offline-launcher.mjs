@@ -94,6 +94,9 @@ export function proxyEnv(env, port) {
   return { ...env, HTTPS_PROXY: url, https_proxy: url, HTTP_PROXY: url, http_proxy: url, ALL_PROXY: url, all_proxy: url, NO_PROXY: here, no_proxy: here };
 }
 
+/** How long the CLI’s last output has to pass once it has exited. */
+const LAST_WORDS_MS = 2_000;
+
 async function run() {
   const [real, ...argv] = process.argv.slice(2);
   const log = process.env.POSTBOX_UAT_OUTSIDE_LOG;
@@ -102,7 +105,11 @@ async function run() {
   });
   const { port } = /** @type {import('node:net').AddressInfo} */ (proxy.address());
   const args = ['-p', profileFor(process.env), real, ...withoutConnectors(argv)];
-  const child = spawn('/usr/bin/sandbox-exec', args, { stdio: 'inherit', env: proxyEnv(process.env, port) });
+  // Its output goes through pipes of its own. Sharing this process’s, the CLI’s was made non-blocking, and Codex ends its
+  // whole stream at the first write that would have to wait: a message over the buffer’s size hung the turn (#2310).
+  const child = spawn('/usr/bin/sandbox-exec', args, { stdio: ['inherit', 'pipe', 'pipe'], env: proxyEnv(process.env, port) });
+  child.stdout.pipe(process.stdout);
+  child.stderr.pipe(process.stderr);
   // A signal to the group reaches the CLI directly, as in claude-launcher.mjs; one to this process alone is passed on.
   process.on('SIGINT', () => {});
   process.on('SIGTERM', () => child.kill('SIGTERM'));
@@ -110,7 +117,9 @@ async function run() {
     console.error(`The offline launcher couldn’t start ${real}: ${e.message}`);
     process.exit(127);
   });
-  child.on('exit', (code) => process.exit(code ?? 1));
+  // Once its output has been passed on, which a job it left running can hold open: then shortly after it exits.
+  child.on('close', (code) => process.exit(code ?? 1));
+  child.on('exit', (code) => setTimeout(() => process.exit(code ?? 1), LAST_WORDS_MS).unref());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();
