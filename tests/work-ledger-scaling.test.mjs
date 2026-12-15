@@ -150,10 +150,8 @@ test('#2117: compare, newCommits and leftBranch check branches and commits witho
     let phase = 0;
     const git = async (_cwd, args) => {
       if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: '/p\n', stderr: '' };
-      if (args[0] === 'rev-parse' && args[1] === '--verify') return { code: 0, stdout: `${phase === 0 ? oldSha : newSha}\n`, stderr: '' };
-      if (args[0] === 'symbolic-ref') return { code: 0, stdout: 'main\n', stderr: '' };
-      if (args[0] === 'for-each-ref') {
-        const line = phase === 0 ? `${oldSha} refs/heads/main\n` : `${newSha} refs/heads/main\n${newSha} refs/heads/feat-y\n`;
+      if (args[0] === 'branch' && args[1] === '-a') {
+        const line = phase === 0 ? `* ${oldSha} refs/heads/main\n` : `* ${newSha} refs/heads/main\n  ${newSha} refs/heads/feat-y\n`;
         phase++;
         return { code: 0, stdout: line, stderr: '' };
       }

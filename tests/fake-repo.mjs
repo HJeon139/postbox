@@ -8,6 +8,12 @@ import { Ledger } from '../server/ledger.mjs';
 import { Store } from '../server/store.mjs';
 import { diffCount } from '../shared/diff.mjs';
 
+function branchLines(st, a) {
+  if (!a.includes('-a')) return '';
+  const heads = [...st.refs].map(([n, s]) => `${n === st.branch ? '*' : ' '} ${s} refs/heads/${n}\n`).join('');
+  return heads + [...st.remotes].map(([n, s]) => `  ${s} refs/remotes/${n}\n`).join('');
+}
+
 /** The read-only commands, answered from the repository's state: stdout, or null where git would fail. */
 function answersFor(st) {
   const { root, fs, commits, refs } = st;
@@ -33,6 +39,7 @@ function answersFor(st) {
     'rev-parse': (a) => (a[0] === '--show-toplevel' ? `${root}\n` : head() ? `${head()}\n` : null),
     'symbolic-ref': () => `${st.branch}\n`,
     'for-each-ref': () => [...refs].map(([n, s]) => `${s} refs/heads/${n}\n`).join('') + [...st.remotes].map(([n, s]) => `${s} refs/remotes/${n}\n`).join(''),
+    branch: (a) => branchLines(st, a),
     status: () => {
       const now = rels();
       const at = tree(head());

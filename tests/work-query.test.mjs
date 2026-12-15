@@ -187,14 +187,12 @@ test('#2117: recordChange patches an existing file entry instead of duplicating 
   const { ledger, emitted } = ledgerOver(list, {
     git: async (cwd, args) => {
       if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: `${cwd}\n`, stderr: '' };
-      if (args[0] === 'rev-parse' && args[1] === '--verify') return { code: 0, stdout: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
-      if (args[0] === 'symbolic-ref') return { code: 0, stdout: 'main\n', stderr: '' };
       // First snapshot (before command) lacks feat-z; second snapshot (after) gains feat-z so compare must check branchesByName.
-      if (args[0] === 'for-each-ref') {
+      if (args[0] === 'branch' && args[1] === '-a') {
         const out =
           refCalls++ === 0
-            ? '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/main\n'
-            : '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/main\n1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/feat-z\n';
+            ? '* 1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/main\n'
+            : '* 1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/main\n  1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/feat-z\n';
         return { code: 0, stdout: out, stderr: '' };
       }
       return { code: 1, stdout: '', stderr: '' };
@@ -235,10 +233,8 @@ test('#2117: commandEnded and compare distinguish same-named branches in differe
   let phase = 0;
   const git = async (cwd, args) => {
     if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: `${cwd}\n`, stderr: '' };
-    if (args[0] === 'rev-parse' && args[1] === '--verify') return { code: 0, stdout: `${phase === 0 ? activeSha : nextSha}\n`, stderr: '' };
-    if (args[0] === 'symbolic-ref') return { code: 0, stdout: 'main\n', stderr: '' };
-    if (args[0] === 'for-each-ref') {
-      const out = phase === 0 ? `${activeSha} refs/heads/main\n` : `${nextSha} refs/heads/main\n${nextSha} refs/heads/feat-z\n`;
+    if (args[0] === 'branch' && args[1] === '-a') {
+      const out = phase === 0 ? `* ${activeSha} refs/heads/main\n` : `* ${nextSha} refs/heads/main\n  ${nextSha} refs/heads/feat-z\n`;
       phase++;
       return { code: 0, stdout: out, stderr: '' };
     }
