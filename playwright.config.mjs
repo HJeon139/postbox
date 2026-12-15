@@ -2,12 +2,16 @@
 // Test”). Each spec file starts its own Postbox (tests/browser/postbox.mjs); its tests run in order, each in a fresh
 // browser context. Files run in parallel, one per worker.
 //
-//   npx playwright test                             every spec
+//   npx playwright test                             every spec on Chromium, and ENGINE_SPECS on Firefox and WebKit
+//   npx playwright test --project=chromium          every spec on Chromium alone, as a pull request’s CI
 //   POSTBOX_STREAM_LAG=300 npx playwright test       every server holds its events back 300 ms, as a busy runner can
 
 import { defineConfig, devices } from '@playwright/test';
 
 const CI = !!process.env.CI;
+
+// What Firefox and WebKit run too, nightly and on demand (#670): the shell, the composer, blocks and the app sandbox.
+const ENGINE_SPECS = /[\\/](shell(-focus)?|blocks|(block|composer|sandbox)-[^\\/]+)\.spec\.mjs$/;
 
 export default defineConfig({
   testDir: 'tests/browser',
@@ -25,12 +29,12 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   // In check-logs/, one file per pass.
   reporter: CI ? [['list'], ['json', { outputFile: `check-logs/${process.env.POSTBOX_STREAM_LAG ? 'lag/' : ''}playwright.json` }]] : 'list',
-  use: {
-    ...devices['Desktop Chrome'],
+  use: { trace: 'retain-on-failure' },
+  // On CI, Chromium alone, unless the run asks for the other two: a pull request’s jobs name no project.
+  projects: [
     // Chromium’s own headless mode, the one Chrome ships, not the separate headless shell.
-    channel: 'chromium',
-    viewport: { width: 1280, height: 900 },
-    colorScheme: 'dark',
-    trace: 'retain-on-failure',
-  },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1280, height: 900 }, colorScheme: 'dark' } },
+    { name: 'firefox', testMatch: ENGINE_SPECS, use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 900 }, colorScheme: 'dark' } },
+    { name: 'webkit', testMatch: ENGINE_SPECS, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 900 }, colorScheme: 'dark' } },
+  ].filter((p) => p.name === 'chromium' || !CI || !!process.env.POSTBOX_ENGINES),
 });
