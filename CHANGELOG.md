@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.43.2 (2026-12-15)
+
+### Fixes
+
+- **review:** a comment shows beside its own bullet, not at the end of the list
+
 ## 5.43.1 (2026-12-15)
 
 ### Fixes
