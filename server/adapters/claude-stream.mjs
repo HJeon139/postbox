@@ -60,6 +60,7 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     model: null,
     answered: null, // the model the last assistant message came from
     contextWindow,
+    windows: { ...ctx.state?.contextWindows }, // each model’s, as results gave them, for its subagents
     effort,
     result: null,
     endTurn: false,
@@ -94,7 +95,7 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     },
     /** What the adapter saves when the turn ends: the window, the model, and the session’s totals (claude-usage.mjs). */
     get endState() {
-      return { contextWindow: st.contextWindow, model: st.model ?? undefined, ...(st.spent ? { spent: st.spent } : {}) };
+      return { contextWindow: st.contextWindow, model: st.model ?? undefined, contextWindows: st.windows, ...(st.spent ? { spent: st.spent } : {}) };
     },
     get result() {
       return st.result;
@@ -290,6 +291,7 @@ function backgroundOf(text, structured) {
 /** The turn’s end: its window, what it spent, refusals the stream didn’t report, and the contract’s turn_end. */
 function resultEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @type {any} */ st, /** @type {any} */ e) {
   st.result = e;
+  for (const [model, u] of Object.entries(e.modelUsage ?? {})) if (u?.contextWindow) st.windows[model] = u.contextWindow;
   const usage = (st.model && e.modelUsage?.[st.model]) || Object.values(e.modelUsage ?? {})[0];
   if (usage?.contextWindow && usage.contextWindow !== st.contextWindow) {
     st.contextWindow = usage.contextWindow;

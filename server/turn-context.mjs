@@ -262,6 +262,22 @@ function reportedContextWindow(r, session) {
   return typeof n === 'number' && Number.isInteger(n) && n > 0 && n !== session?.lastContextWindow ? n : null;
 }
 
+/** A subagent as the page gets it, bounded: what it was asked, its step now, its latest narration and what started it (#73). @param {any} x */
+const subagentShown = (x) => ({
+  ...(typeof x.id === 'string' && x.id ? { id: x.id.slice(0, 100) } : {}),
+  name: cutText(String(x.name), 40),
+  state: x.state,
+  ctx: Number.isFinite(x.ctx) ? Math.max(0, Math.min(100, x.ctx)) : null, // null: unknown (#189)
+  ...(Number.isFinite(x.tokens) ? { tokens: Math.max(0, Math.round(x.tokens)) } : {}),
+  doing: x.doing ? cutText(String(x.doing), 120) : '',
+  ...(x.thinking === true ? { thinking: true } : {}),
+  ...(x.asked ? { asked: cutText(String(x.asked), 120) } : {}),
+  ...(x.said ? { said: cutText(String(x.said), 200) } : {}),
+  ...(x.since === true ? { since: true } : {}),
+  ...(typeof x.parent === 'string' && x.parent ? { parent: x.parent.slice(0, 100) } : {}),
+  ...(x.bg === true ? { bg: true } : {}),
+});
+
 /**
  * The agent’s status as it works, and what the backend reported about the run: its model, effort and MCP servers, and
  * its quota’s usage (#442).
@@ -276,21 +292,7 @@ function reportCallbacks(rt, turn, live) {
       // Only a state can wait on background work (#189); any other change of state clears it (session-patch.mjs).
       if (allowed.state && patch.background === true) allowed.background = true;
       if (patch.ctx === null || typeof patch.ctx === 'number') allowed.ctx = patch.ctx === null ? null : Math.max(0, Math.min(100, Math.round(patch.ctx)));
-      if (Array.isArray(patch.subagents))
-        // Each with what it was asked, its step now, its latest narration and the subagent that started it (#73).
-        allowed.subagents = patch.subagents.slice(0, 12).map((x) => ({
-          ...(typeof x.id === 'string' && x.id ? { id: x.id.slice(0, 100) } : {}),
-          name: cutText(String(x.name), 40),
-          state: x.state,
-          ctx: Number.isFinite(x.ctx) ? Math.max(0, Math.min(100, x.ctx)) : null, // null: unknown (#189)
-          doing: x.doing ? cutText(String(x.doing), 120) : '',
-          ...(x.thinking === true ? { thinking: true } : {}),
-          ...(x.asked ? { asked: cutText(String(x.asked), 120) } : {}),
-          ...(x.said ? { said: cutText(String(x.said), 200) } : {}),
-          ...(x.since === true ? { since: true } : {}),
-          ...(typeof x.parent === 'string' && x.parent ? { parent: x.parent.slice(0, 100) } : {}),
-          ...(x.bg === true ? { bg: true } : {}),
-        }));
+      if (Array.isArray(patch.subagents)) allowed.subagents = patch.subagents.slice(0, 12).map(subagentShown);
       if (typeof patch.currentStep === 'string') allowed.currentStep = cutText(patch.currentStep, 200);
       // A line of what it’s thinking or writing right now; cleared when the turn ends.
       if (typeof patch.glimpse === 'string') allowed.glimpse = glimpseOf(patch.glimpse);

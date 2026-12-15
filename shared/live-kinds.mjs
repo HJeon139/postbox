@@ -36,7 +36,7 @@ export const STEP_FIELDS = Object.freeze([
 export const TOOL_CALL_FIELDS = Object.freeze(['name', 'state', 'ms']);
 
 /** A subagent on a session, as the turn reports it (server/turn-context.mjs, status). */
-export const SUBAGENT_FIELDS = Object.freeze(['id', 'name', 'state', 'ctx', 'doing', 'thinking', 'asked', 'said', 'since', 'parent', 'bg']);
+export const SUBAGENT_FIELDS = Object.freeze(['id', 'name', 'state', 'ctx', 'tokens', 'doing', 'thinking', 'asked', 'said', 'since', 'parent', 'bg']);
 
 /** A session’s fields that go live while its turn runs. */
 export const SESSION_FIELDS = Object.freeze(['toolCalls', 'toolCount', 'currentStep', 'glimpse', 'subagents']);

@@ -48,11 +48,15 @@ export function codexContextPercent(inputTokens, window) {
 
 // Default context windows until a turn’s result reports the real one.
 const WINDOWS = /** @type {[RegExp, number][]} */ ([[/^claude-(?:opus|sonnet|fable)-5/, 1_000_000]]);
-export const windowFor = (model, fallback = 200_000) => WINDOWS.find(([re]) => re.test(String(model ?? '')))?.[1] ?? fallback;
+/** A Claude model’s window as Postbox knows it, or null. @param {unknown} model @returns {number|null} */
+export const knownWindow = (model) => WINDOWS.find(([re]) => re.test(String(model ?? '')))?.[1] ?? null;
+export const windowFor = (/** @type {unknown} */ model, fallback = 200_000) => knownWindow(model) ?? fallback;
+
+/** The tokens of context a Claude request carried, cached ones included. @param {any} usage */
+export const contextTokens = (usage) => (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
 
 /** The share of the context window a request used, in percent. */
 export function contextPercent(usage, window) {
   if (!usage || !window) return null;
-  const used = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
-  return Math.min(100, (used / window) * 100);
+  return Math.min(100, (contextTokens(usage) / window) * 100);
 }

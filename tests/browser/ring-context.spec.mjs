@@ -1,8 +1,7 @@
-// A subagent’s context when the backend sends none (#189), from a recorded stream: Claude Code forwards no usage for a
-// subagent (tests/fixtures/claude-code/subagent-tree.jsonl), so its ring says its context is unknown rather than 0%,
-// and its activity still shows, as the person decided on 24 October 2026:
-// - each subagent ring in the agent tree is labeled “context unknown”, not “0%”;
-// - a thinking or generating subagent draws no arc, which would read as an amount, but its dot still moves.
+// What a subagent’s ring says of its context (#189, #2301), from a recorded stream (tests/fixtures/claude-code/subagent-tree.jsonl):
+// - its tokens, on its own ring and in its agent’s, and never a percentage, since no harness says every model’s window;
+// - “context unknown”, not “0%”, until its first usage comes, with no arc, which would read as an amount, though its dot
+//   still moves, as the person decided on 24 October 2026.
 // With a scripted Claude Code agent that replays the stream and holds partway, in a conversation of its own.
 
 import { readFileSync } from 'node:fs';
@@ -50,7 +49,7 @@ test.afterAll(async () => {
 failOnPageErrors(test);
 test.use({ colorScheme: 'light' });
 
-test('#189 a subagent with no reported context says so, and its activity still shows', async ({ page }) => {
+test('#189 #2301 a subagent’s ring says its tokens, or that its context is unknown, and its activity still shows', async ({ page }) => {
   const { rt } = app;
   const p = rt.createPersona({ handle: 'counter', backend: 'claude-code', permissionMode: 'auto' });
   const t = rt.createThread({ projectId: 'pr_ring', title: 'Count the words', personaIds: [p.id] });
@@ -60,29 +59,28 @@ test('#189 a subagent with no reported context says so, and its activity still s
   await expect.poll(() => held, { message: 'the replay to reach its pause' }).toBe(true);
   await synced(page, app);
   const se = arrange.agentIn(rt, t.id);
-  expect(
-    arrange.liveSession(rt, se.id).subagents.map((s) => s.ctx), // live while its turn runs (live-progress.md)
-    'the server keeps it unknown',
-  ).toEqual([null, null]);
-  // The agent’s own ring lists its subagents, collapsed as the Agents section starts (#477).
+  // The Reader has sent usage, and the one it started hasn’t yet. The agent’s own ring lists both, collapsed as the
+  // Agents section starts (#477).
   const own = page.locator(`.rail pb-ring[data-session="${se.id}"] svg`).first();
-  await expect(own).toHaveAttribute('aria-label', /subagents: .*context unknown/);
+  await expect(own).toHaveAttribute('aria-label', /subagents: .*, 35k tokens of context; .*, context unknown/);
   // Each subagent’s own ring says the same, once their rows are open.
   await page.getByRole('button', { name: 'Show counter’s 2 subagents' }).click();
   const rings = page.locator('.rail .agent-row .agent-sub.subagent pb-ring');
   await expect(rings).toHaveCount(2);
-  for (const ring of await rings.all()) {
-    // The ring’s labeled SVG; what moves is an overlay of its own beside it, hidden from assistive tech (#463).
-    await expect(ring.locator('svg[role="img"]')).toHaveAttribute('aria-label', /context unknown/);
-    await expect(ring.locator('svg[role="img"]')).not.toHaveAttribute('aria-label', /0%/);
-  }
-  // A subagent thinking or generating draws no arc, which would read as an amount, but its dot still moves.
+  // The ring’s labeled SVG; what moves is an overlay of its own beside it, hidden from assistive tech (#463).
+  const label = (/** @type {number} */ i) => rings.nth(i).locator('svg[role="img"]');
+  await expect(label(0)).toHaveAttribute('aria-label', /, 35k tokens of context/);
+  await expect(label(1)).toHaveAttribute('aria-label', /context unknown/);
+  for (const i of [0, 1]) await expect(label(i)).not.toHaveAttribute('aria-label', /%/);
+  // One whose context is unknown draws no arc, which would read as an amount, but its dot still moves.
   const marks = await rings.evaluateAll((els) =>
-    els.map((el) => ({
-      state: el.getAttribute('state'),
-      dash: Number.parseFloat(el.querySelectorAll('.arc')[el.querySelectorAll('.arc').length - 1]?.getAttribute('stroke-dasharray') ?? '0'),
-      dot: !!el.querySelectorAll('svg circle.dot').length,
-    })),
+    els
+      .filter((el) => !el.getAttribute('ctx'))
+      .map((el) => ({
+        state: el.getAttribute('state'),
+        dash: Number.parseFloat(el.querySelectorAll('.arc')[el.querySelectorAll('.arc').length - 1]?.getAttribute('stroke-dasharray') ?? '0'),
+        dot: !!el.querySelectorAll('svg circle.dot').length,
+      })),
   );
   const active = marks.filter((x) => x.state === 'think' || x.state === 'gen');
   expect(active.length, 'the replay holds a subagent thinking or generating').toBeGreaterThan(0);

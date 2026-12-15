@@ -125,7 +125,7 @@ test('a subagent gets its own ring, which goes when its task ends', () => {
   assert.equal(subs.length, 1);
   assert.equal(subs[0].name, 'indexer');
   assert.equal(subs[0].state, 'gen');
-  assert.equal(subs[0].ctx, 10);
+  assert.deepEqual([subs[0].tokens, subs[0].ctx], [20_000, 2], 'of 1,000,000: nothing said its model’s window (#2301)');
   assert.equal(ctx.calls.text, '', 'a subagent’s text isn’t the agent’s reply');
   m.push({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'task1', content: 'done' }] } });
   assert.deepEqual(ctx.calls.status.filter((s) => s.subagents).at(-1).subagents, []);
