@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.43.0 (2026-12-15)
+
+### Features
+
+- **agents:** an agent can correct a message it sent
+
+### Fixes
+
+- **antigravity:** look at only what a subagent's log gained
+- **codex:** a picture the person attached is in front of the model
+- **agents:** agents know they can correct a message, and which are theirs
+- **agents:** an edit keeps the original, tells each reader once, and reaches a thread’s readers
+- **antigravity:** show an agent’s subagents, and don’t tell it they’re off
+- **codex:** a subagent’s end doesn’t end its agent’s turn
+- **rings:** a subagent’s ring follows its tokens
+
 ## 5.42.2 (2026-12-15)
 
 ### Fixes
