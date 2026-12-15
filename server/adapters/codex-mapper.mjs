@@ -4,6 +4,7 @@
 import { HarnessEvents } from '../harness-events.mjs';
 import { withNetwork, withQuota } from '../harness-failure.mjs';
 import { itemCompleted, itemStarted } from './codex-events.mjs';
+import { codexSubagents } from './codex-subagents.mjs';
 import { codexContextPercent } from './context-usage.mjs';
 import { codexQuota, emitQuota } from './quota-windows.mjs';
 import { effortOf } from './setup.mjs';
@@ -165,8 +166,10 @@ export function createCodexMapper(ctx, io = {}) {
   const messages = messageStream(emit);
   const seen = { contextWindow: null };
   const marks = failureMarks();
+  const subagents = codexSubagents(emit, io);
   const push = (msg) => {
     const p = msg?.params ?? {};
+    if (subagents.push(msg)) return null;
     switch (msg?.method) {
       case 'item/started':
         marks.progress();
@@ -196,5 +199,5 @@ export function createCodexMapper(ctx, io = {}) {
   const end = messages.end;
   if (ctx.signal instanceof EventTarget) ctx.signal.addEventListener('abort', end, { once: true }); // a turn’s; a test’s context may have none
   io.lines?.on('close', end);
-  return { push, end };
+  return { push, end, ofSubagent: subagents.has };
 }

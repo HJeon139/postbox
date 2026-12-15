@@ -3,6 +3,7 @@
 // header says why in.jsonl is what says Codex got an answer.
 
 import { promises as fsp } from 'node:fs';
+import { isSubagentTurn } from '../../../shared/codex-turns.mjs';
 import { REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { sendExpiry, waitMax } from './broker-prompts.mjs';
 import { ended, note, startOf } from './broker-records.mjs';
@@ -156,7 +157,7 @@ function fromCodex(b, w, l) {
     return;
   }
   // Requests a turn left unanswered end with it: the app-server no longer waits on them.
-  if (msg.method === 'turn/completed') {
+  if (msg.method === 'turn/completed' && !isSubagentTurn(msg.params)) {
     w.pending.clear();
     if (!w.completed) {
       w.completed = true;
