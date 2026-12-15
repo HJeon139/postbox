@@ -218,13 +218,15 @@ test('#57: the person’s global CLAUDE.md reaching agents is intended, so it’
 
 test('#57: publishing tools in a real init are a finding, unless the persona may publish', () => {
   // Real inits (tests/claude-code.test.mjs says how they were recorded): the person’s own setup, then Postbox’s flags.
-  const [own, , fixed] = stream('host-setup-init');
+  const [own, , recorded] = stream('host-setup-init');
+  // Recorded before DesignSync was denied, so it’s taken out here, as the rule now does.
+  const fixed = { ...recorded, tools: recorded.tools.filter((/** @type {string} */ t) => t !== 'DesignSync') };
   const leak = runChecks(base({ streams: [{ handle: 'researcher', events: [own] }] }));
   assert.deepEqual(
     leak.map((x) => x.issue),
     [57],
   );
-  assert.match(leak[0].evidence, /@researcher had Artifact, ArtifactComments, ArtifactData, PushNotification, mcp__claude_ai_Claude_Docs__batch/);
+  assert.match(leak[0].evidence, /@researcher had Artifact, ArtifactComments, ArtifactData, DesignSync, PushNotification, mcp__claude_ai_Claude_Docs__batch/);
   assert.deepEqual(runChecks(base({ streams: [{ handle: 'researcher', events: [fixed] }] })), []);
   const allowed = base({ streams: [{ handle: 'researcher', events: [own] }] });
   allowed.state.personas = { pe1: { id: 'pe1', handle: 'researcher', canPublish: true, tools: ['shell', 'web.fetch', 'agents.outside'] } };

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { claudeArgs } from '../server/adapters/claude-code.mjs';
 import { createStreamMapper } from '../server/adapters/claude-stream.mjs';
 import { mcpServerList, yourMcpServers } from '../server/adapters/mcp-config.mjs';
-import { isPublishingTool } from '../server/adapters/setup.mjs';
+import { deniedTools, isPublishingTool } from '../server/adapters/setup.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 
 const HOME = '/home/you';
@@ -136,6 +136,7 @@ test('the publishing deny list holds once connectors and plugin servers load, an
     'Artifact',
     'ArtifactComments',
     'ArtifactData',
+    'DesignSync',
     'PushNotification',
     'mcp__claude_ai_Claude_Docs__batch',
     'mcp__claude_ai_Claude_Docs__create',
@@ -149,8 +150,9 @@ test('the publishing deny list holds once connectors and plugin servers load, an
   for (const t of ['mcp__claude_ai_Claude_Docs__read', 'mcp__claude_ai_Google_Drive__search_files', 'mcp__plugin_sample_sample__memory_save', 'Read'])
     assert.ok(mine.tools.includes(t) && !isPublishingTool(t), t);
   for (const t of TOOL_DEFS) assert.ok(!isPublishingTool(`mcp__postbox__${t.name}`), t.name);
-  // With --disallowedTools passed, Claude Code removed them all.
-  assert.deepEqual(denied.tools.filter(isPublishingTool), []);
+  // With --disallowedTools passed, Claude Code removed them all, but for DesignSync, which the list lacked when this was
+  // recorded.
+  assert.deepEqual(denied.tools.filter(isPublishingTool), ['DesignSync']);
   assert.ok(denied.tools.includes('mcp__claude_ai_Claude_Docs__read'));
 });
 
@@ -219,4 +221,11 @@ test('the stream reports the MCP servers an init lists, for the sheet’s status
   const [mine] = fixture('host-mcp-init');
   m.push(mine);
   assert.deepEqual(reported, [{ mcpServers: mine.mcp_servers, model: 'claude-haiku-5-5' }]);
+});
+
+test('the tools that write to a claude.ai project or design are denied too, unless the agent may publish', () => {
+  for (const t of ['DesignSync', 'SendToProject', 'SendToProjectContext']) {
+    assert.ok(deniedTools({}).includes(t), t);
+    assert.ok(!deniedTools({ canPublish: true }).includes(t), `${t}, for one that may publish`);
+  }
 });
