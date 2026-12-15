@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.42.1 (2026-12-15)
+
+### Fixes
+
+- **review:** an app that follows its window is never drawn past the cap as it loads
+- **review:** a mark on a scrolled app names what’s under it
+- **review:** an app that follows its window stays put as its own content grows
+- **review:** an app that follows its window no longer grows without end
+
 ## 5.42.0 (2026-12-15)
 
 ### Features
