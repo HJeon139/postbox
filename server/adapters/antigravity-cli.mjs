@@ -26,8 +26,8 @@
 // exists only while a turn runs.
 //
 // What carries over from the Claude Code backend, and what doesn’t (the adapter’s `capabilities`):
-// - Resume: --conversation, which streams only the new turn. agy doesn’t fail on a conversation it no longer has:
-//   it warns and starts a new one. Postbox sees the new id in `init`, stops that run, and starts over once, saying so.
+// - Resume: --conversation, which streams only the new turn. A conversation agy no longer has ends the run (since
+//   1.5.20), or an older agy starts a new one, whose id Postbox sees in `init` and stops. Postbox starts over once.
 // - Fork: none. A topic thread’s agent starts fresh, with the message the thread is about (#81).
 // - Permissions (#370): a headless run can’t ask. With agy 1.4.7 or newer, ask, auto and acceptEdits run with
 //   --dangerously-skip-permissions once Postbox’s PreToolUse hook is confirmed (agy-hook.mjs), and the hook decides
@@ -172,6 +172,10 @@ export function agyRules({ persona, guide, schemas = null, hooked = false, place
 }
 
 export { agyPlugin, excludeFile, excludePlugin, PLUGIN_DIR, refusalFollowUp, stepId };
+
+// A conversation agy no longer has: since 1.5.20 it says so and exits before any init (recorded:
+// tests/agy-conversation-gone.test.mjs), where it used to start a new one under another id.
+const CONVERSATION_GONE = /^conversation "[^"]*" not found$/;
 
 // How agy refuses a call it would ask about, headless (recorded): the step ends in ERROR with “permission check
 // failed for …: user denied permission …”, and the result lists it in denied_actions. The turn still succeeds.
@@ -390,6 +394,10 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
         case 'result': {
           const r = e.result ?? {};
           subagents.close();
+          if (resumed && !st.sessionId && CONVERSATION_GONE.test(String(r.error ?? ''))) {
+            st.missingSession = true;
+            return;
+          }
           st.finished = r;
           deniedAfter(r.denied_actions, st, ctx, emit);
           // The result’s usage is the whole turn’s total: the context only when no step reported its own.
