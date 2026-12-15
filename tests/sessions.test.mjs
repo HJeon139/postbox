@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { roomText } from '../server/adapters/guide.mjs';
 import { Sessions } from '../server/sessions.mjs';
 import { Store } from '../server/store.mjs';
 import { Threads } from '../server/threads.mjs';
@@ -99,6 +100,33 @@ test('roomOf lists the other agents of the conversation with their roles, from a
   const room = [{ handle: 'beta', role: 'Reviews it.' }];
   assert.deepEqual(sessions.roomOf('th_c', a), room);
   assert.deepEqual(sessions.roomOf('th_t', a), room);
+});
+
+test('roomOf says which teammate can’t work now, and why, so work isn’t handed to it or counted as under way (#2314’s room)', () => {
+  const { sessions } = rig();
+  const a = sessions.ensure('th_c', 'pe_a');
+  const b = sessions.ensure('th_c', 'pe_b');
+  const saying = () => sessions.roomOf('th_c', a)[0].stopped;
+  sessions.update(b.id, { state: 'failed', needs: { kind: 'failed', text: 'It broke.' } });
+  assert.equal(saying(), 'its last turn failed, and it waits for the person');
+  const until = Date.parse('2099-01-02T03:04:30Z');
+  sessions.update(b.id, { needs: null, quota: { until } });
+  assert.equal(saying(), 'out of quota until 2099-01-02 03:04 UTC');
+  sessions.update(b.id, { quota: { until: null } });
+  assert.equal(saying(), 'out of quota');
+  for (const fine of [
+    { quota: { until: 1 } }, // it has reset
+    { quota: null, autoRetry: { tries: 1, at: Date.now() + 1000 } }, // it tries again by itself
+    { state: 'idle', autoRetry: null },
+  ]) {
+    sessions.update(b.id, fine);
+    assert.equal(saying(), undefined, JSON.stringify(fine));
+  }
+  const told = roomText([
+    { handle: 'beta', role: 'Reviews it.', stopped: 'out of quota' },
+    { handle: 'gamma', role: '' },
+  ]);
+  assert.match(told, /- @beta: Reviews it\. \(Can’t work now: out of quota\. What you send it waits\.\)\n- @gamma\n/);
 });
 
 test('awayFrom names the thread an ask is in only when it isn’t the session’s own', () => {

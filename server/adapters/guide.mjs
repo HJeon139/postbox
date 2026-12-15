@@ -106,13 +106,15 @@ A cause outside this room (another team’s code, a missing package, a service t
  * and role-based agent teams do better with explicit handoffs than with role names alone (MetaGPT, arXiv 2308.00352).
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
- * @param {{ handle: string, role: string }[]} room
+ * @param {{ handle: string, role: string, stopped?: string }[]} room  stopped: why one can’t work now (entry-starts.mjs, stoppedBy)
  * @param {{ all?: boolean, jobsWake?: boolean }} [opts]  all: whether @all names the room’s agents (#2261), which an
  *   agent of that name takes from it; jobsWake: as agentGuide’s
  */
 export function roomText(room, { all = true, jobsWake = false } = {}) {
   if (!room.length) return '';
-  const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}`).join('\n');
+  // Without it, a teammate asked a stopped agent for progress and counted its work as under way (#2314’s room).
+  const now = (/** @type {{ stopped?: string }} */ r) => (r.stopped ? ` (Can’t work now: ${r.stopped}. What you send it waits.)` : '');
+  const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}${now(r)}`).join('\n');
   return `## In this conversation
 
 ${who}
