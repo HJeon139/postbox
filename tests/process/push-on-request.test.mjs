@@ -139,7 +139,9 @@ test('#562’s review: a repository planted where Postbox makes its own is never
     await runPush({ url: 'ssh://git@127.0.0.1:1/x.git', ...c });
     assert.equal(existsSync(ran), false, 'the planted sshCommand never ran');
   } finally {
-    process.env.TMPDIR = tmp;
+    // Linux often sets none, and assigning undefined would leave the next test the text “undefined”.
+    if (tmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = tmp;
   }
   const head = join(r.work, '.git', 'HEAD');
   await rm(head);
