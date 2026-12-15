@@ -81,8 +81,7 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
  * Only an agent with a shell, company, and a project in a git repository can meet it, so it’s in the turn’s facts, not
  * the guide every agent reads.
  */
-const SHARED_STASH =
-  'Git worktrees share one `git stash`, so a pop can take another agent’s entry. To set work aside, make a WIP commit, or run `git stash create` and apply that SHA.';
+const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take another agent’s entry. To set work aside, make a WIP commit.';
 
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
