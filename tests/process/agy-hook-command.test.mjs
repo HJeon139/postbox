@@ -9,8 +9,8 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agyHookCommand, probeAgyHook } from '../../server/adapters/agy-hook-check.mjs';
 import { HOOK_SCRIPT } from '../../server/remote/host/agy-hook.mjs';
+import { agyHookCommand, probeAgyHook } from '../../server/remote/host/agy-hook-check.mjs';
 
 test('the hook’s command answers with no node on PATH', { skip: process.platform === 'win32' && 'agy runs hooks with /bin/sh' }, () => {
   const command = agyHookCommand(HOOK_SCRIPT);

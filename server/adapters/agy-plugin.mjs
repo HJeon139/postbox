@@ -4,8 +4,8 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HOOK_TIMEOUT_S } from '../remote/host/agy-hook.mjs';
+import { agyHooksJson } from '../remote/host/agy-hook-check.mjs';
 import { agentSkillFiles } from './agent-plugin.mjs';
-import { agyHooksJson } from './agy-hook-check.mjs';
 import { configHash, dropPlugin, notePlugin, PLUGIN_DIR, removePluginFolder, writeRefusal } from './agy-plugin-record.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 import { postboxSkillsOn } from './skill-config.mjs';

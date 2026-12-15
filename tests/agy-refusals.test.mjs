@@ -7,12 +7,12 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { agyHookCommand, agyHooksJson, agySupportsHooks, confirmAgyHook } from '../server/adapters/agy-hook-check.mjs';
 import { makeReadOnly } from '../server/adapters/agy-plugin.mjs';
 import { refusalFollowUp, refusalOf } from '../server/adapters/agy-refusals.mjs';
 import { AntigravityCliAdapter, agyArgs, createAgyMapper, modeArgs, PLUGIN_DIR } from '../server/adapters/antigravity-cli.mjs';
 import { CARD_WAIT_MS } from '../server/permission-cards.mjs';
 import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from '../server/remote/host/agy-hook.mjs';
+import { agyHookCommand, agyHooksJson, agySupportsHooks, confirmAgyHook } from '../server/remote/host/agy-hook-check.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const fixture = (name) =>
