@@ -10,6 +10,7 @@ import { splitLines } from '/shared/review-diff.mjs';
 import { enhanceMarkdown } from './apps.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { WeakElements } from './held-weakly.mjs';
+import { aroundThreads, placeThreads } from './review-places.mjs';
 
 /** Each Preview’s source lines, for putting a selection back. @type {WeakMap<Element, string[]>} */
 const sources = new WeakMap();
@@ -37,7 +38,10 @@ export function renderPreview(src, env) {
   if (!env.done) selecting(root, md, lines, env);
   mark(
     env.item.id,
-    env.ranged.map((a) => rangeOf(md, lines, a)).filter((r) => r !== null),
+    env.ranged.flatMap((a) => {
+      const r = rangeOf(md, lines, a);
+      return r ? aroundThreads(md, r) : [];
+    }),
   );
   queueMicrotask(() => enhanceMarkdown(md));
   return root;
@@ -59,27 +63,8 @@ export function focusQuote(node, a) {
   getSelection()?.addRange(r);
 }
 
-/** The source marks of a part of the draft, a run or a block: [first line, last line], or null. @param {Element} el */
-function linesOf(el) {
-  const marks = [el, ...el.querySelectorAll('[data-sl]')].filter((m) => m instanceof HTMLElement && m.dataset.sl);
-  if (!marks.length) return null;
-  const at = marks.flatMap((m) => [+(/** @type {HTMLElement} */ (m.dataset.sl ?? 0)), +(/** @type {HTMLElement} */ (m.dataset.el ?? 0))]);
-  return [Math.min(...at.filter(Boolean)), Math.max(...at)];
-}
-
-/** Each line’s threads and drafts go after the part of the draft that holds it, or the next one after a blank line. */
-function placeThreads(md, { keys, composing, threadBox }) {
-  const parts = [...md.children].map((el) => ({ el, lines: linesOf(el), tail: el })).filter((p) => p.lines);
-  const after = (line) => parts.find((p) => p.lines?.[1] >= line) ?? parts.at(-1);
-  const put = (line, nodes) => {
-    const p = after(line);
-    if (!p) return md.append(...nodes);
-    p.tail.after(...nodes);
-    p.tail = nodes.at(-1) ?? p.tail;
-  };
-  for (const key of keys) put(key, threadBox(key));
-  if (composing && typeof composing === 'object' && composing.threadId === undefined) put(composing.line, threadBox(composing));
-}
+/** The thread a node is in, if any. @param {Node} node */
+const threadOf = (node) => (node instanceof Element ? node : node.parentElement)?.closest('.rv-thread');
 
 /** The part of the draft (a child of the rendered Markdown) a node is in. @param {Element} md @param {Node} node */
 function partOf(md, node) {
@@ -114,7 +99,7 @@ function selecting(root, md, lines, env) {
     if (!root.isConnected) return;
     const sel = getSelection();
     const r = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
-    const inside = r && md.contains(r.startContainer) && md.contains(r.endContainer) && !partOf(md, r.startContainer)?.matches('.rv-thread');
+    const inside = r && md.contains(r.startContainer) && md.contains(r.endContainer) && !threadOf(r.startContainer);
     anchor = inside ? selectionAnchor(md, lines, r) : null;
     btn.hidden = !anchor;
     if (!anchor || !r) return;
