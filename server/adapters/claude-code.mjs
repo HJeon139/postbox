@@ -45,6 +45,7 @@ import { createStreamMapper } from './claude-stream.mjs';
 import { windowFor } from './context-usage.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { personaGuideUpdate, saveGuideRevision } from './persona-guide.mjs';
 import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf, recorderFor } from './setup.mjs';
@@ -150,7 +151,8 @@ export class ClaudeCodeAdapter {
       // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). Not on a host yet.
       jobsWake: !remote,
     });
-    const promptOn = (/** @type {string | null} */ turn) => formatMessage(turned.message, attachmentPaths(ctx, turn));
+    const update = attach ? '' : personaGuideUpdate(persona, ctx.state, message, { fork: !ctx.state.claudeSessionId && Boolean(forkPoint(ctx.state)) });
+    const promptOn = (/** @type {string | null} */ turn) => update + formatMessage(turned.message, attachmentPaths(ctx, turn));
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
     // The project’s folder, and the folders the person added for this conversation (#66). On a host, none: they’re
     // paths on this computer, and the project’s folder there is cwd.
@@ -193,8 +195,9 @@ export class ClaudeCodeAdapter {
       ctx.saveState({ claudeSessionId: null, ...(first.tooLarge ? { fork: null, forkFrom: null } : {}) });
       const note = `[Postbox] ${first.tooLarge ? SIZE_LIMIT_START_TEXT : FRESH_START_TEXT}\n\n`;
       turn = await hostTurn();
-      await this.run({ ctx, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, turn });
+      first = await this.run({ ctx, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, turn });
     }
+    if (!ctx.signal?.aborted && !first.missingSession && !first.missingForkPoint && !first.tooLarge) saveGuideRevision(ctx, message);
   }
 
   /**

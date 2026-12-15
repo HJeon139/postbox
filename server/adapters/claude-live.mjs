@@ -13,6 +13,7 @@ import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
 import { windowFor } from './context-usage.mjs';
 import { folderOf } from './folder.mjs';
+import { saveGuideRevision } from './persona-guide.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf } from './setup.mjs';
@@ -189,7 +190,18 @@ class LiveTurns {
       new Promise((resolve, reject) => {
         const mapper = mapperFor(ctx);
         const stop = stopOnAbort(ctx.signal, () => this.stopWith(Array.isArray(ctx.signal.reason?.keepJobs) ? ctx.signal.reason.keepJobs : []));
-        this.writing = { ctx, mapper, settle: (/** @type {any} */ err) => (err ? reject(err) : resolve({})), stop, written: true, owed: [{ own: true }] };
+        this.writing = {
+          ctx,
+          mapper,
+          settle: (/** @type {any} */ err) => {
+            if (err) return reject(err);
+            if (!ctx.signal.aborted) saveGuideRevision(ctx, message);
+            resolve({});
+          },
+          stop,
+          written: true,
+          owed: [{ own: true }],
+        };
         this.stdinRead.wrote();
         // Recorded, in UAT recording mode, once the write succeeded, as the first turn’s is (prompt-sent.mjs, #1528).
         this.child.stdin.write(userLine(prompt), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
