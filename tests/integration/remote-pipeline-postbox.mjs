@@ -29,21 +29,23 @@ export function forbidden() {
   return { calls, kill: no('kill'), listProcesses: async () => no('ps')(), spawnImpl: no('spawn') };
 }
 
+/** The Claude Code agent the pipeline’s tests run. */
+const CLAUDE = {
+  adapter: (/** @type {ReturnType<typeof forbidden>} */ f) =>
+    new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-remote-never', spawnImpl: f.spawnImpl, kill: f.kill, listProcesses: f.listProcesses }),
+  persona: { handle: 'coder', backend: 'claude-code' },
+  patch: { permissionMode: 'ask' },
+};
+
 /**
  * A Postbox on `store`, whose host manager’s ssh is the machine’s spawn. A new store gets the host (installed there by
  * rt.installHost), a Claude Code persona placed on it that asks before acting, and a thread; a store from before (a
  * restart) has them.
  * @param {ReturnType<typeof machine>} m @param {any[]} postboxes @param {Store} [store]
+ * @param {{ adapter: (f: ReturnType<typeof forbidden>) => any, persona: any, patch: any }} [agent]  another backend’s agent
  */
-export async function postbox(m, postboxes, store = new Store(null)) {
+export async function postbox(m, postboxes, store = new Store(null), { adapter, persona: who, patch } = CLAUDE) {
   const f = forbidden();
-  const claude = new ClaudeCodeAdapter({
-    bin: 'claude',
-    workRoot: '/tmp/pb-remote-never',
-    spawnImpl: f.spawnImpl,
-    kill: f.kill,
-    listProcesses: f.listProcesses,
-  });
   /** @type {Runtime} */
   let rt;
   const hosts = createHostManager({
@@ -56,7 +58,7 @@ export async function postbox(m, postboxes, store = new Store(null)) {
   });
   rt = new Runtime({
     store,
-    adapters: new AdapterRegistry().register(claude),
+    adapters: new AdapterRegistry().register(adapter(f)),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, build: { version: VERSION } },
     hosts,
   });
@@ -82,8 +84,8 @@ export async function postbox(m, postboxes, store = new Store(null)) {
     p.host = rt.addHost({ name: HOST, settings: { claudePath: m.claude, detach: 'setsid' } });
     const installed = await rt.installHost(p.host.id);
     assert.deepEqual(installed, { ok: true, installed: true, version: VERSION });
-    const persona = rt.createPersona({ handle: 'coder', backend: 'claude-code', remote: { hostId: p.host.id } });
-    store.emit('persona', { ...rt.persona(persona.id), permissionMode: 'ask' });
+    const persona = rt.createPersona({ ...who, remote: { hostId: p.host.id } });
+    store.emit('persona', { ...rt.persona(persona.id), ...patch });
     rt.createThread({ projectId: 'p1', title: 'T', personaIds: [persona.id] });
   }
   p.t = Object.values(store.state.threads)[0];

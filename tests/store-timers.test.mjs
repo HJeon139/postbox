@@ -23,7 +23,7 @@ import { test } from 'node:test';
 
 /** file → number of timer mentions (SITE), each file placed in the timers table (the 1b PR body). */
 const PLACED = {
-  'adapters/agy-cli-probes.mjs': 2, // kills a CLI probe: no store
+  'adapters/agy-cli-probes.mjs': 1, // kills a CLI probe: no store
   'adapters/agy-context.mjs': 1, // stops the context metadata probe: no store
   'adapters/agy-subagents.mjs': 1, // reads a subagent’s log while its turn runs, and stops at its end: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store

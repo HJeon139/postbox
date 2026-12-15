@@ -5,6 +5,8 @@
 // MCP tool for the rest. In Auto it also allows routine commands, gh’s issue and pull request commands, web searches
 // and public fetches, and MCP tools outside Postbox (server/remote/host/agy-auto.mjs); with Shell, reads and edits anywhere
 // but Antigravity’s own files (#1710), and without it, asks before an edit in .git.
+// On a remote host (#2315) the same script runs beside agy there, told its turn by POSTBOX_AGY_TURN, and asks through the
+// turn’s shim (agy-hook-ask.mjs).
 // Fails closed to { decision: "deny", reason } on any error; never outputs ask, force_ask or empty stdout, which agy
 // fails open on under --dangerously-skip-permissions.
 
@@ -18,6 +20,7 @@ import { CARD_WAIT_MS, POSTBOX_SERVER } from '../../../shared/postbox-server.mjs
 import { cutText } from '../../../shared/text-parts.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
 import { decideBypass } from './agy-bypass.mjs';
+import { askShim } from './agy-hook-ask.mjs';
 import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
 import { stepId } from './agy-step.mjs';
 
@@ -258,22 +261,20 @@ async function evaluateHook(stdinText, { cwd = process.cwd(), env = process.env,
   const from = typeof event?.cwd === 'string' && isAbsolute(event.cwd) ? event.cwd : cwd;
   const check = decideAgyTool(event, { mode, folders, reads, cwd: from, scriptPath, home, ...personaOf(env) });
   if (check.decision === 'allow' || check.decision === 'deny') return check;
-  if (!mcpUrl) return { decision: 'deny', reason: 'Postbox’s MCP URL is missing, so the hook couldn’t ask for permission.' };
+  const turn = env.POSTBOX_AGY_TURN || '';
+  if (!mcpUrl && !turn) return { decision: 'deny', reason: 'Postbox’s MCP URL is missing, so the hook couldn’t ask for permission.' };
   // The call’s id as the turn’s stream shows it, so Postbox holds the prompt to that call (#907).
   const step = { conversation_id: event?.conversationId, step_index: event?.stepIdx };
   if (typeof step.conversation_id !== 'string' || !step.conversation_id || !Number.isInteger(step.step_index))
     return { decision: 'deny', reason: 'agy didn’t say which step this call is, so Postbox’s hook couldn’t ask for permission.' };
   const requestId = `agy-hook-${randomUUID()}`;
-  const res = await fetchImpl(mcpUrl, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: requestId,
-      method: 'tools/call',
-      params: { name: 'permission_prompt', arguments: { tool_name: check.toolName, input: check.input, tool_use_id: stepId(step) } },
-    }),
+  const body = JSON.stringify({
+    jsonrpc: '2.0',
+    id: requestId,
+    method: 'tools/call',
+    params: { name: 'permission_prompt', arguments: { tool_name: check.toolName, input: check.input, tool_use_id: stepId(step) } },
   });
+  const res = turn ? await askShim(turn, body) : await fetchImpl(mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
   if (!res?.ok) return { decision: 'deny', reason: `Postbox returned HTTP ${res?.status ?? 'error'} for the permission request.` };
   const rpc = /** @type {any} */ (await res.json());
   if (rpc?.id !== requestId || rpc?.error || rpc?.result?.isError)

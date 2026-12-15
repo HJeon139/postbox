@@ -172,7 +172,7 @@ test('#120: left out, the server makes the real host manager, keeping tokens in 
   assert.throws(() => arrange.hostLink(server.rt, h2.id), /closed its host connections/);
 });
 
-test('#120: Claude Code, Kiro CLI and Codex are listed without their CLI here, marked not local, and this computer’s list leaves them out', async () => {
+test('#120: Claude Code, Kiro CLI, Codex and Antigravity are listed without their CLI here, marked not local, and this computer’s list leaves them out', async () => {
   const own = tempDir('pb-hosts-probes-');
   const none = async () => null;
   // Only Claude Code is on this computer; nothing is probed for real.
@@ -187,10 +187,10 @@ test('#120: Claude Code, Kiro CLI and Codex are listed without their CLI here, m
     const state = await fakeRequest(server.handle, { host: `127.0.0.1:${PORT + 2}`, path: '/api/state' });
     const { adapters, backends } = state.json.config;
     assert.deepEqual(adapters, ['mock', 'claude-code'], 'the backends that run on this computer');
-    assert.deepEqual(Object.keys(backends).sort(), ['claude-code', 'codex', 'kiro-cli', 'mock']);
+    assert.deepEqual(Object.keys(backends).sort(), ['antigravity-cli', 'claude-code', 'codex', 'kiro-cli', 'mock']);
     assert.deepEqual(
-      ['mock', 'claude-code', 'kiro-cli', 'codex'].map((n) => backends[n].local),
-      [true, true, false, false],
+      ['mock', 'claude-code', 'kiro-cli', 'codex', 'antigravity-cli'].map((n) => backends[n].local),
+      [true, true, false, false, false],
     );
     assert.ok(backends.codex.remote, 'Codex can run on a host');
     const h = server.rt.addHost({ name: 'host.example.com' });

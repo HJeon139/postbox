@@ -4,12 +4,12 @@
 
 import { turnEnv } from './daemon-login.mjs';
 import { send } from './daemon-reply.mjs';
-import { claudeModels, codexModels, kiroModels } from './harness-models.mjs';
+import { agyModels, claudeModels, codexModels, kiroModels } from './harness-models.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
 
 /** Each harness’s lister, by the adapter’s name (HARNESSES). */
-const LISTERS = { 'claude-code': claudeModels, 'kiro-cli': kiroModels, codex: codexModels };
+const LISTERS = { 'claude-code': claudeModels, 'kiro-cli': kiroModels, codex: codexModels, 'antigravity-cli': agyModels };
 
 /**
  * `models`: runs the lister for the harness’s program, the one the welcome reported, and answers `listed`. It runs

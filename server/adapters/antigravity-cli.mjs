@@ -75,11 +75,13 @@ import { agyHookVars } from './agy-hook-env.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
+import { deliverOnHost } from './agy-remote.mjs';
 import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
 import { agySubagents } from './agy-subagents.mjs';
 import { nameOf, stepId, toolOf } from './agy-tools.mjs';
 import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
+import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { noCompaction } from './no-compaction.mjs';
@@ -89,7 +91,7 @@ import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, 
 import { stderrTail } from './stderr-tail.mjs';
 import { agyResult } from './work-calls.mjs';
 
-export { modelIds } from './agy-model-ids.mjs';
+export { agyModelIds as modelIds } from '../../shared/model-ids.mjs';
 // exitError and resetIn moved to agy-errors.mjs, and findAgy, agyVersion and agyModels to agy-cli-probes.mjs; kept
 // here for those that import them from this module.
 export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL, agyModels, agyVersion, exitError, findAgy, resetIn };
@@ -237,7 +239,7 @@ const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null, io?: { brain?: string, everyMs?: number } }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null, io?: { brain?: string | null, everyMs?: number } }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
  *   windowOf: a model’s context window, if known (agy-context.mjs, #2041)
  */
@@ -486,8 +488,8 @@ export class AntigravityCliAdapter {
   }
 
   /** The models its harness offers, for the model field (server/model-lists.mjs). Empty if it can’t list. */
-  listModels() {
-    return agyModels(this.bin, { spawnImpl: this.spawn });
+  listModels(listed = () => agyModels(this.bin, { spawnImpl: this.spawn })) {
+    return listed();
   }
 
   /** The card for a prompt from its hook, made from the stream’s call, or null when they disagree (agy-prompt-card.mjs, #907). */
@@ -497,10 +499,13 @@ export class AntigravityCliAdapter {
 
   /** The folder the agent works in: its own worktree of the project’s repository, else the project’s or its own (agent-worktree.mjs, #1709, #1856). */
   folderFor(persona, project) {
+    // One on a host works there, so it has no worktree here: your `!` commands run in the project’s folder, as for the rest.
+    if (persona?.remote?.hostId) return agentFolder(persona, project, this.workRoot);
     return agentWorktree(persona, project, this.workRoot, { git: this.git });
   }
 
   async deliver(session, message, ctx) {
+    if (ctx.remote) return deliverOnHost(this, session, message, ctx, agyRules);
     const persona = ctx.persona;
     const at = await agentPlace(persona, ctx.project, this.workRoot, { git: this.git });
     const cwd = at.folder;
@@ -583,29 +588,32 @@ export class AntigravityCliAdapter {
   }
 
   /**
-   * @param {{ ctx: any, cwd: string, addDirs: string[], reads?: string[], prompt: string, guide?: string, sessionId: string|null, wrote?: boolean, hookConfirmed?: boolean }} turn
+   * @param {{ ctx: any, cwd: string, addDirs: string[], reads?: string[], prompt: string, guide?: string, sessionId: string|null, wrote?: boolean, hookConfirmed?: boolean,
+   *   host?: { spawn: any, windowOf: (model: string) => number|null, send: (child: any, prompt: string) => void } | null }} turn  host: a turn on a host (agy-remote.mjs)
    * @returns {Promise<{ missingSession?: boolean, endedOnRefusal?: string|null, wrote?: boolean, model?: string|null }>}
    */
-  async run({ ctx, cwd, addDirs, reads = ctx.readFiles ?? [], prompt, guide, sessionId, wrote = false, hookConfirmed = false }) {
-    await this.windows.settled(sessionId); // agy can’t open a session its context lookup still reads (#2041)
+  async run({ ctx, cwd, addDirs, reads = ctx.readFiles ?? [], prompt, guide, sessionId, wrote = false, hookConfirmed = false, host = null }) {
+    if (!host) await this.windows.settled(sessionId); // agy can’t open a session its context lookup still reads (#2041)
     if (ctx.signal.aborted) return {};
     const persona = ctx.persona;
     const model = agyModel(persona, this.capabilities.models);
     const effort = agyEffort(model, effortOf(persona));
-    const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed });
-    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, windowOf: (m) => this.windows.of(this.version, m) });
+    const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
+    const windowOf = host?.windowOf ?? ((/** @type {string} */ m) => this.windows.of(this.version, m));
+    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, windowOf, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
     const env = hookConfirmed ? { ...this.env, ...hookVars } : this.env;
     return new Promise((resolve, reject) => {
       let child;
       try {
         // Its own process group, so Stop reaches everything it started (#126).
-        child = this.spawn(this.bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+        child = (host?.spawn ?? this.spawn)(this.bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       } catch (e) {
         reject(agyStartError(e, prompt, this.bin));
         return;
       }
-      recordOnceSpawned(ctx, child, { guide, text: prompt });
+      if (host) host.send(child, prompt);
+      else recordOnceSpawned(ctx, child, { guide, text: prompt });
       const c = child;
       const exited = new Promise((r) => {
         c.once('exit', r);

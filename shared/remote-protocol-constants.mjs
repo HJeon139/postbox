@@ -45,6 +45,8 @@ export const REMOTE_LIMITS = Object.freeze({
   files: 8,
   fileBytes: 4 * MiB,
   filesBytes: 8 * MiB,
+  /** An Antigravity turn’s plugin: its rules, its server and Postbox’s skills (start.agentPlugin). */
+  pluginFiles: 64,
   /**
    * The person’s files one `start` carries (start.attachments), and their size as decoded bytes, one and in all. They
    * go as base64, a third larger, so a start with files, argv and env at their limits (8 + 1 + 2 MiB) and attachments
@@ -89,7 +91,7 @@ export const HOST_ENFORCED = Object.freeze(
 export const HOST_DEFAULTS = Object.freeze(Object.fromEntries(HOST_ENFORCED.map((k) => [k, defaultHostSettings()[k]])));
 
 /** The harnesses a host can run, by the adapter’s `name`. */
-export const HARNESSES = Object.freeze(/** @type {const} */ (['claude-code', 'kiro-cli', 'codex']));
+export const HARNESSES = Object.freeze(/** @type {const} */ (['claude-code', 'kiro-cli', 'codex', 'antigravity-cli']));
 /** @typedef {typeof HARNESSES[number]} Harness */
 
 /**
@@ -100,7 +102,12 @@ export const SIGN_IN_STATES = Object.freeze(/** @type {const} */ (['signed-in', 
 /** @typedef {typeof SIGN_IN_STATES[number]} SignInState */
 
 /** What the person runs on the host to sign a harness in (#1608), as each harness’s own CLI names it. */
-export const LOGIN_COMMANDS = Object.freeze({ 'claude-code': 'claude auth login', codex: 'codex login', 'kiro-cli': 'kiro-cli login' });
+export const LOGIN_COMMANDS = Object.freeze({
+  'claude-code': 'claude auth login',
+  codex: 'codex login',
+  'kiro-cli': 'kiro-cli login',
+  'antigravity-cli': 'agy login',
+});
 
 /** How a turn’s stdin is fed (the design’s “A turn doesn’t depend on anything staying connected”). */
 export const STDIN_KINDS = Object.freeze(/** @type {const} */ (['file', 'none', 'held']));

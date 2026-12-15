@@ -65,6 +65,21 @@ test('#1608 a host’s card says which harness isn’t signed in there, with the
   expect(await axe(page)).toEqual([]);
 });
 
+test('#2315 a host’s card has Antigravity among what it found, its sign-in, and no setting for its path when it’s missing', async ({ page }) => {
+  const host = hostWith('gemini.example.com', { 'antigravity-cli': 'signed-out' });
+  const settings = await openSettings(page, () => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
+  await settings.getByRole('option').filter({ hasText: host.name }).click();
+  const card = settings.getByRole('region', { name: host.name, exact: true });
+  const line = card.getByLabel(`What Postbox found on ${host.name}`).locator('dt', { hasText: 'Antigravity CLI' }).locator('xpath=following-sibling::dd[1]');
+  await expect(line, 'missing: where to install it, not a path the settings don’t have').toHaveText('Not found. Install it there.');
+  const status = started.hosts.status(host.id);
+  const harnesses = [...status.welcome.harnesses, found('antigravity-cli', 'agy')];
+  started.hosts.set(host.id, { ...status, welcome: { ...status.welcome, harnesses } });
+  await expect(line).toContainText('/agy. Not signed in');
+  await expect(card.locator('.ho-signin code')).toHaveText('agy login');
+  await expectTidyText(page, 'the host’s card with Antigravity signed out');
+});
+
 test('#1608 placing an agent on a host where its harness isn’t signed in says so under Runs on, with the command', async ({ page }) => {
   const host = hostWith('build.example.com', { codex: 'signed-out' });
   const persona = started.app.rt.createPersona({ handle: 'on-build', backend: 'codex', remote: { hostId: host.id } });

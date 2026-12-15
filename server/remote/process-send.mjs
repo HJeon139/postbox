@@ -15,6 +15,29 @@ export function send(p, type, body) {
   return p.conn.send(p.build(type, body)) === true;
 }
 
+/**
+ * A new turn’s start, all but its ID, from what remoteSpawn was given and the CLI’s arguments: what it carries besides
+ * its files only when there is some.
+ * @param {{ harness: string, folder: string, stdin: import('./process.mjs').StdinKind, env?: Record<string, string>,
+ *   files?: import('./process.mjs').TurnFile[], agentFile?: import('./process.mjs').AgentFile, agentPlugin?: import('./process.mjs').AgentPlugin,
+ *   attachments?: import('./process.mjs').Attachment[], claudeCheck?: { denyPrompts: boolean } }} o
+ * @param {readonly string[]} args
+ */
+export function startOf({ harness, folder, stdin, env = {}, files = [], agentFile, agentPlugin, attachments = [], claudeCheck }, args) {
+  return {
+    harness,
+    folder,
+    argv: [...args],
+    env: { ...env },
+    stdin,
+    files: [...files],
+    ...(agentFile ? { agentFile: { ...agentFile } } : {}),
+    ...(agentPlugin ? { agentPlugin: { ...agentPlugin } } : {}),
+    ...(attachments.length ? { attachments: attachments.map((x) => ({ ...x })) } : {}),
+    ...(claudeCheck ? { claudeCheck: { ...claudeCheck } } : {}),
+  };
+}
+
 /** start’s files: the caller’s, and for a file stdin the message. @param {string | null} text @param {RemoteProcess} p */
 export function startFiles(p, text) {
   const b = /** @type {NonNullable<typeof p.startBody>} */ (p.startBody);

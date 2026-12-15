@@ -38,6 +38,7 @@ import {
   checkRequest,
   checkSettings,
 } from './remote-protocol-parts.mjs';
+import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
 
 export const POSTBOX_CHANNELS = {
   /** Postbox → daemon, over the SSH channel’s stdin. */
@@ -50,9 +51,9 @@ export const POSTBOX_CHANNELS = {
       opt(m.instance, (v) => token(v, 'hello.instance')) ||
       opt(m.takeover, (v) => bool(v, 'hello.takeover')) ||
       opt(m.settings, (v) => checkSettings(v)),
-    /** { turn, harness, folder, argv, env, stdin, files, agentFile?, attachments?, claudeCheck? } */
+    /** { turn, harness, folder, argv, env, stdin, files, agentFile?, agentPlugin?, attachments?, claudeCheck? } */
     start: (m) =>
-      fields(m, 'start', ['turn', 'harness', 'folder', 'argv', 'env', 'stdin', 'files'], ['agentFile', 'attachments', 'claudeCheck']) ||
+      fields(m, 'start', ['turn', 'harness', 'folder', 'argv', 'env', 'stdin', 'files'], ['agentFile', 'agentPlugin', 'attachments', 'claudeCheck']) ||
       turnId(m.turn, 'start.turn') ||
       oneOf(m.harness, 'start.harness', HARNESSES) ||
       hostPath(m.folder, 'start.folder') ||
@@ -64,6 +65,9 @@ export const POSTBOX_CHANNELS = {
         ? `A turn that reads its stdin from a file must send ${MESSAGE_FILE} in start.files.`
         : '') ||
       opt(m.agentFile, (v) => (m.harness === 'kiro-cli' ? checkAgentFile(v) : `start.agentFile is only for kiro-cli; this start is for ${m.harness}.`)) ||
+      opt(m.agentPlugin, (v) =>
+        m.harness === 'antigravity-cli' ? checkAgentPlugin(v) : `start.agentPlugin is only for antigravity-cli; this start is for ${m.harness}.`,
+      ) ||
       opt(m.attachments, (v) => checkAttachments(v)) ||
       // The claude version floor a daemon that checks claude holds the turn to (#1084), for claude only.
       opt(m.claudeCheck, (v) =>

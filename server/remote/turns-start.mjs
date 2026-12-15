@@ -164,7 +164,7 @@ function startable(rts, se, persona, host) {
   const adapter = rts.rt.adapters.get(persona.backend);
   if (!adapter?.capabilities?.remote)
     throw new Error(
-      `@${se.handle}’s backend (${persona.backend}) can’t run on a remote host. Choose Claude Code, Kiro CLI or Codex, or run it on this computer.`,
+      `@${se.handle}’s backend (${persona.backend}) can’t run on a remote host. Choose Claude Code, Kiro CLI, Codex or Antigravity, or run it on this computer.`,
     );
   if (!host) throw new Error(`@${se.handle}’s host was removed, so this turn couldn’t start. Choose another host for it, or this computer.`);
   if (!rts.hosts) throw new Error(`Postbox isn’t set up to reach remote hosts, so @${se.handle}’s turn on ${host.name} couldn’t start.`);

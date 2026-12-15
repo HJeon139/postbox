@@ -174,11 +174,16 @@ function openStdin(s, file) {
 /**
  * Starts the harness from start.json, never through a shell. A held stdin closes on SIGINT or SIGTERM (the header).
  * Returns the child, the held pipe while it’s open, and how to let it go once the harness exits.
- * @param {{ program: string, argv: string[], env: Record<string, string>, folder: string }} s
+ * @param {{ program: string, argv: string[], env: Record<string, string>, folder: string, cwd?: string }} s
  * @param {number | 'ignore' | 'pipe'} stdin @param {number} outFd @param {number} errFd
  */
 function startHarness(s, stdin, outFd, errFd) {
-  const child = childProcess.spawn(s.program, s.argv, { cwd: s.folder, env: { ...process.env, ...s.env }, detached: false, stdio: [stdin, outFd, errFd] });
+  const child = childProcess.spawn(s.program, s.argv, {
+    cwd: s.cwd ?? s.folder,
+    env: { ...process.env, ...s.env },
+    detached: false,
+    stdio: [stdin, outFd, errFd],
+  });
   if (typeof stdin === 'number') closeSync(stdin);
   const pipe = child.stdin;
   let pipeOpen = !!pipe;

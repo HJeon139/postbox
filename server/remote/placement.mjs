@@ -7,11 +7,12 @@ import { INVISIBLE } from '../../shared/invisible.mjs';
 import { lookedText } from '../../shared/remote-protocol.mjs';
 import { clipText, httpError } from '../helpers.mjs';
 
-/** A harness’s name for the person, and the host setting that names its path (shared/remote-settings.mjs). */
-const HARNESS_LABELS = /** @type {Record<string, [string, string]>} */ ({
+/** A harness’s name for the person, and the host setting that names its path (shared/remote-settings.mjs), or null for one with none. */
+const HARNESS_LABELS = /** @type {Record<string, [string, string | null]>} */ ({
   'claude-code': ['Claude Code', 'claudePath'],
   'kiro-cli': ['Kiro CLI', 'kiroPath'],
   codex: ['Codex', 'codexPath'],
+  'antigravity-cli': ['Antigravity CLI', null],
 });
 
 /**
@@ -27,7 +28,7 @@ function checkHarness(hosts, h, backend) {
   const looked = found?.looked?.length ? ` Postbox’s daemon looked in ${lookedText(found)}.` : '';
   throw httpError(
     422,
-    `${label} isn’t installed on ${h.name}, so this agent can’t run there.${looked} Install it there, or set ${setting} in the host’s settings.`,
+    `${label} isn’t installed on ${h.name}, so this agent can’t run there.${looked} Install it there${setting ? `, or set ${setting} in the host’s settings` : ''}.`,
   );
 }
 
@@ -108,7 +109,7 @@ export class Placement {
 
   /**
    * The backends that run on this computer: every registered one but those registered to run only on a host (the
-   * registry’s here: false). Claude Code, Kiro CLI and Codex are registered that way when their CLI isn’t found
+   * registry’s here: false). Claude Code, Kiro CLI, Codex and Antigravity are registered that way when their CLI isn’t found
    * (server/index.mjs), since an agent can still run them on a host.
    */
   localBackends() {
@@ -128,7 +129,7 @@ export class Placement {
 
   /**
    * Where a persona runs: null for this computer, or { hostId } for a host Postbox knows. Only a backend that says how
-   * it runs remotely (capabilities.remote: Claude Code, Kiro CLI and Codex) can run on a host.
+   * it runs remotely (capabilities.remote) can run on a host.
    * @param {unknown} remote @param {string} backend  a registered backend @returns {{ hostId: string } | null}
    */
   placement(remote, backend) {
@@ -145,7 +146,7 @@ export class Placement {
       const can = this.adapters.names().filter((n) => this.adapters.get(n).capabilities?.remote);
       throw httpError(
         422,
-        `“${clipName(backend)}” runs only on this computer, so this agent can’t run on ${h.name}. ${can.length ? `Backends here that can run on a host: ${can.join(', ')}.` : 'Claude Code, Kiro CLI and Codex can run on a host, and none of them is on this computer.'}`,
+        `“${clipName(backend)}” runs only on this computer, so this agent can’t run on ${h.name}. ${can.length ? `Backends here that can run on a host: ${can.join(', ')}.` : 'Claude Code, Kiro CLI, Codex and Antigravity can run on a host, and none of them is on this computer.'}`,
       );
     }
     checkHarness(this.hosts, h, backend);
