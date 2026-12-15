@@ -119,5 +119,6 @@ function noteGap(store, from, to, seg, n) {
   const count = to - from + 1;
   const lost = store.lost ?? { from, to, count: 0 };
   store.lost = { from: Math.min(lost.from, from), to: Math.max(lost.to, to), count: lost.count + count };
+  store.state.incomplete = true; // a snapshot keeps it, when the log no longer shows the gap (#2230)
   console.warn(`The event log lost events ${from} to ${to} (${count}) before line ${n + 1} of ${seg.name}. Postbox starts without them.`);
 }

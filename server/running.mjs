@@ -208,6 +208,12 @@ export class Running {
     return Promise.race([execution.gone, this.release]);
   }
 
+  /** Settles once no deleted session has a stopped turn exiting or a live process (#2230). @param {(sessionId: string) => boolean} exists */
+  exitsOfDeleted(exists) {
+    const gone = [...new Set([...this.exiting.keys(), ...this.executions.keys()])].filter((id) => !exists(id));
+    return Promise.all(gone.flatMap((id) => [this.afterExit(id), this.processExit(id)]));
+  }
+
   /** Settles every wait for a stopped turn’s exit: Postbox, shutting down, waits for those processes no longer. */
   releaseWaits() {
     this.released = true;

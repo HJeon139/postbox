@@ -53,10 +53,10 @@ export const worktreesRootFor = (workRoot) => join(dirname(workRoot), 'worktrees
 export const branchFor = (persona, project) =>
   `postbox/${folderName(project.id ?? 'project')}-${persona.handle}${persona.id ? `-${folderName(persona.id)}` : ''}`;
 
-/** How long a worktree add may take: it checks out every file, which a large repository needs time for. */
-const ADD_TIMEOUT_MS = 5 * 60_000;
-/** How long git may take for these arguments: a worktree add gets ADD_TIMEOUT_MS, anything else runGit’s own. @param {string[]} args */
-export const gitTimeoutFor = (args) => (args.includes('worktree') && args.includes('add') ? { timeoutMs: ADD_TIMEOUT_MS } : {});
+/** How long git may take over a whole worktree: it writes, deletes or reads every file, which a large repository needs time for. */
+export const WHOLE_TIMEOUT_MS = 5 * 60_000;
+/** How long git may take for these arguments: adding or removing a worktree gets WHOLE_TIMEOUT_MS, anything else runGit’s own. @param {string[]} args */
+export const gitTimeoutFor = (args) => (args.includes('worktree') && (args.includes('add') || args.includes('remove')) ? { timeoutMs: WHOLE_TIMEOUT_MS } : {});
 /** git as Postbox runs it (ledger-git.mjs): an argument array, the repository’s hooks and filters off. @type {Git} */
 const defaultGit = (cwd, args) => runGit(cwd, args, gitTimeoutFor(args));
 

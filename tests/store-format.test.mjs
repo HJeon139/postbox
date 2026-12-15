@@ -72,6 +72,8 @@ const RELEASED = {
   3: 'a1122a16a6de0b96d7446a77615bdb4182be5ec9b5e2149f16ff08ecad834aa3',
   // The same types: a review’s comments are in a file of their own, which its item says the size of (#2217).
   4: 'a1122a16a6de0b96d7446a77615bdb4182be5ec9b5e2149f16ff08ecad834aa3',
+  // Adds file.erase, file.release and file.released: a deleted conversation’s files are released (#2230).
+  5: 'a883d6aa1d681eb0e8e71c0769026c6db8b40ba8ad2e7e38cff1f8be65c79043',
 };
 
 test('#683 DATA_FORMAT goes up with the event types: every type in EVENTS is in the newest format’s list', () => {

@@ -6,6 +6,7 @@ import { itemOf } from './item-index.mjs';
 import { CLOCK_EVENTS } from './run-clock.mjs';
 import { applyTurnArchive } from './state-archive.mjs';
 import { ASSET_EVENTS, ownAssetRooms } from './state-assets.mjs';
+import { FILE_EVENTS } from './state-files.mjs';
 import { putHost, putHostForget, putHostStatus } from './state-hosts.mjs';
 import { applyItemPatch, moveItem, withItem } from './state-items.mjs';
 import { addReply } from './state-replies.mjs';
@@ -56,6 +57,10 @@ export function emptyState() {
     // assets/ under the data folder. And the hashes committed prunes and erases released, until a load deletes them.
     assets: map(),
     assetReleases: map(),
+    // What erased conversations held until the server has read it, and the files it named until a load deletes them (#2230).
+    erased: map(),
+    fileReleases: map(),
+    incomplete: false, // whether the log ever lost or rejected an event: then nothing is cleared on this state’s word (#2230)
     // Each room’s index of its assets, which the reducer keeps so a write’s checks look up instead of scanning.
     assetRooms: map(),
     // Each agent's inbox (designs/rooms-at-scale.md, “What an entry is”): per session, its entries in arrival order, each
@@ -137,8 +142,9 @@ export const PUBLIC_STATE_KEYS = Object.freeze([
 /** The keys a state has only once an event makes them, so a state without one carries nothing for it (#1526). */
 export const LAZY_STATE_KEYS = Object.freeze(['clocks']);
 // What apps published for their agents (#1478): read only by read_app, so no page is sent a copy of each publish.
-// And the notes apps sent them without a click (#1488), read only by read_app too.
-export const PRIVATE_STATE_KEYS = Object.freeze(['published', 'appNotes']);
+// And the notes apps sent them without a click (#1488), read only by read_app too. What an erased conversation held and
+// the files it released (#2230) are the server’s own housekeeping.
+export const PRIVATE_STATE_KEYS = Object.freeze(['published', 'appNotes', 'erased', 'fileReleases', 'incomplete']);
 
 /** The names the event stream gives its own frames (server/live-streams.mjs). None is ever an event type. */
 export const STREAM = Object.freeze({ cursor: 'cursor', status: 'status', epoch: 'epoch', resync: 'resync', header: 'header', live: 'live' });
@@ -216,6 +222,7 @@ export const EVENTS = Object.freeze({
   'host.forget': { apply: putHostForget, public: true },
   quota: { apply: put('quota'), public: true },
   ...ASSET_EVENTS,
+  ...FILE_EVENTS,
   ...CLOCK_EVENTS,
 });
 
