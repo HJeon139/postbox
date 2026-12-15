@@ -2,6 +2,7 @@
 // ceiling (designs/architecture/code-size.md, “Module and function size”).
 
 import { isQuietTool } from '../tool-labels.mjs';
+import { clip } from './agy-refusals.mjs';
 import { AGY_SERVER } from './agy-settings.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 
@@ -57,3 +58,7 @@ export function toolOf(step) {
   if (as && Object.values(input).every((v) => typeof v === 'string' && v)) return { name: as[0], input, quiet: false };
   return { name, input: {}, quiet: false };
 }
+
+/** A step’s name: Claude Code’s for a tool Postbox knows, else agy’s name for it, spaced out. @param {{ name: string, input: any }} tool */
+export const nameOf = ({ name, input }) =>
+  name.startsWith('mcp__') || Object.keys(input).length || name === 'ToolSearch' ? name : clip(name.replace(/_/g, ' '), 80);

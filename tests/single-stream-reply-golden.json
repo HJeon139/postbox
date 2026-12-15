@@ -450,6 +450,19 @@
   "antigravity-cli/resume-after-failure.jsonl": { "8": "You asked: “What is the chemical formula for water?”", "9": "\n" },
   "antigravity-cli/resume.jsonl": { "3": "BLUE-HERON-7", "4": "\n" },
   "antigravity-cli/retried-then-refused.jsonl": {},
+  "antigravity-cli/subagent.jsonl": {
+    "8": "Started both subagents and waiting f",
+    "9": "or their results.",
+    "10": "\n",
+    "12": "Received the",
+    "13": " counts for ",
+    "14": "`a.txt` and `b.",
+    "15": "txt`; still ",
+    "16": "waiting for the second subagent to finish `c.txt",
+    "17": "` and `c-count.txt`.\n",
+    "25": "\n\nBoth subagents finished: ",
+    "26": "a.txt has 7 lines, b.txt 8 and c.txt 9."
+  },
   "claude-code/background-done.jsonl": {
     "25": "started",
     "46": "\n\n",
