@@ -19,12 +19,12 @@ import './narrow-confirm.mjs';
 import { mountPane } from './pane.mjs';
 import { canonical } from './pane-route.mjs';
 import './quota-reset.mjs';
-import { theme } from './sandbox-libs.mjs';
 import { mountEmptyProject, mountRail, mountThreads, railHidden, topbar } from './shell.mjs';
 import { mountComposer, mountTranscript } from './thread.mjs';
 import { refreshTop, topbarChanged } from './topbar-refresh.mjs';
 import { initHoverCards, navigate, route, say, setAttention } from './ui.mjs';
 import { shownOr } from './view-boundary.mjs';
+import { reportView } from './view-presence.mjs';
 
 const root = $('#root');
 let mounted = [];
@@ -64,7 +64,7 @@ function render({ rebuild = false, waited = undefined } = {}) {
     current = r;
     pane.set(r);
     document.getElementById('work-button')?.setAttribute('aria-pressed', String(r.slot === 'work'));
-    view(r.threadId);
+    reportView(r.threadId, () => conversation);
     return;
   }
   if (heldForItems(r, rebuild, waited)) return;
@@ -135,30 +135,12 @@ function render({ rebuild = false, waited = undefined } = {}) {
   root.replaceChildren(shell);
   pane.set(r);
   requestAnimationFrame(() => tr.settle());
-  view(t.id);
+  reportView(t.id, () => conversation);
   setAttention(needsYou().length, t.title);
 }
 
-// Tell the server which thread is open, so finished replies there don’t count as unread.
-let viewTimer = 0;
-function view(threadId) {
-  clearInterval(viewTimer);
-  const ping = () => {
-    if (document.visibilityState !== 'visible' || route().threadId !== threadId) return;
-    // With the window’s size and theme, and how wide the conversation is beside the rail and any pane, which view_app
-    // renders apps at (#95).
-    const column = conversation?.isConnected ? conversation.clientWidth : undefined;
-    const at = JSON.stringify({ width: innerWidth, height: innerHeight, column, theme: theme() });
-    fetch(`/api/threads/${threadId}/view`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: at }).catch(() => {});
-    // A thread open in the panel is being read too.
-    const side = route().sideId;
-    if (side) fetch(`/api/threads/${side}/view`, { method: 'POST' }).catch(() => {});
-  };
-  ping();
-  viewTimer = setInterval(ping, 10000);
-}
 document.addEventListener('visibilitychange', () => {
-  if (current?.threadId) view(current.threadId);
+  if (current?.threadId) reportView(current.threadId, () => conversation);
 });
 
 // ── Color mode ──────────────────────────────────────────────────────────────────────────
