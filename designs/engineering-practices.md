@@ -27,8 +27,8 @@ It runs, in order:
 The browser half of the gate is the specs. A change that’s visible in the UI also gets a browser spec from whoever writes it: Playwright Test, in `tests/browser/*.spec.mjs` (architecture/browser-checks.md, “Browser checks on Playwright Test”, #303). Each spec file starts its own Postbox with `startPostbox()` from `tests/browser/postbox.mjs` and calls `failOnPageErrors(test)`. It waits with web-first assertions or `expect.poll`, never for a fixed time: Biome’s `no-fixed-waits` rule fails `npm run check` on `page.waitForTimeout` or `setTimeout` in a spec.
 
 ```bash
-npx playwright test --project=chromium                           # every spec
-POSTBOX_STREAM_LAG=300 npx playwright test --project=chromium    # with the server’s events late, as CI’s second pass
+npx playwright test                               # every spec
+POSTBOX_STREAM_LAG=300 npx playwright test         # with the server’s events late, as CI’s second pass
 ```
 
 CI runs every spec twice on each pull request, once normally and once with the server’s events late. There are no retries: one failure fails the run. Each pass is split into five shards by spec file (`npx playwright test --shard=1/5`), with the demo’s accessibility spec on two runners of its own, and all fourteen run at once; the check “Demo in Chrome, with accessibility checks” passes only when all of them did. A pull request that changes only docs (Markdown outside `server/personas/`, `designs/` and `LICENSE`) skips the browser specs, and that check passes.

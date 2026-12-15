@@ -19,8 +19,8 @@ Before you change files in a folder, read its `AGENTS.md` too. Some tools load i
 
 ```bash
 npm run check            # Biome, types, project lints, contrast, unit tests, and the tests that run npm and git
-npx playwright test --project=chromium      # the browser specs in tests/browser/
-POSTBOX_STREAM_LAG=300 npx playwright test --project=chromium   # with the server’s events 300 ms late, as CI runs it
+npx playwright test      # the browser specs in tests/browser/
+POSTBOX_STREAM_LAG=300 npx playwright test   # with the server’s events 300 ms late, as CI runs it
 ```
 
 - A change is done when `npm run check` exits 0. A change you can see in the UI also passes both browser runs, and adds or extends a browser spec in `tests/browser/` (designs/engineering-practices.md, “The gate”).

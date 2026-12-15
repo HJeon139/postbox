@@ -57,7 +57,7 @@ The root `AGENTS.md` carries these rules, short, for any agent working in the re
 
 **Gate.** Before you hand off, these pass in your worktree:
 - `npm run check`
-- `npx playwright test --project=chromium`, and again with `POSTBOX_STREAM_LAG=300`: every browser spec in `tests/browser/`, each file on a Postbox of its own. The lag holds the server’s events back 300 ms, so a spec that reads the page before it has heard a change fails here rather than now and then on main (#174). A change you can see in the UI adds or extends a spec, as the root `AGENTS.md` and engineering-practices.md, “The gate”, say.
+- `npx playwright test`, and again with `POSTBOX_STREAM_LAG=300`: every browser spec in `tests/browser/`, each file on a Postbox of its own. The lag holds the server’s events back 300 ms, so a spec that reads the page before it has heard a change fails here rather than now and then on main (#174). A change you can see in the UI adds or extends a spec, as the root `AGENTS.md` and engineering-practices.md, “The gate”, say.
 
 Then an adversarial review subagent goes through your diff against the practices doc, and you fix what it confirms, under the scope rule below.
 
@@ -138,7 +138,7 @@ A comment like `// refuses here (see wave 2 prompt, step 4)` fails correctness: 
 | Unit tests, with no network and no processes | `node:test` with `tests/guard.mjs` (`npm test`) |
 | The remote host’s programs as real processes: local child processes and Unix sockets only, never the network | `node:test` over `tests/integration/` (`npm run test:integration`), after `npm test` in `npm run check` |
 | Line coverage of the pure modules (the 90% target in architecture/code-quality.md) | Nothing. `npm run test:coverage` reports it and fails on no threshold |
-| Browser behavior | `npx playwright test --project=chromium`, normally and with `POSTBOX_STREAM_LAG=300`, in CI’s browser-specs jobs, three shards a pass, not in `npm run check` |
+| Browser behavior | `npx playwright test`, normally and with `POSTBOX_STREAM_LAG=300`, in CI’s browser-specs jobs, three shards a pass, not in `npm run check` |
 | No axe violations in any demo scene | `tests/browser/demo-a11y.spec.mjs`, with the other specs in CI’s browser-specs jobs |
 | Conventional Commits | `tools/lint-commits.mjs` on a pull request in CI; the local hook only after `npm run hooks` |
 | The project lints before each commit | `.githooks/pre-commit`, only after `npm run hooks`; CI runs the same lints in `npm run check` either way |
@@ -148,7 +148,7 @@ A comment like `// refuses here (see wave 2 prompt, step 4)` fails correctness: 
 
 ### Running the gate
 
-**Verify a change with `npm run check`, not with the commands it runs.** Its exit code is the one a claim of “clean” cites. Run one phase (`npm run lint`, `npm run typecheck`, `node --test --import ./tests/guard.mjs tests/store.test.mjs`) only to iterate on one failure, then run the whole gate again before you call the change done. A change you can see in the UI also passes `npx playwright test --project=chromium`, normally and with `POSTBOX_STREAM_LAG=300` (`npx playwright test --project=chromium <name>` to run some), and adds or extends a spec in `tests/browser/`.
+**Verify a change with `npm run check`, not with the commands it runs.** Its exit code is the one a claim of “clean” cites. Run one phase (`npm run lint`, `npm run typecheck`, `node --test --import ./tests/guard.mjs tests/store.test.mjs`) only to iterate on one failure, then run the whole gate again before you call the change done. A change you can see in the UI also passes `npx playwright test`, normally and with `POSTBOX_STREAM_LAG=300` (`npx playwright test <name>` to run some), and adds or extends a spec in `tests/browser/`.
 
 **Turn the hooks on when you set up a clone or a worktree.** Run `npm run hooks` first. It sets `core.hooksPath` to `.githooks` in the clone’s git config, which its worktrees share, so a commit checks its message (`commit-msg`) and runs `npm run lint:project` (`pre-commit`, about a second). It says so in one line, and first names what git stops running: a hook of your own in the clone’s `.git/hooks` (not git’s `.sample` files), or the other `core.hooksPath` it replaces, so you can move what you still need into `.githooks` (#787). A lint that fails stops the commit and names itself, from its last line `lint-<name>: <n> problem(s)`, so it’s fixed before CI fails on it (#508). The lints read the working tree, not what’s staged: an unstaged file a lint rejects stops an unrelated commit, and a staged one already fixed on disk goes through, for CI to catch. A merge and a rebase don’t run `pre-commit`. Only the person skips the hooks, with `git commit --no-verify`, and only in an emergency; CI still runs every lint. An agent never does: a failing hook means fix it and commit again.
 
@@ -454,7 +454,7 @@ Only 37% of pull requests passed their first review in late November 2026, and m
 Reviewers put off a change that looks large, so the body’s job is context, not an inventory. Decide what this reviewer has to judge, write that, and link the rest. Keep it under about 60 lines, reached by cutting content rather than rewording.
 1. **Background:** why the change is happening. Link the issue and the design section, name the requirement ids, and say if a decision moved while you worked. For anything concurrent, durable or security-relevant, give its invariants and its failure table (what is on disk, what a concurrent reader sees and what the person sees after a kill at each step), or say it does not apply and why.
 2. **Details:** what changed, top-down: where in the architecture, then the specific parts. A small Mermaid `flowchart` or `sequenceDiagram` when the change crosses modules. Add the security (the trust boundary, the files and permissions it touches, secrets, or “none”), the operations (upgrade and downgrade, logs, release note, rollback), and the class swept: where else the same defect could be, and what was found.
-3. **Testing:** how it was verified. Name each command and its result (`npm run check`, `npx playwright test --project=chromium` with and without `POSTBOX_STREAM_LAG=300`, the specs you added), and describe manual steps so a reviewer can replay them, down to the port and the message typed.
+3. **Testing:** how it was verified. Name each command and its result (`npm run check`, `npx playwright test` with and without `POSTBOX_STREAM_LAG=300`, the specs you added), and describe manual steps so a reviewer can replay them, down to the port and the message typed.
 4. **Declined:** what the review raised that you didn’t take on, with the reason, or the issue you filed; and what is not done here and what is unverified, named as such.
 
 End it with “🤖 Generated with [Claude Code](https://claude.com/claude-code)” when an agent wrote it.
