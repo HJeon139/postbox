@@ -8,12 +8,16 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
+import { agyHookVars } from '../server/adapters/agy-hook-env.mjs';
 import { AGY_REMOTE } from '../server/adapters/agy-remote.mjs';
 import { tryAgy } from '../server/adapters/agy-try.mjs';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
+import { runAgyHook } from '../server/remote/host/agy-hook.mjs';
+import { askShim } from '../server/remote/host/agy-hook-ask.mjs';
 import { createCleanup } from '../server/remote/host/cleanup.mjs';
 import { hostPaths, MESSAGE_FILE, message } from '../shared/remote-protocol.mjs';
 import { FOLDER, HOME, setup as kiroSetup, SHIM, startOf } from './kiro-cli-remote-fixture.mjs';
+import { setup as daemonSetup, hello, PROGRAMS_FOUND, startMsg, until } from './remote-daemon-setup.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const stream = (/** @type {string} */ name) =>
@@ -186,4 +190,68 @@ test('#2315 the host writes and deletes nothing through a link the agent left in
   writeFileSync(hostPaths(h.home, '0.10.0').turn('t1', '.agent-plugin.json'), JSON.stringify({ name: NAME }));
   await h.cl.dropOutside('t1');
   assert.ok(existsSync(join(theirs, 'plugins', 'postbox', '.turn')));
+});
+
+test('#2315 a start that fails after its plugin is written leaves no plugin, and the same turn can start again', async () => {
+  const agy = { name: 'antigravity-cli', path: '/home/user/.local/bin/agy', version: '1.5.31', looked: [] };
+  const s = daemonSetup({ findPrograms: async () => ({ ...structuredClone(PROGRAMS_FOUND), harnesses: [agy] }) });
+  try {
+    const c = await hello(s);
+    const plugin = join(s.home, 'postbox-work', NAME, '.agents', 'plugins', 'postbox');
+    const files = [{ path: 'rules/AGENTS.md', text: 'x' }];
+    const start = startMsg('t1', { harness: 'antigravity-cli', agentPlugin: { name: NAME, files, hook: false } });
+    const launching = Promise.withResolvers();
+    s.state.launching = launching.promise;
+    c.send('start', start);
+    await until(() => s.launches.length === 1, 'the launch');
+    assert.ok(existsSync(plugin), 'it’s there as its runner launches');
+    launching.reject(new Error('no more processes'));
+    assert.match((await c.msgs.next('error')).message, /no more processes/);
+    assert.ok(!existsSync(plugin));
+    s.state.launching = null;
+    c.send('start', start);
+    await c.msgs.next('started');
+    assert.ok(existsSync(plugin));
+  } finally {
+    await s.done();
+  }
+});
+
+// ── How the hook asks there ─────────────────────────────────────────────────────────
+
+/** A shim that answers a request with `lines` and ends. */
+const shimSaying = (/** @type {string[]} */ ...lines) =>
+  /** @type {any} */ (
+    () => {
+      const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() });
+      child.stdout.end(lines.map((l) => `${l}\n`).join(''), () => setImmediate(() => child.emit('close', 0)));
+      return child;
+    }
+  );
+const REQUEST = JSON.stringify({ jsonrpc: '2.0', id: 'q1', method: 'tools/call', params: {} });
+
+test('#2315 the hook’s question gets its own answer from the shim, past any other line', async () => {
+  const res = await askShim('t1', REQUEST, { spawnImpl: shimSaying('{"method":"notifications/progress"}', '{"id":"q1","result":{"content":[]}}') });
+  assert.deepEqual(await res.json(), { id: 'q1', result: { content: [] } });
+});
+
+test('#2315 a shim that ends without an answer, or sends what isn’t JSON, is an error the hook denies on, never silence', async () => {
+  await assert.rejects(askShim('t1', REQUEST, { spawnImpl: shimSaying() }), /ended before the person answered/);
+  await assert.rejects(askShim('t1', REQUEST, { spawnImpl: shimSaying('{"id":"q2"}') }), /ended before the person answered/);
+  await assert.rejects(askShim('t1', REQUEST, { spawnImpl: shimSaying('oops') }), /isn’t JSON/);
+});
+
+test('#2315 a turn on this computer asks this Postbox, whatever turn its own environment names', async () => {
+  const vars = agyHookVars({ mcpUrl: 'http://127.0.0.1:1/mcp', persona: { permissionMode: 'auto' }, cwd: '/ws', addDirs: [] });
+  const asked = /** @type {string[]} */ ([]);
+  const call = { conversationId: 'c1234567', stepIdx: 1, cwd: '/ws', toolCall: { name: 'run_command', args: { CommandLine: 'make' } } };
+  await runAgyHook(JSON.stringify(call), {
+    cwd: '/ws',
+    env: { POSTBOX_AGY_TURN: 'the-outer-turn', ...vars },
+    fetchImpl: async (url) => {
+      asked.push(url);
+      throw new Error('asked');
+    },
+  });
+  assert.deepEqual(asked, ['http://127.0.0.1:1/mcp']);
 });
