@@ -15,6 +15,7 @@
 
 import { execFile } from 'node:child_process';
 import { signalGroupId } from '../../shared/signal-group.mjs';
+import { runsCommand } from '../../shared/tool-shells.mjs';
 
 /** Stop’s grace period between SIGINT and SIGKILL. */
 export const GRACE_MS = 3000;
@@ -62,37 +63,6 @@ let psFailed = false;
 export function shellGroups(procs, pgid) {
   const members = new Set(procs.filter((p) => p.pgid === pgid).map((p) => p.pid));
   return procs.filter((p) => members.has(p.ppid) && p.pgid === p.pid && p.pgid !== pgid);
-}
-
-/**
- * What a tool shell runs, or null for a process that isn’t one. Claude Code wraps a Bash call as `$SHELL -c '… eval
- * <command quoted> < /dev/null && pwd -P >| …'`, quoting a ' inside it as '"'"' (recorded in the pull request for #126);
- * '\'' is the other usual form.
- * @param {string} line  the shell’s command line, as ps shows it
- */
-export function evalOf(line) {
-  const m = /\beval '((?:[^']|'"'"'|'\\'')*)'/.exec(String(line ?? ''));
-  // In one pass, as the match read it: undoing one style, then the other, would turn the command '\'' into '.
-  return m ? m[1].replace(/'"'"'|'\\''/g, "'") : null;
-}
-
-/** A command as it runs: without the leading `cd <dir> &&` that Claude Code applies itself (#164), and its whitespace. */
-const bare = (command) => {
-  let c = String(command ?? '').trim();
-  for (let m; (m = /^cd\s+(?:'[^']*'|"[^"]*"|\S+)\s*&&\s*/.exec(c)); ) c = c.slice(m[0].length);
-  return c.replace(/\s+/g, ' ');
-};
-
-/**
- * Whether a tool shell runs this command: what it evals is the command, give or take a leading `cd <dir> &&` and
- * whitespace. No looser: a job that matches no shell is kept with all of them, but one that matches the wrong shell
- * leaves its own to be killed as a foreground call.
- * @param {Proc} shell @param {string} command
- */
-export function runsCommand(shell, command) {
-  const ran = evalOf(shell.command);
-  const want = bare(command);
-  return ran !== null && want !== '' && bare(ran) === want;
 }
 
 /**
