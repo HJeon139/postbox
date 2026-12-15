@@ -47,7 +47,7 @@ test('#612 an ask paused in admission is refused as taken over when it resumes u
   }
 });
 
-/** A daemon whose Postboxes send no `instance`, so no turn has a recorded owner. */
+/** A daemon on a temp home, with Postboxes that say hello as each test tells them. */
 async function keylessDaemon() {
   const home = hostHome('pbkeyless-');
   const p = hostPaths(home, VERSION);
@@ -118,6 +118,28 @@ test('#612 a takeover by a Postbox that sends no instance still refuses a parked
     const r = s.got.find((m) => m.type === 'result' && m.id === 'a1');
     assert.equal(r?.ok, false);
     assert.match(r?.text ?? '', /Another Postbox took over this host/);
+  } finally {
+    await k.done();
+  }
+});
+
+test('#612 a relay taking over leaves a parked ask for the Postbox it speaks for', async () => {
+  const k = await keylessDaemon();
+  try {
+    const a = k.open({ instance: ME });
+    await a.msgs.next('welcome');
+    a.send('start', { turn: 't1', harness: 'claude-code', folder: k.work, argv: [], env: {}, stdin: 'file', files: [{ name: MESSAGE_FILE, text: '{}\n' }] });
+    await a.msgs.next('started');
+    const s = await k.shim();
+    s.shimSend('call', { id: 'a1', name: 'search_assets', args: { query: 'x' } });
+    await a.msgs.next('tool');
+    const relay = k.open({ instance: `relay_${'c'.repeat(40)}`, takeover: true });
+    await relay.msgs.next('welcome');
+    assert.equal((await relay.msgs.next('tool')).id, 'a1');
+    assert.equal(
+      s.got.some((m) => m.type === 'result' && m.id === 'a1'),
+      false,
+    );
   } finally {
     await k.done();
   }

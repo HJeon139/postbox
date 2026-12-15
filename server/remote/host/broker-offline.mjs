@@ -131,7 +131,7 @@ export async function readLocal(b, turn, name, args, offline = false) {
  * @param {Broker} b @param {Tool} t
  */
 export function armReadTimer(b, t) {
-  if (b.closed || settled(t) || t.route !== 'read' || !attachedFor(b, t.turn) || t.timer) return;
+  if (b.closed || settled(t) || t.route !== 'read' || !b.attached() || t.timer) return;
 
   const now = b.now();
   const arrived = t.arrived ?? now;
