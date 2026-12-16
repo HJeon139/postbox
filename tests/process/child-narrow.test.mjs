@@ -74,10 +74,32 @@ test('a rule or a folder taken from an agent asks about each child’s running w
   const { rules, addDirs } = r.store.state.sessions[r.parent.id];
   assert.deepEqual([rules, addDirs], [before.rules, before.addDirs], 'nothing saved');
   await r.rt.changePermissionRule({ sessionId: r.parent.id, behavior: 'deny', rule: 'Bash(git push:*)', where: 'conversation', confirmStop: true });
-  // Only its permission changed: the child whose parent it is goes on with its task, told why its work stopped.
-  await until(() => r.turns.some((x) => x.who === 'child' && JSON.stringify(x.m).includes('changed what you may do')), 'the child to go on');
-  await until(() => r.results().length === 1, 'its result');
-  assert.match(r.results()[0], /finished the task you gave it/);
+  // Only their permission changed: each goes on with its task, told why its work stopped, and finishes it.
+  await until(() => r.results().length === 1, 'the result');
+  for (const se of r.kids) {
+    const told = r.turns.filter((x) => x.c.persona.id === se.personaId && JSON.stringify(x.m).includes('changed what you may do'));
+    assert.equal(told.length, 1, se.handle);
+  }
+  assert.match(r.results()[0], new RegExp(`"${r.kids[0].handle} finished the task you gave it`));
+});
+
+test('taken from an agent whose own work runs too, it leaves the children it started to go on', async () => {
+  const r = await atWork();
+  r.play.planner.push((c) => new Promise((_, no) => c.signal.addEventListener('abort', () => no(c.signal.reason))));
+  r.rt.sendMessage(r.t.id, { text: '@planner run the tests' });
+  await until(() => r.rt.turns.has(r.parent.id), 'its parent at work');
+  const execution = r.rt.running.openExecution(r.parent.id);
+  execution.outlived = true;
+  execution.control.grant = (/** @type {any} */ _se, /** @type {any[]} */ ...ctxs) => ({ now: args(ctxs[0]), next: ctxs.map(args) });
+  const change = { sessionId: r.parent.id, path: tmpdir(), remove: true };
+  const e = await refusal(r.rt.changePermissionFolder(change));
+  assert.match(e.userMessage, /@planner’s running work/);
+  const after = r.rt.changePermissionFolder({ ...change, confirmStop: true });
+  r.rt.running.closeExecution(r.parent.id, execution);
+  execution.exit();
+  await after;
+  await until(() => r.results().length === 1, 'the result');
+  assert.match(r.results()[0], new RegExp(`"${r.kids[0].handle} finished the task you gave it`));
 });
 
 test('a rule saved for the folder reaches the copy in each child’s worktree, and theirs', async () => {
