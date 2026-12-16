@@ -6,6 +6,7 @@
 import { HOP_LIMIT } from '../shared/limits.mjs';
 import { endFixes } from './apps.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
+import { inResultOnly } from './child-waits.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { clip } from './helpers.mjs';
 import { reviewStopped } from './review-rereview.mjs';
@@ -17,6 +18,9 @@ export { resolveHop } from './wake-cards.mjs';
 export { HOP_LIMIT };
 
 // ── Agents waking agents ───────────────────────────────────────────────────────────
+
+/** What a temporary agent is told of a message to the agent that started it. */
+const IN_RESULT = 'The agent that started you gets what you say last as your result, once your task is done, so this didn’t wake it.';
 
 /** What a wake from a summary's turn is told (#225): one text, whichever tool it came through. */
 export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one: finish it, and the person decides the rest.';
@@ -62,6 +66,8 @@ export function agentWake(
   const parent = rt.store.pending.thread(rt.threads.conversationToWrite(from.threadId));
   const target = rt.sessions.pendingIn(parent.id).find((x) => x.personaId === p.id && !x.retiredFork);
   if (target?.id === from.id) return { ok: false, message: `@${p.handle} is you: just carry on.` };
+  // A temporary agent’s word to its parent comes with its result, which wakes it once (child-waits.mjs).
+  if (!bounce && inResultOnly(rt, from, p.handle)) return { ok: false, message: IN_RESULT };
   // A host turn’s replay after a restart posts a mention it already handed over (#1138’s class): stored once, counted once.
   if (target && retryId && rt.delivery.inbox(target.id).some((/** @type {any} */ e) => e.retryId === retryId)) return { ok: true, itemId };
   // Where the waker speaks now: a topic thread it’s in, else the conversation. Agents talk where the person reads,
@@ -112,7 +118,7 @@ const replyInOf = (rt, se) => {
 };
 
 /** The sources of entries one agent makes for another, which a chain of wakes is made of. */
-const CHAINED = new Set(['mention', 'review', 'rereview']);
+const CHAINED = new Set(['mention', 'review', 'rereview', 'task', 'result']);
 
 /**
  * When the last agent working in a conversation ends its turn with nothing left to answer, the chain of wakes has ended,
@@ -124,6 +130,8 @@ export function endChain(rt, threadId) {
   const conv = rt.threads.conversationToWrite(threadId);
   if (!rt.store.pending.thread(conv)?.hops) return;
   if (rt.sessions.pendingIn(conv).some((se) => rt.turns.has(se.id) || rt.exiting.has(se.id))) return;
+  // A temporary agent’s result is still to come, and wakes the agent that started it (child-close.mjs).
+  if (rt.sessions.pendingIn(conv).some((se) => rt.store.pending.persona(se.personaId)?.child)) return;
   // A mention, a review or a re-review still waiting in an inbox there is the chain going on (designs/rooms-at-scale.md, “Delivery”).
   if (rt.sessions.pendingIn(conv).some((se) => rt.delivery.waiting(se.id).some((e) => CHAINED.has(e.source)))) return;
   if (rt.store.pending.items(conv).some((x) => x.kind === 'hop' && x.status === 'open')) return;

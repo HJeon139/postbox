@@ -5,6 +5,7 @@
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
+import { addDirsOf, rulesOf } from './child-grants.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
@@ -74,9 +75,9 @@ function whatTheTurnIs(rt, se0, turn) {
     /** Permission rules the person allowed for this turn only, after a refusal (Claude Code rule syntax). */
     allowOnce: [...turn.allowOnce],
     /** Rules the person made for this conversation only (#66): { allow, ask, deny }, passed every turn. */
-    rules: { allow: [...(se0.rules?.allow ?? [])], ask: [...(se0.rules?.ask ?? [])], deny: [...(se0.rules?.deny ?? [])] },
+    rules: rulesOf(rt, se0),
     /** Folders the person added for this conversation (#66), passed as --add-dir / additionalDirectories. */
-    addDirs: [...(se0.addDirs ?? [])],
+    addDirs: addDirsOf(rt, se0),
   };
 }
 

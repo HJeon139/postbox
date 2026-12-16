@@ -19,14 +19,14 @@
 
 import { waitsForFile } from './arriving-uploads.mjs';
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
+import { SOURCES } from './entry-sources.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
 import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
 import { arrival } from './turn-batch.mjs';
 
-/** Where an entry comes from (designs/rooms-at-scale.md, “What an entry is”). A notice never starts a turn. */
-export const SOURCES = Object.freeze(['mention', 'person', 'command', 'review', 'rereview', 'answer', 'event', 'check', 'scheduled', 'notice']);
+export { SOURCES };
 
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
@@ -83,6 +83,8 @@ export class Delivery {
     this.carried = new Map();
     /** @type {((sessionId: string) => boolean) | null} whether a run clock holds the agent, once run clocks are on (server/run-clock-install.mjs) */
     this.clockHeld = null;
+    /** @type {Set<string>} temporary agents whose task is over, which start nothing more (server/child-close.mjs) */
+    this.leaving = new Set();
   }
 
   /**
@@ -171,7 +173,7 @@ export class Delivery {
 
   /** Whether an entry waiting for the agent would start a turn if none ran. @param {string} sessionId */
   wantsTurn(sessionId) {
-    if (this.running.closing) return false;
+    if (this.running.closing || this.leaving.has(sessionId)) return false;
     const se = this.store.pending.session(sessionId);
     if (!se || se.retiredFork || this.clockHeld?.(sessionId)) return false;
     return this.waiting(sessionId).some((e) => this.canStart(e, se));

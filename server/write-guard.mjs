@@ -13,6 +13,7 @@
 import { passesWriteCheck, ruleMatches, splitCommand } from '../shared/permission-match.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { isPublishingTool, POSTBOX_SERVER, setupOf, WRITE_TOOLS } from './adapters/setup.mjs';
+import { rulesOf } from './child-grants.mjs';
 import { hostRulesOf } from './host-rules.mjs';
 import { readRules } from './permission-rules.mjs';
 
@@ -56,7 +57,7 @@ export async function writePasses(rt, sessionId, { tool, input, hostPrompt = nul
   const files = folder && rt.readsRules(persona.backend) ? await readRules({ folder, home: rt.home, configDir: rt.configDir, usesHostSetup }) : [];
   const allow = [
     ...files.flatMap((f) => f.allow.map((rule) => ({ rule, root: f.source === 'user' ? rt.home : folder }))),
-    ...[...(se?.rules?.allow ?? []), ...(se?.allowOnce ?? [])].map((rule) => ({ rule, root: folder })),
+    ...[...rulesOf(rt, se).allow, ...(se?.allowOnce ?? [])].map((rule) => ({ rule, root: folder })),
     // The host that asked, as the card’s Always allow saves under it (permission-cards.mjs, allowAlways).
     ...(hostPrompt?.hostId && persona ? hostRulesOf(rt, persona.id, hostPrompt.hostId) : []).map((rule) => ({ rule, root: folder })),
   ];
@@ -76,7 +77,7 @@ export async function personAsks(rt, sessionId, { tool, input }) {
   if (files.some((f) => f.error)) return true;
   const ask = [
     ...files.flatMap((f) => f.ask.map((rule) => ({ rule, root: f.source === 'user' ? rt.home : folder }))),
-    ...(se?.rules?.ask ?? []).map((rule) => ({ rule, root: folder })),
+    ...rulesOf(rt, se).ask.map((rule) => ({ rule, root: folder })),
   ];
   const calls = tool === 'Bash' ? splitCommand(String(input?.command ?? '')).map((arg) => ({ tool, arg })) : [{ tool: String(tool), arg: null }];
   return calls.some((c) => ask.some((a) => ruleMatches(a.rule, c, { cwd: folder ?? '/', home: rt.home, root: a.root ?? folder ?? '/' })));

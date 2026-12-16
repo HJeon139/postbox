@@ -4,6 +4,7 @@
 import { factsText } from '/shared/agent-facts.mjs';
 import { factsOf, mockMarker } from './agent-facts.mjs';
 import { queuedFor } from './agent-queue.mjs';
+import { childOf, keptPersonas } from './child-agents.mjs';
 import { api, S, sessionsOf } from './client.mjs';
 import { h } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
@@ -23,7 +24,7 @@ const openProject = () => {
   const r = /** @type {any} */ (route());
   return S().threads[r?.threadId]?.projectId ?? r?.projectId ?? Object.keys(S().projects)[0];
 };
-const agentsIn = (/** @type {string} */ id) => sessionsOf(id).filter((/** @type {any} */ se) => !se.retiredFork);
+const agentsIn = (/** @type {string} */ id) => sessionsOf(id).filter((/** @type {any} */ se) => !se.retiredFork && !childOf(se)); // a temporary agent comes and goes by itself
 
 /**
  * @param {() => void} paint @param {(...actions: any[]) => null} setFoot @param {Record<string, any>} at  the room being edited, and the picks
@@ -169,8 +170,8 @@ function offerAgents(anchor, t, others, paint, sheets) {
 function membersList(/** @type {any} */ t, /** @type {() => void} */ paint, /** @type {Record<string, any>} */ at, /** @type {any} */ sheets) {
   const here = agentsIn(t.id);
   const ids = new Set(sessionsOf(t.id).map((/** @type {any} */ se) => se.personaId));
-  const others = Object.values(S().personas)
-    .filter((/** @type {any} */ p) => !p.retired && !ids.has(p.id))
+  const others = keptPersonas()
+    .filter((/** @type {any} */ p) => !ids.has(p.id))
     .sort((/** @type {any} */ a, /** @type {any} */ b) => a.handle.localeCompare(b.handle));
   const offer = (/** @type {Event} */ e) => offerAgents(/** @type {HTMLElement} */ (e.currentTarget), t, others, paint, sheets);
   const everyone = people();

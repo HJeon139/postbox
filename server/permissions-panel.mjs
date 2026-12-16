@@ -13,10 +13,12 @@ import { isAbsolute, resolve } from 'node:path';
 import { asksForWrites } from '../shared/hook-modes.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { PUBLISHING_TOOLS, setupOf, TOOL_RULES, writeRules } from './adapters/setup.mjs';
+import { placesOf } from './child-grants.mjs';
+import { copiesOf } from './child-worktree.mjs';
 import { NO_ADDED_FOLDER, NO_SERVER_FOLDER } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
 import { changeHostRule, hostRuleList } from './host-rules.mjs';
-import { guardNarrowing } from './narrow-save.mjs';
+import { guardConversation } from './narrow-save.mjs';
 import { readHooks } from './permission-hooks.mjs';
 import { BEHAVIORS, changeRule, cleanRule, readRules, settingsFiles } from './permission-rules.mjs';
 import { hostOf } from './remote/placement.mjs';
@@ -141,7 +143,7 @@ function conversationRule(rt, se, { behavior: b, rule, remove, confirmStop }) {
     if (rules[b].length >= MAX_CONVERSATION_RULES) throw httpError(422, `A conversation keeps up to ${MAX_CONVERSATION_RULES} ${b} rules.`);
     rules[b].push(rule);
   }
-  const after = guardNarrowing(rt, [se.id], (ctx) => Object.assign(ctx, { rules }), confirmStop === true);
+  const after = guardConversation(rt, { id: se.id, rules }, confirmStop === true);
   rt.sessions.update(se.id, { rules });
   after();
   return { ok: true, where: 'conversation', applies: 'next turn' };
@@ -198,7 +200,10 @@ export async function changePermissionRule(
     );
   if (!folder) throw httpError(409, `@${persona.handle} has no folder yet, so there’s no local settings file to save in.`);
   const files = settingsFiles(folder, rt.home, rt.configDir);
-  const { file, changed } = await changeRule(files[/** @type {'local'|'user'} */ (where)], { behavior: b, rule: clean, remove });
+  const change = { behavior: b, rule: clean, remove };
+  const { file, changed } = await changeRule(files[/** @type {'local'|'user'} */ (where)], change);
+  // A child at work has a copy of the folder’s local settings (child-worktree.mjs): the rule reaches it too.
+  if (where === 'local') for (const copy of copiesOf(placesOf(rt), folder)) await changeRule(settingsFiles(copy, rt.home, rt.configDir).local, change);
   return { ok: true, where, file, changed, applies: 'next turn' };
 }
 
@@ -223,7 +228,7 @@ export async function changePermissionFolder(rt, { sessionId, path, remove = fal
   if (remove) {
     const addDirs = dirs.filter((d) => d !== dir);
     // A folder removed narrows a process still running work: asked first (narrow-save.mjs, #2156).
-    const after = guardNarrowing(rt, [se.id], (ctx) => Object.assign(ctx, { addDirs }), confirmStop === true);
+    const after = guardConversation(rt, { id: se.id, addDirs }, confirmStop === true);
     rt.sessions.update(se.id, { addDirs });
     after();
     return { ok: true, path: dir };

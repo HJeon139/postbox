@@ -18,7 +18,8 @@ import { ringFor, stateWordOf } from './ring.mjs';
 export function agentsFor(threadId, query) {
   const members = new Set(sessionsOf(threadId).map((x) => x.personaId));
   const agents = Object.values(S().personas)
-    .filter((p) => !p.retired && p.handle.toLowerCase().startsWith(query))
+    // A temporary agent only where it is: no other conversation can wake it (#1614).
+    .filter((p) => !p.retired && (!p.child || members.has(p.id)) && p.handle.toLowerCase().startsWith(query))
     .sort((a, b) => Number(members.has(b.id)) - Number(members.has(a.id)) || a.handle.localeCompare(b.handle))
     .slice(0, 6)
     .map((p) => ({ p, se: sessionsOf(threadId).find((x) => x.personaId === p.id) }));

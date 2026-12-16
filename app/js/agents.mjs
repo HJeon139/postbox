@@ -1,16 +1,18 @@
-// The agents in a conversation (#105): one row each in the sidebar with its ring, name, state, what it runs with and its
-// open asks. Its name opens its persona sheet, the one place its settings change; what an agent does (Stop, Compact,
-// Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one place and one
-// scope.
+// The agents in a conversation (#105): one row each in the sidebar with its ring, name, model and open asks, and its
+// state in words on hover. Its name opens its persona sheet, the one place its settings change; what an agent does
+// (Stop, Compact, Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one
+// place and one scope.
 //
 // An agent whose turns run on a host (#120) says so in its row: the host, the connection in words, when
 // Postbox last heard from it, and a turn there that’s stopping, lost or waiting to be resumed (app/js/remote.mjs).
+//
+// A temporary agent one of them started is right under it, indented (child-agents.mjs, #1614).
 //
 // Under each row, the room’s agent tree (#121), in agent-tree.mjs: where the agent’s turn is when it’s in a side or
 // topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
 // started it, with what it was asked and what it’s doing now, a line each, without hover.
 
-import { chipEffort, chipModel } from '/shared/agent-facts.mjs';
+import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf, mockMarker } from './agent-facts.mjs';
@@ -18,9 +20,11 @@ import { everyMinute, hostBadge } from './agent-host.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
+import { childOf, childStop, nested, openChild, paintChild } from './child-agents.mjs';
 import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
-import { needsAnother } from './needs-mine.mjs';
+import { paintMark } from './harness-mark.mjs';
+import { needsAnother, needsMe } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
 import { hostLine, hostOf, turnLine } from './remote.mjs';
 import { ringFor } from './ring.mjs';
@@ -45,10 +49,10 @@ export function agentsSection(threadId) {
     el.hidden = !ses.length;
     syncList(
       list,
-      ses,
-      (se) => se.id,
-      (se) => agentRow(se),
-      (n, se) => paintRow(n, se),
+      nested(ses),
+      ({ se }) => se.id,
+      ({ se, depth }) => agentRow(se, depth),
+      (n, { se, depth }) => paintRow(n, se, depth),
     );
   };
   paint();
@@ -94,15 +98,17 @@ export function inThreadLine(threadId) {
  * One agent’s row: its ring, which goes to what it needs while it needs you (#320, needs-nav.mjs), then a button with its
  * name that opens its persona sheet, always, and its open asks under it.
  */
-function agentRow(se) {
+function agentRow(se, depth) {
+  const child = childOf(se);
   const button = h('button.agent-btn', {
     type: 'button',
     id: `agent-row-${se.id}`,
-    'aria-haspopup': 'dialog',
-    onclick: () => openSettings('personas', se.personaId),
+    // A temporary agent has no settings of its own: its name opens what it’s doing.
+    ...(child ? {} : { 'aria-haspopup': 'dialog' }),
+    onclick: () => (child ? openChild(se) : openSettings('personas', se.personaId)),
   });
   // Its ring is made once and kept, so its animation keeps running; the words beside it repaint.
-  const ring = ringFor(se, 'sm');
+  const ring = ringFor(se, 'mark');
   ring.dataset.session = se.id;
   button.append(h('span.name'));
   const n = h(
@@ -111,19 +117,22 @@ function agentRow(se) {
       'div.agent-line',
       h('span.ring-slot', ring),
       button,
-      subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se)),
+      subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se, depth)),
+      childStop(se.id),
       agentQueueButton(se),
     ),
     h('div.agent-asks', openAsksEl(se)),
     h('ul.agent-subs', { id: `agent-subs-${se.id}`, 'aria-label': `Where ${se.handle} is at work, and its subagents` }),
   );
-  paintRow(n, se, true);
+  paintRow(n, se, depth, true);
   return n;
 }
 
-function paintRow(n, se, fresh = false) {
+function paintRow(n, se, depth, fresh = false) {
+  paintChild(n, se, depth);
   const f = factsOf(se);
-  const runs = f.mock ? '' : [chipModel(f), chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean).join(' · ');
+  const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
+  const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');
   const joined = joinedWhy(se);
   // Where it runs, for an agent on a host, and how its turn there stands when that needs saying.
   const where = [hostLine(se), hostOf(se)?.short];
@@ -131,18 +140,43 @@ function paintRow(n, se, fresh = false) {
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const words = stateWords(agentState(se));
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there]);
+  const backend = S().personas[se.personaId]?.backend;
+  const harness = f.mock ? '' : BACKEND_NAMES[backend];
+  const model = f.mock ? '' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
+  const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
+  const needs = needLine(se);
+  // The ring shows the state; when a quota comes back is a time no ring can.
+  const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs]);
   paintTree(n, se, fresh);
+  paintMark(n.querySelector('.ring-slot'), backend);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   fill(
     n.querySelector('.agent-btn .name'),
-    h('span', { title: state }, h('b', se.handle), mockMarker(se), h('span.agent-state', ` · ${state}`)),
-    runs ? h('span.sub', runs) : null,
+    // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614). Its state is its ring, and in
+    // words for a screen reader and on hover, with its harness and effort. A second line is only for what there is to
+    // read, such as that its last turn ran on others than it’s set to (#60).
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), mockMarker(se), model && h('span.agent-model', ` · ${model}`)),
+    h('span.agent-state.sr-only', ` · ${state}`),
+    harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
+    differs ? h('span.sub', runs) : null,
+    back ? h('span.sub', { 'aria-hidden': 'true' }, back) : null,
+    needs ? h('span.sub.need-line', needs) : null,
     hostBadge(se),
     there ? h('span.sub.host-turn', there) : null,
     joined ? h('span.sub', joined) : null,
   );
+}
+
+/**
+ * What an agent asks of the person, under its name, when a card stopped it: “Asks to run npm test”. Its open blocks have
+ * a line of their own (open-asks.mjs). @param {any} se
+ */
+function needLine(se) {
+  if (!needsMe(se) || se.needs?.kind !== 'permission') return null;
+  const text = String(se.needs.text ?? '').replace(`@${se.handle} `, '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
