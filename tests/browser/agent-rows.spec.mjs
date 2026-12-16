@@ -68,20 +68,37 @@ test('each mark is in the middle of its ring', async ({ page }) => {
   }
 });
 
-test('with a mark’s file gone, its ring is as it was with nothing in the middle, and the row still names the harness', async ({ page }) => {
-  const errors = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/codex.svg'));
+/** The colors in the middle of a row’s ring, where only a mark is drawn, and behind the ring, at its box’s corner. @param {import('@playwright/test').Page} page @param {number} i */
+async function colorsInside(page, i) {
+  const ring = /** @type {any} */ (await row(page, i).locator('.ring-slot pb-ring svg').first().boundingBox());
+  const shot = (await page.screenshot({ clip: ring })).toString('base64');
+  const blank = await page.context().newPage();
+  const colors = await blank.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const on = /** @type {CanvasRenderingContext2D} */ (new OffscreenCanvas(img.width, img.height).getContext('2d'));
+    on.drawImage(img, 0, 0);
+    const colors = (/** @type {number[]} */ [x, y, w, h]) => [...new Set(new Uint32Array(on.getImageData(x, y, w, h).data.buffer))];
+    return { inside: colors([img.width / 2 - 5, img.height / 2 - 5, 10, 10]), behind: colors([0, 0, 1, 1]) };
+  }, shot);
+  await blank.close();
+  return colors;
+}
+
+test('with a mark’s file gone, its ring has nothing in the middle, and the row still names the harness', async ({ page }) => {
+  const failed = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/codex.svg'));
   allowPageError(page, /Failed to load resource/);
   await page.route('**/app/marks/codex.svg', (route) => route.abort());
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
-  await errors;
-  const codex = row(page, 1);
-  await expect(codex.locator('.agent-btn')).toHaveAccessibleName(/Codex/);
-  const ring = codex.locator('.ring-slot');
-  await expect(ring.locator('pb-ring svg').first()).toBeVisible();
-  const without = await ring.screenshot({ animations: 'disabled' });
-  await codex.locator('.harness-mark').evaluate((el) => el.remove());
-  expect((await ring.screenshot({ animations: 'disabled' })).equals(without), 'nothing is drawn for the missing mark').toBe(true);
+  await failed;
+  await expect(row(page, 1).locator('.agent-btn')).toHaveAccessibleName(/Codex/);
+  await expect.poll(async () => (await colorsInside(page, 0)).inside.length, 'a mark that loads is drawn').toBeGreaterThan(1);
+  await expect(async () => {
+    const { inside, behind } = await colorsInside(page, 1);
+    expect(inside, 'and for the one that doesn’t, only what’s behind').toEqual(behind);
+  }).toPass({ timeout: 10_000 });
 });
 
 test('the row shows the model it’s set to; its state is its ring, and in words for who can’t see that', async ({ page }) => {
