@@ -47,4 +47,4 @@ Open <http://127.0.0.1:4173/>. The demo’s agents are scripted, so you can try 
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](LICENSE). The marks of Claude Code, Codex, Kiro and Antigravity belong to their owners, who don’t sponsor or endorse Postbox, and aren’t covered by that license ([NOTICE](NOTICE)).

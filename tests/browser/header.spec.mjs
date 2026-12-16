@@ -80,9 +80,9 @@ async function longTitle(fn) {
 
 test('#60 each agent’s row says its state, the model that answered and the effort, marked in words when the model differs', async ({ page }) => {
   await open(page, `#/t/${room.id}`);
-  await seesText(row(page, 'indexer'), 'indexer · idle Sonnet 5.5, not Opus 5.5 · medium effort');
+  await seesText(row(page, 'indexer'), 'indexer · Opus 5.5 · idle · Claude Code Sonnet 5.5, not Opus 5.5 · medium effort');
   // Before its first turn, the model and effort it’s set to.
-  await seesText(row(page, 'researcher'), 'researcher · idle Opus 5.5 · high effort');
+  await seesText(row(page, 'researcher'), 'researcher · Opus 5.5 · idle · Claude Code · high effort');
   // A mock agent has no model or effort.
   await seesText(row(page, 'critic'), 'critic mock · idle');
 });
@@ -92,7 +92,7 @@ test('#60 a new last model reaches the row without a reload', async ({ page }) =
   await open(page, `#/t/${room.id}`);
   try {
     arrange.setSession(rt, sessionOf('researcher').id, { lastModel: 'claude-opus-5-5', lastEffort: 'high' });
-    await expect(row(page, 'researcher')).toContainText('Opus 5.5 · high effort');
+    await expect(row(page, 'researcher')).toHaveText(/^researcher · Opus 5\.5 · .* high effort$/);
     arrange.setSession(rt, sessionOf('researcher').id, { lastModel: 'claude-haiku-5-5' });
     await expect(row(page, 'researcher'), 'the changed model in the row').toContainText('Haiku 5.5, not Opus 5.5');
   } finally {
@@ -326,7 +326,7 @@ test.describe('1280 px', () => {
     const m = await fitted(page, 'one agent, 1280 px');
     expect(m.drop).toBe('');
     expect(m.titleFull && m.projectFull, 'the title and the project are shown in full').toBe(true);
-    await seesText(row(page, 'indexer'), 'indexer · idle Opus 5.5 · medium effort');
+    await seesText(row(page, 'indexer'), 'indexer · Opus 5.5 · idle · Claude Code · medium effort');
   });
 
   test('#72 the top bar refits when the window changes, and a state word changing doesn’t move it', async ({ page }) => {
@@ -338,13 +338,13 @@ test.describe('1280 px', () => {
     const all = ['librarian', 'indexer', 'researcher', 'critic'];
     try {
       for (const handle of all) arrange.setSession(rt, sessionOf(handle).id, { state: 'tool', currentStep: 'Reading every book on the shelf' });
-      await expect(row(page, 'indexer'), 'the row says its step').toContainText(/^indexer · Reading every book on the shelf/);
+      await expect(row(page, 'indexer'), 'the row says its step').toContainText(/^indexer · Opus 5\.5 · Reading every book on the shelf/);
       const busy = await fitted(page, 'busy');
       expect([busy.overflow, busy.drop, busy.title]).toEqual([0, '', wide.title]);
     } finally {
       for (const handle of all) arrange.setSession(rt, sessionOf(handle).id, { state: 'idle', currentStep: '' });
     }
-    await expect(row(page, 'indexer')).toContainText(/^indexer · idle/);
+    await expect(row(page, 'indexer')).toContainText(/^indexer · Opus 5\.5 · idle/);
     // Narrow, with a title that needs the room, it drops in order, and wide again, it brings everything back.
     await longTitle(async () => {
       await synced(page, app);

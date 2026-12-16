@@ -25,8 +25,8 @@ const now = new Date();
 const NEXT_HALF_PAST = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 30);
 
 for (const [locale, shown, reset, quota] of [
-  ['en-US', /^12:30\sAM$/, /^12:30 am$/, /^ · out of quota until 12:30\sAM$/],
-  ['en-GB', /^00:30$/, /^00:30$/, /^ · out of quota until 00:30$/],
+  ['en-US', /^12:30\sAM$/, /^12:30 am$/, /^Out of quota until 12:30\sAM$/],
+  ['en-GB', /^00:30$/, /^00:30$/, /^Out of quota until 00:30$/],
 ]) {
   test.describe(locale, () => {
     test.use({ locale, timezoneId: 'UTC', viewport: { width: 375, height: 812 } });
@@ -48,7 +48,7 @@ for (const [locale, shown, reset, quota] of [
       expect(at, 'a quota’s reset time').toMatch(reset);
       // An agent’s row, out of quota until 00:30, on the same clock.
       arrange.setSession(rt, arrange.agentIn(rt, t.id).id, { quota: { until: NEXT_HALF_PAST } });
-      await expect(page.locator(`#agent-row-${arrange.agentIn(rt, t.id).id} .agent-state`), 'an agent row’s quota time').toHaveText(quota);
+      await expect(page.locator(`#agent-row-${arrange.agentIn(rt, t.id).id} .name .sub`), 'an agent row’s quota time').toHaveText(quota);
     });
   });
 }

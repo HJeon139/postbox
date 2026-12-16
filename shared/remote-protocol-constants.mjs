@@ -155,6 +155,8 @@ export const TOOL_ROUTES = Object.freeze({
   wake_agent: 'ask',
   // Its answer carries the topic thread's id, which only Postbox has (#637), so it waits.
   open_topic: 'ask',
+  start_agent: 'ask',
+  stop_agent: 'ask',
   // Whether it may post depends on the thread and the turn, which only Postbox knows, so it waits for the answer.
   bring_to_conversation: 'ask',
   ask_for_tool: 'queue',

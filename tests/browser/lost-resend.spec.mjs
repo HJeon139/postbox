@@ -70,7 +70,7 @@ test('#442 a turn out of quota marks every agent on its backend in its row, and 
     throw withQuota(new Error('You’ve hit your usage limit.'), { until });
   });
   rt.sendMessage(t.id, { text: '@researcher which dates are riskiest?' });
-  for (const se of [researcher, indexer]) await expect(page.locator(`#agent-row-${se.id} .agent-state`)).toContainText('out of quota until');
+  for (const se of [researcher, indexer]) await expect(page.locator(`#agent-row-${se.id} .name .sub`)).toContainText('Out of quota until');
   await expect(page.locator('.agent-state', { hasText: 'needs you' })).toHaveCount(0);
   // Each ring says out of quota, and isn’t a button to what the agent needs, since it needs nothing.
   for (const se of [researcher, indexer]) {
@@ -115,7 +115,7 @@ test('#442 at the reset, the row and the ring stop saying out of quota, with not
   arrange.setSession(rt, se.id, { quota: { until: Date.now() + 2500 } });
   const words = page.locator(`#agent-row-${se.id} .agent-state`);
   const ring = page.locator(`.rail pb-ring[data-session="${se.id}"] svg`).first();
-  await expect(words).toContainText('out of quota until');
+  await expect(words).toContainText('out of quota');
   await expect(ring).toHaveAttribute('aria-label', /Out of quota/);
   await expect(words).toHaveText(' · idle', { timeout: 8000 });
   await expect(ring).not.toHaveAttribute('aria-label', /Out of quota/);

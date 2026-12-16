@@ -88,6 +88,10 @@ const KINDS = {
     ['<top>:rt.turns.has', '<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'],
     'identity and the ring',
   ],
+  'child-close.mjs': [
+    ['closeChild:running.busy', 'closeChild:running.executionOf', 'closeChild:running.processExit', 'working:running.busy', 'working:running.executionOf'],
+    'process control: a temporary agent isn’t done while its turn or its process goes on, and closing it ends both',
+  ],
   'claude-mirror.mjs': [['pollMirror:rt.turns.has', 'pollMirror:running.executionOf'], 'identity: the live process’s own lines are skipped too'],
   'delivery.mjs': [
     ['<top>:running.turnOf', 'ready:running.busy'],

@@ -6,6 +6,7 @@
 import { FONT_RULE } from './app-fonts.mjs';
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
 import { LIMITS, NET_FETCH, limitText as n, PALETTES, PENDING_WAKES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
+import { AGENT_TOOL_DEFS } from './mcp-tools-agents.mjs';
 import { ASSET_TOOLS } from './mcp-tools-assets.mjs';
 import { REACTIONS } from './reactions.mjs';
 import { COMMENT_MAX, MAX_COMMENTS, QUOTE_MAX, VERDICTS } from './review-comments.mjs';
@@ -200,6 +201,7 @@ export const TOOL_DEFS = [
       required: ['itemId'],
     },
   },
+  ...AGENT_TOOL_DEFS,
   {
     name: 'bring_to_conversation',
     description: `Post text in the main conversation from the topic thread you’re in, up to ${count(SENDING.message)} characters: the topic thread’s outcome once its work is done (the verdict, the PR, what’s left), or what the person asked you to post there. It shows as posted by you from the topic thread, and wakes only the agents it @-mentions; the others read it at their next turn.`,

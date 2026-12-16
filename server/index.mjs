@@ -20,6 +20,7 @@ import { publishApp } from './app-publish.mjs';
 import { askAgyQuota, PROBES, registerBackends, startedBanner } from './backends.mjs';
 import { buildInfo } from './build-info.mjs';
 import { dismissFailed } from './card-needs.mjs';
+import { sweepChildren } from './child-close.mjs';
 import { openDataFolder } from './data-folder.mjs';
 import { dataFolder } from './home.mjs';
 import { checkHosted } from './hosted-settings.mjs';
@@ -134,6 +135,7 @@ export async function start({
   const { real, claude, kiro, agy, codex, usage } = await registerBackends(adapters, { dataDir, demo, probes });
   const config = {
     origin,
+    workRoot: join(dataDir, 'workspaces'), // beside it, `worktrees` holds child agents’ (children.mjs)
     hosted: Boolean(signIn), // on a server for a team: people sign in, and agents work on hosts (hosted.md)
     // Which build this is, shown under Personas in the sidebar.
     build: buildInfo({ root: ROOT }),
@@ -498,6 +500,7 @@ export async function start({
  */
 function listening(rt) {
   rt.drainAll();
+  startupPass('closing the temporary agents whose task is over', () => sweepChildren(rt));
   rt.work.archiveAll();
   void moveReviews(rt);
 }

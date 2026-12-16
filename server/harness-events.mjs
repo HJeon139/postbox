@@ -40,6 +40,7 @@
 // work ledger’s calls, background jobs, the subagents on the ring, the glimpse and the ring’s state. Moved from
 // server/adapters/claude-stream.mjs, which built them for Claude Code alone, while each other adapter built its own.
 
+import { UNNAMED } from '../shared/subagent-words.mjs';
 import { tailText } from '../shared/text-parts.mjs';
 import { HarnessText } from './harness-text.mjs';
 import { byOf, firstSentence, HarnessTools, moveSubagent, SUBAGENT_TOOLS } from './harness-tools.mjs';
@@ -212,7 +213,7 @@ export class HarnessEvents {
     if (e.fromResult && DECLINED.test(t?.error ?? '')) return;
     this.st.denied.add(e.id);
     const input = e.input ?? t?.input ?? {};
-    const who = e.agentId ? (this.st.subNames.get(this.st.tasks.get(e.agentId)) ?? 'a subagent') : (t?.who ?? null);
+    const who = e.agentId ? (this.st.subNames.get(this.st.tasks.get(e.agentId)) ?? UNNAMED) : (t?.who ?? null);
     const reason = firstSentence(e.reason ?? t?.error ?? '');
     this.ctx.denied?.({ toolUseId: e.id, tool: e.tool, input, label: describeTool(e.tool, input), reason, reasonType: e.reasonType ?? null, who });
     if (t?.done && !t.quiet) this.ctx.activity(this.tools.stepOf(e.id, t, 'denied'));

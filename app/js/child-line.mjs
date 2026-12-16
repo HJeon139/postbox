@@ -1,0 +1,24 @@
+// The line in a conversation that says an agent started a temporary one for a task (server/children.mjs), and how that
+// ended, and the one that says it has left. The thread under the line has the child’s work, also once it has left.
+
+import { clip } from '/shared/text.mjs';
+import { hrefOf } from './client.mjs';
+import { h, icon } from './dom.mjs';
+
+/** How a child agent stands, after its name. */
+const STATE = /** @type {Record<string, string>} */ ({ working: 'at work', done: 'finished', failed: 'failed', stopped: 'stopped' });
+
+/** @type {Record<string, (it: any) => HTMLElement>} */
+export const CHILD_LINES = Object.freeze({
+  child: (it) =>
+    h(
+      'div.col.sys-line',
+      icon('agent', 'i-sm'),
+      h('b', it.by),
+      ' started ',
+      it.topicId ? h('a', { href: hrefOf(it.topicId), 'aria-label': `${it.handle}: open its thread` }, it.handle) : h('b', it.handle),
+      h('span.dim', `· ${STATE[it.state] ?? it.state} · ${clip(it.text, 120)}`),
+    ),
+  // Someone wrote to one that had left (server/child-close.mjs).
+  'child-gone': (it) => h('div.col.sys-line', icon('agent', 'i-sm'), it.text),
+});
