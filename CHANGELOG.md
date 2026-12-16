@@ -2,6 +2,34 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.48.1 (2026-12-16)
+
+### Fixes
+
+- **claude:** look for a waiting message once a turn, not at each call a subagent makes
+
+## 5.48.0 (2026-12-16)
+
+### Features
+
+- **agents:** show the model an agent is set to in its row, not its state
+- **agents:** one-line agent rows, with each harness’s mark in its ring
+- **children:** an agent can start a temporary agent for one task
+- **children:** a worktree from a snapshot of its parent’s folder
+
+### Fixes
+
+- **agents:** a permission taken away leaves every child to go on with its task
+- **agents:** a temporary agent leaves once its task is done, and its parent hears once
+- **permissions:** don’t say “a subagent” twice on a card whose subagent has no name
+- **agents:** Stop ends a child that waits, and an idle agent’s children
+- **agents:** a mock agent has no model to differ
+- **agents:** ask about children’s running work when their parent loses a rule or folder
+- **agents:** read only what came since a child did to see what it waits for
+- **agents:** keep the loop guard’s count while a temporary agent is in the room
+- **agents:** center Codex’s mark, and say whose the harness marks are
+- **agents:** a temporary agent isn’t done while an answer is still to come
+
 ## 5.47.1 (2026-12-16)
 
 ### Fixes
