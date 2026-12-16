@@ -166,7 +166,12 @@ export class Delivery {
    * @param {string} sessionId
    */
   ready(sessionId) {
-    if (this.running.busy(sessionId) || this.running.closing) return false;
+    return !this.running.busy(sessionId) && this.wantsTurn(sessionId);
+  }
+
+  /** Whether an entry waiting for the agent would start a turn if none ran. @param {string} sessionId */
+  wantsTurn(sessionId) {
+    if (this.running.closing) return false;
     const se = this.store.pending.session(sessionId);
     if (!se || se.retiredFork || this.clockHeld?.(sessionId)) return false;
     return this.waiting(sessionId).some((e) => this.canStart(e, se));
@@ -195,11 +200,11 @@ export class Delivery {
     if (ids.length) this.heldByFailure.set(sessionId, new Set(ids));
   }
 
-  /** Raises entry.waiting for the agent, if it can start a turn now. @param {string} sessionId */
+  /** Raises entry.waiting for the agent, if it can start a turn now, or entry.held, if what it does now may hold one up. @param {string} sessionId */
   wake(sessionId) {
     // Before any turn starts from the inbox: a re-review with nothing left in it starts none (#1975).
     dropSpent(this, sessionId);
-    if (this.ready(sessionId)) this.bus.emit('entry.waiting', { sessionId });
+    this.bus.emit(this.ready(sessionId) ? 'entry.waiting' : 'entry.held', { sessionId });
   }
 
   /**

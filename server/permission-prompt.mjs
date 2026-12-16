@@ -3,6 +3,7 @@
 
 import { adapterOf } from './adapters/adapter.mjs';
 import { describePermission } from './adapters/claude-stream.mjs';
+import { askerOf } from './prompt-asker.mjs';
 import { claimPrompt, REFUSED } from './prompt-claim.mjs';
 
 function toAbortSignal(closeOrSignal) {
@@ -71,7 +72,7 @@ export async function permission(rt, sessionId, args, closeOrSignal = null) {
  */
 export function asksByPrompt(rt, sessionId) {
   const se = rt.s.sessions[sessionId];
-  const backend = rt.turns.get(sessionId)?.backend ?? (se ? rt.personas.forSession(se)?.backend : null);
+  const backend = askerOf(rt, sessionId)?.backend ?? (se ? rt.personas.forSession(se)?.backend : null);
   const adapter = adapterOf(rt, backend);
   return Boolean(adapter) && adapter.capabilities?.promptTool !== false;
 }

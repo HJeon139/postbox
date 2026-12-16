@@ -43,6 +43,7 @@ import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
 import { runEnd } from './claude-run-end.mjs';
 import { promptIn, STREAM_INPUT_ARGS } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
+import { lostWork, tellLost } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
@@ -282,12 +283,14 @@ export class ClaudeCodeAdapter {
       };
       const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs, args, cwd, workRoot: this.workRoot });
       const kept = remote && keepsJobs(ctx.remote) ? hostJobs({ ctx, child }) : null;
+      const work = lostWork();
       const done = (code) => {
         kept?.closed();
-        if (turns.close(code, stderr())) return; // a process that outlived its first turn ends its own way (claude-live.mjs)
+        if (turns.close(code, stderr())) return tellLost(ctx, work); // it outlived its first turn (claude-live.mjs)
         if (finished) return;
         finished = true;
         stop.off();
+        tellLost(ctx, work);
         const ran = runEnd({ ctx, mapper, code, stderr: stderr(), fork, resume, attach, remote });
         if (ran.error) return reject(ran.error);
         resolve(ran.value);
@@ -301,6 +304,7 @@ export class ClaudeCodeAdapter {
       });
       const readEach = (/** @type {any} */ e) => {
         turns.read(e);
+        work.read(e);
         kept?.read(e);
       };
       readStream(ctx, child, turns, readEach, kept?.line);

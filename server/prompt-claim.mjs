@@ -1,7 +1,7 @@
 // Which permission prompts count (#353, #665, #907). permission_prompt is how the Claude Code CLI asks before a call
 // (--permission-prompt-tool), and how Postbox’s hook asks for Antigravity’s, but the turn’s token is in the CLI’s
 // arguments or the hook’s environment, so a command the agent runs can post to /mcp too, with any tool_name and input.
-// A prompt counts only when it’s for a call the turn’s stream showed, the agent’s own or a subagent’s, still waiting
+// A prompt counts only when it’s for a call the turn’s stream showed (or its process’s, between turns: prompt-asker.mjs), the agent’s own or a subagent’s, still waiting
 // for its result, with that call’s name and input (for the hook’s, agreeing with the card made from it), and only once.
 // Anything else is refused here, before a rule, the write judge or its budget (server/write-intent.mjs) sees it, and
 // before any card. Every prompt lands here: the laptop’s (server/permission-prompt.mjs) and a host’s
@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { PROMPT_CALL_WAIT_MS, PROMPT_HOLDS_MAX, PROMPT_REFUSAL_LINES } from '../shared/limits.mjs';
 import { adapterOf } from './adapters/adapter.mjs';
 import { describePermission } from './adapters/claude-stream.mjs';
+import { askerOf, stillAsks } from './prompt-asker.mjs';
 import { heldPrompts, seenCall, whenSeen } from './turn-work.mjs';
 
 /** What the agent is told when its prompt is refused, by why. */
@@ -42,7 +43,7 @@ export const REFUSED = Object.freeze({
  * @returns {Promise<{ ok: true, tool: string, input: any, agentId?: string | null } | { ok: false, why: Refusal, message: string } | { ok: false, why: 'repeat' }>}
  */
 export async function claimPrompt(rt, sessionId, args, { by = Symbol('prompt'), signal = null, ready = null, readyEnd = null } = {}) {
-  const turn = rt.turns.get(sessionId);
+  const turn = askerOf(rt, sessionId);
   if (!turn) return refusal('ended');
   const cardFor = hookCard(rt, turn);
   const id = args?.tool_use_id;
@@ -52,7 +53,7 @@ export async function claimPrompt(rt, sessionId, args, { by = Symbol('prompt'), 
   // The prompt can come before the stream’s line for its call: it waits for it, a short while.
   const call = typeof id === 'string' && id ? await whenSeen(turn, id, PROMPT_CALL_WAIT_MS, signal, ready, readyEnd) : null;
   if (signal?.aborted) return refusal('closed');
-  if (rt.turns.get(sessionId) !== turn) return refusal('ended');
+  if (!stillAsks(rt, turn)) return refusal('ended');
   if (!call) return refused(rt, turn, 'unseen', id);
   if (call.state === 'claimed') return call.by === by ? { ok: false, why: 'repeat' } : refused(rt, turn, 'again', id, call);
   if (call.state === 'answered') return refused(rt, turn, 'answered', id, call);
