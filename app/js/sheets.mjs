@@ -16,6 +16,7 @@ import {
   selectBackend,
 } from '/shared/agent-facts.mjs';
 import { memoryLine } from '/shared/agent-memory.mjs';
+import { LEAN, setupChoice } from '/shared/claude-setup.mjs';
 
 import { boilerplateRow } from './boilerplate-row.mjs';
 import { checkField } from './check-field.mjs';
@@ -35,6 +36,7 @@ import { projectsTab } from './projects-tab.mjs';
 import { confirmRemove } from './remove-from-room.mjs';
 import { roomsTab } from './rooms-tab.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
+import { setupField } from './setup-field.mjs';
 import { fullHeight, holdSheet } from './sheet-hold.mjs';
 import { placeField, saveRefused } from './sheets-place.mjs';
 import { appearance, connect } from './sheets-settings.mjs';
@@ -151,7 +153,7 @@ function mcpField(st, paint, { idp, personaId = null, projectId = null }) {
     h('legend.label', 'MCP servers'),
     body,
     st.usesHostSetup !== false && Array.isArray(list) && list.length
-      ? h('span.help', 'Yours load as in your terminal. Untick one to keep it from loading for this agent. The status is from its latest turn.')
+      ? h('span.help', 'Untick one to keep it from loading for this agent. The status is from its latest turn.')
       : null,
   );
 }
@@ -283,23 +285,7 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
           h('span.help', 'Always: your rules, skills, plugins and MCP servers load, as in your terminal. It can’t run without them.'),
         )
       : null,
-    real && capsOf(st.backend).isolation !== false
-      ? checkField({
-          id: `${idp}-setup`,
-          label: st.backend === 'kiro-cli' ? 'Uses your Kiro setup' : st.backend === 'codex' ? 'Uses your Codex setup' : 'Uses your Claude Code setup',
-          help:
-            st.backend === 'kiro-cli'
-              ? 'Your steering, skills, settings, permissions and MCP servers, as in your terminal. Off, it loads only the folder’s .kiro and Postbox’s server.'
-              : st.backend === 'codex'
-                ? 'Uses your local Codex sign-in, models, instructions and configuration. Off is not available: app-server uses the same Codex home for authentication.'
-                : 'Your skills, commands, plugins and permission rules, as in your terminal. Off, it uses only the project’s settings and the folder’s local file, where Always allow saves.',
-          on: st.usesHostSetup !== false,
-          onToggle: (on) => {
-            st.usesHostSetup = on;
-            paint();
-          },
-        })
-      : null,
+    real && capsOf(st.backend).isolation !== false ? setupField(st, paint, { idp }) : null,
     real && st.backend !== 'codex'
       ? checkField({
           id: `${idp}-publish`,
@@ -385,7 +371,7 @@ function newAgentChoices({ preset, bps, threadId }) {
     effort: client.config.defaultEffort ?? 'medium',
     contextWindow: null,
     permissionMode: 'auto',
-    usesHostSetup: true,
+    usesHostSetup: LEAN,
     canPublish: false,
     mcpOff: [],
     skillsOff: [],
@@ -866,7 +852,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
       contextWindow: p.contextWindow ?? null,
       permissionMode: sheetMode(p.permissionMode),
       folder: p.folder ?? '',
-      usesHostSetup: p.usesHostSetup !== false,
+      usesHostSetup: setupChoice(p),
       canPublish: p.canPublish === true,
       mcpOff: [...(p.mcpOff ?? [])],
       skillsOff: [...(p.skillsOff ?? [])],

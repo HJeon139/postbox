@@ -18,6 +18,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REFUSE_OTHER_SESSIONS } from '../../shared/claude-inbound.mjs';
+import { LEAN, setupChoice, WITHOUT_CLAUDE_AI } from '../../shared/claude-setup.mjs';
 import { asksForWrites } from '../../shared/hook-modes.mjs';
 import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
@@ -103,7 +104,7 @@ export const shimServer = ({ command, args, timeout }) => ({
 });
 
 /**
- * The overlay for one persona. MCP servers it turned off go in `deniedMcpServers` ([{ serverName }]), the one
+ * The overlay for one persona. A lean one leaves out what claude.ai adds to the person’s setup (shared/claude-setup.mjs). MCP servers it turned off go in `deniedMcpServers` ([{ serverName }]), the one
  * denylist Claude Code merges from every settings source (sdk.d.ts: “users can deny servers for themselves”).
  * How it was checked: a real turn (claude 2.1.296, the person’s setup, outside the repo) with a project server,
  * a claude.ai connector and a plugin server denied by name. Its init no longer listed any of the three in
@@ -115,6 +116,7 @@ export function settingsFor(persona, memoryDir = null) {
   const { usesHostSetup, mcpOff } = setupOf(persona);
   return {
     ...SETTINGS_OVERLAY,
+    ...(setupChoice(persona) === LEAN ? WITHOUT_CLAUDE_AI : {}),
     ...(memoryDir ? { autoMemoryDirectory: memoryDir } : {}),
     ...(usesHostSetup && mcpOff.length ? { deniedMcpServers: mcpOff.map((serverName) => ({ serverName })) } : {}),
     // The user and project skills it turned off (#207).
