@@ -3,11 +3,15 @@
 // the prompt tool. subagent-stopped.jsonl gives the subagent; its second call is written after the recorded one’s shape.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
 import { askerOf, joinProcess, outlivesTurn, stillAsks } from '../server/prompt-asker.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
 import { room, sleep, until } from './live-process-room.mjs';
+
+// A prompt for a call nothing has shown waits on a timer that doesn’t keep Node running, as a server’s socket does.
+const running = setInterval(() => {}, 1000);
+after(() => clearInterval(running));
 
 const LINES = fixture('subagent-stopped');
 const SHOWN = LINES.find((e) => e.parent_tool_use_id && e.type === 'assistant');
