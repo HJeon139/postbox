@@ -8,9 +8,11 @@
 
 import { readRules } from './attached-files.mjs';
 import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
+import { movedSubagents } from './claude-moved-subagents.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
+import { callsBetween } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
 import { folderOf } from './folder.mjs';
 import { saveGuideRevision } from './persona-guide.mjs';
@@ -96,6 +98,12 @@ class LiveTurns {
     this.earlier = [];
     /** @type {Map<string, any>} each task still running (task_started) by id, and the mapper of the turn that started it */
     this.owner = new Map();
+    // A message that waits while the agent only waits for its subagents. A process whose rules were for its first turn
+    // alone takes none (admit), so nothing is moved for it.
+    this.moved = movedSubagents({
+      write: (line) => child.stdin.write(line),
+      wanted: () => !this.started.allowedOnce && !child.stdin.writableEnded && !this.live?.retiring() && this.live?.messageWaits?.() === true,
+    });
     /** Ends the process and what it runs, keeping these jobs. @param {any[]} keep */
     this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
     /** @param {any} e */
@@ -104,6 +112,7 @@ class LiveTurns {
     // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with. A runtime
     // without the hook (a remote host’s, which runs no live process here) registers nothing.
     this.live?.control?.({
+      free: () => this.moved.move(),
       holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
       // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
       grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
@@ -135,7 +144,9 @@ class LiveTurns {
       if (owed.own) this.current.accepted = true;
       this.current.ctx.live?.accepted?.(owed.entries);
     }
-    this.current?.mapper.push(e);
+    if (this.current) this.current.mapper.push(e);
+    else if (this.outlived) callsBetween(this.live, e);
+    this.moved.read(e);
   }
 
   /**

@@ -9,6 +9,7 @@ import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit.mjs';
 import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
+import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { isRereview, withItsThreads } from './review-rereview.mjs';
 import { clockTurn } from './run-clock.mjs';
@@ -209,7 +210,10 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   const live = rt.running.executionOf(se.id);
   const into = live && mayUse(rt, se, live, turn.asked?.message ?? message, { summarizeTo: turn.summarizeTo ?? null }) ? live : undefined;
   const execution = into ?? (!live && !hostId && adapter?.capabilities?.liveProcess ? rt.running.openExecution(se.id, adapter.name) : undefined);
-  if (execution) turn.token = execution.token;
+  if (execution) {
+    turn.token = execution.token;
+    joinProcess(turn, execution);
+  }
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);

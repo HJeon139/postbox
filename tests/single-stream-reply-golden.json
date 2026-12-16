@@ -811,6 +811,12 @@
     "147": "entation."
   },
   "claude-code/resume-missing.jsonl": {},
+  "claude-code/subagent-moved.jsonl": {
+    "20": "I've started the subagent to run `job.sh` in the foreground with a 180 s timeout. It's still running, and roughly 90 seconds is expected. I'll post the `RESULT-` code here when it finishes, or say so if no such line is printed.",
+    "29": "\n\n391",
+    "46": "\n\nThe subagent ran `job.sh` in the foreground and printed:\n\n**RESULT-7351**\n\nThe subagent did not capture the exit code, so I can't confirm whether the script exited cleanly. The `RESULT-` line is the output you asked for."
+  },
+  "claude-code/subagent-stopped.jsonl": { "45": "started" },
   "claude-code/subagent-tree.jsonl": {
     "168": "The",
     "169": " Reader found",
