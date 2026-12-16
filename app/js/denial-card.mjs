@@ -1,6 +1,7 @@
 // A refusal card (server/permission-cards.mjs, recordDenial): a call Claude Code refused without asking, which the
 // person can allow once, always, or leave. Moved out of app/js/permission-cards.mjs, which re-exports it.
 
+import { subagentOf } from '/shared/subagent-words.mjs';
 import { api } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { focusComposer } from './hop-card.mjs';
@@ -58,7 +59,7 @@ export function denialBlock(it, ctx) {
       .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   const titleId = `dn-${it.id}`;
   let by = it.handle ?? 'the agent';
-  if (it.who) by = `${it.handle}’s subagent (${it.who})`;
+  if (it.who) by = subagentOf(String(it.handle), it.who);
   // A chained command gets no rule: one for the whole line would never match (#238). Nor does one with a *, which a
   // rule reads as a wildcard (#281). server/permission-rules.mjs, rulesFor, says which in why.
   const rules = it.rules ?? {};
