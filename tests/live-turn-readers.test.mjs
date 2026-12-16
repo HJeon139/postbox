@@ -127,11 +127,10 @@ const KINDS = {
   'message-queue.mjs': [['takePending:rt.turns.get'], 'admission'],
   'net-fetch-line.mjs': [['noteFetch:running.turnOf'], 'identity'],
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
-  'permission-cards.mjs': [['<top>:rt.turns.get'], 'identity'],
-  'permission-prompt.mjs': [['asksByPrompt:rt.turns.get'], 'a backend lookup with a fallback'],
+  'permission-cards.mjs': [['<top>:running.executionOf'], 'identity'],
   'permissions-panel.mjs': [['runningOf:rt.turns.get', 'runningOf:rt.turns.has'], 'the ring'],
   'person-mentions.mjs': [['<top>:running.turnFor'], 'identity'],
-  'prompt-claim.mjs': [['<top>:rt.turns.get', '<top>:rt.turns.get'], 'identity'],
+  'prompt-asker.mjs': [['askerOf:rt.turns.get', 'askerOf:running.executionOf'], 'identity'],
   'remote/host-admin.mjs': [['stopTurnsOn:running.exitOf', 'stopTurnsOn:running.exitOf'], 'process control, host turns only'],
   'remote/host/relay.mjs': [
     [

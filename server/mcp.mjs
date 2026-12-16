@@ -106,7 +106,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
 
 /**
  * Whether a tool call may run, by whose it is (mcp-caller.mjs): null if it may, else why not, as a JSON-RPC refusal
- * (no token, or no one’s), or as a tool result between turns: a write refused, a permission prompt denied.
+ * (no token, or no one’s), or as a tool result between turns: a write refused.
  * @param {any} rt @param {string} sessionId @param {string | null} token @param {string} name
  * @returns {{ refused?: string, result?: any } | null}
  */
@@ -118,10 +118,9 @@ function gate(rt, sessionId, token, name) {
     };
   const caller = callerOf(rt, sessionId, token);
   if (!caller) return { refused: 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.' };
-  if (!caller.between || READ_TOOLS.has(name)) return null;
-  if (name === 'permission_prompt')
-    return { result: { content: [{ type: 'text', text: JSON.stringify({ behavior: 'deny', message: BETWEEN_TURNS.prompt }) }] } };
-  return { result: { content: [{ type: 'text', text: BETWEEN_TURNS.write }], isError: true } };
+  // A background subagent asks between turns too; whether the prompt counts is claimPrompt’s to say (prompt-claim.mjs).
+  if (!caller.between || READ_TOOLS.has(name) || name === 'permission_prompt') return null;
+  return { result: { content: [{ type: 'text', text: BETWEEN_TURNS }], isError: true } };
 }
 
 /** The refusal of a call that may no longer write, as its tool’s answer, or null. @param {any} rt @param {string} sessionId @param {string | null} token @param {string} name */

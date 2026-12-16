@@ -5,6 +5,7 @@
 // modules do until the services they reach take its place.
 
 import { endFixes } from './apps.mjs';
+import { outlivesTurn } from './prompt-asker.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';
 import { postSummary } from './share-back.mjs';
 import { failedHow } from './turn-checks.mjs';
@@ -16,7 +17,8 @@ export function listenTurnEnd(rt) {
   const { bus } = rt;
   // B, Asks: its permission waits expire while it still counts as running, so their release counts no card tied to a
   // turn; the turn’s end decides those.
-  bus.on('turn.ending', ({ turn }) => rt.turnService.asks.expirePermissions(turn.sessionId));
+  // A background subagent’s waits on, with its process.
+  bus.on('turn.ending', ({ turn }) => rt.turnService.asks.expirePermissions(turn.sessionId, undefined, {}, outlivesTurn));
   // E, Delivery: a scheduled wake’s turn settles, with how its host said it ended. F, Work: the turn’s work ends.
   bus.on('turn.settled', ({ turn, err }) => settleScheduledWake(rt, turn, err));
   bus.on('turn.settled', ({ turn, err }) => rt.work.endWork(turn, endedAs(err)));

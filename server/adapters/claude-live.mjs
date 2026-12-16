@@ -11,6 +11,7 @@ import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
+import { callsBetween } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
 import { folderOf } from './folder.mjs';
 import { saveGuideRevision } from './persona-guide.mjs';
@@ -135,7 +136,8 @@ class LiveTurns {
       if (owed.own) this.current.accepted = true;
       this.current.ctx.live?.accepted?.(owed.entries);
     }
-    this.current?.mapper.push(e);
+    if (this.current) this.current.mapper.push(e);
+    else if (this.outlived) callsBetween(this.live, e);
   }
 
   /**

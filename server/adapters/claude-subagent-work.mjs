@@ -31,6 +31,18 @@ export function subagentCalls() {
 }
 
 /**
+ * A background subagent’s event with no turn running: no mapper reads it, but the calls it shows, and their results, are
+ * what its permission prompt is checked against (server/prompt-asker.mjs). @param {any} live  ctx.live @param {any} e
+ */
+export function callsBetween(live, e) {
+  const parent = e?.parent_tool_use_id;
+  if (parent == null || (e.type !== 'assistant' && e.type !== 'user')) return;
+  for (const b of contentBlocks(e.message?.content))
+    if (e.type === 'assistant' && isToolBlock(b)) live.subagentCall?.({ id: b.id, name: b.name, input: b.input, parent });
+    else if (e.type === 'user' && b?.type === 'tool_result') live.subagentAnswer?.(b.tool_use_id);
+}
+
+/**
  * The background work a process lost: what its last snapshot still listed when it closed, and what the CLI stopped with
  * no word from the agent since. At its own ceiling, with stdin closed, the CLI stops a subagent, sends the result it had
  * held back, and exits 0 (2.1.339). Work that ended any other way has had a turn that reports it, and an agent that

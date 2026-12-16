@@ -15,9 +15,10 @@ export function asksPort(rt) {
     /**
      * Every permission card the agent’s turn waits on expires: at the turn’s end, or at Stop, with what the card is told
      * and who stopped it. @param {string} sessionId @param {string} [message] @param {object} [patch]
+     * @param {(wait: any) => boolean} [keep]  the cards that don’t
      */
-    expirePermissions(sessionId, message, patch = {}) {
-      for (const [id, w] of rt.permissionWaits) if (w.sessionId === sessionId) rt.settlePermission(id, 'expired', message, {}, patch);
+    expirePermissions(sessionId, message, patch = {}, keep = () => false) {
+      for (const [id, w] of rt.permissionWaits) if (w.sessionId === sessionId && !keep(w)) rt.settlePermission(id, 'expired', message, {}, patch);
     },
     /** The block a turn that didn’t move on kept, in whichever of the agent’s threads it is (#647). @param {any} se */
     keptBlock: (se) => keptBlock(rt, se),

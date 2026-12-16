@@ -70,7 +70,7 @@ test('#1975 a store outage, which ends the turn without Stop, refuses the token 
   await settle(rt);
 });
 
-test('#1975 between turns, a live process’s token reads, and is refused a write and a permission prompt', async () => {
+test('#1975 between turns, a live process’s token reads, and is refused a write, and a prompt for a call nothing showed', async () => {
   const { rt, alpha, t } = setup();
   const token = rt.running.openExecution(alpha.id).token; // a process left idle after its turn’s result (part 2)
   assert.ok(callerOf(rt, alpha.id, token)?.between);
@@ -81,7 +81,7 @@ test('#1975 between turns, a live process’s token reads, and is refused a writ
   assert.match(write.result.content[0].text, /Postbox shows this in your next turn; the job’s end wakes you/);
   assert.deepEqual(rt.s.glossary[t.id] ?? {}, {}, 'nothing written');
   const asked = await call(rt, alpha.id, 'permission_prompt', { tool_name: 'Bash', input: { command: 'ls' } }, token);
-  assert.match(JSON.stringify(asked), /No turn is open, so Postbox didn’t ask the person and the call didn’t run/);
+  assert.match(JSON.stringify(asked), /The turn has ended/);
   rt.running.retire(alpha.id);
   assert.equal(callerOf(rt, alpha.id, token), null, 'retiring: no one’s');
 });
