@@ -1,12 +1,10 @@
 // The New conversation sheet: a direct message with one agent, or a room with several. Moved from sheets.mjs.
 
 import { keptPersonas } from './child-agents.mjs';
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { goToNew } from './go-when-there.mjs';
 import { keepFocus, openDialog } from './ui.mjs';
-
-const S = () => client.state;
 
 /**
  * A new conversation: a direct message with one agent, or a room with several. Picking a second agent makes

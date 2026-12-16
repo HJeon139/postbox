@@ -100,3 +100,95 @@ test('an item with no kind shows as the line an unknown kind does, and the conve
   await expect(page.locator(`.transcript [data-key="${after.id}"]`), 'the conversation draws').toContainText('The message after it.');
   await expect(page.locator('.transcript [data-key="no_kind"]')).toHaveText('Unknown item “undefined”.');
 });
+
+test('a partial block with fallback data is drawn as an invalid block', async ({ page }) => {
+  const t = room('Partial block fallback', 'fallback');
+  store(t.id, 'before_partial', { kind: 'user', text: 'Before the block.' });
+  store(t.id, 'partial_block', { kind: 'block', valid: true, handle: 'fallback', fallback: 'The saved fallback.', errors: [] });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="partial_block"]')).toContainText('The saved fallback.');
+  app.store.emit('item.move', { threadId: t.id, id: 'before_partial', stub: { id: 'partial_stub', kind: 'moved', itemId: 'before_partial' }, patch: {} });
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="partial_block"]')).toContainText('The saved fallback.');
+});
+
+test('an allowed push with a partial record leaves the conversation readable', async ({ page }) => {
+  const t = room('Partial push', 'pusher');
+  store(t.id, 'partial_push', { kind: 'allowedcall', handle: 'pusher', status: 'done', push: {} });
+  const after = arrange.post(app.rt, t.id, { kind: 'user', text: 'After the push.' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="partial_push"]')).toContainText('Push details are incomplete');
+  await expect(page.locator(`.transcript [data-key="${after.id}"]`)).toContainText('After the push.');
+});
+
+test('a partial refusal card is still readable', async ({ page }) => {
+  const t = room('Partial refusal', 'refused');
+  store(t.id, 'partial_denial', { kind: 'denial', status: 'open', handle: 'refused' });
+  store(t.id, 'unnamed_denial', { kind: 'denial', status: 'open' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const card = page.locator('.transcript [data-key="partial_denial"]');
+  await expect(card).toContainText('Refused: refused tried to run a call');
+  await expect(card).toContainText('The refusal’s rule details are unavailable.');
+  await expect(page.locator('.transcript [data-key="unnamed_denial"]')).toContainText('Refused: the agent tried to run a call');
+});
+
+test('a side-thread link without its target does not offer a broken link', async ({ page }) => {
+  const t = room('Partial side thread', 'side');
+  store(t.id, 'partial_side', { kind: 'sidelink', from: 'side', to: 'other' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const item = page.locator('.transcript [data-key="partial_side"]');
+  await expect(item).toContainText('Side thread details are unavailable.');
+  await expect(item.locator('a')).toHaveCount(0);
+});
+
+test('an incomplete permission card is contained with its missing field identified', async ({ page }) => {
+  const t = room('Partial permission', 'guard');
+  store(t.id, 'no_permission_status', { kind: 'permission', handle: 'guard' });
+  store(t.id, 'no_rule_lines', { kind: 'permission', status: 'open', always: {}, handle: 'guard' });
+  store(t.id, 'no_rule_text', { kind: 'permission', status: 'open', always: { lines: [{}] }, handle: 'guard' });
+  store(t.id, 'no_draft_text', { kind: 'permission', status: 'open', draft: { field: 'body' }, handle: 'guard' });
+  const logged = consoleErrors(page, 4);
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="no_permission_status"]')).toContainText(LINE);
+  expect(logged.join('\n')).toContain('Permission status is missing');
+  expect(logged.join('\n')).toContain('Permission rule lines are missing');
+  expect(logged.join('\n')).toContain('Permission rule text is missing');
+  expect(logged.join('\n')).toContain('Permission draft is incomplete');
+});
+
+test('a partial teammate proposal cannot offer creation', async ({ page }) => {
+  const t = room('Partial proposal', 'proposer');
+  store(t.id, 'no_proposal', { kind: 'proposal', status: 'open' });
+  store(t.id, 'no_proposal_tools', { kind: 'proposal', status: 'open', proposal: { handle: 'new' } });
+  store(t.id, 'no_extra_tools', { kind: 'proposal', status: 'open', proposal: { handle: 'new', tools: [] } });
+  const logged = consoleErrors(page, 3);
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="no_proposal"]')).toContainText(LINE);
+  await expect(page.locator('.transcript [data-key="no_extra_tools"] button')).toHaveCount(0);
+  expect(logged.join('\n')).toContain('Proposed teammate is missing');
+  expect(logged.join('\n')).toContain('Proposed tools are missing');
+  expect(logged.join('\n')).toContain('Extra tools are missing');
+});
+
+test('a partial choice answer keeps the rest of the conversation readable', async ({ page }) => {
+  const t = room('Partial choice answer', 'answerer');
+  store(t.id, 'partial_choice_answer', {
+    kind: 'block',
+    valid: true,
+    handle: 'answerer',
+    answered: true,
+    answer: { at: Date.now(), values: { selected: {} } },
+    block: { type: 'choice', options: [{ id: 'yes', label: 'Yes' }] },
+  });
+  const after = arrange.post(app.rt, t.id, { kind: 'user', text: 'After the choice.' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="partial_choice_answer"]')).toContainText('Answered at');
+  await expect(page.locator(`.transcript [data-key="${after.id}"]`)).toContainText('After the choice.');
+});

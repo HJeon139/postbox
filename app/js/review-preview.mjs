@@ -221,7 +221,8 @@ function pagePoint(marks, lines, n, c, side) {
  * rest of that line past the code. @param {Element} pre @param {string[]} lines @param {number} n
  */
 function codeIndent(pre, lines, n) {
-  const code = (pre.textContent ?? '').split('\n')[n - +(/** @type {HTMLElement} */ (pre.dataset.sl ?? 0)) - 1] ?? '';
+  const start = /** @type {HTMLElement} */ (pre);
+  const code = (pre.textContent ?? '').split('\n')[n - +(start.dataset.sl ?? 0) - 1] ?? '';
   return Math.max(0, (lines[n - 1] ?? '').length - code.length);
 }
 

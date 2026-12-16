@@ -3,7 +3,7 @@
 // tells its listeners each of those sessions changed, as a session event does: the rings and the rows paint again.
 // A session event looks at that session only, so a busy room doesn’t walk every session on each one.
 
-import { client } from './client.mjs';
+import { client, S } from './client.mjs';
 
 /** @type {ReturnType<typeof setTimeout> | null} */
 let timer = null;
@@ -32,7 +32,7 @@ function reached() {
   soonest = Number.POSITIVE_INFINITY;
   const since = painted;
   painted = Date.now();
-  for (const se of Object.values(client.state.sessions ?? {})) {
+  for (const se of Object.values(S().sessions ?? {})) {
     const until = se.quota?.until;
     if (typeof until === 'number' && until > since && until <= painted) client.emit({ type: 'session', data: se });
     watchSession(se);
@@ -47,5 +47,5 @@ function watchSession(se) {
 
 client.on((ch) => {
   if (ch.type === 'session') watchSession(ch.data);
-  else if (ch.type === 'load') for (const se of Object.values(client.state.sessions ?? {})) watchSession(se);
+  else if (ch.type === 'load') for (const se of Object.values(S().sessions ?? {})) watchSession(se);
 });

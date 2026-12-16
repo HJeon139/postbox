@@ -20,7 +20,7 @@ export function agentsFor(threadId, query) {
   const agents = Object.values(S().personas)
     // A temporary agent only where it is: no other conversation can wake it (#1614).
     .filter((p) => !p.retired && (!p.child || members.has(p.id)) && p.handle.toLowerCase().startsWith(query))
-    .sort((a, b) => members.has(b.id) - members.has(a.id) || a.handle.localeCompare(b.handle))
+    .sort((a, b) => Number(members.has(b.id)) - Number(members.has(a.id)) || a.handle.localeCompare(b.handle))
     .slice(0, 6)
     .map((p) => ({ p, se: sessionsOf(threadId).find((x) => x.personaId === p.id) }));
   if (!EVERY_AGENT.startsWith(query) || !allIsFree(handles()) || agentsHere(threadId).length < 2) return agents;

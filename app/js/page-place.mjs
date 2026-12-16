@@ -2,7 +2,7 @@
 // pane), so a rebuild doesn’t move them; and over a load the page makes itself (page-version.mjs), in the browser’s
 // session storage, with the composer’s focus and caret.
 
-/** @typedef {{ anchor: { key: string, at: number }, unseen: number }} Place  a message, and where it was in the window */
+/** @typedef {{ anchor: { key: string, at: number } | null, unseen: number }} Place  a message, and where it was in the window */
 
 const KEY = 'pb-place';
 /** @type {Map<string, Place>} */
@@ -14,10 +14,10 @@ const keyOf = (/** @type {string} */ threadId, /** @type {boolean} */ inPanel) =
 /** Where a transcript about to mount was, if it’s rebuilt or the page loaded itself. @param {string} threadId @param {boolean} inPanel */
 export const placeOf = (threadId, inPanel) => kept.get(keyOf(threadId, inPanel));
 /** The message to load a conversation around, before its first draw. @param {string} threadId */
-export const placedAt = (threadId) => (placeOf(threadId, false) ?? placeOf(threadId, true))?.anchor.key ?? null;
+export const placedAt = (threadId) => (placeOf(threadId, false) ?? placeOf(threadId, true))?.anchor?.key ?? null;
 
 /** The message the person reads in a conversation on the page, or null while they follow its end. @param {string} threadId */
-export const readingAt = (threadId) => (mounted.get(keyOf(threadId, false)) ?? mounted.get(keyOf(threadId, true)))?.()?.anchor.key ?? null;
+export const readingAt = (threadId) => (mounted.get(keyOf(threadId, false)) ?? mounted.get(keyOf(threadId, true)))?.()?.anchor?.key ?? null;
 
 /** A transcript is on the page: what gives its place. @param {string} threadId @param {boolean} inPanel @param {() => Place | null} keep */
 export function placing(threadId, inPanel, keep) {
@@ -42,7 +42,7 @@ export function placed(threadId, inPanel, where) {
 export function keepPlaces() {
   const places = [...mounted].flatMap(([key, keep]) => {
     const where = keep();
-    return where ? [[key, { anchor: { key: where.anchor.key, at: where.anchor.at }, unseen: where.unseen }]] : [];
+    return where?.anchor ? [[key, { anchor: { key: where.anchor.key, at: where.anchor.at }, unseen: where.unseen }]] : [];
   });
   const at = /** @type {HTMLTextAreaElement | null} */ (document.activeElement?.closest('#composer-input, #side-input') ?? null);
   const focus = at && { id: at.id, start: at.selectionStart, end: at.selectionEnd };

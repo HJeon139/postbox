@@ -4,7 +4,7 @@
 import { heldWords } from '/shared/held-words.mjs';
 import { h } from './dom.mjs';
 
-/** The line, or null with no record. @param {any} it  the reply */
+/** The line, or null with no record. @param {import('/shared/stored-types.mjs').Item} it  the reply */
 export function heldLine(it) {
   const words = heldWords(it.held);
   return words ? h('div.held.small.dim', words) : null;

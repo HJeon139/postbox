@@ -34,7 +34,7 @@ export function keptLines(was, now, rows = diffLines(was, now), once = onceInEac
  * anywhere; more than once, the nearest within NEAR lines), from where it would be on the line its own became; a line
  * comment nowhere else, never by its text alone (the owner’s ruling of 11 December 2026). near(line): the kept line, or
  * else the line it became, the next one after it, or the last. kept: those lines (keptLines).
- * @param {string} from @param {string} to
+ * @param {string | undefined} from @param {string | undefined} to
  */
 export function places(from, to = '') {
   const was = splitLines(from);
@@ -96,7 +96,7 @@ function columnOn(old, next) {
  * Moves a draft’s comments from one text to the next (#123), each to its place (places). One whose text is gone goes to
  * the line nearest where it was, marked moved, and gone keeps the quote it had.
  * @template {{ line?: number, col?: number, endLine?: number, endCol?: number, quote?: string, moved?: boolean, gone?: string }} C
- * @param {C[]} comments @param {string} from @param {string} to
+ * @param {C[]} comments @param {string | undefined} from @param {string | undefined} to
  * @returns {C[]}
  */
 export function followLines(comments, from, to) {

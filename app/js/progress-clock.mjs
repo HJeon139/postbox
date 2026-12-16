@@ -2,7 +2,7 @@
 // app/js/blocks.mjs, which draws the block and starts the clock.
 
 import { formatDuration } from '/shared/text.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { dayOf, timeOf } from './dom.mjs';
 
 /**
@@ -13,7 +13,7 @@ import { dayOf, timeOf } from './dom.mjs';
  * turn interrupted. @param {string | undefined} sessionId
  */
 function turnEnded(sessionId) {
-  const se = sessionId ? client.state.sessions[sessionId] : null;
+  const se = sessionId ? S().sessions[sessionId] : null;
   if (!se) return true;
   const kept = (se.jobs ?? []).some((/** @type {any} */ j) => j.kept && j.state === 'running');
   return se.finishedAt != null && !kept;
@@ -54,7 +54,7 @@ export function tickProgress(node) {
 let progressClock = 0;
 export function startProgressClock() {
   if (progressClock) return;
-  progressClock = setInterval(() => {
+  progressClock = window.setInterval(() => {
     const blocks = [...document.querySelectorAll('[data-progress]')].filter(isRunning);
     for (const node of blocks) tickProgress(/** @type {HTMLElement} */ (node));
     if (!blocks.length) {

@@ -12,6 +12,7 @@ import { browserMoved, clamped, measure } from './view-box.mjs';
  *   anchor: { key: string, at: number, shown?: number, inView?: boolean } | null, pinned: boolean, smoothing: boolean, dead: boolean,
  *   shown: number, lastTop: number, seenTop: number, heardYou: boolean, held: { end: number, last: number, width: number, height: number },
  *   jump: ((n: number) => void) | null, bound: any, size: string, sizes: ResizeObserver, changes: MutationObserver,
+ *   back: boolean, marks: { note: (el: Element, sight: { top: number, bottom: number }) => any, find: (note: any, block: Element) => { el: Element, by: number, top?: boolean } | null },
  *   changed?: boolean, noted?: number, hold?: Hold | null, unpoint?: () => void }} View
  */
 import { changed, moved, noteEnd, rebuilt, redrawn } from './view-changes.mjs';

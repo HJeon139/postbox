@@ -2,12 +2,10 @@
 // describeInstall’s words; taking the host over from another Postbox; and removing it, there and then here. Each is an
 // alert dialog whose action says what it does, and a refusal shows in it with its next step.
 
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
 import { withCode } from './hosts-parts.mjs';
 import { openDialog, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** Why an install failed, and what to do next. @param {any} e */
 const installFailed = (e) =>

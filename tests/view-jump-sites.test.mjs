@@ -37,7 +37,7 @@ const ALLOWED = [
   { file: 'thread.mjs', snippet: 'asks.querySelector(`[data-key=', why: 'the stop ask above the composer' },
   { file: 'thread.mjs', snippet: '(action.isConnected ? action : ta).focus()', why: 'the stop ask above the composer, or the composer' },
   { file: 'apps.mjs', snippet: 'lastFocus.focus()', why: 'focus taken back from an app’s frame, to where it was' },
-  { file: 'apps.mjs', snippet: '.app-retired [aria-haspopup]`)?.focus()', why: 'closing a retired app returns to its own line, where you were' },
+  { file: 'apps.mjs', snippet: '.app-retired [aria-haspopup]`))?.focus()', why: 'closing a retired app returns to its own line, where you were' },
   { file: 'apps.mjs', snippet: 'rec.btn.focus()', why: 'the full screen button of the app you just used' },
   { file: 'apps.mjs', snippet: 'to?.focus()', why: 'Tab kept inside a full screen app' },
   { file: 'blocks.mjs', snippet: '.chip[data-n=', why: 'the option you picked, kept as its block re-renders' },

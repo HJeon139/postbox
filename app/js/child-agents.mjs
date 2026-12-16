@@ -1,11 +1,9 @@
 // Temporary agents on the page (#1614, server/children.mjs): one an agent started for a task, kept as a persona marked
 // `child`. It’s in its conversation’s Agents section, under the agent that started it, and in no list of personas.
 
-import { busy, client, hrefOf, stopSession } from './client.mjs';
+import { busy, hrefOf, S, stopSession } from './client.mjs';
 import { h } from './dom.mjs';
 import { navigate, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** What a session’s agent is a child of, if it is one: { by, level, topicId, … }. @param {any} se */
 export const childOf = (se) => S().personas[se.personaId]?.child ?? null;

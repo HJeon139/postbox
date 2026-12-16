@@ -1,7 +1,7 @@
 // The open view’s top bar, kept current as the state changes (#986): rebuilt only when what it shows changes, and the
 // whole view when the conversation’s agents do. main.mjs calls it from its live updates.
 
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { needsMe } from './needs-mine.mjs';
 import { holdFocus } from './rerender-state.mjs';
 import { topbar } from './shell.mjs';
@@ -18,7 +18,7 @@ export function topbarChanged(se) {
 }
 /** What the top bar is drawn from in the open view: topbar()’s arguments. @param {any} current  the open route */
 function barView(current) {
-  if (current.view === 'thread') return { title: client.state.threads[current.threadId]?.title, threadId: current.threadId };
+  if (current.view === 'thread') return { title: S().threads[current.threadId]?.title, threadId: current.threadId };
   if (current.projectId) return { title: current.view === 'threads' ? 'Threads' : '', projectId: current.projectId };
   return {};
 }
@@ -27,13 +27,13 @@ function barView(current) {
  * @param {{ root: HTMLElement, current: any, render: (o: { rebuild: boolean }) => void }} view  main.mjs’s root, its open route and its render
  */
 export function refreshTop({ root, current, render }) {
-  const old = root.querySelector('header.topbar');
+  const old = /** @type {HTMLElement | null} */ (root.querySelector('header.topbar'));
   if (!old || !current) return;
   // Only a change to what the bar shows rebuilds it: another conversation’s event costs a compare, not a layout (#986).
   if (old.dataset.sig === topbarSig(barView(current))) return;
   let next;
   if (current.view === 'thread') {
-    const t = client.state.threads[current.threadId];
+    const t = S().threads[current.threadId];
     if (!t) return;
     // Members changed (an agent joined or left): rebuild the whole view, with the keyboard where it was (#739).
     if (old.dataset.members !== liveMembers(t)) {

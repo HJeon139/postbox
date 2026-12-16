@@ -100,7 +100,7 @@ function show(trigger, resolve, pinNow = false) {
   place(el, trigger);
   trigger.classList.add('open');
   if (!ownButton(trigger)) trigger.setAttribute('aria-expanded', 'true');
-  const card = { el, trigger, bar, key, pinned: false, timer: null, leaving: null };
+  const card = { el, trigger, bar, key, pinned: false, timer: /** @type {ReturnType<typeof setTimeout> | null} */ (null), leaving: null };
   stack.push(card);
   bar.animate([{ width: '0%' }, { width: '100%' }], { duration: DWELL, fill: 'forwards', easing: 'linear' });
   card.timer = setTimeout(() => pin(card), pinNow ? 0 : DWELL);

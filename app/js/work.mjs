@@ -12,7 +12,7 @@
 // it named, on that host, with no lines, no diff and no Restore, under one line per host that says so.
 
 import { fileState, flagged, formatBytes, formatCost, formatTokens, summarize } from '/shared/work.mjs';
-import { client } from './client.mjs';
+import { client, S } from './client.mjs';
 import { fill, h, icon, plural, timeOf } from './dom.mjs';
 import { heldFrame } from './held-frame.mjs';
 import { closeWork, keepFocus, openWork } from './ui.mjs';
@@ -32,7 +32,6 @@ import { dur, effortSection, externalSection, publishSection, readsSection, sect
 import { shownList, shownSection } from './work-shown.mjs';
 import { paneViewer } from './work-viewer.mjs';
 
-const S = () => client.state;
 const STATE_WORDS = {
   uncommitted: 'Uncommitted',
   committed: 'Committed, not pushed',
@@ -47,7 +46,7 @@ const counts = (t) => [plural(t.files, 'file'), signedEl(t.added, t.deleted)];
 /**
  * The whole Work view: Work’s full form, shown when Work in the pane goes full screen.
  * @param {string} threadId  the conversation
- * @param {{ turnId?: string|null, at?: string|null, scroll?: HTMLElement }} [opts]  turnId: show one turn’s work; at: the item
+ * @param {{ turnId?: string|null, at?: string|null, scroll?: HTMLElement | null }} [opts]  turnId: show one turn’s work; at: the item
  *   or section to open and go to
  */
 export function mountWork(threadId, { turnId = null, at = null, scroll = null } = {}) {
@@ -58,6 +57,7 @@ export function mountWork(threadId, { turnId = null, at = null, scroll = null } 
   const asked = new Set();
   const detail = detailWork(threadId, { turnId, at, repaint: () => live.held() });
   const win = (key, _rows, options) => detail.window(key, options);
+  /** @type {any} */
   let git = null;
   let gitError = '';
   const load = async (key, url, as = 'json') => {
@@ -425,7 +425,9 @@ export function mountWorkPane(threadId) {
   const body = h('div.wp-body', { tabindex: '-1' });
   // The full-screen control, the app frames’ own (#45); pane.mjs gives it its job.
   const fullBtn = h('button.btn.icon.sm', { type: 'button', id: 'work-full', 'aria-label': 'Full screen' }, icon('expand'));
-  /** The full form while full screen, and which turn and item it opened on. */
+  /** The full form while full screen, and which turn and item it opened on.
+   * @type {{ key: string | null, view: ReturnType<typeof mountWork> } | null}
+   */
   let full = null;
   const el = h(
     'aside.workpane',

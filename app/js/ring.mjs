@@ -174,6 +174,7 @@ export const subsAttr = (subagents) =>
     .join(',');
 
 class PbRing extends HTMLElement {
+  holding = false;
   static observedAttributes = ['state', 'ctx', 'tokens', 'subs', 'size', 'name', 'where', 'needs', 'theirs'];
   connectedCallback() {
     this.render();
@@ -251,9 +252,10 @@ function ringState(se) {
 /**
  * A ring element for a session, or updates an existing one in place (keeps its animation running). It draws once for
  * all the attributes that changed, not once for each: a session change moves state and context together (#622).
+ * @param {any} se @param {string} [size] @param {Element | null} [existing]
  */
-export function ringFor(se, size = 'sm', el = null) {
-  el ??= document.createElement('pb-ring');
+export function ringFor(se, size = 'sm', existing = null) {
+  const el = /** @type {PbRing} */ (existing ?? document.createElement('pb-ring'));
   let changed = false;
   const set = (k, v) => {
     if (el.getAttribute(k) === v) return;

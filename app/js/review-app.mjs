@@ -17,6 +17,7 @@ import { keepUsed } from './view-jump.mjs';
 export const WHOLE_APP = 'the whole app';
 
 /** The review being rebuilt around its live app (rerenderAround): its item, and which app and mode that app shows. */
+/** @type {{ itemId: string, key: string | undefined } | null} */
 let keeping = null;
 /**
  * Each review’s latest hint, by its item, so a block rebuilt around the app shows it: a kept app doesn’t report its parts
@@ -38,7 +39,7 @@ export function rerenderAround(itemId, node, build) {
   const cur = node.isConnected ? node : (keptEl ?? node);
   keepUsed(cur);
   // Only a mounted app is kept: one that said it isn’t available mounts afresh, in case it is now.
-  const app = cur.querySelector('.app-review-wrap > .rv-app:has(> .app-body)');
+  const app = /** @type {HTMLElement | null} */ (cur.querySelector('.app-review-wrap > .rv-app:has(> .app-body)'));
   keeping = app ? { itemId, key: app.dataset.app } : null;
   let n;
   try {
@@ -69,7 +70,7 @@ const appActions = (onWhole, mark) =>
 /**
  * The app and its comments, by anchor.
  * @param {any} b  the review block
- * @param {{ itemId: string, d: any, done: boolean, shown: any[], rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement }} env
+ * @param {{ itemId: string, d: any, done: boolean, shown: any[], rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement[] }} env
  *   shown: the threads drawn here, without those that finished on an older revision
  */
 export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {

@@ -1,14 +1,12 @@
 // The main menu’s Projects (#1735): the list of projects, each with its folder, where its pushes go and its actions,
 // and a form for one at a time: a new project, or the repository a project pushes to. Moved out of app/js/sheets.mjs.
 
-import { api, client } from './client.mjs';
+import { api, client, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { barAction, barSign, formHead, listHead, pickList } from './manage-list.mjs';
 import { confirmDeleteProject, deleteProjectButton, LAST } from './project-delete.mjs';
 import { toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** What a project of a hosted Postbox shows where a local one shows its folder: it has none on the server. */
 const ON_HOSTS = 'Folders on its hosts';

@@ -3,11 +3,11 @@
 // agent uses (#12).
 
 import { runsWith } from '/shared/agent-facts.mjs';
-import { client } from './client.mjs';
+import { client, S } from './client.mjs';
 import { h } from './dom.mjs';
 
 /** @returns {import('/shared/agent-facts.mjs').Facts} */
-export const factsOf = (se) => runsWith(se, client.state.personas[se.personaId], client.config ?? {});
+export const factsOf = (se) => runsWith(se, S().personas[se.personaId], client.config ?? {});
 
 /**
  * Whether an agent runs on the mock: a session (by its persona’s backend, which reaches it from the next turn,

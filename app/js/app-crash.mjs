@@ -1,7 +1,7 @@
 // What an app shows when it hits a script error, and asking its agent to fix it. An app that drew something keeps
 // running, with a strip under it that names the error; one that drew nothing gets a card in its place (#964).
 
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { toast } from './ui.mjs';
 
@@ -55,7 +55,7 @@ export function errorStrip({ app, owner, reload }) {
 }
 
 function askToFix(app, msg) {
-  const se = client.state.sessions[app.sessionId];
+  const se = S().sessions[app.sessionId];
   if (!se) return;
   api(`/api/threads/${app.threadId}/messages`, { text: `@${se.handle} the ${app.title} app stopped working: \`${msg}\`. Please fix it.` }).catch((e) =>
     toast({ title: 'That didn’t send', text: e.message, level: 'blocking' }),

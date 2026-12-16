@@ -54,7 +54,7 @@ export function codeBox(b) {
   for (const t of highlight(b.code, b.language))
     t.text.split('\n').forEach((part, i) => {
       if (i) lines.push([]);
-      if (part) lines.at(-1).push(t.kind ? h('span', { class: SYNTAX[t.kind] }, part) : part);
+      if (part) lines[lines.length - 1].push(t.kind ? h('span', { class: SYNTAX[t.kind] }, part) : part);
     });
   return h(
     'div.code',
