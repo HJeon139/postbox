@@ -811,6 +811,7 @@
     "147": "entation."
   },
   "claude-code/resume-missing.jsonl": {},
+  "claude-code/subagent-stopped.jsonl": { "45": "started" },
   "claude-code/subagent-tree.jsonl": {
     "168": "The",
     "169": " Reader found",

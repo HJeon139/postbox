@@ -8,6 +8,7 @@ import { EFFORT_LEVELS } from './adapters/setup.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
+import { wakeForLostWork } from './live-wakes.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
 import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
@@ -131,6 +132,8 @@ function turnHooks(rt, turn, live) {
     job(j) {
       rt.recordJob(turn, j);
     },
+    /** Its CLI closed by itself with background work in it: the agent is woken and told (live-wakes.mjs). @param {{ names: string[], jobs: boolean }} lost */
+    workLost: (lost) => wakeForLostWork(rt, turn, lost),
     /** The background jobs this turn started that run under its CLI now: [{ id, command }]. */
     runningJobs: () => runningJobs(rt, turn.sessionId, turn.id).map((j) => ({ id: j.id, command: j.command })),
     /** The backend refused a tool call without asking: { toolUseId, tool, input, label, reason, reasonType, who }. */
