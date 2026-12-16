@@ -23,10 +23,13 @@ If Postbox runs the subagent as a session, each of these goes: the parent’s tu
 By the owner, 15 December 2026:
 
 1. **Subagent use becomes child sessions.** An agent that reaches for its harness’s subagent tool gets a child session.
-2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. It closes by itself. A later mention tells its author that it’s gone, and to ask its parent.
+2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. A later mention tells its author that it’s gone, and to ask its parent.
 3. **A child can run on any harness the person is signed in to,** with no card.
 4. **A child always works in a git worktree of its own.**
 5. **Stop on an agent stops its children.** Send now doesn’t.
+6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
+7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
+8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s icon inside the ring.
 
 ## What an agent sees
 
@@ -57,8 +60,8 @@ sequenceDiagram
   C-->>X: its last reply
   X->>X: commits what’s left on its branch
   X->>P: the result, its branch and what it changed
+  X->>X: @brisk-otter closes and leaves the room
   P->>P: a turn that uses it
-  X->>X: nothing more came for it: @brisk-otter closes
   R->>X: @brisk-otter, one more thing
   X-->>R: @brisk-otter has closed. Ask @coder, who started it
 ```
@@ -68,17 +71,16 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> working: start_agent
-  working --> reported: its turn ends with nothing of its own running
-  reported --> working: a message for it
-  reported --> closed: its parent’s turn that took the result ends, with no message for it
+  working --> closed: its task is done, or it failed
   working --> closed: Stop, its parent’s Stop, or stop_agent
   closed --> [*]
 ```
 
 - **Every end tells the parent, once:** a result, a failure, a quota that ran out, a Stop by the person. The message says which. It’s a stored inbox entry, so a restart loses none (`server/delivery.mjs`). When the person stopped the parent itself, nothing wakes it.
-- **The parent gets one chance to follow up,** in the turn that takes the result. That’s why a child doesn’t close at its reply. There’s no timer.
-- **Not while it has work of its own.** A child with a background job, or a child of its own, hasn’t finished.
-- **Closing** ends its process, removes its worktree and keeps its branch if it has commits. Its thread stays, to read.
+- **Its task is done when a turn of its own ends with nothing left running:** no background job, and no child of its own. A turn that only answered someone’s mention doesn’t end the task.
+- **Closing is at once.** It ends the process, removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more merges the branch and starts another child, whose snapshot then has that work.
+- **A mention that was still waiting when it closed** goes back to its author with the same words as a later one, so no ask is lost without a word.
+- **What it did stays readable,** from its line in the conversation, until the conversation is deleted. The person comes back to evidence (intent.md, “Purpose”), and a child’s work is part of it.
 - **A name is never used again in a room,** so an old mention can’t reach a newer child. Names come from a list in the repo, and skip the handles of personas.
 
 ## Who it is, and what it may do
@@ -93,7 +95,7 @@ The conversation’s own rules are the parent’s too: allowed, ask and denied. 
 
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 
-**What bounds it.** Each start counts toward the room’s loop guard, as a wake does, so agents that start agents without end are stopped by the same guard. There’s no other cap. A run clock on the parent stops its children with it.
+**What bounds it.** Each start counts toward the room’s loop guard, as a wake does, so agents that start agents without end are stopped by the same guard. Besides that there are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
 
 ## Its files
 
@@ -120,12 +122,41 @@ The tool alone isn’t enough. In a test with Claude Code’s `Agent` tool denie
 
 ## What the person sees
 
-- **Under its parent** in the Agents section, where subagents are today, with the ring, state and harness of a real agent, its own Stop, and its thread a click away. The row for a nested session exists (`treeEntry`, `app/js/agent-tree.mjs`).
-- **In the conversation,** one line when a child starts and the same line when it ends. Its work stays in its thread.
+- **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row opens its thread, and has its own Stop. A parent’s row counts its children and folds them.
+- **In the conversation,** one line when a child starts and the same line when it ends, which links what it did.
 - **In the mention menu** while it’s open.
-- **Closed children leave the Agents section.** Their lines in the conversation keep the link.
+
+**The rows get smaller for everyone,** since a room now holds more of them. Measured in the app on 15 December 2026 at the sidebar’s width of 231 px, a row is 47 px and two lines, whatever its agent does. Proposed, and drawn in the app’s own page with its own ring:
+
+| | Today | Proposed |
+|---|---|---|
+| An agent’s row | 47 px | 32 px, and 30 px for a child |
+| First line | Name and state | The same |
+| Second line | Always: the model and effort | Only when there’s something to read: what it needs from the person, when its quota comes back, a host that’s away |
+| The ring | Its context and state | The same, larger, with the harness’s icon in the middle |
+| The model and effort | On the row | On hover, in the row’s name for a screen reader, and on the Personas page |
+
+The icon says the harness, which the model’s name says today. Each vendor’s terms for its mark are checked before one ships, and an icon never carries anything alone: the harness is in the row’s accessible name.
 
 This is what [#228](https://github.com/HJeon139/postbox/issues/228) asked for and didn’t have then. It removed copies of agents that did the work out of sight, under the same names. A child has its own name, is shown under the agent that started it, and goes when it’s done.
+
+## Does a room need an agent of its own?
+
+The owner asked whether an agent the person doesn’t control should manage a room’s agents. **Not now.** What such an agent would do splits in two:
+
+| The work | Who does it better |
+|---|---|
+| Closing children, taking them out of the room, answering a mention of one that’s gone, holding the three levels | Postbox’s code: it’s a rule, it’s at once, and it costs no tokens |
+| Noticing a room that went quiet with work open | Postbox’s code, by the rule proposed for [#1746](https://github.com/HJeon139/postbox/issues/1746): it wakes the agent whose steps are open. That note decided on “no coordinator role” |
+| Splitting the work, deciding who does what, noticing that an ask was lost or a claim is false | An agent, since it takes judgment. But one the person picked, can read and can stop: a lead they add as any persona |
+
+A hidden manager would also read the whole room each time it’s woken, and act in it where the person didn’t ask.
+
+**When to look again:** if rooms that have children and #1746’s wake still lose asks or drop work, measured against the definitions being written for those cases. The first try is then a lead persona that Postbox offers when a room is made, in view like any other.
+
+## What the guide says
+
+Agents are steered to children that end. The guide and the tool’s text say: one child, one task, with what to report; start another rather than keep one; split work that can run at once; do small work yourself; and take the result into your own reply, since the child is gone after it. The UAT of step 2 checks that agents do: children close, none is mentioned after it closed more than once, and no room ends with one open.
 
 ## What changes in intent.md
 
@@ -133,6 +164,7 @@ Each needs the owner’s yes, and lands with step 1:
 
 | Where | Today | Proposed |
 |---|---|---|
+| The Agents section’s row, with the model and effort | “ring, name, state, model and effort, and open asks” | The compact row above |
 | Purpose, and the row “One session per persona per conversation” | “an agent never has a second copy of itself in a conversation” | Stays true of personas. Added: an agent can start temporary agents, each with a name, a task and a worktree of its own, shown under it |
 | Principle 7 | “Agents never fork themselves” | Stays. A child starts from its task, not from its parent’s memory |
 | “Any agent may propose a teammate, but only your click creates one” | Covers every new agent | Covers personas. A temporary agent needs no click, since it can do no more than its parent |
@@ -151,7 +183,7 @@ The guide’s “only the person adds agents” changes with them (`server/adapt
 
 Each step is a change of its own that leaves every agent working.
 
-1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, Stop, the rows and the intent.md changes. Agents can use it, and nothing is redirected. It measures what a child costs to start.
+1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. It measures what a child costs to start.
 2. **The redirect for Claude Code.** After it, moving a subagent to the background (#2373) has nothing left to move, and goes.
 3. **Any harness:** a parent on each of the four, a child on each of the four, and the other three redirects, each checked against its real CLI first.
 4. **Hosts.** A child runs where its parent does.
@@ -162,12 +194,14 @@ Each step is a change of its own that leaves every agent working.
 - two children that edit the same file at once each keep their own change;
 - a child is refused what its parent is refused, after a change to the parent too;
 - a mention of a closed child tells its author whom to ask;
+- a child is out of the Agents section, the room list and the mention menu once its task is done;
+- a fourth level is refused;
 - a run with real agents uses children for work it would have given subagents, and finishes.
 
 ## Not in it
 
 - A child on another host than its parent.
-- A child kept for good. The person adds a persona for that, or an agent proposes one.
+- A child kept for good, or kept for a second task. The person adds a persona for that, or an agent proposes one.
 - Merging a child’s branch for its parent.
 
 ## When to revisit
