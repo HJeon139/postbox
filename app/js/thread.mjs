@@ -12,7 +12,8 @@ import { amendedNote } from './amended.mjs';
 import { enhanceMarkdown, releaseApps, renderAppItem } from './apps.mjs';
 import { attChip } from './attachment-chip.mjs';
 import { renderBlock } from './blocks.mjs';
-import { api, busy, client, hrefOf, itemsOf, placeIn, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
+import { api, busy, client, hrefOf, itemsOf, pageConfig, placeIn, S, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
+import { commandBlock } from './command-block.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
@@ -48,13 +49,12 @@ import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
 import { findMark, noteOf } from './review-mark.mjs';
 import { versionOf } from './review-marks.mjs';
 import { ringFor } from './ring.mjs';
-import { scrollStop } from './scroll-stop.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
 import { sideActive, sideLine, sideSig } from './side-line.mjs';
 import { drawsNothing, namesSpeaker } from './speaker-line.mjs';
 import { moveSpeakerLine, who } from './speaker-who.mjs';
 import { systemLine } from './system-line.mjs';
-import { failedOnHost, hostChanged, hostEnd, hostTurnsList, markRemote, ranHere } from './thread-host.mjs';
+import { failedOnHost, hostChanged, hostEnd, hostTurnsList, markRemote } from './thread-host.mjs';
 import { threadMenu } from './thread-menu.mjs';
 import { announceStreaming, openMenu, say, toast } from './ui.mjs';
 import { viewAskBlock } from './view-ask-card.mjs';
@@ -73,7 +73,6 @@ import { fillWorkRow } from './working-rows.mjs';
 
 export { focusComposer } from './hop-card.mjs';
 
-const S = () => client.state;
 /** Where a shell line runs when the conversation has no folder: the agent’s own workspace, unless it’s a mock. */
 const workspaceLine = (se, here) =>
   se ? ['Runs in ', h('b', se.handle), '’s own workspace', here ?? ',', ' as you, with Enter. '] : 'This conversation has no folder to run commands in. ';
@@ -115,12 +114,12 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   // Above them, a turn on a host Postbox asked to stop and the host hasn’t confirmed it stopped (#120).
   const hostTurns = hostTurnsList(threadId);
 
-  const draw = (it, prev) => {
+  const draw = (/** @type {import('/shared/stored-types.mjs').Item} */ it, /** @type {import('/shared/stored-types.mjs').Item | null | undefined} */ prev) => {
     const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => redrawForPerson(it.id), answered };
     const node = renderItem(it, prev, ctx);
     messageActions(node, it, ctx);
     node.dataset.key = it.id;
-    const drawn = S().apps[drawnApp(it)];
+    const drawn = S().apps[String(drawnApp(it))];
     if (drawn) node.dataset.appSig = appSig(drawn);
     if (it.kind === 'agent') markRemote(node, it);
     noteDrawn(node, it, prev);
@@ -130,7 +129,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     return node;
   };
   // An item whose drawing throws shows as a line that says so, and the rest draw (item-boundary.mjs).
-  const render = (it, prev) => drawnOr(it, () => draw(it, prev), { article: !inPanel });
+  const render = (/** @type {import('/shared/stored-types.mjs').Item} */ it, /** @type {import('/shared/stored-types.mjs').Item | null | undefined} */ prev) =>
+    drawnOr(it, () => draw(it, prev), { article: !inPanel });
   const rerender = (id) => {
     const list = itemsOf(threadId);
     const i = placeIn(threadId, id);
@@ -167,16 +167,20 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     rerender(id);
   };
   /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
-  const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
+  const speakerLine = (/** @type {import('/shared/stored-types.mjs').Item[]} */ list, /** @type {number} */ i) =>
     moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId) || rerender(list[i].id);
   // The nodes a rebuild keeps where they are, while it runs (resync-keep.mjs, #987).
   let held = new Map();
-  const mountAt = (/** @type {any[]} */ list, /** @type {number} */ i) => {
+  const mountAt = (/** @type {import('/shared/stored-types.mjs').Item[]} */ list, /** @type {number} */ i) => {
     const n = held.has(list[i].id) ? standIn(list[i].id) : render(list[i], list[i - 1]);
     nodes.set(list[i].id, n);
     return n;
   };
-  const appendNew = (/** @type {any[]} */ list, /** @type {number} */ i, /** @type {HTMLElement | null} */ drawn = null) => {
+  const appendNew = (
+    /** @type {import('/shared/stored-types.mjs').Item[]} */ list,
+    /** @type {number} */ i,
+    /** @type {HTMLElement | null} */ drawn = null,
+  ) => {
     if (drawn) nodes.set(list[i].id, drawn);
     // Drawn, it’s at the end already: put there again, its frames would load again.
     const n = drawn ?? el.appendChild(mountAt(list, i));
@@ -382,7 +386,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       const last = itemsOf(threadId).at(-1);
       const away = !!win && !!last && win.to < win.total;
       if (away) win?.reach(last.id);
-      return view.scrollToEnd(smooth && !away);
+      return view.scrollToEnd(!!smooth && !away);
     },
     setJump: view.setJump,
     destroy() {
@@ -399,51 +403,59 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
 }
 
+/**
+ * @param {import('/shared/stored-types.mjs').Item} it @param {import('/shared/stored-types.mjs').Item | null | undefined} prev
+ * @param {{ threadId: string, kind?: string, rerender: () => void, answered: () => void }} ctx
+ */
 function renderItem(it, prev, ctx) {
   const showWho = namesSpeaker(it, prev, ctx.threadId);
   switch (it.kind) {
     case 'user': {
+      const user = /** @type {import('/shared/stored-types.mjs').UserItem} */ (it);
       return h(
         'div.col.turn.me',
-        showWho ? who(it, { you: true }) : null,
+        showWho ? who(user, { you: true }) : null,
         h(
           'div.me-card',
-          h('div.md', { html: trusted(renderMarkdown(it.text, { mentions: handles() })) }),
-          it.attachments?.length ? h('div.attachments', it.attachments.map(attChip)) : null,
+          h('div.md', { html: trusted(renderMarkdown(user.text ?? '', { mentions: handles() })) }),
+          user.attachments?.length ? h('div.attachments', user.attachments.map(attChip)) : null,
         ),
         // Removed from every agent’s queue before one read it (#1404): it stays where it was said, marked.
-        it.removed ? h('span.stopped-tag', 'Removed before any agent read it') : wentToAllNote(it),
+        user.removed
+          ? h('span.stopped-tag', 'Removed before any agent read it')
+          : wentToAllNote(/** @type {import('/shared/stored-types.mjs').UserItem} */ (user)),
       );
     }
     case 'agent': {
+      const reply = /** @type {import('/shared/stored-types.mjs').AgentItem} */ (it);
       // Replayed whole from the host after a restart (#120), or only steps whose record shows with the words: nothing.
-      if (drawsNothing(it, ctx.threadId)) return h('div.col.replaced', { hidden: true });
+      if (drawsNothing(reply, ctx.threadId)) return h('div.col.replaced', { hidden: true });
       const node = h(
         'div.col.turn',
-        showWho ? who(it, ctx) : null,
-        ...activityParts(it, ctx.threadId),
-        it.text || it.status === 'streaming' ? h('div.md') : null,
-        amendedNote(it),
+        showWho ? who(reply, ctx) : null,
+        ...activityParts(reply, ctx.threadId),
+        reply.text || reply.status === 'streaming' ? h('div.md') : null,
+        amendedNote(reply),
         // What the turn changed, ran and published, under its last reply (#132, #195), leading to Work.
-        it.work ? workChip(it, ctx) : null,
-        hostEnd(it, ctx.threadId),
-        wentBackNote(it),
-        wentToAllNote(it),
-        it.status === 'stopped' && !it.note ? stoppedTag(it) : null,
-        it.processStopped && it.status !== 'stopped' ? processStoppedTag(it) : null,
-        it.status === 'failed' && !failedOnHost(it) ? failedCallout(ctx.threadId, it, failureText(it.error)) : null,
-        it.status === 'retried' ? h('span.stopped-tag', 'Retried below') : null,
-        it.sources?.length
+        reply.work ? workChip(reply, ctx) : null,
+        hostEnd(reply, ctx.threadId),
+        wentBackNote(reply),
+        wentToAllNote(/** @type {import('/shared/stored-types.mjs').AgentItem} */ (reply)),
+        reply.status === 'stopped' && !reply.note ? stoppedTag(reply) : null,
+        reply.processStopped && reply.status !== 'stopped' ? processStoppedTag(reply.processStopped) : null,
+        reply.status === 'failed' && !failedOnHost(reply) ? failedCallout(ctx.threadId, it, failureText(reply.error)) : null,
+        reply.status === 'retried' ? h('span.stopped-tag', 'Retried below') : null,
+        reply.sources?.length
           ? h(
               'details.sources',
               { open: true },
-              h('summary', `Sources · ${it.sources.length}`),
+              h('summary', `Sources · ${reply.sources.length}`),
               h(
                 'ol',
-                it.sources.map((s, i) =>
+                reply.sources.map((s, i) =>
                   h(
                     'li',
-                    { id: `src-${it.id}-${i + 1}` },
+                    { id: `src-${reply.id}-${i + 1}` },
                     s.authors ? `${s.authors.split(',')[0]}${s.authors.includes(',') ? ' et al.' : ''} ` : '',
                     s.year ? `(${s.year}). ` : '',
                     h('i', s.title),
@@ -458,41 +470,51 @@ function renderItem(it, prev, ctx) {
       const box = node.querySelector(':scope > .md');
       if (box) {
         paintAgentMarkdown(box, it, ctx.threadId);
-        if (it.status !== 'streaming') queueMicrotask(() => enhanceMarkdown(box));
+        if (reply.status !== 'streaming') queueMicrotask(() => enhanceMarkdown(box));
       }
       return node;
     }
     case 'block': {
-      if (it.valid && it.block.type === 'app') {
+      const blockItem = /** @type {import('/shared/stored-types.mjs').BlockItem} */ (it);
+      if (blockItem.valid && blockItem.block?.type === 'app') {
         // Named like any other block (#88). Only the agent that wrote an app can update it, so this is also who
         // made each version.
-        return h('div.wide', showWho ? h('div.col', who(it, ctx)) : null, renderAppItem(it, ctx), it.work ? workChip(it, ctx) : null);
+        return h(
+          'div.wide',
+          showWho ? h('div.col', who(blockItem, ctx)) : null,
+          renderAppItem(blockItem, ctx),
+          blockItem.work ? workChip(blockItem, ctx) : null,
+        );
       }
       // revision: the one the person answered (#123); a card’s or table’s action doesn’t say.
       const act = async (action, values, revision) => {
         // An app review’s answer, a dismissal too (#2217), says which version of its app the page shows: the one it’s
         // measured against (#2214).
-        const sent = it.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(it.block, false) } : values;
-        const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
+        const sent =
+          blockItem.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(blockItem.block, false) } : values;
+        const r = await api(`/api/threads/${ctx.threadId}/items/${blockItem.id}/act`, { action, values: sent, revision });
         // A thread’s resolve or reopen keeps focus on the thread’s control (#2215); an answer hands it to the composer.
         if (action !== '@status') ctx.answered();
         return r;
       };
-      return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { ...ctx, act }), it.work ? workChip(it, ctx) : null);
+      return h('div.col.turn', showWho ? who(blockItem, ctx) : null, renderBlock(blockItem, { ...ctx, act }), blockItem.work ? workChip(blockItem, ctx) : null);
     }
-    case 'voice':
+    case 'voice': {
+      const voice = /** @type {import('/shared/stored-types.mjs').VoiceItem} */ (it);
       // An app’s summary is its own wording, so it shows beside your line as a quote from the app, never in your
       // voice (#51).
       return h(
         'div.col.turn.me',
-        h('span.voice', icon('thread', 'i-sm'), it.text),
-        it.quote ? h('span.app-says', 'The app’s summary: ', h('q', it.quote)) : null,
+        h('span.voice', icon('thread', 'i-sm'), voice.text),
+        voice.quote ? h('span.app-says', 'The app’s summary: ', h('q', voice.quote)) : null,
       );
+    }
     case 'shared': {
+      const shared = /** @type {import('/shared/stored-types.mjs').SharedItem} */ (it);
       // A reply or a summary sent back from a topic or side thread, by you or by an agent itself (#128, #382). Its agents
       // read it at the start of their next turn. It’s drawn as an agent’s reply is (#99), with the glossary of the
       // thread it was written in while that thread is there, and its terms look their cards up there too.
-      const from = S().threads[it.fromThreadId] ? it.fromThreadId : ctx.threadId;
+      const from = S().threads[String(shared.fromThreadId)] ? String(shared.fromThreadId) : ctx.threadId;
       const node = h(
         'div.col.turn',
         h(
@@ -502,15 +524,15 @@ function renderItem(it, prev, ctx) {
             icon('thread', 'i-sm'),
             h(
               'span.grow',
-              it.summary ? 'Summary of the thread ' : 'From the thread ',
-              h('b', `“${it.fromTitle}”`),
-              ` · ${it.agent ? `posted by ${it.handle}` : it.handle || 'you'}`,
+              shared.summary ? 'Summary of the thread ' : 'From the thread ',
+              h('b', `“${shared.fromTitle}”`),
+              ` · ${shared.agent ? `posted by ${shared.handle}` : shared.handle || 'you'}`,
             ),
-            S().threads[it.fromThreadId] ? h('a.small', { href: hrefOf(it.fromThreadId) }, 'Open thread') : null,
+            S().threads[String(shared.fromThreadId)] ? h('a.small', { href: hrefOf(String(shared.fromThreadId)) }, 'Open thread') : null,
           ),
-          h('div.md', { html: trusted(agentMarkdown(it, from)), dataset: { thread: from } }),
+          h('div.md', { html: trusted(agentMarkdown(shared, from)), dataset: { thread: from } }),
         ),
-        wentToAllNote(it),
+        wentToAllNote(shared),
       );
       const box = node.querySelector('.shared-card > .md');
       markTerms(box, from);
@@ -518,27 +540,27 @@ function renderItem(it, prev, ctx) {
       return node;
     }
     case 'system':
-      return systemLine(it, ctx);
+      return systemLine(/** @type {import('/shared/stored-types.mjs').SystemItem} */ (it), ctx);
     case 'sidelink':
-      return sideLine(it, ctx);
+      return sideLine(/** @type {import('/shared/stored-types.mjs').SideLinkItem} */ (it), ctx);
     case 'hop':
-      return hopBlock(it, ctx);
+      return hopBlock(/** @type {import('/shared/stored-types.mjs').HopItem} */ (/** @type {unknown} */ (it)), ctx);
     case 'permission':
-      return permissionBlock(it, ctx);
+      return permissionBlock(/** @type {import('/shared/stored-types.mjs').PermissionItem} */ (it), ctx);
     case 'command':
-      return commandBlock(it, ctx);
+      return commandBlock(/** @type {import('/shared/stored-types.mjs').CommandItem} */ (it), ctx);
     case 'denial':
-      return denialBlock(it, ctx);
+      return denialBlock(/** @type {import('/shared/stored-types.mjs').DenialItem} */ (it), ctx);
     case 'toolask':
-      return toolAskBlock(it, ctx);
+      return toolAskBlock(/** @type {import('/shared/stored-types.mjs').ToolAskItem} */ (it), ctx);
     case 'viewask':
-      return viewAskBlock(it, ctx);
+      return viewAskBlock(/** @type {import('/shared/stored-types.mjs').ViewAskItem} */ (it), ctx);
     case 'allowedcall':
-      return allowedCallLine(it, ctx);
+      return allowedCallLine(/** @type {import('/shared/stored-types.mjs').AllowedCallItem} */ (it), ctx);
     case 'moved':
-      return movedLine(it, ctx);
+      return movedLine(/** @type {import('/shared/stored-types.mjs').MovedItem} */ (it), ctx);
     case 'proposal':
-      return proposalBlock(it, ctx, showWho);
+      return proposalBlock(/** @type {import('/shared/stored-types.mjs').ProposalItem} */ (it), ctx, showWho);
     default:
       // A kind this Postbox no longer draws, from an older data folder, shows the plain line the server gave it.
       return h('div.col.small.dim', typeof it.text === 'string' ? it.text : `Unknown item “${it.kind}”.`);
@@ -546,11 +568,12 @@ function renderItem(it, prev, ctx) {
 }
 
 /** A turn’s list from the work ledger (#132, #195), leading to Work, headed by its line unless its record says it. */
+/** @param {import('/shared/stored-types.mjs').Item} it @param {{threadId: string}} ctx */
 function workChip(it, ctx) {
-  const t = client.state.threads[ctx.threadId];
+  const t = S().threads[ctx.threadId];
   const conv = (t?.kind === 'side' || t?.kind === 'topic') && t.parentId ? t.parentId : ctx.threadId;
-  const s = client.state;
-  const folders = [s.projects?.[s.threads[conv]?.projectId]?.folder, s.personas?.[s.sessions?.[it.sessionId]?.personaId]?.folder];
+  const s = S();
+  const folders = [s.projects?.[String(s.threads[conv]?.projectId)]?.folder, s.personas?.[String(s.sessions?.[String(it.sessionId)]?.personaId)]?.folder];
   return workList(it, conv, folders, !hasRecord(it, ctx.threadId));
 }
 
@@ -563,6 +586,7 @@ function failureText(msg = 'This reply didn’t finish.') {
  * Where an app or a block was before an update brought it to the newest point (#49, #92): one line that leads to it.
  * There’s one live copy, below; this only says it moved.
  */
+/** @param {import('/shared/stored-types.mjs').MovedItem} it @param {{ threadId: string }} ctx */
 function movedLine(it, ctx) {
   const live = placeIn(ctx.threadId, it.itemId) >= 0;
   const line = h(
@@ -576,7 +600,7 @@ function movedLine(it, ctx) {
             type: 'button',
             // The name starts with the words on the button, so saying what you see presses it (WCAG 2.5.3).
             'aria-label': `Go to it: ${it.title}`,
-            onclick: (e) => goToItem(e, it.itemId),
+            onclick: (e) => goToItem(e, /** @type {string} */ (it.itemId)),
           },
           'Go to it',
         )
@@ -584,59 +608,6 @@ function movedLine(it, ctx) {
   );
   // A turn’s list stays here when the item that carried it moved on (#195).
   return it.work ? h('div.col', line, workChip(it, ctx)) : line;
-}
-
-/**
- * A `!command` you ran (#67): the command line, where it ran, its output as it streams (the last 64 KB, saying when
- * earlier output was cut), Stop while it runs, then the exit code and how long it took. The agents read it on their
- * next turn.
- */
-function commandBlock(it, ctx) {
-  const running = it.status === 'running';
-  const secs = it.ms != null ? `${(it.ms / 1000).toFixed(it.ms < 10000 ? 1 : 0)} s` : '';
-  const ended =
-    it.status === 'done'
-      ? [icon('check', 'i-sm'), `Exit 0 · ${secs}`]
-      : it.status === 'stopped'
-        ? [icon('x', 'i-sm'), it.error ? `Stopped: ${it.error}` : `Stopped by you${secs ? ` · ${secs}` : ''}`]
-        : it.error
-          ? [icon('warn', 'i-sm'), `Couldn’t run: ${it.error}`]
-          : [icon('warn', 'i-sm'), `Exit ${it.exitCode ?? it.signal ?? '?'} · ${secs}`];
-  const titleId = `cmd-${it.id}`;
-  const { where, text } = ranHere(it, running);
-  // A tab stop only while it scrolls (#1964).
-  const out = text ? scrollStop(h('pre.md-code.cmd-out', { 'aria-label': `Output of ${it.command}` }, h('code', text))) : null;
-  // While it runs, the newest output is in view: the item is drawn again as output arrives.
-  if (out && running) requestAnimationFrame(() => out.scrollTo({ top: out.scrollHeight }));
-  return h(
-    'div.col.block.cmd-block',
-    { role: 'group', 'aria-labelledby': titleId, class: it.status === 'failed' ? 'cmd-failed' : '' },
-    h('div.block-head', h('code.title.grow.cmd-line', { id: titleId }, `! ${it.command}`), h('span.kind', `Command · ${it.cwd}`)),
-    h(
-      'div.block-body',
-      where,
-      it.cut ? h('p.small.dim', 'Earlier output was cut: this is the last 64 KB.') : null,
-      it.paused && running ? h('p.small.dim', 'It’s still printing. The end of its output shows here when it finishes.') : null,
-      out ?? h('p.small.dim', running ? 'No output yet.' : 'No output.'),
-    ),
-    h(
-      'div.block-foot',
-      running
-        ? [
-            h('span.small', h('span.g.g-running', { 'aria-hidden': 'true' }), ' Running'),
-            h(
-              'button.btn.sm',
-              {
-                type: 'button',
-                onclick: () => api(`/api/threads/${ctx.threadId}/shell/${it.id}/stop`, {}).catch((e) => toast({ title: 'Couldn’t stop it', text: e.message })),
-              },
-              'Stop',
-            ),
-          ]
-        : h('span.answered-note.cmd-exit', { role: 'status' }, ...ended),
-      h('span.small.dim.grow.cmd-note', 'The agents read this on their next turn.'),
-    ),
-  );
 }
 
 const BACKEND_NAMES = {
@@ -647,8 +618,13 @@ const BACKEND_NAMES = {
   mock: 'Mock agent',
 };
 
+/** @param {import('/shared/stored-types.mjs').ProposalItem} it @param {{ threadId: string, kind?: string }} ctx @param {boolean} showWho */
 function proposalBlock(it, ctx, showWho) {
   const p = it.proposal;
+  if (!p) throw new Error('Proposed teammate is missing.');
+  if (!Array.isArray(p.tools)) throw new Error('Proposed tools are missing.');
+  if (!Array.isArray(it.extraTools)) throw new Error('Extra tools are missing.');
+  const extraTools = it.extraTools;
   const open = it.status === 'open';
   const act = (action) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action })
@@ -667,20 +643,20 @@ function proposalBlock(it, ctx, showWho) {
         h(
           'dl.facts',
           h('dt', 'Runs on'),
-          h('dd', BACKEND_NAMES[S().personas[S().sessions[it.sessionId]?.personaId]?.backend] ?? 'Mock agent', ', asking before anything risky'),
+          h('dd', BACKEND_NAMES[S().personas[S().sessions[String(it.sessionId)]?.personaId]?.backend] ?? 'Mock agent', ', asking before anything risky'),
           h('dt', 'Tools'),
           h(
             'dd',
             h(
               'div.chips',
-              p.tools.map((t) => h('span.pill', { style: it.extraTools.includes(t) ? { borderColor: 'var(--accent)' } : {} }, h('b', { class: 'mono' }, t))),
+              p.tools.map((t) => h('span.pill', { style: extraTools.includes(t) ? { borderColor: 'var(--accent)' } : {} }, h('b', { class: 'mono' }, t))),
             ),
-            it.extraTools.length
+            extraTools.length
               ? h(
                   'span.err',
                   { style: { color: 'var(--accent)' } },
                   icon('warn'),
-                  `${it.extraTools.join(', ')} ${it.extraTools.length === 1 ? 'is' : 'are'} more than ${it.handle} has. Creating ${p.handle} grants ${it.extraTools.length === 1 ? 'it' : 'them'}.`,
+                  `${extraTools.join(', ')} ${extraTools.length === 1 ? 'is' : 'are'} more than ${it.handle} has. Creating ${p.handle} grants ${extraTools.length === 1 ? 'it' : 'them'}.`,
                 )
               : null,
           ),
@@ -726,7 +702,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   // The draft’s files are kept with its text (#849): the list is the thread’s, shared by each composer mounted for it.
   const draft = draftAttachments(threadId);
   const attachments = draft.list();
-  let mention = null; // { start, query, index }
+  let mention = /** @type {{ kind: string, start: number, query: string, index: number } | null} */ (null);
   const ta = h('textarea', {
     id: side ? 'side-input' : 'composer-input',
     rows: '1',
@@ -746,8 +722,9 @@ export function mountComposer(threadId, { side = false } = {}) {
   plus.append(icon('plus'));
   // The / menu (#67): Postbox’s commands and the agents’ skills, by typing / or from the menu above. Only in a
   // conversation’s own composer, where ! runs commands too.
-  let slash = null; // { query, index }
-  let slashTarget = null; // the agent skill or command picked: { sessionId, handle, name, argumentHint }
+  let slash = /** @type {{ query: string, index: number } | null} */ (null);
+  // The agent skill or command picked.
+  let slashTarget = /** @type {{ sessionId: string, handle: string, name: string, argumentHint: string } | null} */ (null);
   const openCommands = () => {
     if (!ta.value.startsWith('/')) ta.value = `/${ta.value.trimStart()}`;
     ta.focus();
@@ -803,7 +780,7 @@ export function mountComposer(threadId, { side = false } = {}) {
             'button.btn.icon.sm.ghost',
             {
               type: 'button',
-              'aria-label': `Remove ${a.name ?? a.path}`,
+              'aria-label': `Remove ${a.kind === 'project-file' ? a.path : a.name}`,
               onclick: () => removeChip(draft, a),
             },
             icon('x', 'i-sm'),
@@ -835,7 +812,7 @@ export function mountComposer(threadId, { side = false } = {}) {
         'hr',
         { heading: 'New agent' },
         { label: 'From a boilerplate', desc: boilerplateDesc(), icon: 'agent', run: () => openNewAgent({ threadId }) },
-        ...((client.config.adapters ?? []).includes('claude-code')
+        ...((pageConfig().adapters ?? []).includes('claude-code')
           ? [{ label: 'Attach a Claude Code session', desc: 'One you started in a terminal', icon: 'link', run: () => openAttachSession(t?.projectId) }]
           : []),
         ...(last
@@ -881,6 +858,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   };
   const isMock = (se) => S().personas[se?.personaId]?.backend === 'mock';
   /** Postbox’s own commands, which act on Postbox without a turn, for se: the agent named (#405), else target(). */
+  /** @type {[string, string, (se?: any, named?: any) => unknown][]} */
   const POSTBOX = [
     ['permissions', 'Its mode, rules, folders and MCP servers', (se = target()) => openPermissions({ threadId, sessionId: se?.id })],
     // Its settings are edited in one place, its sheet.
@@ -915,6 +893,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     if (isMock(se)) return toast({ title: 'Nothing to compact', text: `${se.handle} is a mock agent.` });
     void runAgentCommand(se, '/compact');
   }
+  /** @param {{ id: string, handle: string } | null} [only] */
   function stopAll(only = null) {
     // In a conversation, Stop reaches its side threads too (#121), but not a turn in a topic thread: it has its own (#228).
     // only: the agent `@handle /stop` names (#405).
@@ -929,6 +908,7 @@ export function mountComposer(threadId, { side = false } = {}) {
       );
   }
   /** An agent’s skills and commands: its session’s, else the latest from another session of its persona. */
+  /** @param {any} se @returns {{ list: any[], earlier: boolean }} */
   function agentCommands(se) {
     if (se.commands?.list?.length) return { list: se.commands.list, earlier: false };
     const other = Object.values(S().sessions)
@@ -940,6 +920,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   function slashOptions() {
     const q = slash?.query ?? '';
     const match = (name) => name.toLowerCase().includes(q);
+    /** @type {{ label: string, options: { name: string, desc: string, hint?: string, se?: any, run?: (se?: any, named?: any) => unknown }[] }[]} */
     const groups = [{ label: 'Postbox', options: POSTBOX.filter(([n]) => match(n)).map(([name, desc, run]) => ({ name, desc, run })) }];
     for (const se of sessionsOf(threadId).filter((x) => !x.retiredFork)) {
       const { list, earlier } = agentCommands(se);
@@ -962,7 +943,7 @@ export function mountComposer(threadId, { side = false } = {}) {
       return;
     }
     const query = upto.slice(1).toLowerCase();
-    slash = { query, index: slash?.query === query ? slash.index : 0 };
+    slash = { query, index: slash?.query === query ? (slash?.index ?? 0) : 0 };
     paintSlash();
   }
   function paintSlash() {
@@ -996,15 +977,15 @@ export function mountComposer(threadId, { side = false } = {}) {
               {
                 role: 'option',
                 id: `slash-${k}`,
-                'aria-selected': String(k === slash.index),
-                class: k === slash.index ? 'active' : '',
+                'aria-selected': String(k === slash?.index),
+                class: k === slash?.index ? 'active' : '',
                 onmousedown: (e) => {
                   e.preventDefault();
                   pickSlash(o);
                 },
               },
               h('span.grow', h('span.mono', `/${o.name}`), o.hint ? h('span.dim.mono', ` ${o.hint}`) : null, h('span.d', o.desc)),
-              k === slash.index ? h('span.k', 'Enter') : null,
+              k === slash?.index ? h('span.k', 'Enter') : null,
             );
           }),
         ),
@@ -1064,9 +1045,9 @@ export function mountComposer(threadId, { side = false } = {}) {
         },
       };
     const r = resolved(text);
-    if (!r || r.missing) return null;
+    if (!r || 'missing' in r) return null;
     // Postbox’s own command typed with an argument it can’t go without: nothing is sent, as the hint says (#546).
-    if (r.refused) return { server: false, run: refusal(r, threadId) };
+    if ('refused' in r) return { server: false, run: refusal(r, threadId) };
     if (r.own)
       return {
         server: false,
@@ -1097,7 +1078,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   function submit(sendNow = false) {
     const text = ta.value.trim();
     if (!text && !attachments.length) return;
-    const command = !attachments.length || resolved(text)?.refused ? commandFor(text) : null;
+    const command = !attachments.length || /** @type {{ refused?: true } | null} */ (resolved(text))?.refused ? commandFor(text) : null;
     if (command && !command.server) {
       void command.run().then((done) => done && clear());
       return;
@@ -1129,7 +1110,12 @@ export function mountComposer(threadId, { side = false } = {}) {
       return;
     }
     const query = m[3].toLowerCase();
-    mention = { kind: m[2], start: upto.length - m[3].length - 1, query, index: mention?.query === query && mention.kind === m[2] ? mention.index : 0 };
+    mention = {
+      kind: m[2],
+      start: upto.length - m[3].length - 1,
+      query,
+      index: mention?.query === query && mention?.kind === m[2] ? (mention?.index ?? 0) : 0,
+    };
     paintMention();
   }
   /** The conversation’s side and topic threads, newest first, other than this one. */
@@ -1141,9 +1127,11 @@ export function mountComposer(threadId, { side = false } = {}) {
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   }
   function candidates() {
+    if (!mention) return [];
+    const { query } = mention;
     if (mention.kind === '#')
       return threadsHere()
-        .filter((x) => x.title.toLowerCase().includes(mention.query))
+        .filter((x) => x.title.toLowerCase().includes(query))
         .slice(0, 6)
         .map((x) => ({ thread: x }));
     return agentsFor(threadId, mention.query);
@@ -1170,7 +1158,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   }
   // “Did you mean @critic?” (#134): the @ goes before the name the draft opens with, and the caret stays where it was.
   function addAt() {
-    const at = ta.selectionStart + (ta.selectionStart >= /^\s*/.exec(ta.value)[0].length ? 1 : 0);
+    const at = ta.selectionStart + (ta.selectionStart >= (/^\s*/.exec(ta.value)?.[0].length ?? 0) ? 1 : 0);
     ta.value = ta.value.replace(/^(\s*)/, '$1@');
     ta.focus();
     ta.setSelectionRange(at, at);
@@ -1178,6 +1166,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     paint();
   }
   function insertText(text) {
+    if (!mention) return;
     const before = ta.value.slice(0, mention.start);
     const after = ta.value.slice(ta.selectionStart);
     ta.value = `${before}${text} ${after}`;
@@ -1410,7 +1399,7 @@ export function mountComposer(threadId, { side = false } = {}) {
         h('b', '! runs commands only in the conversation’s own composer.'),
         ` Here, this goes to ${topic ? 'the agent' : 'the agents'} as a message. To run it, send it from the conversation.`,
       );
-    if (mode === 'skill') return commandHint({ name: slashTarget.name, hint: slashTarget.argumentHint, named: slashTarget }, threadId);
+    if (mode === 'skill' && slashTarget) return commandHint({ name: slashTarget.name, hint: slashTarget.argumentHint, named: slashTarget }, threadId);
     if (mode === 'command') return commandHint(resolved(line), threadId);
     if (offline) return h('span', 'You’re offline. Messages you send now go out when the connection is back.');
     const draft = !!ta.value.trim();

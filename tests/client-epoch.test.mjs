@@ -21,7 +21,7 @@ const epochOf = (url) => new URL(url, 'http://x').searchParams.get('epoch');
 async function pageWith(answer) {
   let source = await readFile(new URL('../app/js/client.mjs', import.meta.url), 'utf8');
   source = source.replace(/^import .*;$/gm, '').replace(/\bexport /g, '');
-  source += '\nglobalThis.apiUnderTest = { client, load, connect };';
+  source += '\nglobalThis.apiUnderTest = { client, load, connect, S, pageConfig };';
   const streams = [];
   const events = {};
   const timers = [];
@@ -104,4 +104,22 @@ test('while the load after a resync fails, the page keeps its state and connects
   await streams[1].handlers.resync(); // this load succeeds (read 3)
   assert.equal(client.epoch, 'new');
   assert.equal(client.state.items.room[0].text, 'new');
+});
+
+test('state access reports a missing load and returns the loaded state', async () => {
+  const page = await pageWith(async () => ({ ok: true, json: async () => snapshot('first') }));
+  assert.throws(() => page.S(), /not loaded/i);
+  assert.throws(() => page.pageConfig(), /not loaded/i);
+  await page.load();
+  assert.equal(page.S(), page.client.state);
+  assert.equal(page.pageConfig(), page.client.config);
+});
+
+test('a late stream error after the page hides does not schedule a reconnect', async () => {
+  const page = await pageWith(async () => ({ ok: true, json: async () => snapshot('first') }));
+  await page.load();
+  page.connect();
+  page.events.pagehide();
+  assert.doesNotThrow(() => page.streams[0].onerror());
+  assert.equal(page.timers.length, 0);
 });

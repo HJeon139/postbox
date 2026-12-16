@@ -2,22 +2,24 @@
 
 import { replacedReply } from '/shared/marked-items.mjs';
 import { recordMoved } from './activity-paint.mjs';
-import { busy, client, itemsOf } from './client.mjs';
+import { busy, client, itemsOf, S } from './client.mjs';
+
+/** @typedef {import('/shared/stored-types.mjs').Item} Item */
 
 /**
  * Whether the transcript draws nothing for a reply: one replaced by its replay (#120, a turn on a host attached again
  * after a restart), or a finished turn’s first part with only steps, whose record shows with its words below. Such a
- * reply has no speaker line, so the next part of its turn names the speaker (#1654). @param {any} it @param {string} threadId
+ * reply has no speaker line, so the next part of its turn names the speaker (#1654). @param {Item} it @param {string} threadId
  */
 export const drawsNothing = (it, threadId) => replacedReply(it) || (it.kind === 'agent' && recordMoved(it, threadId));
 
 /**
  * The id of the person a message is from when that is someone else this Postbox knows (#1742), else nothing: your own
- * messages, and those that name no sender, share one “You” line as before. @param {any} it
+ * messages, and those that name no sender, share one “You” line as before. @param {Item} it
  */
-export const otherPerson = (it) => (it.personId && it.personId !== client.config?.me?.id && client.state.people?.[it.personId] ? it.personId : '');
+export const otherPerson = (it) => (it.personId && it.personId !== client.config?.me?.id && S().people?.[it.personId] ? it.personId : '');
 
-/** @param {any} it @param {string} threadId */
+/** @param {Item} it @param {string} threadId */
 function speaker(it, threadId) {
   if (it.kind === 'user') return `you:${otherPerson(it)}`;
   if (it.kind === 'agent') return drawsNothing(it, threadId) ? null : `s:${it.sessionId}`;
@@ -25,10 +27,12 @@ function speaker(it, threadId) {
 }
 // One turn’s items share a sender line; a later turn of the same agent gets its own, and so does a wake it sent from
 // another turn (its fromTurnId) (#135). An item from before turns were kept, or no turn made, goes with the one before.
+/** @param {Item} it */
 const turnOf = (it) => it.turnId ?? it.fromTurnId;
+/** @param {Item} a @param {Item} b */
 const sameTurn = (a, b) => !turnOf(a) || !turnOf(b) || turnOf(a) === turnOf(b);
 
-/** Whether a message names its speaker, given the one before it. @param {any} it @param {any} prev @param {string} threadId */
+/** Whether a message names its speaker, given the one before it. @param {Item} it @param {Item | undefined | null} prev @param {string} threadId */
 export const namesSpeaker = (it, prev, threadId) =>
   !(prev && speaker(prev, threadId) && speaker(prev, threadId) === speaker(it, threadId) && prev.kind !== 'voice' && sameTurn(prev, it));
 
@@ -41,6 +45,7 @@ export function latestReply(threadId, sessionId) {
   const key = `${threadId}\n${sessionId}`;
   if (latest.has(key)) return latest.get(key) ?? null;
   const list = itemsOf(threadId);
+  /** @type {string | null} */
   let found = null;
   for (let i = list.length - 1; i >= 0 && !found; i--) {
     const it = list[i];

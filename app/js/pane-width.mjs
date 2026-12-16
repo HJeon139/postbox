@@ -119,7 +119,8 @@ function mountHandle({ now, to }) {
  */
 function setWidth(el, width) {
   const app = el.parentElement;
-  for (const reader of [app, el, app?.querySelector(':scope > .main')]) reader?.style.setProperty('--pane-w', `${width}px`);
+  for (const reader of [app, el, /** @type {HTMLElement | null | undefined} */ (app?.querySelector(':scope > .main'))])
+    reader?.style.setProperty('--pane-w', `${width}px`);
 }
 
 /**

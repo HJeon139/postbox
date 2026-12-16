@@ -35,7 +35,8 @@ function onPointer(e) {
   tell();
   if (e.type === 'pointerdown') for (const fn of pressers) fn();
 }
-for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']) addEventListener(type, onPointer, { capture: true, passive: true });
+for (const type of /** @type {const} */ (['pointermove', 'pointerdown', 'pointerup', 'pointercancel']))
+  addEventListener(type, onPointer, { capture: true, passive: true });
 document.documentElement.addEventListener('pointerleave', (e) => {
   if (e.clientX > 0 && e.clientY > 0 && e.clientX < innerWidth && e.clientY < innerHeight) return;
   at = null;

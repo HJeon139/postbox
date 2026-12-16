@@ -2,11 +2,9 @@
 // Backends, which shows each backend’s quota (quota-details.mjs), how real agents reach Postbox’s tools and what this
 // computer has.
 
-import { api, client } from './client.mjs';
+import { api, pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { quotaDetails } from './quota-details.mjs';
-
-const S = () => client.state;
 
 /** @param {() => void} paint  repaints the tabs, once the choice is saved */
 export const appearance = (paint) => {
@@ -41,5 +39,5 @@ export const connect = () => [
     'p',
     'Real agents reach Postbox’s UI tools over MCP. Postbox connects each backend it runs, with a token for each turn, so only an agent turn Postbox started can call them.',
   ),
-  h('dl.facts', h('dt', 'Adapters'), h('dd', client.config.adapters.join(', '))),
+  h('dl.facts', h('dt', 'Adapters'), h('dd', pageConfig().adapters.join(', '))),
 ];

@@ -99,7 +99,7 @@ const asSent = (a) => {
  * after its response was lost isn’t posted twice (#1138): the outbox keeps it with the message. It shows as being sent
  * from the call until the page has the message (#2102); one the server refuses goes back to its composer’s draft.
  */
-export async function sendMessage(threadId, text, attachments = [], { sendNow = false, clientId = crypto.randomUUID() } = {}) {
+export async function sendMessage(threadId, text, attachments = [], { sendNow = false, clientId = String(crypto.randomUUID()) } = {}) {
   keepUnsent({ threadId, text, attachments, clientId });
   const row = going(threadId, text, attachments);
   /** @type {string | null} the posted message’s id, once the server has it */

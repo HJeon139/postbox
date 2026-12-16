@@ -4,12 +4,11 @@
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { foldTerm } from '/shared/term-key.mjs';
 import { textFrom } from './activity-live.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { h } from './dom.mjs';
 import { writeMarkdown } from './md-patch.mjs';
 import { forgetStreaming, writeStreaming } from './md-stream.mjs';
 
-const S = () => client.state;
 /**
  * The handles a mention can name. A stored persona with no handle has none to name: left in, it stopped every
  * composer, and every message’s Markdown, in every conversation (#2094).
@@ -24,6 +23,7 @@ const glossaryOf = (threadId) => {
   return g;
 };
 
+/** @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId */
 export function agentMarkdown(it, threadId) {
   const answer = renderMarkdown(it.text ?? '', markdownOpts(it, threadId));
   // A shared reply’s question (#111) is the person’s own message, drawn as theirs is, and apart from the answer: its
@@ -32,7 +32,7 @@ export function agentMarkdown(it, threadId) {
   return `<div class="shared-q"><span class="shared-q-label">You asked</span>${renderMarkdown(it.question, { mentions: handles() })}</div>${answer}`;
 }
 
-/** How an agent's text renders: its citations, its thread's glossary and the room's handles. @param {any} it @param {string} threadId */
+/** How an agent's text renders: its citations, its thread's glossary and the room's handles. @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId */
 const markdownOpts = (it, threadId) => ({
   streaming: it.status === 'streaming',
   citations: it.sources?.length ?? 0,
@@ -54,7 +54,7 @@ export function markTerms(root, threadId) {
 
 /**
  * Draws an agent's text into its box, block by block (#564), with its terms marked and, while it streams, the caret.
- * @param {Element} box  @param {any} it  @param {string} threadId
+ * @param {Element} box  @param {import('/shared/stored-types.mjs').Item} it  @param {string} threadId
  */
 export function paintAgentMarkdown(box, it, threadId) {
   box.querySelector(':scope > .caret')?.remove();
@@ -77,7 +77,7 @@ export function paintAgentMarkdown(box, it, threadId) {
 /**
  * Whether a glossary entry can change how an item draws (#564): its text names the term, or links to its key, or the
  * item already shows the key, under the term as it was written before.
- * @param {any} it  @param {{ key: string, term: string }} entry  @param {Element} [node]
+ * @param {import('/shared/stored-types.mjs').Item} it  @param {{ key: string, term: string }} entry  @param {Element} [node]
  */
 export function usesTerm(it, entry, node) {
   if (node?.querySelector(`.term[data-term="${CSS.escape(entry.key)}"]`)) return true;

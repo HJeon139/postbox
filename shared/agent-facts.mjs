@@ -239,7 +239,9 @@ export function installNote({ realBackends, versions, adapters = [] }) {
     : 'Claude Code isn’t installed here, so agents run on the mock until it is: scripted replies, not a model.';
 }
 
-/** Why a boilerplate can’t be picked on this computer, or null when its backend is available. */
+/** Why a boilerplate can’t be picked on this computer, or null when its backend is available.
+ * @param {{ backend?: string } | null} b @param {{ adapters?: string[] } | null} [config]
+ */
 export function boilerplateUnavailable(b, config = {}) {
   if (!b?.backend || (config?.adapters ?? []).includes(b.backend)) return null;
   return `${BACKEND_NAMES[b.backend] ?? b.backend} not on this computer`;

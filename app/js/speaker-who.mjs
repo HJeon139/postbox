@@ -3,24 +3,23 @@
 // app/js/thread.mjs, which draws the transcript and calls it for each message that names its speaker.
 
 import { mockMarker } from './agent-facts.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { dayOf, h, timeOf } from './dom.mjs';
 import { saidBy } from './profile-tab.mjs';
 import { replyLine } from './reply-rings.mjs';
 import { namesSpeaker } from './speaker-line.mjs';
 
-const S = () => client.state;
-
 // What woke the turn (#135): “woken by @critic”, “after @researcher replied in a side thread”, or its scheduled wake.
+/** @param {NonNullable<import('/shared/stored-types.mjs').Item['woke']>} wake */
 function wokeText({ by, reply, in: at, scheduled }) {
   if (scheduled) return 'woken by a scheduled wake';
   if (!reply) return `woken by ${by}`;
-  return `after ${by} replied${{ side: ' in a side thread', topic: ' in a thread' }[S().threads[at]?.kind] ?? ''}`;
+  return `after ${by} replied${{ side: ' in a side thread', topic: ' in a thread' }[S().threads[String(at)]?.kind] ?? ''}`;
 }
 
-/** @param {any} it @param {{ you?: boolean, threadId?: string }} [opts] */
+/** @param {import('/shared/stored-types.mjs').Item} it @param {{ you?: boolean, threadId?: string }} [opts] */
 export const who = (it, { you = false, threadId = '' } = {}) => {
-  const se = S().sessions[it.sessionId];
+  const se = S().sessions[String(it.sessionId)];
   const ts = h('span.ts', { title: `${dayOf(it.at)} ${timeOf(it.at)}` }, timeOf(it.at));
   // A turn typed into Claude Code in a terminal, mirrored here, says so.
   const via = it.via === 'terminal' ? h('span.via', 'from terminal') : null;
@@ -36,12 +35,13 @@ export const who = (it, { you = false, threadId = '' } = {}) => {
  * Puts a drawn item’s speaker line where it now belongs, once the item before it starts or stops drawing anything
  * (#1654), without drawing the item again: an app keeps its running frame, and what the person did in it. An agent’s
  * reply or a block gets or loses its line in place. Returns false for a node of any other shape, which the caller draws
- * again. @param {HTMLElement | undefined} node @param {any} it @param {any} prev @param {string} threadId
+ * again. @param {HTMLElement | undefined} node @param {import('/shared/stored-types.mjs').Item} it
+ * @param {import('/shared/stored-types.mjs').Item | undefined} prev @param {string} threadId
  */
 export function moveSpeakerLine(node, it, prev, threadId) {
   if (!node) return true;
-  const app = it.kind === 'block' && it.valid && it.block.type === 'app';
-  if (!app && !(['agent', 'block'].includes(it.kind) && node.matches('.col.turn'))) return false;
+  const app = it.kind === 'block' && it.valid && it.block?.type === 'app';
+  if (!app && !(['agent', 'block'].includes(/** @type {string} */ (it.kind)) && node.matches('.col.turn'))) return false;
   // An app’s line sits in a column of its own above the frame; a reply’s or a block’s is the node’s first child.
   const line = app ? node.querySelector(':scope > .col > .who')?.parentElement : node.querySelector(':scope > .who');
   const want = namesSpeaker(it, prev, threadId);

@@ -10,6 +10,7 @@ import { onPageOrigin } from '/shared/urls.mjs';
 import { asDrawn, closing } from './block-close.mjs';
 import { draft, drafts } from './block-drafts.mjs';
 import { keepBlockFocus } from './block-focus.mjs';
+import { head } from './block-head.mjs';
 import { invalidBlock } from './block-invalid.mjs';
 import { choiceKeys } from './choice-keys.mjs';
 import { fitChoiceOptions } from './choice-layout.mjs';
@@ -30,10 +31,11 @@ import { sortedRows } from './table-sort.mjs';
 // The answer says which revision it’s for, so one the agent replaced before the page drew it is refused instead of
 // landing on text they didn’t see. When the page draws a newer revision, it says so at once, with the diff from the
 // text they saw (stale), and their next click answers what’s on screen: a change never costs a click to find out.
-/** @type {Map<string, { revision: number, block: any, stale: { block: any, revision: number } | null }>} */
+/** @type {Map<string, { revision: number, block: unknown, stale: { block: unknown, revision: number } | null }>} */
 const seen = new Map();
+/** @param {import('/shared/stored-types.mjs').Item} item */
 function track(item) {
-  if (!ASKING.has(item.block.type) || item.answered) return void seen.delete(item.id);
+  if (!ASKING.has(item.block?.type ?? '') || item.answered) return void seen.delete(item.id);
   const rev = item.revision ?? 1;
   const s = seen.get(item.id);
   if (!s) return void seen.set(item.id, { revision: rev, block: item.block, stale: null });
@@ -48,32 +50,21 @@ function track(item) {
 // moves no button, and nothing is below them (the owner, 12 December 2026). It never takes focus: it reports, and asks
 // nothing. A review shows its new revision’s number there instead.
 const SAYS_CHANGED = new Set(['choice', 'form', 'confirm']);
+/** @param {import('/shared/stored-types.mjs').Item} item */
 const staleNote = (item) =>
-  SAYS_CHANGED.has(item.block.type) && seen.get(item.id)?.stale && !item.answered && !item.closed
+  SAYS_CHANGED.has(item.block?.type ?? '') && seen.get(item.id)?.stale && !item.answered && !item.closed
     ? h('span.small.dim.stale-note', { id: `${item.id}-stale`, role: 'status' }, 'Changed', h('span', ' since you first saw it'))
     : null;
 const md = (src, cls = '') => h(`div.md${cls}`, { html: trusted(renderMarkdown(src)) });
-const KIND = {
-  choice: 'Choice',
-  form: 'Form',
-  table: 'Table',
-  progress: 'Progress',
-  card: 'Card',
-  confirm: 'Confirm',
-  image: 'Image',
-  code: 'Code',
-  review: 'Review',
-  app: 'App',
-};
 
 /**
- * @param {object} item  a transcript item of kind "block"
- * @param {{ act(action, values): Promise<any>, threadId: string }} ctx
+ * @param {import('/shared/stored-types.mjs').Item} item  a transcript item of kind "block"
+ * @param {{ act(action, values): Promise<unknown>, threadId: string }} ctx
  */
 export function renderBlock(item, ctx) {
-  if (!item.valid) return invalidBlock(item);
+  if (!item.valid || !item.block?.type) return invalidBlock(item);
   item = whole(item);
-  const b = item.block;
+  const b = /** @type {{ type: string }} */ (item.block);
   track(item);
   // An agent’s update keeps the person’s focus on the same control (#2241). A review notes its own: its lines move.
   if (b.type !== 'review') requestAnimationFrame(keepBlockFocus(item.id));
@@ -88,25 +79,25 @@ export function renderBlock(item, ctx) {
   return node;
 }
 
-function head(b, extra = [], kind = KIND[b.type]) {
-  const id = `bt-${b.id}-${Math.random().toString(36).slice(2, 6)}`;
-  return [h('div.block-head', h('span.title.grow', { id }, b.title ?? KIND[b.type]), h('span.kind', kind), ...extra), id];
+/** @param {import('/shared/stored-types.mjs').Item} item */
+function answeredNote(item) {
+  return h('span.answered-note', icon('check', 'i-sm'), `Answered at ${timeOf(item.answer?.at)} · only a new block, or an update to it, can ask again`);
 }
-const answeredNote = (item) =>
-  h('span.answered-note', icon('check', 'i-sm'), `Answered at ${timeOf(item.answer.at)} · only a new block, or an update to it, can ask again`);
 // A result the agent reported on an answered choice, form, confirm or review (#94, #106), under your answer.
-const outcomeLine = (item) => (item.answered && item.block.outcome ? h('div.outcome', icon('check', 'i-sm'), md(item.block.outcome)) : null);
+/** @param {import('/shared/stored-types.mjs').Item} item */
+const outcomeLine = (item) => (item.answered && item.block?.outcome ? h('div.outcome', icon('check', 'i-sm'), md(item.block.outcome)) : null);
 const errLine = (msg) => (msg ? h('span.err', { role: 'alert' }, icon('warn'), msg) : null);
 
+/** @param {import('/shared/stored-types.mjs').Item} item */
 async function submit(item, ctx, action, values, setError) {
   setError(null);
   const s = seen.get(item.id);
   const asked = s?.revision ?? item.revision ?? 1;
   // Dismissing a review sends none of its draft: the words are the person’s still if its agent opens it again (#2217).
-  const d = item.block.type === 'review' && action === 'dismiss' ? null : drafts.get(item.id);
+  const d = item.block?.type === 'review' && action === 'dismiss' ? null : drafts.get(item.id);
   const sent = markSent(d, asked);
   // Kept as sent, so a reload while it’s on its way knows what it took (#2215).
-  const keep = () => item.block.type === 'review' && d && keepReviewDraft(item.id, asked, d);
+  const keep = () => item.block?.type === 'review' && d && keepReviewDraft(item.id, asked, d);
   keep();
   try {
     await ctx.act(action, values, asked);
@@ -129,18 +120,21 @@ async function submit(item, ctx, action, values, setError) {
 // ── Components ──────────────────────────────────────────────────────────────────────────
 
 const RENDER = {
+  /** @param {import('/shared/stored-types.mjs').Item} item */
   choice(b, item, ctx) {
     const d = draft(item.id, () => ({ selected: [], other: '', otherOn: false, error: null }));
     // A pick the agent’s new version dropped (#123) isn’t shown, counted or sent.
     d.selected = d.selected.filter((id) => b.options.some((o) => o.id === id));
     if (!b.other) d.otherOn = false;
-    const done = item.answered;
-    const chosen = done ? new Set(item.answer.values.selected) : new Set(d.selected);
+    const done = !!item.answered;
+    const values = done ? (item.answer?.values ?? {}) : {};
+    const chosen = done ? new Set(Array.isArray(values.selected) ? values.selected : []) : new Set(d.selected);
     const [hd, titleId] = head(b, [], b.multiple ? 'Choice · several' : 'Choice');
     const node = h('div', { class: done ? 'answered' : '', 'aria-labelledby': titleId });
     // A pick re-renders the block; focus goes back to the same option so the keyboard keeps its place.
     const rerender = () => {
-      const n = node.contains(document.activeElement) ? document.activeElement.dataset.n : null;
+      const active = /** @type {HTMLElement | null} */ (document.activeElement);
+      const n = node.contains(active) ? active?.dataset.n : null;
       const next = renderBlock(item, ctx);
       node.replaceWith(next);
       if (n) next.querySelector(`.chip[data-n="${n}"]`)?.focus();
@@ -148,7 +142,8 @@ const RENDER = {
     const chips = fitChoiceOptions(h('div.chips', { role: b.multiple ? 'group' : 'radiogroup', 'aria-labelledby': titleId }));
     const opts = [...b.options, ...(b.other ? [{ id: '__other', label: b.other.label }] : [])];
     opts.forEach((o, i) => {
-      const on = o.id === '__other' ? (done ? !!item.answer.values.other : d.otherOn) : chosen.has(o.id);
+      let on = chosen.has(o.id);
+      if (o.id === '__other') on = done ? !!values?.other : d.otherOn;
       chips.append(
         h(
           'button.chip',
@@ -179,7 +174,7 @@ const RENDER = {
       );
     });
     const body = h('div.block-body', b.prompt ? md(b.prompt) : null, chips);
-    if (b.other && (done ? item.answer.values.other : d.otherOn)) {
+    if (b.other && (done ? values?.other : d.otherOn)) {
       const fid = `${item.id}-other`;
       body.append(
         h(
@@ -187,7 +182,7 @@ const RENDER = {
           h('label.label', { for: fid }, b.other.label),
           h('input.input', {
             id: fid,
-            value: done ? item.answer.values.other : d.other,
+            value: done ? values?.other : d.other,
             placeholder: b.other.placeholder ?? '',
             disabled: done,
             oninput: (e) => {
@@ -229,6 +224,7 @@ const RENDER = {
     return node;
   },
 
+  /** @param {import('/shared/stored-types.mjs').Item} item */
   form(b, item, ctx) {
     const d = draft(item.id, () => ({
       values: Object.fromEntries(b.fields.map((f) => [f.id, f.default ?? (f.kind === 'toggle' ? false : '')])),
@@ -237,8 +233,8 @@ const RENDER = {
     }));
     // A field the agent’s new version added (#123) starts from its default, as it would have.
     for (const f of b.fields) if (!Object.hasOwn(d.values, f.id)) d.values[f.id] = f.default ?? (f.kind === 'toggle' ? false : '');
-    const done = item.answered;
-    const vals = done ? item.answer.values : d.values;
+    const done = !!item.answered;
+    const vals = done ? (item.answer?.values ?? {}) : d.values;
     const [hd, titleId] = head(b);
     const grid = h('div.form-grid');
     // rerender is set below, once the form’s node is built.
@@ -282,6 +278,7 @@ const RENDER = {
     return node;
   },
 
+  /** @param {import('/shared/stored-types.mjs').Item} item */
   table(b, item, ctx) {
     const d = draft(item.id, () => ({ sort: null, dir: 1, expanded: false, left: 0, top: 0 }));
     const [hd, titleId] = head(b, [
@@ -360,6 +357,7 @@ const RENDER = {
     return node;
   },
 
+  /** @param {import('/shared/stored-types.mjs').Item} item */
   progress(b, item) {
     const done = b.steps.filter((s) => s.state === 'done').length;
     const updated = h('span.small.dim', { dataset: { since: String(item.updatedAt ?? item.at), sinceKind: 'updated' } });
@@ -448,8 +446,9 @@ const RENDER = {
     );
   },
 
+  /** @param {import('/shared/stored-types.mjs').Item} item */
   confirm(b, item, ctx) {
-    const done = item.answered;
+    const done = !!item.answered;
     const [hd, titleId] = head(b);
     const err = h('span');
     const setError = (m) => err.replaceChildren(errLine(m) ?? '');
@@ -469,7 +468,7 @@ const RENDER = {
           ? h(
               'span.answered-note',
               icon('check', 'i-sm'),
-              item.answer.action === 'confirm' ? `Confirmed at ${timeOf(item.answer.at)}` : `Not confirmed · ${timeOf(item.answer.at)}`,
+              item.answer?.action === 'confirm' ? `Confirmed at ${timeOf(item.answer?.at)}` : `Not confirmed · ${timeOf(item.answer?.at)}`,
             )
           : null,
         outcomeLine(item),

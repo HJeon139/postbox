@@ -1,6 +1,6 @@
 // The actions under a message: its thread, sending it to the conversation, its Copy link, and React.
 
-import { api, client, hrefOf } from './client.mjs';
+import { api, hrefOf, S } from './client.mjs';
 import { $, ago, h, plural } from './dom.mjs';
 import { itemLink } from './item-address.mjs';
 import { threadReviewsEl } from './open-asks.mjs';
@@ -8,9 +8,10 @@ import { focusUntouched } from './pane-focus.mjs';
 import { reactTo } from './reactions.mjs';
 import { navigate, say, toast } from './ui.mjs';
 
-const S = () => client.state;
+/** @typedef {import('/shared/stored-types.mjs').Item} Item */
+/** @typedef {{ threadId: string, kind?: string }} MessageContext */
 
-/** “3 replies” when the message has a topic thread, or “Reply in thread” to start one. @param {any} it @param {any} ctx */
+/** “3 replies” when the message has a topic thread, or “Reply in thread” to start one. @param {Item} it @param {MessageContext} ctx */
 function threadAction(it, ctx) {
   const topic = it.topicId && S().threads[it.topicId];
   if (topic) {
@@ -45,7 +46,7 @@ function threadAction(it, ctx) {
   );
 }
 
-/** “Send to conversation” under a message in a topic or side thread (#128), or that it was sent. @param {any} it @param {any} ctx */
+/** “Send to conversation” under a message in a topic or side thread (#128), or that it was sent. @param {Item} it @param {MessageContext} ctx */
 function sendAction(it, ctx) {
   if (it.sharedAt) return h('span.small.dim.i-check', { dataset: { glyph: '' } }, ' Sent to the conversation');
   return h(
@@ -71,7 +72,7 @@ function sendAction(it, ctx) {
 
 /**
  * Copy link (#168): the message’s address, to keep, reload or share. Opened, a reload, Back or a new tab included, it
- * lands on the message. @param {any} it @param {any} ctx
+ * lands on the message. @param {Item} it @param {MessageContext} ctx
  */
 function copyAction(it, ctx) {
   let reset = 0;
@@ -106,8 +107,15 @@ function copyAction(it, ctx) {
 
 // Under a message in a conversation: “Reply in thread”, or once a thread exists, “3 replies”. Under a message in a
 // topic or side thread (#128): “Send to conversation”. Copy link (#168) and React, under every one (#251), on the left (#378). They’re always shown: nothing appears only on hover.
+/** @param {HTMLElement} node @param {Item} it @param {MessageContext} ctx */
 export function messageActions(node, it, ctx) {
-  if (!['user', 'agent', 'block', 'shared'].includes(it.kind) || it.status === 'streaming' || it.deletedAgent || (it.kind === 'block' && !it.valid)) return;
+  if (
+    !['user', 'agent', 'block', 'shared'].includes(/** @type {string} */ (it.kind)) ||
+    it.status === 'streaming' ||
+    it.deletedAgent ||
+    (it.kind === 'block' && !it.valid)
+  )
+    return;
   if (it.status === 'replaced') return;
   const bar = h('div.msg-actions');
   if (ctx.kind === 'thread' || ctx.kind === 'room') bar.append(threadAction(it, ctx));

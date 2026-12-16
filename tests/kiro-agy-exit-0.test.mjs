@@ -23,7 +23,7 @@ function fakeCtx(folder) {
     calls,
     signal: abort.signal,
     mcpUrl: 'http://127.0.0.1:4280/mcp?session=se_1',
-    persona: { handle: 'agent', permissionMode: 'ask', folder, description: '', instructions: '' },
+    persona: { handle: 'agent', permissionMode: 'ask', usesHostSetup: false, folder, description: '', instructions: '' },
     project: null,
     handles: ['agent'],
     state: {},

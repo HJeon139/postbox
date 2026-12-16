@@ -2,7 +2,7 @@
 // refused, and an agent asking for a tool that’s turned off for it.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { focusComposer } from './hop-card.mjs';
 import { scrollStop } from './scroll-stop.mjs';
@@ -27,27 +27,36 @@ const PERMISSION_DONE = {
  * What an answered card says. One left until Claude Code gave up on the call says how long it waited (#220), and one
  * whose host’s wait ran out says nobody answered in time (#120).
  */
-const doneText = (it) =>
-  it.lateAnswer
-    ? 'Expired: your answer reached the host after it stopped waiting, so it didn’t allow it'
-    : it.waitedMs
-      ? `Expired: nobody answered within ${Math.round(it.waitedMs / 3600000)} hours`
-      : it.status === 'expired' && it.noAnswer
-        ? 'Expired: nobody answered in time'
-        : (PERMISSION_DONE[it.status] ?? it.status);
+/** @param {import('/shared/stored-types.mjs').PermissionItem} it */
+function doneText(it) {
+  if (it.lateAnswer) return 'Expired: your answer reached the host after it stopped waiting, so it didn’t allow it';
+  if (it.waitedMs) return `Expired: nobody answered within ${Math.round(it.waitedMs / 3600000)} hours`;
+  if (it.status === 'expired' && it.noAnswer) return 'Expired: nobody answered in time';
+  return PERMISSION_DONE[String(it.status)] ?? it.status;
+}
 /**
  * Where a write outside Postbox lands, as the card says it: each place in bold, with its target (server/write-guard.mjs,
  * whereOf), joined by “and” when a command writes to more than one, as git push && gh pr create does (#296).
- * @param {{ server: string, target: { what: string, name: string } | null, also?: any[] }} where
+ * @param {import('/shared/stored-types.mjs').PermissionPlace & { also?: import('/shared/stored-types.mjs').PermissionPlace[] }} where
  */
 const whereWords = (where) =>
   [where, ...(where.also ?? [])].flatMap((w, i) => [i ? ' and ' : '', h('b', w.server), w.target ? ` (${w.target.what} “${w.target.name}”)` : '']);
+
+/** @param {import('/shared/stored-types.mjs').PermissionItem} it */
+function checkPermission(it) {
+  if (it.always && !it.always.lines) throw new Error('Permission rule lines are missing.');
+  if (it.always?.lines?.some((line) => typeof line.text !== 'string')) throw new Error('Permission rule text is missing.');
+  if (it.draft && (typeof it.draft.field !== 'string' || typeof it.draft.text !== 'string')) throw new Error('Permission draft is incomplete.');
+}
 
 /**
  * The answers (#66, #10): Allow; Always allow, with the rule and where it’s saved shown in words first; Edit, which
  * changes the command (or the input’s JSON) and allows that; Don’t allow, with an optional reason the agent reads.
  */
+/** @param {import('/shared/stored-types.mjs').PermissionItem} it @param {{ threadId: string, answered: () => void }} ctx */
 export function permissionBlock(it, ctx) {
+  if (!it.status) throw new Error('Permission status is missing.');
+  checkPermission(it);
   const open = it.status === 'open';
   const act = (action, values = {}) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values })
@@ -82,7 +91,7 @@ export function permissionBlock(it, ctx) {
   function showEdit(button) {
     close();
     button.setAttribute('aria-expanded', 'true');
-    const start = bash ? String(it.input.command ?? '') : JSON.stringify(it.input, null, 2);
+    const start = bash ? String(/** @type {Record<string, unknown>} */ (it.input).command ?? '') : JSON.stringify(it.input, null, 2);
     const id = `${titleId}-edit`;
     const err = h('p.err', { id: `${id}-err`, hidden: true });
     const box = h(
@@ -172,16 +181,8 @@ export function permissionBlock(it, ctx) {
     h(
       'div.block-body',
       // A write outside Postbox (#112): say so, and show its draft as it will read, before anything exists outside.
-      it.outside
-        ? h(
-            'p.small',
-            h('b', 'This writes outside Postbox'),
-            it.where ? [', to ', ...whereWords(it.where)] : '',
-            '.',
-            open ? ' Nothing is created, sent or changed until you allow it.' : '',
-          )
-        : null,
-      it.draft ? draftView(it.draft) : null,
+      outsideNote(it, open),
+      it.draft ? draftView(/** @type {{ field: string, text: string }} */ (it.draft)) : null,
       // The whole command, wrapped: you decide on what you can see.
       it.detail ? h('pre.md-code.perm-detail', h('code', it.detail)) : null,
       // What Always allow saves, in words, before you click it.
@@ -189,7 +190,9 @@ export function permissionBlock(it, ctx) {
         ? h(
             'div.small.perm-always',
             { id: `${titleId}-always` },
-            it.always.lines.map((l) => h('p', l.rule ? ['Always allow ', h('code', l.rule), l.text.slice(`Always allow ${l.rule}`.length)] : l.text)),
+            /** @type {{ rule?: string, text: string }[]} */ (it.always.lines).map((l) =>
+              h('p', l.rule ? ['Always allow ', h('code', l.rule), l.text.slice(`Always allow ${l.rule}`.length)] : l.text),
+            ),
             // What Always allow gives up on a write outside Postbox (#112): the draft step, for that tool.
             it.outside ? h('p', `From now on ${by} can use `, h('code', it.tool), ' without showing you a draft.') : null,
           )
@@ -200,7 +203,9 @@ export function permissionBlock(it, ctx) {
             'span.answered-note',
             icon(done ? 'check' : 'x', 'i-sm'),
             doneText(it),
-            it.status === 'allowed-always' && it.always ? ` (${it.always.lines.map((l) => l.rule ?? l.text).join(', ')})` : '',
+            it.status === 'allowed-always' && it.always
+              ? ` (${/** @type {{ rule?: string, text: string }[]} */ (it.always.lines).map((l) => l.rule ?? l.text).join(', ')})`
+              : '',
           )
         : null,
       !open && it.edited ? h('pre.md-code.perm-detail', { 'aria-label': 'What ran instead' }, h('code', it.edited)) : null,
@@ -208,6 +213,19 @@ export function permissionBlock(it, ctx) {
     ),
     open ? foot : dismissFoot(it, act),
   );
+}
+
+/** @param {import('/shared/stored-types.mjs').PermissionItem} it @param {boolean} open */
+function outsideNote(it, open) {
+  return it.outside
+    ? h(
+        'p.small',
+        h('b', 'This writes outside Postbox'),
+        it.where ? [', to ', ...whereWords(it.where)] : '',
+        '.',
+        open ? ' Nothing is created, sent or changed until you allow it.' : '',
+      )
+    : null;
 }
 
 /** A write outside Postbox’s draft, rendered as it will read (#112). @param {{ field: string, text: string }} draft */
@@ -226,10 +244,10 @@ function draftView(draft) {
 /**
  * Dismiss, on a closed card its agent still needs you for (#721): nobody can answer it any more, so this is the way to
  * stop it counting as waiting for you. A closed card the agent doesn’t need you for offers nothing.
- * @param {any} it @param {(action: string) => Promise<unknown>} act
+ * @param {import('/shared/stored-types.mjs').PermissionItem} it @param {(action: string) => Promise<unknown>} act
  */
 function dismissFoot(it, act) {
-  const se = client.state.sessions?.[it.sessionId];
+  const se = S().sessions?.[String(it.sessionId)];
   if (se?.needs?.itemId !== it.id) return null;
   return h(
     'div.block-foot',
@@ -241,6 +259,7 @@ function dismissFoot(it, act) {
 
 // An agent asks for a tool the person turned off for it (#104). The card says what turning it on does before the click:
 // it changes the persona, in every conversation, and the permission mode still decides each call.
+/** @param {import('/shared/stored-types.mjs').ToolAskItem} it @param {{ threadId: string }} ctx */
 export function toolAskBlock(it, ctx) {
   const open = it.status === 'open';
   const act = (action) =>

@@ -111,10 +111,10 @@ function workResult(state, convId, cache, key, scope, status) {
   const failure = { scope, attempt, timer: 0, running: false };
   failed.set(key, failure);
   const delay = RETRY_DELAY[attempt];
-  if (delay) failure.timer = setTimeout(() => retryFailure(state, convId, cache, key, failure), delay);
+  if (delay) failure.timer = window.setTimeout(() => retryFailure(state, convId, cache, key, failure), delay);
 }
 
-/** @param {string} convId @param {string|null} turnId */
+/** @param {string} convId @param {string} [before] */
 export function workOverview(convId, before = '') {
   return workCache(client.state, convId).overviews?.get(before) ?? null;
 }
@@ -140,7 +140,7 @@ export function scheduleOverviewRefresh(convId, selected) {
   const now = Date.now();
   const due = prev?.due || now + OVERVIEW_CAP_MS;
   const wait = Math.min(OVERVIEW_DEBOUNCE_MS, Math.max(0, due - now));
-  const timer = setTimeout(() => {
+  const timer = window.setTimeout(() => {
     refreshTimers.delete(cache);
     void refreshOverview(convId, { overview: true, selected });
   }, wait);
@@ -199,7 +199,7 @@ export function loadWork(convId, scope = {}) {
         const answer = await response.json();
         if (!current() || answer.epoch !== epoch) return 'stale';
         if (scope.overview) {
-          placeWorkOverview(cache, scope.before ?? '', answer, heard, state.work[convId] ?? []);
+          placeWorkOverview(cache, scope.before ?? '', answer, heard, state?.work[convId] ?? []);
           return 'loaded';
         }
         pages.push(answer);

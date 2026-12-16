@@ -8,11 +8,10 @@
 // server/remote/turns.mjs: its state, host, and whether it waits to be resumed), the hosts (state.hosts) and their
 // status (state.hostStatus, from the runtime’s hostStatus: state, failure, lastHeard).
 
-import { busy, client } from './client.mjs';
+import { busy, client, S } from './client.mjs';
 import { ago } from './dom.mjs';
 import { installingVersion } from './keep-updated.mjs';
 
-const S = () => client.state;
 /** Remote-turn states in which the turn is still on its host as far as Postbox knows (server/remote/turns.mjs, ON_HOST, and stopping). */
 const ON_HOST = new Set(['running', 'waiting', 'lost', 'stopping']);
 

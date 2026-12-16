@@ -19,7 +19,7 @@ import { jumpBack } from './view-jump.mjs';
 const on = (b, x, key) => (b.format === 'app' ? x.anchor === key : x.line === key);
 /**
  * @param {any} key  a line, an app’s part, or (in Preview) the anchor of a selection being commented on
- * @param {{ b: any, d: any, done: boolean, rerender: () => HTMLElement, closeComposer: (key: any) => void }} env
+ * @param {{ b: any, d: any, done: boolean, threads: any[], rerender: () => HTMLElement, closeComposer: (key: any) => void }} env
  * @returns {HTMLElement[]}
  */
 export function threadBox(key, env) {

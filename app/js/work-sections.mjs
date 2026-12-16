@@ -4,7 +4,7 @@
 import { formatDuration } from '/shared/text.mjs';
 import { formatCost, formatTokens, signed } from '/shared/work.mjs';
 import { retiredApp } from '/shared/work-list.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { h, icon, plural, timeOf } from './dom.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { openWork, paneHref, route } from './ui.mjs';
@@ -12,7 +12,7 @@ import { showItem } from './work-show-item.mjs';
 
 export const dur = (ms) => (ms ? formatDuration(ms) : '');
 /** A host’s name now (it may have been renamed since), else as the ledger kept it (#120). */
-export const hostName = (x) => client.state.hosts?.[x.host?.id]?.name ?? x.host?.name ?? 'a host';
+export const hostName = (x) => S().hosts?.[x.host?.id]?.name ?? x.host?.name ?? 'a host';
 export const who = (e) => `${e.handle}${e.host ? ` on ${hostName(e)}` : ''}${e.who ? ` · ${e.who}` : ''}`;
 export const priced = (n, has) => (has ? formatCost(n) : '—');
 /** +a −d, with the signs as text and each count in its color. */

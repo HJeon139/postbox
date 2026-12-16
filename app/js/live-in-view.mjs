@@ -8,7 +8,7 @@
 /** The agents whose crowded running reply was last seen off screen, by session id. */
 const away = new Set();
 /** The crowded live blocks watched, each with its session. */
-const watched = /** @type {Map<Element, string>} */ (new Map());
+const watched = /** @type {Map<Element, string | undefined>} */ (new Map());
 
 /** Whether an agent’s crowded running reply is off screen now. @param {string} sessionId */
 export const offScreen = (sessionId) => away.has(sessionId);
@@ -42,7 +42,7 @@ function unwatchGone() {
     }
 }
 
-/** Watches a crowded running reply’s live block for whether it’s in view. @param {Element} block @param {string} sessionId */
+/** Watches a crowded running reply’s live block for whether it’s in view. @param {Element} block @param {string | undefined} sessionId */
 export function watchCrowded(block, sessionId) {
   unwatchGone();
   watched.set(block, sessionId);

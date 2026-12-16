@@ -2,7 +2,7 @@
 
 import { lastOf } from '/shared/review-states.mjs';
 import { cutText } from '/shared/text-parts.mjs';
-import { api, client, itemIn } from './client.mjs';
+import { api, client, itemIn, S } from './client.mjs';
 import { h, icon, syncList } from './dom.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
 import { markClamped, queuedTextNode } from './queue-disclosure.mjs';
@@ -11,8 +11,6 @@ import { placeholderText, queuedText } from './queue-row-text.mjs';
 import { openDialog, toast } from './ui.mjs';
 
 export { paintOfflineQueue } from './offline-queue.mjs';
-
-const S = () => client.state;
 
 /**
  * What waits for an agent: its inbox’s waiting entries (#1404).
@@ -206,7 +204,7 @@ function paintRows(list, all, paint, items) {
     () => {},
   );
   for (const [i, row] of [...list.children].entries()) {
-    fillRow(row, all[i] ?? row._entry, i + 1, all.length);
+    fillRow(row, all[i] ?? /** @type {any} */ (row)._entry, i + 1, all.length);
     items.fill(row);
   }
   markClamped(list);
@@ -224,6 +222,7 @@ function followQueueChanges(list, repaint) {
   });
 }
 
+/** @param {string} sessionId @param {HTMLElement | null} [anchor] */
 export function openQueue(sessionId, anchor = null) {
   const session = S().sessions[sessionId];
   if (!session) return;

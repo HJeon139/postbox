@@ -1,7 +1,7 @@
 // Where a conversation’s address goes when it isn’t the one it should have: the right pane’s routing that
 // main.mjs runs before it renders.
 
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { besideFits } from './pane-width.mjs';
 import { paneHref, rememberWork, workRemembered } from './ui.mjs';
 
@@ -18,7 +18,7 @@ function rememberSide(threadId, side) {
 function sideRemembered(threadId) {
   try {
     const id = localStorage.getItem(sideKey(threadId));
-    const t = id ? client.state.threads[id] : null;
+    const t = id ? S().threads[id] : null;
     return t?.parentId === threadId ? id : null;
   } catch {
     return null;
@@ -32,7 +32,7 @@ function sideRemembered(threadId) {
  * @param {any} [current]  the route shown until now, which says whether this one stays in the conversation
  */
 export function canonical(r, current = null) {
-  if (r.view !== 'thread' || !client.state.threads[r.threadId]) return null;
+  if (r.view !== 'thread' || !S().threads[r.threadId]) return null;
   if (r.oldWork) return paneHref(r.threadId, { work: true, turn: r.turn });
   const here = current?.view === 'thread' && current.threadId === r.threadId;
   if (r.sideId) rememberSide(r.threadId, r.sideId);

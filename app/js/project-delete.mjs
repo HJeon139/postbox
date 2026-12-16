@@ -1,12 +1,11 @@
 // Deleting a project from Settings › Projects (#119): one confirm says what goes and what stays, then it goes at once,
 // with every conversation in it, as deleting each would (server/project-delete.mjs). Its folder and files stay.
 
-import { api, client, headerOf, threadsOf } from './client.mjs';
+import { api, headerOf, S, threadsOf } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { navigate, openDialog, route, say, toast } from './ui.mjs';
 
-const S = () => client.state;
 export const LAST = 'This is the only project, and Postbox opens on one. Add another project, then delete this one.';
 
 /**
