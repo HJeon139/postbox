@@ -94,6 +94,7 @@ const KINDS = {
     'admission: a live process keeps the session busy (2a); identity: between turns, what another turn took isn’t given yet',
   ],
   'entry-starts.mjs': [['holds:running.turnOf'], 'identity: the turn an entry waits for the end of'],
+  'inbox-listeners.mjs': [['<top>:running.executionOf'], 'process control: a message that waits frees an agent from its subagents'],
   'job-records.mjs': [['<top>:rt.turns.has', 'setJobStep:rt.turns.get'], 'identity and the ring'],
   'kept-jobs.mjs': [['stopJob:rt.turns.get', 'stopJob:running.executionOf'], 'process control: a job’s own Stop reaches the process'],
   'lint-delivery.mjs': [['lint:running.all'], 'every live turn, by id'],
@@ -127,11 +128,10 @@ const KINDS = {
   'message-queue.mjs': [['takePending:rt.turns.get'], 'admission'],
   'net-fetch-line.mjs': [['noteFetch:running.turnOf'], 'identity'],
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
-  'permission-cards.mjs': [['<top>:rt.turns.get'], 'identity'],
-  'permission-prompt.mjs': [['asksByPrompt:rt.turns.get'], 'a backend lookup with a fallback'],
+  'permission-cards.mjs': [['<top>:running.executionOf'], 'identity'],
   'permissions-panel.mjs': [['runningOf:rt.turns.get', 'runningOf:rt.turns.has'], 'the ring'],
   'person-mentions.mjs': [['<top>:running.turnFor'], 'identity'],
-  'prompt-claim.mjs': [['<top>:rt.turns.get', '<top>:rt.turns.get'], 'identity'],
+  'prompt-asker.mjs': [['askerOf:rt.turns.get', 'askerOf:running.executionOf'], 'identity'],
   'remote/host-admin.mjs': [['stopTurnsOn:running.exitOf', 'stopTurnsOn:running.exitOf'], 'process control, host turns only'],
   'remote/host/relay.mjs': [
     [

@@ -5,6 +5,7 @@
 // the turn’s own end, told it. The wake is a stored entry in the agent’s inbox (Delivery), so it outlives a restart, and
 // Delivery’s start wakes the agent from it once Postbox is up.
 
+import { QUIET } from '../shared/limits.mjs';
 import { waitCeiling } from './adapters/claude-stdin.mjs';
 import { clipText } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -14,6 +15,8 @@ const WHY = Object.freeze({
   shutdown: 'Postbox shut down while your background work ran, and stopped it.',
   crash: (/** @type {boolean} */ jobs) =>
     `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
+  died: 'Claude Code ended by itself while your background work ran, so that work is lost.',
+  quiet: `Your background work on the host said nothing for ${QUIET.backgroundMax / 3_600_000} hours, so Postbox stopped it.`,
   limit: () =>
     `Your background work ran for ${minutes(waitCeiling(process.env))} after your last turn with nothing new to report, so Postbox stopped it, as Claude Code stops background work it has waited on that long.`,
 });
@@ -22,6 +25,8 @@ const WHY = Object.freeze({
 const NEXT = Object.freeze({
   shutdown: 'Start it again if it’s still needed.',
   crash: 'Check whether each job still runs, by its output or its process, before you start it again.',
+  died: 'Check what it finished, and whether a command it left still runs, before you start it again.',
+  quiet: 'Check what it finished before you start it again.',
   limit: 'Start it again if it’s still needed, and check on long work from a turn of your own.',
 });
 
@@ -35,7 +40,8 @@ function minutes(ms) {
  * What held the process open besides job records: the background subagents and waiting ids its last snapshot listed,
  * and a pending /loop wakeup (claude-stdin.mjs, holding). After a crash only that something did is known: the session
  * waited on background work (`unknown`).
- * @typedef {{ subagents?: number, looping?: boolean, unknown?: boolean }} Held
+ * names: the subagents and Monitors a closed process lost, as their agent described them.
+ * @typedef {{ subagents?: number, looping?: boolean, unknown?: boolean, names?: string[] }} Held
  */
 
 /**
@@ -50,6 +56,7 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
   const lines = [
     ...jobs.map((j) => `- ${j.id}: ${clipText(String(j.label ?? 'Background job'), 200)} (\`${clipText(String(j.command ?? ''), 200)}\`)`),
     ...(held?.subagents ? [`- ${held.subagents === 1 ? 'a background subagent' : `${held.subagents} background subagents`}`] : []),
+    ...(held?.names ?? []).map((name) => `- a background subagent or Monitor: ${clipText(name || 'not named', 200)}`),
     ...(held?.looping ? ['- your /loop’s next wakeup, so the loop has ended'] : []),
     ...(held?.unknown && !jobs.length ? ['- background work with no job record, such as a background subagent or a /loop wakeup'] : []),
   ];
@@ -67,6 +74,15 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
   const message = { kind: 'notice', text, stoppedJobs: jobs.map((j) => j.id) };
   const threadId = jobs[0]?.threadId ?? se.threadId;
   return rt.delivery.send({ sessionId, threadId, source: 'check', text: 'Background work stopped', message }, { wake });
+}
+
+/**
+ * A turn’s Claude Code process closed by itself with background work in it: a crash, or a subagent the CLI stopped.
+ * @param {any} rt @param {any} turn  the process’s first
+ * @param {{ names: string[], jobs: boolean }} lost  its subagents and Monitors, and whether its commands went with it
+ */
+export function wakeForLostWork(rt, turn, { names, jobs }) {
+  wakeForStoppedJobs(rt, turn.sessionId, jobs ? processJobs(rt, turn.sessionId) : [], 'died', { held: { names } });
 }
 
 /**

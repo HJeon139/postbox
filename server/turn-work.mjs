@@ -50,8 +50,18 @@ const seenOf = (turn) => (turn.seenCalls ??= new Map());
 /** @param {any} turn @returns {Map<string, Set<() => void>>} */
 const watchersOf = (turn) => (turn.callWatchers ??= new Map());
 
+/**
+ * A turn’s calls are its process’s: those an earlier turn’s stream showed that still wait for a result, which only a
+ * background subagent’s do. @param {any} turn @param {any} [before]  the process’s turn before it
+ */
+export function shareCalls(turn, before) {
+  turn.seenCalls = before ? seenOf(before) : new Map();
+  turn.callWatchers = before ? watchersOf(before) : new Map();
+  for (const [id, call] of turn.seenCalls) if (call.state === 'answered') turn.seenCalls.delete(id);
+}
+
 /** A call the stream showed, once, with its whole input. @param {any} turn @param {{ id?: unknown, name?: unknown, input?: unknown, parent?: unknown, raw?: unknown }} u */
-function seeCall(turn, u) {
+export function seeCall(turn, u) {
   if (typeof u?.id !== 'string' || !u.id || typeof u.name !== 'string') return;
   const seen = seenOf(turn);
   if (seen.has(u.id)) return;
@@ -65,7 +75,7 @@ function seeCall(turn, u) {
 }
 
 /** Its result came: no prompt can be for it any more. @param {any} turn @param {unknown} id */
-function answerCall(turn, id) {
+export function answerCall(turn, id) {
   const call = typeof id === 'string' ? seenOf(turn).get(id) : undefined;
   if (call) call.state = 'answered';
 }

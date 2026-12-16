@@ -11,6 +11,9 @@
 // and none was recorded. Neither is a CLI that sends no `result` and waits on stdin, which none checked here did.
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
+import { subagentCalls } from './claude-subagent-work.mjs';
+import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
+
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
 export const STREAM_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json', '--replay-user-messages']);
 
@@ -97,43 +100,6 @@ export const REPORT_GRACE_MS = 10_000;
 
 /** The longest delay a timer keeps. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
-
-/**
- * What the latest `background_tasks_changed` snapshot lists: whether any work runs, its shell tasks’ ids (which the CLI
- * exempts from its ceiling), and its key, to tell a change. Undefined for any other event.
- * @param {any} e @returns {{ ids: string[], working: boolean, shells: string[], key: string } | undefined}
- */
-export function snapshotOf(e) {
-  if (e?.type !== 'system' || e.subtype !== 'background_tasks_changed' || !Array.isArray(e.tasks)) return undefined;
-  const waiting = Array.isArray(e.waiting_task_ids) ? e.waiting_task_ids : [];
-  return {
-    ids: [...e.tasks.map((/** @type {any} */ t) => t?.task_id), ...waiting],
-    working: e.tasks.length > 0 || waiting.length > 0,
-    shells: e.tasks.filter((/** @type {any} */ t) => t?.task_type === 'local_bash').map((/** @type {any} */ t) => t?.task_id),
-    key: JSON.stringify([e.tasks.map((/** @type {any} */ t) => t?.task_id), waiting]),
-  };
-}
-
-/**
- * The tasks that are Monitors. A snapshot lists a Monitor as `local_bash`, like a shell command, but the CLI times a
- * Monitor out by itself and doesn’t exempt it: its `task_started` names the tool call that started it, and that call’s
- * name says Monitor. This exemption reads it, where a missed event leaves the task exempt, which never ends work sooner
- * than the CLI would; and so does a host turn’s end (claude-host-jobs.mjs). Returns what reads each event, and the set.
- */
-export function monitorTasks() {
-  const monitors = new Set();
-  const calls = new Map();
-  return {
-    monitors,
-    /** Whether this event made a task a Monitor. @param {any} e */
-    read(e) {
-      for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) if (c?.type === 'tool_use') calls.set(c.id, c.name);
-      if (e?.type !== 'system' || e.subtype !== 'task_started' || calls.get(e.tool_use_id) !== 'Monitor') return false;
-      monitors.add(e.task_id);
-      return true;
-    },
-  };
-}
 
 /**
  * The turns the CLI still owes to report background tasks that ended, and the turns it has open. When a background
@@ -244,6 +210,7 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
   const pending = loopState();
   const tasks = monitorTasks();
   const reports = reportsOwed();
+  const subagents = subagentCalls();
   let idle = false; // after a result, until a turn the CLI starts itself
   let listed = { ids: /** @type {string[]} */ ([]), working: false, shells: /** @type {string[]} */ ([]), key: '' };
   // At the limit, a process with work listed ends, as the CLI ends it at its ceiling. One that only owes a report has
@@ -266,19 +233,21 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
     const changed = snapshot !== undefined && snapshot.key !== listed.key;
     if (snapshot) listed = snapshot;
     const owedChanged = reports.read(e, snapshot);
+    // A subagent at work isn’t idle waiting: the limit counts from its last event, and not while a call of its own runs.
+    const worked = subagents.read(e, snapshot);
     if (turnStart(e)) {
       idle = false; // a turn runs: the CLI isn’t waiting
       return clear();
     }
     if (e?.type === 'result')
       idle = reports.open() === 0; // idle once no turn the CLI opened is still running
-    else if (!changed && !monitor && !owedChanged) return;
+    else if (!changed && !monitor && !owedChanged && !worked) return;
     if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0 && reports.open() === 0) {
       clear();
       stdin.end();
       return;
     }
-    limit.restart(waiting(looping) && listed.working && !exempt());
+    limit.restart(waiting(looping) && listed.working && !exempt() && !subagents.busy());
     grace.restart(waiting(looping) && !listed.working && reports.owed() > 0);
   };
   // What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot
