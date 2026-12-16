@@ -2,6 +2,7 @@
 // without end (app/js/app-height.mjs). One that really is long, or gets longer, is still drawn whole.
 
 import { expect, test } from '@playwright/test';
+import { wheelInApp } from './app-pointer.mjs';
 import { drag, frameSize, regionRoom } from './review-app-region-fixture.mjs';
 
 const room = regionRoom('app-height-follows');
@@ -123,9 +124,7 @@ test('a page with a hero and a list that gains rows holds still, scrolls inside 
     await frame.scrollIntoViewIfNeeded();
     const box = await frame.boundingBox();
     if (!box) throw new Error('The app’s frame has no box.');
-    await page.mouse.move(box.x + box.width / 2, Math.max(box.y, 0) + 300);
-    await expect(frame).toHaveClass(/live/);
-    await page.mouse.wheel(0, 1200);
+    await wheelInApp(page, frame, { x: box.x + box.width / 2, y: Math.max(box.y, 0) + 300 }, 1200);
     await expect.poll(() => app.locator('html').evaluate(() => scrollY)).toBe(1200);
   });
   await test.step('the agent gets the band under the mark, not what was there before the scroll', async () => {
