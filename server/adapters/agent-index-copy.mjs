@@ -2,7 +2,7 @@
 // (agent-worktree-commit.mjs, #1844), and git’s lock on that worktree’s index, held while it is.
 
 import { constants, createReadStream } from 'node:fs';
-import { open, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { open, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** @typedef {{ committed: boolean } | { why: string }} Outcome  whether it committed, or why it didn’t */
@@ -89,6 +89,10 @@ export async function copyIndex(from, to) {
   try {
     if (!(await fh.stat()).isFile()) return false;
     await writeFile(to, fh.createReadStream({ autoClose: false }));
+    // As old as the index it came from. git trusts a file whose time is before its index’s, so a newer copy hides an edit
+    // made in the same second as the index was written that left the file as long as it was (git’s racy check, #1614).
+    const { atimeMs, mtimeMs } = await fh.stat();
+    await utimes(to, atimeMs / 1000, mtimeMs / 1000);
     return true;
   } catch {
     return false;
