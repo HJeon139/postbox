@@ -20,8 +20,8 @@ export function arrowKeys(group, option) {
 export function choiceKeys(node, chips, multiple) {
   arrowKeys(chips, '.chip');
   node.addEventListener('keydown', (e) => {
-    if (multiple || e.target.matches('input, textarea') || !/^[1-9]$/.test(e.key)) return;
-    const btn = chips.querySelector(`[data-n="${e.key}"]`);
+    if (multiple || /** @type {Element} */ (e.target).matches('input, textarea') || !/^[1-9]$/.test(e.key)) return;
+    const btn = /** @type {HTMLElement | null} */ (chips.querySelector(`[data-n="${e.key}"]`));
     if (btn) {
       e.preventDefault();
       btn.click();

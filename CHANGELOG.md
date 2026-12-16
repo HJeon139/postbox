@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.47.1 (2026-12-16)
+
+### Fixes
+
+- **types:** type block and work item readers
+- **types:** check client and type stored transcript data
+
 ## 5.47.0 (2026-12-16)
 
 ### Features

@@ -3,7 +3,7 @@
 import './ring.mjs';
 import { onThemeChange } from './apps.mjs';
 import { CAPTURE, mountCapture } from './capture-view.mjs';
-import { client, connect, hrefOf, load, needsYou } from './client.mjs';
+import { client, connect, hrefOf, load, needsYou, S } from './client.mjs';
 import { $, h, icon } from './dom.mjs';
 import './focus-clear.mjs';
 import { hoverContent } from './hover-content.mjs';
@@ -19,20 +19,24 @@ import './narrow-confirm.mjs';
 import { mountPane } from './pane.mjs';
 import { canonical } from './pane-route.mjs';
 import './quota-reset.mjs';
-import { theme } from './sandbox-libs.mjs';
 import { mountEmptyProject, mountRail, mountThreads, railHidden, topbar } from './shell.mjs';
 import { mountComposer, mountTranscript } from './thread.mjs';
 import { refreshTop, topbarChanged } from './topbar-refresh.mjs';
 import { initHoverCards, navigate, route, say, setAttention } from './ui.mjs';
 import { shownOr } from './view-boundary.mjs';
+import { reportView } from './view-presence.mjs';
 
 const root = $('#root');
 let mounted = [];
+/** @type {ReturnType<typeof route> | null} */
 let current = null;
 /** The open conversation’s right pane, which changes in place while you stay in the conversation. */
+/** @type {ReturnType<typeof mountPane> | null} */
 let pane = null;
 /** The open conversation’s column beside the rail and any pane, kept so the view report reads its width without a scan. */
+/** @type {HTMLElement | null} */
 let conversation = null;
+const conversationOf = () => conversation;
 /** @param {{ rebuild?: boolean }} [opts]  rebuild: the whole view, even when only the pane changed */
 /**
  * A conversation whose items the page hasn't loaded: what shows stays until they're here, then the route renders
@@ -41,7 +45,7 @@ let conversation = null;
  * @param {any} r @param {boolean} rebuild @param {string | undefined} waited  the conversation render already waited for
  */
 function heldForItems(r, rebuild, waited) {
-  if (r.view !== 'thread' || r.threadId === waited || !client.state.threads[r.threadId] || loaded(r.threadId)) return false;
+  if (r.view !== 'thread' || r.threadId === waited || !S().threads[r.threadId] || loaded(r.threadId)) return false;
   const id = r.threadId;
   void whenLoaded(id).then(() => {
     if (route().threadId === id) shownOr(root, () => render({ rebuild, waited: id }));
@@ -64,7 +68,7 @@ function render({ rebuild = false, waited = undefined } = {}) {
     current = r;
     pane.set(r);
     document.getElementById('work-button')?.setAttribute('aria-pressed', String(r.slot === 'work'));
-    view(r.threadId);
+    reportView(r.threadId, conversationOf);
     return;
   }
   if (heldForItems(r, rebuild, waited)) return;
@@ -73,13 +77,13 @@ function render({ rebuild = false, waited = undefined } = {}) {
   pane = null;
   // Set again only by a room’s view: kept while the project or Threads page shows, it held the room you left (#945).
   conversation = null;
-  if (r.view === 'thread' && !client.state.threads[r.threadId]) {
+  if (r.view === 'thread' && !S().threads[String(r.threadId)]) {
     navigate('#/');
     return;
   }
   current = r;
   if (r.view === 'project' || r.view === 'threads') {
-    const project = client.state.projects[r.projectId];
+    const project = S().projects[String(r.projectId)];
     if (!project) {
       navigate('#/');
       return;
@@ -110,7 +114,7 @@ function render({ rebuild = false, waited = undefined } = {}) {
   }
   // There’s no overview or Archived page (#320): Postbox opens the conversation you were last in, else a project’s.
   if (r.view === 'overview') return goHome(root);
-  const t = client.state.threads[r.threadId];
+  const t = S().threads[String(r.threadId)];
   // Side threads and topic threads open in the panel beside their conversation.
   if (t.kind === 'side' || t.kind === 'topic') {
     navigate(hrefOf(t.id));
@@ -135,30 +139,12 @@ function render({ rebuild = false, waited = undefined } = {}) {
   root.replaceChildren(shell);
   pane.set(r);
   requestAnimationFrame(() => tr.settle());
-  view(t.id);
+  reportView(t.id, conversationOf);
   setAttention(needsYou().length, t.title);
 }
 
-// Tell the server which thread is open, so finished replies there don’t count as unread.
-let viewTimer = 0;
-function view(threadId) {
-  clearInterval(viewTimer);
-  const ping = () => {
-    if (document.visibilityState !== 'visible' || route().threadId !== threadId) return;
-    // With the window’s size and theme, and how wide the conversation is beside the rail and any pane, which view_app
-    // renders apps at (#95).
-    const column = conversation?.isConnected ? conversation.clientWidth : undefined;
-    const at = JSON.stringify({ width: innerWidth, height: innerHeight, column, theme: theme() });
-    fetch(`/api/threads/${threadId}/view`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: at }).catch(() => {});
-    // A thread open in the panel is being read too.
-    const side = route().sideId;
-    if (side) fetch(`/api/threads/${side}/view`, { method: 'POST' }).catch(() => {});
-  };
-  ping();
-  viewTimer = setInterval(ping, 10000);
-}
 document.addEventListener('visibilitychange', () => {
-  if (current?.threadId) view(current.threadId);
+  if (current?.threadId) reportView(current.threadId, conversationOf);
 });
 
 // ── Color mode ──────────────────────────────────────────────────────────────────────────
@@ -188,7 +174,7 @@ client.on((ch) => {
     if (client.connection === 'reconnecting' && client.attempts === 1) say('Connection lost. Reconnecting.');
     if (client.connection === 'open' && ch.was === 'reconnecting') say('Reconnected.');
   }
-  setAttention(needsYou().length, current?.view === 'thread' ? (client.state.threads[current.threadId]?.title ?? 'Postbox') : 'Postbox');
+  setAttention(needsYou().length, current?.view === 'thread' ? (S().threads[String(current.threadId)]?.title ?? 'Postbox') : 'Postbox');
 });
 
 // ── Hover cards: citations and glossary terms ───────────────────────────────────────────

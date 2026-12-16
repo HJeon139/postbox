@@ -27,4 +27,4 @@ The target is WCAG 2.1 AA, with no axe violations in any demo scene (designs/eng
 
 - One concern per module. `thread.mjs`, `sheets.mjs` and `shell.mjs` are at their ceilings: a new concern goes in a module of its own, as `needs-nav.mjs` and `open-asks.mjs` did.
 - A module that paints itself on store changes subscribes with `client.on`, and finds its elements by a `data-` attribute (`open-asks.mjs` is the pattern).
-- `app/js/` isn’t type-checked yet (#313). Write JSDoc types anyway, at module boundaries.
+- `app/js/` is type-checked. Write JSDoc types at module boundaries.

@@ -55,7 +55,7 @@ function hold(img) {
   };
   button.onclick = (e) => {
     e.preventDefault(); // in a link, it isn’t a press on the link
-    play(img.hidden);
+    play(Boolean(img.hidden));
   };
   // A canvas draws a moving picture’s first frame, whichever it’s at (HTML, “Images”).
   const draw = () => still.getContext('2d')?.drawImage(img, 0, 0, still.width, still.height);

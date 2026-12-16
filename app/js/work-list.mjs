@@ -7,7 +7,7 @@
 import { signed, turnLine } from '/shared/work.mjs';
 import { ledgerIndex } from '/shared/work-index.mjs';
 import { retiredApp, turnRows } from '/shared/work-list.mjs';
-import { client } from './client.mjs';
+import { client, S } from './client.mjs';
 import { fill, h, icon } from './dom.mjs';
 import { heldFrame } from './held-frame.mjs';
 import { keepFocus, openWork, paneHref } from './ui.mjs';
@@ -65,7 +65,7 @@ function rowBody(r) {
         r.tag ? h('span.work-tag', r.tag) : null,
       ];
     case 'publish': {
-      const app = r.what === 'app' ? client.state.apps?.[r.blockId] : null;
+      const app = r.what === 'app' ? S().apps?.[r.blockId] : null;
       const retired = retiredApp(app);
       return [
         icon(r.what === 'app' ? 'spark' : 'list', 'i-sm'),
@@ -105,7 +105,7 @@ function rowBody(r) {
  * The turn’s list: its line, then its rows, or the line alone for a turn recorded before the list (no entries). It
  * repaints itself when the ledger changes one of the turn’s entries (a background command ends, a file is put back)
  * or an app changes (retired), for as long as it’s on the page.
- * @param {any} it  the item the list goes under @param {string} conv  the conversation whose Work it opens
+ * @param {import('/shared/stored-types.mjs').Item} it  the item the list goes under @param {string} conv  the conversation whose Work it opens
  * @param {(string|null)[]} folders  folders a command’s leading `cd` may name and leave out
  * @param {boolean} [withLine]  heads it with the turn’s line, which the turn’s work record otherwise says
  */
@@ -115,9 +115,9 @@ export function workList(it, conv, folders, withLine = true) {
   if (turnId) loadTurnWork(conv, turnId, { listed: true });
   const list = h('div.work-list-turn');
   const paint = () => {
-    const entries = client.state.work?.[conv] ?? [];
+    const entries = S().work?.[conv] ?? [];
     // Under a turn with a record, the calls it lists (files, commands, reads) aren't listed again: what they made is.
-    const rows = turnRows(entries, turnId, { folders }).filter((r) => withLine || !CALLS.has(r.kind));
+    const rows = turnRows(entries, turnId ?? '', { folders }).filter((r) => withLine || !CALLS.has(r.kind));
     // Worked out with the rows, so it follows the ledger after the turn too; the item’s copy is for an old turn.
     const line = turnLine(entries, turnId) ?? it.work;
     const shown = expanded.has(turnId) || rows.length <= SHOWN ? rows : rows.slice(0, SHOWN);
@@ -158,7 +158,7 @@ export function workList(it, conv, folders, withLine = true) {
     const mine = (ch.type === 'work.add' || ch.type === 'work.patch') && ch.data.convId === conv;
     if (!mine && ch.type !== 'app') return;
     // A patch names its entry by id, found in the ledger’s index rather than by a scan in every list (#618).
-    if (mine && (ch.data.entry ?? ledgerIndex(client.state.work?.[conv] ?? []).byId.get(ch.data.id))?.turnId !== turnId) return;
+    if (mine && (ch.data.entry ?? ledgerIndex(S().work?.[conv] ?? []).byId.get(ch.data.id))?.turnId !== turnId) return;
     repaint.soon();
   });
   return list;

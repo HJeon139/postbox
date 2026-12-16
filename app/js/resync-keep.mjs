@@ -51,7 +51,7 @@ export function keepable(el, nodes, list, at) {
 /** Whether the node drew this item as it is now: its record, and its app as it shows it. */
 function drawnSame(/** @type {HTMLElement} */ node, /** @type {any} */ was, /** @type {any} */ it) {
   if (JSON.stringify(was) !== JSON.stringify(it)) return false;
-  const app = S().apps[drawnApp(it)];
+  const app = S().apps[String(drawnApp(it))];
   return (node.dataset.appSig ?? null) === (app ? appSig(app) : null);
 }
 

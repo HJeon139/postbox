@@ -36,7 +36,7 @@ function namesYearOrId(col) {
   return names(label.some((w) => NAME.test(w)) ? label : wordsOf(col?.id ?? ''));
 }
 
-/** @param {unknown} v @param {{ id?: string, label?: string } | undefined} col */
+/** @param {unknown} v @param {{ id?: string, label?: string }} [col] */
 export function fmtCell(v, col) {
   if (v === null || v === undefined) return '';
   if (typeof v === 'number' && Number.isInteger(v) && namesYearOrId(col)) return String(v);

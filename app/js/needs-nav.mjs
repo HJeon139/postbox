@@ -5,7 +5,7 @@
 
 import { conversationOf, needsOrder, whereNeeds } from '/shared/needs.mjs';
 import { answerControl } from './answer-control.mjs';
-import { client, itemIn, liveSessions } from './client.mjs';
+import { itemIn, liveSessions, S } from './client.mjs';
 import { meId, needsMe } from './needs-mine.mjs';
 import { reach } from './open-threads.mjs';
 import { messagePane } from './pane-route.mjs';
@@ -13,7 +13,6 @@ import { navigate, paneHref, route, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
 import { mountFor } from './window-live.mjs';
 
-const S = () => client.state;
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
 /** Where the page is: the thread on screen (the side panel’s when it’s open) and its conversation. */
@@ -70,12 +69,12 @@ function wantedAt(thread) {
  * answered a card they hadn’t looked at (developing.md, “Design habits”, 12). Resolves true once it lands; 'gone' when
  * the server has no such item there, 'failed' when its load failed; false when the jump was given up.
  * @param {string} itemId @param {string | null} [threadId]
- * @returns {Promise<boolean | 'gone' | 'failed'>}
+ * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */
 export function focusItem(itemId, threadId = null) {
   // With no conversation named, the one on screen: an item the page doesn’t hold elsewhere is in no view to jump in.
   const r = route();
-  const thread = threadId ?? (r.view === 'thread' ? r.threadId : null);
+  const thread = threadId ?? (r.view === 'thread' ? (r.threadId ?? null) : null);
   const wanted = wantedAt(thread);
   return landIn(itemId, thread, wanted, acts).finally(wanted.over);
 }
@@ -83,7 +82,7 @@ export function focusItem(itemId, threadId = null) {
 /**
  * focusItem’s jump, while it’s wanted. @param {string} itemId @param {string | null} thread
  * @param {import('./open-threads.mjs').Wanted} wanted @param {number} pressed  how often the person had acted at the press
- * @returns {Promise<boolean | 'gone' | 'failed'>}
+ * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */
 async function landIn(itemId, thread, wanted, pressed) {
   const held = await reach(thread, itemId, wanted);
@@ -165,13 +164,14 @@ export function focusAddressed() {
   const r = route();
   if (r.view !== 'thread' || addressed?.conv !== r.threadId) addressed = null;
   if (r.view !== 'thread' || !r.item) return;
-  const thread = r.sideId ?? r.threadId;
+  const thread = /** @type {string | null} */ (r.sideId) ?? r.threadId;
   const key = `${thread}?m=${r.item}`;
   if (addressed?.key === key) return;
-  addressed = { conv: r.threadId, key };
+  addressed = { conv: /** @type {string} */ (r.threadId), key };
   void landOn(r.item, thread);
 }
 
+/** @type {{ sessionId: string, where: string } | null} */
 let last = null;
 /** Goes to what an agent needs: its ask’s thread, then the ask itself. */
 export function goToNeeds(se) {
@@ -192,7 +192,8 @@ export function nextNeedsYou() {
     toast({ title: 'Nothing needs you right now' });
     return;
   }
-  const i = last && last.where === at.at ? all.findIndex((se) => se.id === last.sessionId) : -1;
+  const previous = last;
+  const i = previous && previous.where === at.at ? all.findIndex((se) => se.id === previous.sessionId) : -1;
   goToNeeds(i >= 0 ? all[(i + 1) % all.length] : needsOrder(S(), all, at.conv, meId())[0]);
 }
 

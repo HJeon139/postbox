@@ -10,16 +10,14 @@
 
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
 import { decide } from '/shared/permission-match.mjs';
-import { api, client, sessionsOf } from './client.mjs';
+import { api, S, sessionsOf } from './client.mjs';
 import { fill, h, icon } from './dom.mjs';
-import { checkField } from './hosts-parts.mjs';
 import { hooksSection } from './permission-hooks.mjs';
 import { mcpSection } from './permission-mcp.mjs';
+import { requestedRow } from './permission-requested.mjs';
 import { MODES } from './run-choice.mjs';
 import { capsOf, openFolderPicker } from './sheets.mjs';
 import { keepFocus, openDialog, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** What a folder in the panel is to the agent: where it works, the project’s, read only (#338), or where it came from. */
 function folderLabel(f) {
@@ -107,7 +105,7 @@ export function openPermissions({ threadId = null, sessionId = null, personaId =
   let view = null;
   let error = '';
   let status = '';
-  let mcp = null;
+  let mcp = /** @type {Parameters<typeof mcpSection>[1]} */ (null);
   const draft = { behavior: 'allow', tool: 'Bash', pattern: '', where: 'local', call: '' };
   const body = h('div.perm-panel');
 
@@ -196,7 +194,7 @@ export function openPermissions({ threadId = null, sessionId = null, personaId =
 
   /** Every rule, by behavior, each with its source and whether Postbox may remove it; forDecide: only those that apply. */
   function allRules(forDecide = false) {
-    /** @type {Record<'deny'|'ask'|'allow', { rule: string, source: string, root?: string, removable: boolean, hostId?: string, host?: string }[]>} */
+    /** @type {Record<'deny'|'ask'|'allow', { rule: string, source: string, root?: string, removable: boolean, hostId?: string, host?: string, unless?: string[] }[]>} */
     const out = { deny: [], ask: [], allow: [] };
     for (const f of view.files)
       for (const b of /** @type {const} */ (['deny', 'ask', 'allow']))
@@ -552,26 +550,5 @@ function writesRow(writes) {
         `: tools and gh commands that create, change or delete something outside Postbox, and git push. Always allow on a card lets that one tool through${writes.unless.length ? ', and so does “Can publish outside Postbox” for the tools it covers' : ''}.`,
       ),
     ),
-  );
-}
-
-/**
- * Whether, in Auto, a call the person asked for runs without a card (#296): on unless the persona turns it off.
- * @param {{ id: string, handle: string, allowRequested?: boolean }} p @param {(fn: () => Promise<any>, done: string) => Promise<void>} change
- */
-function requestedRow(p, change) {
-  return h(
-    'li',
-    checkField({
-      id: 'perm-requested',
-      label: 'Writes you asked for run without a card',
-      help: `In Auto mode, when Claude Code asks about a write outside Postbox that you asked ${p.handle} for, it runs without a card: one a confirm you confirmed shows word for word, or one your message asks for, as a quick check by Claude Haiku finds. That check sends the call and your message to Anthropic. Each such write leaves a line in the conversation with Stop, five at most a turn. Only plain pushes, gh creates, comments and edits, and tools that create or edit can pass; deletes, merges, force pushes, your own ask rules and Ask me mode always ask.`,
-      on: p.allowRequested !== false,
-      onToggle: (on) =>
-        change(
-          () => api(`/api/personas/${p.id}`, { allowRequested: on }, 'PATCH'),
-          on ? `Calls you ask ${p.handle} for run without a card.` : `Every call that comes to Postbox asks you first, even one you asked for.`,
-        ),
-    }),
   );
 }

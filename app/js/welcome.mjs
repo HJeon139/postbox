@@ -1,11 +1,9 @@
 // A conversation with no messages yet: its agent, ready, and its example prompts to start from. Moved from
 // thread.mjs, which hands it outbox.mjs’s sendMessage, since importing thread.mjs from here would make a cycle.
 
-import { client, sessionsOf } from './client.mjs';
+import { S, sessionsOf } from './client.mjs';
 import { h } from './dom.mjs';
 import { ringFor } from './ring.mjs';
-
-const S = () => client.state;
 
 /**
  * @param {string} threadId

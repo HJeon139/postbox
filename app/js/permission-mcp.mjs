@@ -2,7 +2,7 @@
 // servers in the person’s Claude Code setup, each with a checkbox that turns it off for this persona.
 
 import { MCP_SCOPE, MCP_STATUS } from '/shared/agent-facts.mjs';
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
 
 /**
@@ -21,7 +21,7 @@ function servers(p, mcp, change) {
   if (mcp === null) return h('span.help', 'Looking for your MCP servers…');
   if (!Array.isArray(mcp)) return h('p.err', icon('warn'), `Couldn’t list your MCP servers: ${mcp.error}`);
   if (!mcp.length) return h('span.help', 'None found in your Claude Code setup. Postbox’s own server always loads.');
-  const off = new Set(client.state.personas[p.id]?.mcpOff ?? []);
+  const off = new Set(S().personas[p.id]?.mcpOff ?? []);
   return h(
     'ul.list-rows',
     mcp.map((m, i) =>

@@ -74,7 +74,7 @@ export function viewed(convId, at) {
   const state = client.state;
   const asset = roomAsset(state, convId, at);
   if (asset) return assetView(convId, asset);
-  const f = (state.work?.[convId] ?? []).find((e) => e.id === at && e.kind === 'file');
+  const f = (state?.work?.[convId] ?? []).find((e) => e.id === at && e.kind === 'file');
   return f ? fileView(convId, f) : null;
 }
 

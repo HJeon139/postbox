@@ -5,14 +5,14 @@
 import { turnLine } from '/shared/work.mjs';
 import { ledgerIndex } from '/shared/work-index.mjs';
 import { firstPart, PARTS_WITHIN } from './activity-live.mjs';
-import { client, itemsOf, placeIn } from './client.mjs';
+import { client, itemsOf, placeIn, S } from './client.mjs';
 import { fill, h } from './dom.mjs';
 import { openWork, paneHref } from './ui.mjs';
 import { loadTurnWork, workAffects } from './work-load.mjs';
 
 /** The conversation whose Work a thread’s turns are in: a side thread’s or a topic’s is its parent’s. @param {string} threadId */
 export function convOf(threadId) {
-  const t = client.state.threads[threadId];
+  const t = S().threads[threadId];
   return (t?.kind === 'side' || t?.kind === 'topic') && t.parentId ? t.parentId : threadId;
 }
 
@@ -27,14 +27,14 @@ function words(line) {
 /**
  * The turn’s record, kept current while the ledger finishes it (it reads the files the turn changed once it ends);
  * `fallback` until the ledger has a line for the turn.
- * @param {any} it  the agent item @param {string} threadId @param {any[]} fallback
+ * @param {import('/shared/stored-types.mjs').Item} it  the agent item @param {string} threadId @param {any[]} fallback
  */
 export function recordWords(it, threadId, fallback) {
   const conv = convOf(threadId);
   if (it.turnId) loadTurnWork(conv, it.turnId);
   const el = h('span.work-record');
   const paint = () => {
-    const line = it.turnId ? turnLine(client.state.work?.[conv] ?? [], it.turnId) : null;
+    const line = it.turnId ? turnLine(S().work?.[conv] ?? [], it.turnId) : null;
     fill(el, ...(line ? words(line) : fallback));
   };
   paint();
@@ -45,12 +45,12 @@ export function recordWords(it, threadId, fallback) {
     if (shownOnce && !el.isConnected) return off();
     if (ch.type === 'work.load' && workAffects(ch.data, conv, it.turnId)) return paint();
     if ((ch.type !== 'work.add' && ch.type !== 'work.patch') || ch.data.convId !== conv) return;
-    if ((ch.data.entry ?? ledgerIndex(client.state.work?.[conv] ?? []).byId.get(ch.data.id))?.turnId === it.turnId) paint();
+    if ((ch.data.entry ?? ledgerIndex(S().work?.[conv] ?? []).byId.get(ch.data.id))?.turnId === it.turnId) paint();
   });
   return el;
 }
 
-/** The link to the turn in Work. @param {any} it @param {string} threadId */
+/** The link to the turn in Work. @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId */
 export function workLink(it, threadId) {
   const conv = convOf(threadId);
   return h(
@@ -66,9 +66,9 @@ export function workLink(it, threadId) {
   );
 }
 
-const hasWords = (/** @type {any} */ x) => Boolean(String(x?.text ?? '').trim());
+const hasWords = (/** @type {import('/shared/stored-types.mjs').Item | null | undefined} */ x) => Boolean(String(x?.text ?? '').trim());
 
-/** A turn’s first part with words: its first part, or a later one within PARTS_WITHIN items. @param {any} first @param {string} threadId */
+/** A turn’s first part with words: its first part, or a later one within PARTS_WITHIN items. @param {import('/shared/stored-types.mjs').Item} first @param {string} threadId */
 function wordsPart(first, threadId) {
   if (hasWords(first)) return first;
   const items = itemsOf(threadId);
@@ -84,7 +84,7 @@ function wordsPart(first, threadId) {
  * Where a finished turn’s record shows. Its first part keeps the turn’s steps, but when that part has only steps and
  * the turn’s words came after another post, in a later part (server/reply-segment.mjs), the record shows on the
  * first part with words, so it sits with them. Returns the first part, whose steps the record holds, for the part that
- * shows it, and null for any other. @param {any} it @param {string} threadId
+ * shows it, and null for any other. @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId
  */
 export function recordOf(it, threadId) {
   const first = firstPart(it, threadId);

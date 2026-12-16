@@ -126,6 +126,7 @@ export function dim(el, why) {
 export const icon = (name, extra = '') => h(`span.i.i-${name}${extra ? '.' + extra : ''}`, { 'aria-hidden': 'true' });
 
 export const $ = (sel, root = document) => root.querySelector(sel);
+/** @param {string} sel @param {Document | Element} [root] */
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // One formatter each, made once: a toLocale*String call builds its formatter every time, which cost about 1.2 s of a
@@ -138,11 +139,11 @@ export const CLOCK = /** @type {const} */ ({ hour: CYCLE === 'h23' || CYCLE === 
 const TIME = new Intl.DateTimeFormat(undefined, CLOCK);
 const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
 
-/** A time on the browser’s clock: 2:05 PM, or 14:05. @param {number} ms */
+/** A time on the browser’s clock: 2:05 PM, or 14:05. @param {number | undefined} ms */
 export function timeOf(ms) {
   return TIME.format(ms);
 }
-/** A day as Friday, November 6. @param {number} ms */
+/** A day as Friday, November 6. @param {number | undefined} ms */
 export function dayOf(ms) {
   return DAY.format(ms);
 }
@@ -170,6 +171,7 @@ export function syncList(container, items, key, create, update) {
       existing.delete(k);
     }
   const had = container.contains(document.activeElement) ? document.activeElement : null;
+  /** @type {Node | null} */
   let prev = null;
   for (const item of items) {
     const k = String(key(item));

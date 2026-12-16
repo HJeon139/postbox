@@ -1,11 +1,9 @@
 // The Threads page: a project's threads, newest first.
 
-import { client, headerOf, hrefOf, sessionsOf, topicsOf } from './client.mjs';
+import { client, headerOf, hrefOf, S, sessionsOf, topicsOf } from './client.mjs';
 import { ago, fill, h, heldPaint, plural } from './dom.mjs';
 import { ringFor } from './ring.mjs';
 import { doing, sideActive } from './side-line.mjs';
-
-const S = () => client.state;
 
 // ── Threads ─────────────────────────────────────────────────────────────────────────────
 // A project’s threads, newest activity first, each saying which kind it is (#124). A topic thread is a fork of an

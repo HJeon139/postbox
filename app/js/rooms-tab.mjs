@@ -4,7 +4,7 @@
 import { factsText } from '/shared/agent-facts.mjs';
 import { factsOf, mockMarker } from './agent-facts.mjs';
 import { queuedFor } from './agent-queue.mjs';
-import { api, client, sessionsOf } from './client.mjs';
+import { api, S, sessionsOf } from './client.mjs';
 import { h } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
@@ -14,7 +14,6 @@ import { called, me, people } from './profile-tab.mjs';
 import { stateWordOf } from './ring.mjs';
 import { navigate, openMenu, route, toast } from './ui.mjs';
 
-const S = () => client.state;
 const rooms = () =>
   Object.values(S().threads)
     .filter((/** @type {any} */ t) => t.kind !== 'side' && t.kind !== 'topic')

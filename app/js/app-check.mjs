@@ -11,8 +11,11 @@ const failed = new Set(); // saves to the server that wait for the connection to
 const FRAMES = [{ width: 375 }, { width: 1280 }, { width: 1000, height: 680, view: true }];
 const WIDTHS = FRAMES.map((f) => f.width);
 const NO_CHECK = new URLSearchParams(location.search).has('nocheck');
+/** @type {((id: string, version: number, options: { check: boolean, width: number, height?: number, view?: boolean }) => HTMLElement) | null} */
 let makeFrame = null;
-let pauseFrames = () => [];
+/** @type {() => Set<unknown>} */
+let pauseFrames = () => new Set();
+/** @type {(paused: Set<unknown>) => void} */
 let resumeFrames = () => {};
 let running = false;
 let scheduled = false;
@@ -29,7 +32,8 @@ export function recordAppCheck(appId, version, width, problems) {
 function startAppCheck(appId, version) {
   const key = `${appId}:${version}`;
   if (checks.has(key)) return checks.get(key).promise;
-  const c = { appId, version, results: new Map(), frames: [], timer: null, done: false, attempt: 0, resolve: null, promise: null };
+  /** @type {{ appId: string, version: number, results: Map<number, any[]>, frames: HTMLElement[], timer: ReturnType<typeof setTimeout> | null, done: boolean, attempt: number, resolve: () => void, promise: Promise<void> }} */
+  const c = { appId, version, results: new Map(), frames: [], timer: null, done: false, attempt: 0, resolve: () => {}, promise: Promise.resolve() };
   c.promise = new Promise((resolve) => {
     c.resolve = resolve;
   });
@@ -43,9 +47,9 @@ function launchFrames(appId, version, check) {
   for (const frame of check.frames) frame.remove();
   check.frames = [];
   for (const size of FRAMES) {
-    const frame = makeFrame(appId, version, { check: true, ...size });
+    const frame = /** @type {NonNullable<typeof makeFrame>} */ (makeFrame)(appId, version, { check: true, ...size });
     check.frames.push(frame);
-    exercise(frame);
+    exercise(/** @type {HTMLIFrameElement} */ (frame));
     document.body.append(frame);
   }
   check.timer = setTimeout(() => {
@@ -166,6 +170,7 @@ function schedule() {
 }
 
 /** Starts checks for every pending app, including apps in conversations or topic threads this page hasn’t opened. */
+/** @param {NonNullable<typeof makeFrame>} frame @param {{ pause?: typeof pauseFrames, resume?: typeof resumeFrames }} [options] */
 export function installAppChecks(frame, { pause, resume } = {}) {
   makeFrame = frame;
   if (pause) pauseFrames = pause;

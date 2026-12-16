@@ -11,8 +11,9 @@ import { publishLater } from './app-publish.mjs';
 import { sendFromApp } from './app-send.mjs';
 import { saveState } from './app-state-save.mjs';
 import { checkNote, fixingNote, fixingPlaceholder } from './apps-check-status.mjs';
-import { api, client, placeIn } from './client.mjs';
-import { $$, ago, h, icon } from './dom.mjs';
+import { api, placeIn, S } from './client.mjs';
+import { refreshDiagramThemes } from './diagram-theme.mjs';
+import { ago, h, icon } from './dom.mjs';
 import { goToItem } from './go-to-item.mjs';
 import { libSource, theme } from './sandbox-libs.mjs';
 import { nextTabStop } from './tab-stop.mjs';
@@ -27,7 +28,24 @@ export function onReleaseApps(fn) {
   onRelease.add(fn);
 }
 
-const frames = new Set(); // { appId, version, iframe, check, review, onPin, onAnchors, onCrash, onError }
+/**
+ * @typedef {object} FrameRec
+ * @property {string} appId
+ * @property {number} version
+ * @property {HTMLIFrameElement} iframe
+ * @property {boolean} check
+ * @property {boolean} review
+ * @property {boolean} fullHeight
+ * @property {number} [height]
+ * @property {ReturnType<typeof growth>} [growth]
+ * @property {(...args: any[]) => void} [onPin]
+ * @property {(...args: any[]) => void} [onAnchors]
+ * @property {(...args: any[]) => void} [onCrash]
+ * @property {(message: any) => void} [onError]
+ */
+/** @typedef {HTMLElement & { _unload?: ReturnType<typeof setTimeout>, _remount?: () => void, _unmount?: (reason?: string) => void }} AppBody */
+/** @type {Set<FrameRec>} */
+const frames = new Set();
 const madeFrames = new WeakSet(); // every iframe frame() made, for isAppFrame
 const bodies = new Set(); // every .app-body mountApp made, until releaseApps finds it gone from the page
 const crashes = new Map(); // `${appId}:${v}` → message (a script error after the app was shown)
@@ -40,7 +58,7 @@ const unloaded = new WeakSet();
 const cap = () => Math.min(innerHeight * 0.8, 760);
 
 addEventListener('message', async (e) => {
-  let rec = null;
+  let rec = /** @type {FrameRec | null} */ (null);
   for (const r of frames) {
     if (!r.iframe.isConnected) {
       frames.delete(r);
@@ -52,7 +70,8 @@ addEventListener('message', async (e) => {
     }
   }
   const m = e.data;
-  if (!rec || !m || m.__pb !== 1) return;
+  const source = /** @type {Window | null} */ (e.source);
+  if (!rec || !source || !m || m.__pb !== 1) return;
   // An app is isolated by the sandbox policy its page is served with, which makes its origin opaque. A frame
   // that isn’t isolated gets nothing from the bridge, and is shut.
   if (e.origin !== 'null') {
@@ -61,13 +80,13 @@ addEventListener('message', async (e) => {
     rec.onCrash?.();
     return;
   }
-  const reply = (result, error) => e.source.postMessage({ __pb: 1, type: 'reply', id: m.id, result, error }, '*');
-  const app = client.state.apps[rec.appId];
+  const reply = (result, error) => source.postMessage({ __pb: 1, type: 'reply', id: m.id, result, error }, '*');
+  const app = S().apps[rec.appId];
   const current = app && !app.retired && rec.version === app.current && !rec.check;
   switch (m.type) {
     case 'hello':
-      e.source.postMessage({ __pb: 1, type: 'init', theme: theme(), state: rec.check ? null : (app?.state ?? null) }, '*');
-      if (rec.review) e.source.postMessage({ __pb: 1, type: 'review', on: true }, '*');
+      source.postMessage({ __pb: 1, type: 'init', theme: theme(), state: rec.check ? null : (app?.state ?? null) }, '*');
+      if (rec.review) source.postMessage({ __pb: 1, type: 'review', on: true }, '*');
       break;
     case 'size':
       // Full screen, the frame is the window’s height, so the app measures at least that; keep the height it
@@ -289,7 +308,8 @@ function keyboardScroll(body) {
 }
 
 // A frame’s height is capped by the window’s, so a resized window resizes the frames with it.
-let resizeTimer = 0;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let resizeTimer;
 addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
@@ -305,17 +325,16 @@ export function onThemeChange() {
     }
     rec.iframe.contentWindow?.postMessage({ __pb: 1, type: 'theme', theme: theme() }, '*');
   }
-  $$('.diagram iframe').forEach((f) => {
-    f.src = f.src.replace(/theme=\w+/, `theme=${theme()}`);
-  });
+  refreshDiagramThemes(theme);
 }
 
 function frame(
   appId,
   version,
+  /** @type {Partial<Omit<FrameRec, 'height'>> & { width?: number | null, height?: number | null, view?: boolean }} */
   { check = false, width = null, height = null, view = false, review = false, fullHeight = false, onPin, onAnchors, onCrash, onError } = {},
 ) {
-  const app = client.state.apps[appId];
+  const app = S().apps[appId];
   const iframe = h('iframe', {
     class: check ? 'check-frame' : 'app-iframe',
     title: check ? `Checking ${app.title}` : app.title,
@@ -327,7 +346,8 @@ function frame(
     style: check ? { width: `${width}px`, ...(height ? { height: `${height}px` } : {}) } : { height: '200px' },
   });
   // Messages are matched to this record by the frame’s window, so the kit’s first hello is never missed.
-  const rec = { appId, version, iframe, check, review, fullHeight, onPin, onAnchors, onCrash, onError };
+  /** @type {FrameRec} */
+  const rec = { appId, version, iframe: /** @type {HTMLIFrameElement} */ (iframe), check, review, fullHeight, onPin, onAnchors, onCrash, onError };
   // No cap on its height: what else stops an app that’s always taller than its window (app-height.mjs).
   if (!check && (review || fullHeight)) Object.assign(rec, { growth: growth({ cap, size: () => sizeFrame(rec), measure: () => measureAgain(rec) }) });
   frames.add(rec);
@@ -343,7 +363,7 @@ function pauseAppFrames() {
   for (const rec of frames) {
     // Never interrupt a frame the person can see, points at, or uses with the keyboard (#37).
     if (rec.check || !rec.iframe.isConnected || isOnScreen(rec.iframe) || rec.iframe === live || rec.iframe === owner) continue;
-    const body = rec.iframe.closest('.app-body');
+    const body = /** @type {AppBody | null} */ (rec.iframe.closest('.app-body'));
     if (body?._unmount) {
       bodies.add(body);
       body._unmount('checking');
@@ -386,23 +406,24 @@ installAppChecks(frame, { pause: pauseAppFrames, resume: resumeAppFrames });
 const observer = new IntersectionObserver(
   (entries) => {
     for (const en of entries) {
-      const id = en.target.dataset.appId;
+      const target = /** @type {AppBody} */ (en.target);
+      const id = target.dataset.appId;
       if (!id) continue;
       if (en.isIntersecting) {
-        nearBodies.add(en.target);
+        nearBodies.add(target);
         relookSoon();
-        clearTimeout(en.target._unload);
-        if (unloaded.delete(en.target)) en.target._remount?.();
+        clearTimeout(target._unload);
+        if (unloaded.delete(target)) target._remount?.();
       } else {
-        nearBodies.delete(en.target);
+        nearBodies.delete(target);
         // A review’s app never unloads: the person’s marks are on it. Far off, it’s only not near the pointer (#930).
-        if (en.target.dataset.review !== undefined) continue;
+        if (target.dataset.review !== undefined) continue;
         // Far off screen for a moment: unload, keeping the same height so nothing jumps.
-        clearTimeout(en.target._unload);
-        en.target._unload = setTimeout(() => {
-          if (!unloaded.has(en.target)) {
-            unloaded.add(en.target);
-            en.target._unmount?.();
+        clearTimeout(target._unload);
+        target._unload = setTimeout(() => {
+          if (!unloaded.has(target)) {
+            unloaded.add(target);
+            target._unmount?.();
           }
         }, 1500);
       }
@@ -470,7 +491,7 @@ export const shownVersion = (app, review = false) => viewing.get(app.id) ?? (sta
  */
 export function mountApp(container, appId, opts = {}) {
   const { review = false, fullHeight = false, onPin, onBack, onLatest, onAnchors } = opts;
-  const app = client.state.apps[appId];
+  const app = S().apps[appId];
   if (!app) {
     container.replaceChildren(h('p.small.dim', 'This app isn’t available any more.'));
     return;
@@ -480,7 +501,7 @@ export function mountApp(container, appId, opts = {}) {
   const old = v !== app.current || !!app.retired; // a retired app’s versions open read-only, the current one too, unchecked (#193)
   const key = `${appId}:${v}`;
   const status = old || (reloaded.has(key) && app.check.status === 'crashed') ? 'passed' : app.check.status;
-  const owner = client.state.sessions[app.sessionId]?.handle ?? 'the agent';
+  const owner = S().sessions[app.sessionId]?.handle ?? 'the agent';
   const body = appBody(appId, review, fullHeight);
   const placeholder = (lines, height = 180, extra = null) => h('div.app-placeholder', { style: { height: `${height}px` } }, h('div.inner', lines, extra));
   const crashed = crashes.get(key);
@@ -536,7 +557,7 @@ export function mountApp(container, appId, opts = {}) {
   } else {
     const remount = () => mountApp(container, appId, opts);
     strip = errorStrip({ app, owner, reload: remount });
-    const mount = () => body.replaceChildren(frame(appId, v, { review, fullHeight, onPin, onAnchors, onCrash: remount, onError: strip.show }));
+    const mount = () => body.replaceChildren(frame(appId, v, { review, fullHeight, onPin, onAnchors, onCrash: remount, onError: strip?.show }));
     mountAfterChecks(body, mount, placeholder);
     body._unmount = (reason = 'offscreen') => {
       body.replaceChildren(pausedApp(placeholder, reason, body.firstElementChild?.offsetHeight || 200));
@@ -576,7 +597,7 @@ export function mountApp(container, appId, opts = {}) {
 
 /** The whole app frame for a transcript item. */
 export function renderAppItem(item, ctx) {
-  const app = client.state.apps[item.block.id];
+  const app = S().apps[item.block.id];
   if (!app) return h('div.block', h('div.block-body', h('p.dim', 'This app was removed.')));
   const holder = h('div.app-holder');
   const v = shownVersion(app);
@@ -633,12 +654,12 @@ export function renderAppItem(item, ctx) {
   const back = () => {
     if (full?.appId === app.id) exitFull({ focus: false });
     ctx.rerender();
-    document.querySelector(`[data-key="${CSS.escape(item.id)}"] .app-retired [aria-haspopup]`)?.focus();
+    /** @type {HTMLElement | null} */ (document.querySelector(`[data-key="${CSS.escape(item.id)}"] .app-retired [aria-haspopup]`))?.focus();
   };
   // Back to the current version draws the item again, with focus on its version button, where the menu would leave it.
   const latest = () => {
     ctx.rerender();
-    document.querySelector(`[data-key="${CSS.escape(item.id)}"] .app-bar [aria-haspopup]`)?.focus({ preventScroll: true });
+    /** @type {HTMLElement | null} */ (document.querySelector(`[data-key="${CSS.escape(item.id)}"] .app-bar [aria-haspopup]`))?.focus({ preventScroll: true });
   };
   mountApp(holder, app.id, app.retired ? { onBack: back } : { onLatest: latest });
   // Re-rendered while full screen (another version, say): the new box takes the old one’s place.

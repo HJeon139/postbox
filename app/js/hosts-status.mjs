@@ -3,7 +3,7 @@
 // newest automatic install stands (#464-b2b), what its daemon found there, with its warnings and whether each harness
 // is signed in (#1608), and the deleted agents’ memory it still has to remove (#491).
 
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { ago, fill, h, icon } from './dom.mjs';
 import { loginCommand, signInOf } from './host-signins.mjs';
 import { confirmInstall, confirmTakeover } from './hosts-confirm.mjs';
@@ -12,8 +12,6 @@ import { foundViaLogin, loginLookupView } from './hosts-login.mjs';
 import { command, commandsIn, withCode } from './hosts-parts.mjs';
 import { updateShown } from './keep-updated.mjs';
 import { keepFocus, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /** How each connection state reads; the text says it, never the color alone. */
 const STATES = {
@@ -171,7 +169,7 @@ const stateNote = (host, state) => {
 const failureView = (p, host, f) => {
   const actions = [];
   // What only you can fix in a terminal: the command to run there, then reconnect.
-  const commands = f.kind === 'sign-in' || f.kind === 'host-key' ? commandsIn(f.next) : [];
+  const commands = f.kind === 'sign-in' || f.kind === 'host-key' ? commandsIn(f.next ?? '') : [];
   if (f.kind === 'sign-in' || f.kind === 'host-key') actions.push(retryButton(host, 'Reconnect'));
   else if (f.kind === 'not-installed' || f.kind === 'version') actions.push(installButton(host, 'Install…'));
   else if (f.kind === 'bad-token') actions.push(installButton(host, 'Reinstall…'));

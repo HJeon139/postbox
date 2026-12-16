@@ -1,7 +1,7 @@
 // Where Postbox opens (#320): the conversation you were last in, for `#/`, and per project, for a project’s link. There’s
 // no overview, so `#/` and the old `#/archived` come here too. Moved from main.mjs.
 
-import { client, headerOf, sessionsOf, threadsOf } from './client.mjs';
+import { client, headerOf, S, sessionsOf, threadsOf } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { openSettings } from './sheets.mjs';
 import { installLine, topbar } from './shell.mjs';
@@ -27,23 +27,25 @@ export function remember(t) {
 }
 /** Where `#/` goes: the conversation you were last in, else the first project with a conversation, else any project. */
 function home() {
+  /** @type {string | null} */
   let id = null;
   try {
     id = localStorage.getItem('pb-last');
   } catch {}
-  const t = id && client.state.threads[id];
-  if (usable(t) && client.state.projects[t.projectId]) return `#/t/${t.id}`;
-  const projects = Object.values(client.state.projects);
+  const t = id && S().threads[id];
+  if (t && usable(t) && S().projects[t.projectId]) return `#/t/${t.id}`;
+  const projects = Object.values(S().projects);
   const p = projects.find((x) => threadsOf(x.id).some(usable)) ?? projects[0];
   return p ? `#/p/${p.id}` : null;
 }
 export function lastIn(projectId) {
+  /** @type {string | null} */
   let id = null;
   try {
     id = localStorage.getItem(`pb-last-${projectId}`);
   } catch {}
-  const t = id && client.state.threads[id];
-  return usable(t) && t.projectId === projectId ? id : null;
+  const t = id && S().threads[id];
+  return t && usable(t) && t.projectId === projectId ? id : null;
 }
 export function latestIn(projectId) {
   const at = (t) => headerOf(t.id).lastAt ?? t.createdAt ?? 0;

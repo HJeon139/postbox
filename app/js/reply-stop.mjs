@@ -97,12 +97,13 @@ const STOPPED_BY = {
  * A stopped reply’s tag: what stopped it, from what the server recorded (stopReason). Send now isn’t your Stop, Keep
  * running left its jobs running, a store that couldn’t save stopped every turn (ST-3), and a run clock stops its agent
  * at its budget or its pause (#1526). A reply stored before the reason was recorded reads as it always did.
- * @returns {any[]}
+ * @param {import('/shared/stored-types.mjs').Item} it @returns {any[]}
  */
 export function stoppedTag(it) {
   const at = timeOf(it.stoppedAt ?? it.at);
-  const text = Object.hasOwn(STOPPED_BY, it.stopReason)
-    ? STOPPED_BY[it.stopReason](at)
+  const reason = String(it.stopReason);
+  const text = Object.hasOwn(STOPPED_BY, reason)
+    ? STOPPED_BY[reason](at)
     : `Stopped by you at ${at}${it.stopReason === 'kept-jobs' ? ' · its background work kept running' : ''}`;
   // A reply a restart or a store outage cut off before it had words says what its turn held first (held-line.mjs).
   return [heldLine(it), h('span.stopped-tag', text)];
@@ -118,10 +119,9 @@ const PROCESS_STOPPED_BY = {
 /**
  * The line under the reply of the last turn a process ran, once a Stop with no turn running ended its background work
  * (#2182): the reply stays done, and says who stopped what ran on after it, and when, as a stopped turn’s tag does.
- * @param {{ processStopped: { by: string, at: number } }} it @returns {any}
+ * @param {{ by: string, at: number }} stopped
  */
-export function processStoppedTag(it) {
-  const { by, at } = it.processStopped;
+export function processStoppedTag({ by, at }) {
   const why = Object.hasOwn(PROCESS_STOPPED_BY, by) ? PROCESS_STOPPED_BY[/** @type {keyof typeof PROCESS_STOPPED_BY} */ (by)] : null;
   // “By you” only when the person stopped it: anyone else, named or not, isn’t credited to them.
   if (by === 'you') return h('span.stopped-tag', `Background work stopped by you at ${timeOf(at)}`);

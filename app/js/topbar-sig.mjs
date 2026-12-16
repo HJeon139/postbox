@@ -4,9 +4,7 @@
 // goes stale (tests/browser/topbar-cost.spec.mjs changes each part in turn). It covers only what the bar draws: the
 // bar’s handlers read the state when they run (the places menu, the conversation’s menu, the rail toggle).
 
-import { client, needsYou } from './client.mjs';
-
-const S = () => client.state;
+import { needsYou, S } from './client.mjs';
 
 /**
  * A conversation’s agents that are here: in the state, and not a retired fork (#228). A stored conversation with no

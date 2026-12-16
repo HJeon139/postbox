@@ -3,7 +3,7 @@
 
 import { PROFILE } from '/shared/limits.mjs';
 import { ALIAS_KINDS, aboutThePerson } from '/shared/profile.mjs';
-import { api, client } from './client.mjs';
+import { api, client, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { otherPerson } from './speaker-line.mjs';
 import { toast } from './ui.mjs';
@@ -55,18 +55,18 @@ function told(/** @type {any} */ profile) {
 }
 
 /** The one looking: their record among the people (state.people) once they’ve saved one, else who the server said they are. */
-export const me = () => client.state.people?.[client.config?.me?.id] ?? client.config?.me ?? null;
+export const me = () => S().people?.[client.config?.me?.id] ?? client.config?.me ?? null;
 
 /** What they’re called here: the name they saved, else the one their sign-in or their computer’s account gave. */
 export const called = (/** @type {any} */ person) => person?.profile?.name ?? person?.name ?? '';
 
 /**
  * Whose message it is, over a person’s message (#1742): “You” for the one looking and for a message that names no
- * sender, else what the person who sent it is called. @param {any} it
+ * sender, else what the person who sent it is called. @param {import('/shared/stored-types.mjs').Item} it
  */
 export const saidBy = (it) => {
   const other = otherPerson(it);
-  return other ? called(client.state.people[other]) : 'You';
+  return other ? called(S().people[other]) : 'You';
 };
 
 /** The letters of the top bar’s button: the initials of what the one looking is called. */
@@ -96,7 +96,7 @@ export const meButton = (openSettings) =>
  */
 export function people() {
   const mine = me();
-  const kept = Object.values(client.state.people ?? {});
+  const kept = Object.values(S().people ?? {});
   return mine && !kept.some((p) => p.id === mine.id) ? [mine, ...kept] : kept;
 }
 
@@ -111,7 +111,7 @@ export function profile(paint, setFoot) {
   // Until they first save, the Name field holds the one their account gave, which is theirs to change or clear. Once
   // they have saved, it holds what they saved: a name they emptied stays empty, and doesn’t come back on the next save.
   // A record kept because they sent a message (`unsaved`, server/people.mjs) isn’t a save.
-  const kept = Boolean(client.state.people?.[person.id]) && !person.unsaved;
+  const kept = Boolean(S().people?.[person.id]) && !person.unsaved;
   const unsaved = kept ? '' : ` It starts as “${person.name}”, from your computer’s account, and agents aren’t told it until you save.`;
   const value = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ (document.getElementById(id)).value;
   const save = () =>
@@ -130,7 +130,7 @@ export function profile(paint, setFoot) {
     )
       .then((kept) => {
         // The page hears of it on the stream too; this is so the tab and the top bar show it at once.
-        client.state.people[kept.id] = kept;
+        S().people[kept.id] = kept;
         const icon = document.getElementById('me-icon');
         if (icon) icon.dataset.initials = initials();
         toast({ title: 'Profile saved', text: 'Agents read it from their next turn.' });
