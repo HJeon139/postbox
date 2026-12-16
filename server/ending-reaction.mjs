@@ -7,7 +7,14 @@
 // The turn goes on if the agent does: a step of its own, or another of Postbox’s tools, and its words post again. Every
 // doubt is settled that way, since a line too many costs a turn, and an answer not posted is lost.
 
+import { tookStep } from './reply-back.mjs';
 import { postboxTool } from './tool-gate.mjs';
+
+/**
+ * Whether a turn did work and has said nothing of it: no words, and nothing through a tool of Postbox’s that acts. Its
+ * ending reaction doesn’t end it yet, since what it writes next is its report. @param {any} turn
+ */
+export const owesReport = (turn) => Boolean(turn) && tookStep(turn) && !turn.said?.trim() && !turn.acted;
 
 /**
  * One of Postbox’s tools answered: a reaction the agent ends its turn on ends it, and any other call goes on with it.

@@ -73,7 +73,7 @@ async function betaPlays(play) {
   f.rt.sendMessage(f.t.id, { text: '@alpha why is the list short?' });
   await settle(f.rt);
   const reply = f.store.items(f.t.id).find((x) => x.kind === 'agent');
-  f.adapter.next.push((c) => play({ ...c, rt: f.rt }, reply.id));
+  f.adapter.next.push((c) => play({ ...c, rt: f.rt, threadId: f.t.id }, reply.id));
   f.rt.sendMessage(f.t.id, { text: '@beta anything to add?' });
   await settle(f.rt);
   return { ...f, reply };
@@ -127,6 +127,41 @@ test('#2381: the reaction a harness makes through Postbox’s MCP server ends th
   });
   assert.deepEqual(said(f, 'beta'), []);
   assert.equal(f.store.item(f.t.id, f.reply.id).reactions.length, 1);
+});
+
+test('#2381: an agent that worked and hasn’t said so yet still reports, after an ending reaction', async () => {
+  const f = await betaPlays(async (c, id) => {
+    c.activity({ id: 's1', label: 'Edit terms.md', state: 'done' });
+    const r = c.tools.react({ id, emoji: '✅', end: true });
+    assert.match(r.message, /You haven’t said what you did this turn, so what you write next is posted/);
+    c.text('terms.md is done.');
+  });
+  assert.deepEqual(said(f, 'beta'), ['terms.md is done.']);
+  // In the paid run of 16 December 2026 planner had posted its report with bring_to_conversation, and then wrote it again.
+  const told = await betaPlays(async (c, id) => {
+    c.activity({ id: 's1', label: 'Edit terms.md', state: 'done' });
+    c.text('terms.md is done.');
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('terms.md is done, and nothing is waiting on me.');
+  });
+  assert.deepEqual(said(told, 'beta'), ['terms.md is done.'], 'one it has posted isn’t repeated');
+});
+
+test('#2381: an ending reaction’s answer doesn’t point at a newer message, which would start the agent again', async () => {
+  // Each in a turn of its own: a newer message is pointed at once a turn.
+  const answerTo = async (end) => {
+    let text = '';
+    const f = await betaPlays(async (c, id) => {
+      c.rt.sendMessage(c.threadId, { text: '@beta one more thing' });
+      const turn = new URL(c.mcpUrl).searchParams;
+      const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'react', arguments: { id, emoji: '👍', end } } };
+      text = (await handleMcp(c.rt, turn.get('session'), call, turn.get('turn'))).result.content[0].text;
+    });
+    assert.equal(f.adapter.calls.length, 3, 'the message starts beta’s next turn either way');
+    return text;
+  };
+  assert.match(await answerTo(false), /A newer message from/, 'the control: an ordinary reaction’s answer does');
+  assert.match(await answerTo(true), /^You reacted 👍/);
 });
 
 test('#2381: a subagent’s ending reaction doesn’t end its parent’s turn', async () => {

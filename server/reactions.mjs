@@ -46,8 +46,9 @@ export function toggleReaction(store, threadId, itemId, emoji, by = null) {
  * included, by the item’s id (read_conversation gives each one’s) or a block’s id. Calling it again takes it back, unless
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
+ * @param {boolean} [owes]  whether the turn did work it hasn’t reported, so it doesn’t end yet
  */
-export function reactTool(threads, se, { id, emoji, end } = {}) {
+export function reactTool(threads, se, { id, emoji, end } = {}, owes = false) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: react { id, emoji }, with an id from read_conversation, or a block’s id.' };
   const found = threads.conversationThreads(se.threadId).flatMap((th) =>
@@ -69,6 +70,8 @@ export function reactTool(threads, se, { id, emoji, end } = {}) {
         : it.kind === 'user'
           ? 'the person’s message'
           : `@${it.handle}’s ${it.kind === 'block' ? 'block' : 'message'}`;
+    if (ends && owes)
+      return { ok: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
     return { ok: true, message: r.on ? `You reacted ${emoji} to ${what}.` : `You took back your ${emoji} on ${what}.` };
   } catch (e) {
