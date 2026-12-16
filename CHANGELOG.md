@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.47.0 (2026-12-16)
+
+### Features
+
+- **claude:** free an agent that only waits for its subagent when a message comes
+
+### Fixes
+
+- **claude:** ask the person when a background subagent needs permission
+- **hosts:** let a background subagent on a host work past 10 quiet minutes
+- **claude:** tell an agent when Claude Code ends with its background work
+- **claude:** don’t end a background subagent that’s still at work
+
 ## 5.46.2 (2026-12-16)
 
 ### Fixes
