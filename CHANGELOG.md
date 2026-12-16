@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.49.0 (2026-12-16)
+
+### Features
+
+- **agents:** an agent can end its turn on a reaction, with no reply
+
+### Fixes
+
+- **agents:** only what is said after the last step counts as a turn’s report
+- **agents:** a turn that hasn’t reported its work isn’t ended by a reaction
+
 ## 5.48.1 (2026-12-16)
 
 ### Fixes

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { reactedOnlyFrom } from '../server/reply-back.mjs';
 import { playsFrom, room, settle } from './bounce-loop-fixture.mjs';
 
-const told = (handle) => `@${handle} reacted to your reply and did no work. If nothing is asked of you, react and end with no words.`;
+const told = (handle) => `@${handle} reacted to your reply and did no work. If nothing is asked of you, react with end: true.`;
 const turnsOf = (adapter) => adapter.calls.map((c) => c.handle).join(' ');
 
 test('#1974: an agent woken by a turn that only reacted to its reply is told so on its first line (assets-room)', async () => {
