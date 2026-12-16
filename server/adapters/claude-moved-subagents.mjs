@@ -19,11 +19,16 @@ export function movedSubagents({ write, wanted }) {
   /** @type {Map<string, { agent: boolean, running: boolean, asked: string | null }>} the agent’s own calls with no result yet */
   const open = new Map();
   let refused = false; // a CLI that doesn’t know the request: it isn’t asked again
+  // Whether a message may wait that `wanted` hasn’t said no to: looked at once a turn, and again when one starts to wait
+  // (entry.held calls `free`), not at each call a subagent makes, since looking reads the agent’s whole inbox.
+  let maybe = true;
 
   /** Moves the subagents the agent waits for, if a message waits and it waits for nothing else. */
   const move = () => {
     const calls = [...open.values()];
-    if (refused || !calls.length || !calls.every((c) => c.agent && c.running) || calls.every((c) => c.asked) || !wanted()) return;
+    if (refused || !calls.length || !calls.every((c) => c.agent && c.running) || calls.every((c) => c.asked) || !maybe) return;
+    maybe = wanted();
+    if (!maybe) return;
     for (const [id, call] of open) {
       if (call.asked) continue;
       call.asked = randomUUID();
@@ -43,7 +48,10 @@ export function movedSubagents({ write, wanted }) {
   const read = (e) => {
     const own = e?.parent_tool_use_id == null;
     if (e?.type === 'control_response') return answered(e.response);
-    if (e?.type === 'result') return open.clear();
+    if (e?.type === 'result') {
+      maybe = true;
+      return open.clear();
+    }
     if (e?.type === 'assistant' && own) {
       for (const b of contentBlocks(e.message?.content)) if (isToolBlock(b)) open.set(b.id, { agent: SUBAGENT_TOOLS.has(b.name), running: false, asked: null });
       return;
@@ -56,5 +64,10 @@ export function movedSubagents({ write, wanted }) {
     // A subagent started, a call ended, or a subagent’s own call did (one that waited for the person’s answer, say).
     move();
   };
-  return { read, move };
+  /** A message started to wait, or may go now. */
+  const free = () => {
+    maybe = true;
+    move();
+  };
+  return { read, free };
 }
