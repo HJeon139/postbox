@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (15 December 2026): proposed, nothing built. The owner asked for it and decided the points below that day (“Decided”). **What’s next:** the owner’s yes to the changes in [intent.md](../intent.md) (“What changes in intent.md”), then step 1.
+**Where it stands** (15 December 2026): step 1 is built: a Claude Code agent on this computer can start one. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. **What’s next:** the compact rows, then step 2, the redirect.
 
 ## Why
 
@@ -79,17 +79,17 @@ stateDiagram-v2
 - **Every end tells the parent, once:** a result, a failure, a quota that ran out, a Stop by the person. The message says which. It’s a stored inbox entry, so a restart loses none (`server/delivery.mjs`). When the person stopped the parent itself, nothing wakes it.
 - **Its task is done when a turn of its own ends with nothing left running:** no background job, and no child of its own. A turn that only answered someone’s mention doesn’t end the task.
 - **Closing is at once.** It ends the process, removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more merges the branch and starts another child, whose snapshot then has that work.
-- **A mention that was still waiting when it closed** goes back to its author with the same words as a later one, so no ask is lost without a word.
+- **Whoever wrote to it too late is told,** whether the mention still waited when it closed or came after. Each agent is told once of each child, and its parent never, since the result said so. In the first real runs neither held: a parent’s “I started @lucky-cove” woke the child after its task, and each “it has left” named it again, for 21 requests where 3 did the work. For the same reason `start_agent` gives the name without an @.
 - **What it did stays readable,** from its line in the conversation, until the conversation is deleted. The person comes back to evidence (intent.md, “Purpose”), and a child’s work is part of it.
 - **A name is never used again in a room,** so an old mention can’t reach a newer child. Names come from a list in the repo, and skip the handles of personas.
 
 ## Who it is, and what it may do
 
-**A child is a session with a parent, and no persona of its own.** Everything that asks a session for its persona (`Personas.forSession`) gets one worked out for a child at that moment: its parent’s persona as it is now, with the child’s name, harness and model. It’s never stored, so:
-- **A child can’t have more than its parent,** and the person narrowing the parent narrows its children from their next turn, as it does the parent. A process that’s running is asked about as the parent’s is (`server/narrow-save.mjs`).
-- The Personas page doesn’t fill with temporary agents.
+**A child is a member of the conversation, with a persona record of its own marked `child`** (`server/children.mjs`). So a mention, a turn, Stop, a card and a delete reach it as they reach any agent, and closing it is deleting it. No list of personas shows it, and `@all` leaves it out, since it’s there for its one task.
+- **What it may do is a copy of its parent’s grants,** changed whenever the parent’s are (`server/child-grants.mjs`). The person narrowing the parent narrows its children, and a running process is asked about as the parent’s is (`server/narrow-save.mjs`).
+- **It doesn’t have its parent’s instructions,** as a harness’s subagent doesn’t. The task says what it needs.
 
-The conversation’s own rules are the parent’s too: allowed, ask and denied. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
+The conversation’s own rules are the parent’s too, read at each turn: allowed, ask and denied. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
 
 **Its cards are the person’s as any agent’s are.** They name it and its parent.
 
@@ -101,6 +101,7 @@ The conversation’s own rules are the parent’s too: allowed, ask and denied. 
 
 A child’s worktree starts from **a snapshot of its parent’s folder**: what’s committed, staged, changed and new. Without it, a child asked to review uncommitted work would see none. Postbox makes it through a copy of the index (`git add -A`, `write-tree`, `commit-tree` with `GIT_INDEX_FILE`), so the parent’s files, index and stash don’t change. Tried on 15 December 2026 with a staged change, a later one to the same file and a new file: the worktree had all three, and the parent’s status and diffs were the same before and after.
 
+- **A child is kept out of its parent’s folder.** In a real run the parent’s task named a file by its full path, and the child edited it there rather than in its copy. So such paths in the task become the same ones in the child’s copy, the child is told which folder is its own, and Claude Code’s `Edit` rule denies it the parent’s (not where the copy is inside it). A shell command can still reach it.
 - **Ignored files aren’t in it,** so no `.env` is copied, and `node_modules` isn’t there either. A child that needs dependencies installs them.
 - **At its end,** what it left uncommitted is committed to its branch, `postbox/brisk-otter`, as an Antigravity agent’s turn is today (`server/adapters/agent-worktree-commit.mjs`). The result names the branch and the files that differ from the snapshot. A child that changed nothing leaves no branch.
 - **The parent merges it.** Postbox doesn’t.
@@ -118,11 +119,13 @@ The tool alone isn’t enough. In a test with Claude Code’s `Agent` tool denie
 | Kiro | Its subagent tool left out of the agent file Postbox writes | Not checked |
 | Antigravity | Its `PreToolUse` hook refuses the subagent tool and names `start_agent` | Not checked |
 
-**Every subagent is redirected,** small searches too. A child costs more to start than a subagent inside a running process: a process, the guide and the project’s instructions. Step 1 measures how much, in seconds and tokens, before step 2 redirects anything.
+**Every subagent is redirected,** small searches too. A child costs about what a subagent does. Measured on 15 December 2026 with Haiku 5.5, from the sessions’ own usage: the first request of 7 children carried 41,000 to 42,500 tokens, and that of 19 subagents Claude Code ran itself 29,000 to 44,000. A child’s first turn began about 2 s after its parent’s call.
+
+Without the redirect, an agent asked to “use a subagent” used its own, with `start_agent` in its tools (one run). That subagent worked in the person’s folder: it undid their uncommitted change and left the folder on another branch.
 
 ## What the person sees
 
-- **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row opens its thread, and has its own Stop. A parent’s row counts its children and folds them.
+- **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row opens its thread, and has its own Stop.
 - **In the conversation,** one line when a child starts and the same line when it ends, which links what it did.
 - **In the mention menu** while it’s open.
 
@@ -177,13 +180,13 @@ The guide’s “only the person adds agents” changes with them (`server/adapt
 
 **It rests on** what each session has already: an inbox addressed by session, turns on any harness or host, a Stop, permission cards, and threads under a conversation that go when it’s deleted.
 
-**It breaks one assumption in many places:** that a room’s agents are its members, one per persona. Wakes, replies that go back, reviews, the room list and the mention menu each look an agent up by persona or handle among the members (`server/side-threads.mjs`, `server/mention-entries.mjs`, `server/reply-back.mjs`, `server/review-turns.mjs`, `Sessions.roomOf`, `app/js/mention-menu.mjs`). A child is a member of the room with a handle of its own, so a lookup by handle finds the right one. Each lookup by persona has to say whether it means the agent or its children too. Step 1 lists them in an inventory with a test that fails on a new one, as the readers of the live-turn map have (`tests/live-turn-readers.test.mjs`).
+**It breaks one assumption in many places:** that a room’s agents are its members, one per persona. Wakes, replies that go back, reviews, the room list and the mention menu each look an agent up by persona or handle among the members (`server/side-threads.mjs`, `server/mention-entries.mjs`, `server/reply-back.mjs`, `server/review-turns.mjs`, `Sessions.roomOf`, `app/js/mention-menu.mjs`). A child is a member with a handle and a persona record of its own, so each of them finds the right one, and the rule of one session per persona holds.
 
 ## The order
 
 Each step is a change of its own that leaves every agent working.
 
-1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. It measures what a child costs to start.
+1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built,** but for the compact rows, which are a change of their own.
 2. **The redirect for Claude Code.** After it, moving a subagent to the background (#2373) has nothing left to move, and goes.
 3. **Any harness:** a parent on each of the four, a child on each of the four, and the other three redirects, each checked against its real CLI first.
 4. **Hosts.** A child runs where its parent does.
