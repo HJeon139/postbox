@@ -12,7 +12,8 @@ import { sendFromApp } from './app-send.mjs';
 import { saveState } from './app-state-save.mjs';
 import { checkNote, fixingNote, fixingPlaceholder } from './apps-check-status.mjs';
 import { api, placeIn, S } from './client.mjs';
-import { $$, ago, h, icon } from './dom.mjs';
+import { refreshDiagramThemes } from './diagram-theme.mjs';
+import { ago, h, icon } from './dom.mjs';
 import { goToItem } from './go-to-item.mjs';
 import { libSource, theme } from './sandbox-libs.mjs';
 import { nextTabStop } from './tab-stop.mjs';
@@ -324,9 +325,7 @@ export function onThemeChange() {
     }
     rec.iframe.contentWindow?.postMessage({ __pb: 1, type: 'theme', theme: theme() }, '*');
   }
-  $$('.diagram iframe').forEach((f) => {
-    f.src = f.src.replace(/theme=\w+/, `theme=${theme()}`);
-  });
+  refreshDiagramThemes(theme);
 }
 
 function frame(
