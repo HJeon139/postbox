@@ -1,7 +1,7 @@
 // Temporary agents on the page (#1614, server/children.mjs): one an agent started for a task, kept as a persona marked
 // `child`. It’s in its conversation’s Agents section, under the agent that started it, and in no list of personas.
 
-import { busy, hrefOf, S, stopSession } from './client.mjs';
+import { hrefOf, S, stopSession } from './client.mjs';
 import { h } from './dom.mjs';
 import { navigate, say, toast } from './ui.mjs';
 
@@ -36,12 +36,21 @@ export function childStop(sessionId) {
   return h('button.btn.sm.ghost.child-stop', { type: 'button', hidden: true, onclick: stop }, 'Stop');
 }
 
-/** Paints a child’s place in the list, and its Stop while it works. @param {HTMLElement} row @param {any} se @param {number} depth */
+/**
+ * Whether Stop on an agent has a child to end, though the agent itself has no turn: one it started, or itself, when the
+ * person names it or is in its thread. @param {any} se @param {boolean} named @param {string} threadId
+ */
+export function stopsChild(se, named, threadId) {
+  const own = childOf(se);
+  return Boolean(own && (named || own.topicId === threadId)) || Object.values(S().sessions).some((/** @type {any} */ x) => childOf(x)?.by === se.id);
+}
+
+/** Paints a child’s place in the list, and its Stop, which it has while it’s there: one that waits can be stopped too. @param {HTMLElement} row @param {any} se @param {number} depth */
 export function paintChild(row, se, depth) {
   row.style.setProperty('--depth', String(depth));
   row.classList.toggle('child', depth > 0);
   const stop = /** @type {HTMLButtonElement} */ (row.querySelector('.child-stop'));
-  stop.hidden = !childOf(se) || !busy(se);
+  stop.hidden = !childOf(se);
   stop.setAttribute('aria-label', `Stop ${se.handle}`);
 }
 

@@ -26,7 +26,7 @@ By the owner, 15 December 2026:
 2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. A later mention tells its author that it’s gone, and to ask its parent.
 3. **A child can run on any harness the person is signed in to,** with no card.
 4. **A child always works in a git worktree of its own.**
-5. **Stop on an agent stops its children.** Send now doesn’t.
+5. **Stop on an agent stops its children,** also once its own turn is over, as it usually is by then (`@planner /stop`). Send now doesn’t.
 6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
 7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
 8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s mark, in one color, inside the ring.

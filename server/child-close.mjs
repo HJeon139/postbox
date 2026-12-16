@@ -109,6 +109,21 @@ function turnAway(rt, se, child) {
 export const stopChildren = (rt, sessionId) =>
   Promise.all(children(rt).map(({ se, persona }) => (persona.child.by === sessionId ? closeChild(rt, se, persona, 'quiet') : null)));
 
+/**
+ * The person’s Stop on an agent with no turn running: a child that waits closes, and an agent whose children are at work
+ * has them stopped, since its own turn ended as it started them. @param {any} rt @param {any} se @returns {boolean}  whether there was one
+ */
+export function stopWaiting(rt, se) {
+  const persona = rt.store.pending.persona(se.personaId);
+  if (persona?.child) {
+    void closeChild(rt, se, persona, 'stopped');
+    return true;
+  }
+  if (!children(rt).some((c) => c.persona.child.by === se.id)) return false;
+  void stopChildren(rt, se.id);
+  return true;
+}
+
 /** @typedef {[string, { by: string, told?: string[] }]} Gone  a child that has left: its name, its parent, and the agents told so */
 
 /** @param {Gone} gone */
