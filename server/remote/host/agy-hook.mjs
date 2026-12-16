@@ -12,21 +12,18 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CARD_WAIT_MS, POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
+import { POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
 import { decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
-import { askShim } from './agy-hook-ask.mjs';
+import { askShim, HOOK_TIMEOUT_S, mcpPost } from './agy-hook-ask.mjs';
 import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
 import { stepId } from './agy-step.mjs';
 
 export const HOOK_SCRIPT = fileURLToPath(import.meta.url);
-/** Outlasts Postbox’s card wait (CARD_WAIT_MS) so an unanswered card expires to deny before agy times the hook out. */
-export const HOOK_TIMEOUT_S = Math.ceil(CARD_WAIT_MS / 1000) + 60;
 /** How Antigravity asks (adapter.mjs’s capabilities): through permission_prompt, from this hook, by its stream’s step id (#907). */
 export const HOOK_PROMPTS = Object.freeze({ promptTool: true, promptHook: true });
 
@@ -46,7 +43,7 @@ export const PROTECTED_WARNING = 'Touches Antigravity’s plugin, hook or settin
 const NAME_ONCE = 'Make the call again with each parameter named once, spelled as the tool’s schema spells it.';
 const PUBLISH_OFF = 'This agent can’t publish outside Postbox (its persona’s “Can publish outside Postbox” is off), so Postbox refused this tool.';
 
-export { isProtectedPath };
+export { HOOK_TIMEOUT_S, isProtectedPath, mcpPost };
 
 /**
  * Why a call is refused whatever the mode, or null. One that names a parameter unclearly is refused rather than asked
@@ -221,32 +218,6 @@ function resolveHookContext(event, cwd, env) {
     }
   }
   return { mode, folders, reads, mcpUrl };
-}
-
-/**
- * Posts JSON to Postbox’s local /mcp endpoint over node:http instead of global fetch, avoiding undici’s 300-second
- * headersTimeout while waiting up to CARD_WAIT_MS for the person to answer a permission card.
- * @param {string} url
- * @param {{ method?: string, headers?: Record<string, string>, body?: string, timeoutMs?: number, requestImpl?: typeof httpRequest }} [opts]
- */
-export function mcpPost(url, { method = 'POST', headers = {}, body = '', timeoutMs = HOOK_TIMEOUT_S * 1000, requestImpl = httpRequest } = {}) {
-  return new Promise((resolve, reject) => {
-    const req = requestImpl(url, { method, headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) }, timeout: timeoutMs }, (res) => {
-      let raw = '';
-      res.setEncoding('utf8');
-      res.on('data', (c) => {
-        raw += c;
-      });
-      res.on('end', () => {
-        const status = res.statusCode ?? 0;
-        resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(raw) });
-      });
-      res.on('error', reject);
-    });
-    req.setTimeout(timeoutMs, () => req.destroy(new Error('Permission request timed out.')));
-    req.on('error', reject);
-    req.end(body);
-  });
 }
 
 async function evaluateHook(stdinText, { cwd = process.cwd(), env = process.env, scriptPath = HOOK_SCRIPT, home = homedir(), fetchImpl = mcpPost }) {
