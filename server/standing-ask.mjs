@@ -31,19 +31,36 @@ const NOTHING = Object.freeze({ said: [], left: 0 });
 const givenBy = (message) =>
   new Set((message?.entries ?? message?.messages ?? (message ? [message] : [])).map((/** @type {any} */ p) => p.itemId).filter(Boolean));
 
+/** How far past a message its entry may be: others come in the same moment, or while its files arrive. */
+const NEAR = 20;
+
 /**
- * The person’s messages some agent here hasn’t answered: its entry waits, or its turn still runs or failed. It reads
- * each inbox once as a turn starts, as Delivery does for what waits. @param {any} rt @param {string} conversationId
- * @returns {Set<string>}
+ * An agent’s own entry for a message, found by when it came, as an inbox is in that order: so it costs the same however
+ * long the room. @param {any[]} inbox @param {any} it @returns {any}
  */
-const unanswered = (rt, conversationId) =>
-  new Set(
-    rt.sessions
-      .in(conversationId)
-      .flatMap((/** @type {any} */ se) => rt.delivery.inbox(se.id))
-      .filter((/** @type {any} */ e) => e.source === 'person' && e.state !== 'delivered')
-      .map((/** @type {any} */ e) => e.itemId),
-  );
+function entryOf(inbox, it) {
+  let from = 0;
+  for (let to = inbox.length; from < to; ) {
+    const mid = (from + to) >> 1;
+    if (inbox[mid].at < it.at) from = mid + 1;
+    else to = mid;
+  }
+  for (let i = from; i < Math.min(from + NEAR, inbox.length); i++) if (inbox[i].itemId === it.id) return inbox[i];
+  return undefined;
+}
+
+/**
+ * Whether every agent a message is to has answered it: each is still here, and was given it in a turn that ended well.
+ * Anything else leaves the word off, since a job marked answered is one the others are told not to do: an agent that
+ * left, one never given it, or one whose turn on it failed. @param {any} rt @param {any[]} here  the sessions @param {any} it
+ */
+const answered = (rt, here, it) =>
+  Boolean(it.to?.length) &&
+  it.to.every((/** @type {string} */ handle) => {
+    const se = here.find((s) => s.handle === handle && !s.retiredFork);
+    const e = se && entryOf(rt.delivery.inbox(se.id), it);
+    return e?.state === 'delivered' && !(se.state === 'failed' && se.lastTurnId === e.takenBy);
+  });
 
 /** The most messages that could fit, were each the shortest line. */
 const MOST = Math.ceil((WHOLE_CHARS + LINES_CHARS) / 20);
@@ -64,9 +81,9 @@ export function askedFor(rt, turn) {
     .reverse()
     .flat()
     .filter((/** @type {any} */ it) => !given.has(it.id));
-  const open = list.length ? unanswered(rt, rt.threads.lineage(turn.threadId).at(-1)) : new Set();
+  const here = list.length ? rt.sessions.in(rt.threads.lineage(turn.threadId).at(-1)) : [];
   return {
-    said: list.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [], answered: Boolean(it.to?.length) && !open.has(it.id) })),
+    said: list.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [], answered: answered(rt, here, it) })),
     left,
   };
 }

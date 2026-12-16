@@ -14,14 +14,25 @@ const ASK =
 const OTHER =
   'Please rewrite the landing page so that it’s half as long, keep the three customer quotes, and tell me which sentences you cut and why each could go.';
 
-/** A conversation th with these items, newest last, and a topic thread tp off it. @param {any[]} items @param {any[]} [topic]
- * @param {string[]} [open]  the ids of those not answered yet */
-const room = (items, topic = [], open = []) => ({
-  store: { items: (/** @type {string} */ id) => ({ th: items, tp: topic })[id] ?? [] },
-  threads: { lineage: (/** @type {string} */ id) => (id === 'tp' ? ['tp', 'th'] : [id]) },
-  sessions: { in: () => [{ id: 'se_1' }] },
-  delivery: { inbox: () => open.map((itemId) => ({ source: 'person', itemId, state: 'taken' })) },
-});
+/**
+ * A conversation th with these items, newest last, and a topic thread tp off it, whose agents have answered all but the
+ * `open` ones. @param {any[]} items @param {any[]} [topic] @param {string[]} [open] @param {string[]} [here]  its agents
+ */
+function room(items, topic = [], open = [], here = ['scrum-master', 'builder-b', 'builder-d', 'developer', 'beta']) {
+  items.forEach((it, i) => {
+    it.at = i;
+  });
+  const inbox = (/** @type {string} */ id) =>
+    items
+      .filter((it) => it.to?.includes(id))
+      .map((it) => ({ itemId: it.id, at: it.at, state: open.includes(it.id) ? 'taken' : 'delivered', takenBy: `turn_${it.id}` }));
+  return {
+    store: { items: (/** @type {string} */ id) => ({ th: items, tp: topic })[id] ?? [] },
+    threads: { lineage: (/** @type {string} */ id) => (id === 'tp' ? ['tp', 'th'] : [id]) },
+    sessions: { in: () => here.map((handle) => ({ id: handle, handle, state: 'idle' })) },
+    delivery: { inbox },
+  };
+}
 const said = (id, text, to = ['developer']) => ({ id, kind: 'user', text, to });
 const turnOf = (entries, threadId = 'th') => ({ asked: { message: { kind: 'input', entries } }, threadId });
 const byTeammate = (threadId) => turnOf([{ from: 'steward', source: 'mention', itemId: 'it_m' }], threadId);
@@ -57,6 +68,42 @@ test('a message says it was answered once no agent’s turn holds it, and one to
   assert.match(text, /^\[it_1\] To developer, answered: /m);
   assert.match(text, /^\[it_2\] To beta: /m);
   assert.match(text, /^\[it_3\] To the room: /m);
+});
+
+test('a job isn’t answered unless each agent it’s to is here and its turn on it ended well, so no one is told to leave it', () => {
+  const items = [said('it_1', OTHER, ['beta']), said('it_2', ASK, ['developer', 'beta'])];
+  const marked = (/** @type {any} */ rt) => askedFor(rt, byTeammate()).said.map((m) => m.answered);
+  assert.deepEqual(marked(room(items)), [true, true]);
+  assert.deepEqual(marked(room(items, [], [], ['developer'])), [false, false], '@beta has left');
+  assert.deepEqual(marked(room(items, [], ['it_2'])), [true, false], 'one still works on it');
+  const failed = room(items);
+  failed.sessions.in = () => [
+    { id: 'developer', handle: 'developer', state: 'idle' },
+    { id: 'beta', handle: 'beta', state: 'failed', lastTurnId: 'turn_it_2' },
+  ];
+  assert.deepEqual(marked(failed), [true, false], 'a turn that failed on it answered nothing');
+  const never = room(items);
+  never.delivery.inbox = () => [];
+  assert.deepEqual(marked(never), [false, false], 'nor did one never given it');
+});
+
+test('whether a message was answered is found without reading an agent’s whole inbox', () => {
+  let read = 0;
+  const items = [said('it_old', OTHER, ['beta'])];
+  const rt = room(items, [], [], ['beta']);
+  items[0].at = 25_000;
+  const inbox = new Proxy(
+    Array.from({ length: 50_000 }, (_, i) => ({ itemId: i === 25_000 ? 'it_old' : `it_${i}`, at: i, state: 'delivered', takenBy: 't' })),
+    {
+      get(list, key) {
+        if (/^\d+$/.test(String(key))) read++;
+        return Reflect.get(list, key);
+      },
+    },
+  );
+  rt.delivery.inbox = () => inbox;
+  assert.equal(askedFor(rt, byTeammate()).said[0].answered, true);
+  assert.ok(read < 60, `${read} of 50,000 entries read`);
 });
 
 test('#2310 a turn the person starts carries what they said before, and not the message it gives anyway', () => {
@@ -115,7 +162,8 @@ test('what a turn carries costs the same however much the person has said', () =
       },
     },
   );
-  const rt = room(many);
+  const rt = room([]);
+  rt.store.items = () => many;
   askedText(askedFor(rt, byTeammate()));
   read = 0;
   askedText(askedFor(rt, byTeammate()));
@@ -194,4 +242,21 @@ test('every backend’s turn is given it: each passes what its context holds to 
   );
   assert.deepEqual(calls.map((c) => c.file).sort(), ['antigravity-cli.mjs', 'claude-admit.mjs', 'claude-code.mjs', 'codex.mjs', 'kiro-cli.mjs']);
   for (const { file, passes } of calls) assert.match(passes, /\.\.\.ctx|asked: ctx\.asked/, file);
+});
+
+test('in a real room, what an agent has answered says so to the next one, and what it’s still on doesn’t', async () => {
+  const { rt, adapter, t } = setup();
+  /** @type {boolean[][]} */
+  const marks = [];
+  const notes = async (/** @type {any} */ c) => {
+    marks.push(c.asked.said.map((/** @type {any} */ m) => m.answered));
+    await c.text('Done.');
+  };
+  adapter.next.push(notes);
+  rt.sendMessage(t.id, { text: X });
+  await settle(rt);
+  adapter.next.push(async (c) => c.text('@beta please check it.'), notes);
+  rt.sendMessage(t.id, { text: '@alpha and one more thing' });
+  await settle(rt);
+  assert.deepEqual(marks.at(-1), [true, true]);
 });
