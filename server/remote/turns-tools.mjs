@@ -70,13 +70,31 @@ export async function onTool(rts, hostId, m) {
   // A queued call’s agent already has its answer (the shim’s, once the daemon took it), so Postbox’s refusal goes to
   // it at its next turn instead; and so does an update of a review that asked the person nothing, whose answer it
   // would wait for (#2217).
-  if (queued && (!r.ok || r.asksNoOne))
-    rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host ${r.ok ? 'went' : 'didn’t go'} through: ${cutText(text, 2000)}`);
+  if (queued && (!r.ok || r.asksNoOne)) {
+    const told = `Your ${m.name} call from the host ${r.ok ? 'went' : 'didn’t go'} through: ${cutText(text, 2000)}`;
+    // One whose agent must answer it wakes it, or it would end its turn believing someone was asked (#1613).
+    if (r.wakes) wakeRefused(rts, live, m, told);
+    else rts.rt.sessions.tell(live.sessionId, told);
+  }
   // What an update left out, whose agent read “sent” (designs/architecture/review-updates.md, “What the author is told”).
   else if (queued && r.left)
     rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host went through, but not all of it: ${cutText(r.left, 2000)}`);
   return answerSaved(rts, link, m, { ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.') });
 }
+
+/**
+ * A queued call’s refusal that its agent must act on, as an entry that starts its next turn. By the call’s turn and id,
+ * so a host that sends it again leaves one. @param {RemoteTurns} rts @param {Live} live @param {{ turn: string, id: string }} m @param {string} text
+ */
+const wakeRefused = (rts, live, m, text) =>
+  rts.rt.delivery.send({
+    sessionId: live.sessionId,
+    threadId: live.rt.threadId,
+    source: 'check',
+    text: 'Your review wasn’t shown',
+    message: { kind: 'notice', text },
+    retryId: `host-refusal ${m.turn} ${m.id}`,
+  });
 
 /**
  * Answers a call once what it wrote, and the reply kept for its repeats, are on disk (tool-gate.mjs, unsaved). When they
@@ -106,7 +124,7 @@ function refuseEnded(rts, link, se, m) {
   rts.rt.delivery.send({ sessionId: se.id, threadId: se.threadId, source: 'notice', text, retryId }, { wake: false });
 }
 
-/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, left?: string }>} */
+/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, wakes?: boolean, left?: string }>} */
 async function applyTool(rts, live, m) {
   // The asset tools are their own module’s, beside the runtime’s tools and recorded as they are, as server/mcp.mjs
   // adds them; they take text only here, since a path names a file on the host.
@@ -130,6 +148,7 @@ async function applyTool(rts, live, m) {
     return {
       ok: !(r.ok === false && !r.waiting),
       asksNoOne: r.asksNoOne === true,
+      wakes: r.wakes === true,
       left: r.left,
       text: r.results ? JSON.stringify(r.results) : String(r.message ?? ''),
     };

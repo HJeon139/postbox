@@ -7,7 +7,7 @@ import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/revi
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { nextTurn, tellAuthor } from './review-turns.mjs';
-import { wokeOf } from './turn-marks.mjs';
+import { personAsked } from './turn-marks.mjs';
 
 /** The most names a list holds, as the catalog says it (shared/catalog.mjs). */
 const NAMES = 50;
@@ -31,17 +31,18 @@ const canName = (here) => `It can name ${namesOf([...here.map((s) => s.handle), 
 
 /**
  * Who must approve a new review: those it names; nobody named, the person, when they asked for this turn or are alone
- * with its author. In a turn another agent or the author’s own wake started, with other agents here, that was a guess,
- * and it left a status update waiting on a person who was away (#1613): the author is asked who decides.
+ * with its author. In a turn they didn’t ask for, with other agents here, that was a guess, and it left a status update
+ * waiting on a person who was away (#1613): the author is asked who decides. `wakes`: a host’s agent, which already read
+ * “sent”, is woken to hear it, or the work would stop there (server/remote/turns-tools.mjs).
  * @param {any} apps @param {any} author  its session @param {any} names  null for none @param {any} turn
- * @returns {ReturnType<typeof namedReviewers> | null}
+ * @returns {{ required: any[] } | { message: string, wakes?: boolean } | null}
  */
 export function newReviewers(apps, author, names, turn) {
   if (names !== null) return namedReviewers(apps, author, names);
-  const unasked = Boolean(wokeOf(turn).woke) || turn?.kind === 'cli';
-  const here = unasked ? othersHere(apps, author) : [];
+  const here = personAsked(turn) ? [] : othersHere(apps, author);
   if (!here.length) return null;
   return {
+    wakes: true,
     message: `This review doesn’t say who must approve it, and the person didn’t ask for this turn. Set required: an agent for what an agent can judge, “you” for what only the person can decide. ${canName(here)} If nobody needs to approve it, as with a status update, write it as a message.`,
   };
 }

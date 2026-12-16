@@ -43,7 +43,7 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   const { block: sent, names } = takeRequired(block);
   const v = validateSent(withoutRecords(sent), { imageOrigins: apps.config.imageOrigins });
   const list = v.ok && v.block.type === 'review' ? newReviewers(apps, se(), names, turn) : null;
-  if (list && 'message' in list) return { ok: false, message: `${list.message} The block wasn’t shown.` };
+  if (list && 'message' in list) return { ok: false, message: `${list.message} The block wasn’t shown.`, ...(list.wakes ? { wakes: true } : {}) };
   // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
   // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
   // catalog took, of a type or version it doesn’t know, still shows its fallback.

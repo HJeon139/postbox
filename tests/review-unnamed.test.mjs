@@ -1,6 +1,8 @@
 // A new review that names no one, by who asked for its turn (#1613; server/review-required.mjs, newReviewers).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { personAsked } from '../server/turn-marks.mjs';
+import { room } from './review-required-fixture.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
 const DRAFT = { id: 'plan', type: 'review', version: 1, title: '#2096 progress', fallback: 'In progress', format: 'markdown', content: 'Still in progress.' };
@@ -74,4 +76,26 @@ test('an agent alone with the person needn’t name them, whatever started its t
   f.rt.delivery.send({ sessionId: se.id, threadId: alone.id, source: 'scheduled', text: 'Go on.', message: { kind: 'wake', note: 'Go on.' } });
   await settle(f.rt);
   assert.equal(f.said[0].ok, true);
+});
+
+test('#1613 Postbox’s own word to an agent, a job’s end and a teammate’s message aren’t the person asking; what they sent is', () => {
+  const took = (/** @type {string[]} */ ...sources) => ({ asked: { message: { kind: 'input', entries: sources.map((source) => ({ source })) } } });
+  for (const turn of [
+    took('check'),
+    took('review'),
+    took('mention', 'notice'),
+    { kind: 'cli', asked: null },
+    { asked: { message: { kind: 'wake', note: 'x' } } },
+  ])
+    assert.equal(personAsked(turn), false, JSON.stringify(turn));
+  for (const turn of [took('person'), took('mention', 'answer'), took('command'), took('event'), { asked: { message: { kind: 'user', text: 'x' } } }, null])
+    assert.equal(personAsked(turn), true, JSON.stringify(turn));
+});
+
+test('#1613 in a turn the CLI started itself, as when a background job ends, the author is asked too', () => {
+  const s = room({ shown: false });
+  const turn = { id: 'turn_cli', kind: 'cli', asked: null, threadId: s.t.id };
+  const r = s.rt.toolsFor(s.se('author').id, turn).show_block({ block: DRAFT });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /critic[\s\S]*perf/);
 });

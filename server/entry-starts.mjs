@@ -7,7 +7,7 @@ import { failedForYou } from '../shared/needs.mjs';
  * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed
  * agent’s turn, as it did before entries.
  */
-const PERSON = new Set(['person', 'answer', 'command', 'event']);
+export const PERSON = new Set(['person', 'answer', 'command', 'event']);
 
 /**
  * Whether an agent is out of quota now: a failed turn recorded it (turn-quota.mjs), and the reset the harness gave, if
