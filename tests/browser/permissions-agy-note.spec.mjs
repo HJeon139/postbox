@@ -11,6 +11,7 @@ import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
 let thread;
+let persona;
 
 test.beforeAll(async () => {
   let work = '';
@@ -32,7 +33,7 @@ test.beforeAll(async () => {
     },
   });
   store.emit('project', { id: 'pr_agy', name: 'Agy', folder: work });
-  const persona = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode: 'auto', tools: ['shell'] });
+  persona = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode: 'auto', tools: ['shell'] });
   thread = rt.createThread({ projectId: 'pr_agy', title: 'Antigravity note', personaIds: [persona.id] });
 });
 test.afterAll(async () => {
@@ -48,5 +49,17 @@ test('#416 the panel says an Antigravity agent’s Tools decide in Auto, and its
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Permissions…', exact: true }).click();
   const dialog = page.locator('.dialog').filter({ has: page.locator('.perm-panel') });
   await expect(dialog).toContainText('In Auto its Tools decide what runs with no card, and in Ask me and Accept edits its mode decides what asks first.');
+  await expect(dialog).toContainText('In Run everything, an unticked shell or web.fetch is refused.');
   await expect(dialog).not.toContainText('Its mode decides what it may do.');
+});
+
+// #2370: the hook holds these limits now, where the help called an unticked tool only a request.
+test('#2370 an Antigravity agent’s sheet says what an unticked tool does in each mode', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  await page.evaluate((id) => import('/app/js/sheets.mjs').then((m) => m.openSettings('personas', id)), persona.id);
+  const tools = page.locator('.field').filter({ has: page.getByRole('button', { name: 'agents.outside', exact: true }) });
+  await expect(tools).toContainText('an unticked one asks you about anything that isn’t routine');
+  await expect(tools).toContainText('In Run everything, an unticked one is refused.');
+  await expect(tools).toContainText('An unticked agents.outside is only a request');
 });

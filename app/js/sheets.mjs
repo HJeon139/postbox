@@ -306,12 +306,12 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
 }
 
 // What the Tools checklist means on real backends (#5): server/adapters/setup.mjs, TOOL_RULES, and kiro-cli.mjs, KIRO_TOOL_RULES.
-// A backend that can’t turn a tool off for one agent (capabilities.tools: 'none', the Antigravity CLI) only tells it.
+// On Antigravity, Postbox’s own hook decides (server/remote/host/agy-hook.mjs).
 function toolsHelp(backend) {
   if (backend === 'codex') return 'In Auto, Web turns network on in Codex’s sandbox. Codex doesn’t turn other tools off for one agent.';
-  return capsOf(backend).tools === 'none'
-    ? 'This backend can’t turn a tool off for one agent: an unticked one is only a request, which the agent is told. Its permissions still apply.'
-    : 'On Claude Code and the Kiro CLI, an unticked tool is turned off. A ticked one still follows its permissions.';
+  if (backend === 'antigravity-cli')
+    return 'In Auto, a ticked shell or web.fetch runs without asking, and an unticked one asks you about anything that isn’t routine. In Run everything, an unticked one is refused. An unticked agents.outside is only a request, which the agent is told.';
+  return 'On Claude Code and the Kiro CLI, an unticked tool is turned off. A ticked one still follows its permissions.';
 }
 
 // ── New agent ───────────────────────────────────────────────────────────────────────────

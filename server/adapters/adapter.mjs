@@ -70,7 +70,7 @@
 //                                     run on a host takes listModels(listed), listed giving what the host’s CLI lists
 //                                     tryModel(model, on) runs one short turn with a model, for the model field’s “Try it”,
 //                                     rejecting with why it failed (try-run.mjs; server/backends.mjs gives it)
-//   capabilities.tools: 'none'        it can’t turn a tool off for one agent, so the Tools help says so (#143)
+//   capabilities.tools: 'none'        its CLI can’t turn a tool off for one agent (#143); the Tools help says what Postbox does
 //   capabilities.isolation: false     it always loads your own setup, so the sheet has no Isolated switch (#143)
 //   capabilities.images: true         its agent sees an image in a tool’s result, so view_app sends the picture itself;
 //                                     to any other, view_app gives the path of the copy it saved (#95)
