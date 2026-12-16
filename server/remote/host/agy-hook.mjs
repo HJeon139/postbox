@@ -46,6 +46,17 @@ const PUBLISH_OFF = 'This agent can’t publish outside Postbox (its persona’s
 export { HOOK_TIMEOUT_S, isProtectedPath, mcpPost };
 
 /**
+ * A command without the paths of the agent’s own notes, agy’s brain/<conversation>/, which it may read and write without a
+ * card; what’s left is tested for agy’s other files. The id is the one agy gave the hook, as a plain name, never the
+ * command’s; a command that climbs with .. keeps every path.
+ * @param {string} command @param {unknown} conversation
+ */
+function besidesNotes(command, conversation) {
+  if (typeof conversation !== 'string' || !/^[\w-]+$/.test(conversation) || command.includes('..')) return command;
+  return command.replaceAll(`.gemini/antigravity-cli/brain/${conversation}/`, '');
+}
+
+/**
  * Why a call is refused whatever the mode, or null. One that names a parameter unclearly is refused rather than asked
  * about: no card could show what it would do, and the agent can make the call again at once.
  * @param {string} name @param {any} args @param {{ cwd: string, scriptPath: string, home: string, canPublish: boolean }} where
@@ -86,7 +97,8 @@ export function decideAgyTool(
   const isProtected = (p, from = cwd) => isProtectedPath(p, { cwd: from, scriptPath, home });
   // Where a command runs: the folder its `Cwd` names, else the agent’s. One that can’t be told asks.
   const runsIn = name === 'run_command' ? commandFolder(args, cwd) : cwd;
-  const namesAgy = PROTECTED_CMD.test(command) || (runsIn !== null && runsIn !== cwd && (PROTECTED_CMD.test(runsIn) || isProtected(runsIn)));
+  const amongAgy = runsIn !== null && runsIn !== cwd && (PROTECTED_CMD.test(runsIn) || isProtected(runsIn));
+  const namesAgy = amongAgy || PROTECTED_CMD.test(besidesNotes(command, event?.conversationId));
   // In Auto, Postbox approves routine calls and what the persona’s tools allow (agy-auto.mjs, #416); a command naming
   // Antigravity’s files, or running among them, asks.
   if (
