@@ -4,12 +4,12 @@
 
 import { hostBlockRefusal } from '../../../shared/block-updates.mjs';
 import { validateBlock } from '../../../shared/catalog.mjs';
-import { carriesBlockFiles, encodedBytes, REMOTE_LIMITS, TURN_FILES, toolRoute } from '../../../shared/remote-protocol.mjs';
+import { carriesBlockFiles, encodedBytes, REMOTE_LIMITS, TURN_FILES, takenOverText, toolRoute } from '../../../shared/remote-protocol.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { filesReader, withoutFiles } from './broker-files.mjs';
-import { armReadTimer, claim, detached, readLocal, settled, settleOffline } from './broker-offline.mjs';
+import { armReadTimer, claim, detached, readLocal, settled, settleOffline, settleTaken } from './broker-offline.mjs';
 import { note, record, refusal, startOf, unrecorded, written } from './broker-records.mjs';
-import { key, QUEUED_TEXT, takes, toOwner } from './broker-state.mjs';
+import { attachedFor, key, otherDriver, QUEUED_TEXT, takes, toOwner } from './broker-state.mjs';
 
 /**
  * @typedef {import('./broker-state.mjs').Broker} Broker
@@ -164,6 +164,8 @@ async function queueTool(b, k, t, result) {
   if (settled(t)) return; // settled while the call record was written
   if (detached(b, t)) return settleOffline(b, t);
   if (t.route === 'queue') result(true, QUEUED_TEXT);
+  // Another Postbox took over while the call was written down (#612): a queued call waits for its own.
+  if (otherDriver(b, t.turn)) return t.route === 'ask' ? settleTaken(b, t) : undefined;
   if (t.route === 'read') armReadTimer(b, t);
   b.toPostbox('tool', toolBody(t));
 }
@@ -187,7 +189,7 @@ async function answerResend(b, c, known, route, result) {
   const ans = answerKnown(known);
   if (ans) return result(ans.ok, ans.text);
   // An open read resent while disconnected: answered from the snapshot through settleOffline, which answers its shim.
-  if (route === 'read' && !b.attached() && !settled(known)) return void settleOffline(b, known);
+  if (route === 'read' && !attachedFor(b, known.turn) && !settled(known)) return void settleOffline(b, known);
 }
 
 /** A shim’s tool call. @param {Broker} b @param {ShimConn} c @param {string} turn @param {any} m */
@@ -214,6 +216,7 @@ export async function call(b, c, turn, m) {
       false,
       `Postbox isn’t connected to this host, so ${m.name} can’t run. If it’s reconnecting, try again in a few seconds; if it stays this way, Postbox may be closed.`,
     );
+  if (route === 'ask' && otherDriver(b, turn)) return result(false, takenOverText(m.name));
   const r = await prepare(b, turn, m.name, m.args);
   if (!r.ok) {
     b.log(`Turn ${turn}’s ${m.name} (${m.id}) was refused: ${r.text}`);
@@ -265,7 +268,7 @@ export async function onReply(b, m, reply) {
       `Postbox’s daemon on this host couldn’t write down the reply to call ${t.id} in turn ${m.turn}, so it wasn’t taken: ${why}. Reply again.`,
     );
     // The link may have dropped during the write: settleOffline saw settled(t) and returned, so settle now (settle.md §5).
-    if (!b.attached()) {
+    if (!attachedFor(b, t.turn)) {
       if (t.route === 'read') settleOffline(b, t).catch(b.log);
     } else armReadTimer(b, t);
     return;

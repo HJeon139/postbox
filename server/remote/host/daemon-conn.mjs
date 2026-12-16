@@ -52,7 +52,7 @@ function openConn(d, output, end = () => output.end()) {
       checkIdle(d);
       // In this tick, never later: on a takeover the new driver's hello resends what is still unsettled, and a deferred
       // call could run after it. A same-instance replacement keeps its reads: the new driver is sent them again.
-      if (wasDriver && reason !== 'replaced') d.brk.driverLost?.();
+      if (wasDriver && reason !== 'replaced') d.brk.driverLost?.(reason);
     },
   };
   d.conns.add(c);

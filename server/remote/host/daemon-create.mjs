@@ -175,6 +175,7 @@ function daemonBroker(d) {
     settings: () => d.settings,
     toPostbox: (type, body) => toPostbox(d, type, body),
     attached: () => attached(d),
+    driverInstance: () => (attached(d) ? (d.driver?.instance ?? null) : null),
     interrupted: (turn) => d.dead.has(turn),
     writeStdin: (turn, line) => writeHeld(d, turn, line),
     // The laptop normally stops the remote app-server after it reads turn/completed (server/adapters/codex.mjs).

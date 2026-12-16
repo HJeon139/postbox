@@ -8,7 +8,7 @@ import { needHost, releaseHost } from './turns-need.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { caughtUp } from './turns-replay.mjs';
 import { whenBack } from './turns-resume.mjs';
-import { mayBeOnHost, ON_HOST, remoteError, remoteOf, unconfirmed, updateRemote } from './turns-shared.mjs';
+import { mayBeOnHost, ON_HOST, rememberEnded, remoteError, remoteOf, unconfirmed, updateRemote } from './turns-shared.mjs';
 import { offsetAt } from './turns-start.mjs';
 import { askStop } from './turns-stops.mjs';
 
@@ -129,19 +129,6 @@ function stoppedHung(rts, turn, live, se, why) {
   rt.sessions.tell(se.id, `Postbox stopped your last turn on ${rt.s.hosts?.[live.hostId]?.name ?? 'the host'}: ${why.replace(/^Stopped: /, '')}.`);
   // Postbox took the step and the reply's note records it: nothing waits on the person, so it's no alarm (#1218).
   rt.threads.notify('info', se, `@${se.handle} was stopped`, why, turn.threadId);
-}
-
-/** How many ended host turns Postbox remembers the agent of, for their late calls (#612). */
-const ENDED_KEPT = 200;
-
-/** A host turn ended here: a call it sends late still finds its agent. @param {RemoteTurns} rts @param {string} turn @param {string} sessionId */
-function rememberEnded(rts, turn, sessionId) {
-  rts.endedTurns.delete(turn);
-  rts.endedTurns.set(turn, sessionId);
-  for (const oldest of rts.endedTurns.keys()) {
-    if (rts.endedTurns.size <= ENDED_KEPT) break;
-    rts.endedTurns.delete(oldest);
-  }
 }
 
 /** @param {RemoteTurns} rts @param {Live} live */

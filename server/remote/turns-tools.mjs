@@ -6,7 +6,7 @@
 
 import { LIMITS, REVIEW_IMAGES } from '../../shared/limits.mjs';
 import { GONE_TOOLS } from '../../shared/mcp-tools.mjs';
-import { REMOTE_LIMITS, toolRoute } from '../../shared/remote-protocol.mjs';
+import { REMOTE_LIMITS, takenOverText, toolRoute } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
 import { noteAnswer } from '../empty-reply.mjs';
@@ -17,7 +17,7 @@ import { recordedTools } from '../scheduled-wakes.mjs';
 import { withUrgent } from '../subagent-end.mjs';
 import { closedTo, READ_TOOLS, unsaved } from '../tool-gate.mjs';
 import { linkOf } from './turns-need.mjs';
-import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, send, sessionOfTurn } from './turns-shared.mjs';
+import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, send, sessionOfTurn, unowned } from './turns-shared.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Live} Live */
@@ -109,15 +109,19 @@ async function answerSaved(rts, link, m, { ok, text }) {
 }
 
 /**
- * A call from a turn Postbox no longer runs, after a stop, its end, or another Postbox taking the host over (#612,
- * #759), is refused. A queued call’s agent heard “sent” from the shim once the daemon took it, so the refusal waits for
- * its next turn as a notice entry, when Postbox knows the agent.
+ * A call from a turn Postbox no longer runs, after a stop or its end, is refused. A queued call’s agent heard “sent”
+ * from the shim once the daemon took it, so the refusal waits for its next turn as a notice entry, when Postbox knows
+ * the agent. A turn Postbox doesn’t know may be another Postbox’s, from before a takeover (#612): its asked call hears
+ * that, and its queued call is left unanswered, since an answer would drop it from the host before its own Postbox is back.
  * @param {RemoteTurns} rts @param {any} link @param {any} se  the turn’s session, if known
  * @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m
  */
 function refuseEnded(rts, link, se, m) {
-  send(link, 'reply', { turn: m.turn, id: m.id, ok: false, text: STOPPED_TEXT });
-  if (!se || toolRoute(m.name, m.args) !== 'queue') return;
+  const queued = toolRoute(m.name, m.args) === 'queue';
+  const other = unowned(rts, se, m.turn);
+  if (other && queued) return;
+  send(link, 'reply', { turn: m.turn, id: m.id, ok: false, text: other ? takenOverText(m.name) : STOPPED_TEXT });
+  if (!se || !queued) return;
   const text = `Your ${m.name} call from the host didn’t go through: ${STOPPED_TEXT}`;
   // By the call’s turn and id, so a host that sends it again, unanswered, leaves one notice (Delivery’s retryId).
   const retryId = `host-refusal ${m.turn} ${m.id}`;

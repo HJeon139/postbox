@@ -66,10 +66,12 @@
 // files (broker-files.mjs), the turn folder’s records (broker-records.mjs) and their replay (broker-replay.mjs), and
 // Codex’s approvals (broker-codex.mjs).
 
+import { RELAY_PREFIX } from '../../../shared/remote-protocol.mjs';
 import { checkWrite, watchCodex } from './broker-codex.mjs';
 import { inFlight } from './broker-offline.mjs';
 import { driverLost, onHello, onMessage } from './broker-postbox.mjs';
 import { stopTurn } from './broker-prompts.mjs';
+import { note } from './broker-records.mjs';
 import { load } from './broker-replay.mjs';
 import { shimConnection } from './broker-shim.mjs';
 import { saveSnapshot } from './broker-snapshot.mjs';
@@ -110,12 +112,16 @@ export function createBroker(o) {
     message: (m, reply) => onMessage(b, m, reply),
     /** @param {(type: string, body: Record<string, unknown>) => void} send */
     hello: (send) => onHello(b, send),
-    /** The driving Postbox went away (not replaced by the same one): its unsettled reads are answered from the snapshot at once. */
-    driverLost: () => driverLost(b),
+    /** The driving Postbox went away (not replaced by the same one): its unsettled reads (and on a takeover, asked calls) settle now. @param {string} [reason] */
+    driverLost: (reason) => driverLost(b, reason),
     /** Replays every turn folder’s records, and starts watching the held Codex turns still running. @param {{ turn: string, state: string }[]} turns */
     load: (turns) => load(b, turns),
-    /** Before a turn’s runner starts: its snapshot, sent before `start`, goes into the new folder. @param {string} turn */
-    async starting(turn) {
+    /** Before a turn’s runner starts: its driving Postbox’s instance (#612) and its pending snapshot go into the new folder. @param {string} turn @param {string | null} [instance] */
+    async starting(turn, instance) {
+      if (typeof instance === 'string' && !instance.startsWith(RELAY_PREFIX)) {
+        b.drivers.set(turn, instance);
+        await note(b, turn, 'tools', { op: 'driver', id: '-', instance });
+      }
       const snap = b.pendingSnapshots.get(turn);
       if (snap) await saveSnapshot(b, turn, snap);
     },

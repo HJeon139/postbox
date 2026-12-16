@@ -9,7 +9,7 @@ import { hostOf } from './placement.mjs';
 import { hasJobs } from './turns-jobs.mjs';
 import { linkOf, listen, needHost, releaseHost } from './turns-need.mjs';
 import { openCards } from './turns-prompt-cards.mjs';
-import { ON_HOST, remoteOf, remotes, send, updateRemote } from './turns-shared.mjs';
+import { ON_HOST, rememberEnded, remoteOf, remotes, send, updateRemote } from './turns-shared.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Stop} Stop */
@@ -80,6 +80,8 @@ export function stopConfirmed(rts, turn, unkilled = false) {
   if (!s) return;
   rts.stopping.delete(turn);
   dropStop(rts, s.sessionId, turn);
+  // A queued call of its own can still come from the host, after a takeover, and is this Postbox’s to refuse (#612).
+  if (s.sessionId) rememberEnded(rts, turn, s.sessionId);
   // Its session was removed meanwhile: its host’s record lets it go (#1796).
   if (s.kept) rts.rt.store.emit('host.forget', { id: s.hostId, stopEnded: turn });
   // With run clocks on, a clock that paused or expired while this turn could still run on the host hears it’s over. One

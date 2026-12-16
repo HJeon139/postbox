@@ -98,7 +98,7 @@ async function startTurn(d, c, m) {
     if (e.code === 'EEXIST') return failStart('turn-exists', `There’s already a turn ${m.turn} on this host.`);
     throw e;
   }
-  if (!(await launch(d, m, ready, failStart))) return;
+  if (!(await launch(d, m, ready, failStart, c.instance))) return;
   // `started` means the runner is up (the protocol): its socket answers, so a `write` right after it reaches the
   // runner, and messages on a channel are handled in order, so one sent before this answer waits for it.
   const up = await runnerUp(d, m.turn);
@@ -187,15 +187,15 @@ async function writeAttachments(dir, list = []) {
  * nothing ran, so the folder goes, and the same turn can be started again.
  * @param {Daemon} d @param {any} m
  * @param {{ node: string, dir: string, agents: { dir: string, isolated?: string } | null, record: object }} ready
- * @param {FailStart} failStart
+ * @param {FailStart} failStart @param {string | null | undefined} [instance]
  */
-async function launch(d, m, { node, dir, agents, record }, failStart) {
+async function launch(d, m, { node, dir, agents, record }, failStart, instance) {
   try {
     for (const f of m.files) await fsp.writeFile(`${dir}/${f.name}`, f.text, { mode: FILE_MODE, flag: 'wx' });
     await writeAttachments(dir, m.attachments);
     // The turn’s own token for its shims, so one turn’s shim can’t speak for another’s (broker-shim.mjs’s hello).
     await fsp.writeFile(`${dir}/${TURN_FILES.shimToken}`, randomBytes(32).toString('hex'), { mode: FILE_MODE, flag: 'wx' });
-    await d.brk.starting?.(m.turn);
+    await d.brk.starting?.(m.turn, instance);
     // An Isolated persona’s own Kiro home keeps no memory, as the one Postbox owns on the laptop (#479). Postbox
     // leaves the host account’s Kiro settings alone.
     if (agents?.isolated) await kiroMemoryOff(agents.isolated);
