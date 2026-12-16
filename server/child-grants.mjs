@@ -20,6 +20,15 @@ export function childrenOf(rt, personaId) {
   return own.flatMap((c) => [c, ...childrenOf(rt, c.persona.id)]);
 }
 
+/** The worktrees of the children here now. @param {any} rt @returns {import('./child-worktree.mjs').Place[]} */
+export const placesOf = (rt) => children(rt).flatMap(({ persona }) => persona.child.place ?? []);
+
+/** The children a session started, and theirs. @param {any} rt @param {string} sessionId @returns {any[]}  their sessions */
+export function under(rt, sessionId) {
+  const own = children(rt).filter(({ persona }) => persona.child.by === sessionId);
+  return own.flatMap(({ se }) => [se, ...under(rt, se.id)]);
+}
+
 /** An agent’s grants changed: its children’s change with them, theirs by the same signal. @param {any} rt @param {any} persona */
 export function passGrants(rt, persona) {
   for (const c of children(rt)) if (c.persona.child.parent === persona.id) rt.personas.update(c.persona.id, grantsOf(persona));
@@ -28,22 +37,27 @@ export function passGrants(rt, persona) {
 /** What a save changes for a session: all of it for the agent saved, and only what it may do for a child’s. @param {any} persona  the session’s @param {string} id  the agent saved @param {any} patch */
 export const savedFor = (persona, id, patch) => ({ ...persona, ...(persona.id === id ? patch : grantsOf(patch)) });
 
+/** A session’s rules or folders as a save would leave them, to see what it changes before it’s made. @typedef {{ id: string, rules?: any, addDirs?: string[] }} Saved */
+
 const LISTS = /** @type {const} */ (['allow', 'ask', 'deny']);
 
 /**
  * The rules the person made for this conversation, for one of its agents: a child has its parent’s, and its own from
- * cards answered for it. @param {any} rt @param {any} se @returns {{ allow: string[], ask: string[], deny: string[] }}
+ * cards answered for it. @param {any} rt @param {any} se @param {Saved} [saved]
+ * @returns {{ allow: string[], ask: string[], deny: string[] }}
  */
-export function rulesOf(rt, se) {
+export function rulesOf(rt, se, saved) {
   const up = rt.store.pending.persona(se?.personaId)?.child;
   const above = up && rt.store.pending.session(up.by);
-  const parents = above ? rulesOf(rt, above) : { allow: [], ask: [], deny: [] };
-  return /** @type {any} */ (Object.fromEntries(LISTS.map((k) => [k, [...new Set([...parents[k], ...(se?.rules?.[k] ?? [])])]])));
+  const own = (saved?.id === se?.id && saved?.rules) || se?.rules;
+  const parents = above ? rulesOf(rt, above, saved) : { allow: [], ask: [], deny: [] };
+  return /** @type {any} */ (Object.fromEntries(LISTS.map((k) => [k, [...new Set([...parents[k], ...(own?.[k] ?? [])])]])));
 }
 
-/** The folders the person added for this conversation, the same way. @param {any} rt @param {any} se @returns {string[]} */
-export function addDirsOf(rt, se) {
+/** The folders the person added for this conversation, the same way. @param {any} rt @param {any} se @param {Saved} [saved] @returns {string[]} */
+export function addDirsOf(rt, se, saved) {
   const up = rt.store.pending.persona(se?.personaId)?.child;
   const above = up && rt.store.pending.session(up.by);
-  return [...new Set([...(above ? addDirsOf(rt, above) : []), ...(se?.addDirs ?? [])])];
+  const own = (saved?.id === se?.id && saved?.addDirs) || se?.addDirs;
+  return [...new Set([...(above ? addDirsOf(rt, above, saved) : []), ...(own ?? [])])];
 }

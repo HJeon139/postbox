@@ -5,7 +5,7 @@
 
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { escapeRegExp } from '../shared/regex.mjs';
 import { gitTimeoutFor } from './adapters/agent-worktree.mjs';
 import { exists, gitsReason, removeWorktree } from './adapters/worktree-state.mjs';
@@ -102,6 +102,24 @@ async function copySettings(from, to) {
 
 /** Whether a path is a folder or in it. @param {string} path @param {string} folder */
 const within = (path, folder) => path === folder || path.startsWith(`${folder}${sep}`);
+
+/**
+ * Where a folder is in the children’s copies of it, and in theirs. @param {Place[]} places @param {string} folder @returns {string[]}
+ */
+export function copiesOf(places, folder) {
+  return places.flatMap((p) => {
+    const top = p.repos.find((repo) => within(folder, repo));
+    if (!top || within(folder, p.dir)) return [];
+    const copy = join(p.dir, relative(top, folder));
+    return [
+      copy,
+      ...copiesOf(
+        places.filter((x) => x !== p),
+        copy,
+      ),
+    ];
+  });
+}
 
 /**
  * The task with each path to the parent’s folder turned into the same one in the child’s copy: an agent names files as it

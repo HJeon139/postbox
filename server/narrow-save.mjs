@@ -9,7 +9,7 @@
 // process ends as Stop ends it, with Stop’s record of its jobs. With no process running work, nothing is asked.
 
 import { narrows } from './adapters/claude-grant.mjs';
-import { childrenOf, savedFor } from './child-grants.mjs';
+import { addDirsOf, childrenOf, rulesOf, savedFor, under } from './child-grants.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { probeContext } from './live-admit.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -29,7 +29,7 @@ function workOf(rt, sessionId, execution) {
 /**
  * Checks a save before it’s made. `change` edits a turn’s context as the save would (its persona, rules or folders).
  * Returns what to run once the save is made: nothing, or, confirmed, the Stop of each process it narrows.
- * @param {any} rt @param {string[]} sessionIds @param {(ctx: any) => void} change @param {boolean} confirmed
+ * @param {any} rt @param {string[]} sessionIds @param {(ctx: any, se: any) => void} change @param {boolean} confirmed
  */
 export function guardNarrowing(rt, sessionIds, change, confirmed) {
   const hits = [];
@@ -44,7 +44,7 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
     if (!execution.outlived && !work.length) continue;
     const before = probeContext(rt, se, execution);
     const after = probeContext(rt, se, execution);
-    change(after);
+    change(after, se);
     const { now, next } = execution.control.grant(rt.s.sessions[id] ?? se, before, after);
     // The save itself narrows (before to after), and what it leaves narrows the process’s own grant: a save that changes
     // no grant asks nothing, even while the process runs on a grant a save before it narrowed.
@@ -62,6 +62,18 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
     for (const h of hits) rt.stop(h.id, { by: 'you', jobs: 'stop' });
   };
 }
+
+/**
+ * Checks a save of a conversation’s rules or folders for one agent: what it would leave that agent, and each child under
+ * it, whose rules and folders are its parent’s too. @param {any} rt @param {import('./child-grants.mjs').Saved} saved @param {boolean} confirmed
+ */
+export const guardConversation = (rt, saved, confirmed) =>
+  guardNarrowing(
+    rt,
+    [saved.id, ...under(rt, saved.id).map((/** @type {any} */ se) => se.id)],
+    (ctx, se) => Object.assign(ctx, { rules: rulesOf(rt, se, saved), addDirs: addDirsOf(rt, se, saved) }),
+    confirmed,
+  );
 
 /**
  * Whether the grant a turn would start with now is narrower than the one the process started with. A save narrowed it
