@@ -80,9 +80,9 @@ async function longTitle(fn) {
 
 test('#60 each agent’s row says its state, the model that answered and the effort, marked in words when the model differs', async ({ page }) => {
   await open(page, `#/t/${room.id}`);
-  await seesText(row(page, 'indexer'), 'indexer · idle Sonnet 5.5, not Opus 5.5 · medium effort');
+  await seesText(row(page, 'indexer'), 'indexer · idle Claude Code Sonnet 5.5, not Opus 5.5 · medium effort');
   // Before its first turn, the model and effort it’s set to.
-  await seesText(row(page, 'researcher'), 'researcher · idle Opus 5.5 · high effort');
+  await seesText(row(page, 'researcher'), 'researcher · idle Claude Code · Opus 5.5 · high effort');
   // A mock agent has no model or effort.
   await seesText(row(page, 'critic'), 'critic mock · idle');
 });
@@ -326,7 +326,7 @@ test.describe('1280 px', () => {
     const m = await fitted(page, 'one agent, 1280 px');
     expect(m.drop).toBe('');
     expect(m.titleFull && m.projectFull, 'the title and the project are shown in full').toBe(true);
-    await seesText(row(page, 'indexer'), 'indexer · idle Opus 5.5 · medium effort');
+    await seesText(row(page, 'indexer'), 'indexer · idle Claude Code · Opus 5.5 · medium effort');
   });
 
   test('#72 the top bar refits when the window changes, and a state word changing doesn’t move it', async ({ page }) => {

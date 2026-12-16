@@ -105,7 +105,7 @@ export function paintTree(n, se, fresh) {
   const tree = treeOf(se);
   const subagents = subagentsOf(se);
   const open = paintToggle(n, se, subagents.length);
-  ringFor(open ? { ...se, subagents: [] } : se, 'sm', n.querySelector('.agent-line pb-ring'));
+  ringFor(open ? { ...se, subagents: [] } : se, 'mark', n.querySelector('.agent-line pb-ring'));
   const subs = /** @type {HTMLElement} */ (n.querySelector('.agent-subs'));
   subs.hidden = !tree.length && !open;
   if (fresh || subs.dataset.sig !== treeSig(tree)) {

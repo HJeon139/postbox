@@ -12,7 +12,7 @@
 // topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
 // started it, with what it was asked and what it’s doing now, a line each, without hover.
 
-import { chipEffort, chipModel } from '/shared/agent-facts.mjs';
+import { BACKEND_NAMES, chipEffort, chipModel } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf, mockMarker } from './agent-facts.mjs';
@@ -23,7 +23,8 @@ import { agentsHeaderButtons } from './agents-header.mjs';
 import { childOf, childStop, nested, openChild, paintChild } from './child-agents.mjs';
 import { client, headerOf, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
-import { needsAnother } from './needs-mine.mjs';
+import { paintMark } from './harness-mark.mjs';
+import { needsAnother, needsMe } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
 import { hostLine, hostOf, turnLine } from './remote.mjs';
 import { ringFor } from './ring.mjs';
@@ -109,7 +110,7 @@ function agentRow(se, depth) {
     onclick: () => (child ? openChild(se) : openSettings('personas', se.personaId)),
   });
   // Its ring is made once and kept, so its animation keeps running; the words beside it repaint.
-  const ring = ringFor(se, 'sm');
+  const ring = ringFor(se, 'mark');
   ring.dataset.session = se.id;
   button.append(h('span.name'));
   const n = h(
@@ -140,18 +141,40 @@ function paintRow(n, se, depth, fresh = false) {
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const words = stateWords(agentState(se));
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there]);
+  const backend = S().personas[se.personaId]?.backend;
+  const harness = f.mock ? '' : BACKEND_NAMES[backend];
+  const differs = Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
+  const needs = needLine(se);
+  // “Out of quota until 3:10 PM” is two lines, or the time would be cut off.
+  const [first, second] = state.startsWith('out of quota until ') ? ['out of quota', `Back at ${state.slice('out of quota until '.length)}`] : [state, null];
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs]);
   paintTree(n, se, fresh);
+  paintMark(n.querySelector('.ring-slot'), backend);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   fill(
     n.querySelector('.agent-btn .name'),
-    h('span', { title: state }, h('b', se.handle), mockMarker(se), h('span.agent-state', ` · ${state}`)),
-    runs ? h('span.sub', runs) : null,
+    // One line, and a second only for what there is to read. What it runs on is its ring’s mark, and with the model and
+    // effort in its name, which shows on hover; they get the line when its last turn ran on others than it’s set to (#60).
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), mockMarker(se), h('span.agent-state', ` · ${first}`)),
+    harness ? h('span.sr-only', `${harness}${differs ? '' : ` · ${runs}`}`) : null,
+    differs ? h('span.sub', runs) : null,
+    second ? h('span.sub', second) : null,
+    needs ? h('span.sub.need-line', needs) : null,
     hostBadge(se),
     there ? h('span.sub.host-turn', there) : null,
     joined ? h('span.sub', joined) : null,
   );
+}
+
+/**
+ * What an agent asks of the person, under its name, when a card stopped it: “Asks to run npm test”. Its open blocks have
+ * a line of their own (open-asks.mjs). @param {any} se
+ */
+function needLine(se) {
+  if (!needsMe(se) || se.needs?.kind !== 'permission') return null;
+  const text = String(se.needs.text ?? '').replace(`@${se.handle} `, '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**

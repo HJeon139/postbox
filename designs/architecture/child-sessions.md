@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (15 December 2026): step 1 is built: a Claude Code agent on this computer can start one. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. **What’s next:** the compact rows, then step 2, the redirect.
+**Where it stands** (15 December 2026): step 1 is built: a Claude Code agent on this computer can start one. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** step 2, the redirect.
 
 ## Why
 
@@ -129,17 +129,17 @@ Without the redirect, an agent asked to “use a subagent” used its own, with 
 - **In the conversation,** one line when a child starts and the same line when it ends, which links what it did.
 - **In the mention menu** while it’s open.
 
-**The rows get smaller for everyone,** since a room now holds more of them. Measured in the app on 15 December 2026 at the sidebar’s width of 231 px, a row is 47 px and two lines, whatever its agent does. Proposed, and drawn in the app’s own page with its own ring:
+**The rows get smaller for everyone,** since a room now holds more of them. Measured in the app on 15 December 2026 at the sidebar’s width of 231 px:
 
-| | Today | Proposed |
+| | Before | Now |
 |---|---|---|
-| An agent’s row | 47 px | 32 px, and 30 px for a child |
+| An agent’s row | 47 px | 32 px |
 | First line | Name and state | The same |
-| Second line | Always: the model and effort | Only when there’s something to read: what it needs from the person, when its quota comes back, a host that’s away |
+| Second line | Always: the model and effort | Only when there’s something to read: what it needs from the person, when its quota comes back, its host, or that its last turn ran on another model or effort than it’s set to (#60) |
 | The ring | Its context and state | The same, larger, with the harness’s mark in the middle |
 | The model and effort | On the row | On hover, in the row’s name for a screen reader, and on the Personas page |
 
-The mark says the harness, which the model’s name says today: Claude’s burst, Codex’s prompt, Antigravity’s arch and Kiro’s ghost. Each is one color, the text’s own, with no border or background (the owner’s choice, 15 December 2026), so the only color in a ring is its state’s. Each is the vendor’s own drawing, not a copy of ours, as a vector, and each vendor’s terms for it are checked before it ships. A mark never carries anything alone: the harness is in the row’s accessible name.
+The mark says the harness, which the model’s name says today: Claude’s burst, Codex’s prompt, Antigravity’s arch and Kiro’s ghost. Each is one color, the text’s own, with no border or background (the owner’s choice, 15 December 2026), so the only color in a ring is its state’s. Each is the vendor’s own drawing, from its own app or CLI (`app/marks/`): a vector, but for Antigravity’s, which ships only as a small image. Each vendor’s terms for its mark are still to check. A mark never carries anything alone: the harness is in the row’s accessible name.
 
 This is what [#228](https://github.com/HJeon139/postbox/issues/228) asked for and didn’t have then. It removed copies of agents that did the work out of sight, under the same names. A child has its own name, is shown under the agent that started it, and goes when it’s done.
 
@@ -186,7 +186,7 @@ The guide’s “only the person adds agents” changes with them (`server/adapt
 
 Each step is a change of its own that leaves every agent working.
 
-1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built,** but for the compact rows, which are a change of their own.
+1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built.**
 2. **The redirect for Claude Code.** After it, moving a subagent to the background (#2373) has nothing left to move, and goes.
 3. **Any harness:** a parent on each of the four, a child on each of the four, and the other three redirects, each checked against its real CLI first.
 4. **Hosts.** A child runs where its parent does.

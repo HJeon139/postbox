@@ -38,7 +38,7 @@ const STATE_WORD = {
   'background-wait': 'Waiting on background work',
 };
 const STATE_VAR = { idle: '--st-idle', think: '--st-think', gen: '--st-gen', tool: '--st-tool', needs: '--accent', failed: '--alert' };
-const RING_SIZES = { xs: [4.5, 1.75, 3, 2], sm: [6, 2, 3.5, 2], lg: [10, 3, 5, 3] };
+const RING_SIZES = { xs: [4.5, 1.75, 3, 2], sm: [6, 2, 3.5, 2], lg: [10, 3, 5, 3], mark: [10.5, 2.5, 3, 2] }; // mark: with room for a harness’s mark inside (harness-mark.mjs)
 const NS = 'http://www.w3.org/2000/svg';
 export const stateWord = (s) => STATE_WORD[s] ?? 'Idle';
 

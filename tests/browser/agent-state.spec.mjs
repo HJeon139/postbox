@@ -93,8 +93,9 @@ test('an agent’s row says when it is out of quota, retrying, needs you or fail
   // Its harness ran out of quota, with the reset time it gave.
   const reset = Date.now() + 3 * 3600_000;
   arrange.setSession(app.rt, indexer.id, { quota: { until: reset } });
-  await expect(words(page, indexer)).toHaveText(` · out of quota until ${clockOf(reset)}`);
-  await row.sizeHolds('out of quota');
+  await expect(words(page, indexer)).toHaveText(' · out of quota');
+  // When it’s back has a line of its own, where the row’s one line would cut it off.
+  await expect(button(page, indexer).locator('.name .sub')).toHaveText(`Back at ${clockOf(reset)}`);
   arrange.setSession(app.rt, indexer.id, { quota: null });
 
   // Its provider failed its turn for a while, and Postbox tries it again on its own at a set time (#1713): the row says

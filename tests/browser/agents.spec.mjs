@@ -145,8 +145,8 @@ test('a conversation’s agents are a section in the sidebar, above Direct messa
   expect(order).toEqual(['Agents', 'Direct messages', 'Rooms']);
   const rows = (await page.locator('.rail .agent-row .agent-btn').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   expect(rows.length).toBe(2);
-  expect(rows[0]).toBe('indexer · idle Opus 5.5 · medium effort');
-  expect(rows[1]).toMatch(/^researcher · idle Opus 5\.5 · \w+ effort$/);
+  expect(rows[0]).toBe('indexer · idle Claude Code · Opus 5.5 · medium effort');
+  expect(rows[1]).toMatch(/^researcher · idle Claude Code · Opus 5\.5 · \w+ effort$/);
   // The list is named by its heading, and each row says it opens a dialog.
   await expect(page.locator('.rail .agent-rows')).toHaveAccessibleName('Agents');
   await expect(row(page, 'indexer')).toHaveAttribute('aria-haspopup', 'dialog');
