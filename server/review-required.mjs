@@ -7,6 +7,7 @@ import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/revi
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { nextTurn, tellAuthor } from './review-turns.mjs';
+import { wokeOf } from './turn-marks.mjs';
 
 /** The most names a list holds, as the catalog says it (shared/catalog.mjs). */
 const NAMES = 50;
@@ -21,16 +22,38 @@ export function takeRequired(block) {
   return { block: rest, names: required };
 }
 
+/** The other agents in an author’s conversation, whom its review may name. @param {any} apps @param {any} author @returns {any[]} */
+const othersHere = (apps, author) =>
+  apps.sessions.pendingIn(apps.threads.conversationToWrite(author.threadId)).filter((/** @type {any} */ s) => !s.retiredFork && s.id !== author.id);
+
+/** @param {any[]} here */
+const canName = (here) => `It can name ${namesOf([...here.map((s) => s.handle), '“you” for the person'])}.`;
+
+/**
+ * Who must approve a new review: those it names; nobody named, the person, when they asked for this turn or are alone
+ * with its author. In a turn another agent or the author’s own wake started, with other agents here, that was a guess,
+ * and it left a status update waiting on a person who was away (#1613): the author is asked who decides.
+ * @param {any} apps @param {any} author  its session @param {any} names  null for none @param {any} turn
+ * @returns {ReturnType<typeof namedReviewers> | null}
+ */
+export function newReviewers(apps, author, names, turn) {
+  if (names !== null) return namedReviewers(apps, author, names);
+  const unasked = Boolean(wokeOf(turn).woke) || turn?.kind === 'cli';
+  const here = unasked ? othersHere(apps, author) : [];
+  if (!here.length) return null;
+  return {
+    message: `This review doesn’t say who must approve it, and the person didn’t ask for this turn. Set required: an agent for what an agent can judge, “you” for what only the person can decide. ${canName(here)} If nobody needs to approve it, as with a status update, write it as a message.`,
+  };
+}
+
 /**
  * The reviewers a list names, agents in its order and the person last, or why it can’t be one. A name is read without
  * its @, in any case. @param {any} apps @param {any} author  its session @param {any} names
  * @returns {{ required: { who: string, handle?: string }[] } | { message: string }}
  */
 export function namedReviewers(apps, author, names) {
-  const here = apps.sessions
-    .pendingIn(apps.threads.conversationToWrite(author.threadId))
-    .filter((/** @type {any} */ s) => !s.retiredFork && s.id !== author.id);
-  const can = `It can name ${namesOf([...here.map((/** @type {any} */ s) => s.handle), '“you” for the person'])}.`;
+  const here = othersHere(apps, author);
+  const can = canName(here);
   if (!Array.isArray(names) || names.length > NAMES || names.some((n) => typeof n !== 'string'))
     return { message: `required is a list of up to ${NAMES} names, such as ["${here[0]?.handle ?? 'critic'}", "you"]. ${can}` };
   if (!names.length) return { message: `required names no one. ${can} Left out, it’s the person alone.` };

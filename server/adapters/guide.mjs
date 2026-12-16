@@ -217,7 +217,7 @@ export function guideText(limits = LIMITS) {
 Use the forms below whether or not the person asked for a block:
 - Options to pick from → a choice, not a numbered list; prose weighing options still ends with a choice of what to do next. If options make different things, start each description with what the person gets (“You get the chat”), and list each in the fallback.
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
-- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked to approve it, or decides; agents to judge it.
+- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; else agents. Never status.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
 - A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Move it on with update_block as items finish, and close every step as done or failed before your turn ends; one left running shows as stalled. Give each parallel subagent its own step.
 - A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
