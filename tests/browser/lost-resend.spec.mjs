@@ -70,7 +70,7 @@ test('#442 a turn out of quota marks every agent on its backend in its row, and 
     throw withQuota(new Error('You’ve hit your usage limit.'), { until });
   });
   rt.sendMessage(t.id, { text: '@researcher which dates are riskiest?' });
-  for (const se of [researcher, indexer]) await expect(page.locator(`#agent-row-${se.id} .name .sub`)).toContainText('Back at');
+  for (const se of [researcher, indexer]) await expect(page.locator(`#agent-row-${se.id} .name .sub`)).toContainText('Out of quota until');
   await expect(page.locator('.agent-state', { hasText: 'needs you' })).toHaveCount(0);
   // Each ring says out of quota, and isn’t a button to what the agent needs, since it needs nothing.
   for (const se of [researcher, indexer]) {

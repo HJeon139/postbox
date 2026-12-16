@@ -50,6 +50,23 @@ for (const colorScheme of /** @type {const} */ (['dark', 'light']))
     expect(masks.size).toBe(4);
   });
 
+test('the row shows the model it’s set to; its state is its ring, and in words for who can’t see that', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const [se] = arrange.sessionsIn(app.rt, room.id);
+  const shown = row(page, 0).locator('.agent-btn .agent-model');
+  await expect(shown).toHaveText(/^ · \S/);
+  const model = await shown.textContent();
+  for (const state of ['Reading the shelf', 'idle']) {
+    arrange.setSession(app.rt, se.id, state === 'idle' ? { state, currentStep: '' } : { state: 'tool', currentStep: state });
+    await expect(row(page, 0).locator('.agent-btn')).toHaveAccessibleName(new RegExp(state));
+    await expect(row(page, 0).locator('.agent-btn .name > span').first()).toHaveAttribute('title', new RegExp(`^${state}`, 'i'));
+    await expect(shown).toHaveText(String(model));
+    const box = await row(page, 0).locator('.agent-state').boundingBox();
+    expect(box?.width, 'the word itself takes no room').toBeLessThanOrEqual(1);
+  }
+});
+
 test('what a card asks of the person is the row’s second line, and goes with the answer', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);

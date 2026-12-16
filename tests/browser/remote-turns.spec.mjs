@@ -49,7 +49,7 @@ test('#120 the agents list says each remote agent’s host, when it was last hea
   // A turn its host hasn’t confirmed stopped may still run there: the agent reads as stopping, not running (#1442).
   await expect.soft(row(page, 'stopper').locator('.agent-state')).toHaveText(' · stopping');
   // Codex’s `auto`, and a Claude model a Codex persona kept, read as Codex’s default.
-  await expect.soft(row(page, 'cx')).toContainText('Codex’s default · medium effort');
+  await expect.soft(row(page, 'cx')).toContainText(/Codex’s default · .* medium effort/);
   await expect.soft(row(page, 'cx')).not.toContainText('Opus');
 });
 

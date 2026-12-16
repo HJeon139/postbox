@@ -152,12 +152,12 @@ Without the redirect, an agent asked to “use a subagent” used its own, with 
 | | Before | Now |
 |---|---|---|
 | An agent’s row | 47 px | 32 px |
-| First line | Name and state | The same |
+| First line | Name and state | Name and the model it’s set to. The ring shows the state, and it’s in words on hover and for a screen reader |
 | Second line | Always: the model and effort | Only when there’s something to read: what it needs from the person, when its quota comes back, its host, or that its last turn ran on another model or effort than it’s set to (#60) |
 | The ring | Its context and state | The same, larger, with the harness’s mark in the middle |
-| The model and effort | On the row | On hover, in the row’s name for a screen reader, and on the Personas page |
+| The effort | On the row | On hover, in the row’s name for a screen reader, and on the Personas page |
 
-The mark says the harness, which the model’s name says today: Claude’s burst, Codex’s prompt, Antigravity’s arch and Kiro’s ghost. Each is one color, the text’s own, with no border or background (the owner’s choice, 15 December 2026), so the only color in a ring is its state’s. Each is the vendor’s own drawing, from its own app or CLI (`app/marks/`): a vector, but for Antigravity’s, which ships only as a small image. Each vendor’s terms for its mark are still to check. A mark never carries anything alone: the harness is in the row’s accessible name.
+The mark says the harness, which the model’s name says today: Claude’s burst, Codex’s prompt, Antigravity’s arch and Kiro’s ghost. Each is one color, the text’s own, with no border or background (the owner’s choice, 15 December 2026), so the only color in a ring is its state’s. Each is the vendor’s own drawing, from its own app or CLI (`app/marks/`): a vector, but for Antigravity’s, which ships only as a small image. They’re there to say which harness an agent runs on, and Postbox claims no tie to the vendors. The owner decided to keep them on that ground (15 December 2026), and to take one out if its vendor objects. A mark never carries anything alone: the harness is in the row’s accessible name.
 
 This is what [#228](https://github.com/HJeon139/postbox/issues/228) asked for and didn’t have then. It removed copies of agents that did the work out of sight, under the same names. A child has its own name, is shown under the agent that started it, and goes when it’s done.
 

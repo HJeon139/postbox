@@ -30,11 +30,11 @@ test('#1975 an agent whose model changed while its process runs on shows the new
   arrange.setSession(app.rt, se.id, { lastModel: 'claude-opus-5-5', lastEffort: 'medium', liveProcess: { model: 'claude-opus-5-5', effort: 'medium' } });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  await expect(row(page, 'runner')).toHaveText(/Opus 5\.5 · medium effort$/);
+  await expect(row(page, 'runner')).toHaveText(/^runner · Opus 5\.5 · .* medium effort$/);
   // The person changes the model, as the settings sheet saves it.
   app.rt.updatePersona(p.id, { model: 'claude-sonnet-5-5' });
   await expect(row(page, 'runner')).toHaveText(/Opus 5\.5, Sonnet 5\.5 next · medium effort$/);
   // The process exits: the next turn runs the new model, and the row says so.
   endLiveProcess(app.rt, se.id);
-  await expect(row(page, 'runner')).toHaveText(/Sonnet 5\.5 · medium effort$/);
+  await expect(row(page, 'runner')).toHaveText(/^runner · Sonnet 5\.5 · .* medium effort$/);
 });

@@ -1,7 +1,7 @@
-// The agents in a conversation (#105): one row each in the sidebar with its ring, name, state, what it runs with and its
-// open asks. Its name opens its persona sheet, the one place its settings change; what an agent does (Stop, Compact,
-// Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one place and one
-// scope.
+// The agents in a conversation (#105): one row each in the sidebar with its ring, name, model and open asks, and its
+// state in words on hover. Its name opens its persona sheet, the one place its settings change; what an agent does
+// (Stop, Compact, Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one
+// place and one scope.
 //
 // An agent whose turns run on a host (#120) says so in its row: the host, the connection in words, when
 // Postbox last heard from it, and a turn there that’s stopping, lost or waiting to be resumed (app/js/remote.mjs).
@@ -12,7 +12,7 @@
 // topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
 // started it, with what it was asked and what it’s doing now, a line each, without hover.
 
-import { BACKEND_NAMES, chipEffort, chipModel } from '/shared/agent-facts.mjs';
+import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf, mockMarker } from './agent-facts.mjs';
@@ -133,7 +133,8 @@ function agentRow(se, depth) {
 function paintRow(n, se, depth, fresh = false) {
   paintChild(n, se, depth);
   const f = factsOf(se);
-  const runs = f.mock ? '' : [chipModel(f), chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean).join(' · ');
+  const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
+  const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');
   const joined = joinedWhy(se);
   // Where it runs, for an agent on a host, and how its turn there stands when that needs saying.
   const where = [hostLine(se), hostOf(se)?.short];
@@ -143,10 +144,11 @@ function paintRow(n, se, depth, fresh = false) {
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
+  const model = f.mock ? '' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
-  // “Out of quota until 3:10 PM” is two lines, or the time would be cut off.
-  const [first, second] = state.startsWith('out of quota until ') ? ['out of quota', `Back at ${state.slice('out of quota until '.length)}`] : [state, null];
+  // The ring shows the state; when a quota comes back is a time no ring can.
+  const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
   const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs]);
   paintTree(n, se, fresh);
   paintMark(n.querySelector('.ring-slot'), backend);
@@ -154,12 +156,14 @@ function paintRow(n, se, depth, fresh = false) {
   n.dataset.sig = sig;
   fill(
     n.querySelector('.agent-btn .name'),
-    // One line, and a second only for what there is to read. What it runs on is its ring’s mark, and with the model and
-    // effort in its name, which shows on hover; they get the line when its last turn ran on others than it’s set to (#60).
-    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), mockMarker(se), h('span.agent-state', ` · ${first}`)),
-    harness ? h('span.sr-only', `${harness}${differs ? '' : ` · ${runs}`}`) : null,
+    // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614). Its state is its ring, and in
+    // words for a screen reader and on hover, with its harness and effort. A second line is only for what there is to
+    // read, such as that its last turn ran on others than it’s set to (#60).
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), mockMarker(se), model && h('span.agent-model', ` · ${model}`)),
+    h('span.agent-state.sr-only', ` · ${state}`),
+    harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
     differs ? h('span.sub', runs) : null,
-    second ? h('span.sub', second) : null,
+    back ? h('span.sub', { 'aria-hidden': 'true' }, back) : null,
     needs ? h('span.sub.need-line', needs) : null,
     hostBadge(se),
     there ? h('span.sub.host-turn', there) : null,

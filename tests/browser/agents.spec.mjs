@@ -145,8 +145,8 @@ test('a conversation’s agents are a section in the sidebar, above Direct messa
   expect(order).toEqual(['Agents', 'Direct messages', 'Rooms']);
   const rows = (await page.locator('.rail .agent-row .agent-btn').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   expect(rows.length).toBe(2);
-  expect(rows[0]).toBe('indexer · idle Claude Code · Opus 5.5 · medium effort');
-  expect(rows[1]).toMatch(/^researcher · idle Claude Code · Opus 5\.5 · \w+ effort$/);
+  expect(rows[0]).toBe('indexer · Opus 5.5 · idle · Claude Code · medium effort');
+  expect(rows[1]).toMatch(/^researcher · Opus 5\.5 · idle · Claude Code · \w+ effort$/);
   // The list is named by its heading, and each row says it opens a dialog.
   await expect(page.locator('.rail .agent-rows')).toHaveAccessibleName('Agents');
   await expect(row(page, 'indexer')).toHaveAttribute('aria-haspopup', 'dialog');
@@ -185,7 +185,7 @@ test('a change in the sheet applies from the agent’s next turn', async ({ page
 test('switched to another backend in the sheet, an agent’s row names the new model and effort, not the old backend’s', async ({ page }) => {
   arrange.setSession(app.rt, indexer.id, { lastModel: 'claude-opus-5-5', lastEffort: 'medium' });
   await open(page, `#/t/${planning.id}`);
-  await expect(row(page, 'indexer')).toHaveText(/Opus 5\.5 · medium effort$/);
+  await expect(row(page, 'indexer')).toHaveText(/^indexer · Opus 5\.5 · .* medium effort$/);
   await row(page, 'indexer').click();
   await sheet(page).getByLabel('Backend', { exact: true }).selectOption('kiro-cli');
   await sheet(page).getByLabel('Model', { exact: true }).fill('claude-sonnet-5-5');
@@ -193,7 +193,7 @@ test('switched to another backend in the sheet, an agent’s row names the new m
   await sheet(page).getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => personaNamed('indexer').backend).toBe('kiro-cli');
   await page.keyboard.press('Escape');
-  await expect(row(page, 'indexer')).toHaveText(/Sonnet 5\.5 · low effort$/);
+  await expect(row(page, 'indexer')).toHaveText(/^indexer · Sonnet 5\.5 · .* low effort$/);
 });
 
 // ── Actions are commands to the agent ───────────────────────────────────────────────────

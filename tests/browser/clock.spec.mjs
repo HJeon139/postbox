@@ -25,8 +25,8 @@ const now = new Date();
 const NEXT_HALF_PAST = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 30);
 
 for (const [locale, shown, reset, quota] of [
-  ['en-US', /^12:30\sAM$/, /^12:30 am$/, /^Back at 12:30\sAM$/],
-  ['en-GB', /^00:30$/, /^00:30$/, /^Back at 00:30$/],
+  ['en-US', /^12:30\sAM$/, /^12:30 am$/, /^Out of quota until 12:30\sAM$/],
+  ['en-GB', /^00:30$/, /^00:30$/, /^Out of quota until 00:30$/],
 ]) {
   test.describe(locale, () => {
     test.use({ locale, timezoneId: 'UTC', viewport: { width: 375, height: 812 } });
