@@ -26,7 +26,7 @@ export function settleChild(rt, sessionId) {
   const persona = se && rt.store.pending.persona(se.personaId);
   if (persona?.child && !rt.store.writable && !rt.closing) return void whenWritable(rt, () => settleChild(rt, sessionId));
   if (!persona?.child || rt.closing || rt.delivery.leaving.has(sessionId) || working(rt, se)) return;
-  const waits = waitsFor(rt, se, persona.child);
+  const waits = waitsFor(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
   const failed = se.state === 'failed';
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? se.currentStep : '');

@@ -197,23 +197,6 @@ export const PENDING = {
   // which its session joins, and who answers in it, read as a topic opened behind a held commit leaves them (#1292).
   // deletedFrom: whether an agent left the conversation, which decides who answers or writes a
   // summary (#283), maybe behind a held commit.
-  'side-threads.mjs': [
-    'agentWake',
-    'agentWake',
-    'agentWake',
-    'endChain',
-    'endChain',
-    'dropWakes',
-    'threadPersona',
-    'threadPersona',
-    'deletedFrom',
-    // the side thread whose line it updates, maybe opened behind a held commit (#623), and its items
-    'bumpSideLink',
-    'bumpSideLink',
-    'bumpSideLink',
-    // the session whose last messages it keeps, maybe written behind a held commit (#623)
-    'recordAgentMessage',
-  ],
   // A thread’s apps, removed in a sweep; and the threads’ members and sessions it erases, maybe made behind a held commit.
   'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
   // The thread a turn answers in, as deliver chose it from pending, and the topic a turn's end settles: a topic

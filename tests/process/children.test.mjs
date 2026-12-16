@@ -200,10 +200,19 @@ test('an empty task, and a turn stopped while the worktree is made, start nothin
 
 test('a child whose task ended as Postbox stopped closes at the next start, and one whose parent is gone closes too', async () => {
   const r = setup();
+  let finish = () => {};
+  r.play.child.push(async (c) => {
+    await new Promise((done) => {
+      finish = () => done(undefined);
+    });
+    c.text('Done.');
+  });
   start(r);
   const child = await until(() => r.child(), 'the child');
   const se = /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.personaId === child.id));
   r.rt.delivery.leaving.add(se.id); // as if Postbox stopped before it could close it
+  await until(() => r.turns.some((x) => x.who === 'child'), 'its turn');
+  finish();
   await until(() => r.turns.some((x) => x.who === 'child') && !r.rt.turns.has(se.id), 'its turn to end');
   await sleep(30);
   assert.ok(r.child(), 'still here');

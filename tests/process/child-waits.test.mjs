@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { waitsFor } from '../../server/child-waits.mjs';
 import { withQuota } from '../../server/harness-failure.mjs';
 import { setup, sleep, start, until } from './child-room.mjs';
 
@@ -156,4 +157,54 @@ test('one out of quota goes on at the reset; with no reset time, it failed', asy
   start(f);
   await f.gone();
   assert.equal(f.line().state, 'failed');
+});
+
+test('what it looks at is what came since the child did, however long the room', async () => {
+  const r = setup();
+  const critic = sessionOf(r, 'critic');
+  const old = Array.from({ length: 50_000 }, (_, i) => ({
+    id: `en_${i}`,
+    sessionId: critic.id,
+    threadId: r.t.id,
+    source: 'mention',
+    from: 'planner',
+    text: 'x',
+    at: i,
+    state: 'delivered',
+    takenBy: 'turn_0',
+  }));
+  let reads = 0;
+  const counted = (/** @type {any[]} */ came) =>
+    new Proxy([...old, ...came], {
+      get(list, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+        return Reflect.get(list, key, list);
+      },
+    });
+  let answer = () => {};
+  r.play.critic.push(async (c) => {
+    await new Promise((done) => {
+      answer = () => done(undefined);
+    });
+    c.text('Tabs.');
+  });
+  r.play.child.push(async (c) => c.text('@critic tabs or spaces?'));
+  start(r);
+  await until(() => turnsOf(r, 'critic').length, 'the question');
+  await waits(r);
+  const inbox = r.rt.delivery.inbox.bind(r.rt.delivery);
+  // With its question there, and as one it never asked, whose inbox is read to where the child came.
+  for (const [came, what] of /** @type {const} */ ([
+    [inbox(critic.id), 'an answer from critic'],
+    [[], undefined],
+  ])) {
+    reads = 0;
+    r.rt.delivery.inbox = (/** @type {string} */ id) => (id === critic.id ? counted(came) : inbox(id));
+    const waiting = waitsFor(r.rt, childSession(r), r.child());
+    r.rt.delivery.inbox = inbox;
+    assert.equal(waiting?.what, what);
+    assert.ok(reads > 0 && reads < 60, `${reads} entries read`);
+  }
+  answer();
+  await r.gone();
 });
