@@ -1,10 +1,10 @@
 // A call to Antigravity’s tools names each parameter once, as the tool’s schema spells it. Postbox’s hook refuses any other,
-// and says so, since it decides by those names (server/adapters/agy-paths.mjs, unclearName).
+// and says so, since it decides by those names (server/remote/host/agy-paths.mjs, unclearName).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decideAgyTool } from '../server/adapters/agy-hook.mjs';
-import { unclearName } from '../server/adapters/agy-paths.mjs';
+import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
+import { unclearName } from '../server/remote/host/agy-paths.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const ws = tempDir('pb-agy-names-');

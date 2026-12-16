@@ -16,7 +16,7 @@ import { claimAhead } from '../turn-work.mjs';
 import { linkOf } from './turns-need.mjs';
 import { cardOf, isOpen, isQuestion, openCards, permissionCards, questionParts } from './turns-prompt-cards.mjs';
 import { replayCeiling, replayed } from './turns-replay.mjs';
-import { ENDED_TEXT, key, ON_HOST, remoteOf, send, updateRemote } from './turns-shared.mjs';
+import { ENDED_TEXT, key, ON_HOST, remoteOf, send, sessionOfTurn, unowned, updateRemote } from './turns-shared.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Live} Live */
@@ -40,7 +40,9 @@ export function onPrompt(rts, hostId, m) {
   }
   const live = rts.byTurn.get(m.turn);
   if (!live || live.rt.closed) {
-    if (!card) send(link, 'answer', { turn: m.turn, prompt: m.id, result: { behavior: 'deny', message: 'The turn has ended.' } });
+    // One of a turn Postbox doesn’t know isn’t denied: it may wait for another Postbox to take the host back (#612).
+    if (!card && !unowned(rts, sessionOfTurn(rts, m.turn), m.turn))
+      send(link, 'answer', { turn: m.turn, prompt: m.id, result: { behavior: 'deny', message: 'The turn has ended.' } });
     return;
   }
   // As on the laptop (server/mcp.mjs), a backend that asks another way gets no card. Its shim, started with

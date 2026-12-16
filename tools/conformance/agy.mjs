@@ -5,10 +5,10 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { agyHookCommand } from '../../server/adapters/agy-hook-check.mjs';
 import { AGY_RULES_LIMIT, agyPlugin, agySkillFiles, writeAgyPlugin } from '../../server/adapters/agy-plugin.mjs';
 import { AGY_SERVER } from '../../server/adapters/agy-settings.mjs';
 import { agyRules } from '../../server/adapters/antigravity-cli.mjs';
+import { agyHookCommand } from '../../server/remote/host/agy-hook-check.mjs';
 import { markedGuide, newMarker, withProbeHome } from './probe-home.mjs';
 import { sandboxEnv } from './sandbox-env.mjs';
 

@@ -39,8 +39,9 @@
 import { promises as fsp } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { ACK_FILE, AGENT_RECORD, emptySwept, INSTALLED, lstat, readAck, readJson, serial, sha256, turnDir, unlink, writeAtomic } from './cleanup-files.mjs';
+import { writeAgentPlugin } from './cleanup-plugin.mjs';
 import { daemonHolds, retire, rootProblem } from './cleanup-root.mjs';
-import { dropAgentFile, tidy } from './cleanup-turn.mjs';
+import { dropOutside, tidy } from './cleanup-turn.mjs';
 
 export { ACK_FILE, AGENT_RECORD, START_GRACE_MS } from './cleanup-files.mjs';
 export { compareVersions, LOCK_FRESH_MS } from './cleanup-root.mjs';
@@ -70,11 +71,13 @@ export function createCleanup({ home, version, paths: p, now = Date.now, log = (
     deletedSize: (turn) => deletedSize(cl, turn),
     /** @param {string} turn @param {{ dir: string, name: string, text: string }} file */
     writeAgentFile: (turn, file) => serial(cl, () => writeAgentFile(cl, turn, file)),
-    /** Removes a turn’s agent file now: a start that failed after writing it. @param {string} turn */
-    dropAgentFile: (turn) =>
+    /** @param {string} turn @param {Parameters<typeof writeAgentPlugin>[2]} plugin */
+    writeAgentPlugin: (turn, plugin) => serial(cl, () => writeAgentPlugin(cl, turn, plugin)),
+    /** Removes a turn’s agent file or plugin now: a start that failed after writing it. @param {string} turn */
+    dropOutside: (turn) =>
       serial(cl, async () => {
         const dir = await turnDir(cl, turn);
-        if (dir) await dropAgentFile(cl, turn, dir);
+        if (dir) await dropOutside(cl, turn, dir);
       }),
     /** One turn, as it ends. @param {string} turn */
     turnEnded: (turn) =>
@@ -170,7 +173,7 @@ async function removeAll(cl, signal) {
   if (bad) throw new Error(bad);
   for (const turn of await fsp.readdir(p.turns).catch(() => [])) {
     const dir = await turnDir(cl, turn);
-    if (dir) await dropAgentFile(cl, turn, dir).catch((e) => cl.log(`Couldn’t remove turn ${turn}’s agent file: ${e.message}`));
+    if (dir) await dropOutside(cl, turn, dir).catch((e) => cl.log(`Couldn’t remove what turn ${turn} wrote outside its folder: ${e.message}`));
   }
   for (const name of await fsp.readdir(p.root).catch(() => [])) {
     if (!INSTALLED.test(name) || name === cl.version) continue;

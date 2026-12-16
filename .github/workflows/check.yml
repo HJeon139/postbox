@@ -119,26 +119,24 @@ jobs:
 
   # The browser specs on Playwright Test (#303), on the Chromium build its version pins. They include the demo’s
   # accessibility gate: axe-core on every scene, at 1280 and 375 px in both themes (tests/browser/demo-a11y.spec.mjs).
-  # Every spec runs twice, normally and with the server’s events 300 ms late. One after the other in one job, the two
-  # passes took 709 and 801 s, and the job 19 to 30 minutes, the longest wait on every pull request. Here each pass is
-  # split five ways by spec file (Playwright’s --shard), and the demo’s accessibility spec runs on two runners of its
-  # own, two of its four groups each. Playwright shards by how many tests, in file order, so the four groups all fell in
-  # the first third: there they took 95 to 204 s, as their axe checks shared four cores, and the shard 378 s, while the
-  # other two took 149 to 219 s. It was split three ways until those shards took 13 to 20 minutes and one ran out of its
-  # 20 with every finished spec passing (#2270). All fourteen run at once, each on its own runner.
+  # Each run is one pass: on a pull request with the server’s events 300 ms late, which shows what depends on their
+  # order, and on main without the delay. So both passes are green on what release.yml releases, and neither run is done
+  # twice (#2356). With both on each pull request, after the check job, a green run took 21 minutes at least and 14 of
+  # the 20 or so runners GitHub gives at once: of 60 failed runs, 11 failed in the late pass alone, and 6 in the plain
+  # one alone, nearly all of those on a spec’s own timing.
+  # It doesn’t wait for the check job, so one run reports what both find.
   browser-specs:
-    name: Browser specs (${{ matrix.pass }}, ${{ startsWith(matrix.shard, 'demo') && matrix.shard || format('{0}/5', matrix.shard) }})
-    needs: [check, changes]
+    name: Browser specs (${{ github.event_name == 'push' && 'plain' || 'late' }}, ${{ matrix.shard == 'demo' && 'demo' || format('{0}/8', matrix.shard) }})
+    needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    # A fifth of a pass is about eight to twelve minutes, setup included.
+    # An eighth of the specs is about eight minutes, setup included.
     timeout-minutes: 20
     strategy:
       # A failing shard doesn’t cancel the others, so one run reports every failure.
       fail-fast: false
       matrix:
-        pass: [plain, late]
-        shard: [1, 2, 3, 4, 5, demo-1, demo-2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, demo]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -149,27 +147,33 @@ jobs:
       - name: Install Playwright’s Chromium
         uses: ./.github/actions/playwright-chromium
       - name: Browser specs
-        # Half the demo’s groups, or a fifth of the other specs.
+        # Every eighth spec file, or the demo’s accessibility spec on a runner of its own. Not Playwright’s --shard: it
+        # cuts the list into runs of neighbors by how many tests they hold, and a feature’s slow specs are neighbors, so
+        # one shard took half as long again as another.
         run: |
-          case "$SHARD" in
-            demo-*) npx playwright test demo-a11y --shard="${SHARD#demo-}/2" ;;
-            *) npx playwright test --shard="$SHARD/5" --grep-invert 'demo-a11y\.spec' ;;
-          esac
+          if [ "$SHARD" = demo ]; then
+            specs=tests/browser/demo-a11y.spec.mjs
+          else
+            specs=$(ls tests/browser/*.spec.mjs | grep -v /demo-a11y | awk -v n="$SHARD" 'NR % 8 == n % 8')
+          fi
+          echo "$specs"
+          npx playwright test ${specs:?no specs for this shard}
         env:
           SHARD: ${{ matrix.shard }}
           # Empty for the plain pass, which the server reads as no lag. It also picks the report’s file in check-logs/
-          # (playwright.config.mjs); each shard uploads its own copy, below.
-          POSTBOX_STREAM_LAG: ${{ matrix.pass == 'late' && '300' || '' }}
+          # (playwright.config.mjs); each shard uploads its own copy, below. The 300 comes first: GitHub reads '' as
+          # false, so `push && '' || '300'` would be 300 on main too.
+          POSTBOX_STREAM_LAG: ${{ github.event_name != 'push' && '300' || '' }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: check-logs-${{ matrix.pass }}-${{ matrix.shard }}
+          name: check-logs-${{ matrix.shard }}
           path: check-logs/
           retention-days: 14
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces-${{ matrix.pass }}-${{ matrix.shard }}
+          name: playwright-traces-${{ matrix.shard }}
           path: test-results/
           retention-days: 14
 
@@ -189,7 +193,7 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           SPECS: ${{ needs.browser-specs.result }}
         run: |
-          if [ "$SPECS" = success ]; then echo "Every shard of both passes passed."; exit 0; fi
+          if [ "$SPECS" = success ]; then echo "Every shard passed."; exit 0; fi
           if [ "$CHANGES" = success ] && [ "$DOCS_ONLY" = true ] && [ "$SPECS" = skipped ]; then
             echo "Docs only: no browser spec reads them, so none ran."; exit 0
           fi

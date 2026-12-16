@@ -55,22 +55,32 @@ async function setupBox(page, id, name, help) {
   return box;
 }
 
+/** The choice of your Claude Code setup, which must be visible, with its name and its help. */
+async function setupChoice(page, id, help) {
+  const choice = page.locator(`#${id}`);
+  await expect(choice).toBeVisible();
+  await expect(choice).toHaveRole('combobox');
+  await expect(choice).toHaveAccessibleName('Your Claude Code setup');
+  await expect(choice, 'its help text').toHaveAccessibleDescription(help);
+  return choice;
+}
+
 test('#57 the persona editor shows both setup controls, with help, works from the keyboard, and saves them', async ({ page }) => {
-  const persona = app.rt.createPersona({ handle: 'checker', backend: 'claude-code' });
-  expect.soft([persona.usesHostSetup, persona.canPublish], 'a new persona uses your setup and can’t publish').toEqual([true, false]);
+  // One from before the choice (#2346) loads everything, and says so.
+  const persona = app.rt.createPersona({ handle: 'checker', backend: 'claude-code', usesHostSetup: true });
+  expect.soft(persona.canPublish, 'a new persona can’t publish').toBe(false);
   await personas(page);
   // Pick its row, then Edit in the list’s bar (#1735).
   await page.locator('li[role="option"]', { has: page.locator('b', { hasText: /^checker$/ }) }).click();
   await page.getByRole('button', { name: 'Edit checker', exact: true }).click();
-  const setup = await setupBox(page, 'pe-setup', 'Uses your Claude Code setup', /skills, commands, plugins and permission rules/);
-  await expect.soft(setup, 'Isolated keeps the folder’s local file').toHaveAccessibleDescription(/folder’s local file, where Always allow saves/);
-  await expect.soft(setup, 'on by default').toHaveAttribute('aria-checked', 'true');
+  const choice = await setupChoice(page, 'pe-setup', /plugins, skills and connectors from your claude\.ai account/);
+  await expect(choice).toHaveValue('all');
   const publish = await setupBox(page, 'pe-publish', 'Can publish outside Postbox', /artifacts, and connectors that post or send/);
   await expect.soft(publish, 'off by default').toHaveAttribute('aria-checked', 'false');
-  // Keyboard: Space and Enter toggle, and Tab moves from one to the other.
-  await setup.focus();
-  await page.keyboard.press('Space');
-  await expect.soft(setup, 'Space turns it off').toHaveAttribute('aria-checked', 'false');
+  await choice.selectOption({ label: 'Nothing of yours' });
+  await expect.soft(choice, 'Isolated keeps the folder’s local file').toHaveAccessibleDescription(/folder’s local file, where Always allow saves/);
+  // Keyboard: Tab moves from one to the other, and Enter toggles the box.
+  await choice.focus();
   await page.keyboard.press('Tab');
   await focusIs(page, 'checkbox: Can publish outside Postbox');
   await page.keyboard.press('Enter');
@@ -90,8 +100,8 @@ test('#57 the persona editor shows both setup controls, with help, works from th
 test('#57 the new-agent sheet shows both, with their defaults, on the real backend it picks', async ({ page }) => {
   await personas(page);
   await page.locator('.dialog').getByRole('button', { name: 'New agent', exact: true }).click();
-  const setup = await setupBox(page, 'na-setup', 'Uses your Claude Code setup', /skills, commands, plugins and permission rules/);
-  await expect(setup).toHaveAttribute('aria-checked', 'true');
+  const choice = await setupChoice(page, 'na-setup', /CLAUDE\.md, permission rules, skills, plugins and MCP servers on the computer it runs on/);
+  await expect(choice, '#2346 what claude.ai adds stays out').toHaveValue('lean');
   const publish = await setupBox(page, 'na-publish', 'Can publish outside Postbox', /artifacts, and connectors that post or send/);
   await expect(publish).toHaveAttribute('aria-checked', 'false');
 });
@@ -174,7 +184,7 @@ test('#207 the persona editor lists Postbox’s skills and yours, all ticked; un
   await page.locator('li[role="option"]', { has: page.locator('b', { hasText: /^drawer$/ }) }).click();
   await page.getByRole('button', { name: 'Edit drawer', exact: true }).click();
   await expect.soft(skillRow(page, 'grill-me'), 'it opens as saved').toHaveAttribute('aria-checked', 'false');
-  await page.locator('#pe-setup').click();
+  await page.locator('#pe-setup').selectOption('none');
   await expect(skillRow(page, 'grill-me'), 'Isolated doesn’t load yours').toHaveCount(0);
   await expect(skillRow(page, 'postbox:visual-explainer'), 'but loads Postbox’s').toHaveCount(1);
 });

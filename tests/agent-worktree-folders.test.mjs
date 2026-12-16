@@ -9,10 +9,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { branchFor, turnFolders, worktreeNote, worktreesRootFor } from '../server/adapters/agent-worktree.mjs';
-import { decideAgyTool } from '../server/adapters/agy-hook.mjs';
 import { AGY_RULES_LIMIT } from '../server/adapters/agy-plugin.mjs';
 import { agyRules } from '../server/adapters/antigravity-cli.mjs';
 import { agentGuide } from '../server/adapters/guide.mjs';
+import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A data folder with an agent’s worktree under it, and a project folder beside it. */

@@ -12,7 +12,7 @@ import { OUTCOME_LATER } from './block-update.mjs';
 import { otherAuthor } from './review-authors.mjs';
 import { notPlaced } from './review-copies.mjs';
 import { noneOutdated, withoutRecords } from './review-person.mjs';
-import { namedReviewers, takeRequired } from './review-required.mjs';
+import { newReviewers, takeRequired } from './review-required.mjs';
 import { skipsOf } from './review-skips.mjs';
 import { standsText } from './review-stands.mjs';
 import { nextTurn } from './review-turns.mjs';
@@ -42,8 +42,8 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   block = withAppIntent(block);
   const { block: sent, names } = takeRequired(block);
   const v = validateSent(withoutRecords(sent), { imageOrigins: apps.config.imageOrigins });
-  const list = v.ok && names !== null ? namedReviewers(apps, se(), names) : null;
-  if (list && 'message' in list) return { ok: false, message: `${list.message} The block wasn’t shown.` };
+  const list = v.ok && v.block.type === 'review' ? newReviewers(apps, se(), names, turn) : null;
+  if (list && 'message' in list) return { ok: false, message: `${list.message} The block wasn’t shown.`, ...(list.wakes ? { wakes: true } : {}) };
   // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
   // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
   // catalog took, of a type or version it doesn’t know, still shows its fallback.

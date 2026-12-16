@@ -155,7 +155,7 @@ export const CASES = {
     models: {
       ok: { harness: 'claude-code' },
       bad: [
-        [{ harness: 'antigravity-cli' }, /models\.harness must be one of claude-code, kiro-cli, codex/],
+        [{ harness: 'mock' }, /models\.harness must be one of claude-code, kiro-cli, codex, antigravity-cli/],
         [{ harness: 'claude-code', path: '/tmp/x' }, /“path” isn’t a field of models/],
       ],
     },

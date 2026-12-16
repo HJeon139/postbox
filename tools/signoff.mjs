@@ -7,7 +7,7 @@
 //      the merge passes Biome and the project lints;
 //   4. GitHub’s checks: every check main’s rules require, CodeQL included, passed on the head (tools/signoff-checks.mjs,
 //      part A2). The full browser passes are CI’s: the required check “Demo in Chrome, with accessibility checks”
-//      passes only when every shard of both passed, so this step reads them rather than running them here.
+//      passes only when every shard passed, so this step reads it rather than running them here.
 // A failed step doesn’t stop the ones after it, so one run reports every problem. It exits with the first failed
 // step’s number, and ends with one summary line to quote in a hand-back. It only reads from GitHub: no label, comment
 // or push.

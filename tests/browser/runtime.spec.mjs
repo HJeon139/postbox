@@ -142,12 +142,12 @@ test('#59 reopened, a server turned off is still off; Isolated says only Postbox
   await editor(page, p.id);
   await expect(server(page, 'claude.ai Google Drive')).toHaveAttribute('aria-checked', 'false');
   await page.locator('#pe-setup').focus();
-  await page.keyboard.press('Space');
+  await page.locator('#pe-setup').selectOption('none');
   await expect(page.locator('.dialog [data-server]'), 'the list gives way').toHaveCount(0);
   await expect(page.locator('.dialog fieldset', { has: page.locator('legend', { hasText: /^MCP servers$/ }) })).toContainText(
     'isolated, so only Postbox’s own server loads',
   );
-  await expect(page.locator('#pe-setup'), 'focus stays on the setup checkbox').toBeFocused();
+  await expect(page.locator('#pe-setup'), 'focus stays on the setup choice').toBeFocused();
 });
 
 test('#59 #60 #5 the new-agent sheet lists your servers, all on, Effort after Model, and agents.outside unticked with what a tick means', async ({ page }) => {

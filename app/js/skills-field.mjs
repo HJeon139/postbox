@@ -81,7 +81,7 @@ export function skillsField(st, paint, { idp, personaId = null, projectId = null
 function skillsHelp(only, isolated) {
   if (only === 'postbox') return 'Postbox gives this backend only its own skills. Untick one to keep it from loading for this agent.';
   if (isolated) return 'It’s isolated, so only Postbox’s skills and the project’s load. Untick one to keep it from loading for this agent.';
-  return 'They load as in your terminal, with Postbox’s own. Untick one to keep it from loading for this agent.';
+  return 'Yours load beside Postbox’s own. Untick one to keep it from loading for this agent.';
 }
 
 /** The list, or why there isn’t one yet. */
