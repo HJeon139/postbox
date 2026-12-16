@@ -13,7 +13,8 @@ import { namesAll, parseMentions } from '../shared/text.mjs';
 function agentsHere(rt, threadId) {
   const here = rt.sessions.pendingIn(rt.threads.conversationToWrite(threadId)).filter((/** @type {any} */ se) => !se.retiredFork);
   const personas = here.map((/** @type {any} */ se) => rt.persona(se.personaId));
-  return personas.filter((/** @type {any} */ p) => p && !p.retired).map((/** @type {any} */ p) => p.handle);
+  // Not a temporary agent, which is there for its one task (children.mjs): its own name still reaches it.
+  return personas.filter((/** @type {any} */ p) => p && !p.retired && !p.child).map((/** @type {any} */ p) => p.handle);
 }
 
 /**

@@ -14,7 +14,7 @@ import { backTo } from './reply-back.mjs';
  * @property {string} threadId
  * @property {string} [itemId]  the item it comes from, when there is one
  * @property {string} [text]  its own text, for an entry with no item
- * @property {'person'|'mention'|'review'|'answer'|'scheduled'|'command'|'check'|'event'|'notice'} source
+ * @property {'person'|'mention'|'review'|'answer'|'scheduled'|'command'|'check'|'event'|'task'|'result'|'notice'} source
  * @property {string} [from]  the sender’s handle, or “you” for the person; none for Postbox
  * @property {number} at
  * @property {boolean} [resend]
@@ -32,6 +32,8 @@ const SOURCE_NOTE = {
   command: ', a command',
   check: ', a check of your work',
   event: ', from an app',
+  task: ', your task',
+  result: ', the end of the task you gave it',
 };
 
 /**

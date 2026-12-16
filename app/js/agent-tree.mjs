@@ -2,6 +2,7 @@
 // side or topic thread, and the subagents at work in its turn (#73), which are its only children: there are no forks
 // (#228).
 
+import { childOf } from './child-agents.mjs';
 import { api, busy, hrefOf, S, stopSession } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
@@ -9,6 +10,7 @@ import { navigate, say, toast } from './ui.mjs';
 
 /** The entry nested under an agent’s row before its subagents (#121): its own turn, when that’s in a side or topic thread. */
 export function treeOf(se) {
+  if (childOf(se)) return []; // a temporary agent is always at work in its own thread, which its row opens (#1614)
   const here = se.sideTurn && S().threads[se.sideTurn.threadId];
   return here ? [{ se, thread: here, by: se.sideTurn.by }] : [];
 }

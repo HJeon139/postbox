@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (15 December 2026): proposed, nothing built. The owner asked for it and decided the points below that day (“Decided”). **What’s next:** the owner’s yes to the changes in [intent.md](../intent.md) (“What changes in intent.md”), then step 1.
+**Where it stands** (15 December 2026): step 1 is built: a Claude Code agent on this computer can start one. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. **What’s next:** the compact rows, then step 2, the redirect.
 
 ## Why
 
@@ -26,7 +26,7 @@ By the owner, 15 December 2026:
 2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. A later mention tells its author that it’s gone, and to ask its parent.
 3. **A child can run on any harness the person is signed in to,** with no card.
 4. **A child always works in a git worktree of its own.**
-5. **Stop on an agent stops its children.** Send now doesn’t.
+5. **Stop on an agent stops its children,** also once its own turn is over, as it usually is by then (`@planner /stop`). Nothing wakes the agent, and its next turn says which children were stopped with it, or it goes on waiting for them. Send now doesn’t.
 6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
 7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
 8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s mark, in one color, inside the ring.
@@ -89,34 +89,38 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 
 | What’s still to come | What ends the wait | Its parent is told |
 |---|---|---|
-| A teammate’s answer to its @-mention | The answer, which starts its next turn. Or that teammate’s turn ends with none, is stopped, or the teammate leaves | Only if the teammate can’t answer now: out of quota, failed, or its host out of reach |
+| A teammate’s answer to a question of its | The answer, which starts its next turn. Or that teammate’s turn ends with none, is stopped, or the teammate leaves | Only if the teammate can’t answer now: out of quota, failed, or its host out of reach |
 | The person’s answer, to a block, a card or a review | Their answer, or the card closing. “Needs you” shows it until then | Yes |
 | A wake it set | The wake, or its cancellation | Yes |
 | Its quota, with a reset time | The reset, when it goes on with its task. With no reset time it has failed, and closes | Yes |
 
 - **No timer ends a wait.** Each ends by itself or is in view. The child’s row is under its parent the whole time, with its own Stop, which the copies [#228](https://github.com/HJeon139/postbox/issues/228) removed never had.
 - **Its parent is told once of each reason, and isn’t woken,** since the only thing it can do is end the child with `stop_agent`. It reads this in its next turn. A parent that’s idle may have none for a while, which is fine: what waits on the person is in “needs you”.
+- **A question is an @-mention from a turn that did work, or the first one to that teammate.** What a child says after an answer is most often “thanks, nothing more”. In a run with real agents on three harnesses each thanks counted as a question, so a child whose task was done stayed, and answered thanks for three minutes until the person stopped it. A second question to the same teammate, in a turn that only wrote, is lost: the child’s result has it.
+- **What it says to its parent wakes no one, and comes with its result.** In that run a mention woke the parent seven seconds before the result did, with the worktree already gone, and it told the person it couldn’t confirm the work. A parent that asks its child something still gets the reply.
 - **A mention of its parent is its result, not a question.** In real runs children ended with “@planner, done”, and a child that waited for an answer to that would stay and chat. So a question for its parent goes in its result, after what it could do without the answer. The child is told so as it starts, and the result tells its parent to start another agent with the answer.
 
 ## Who it is, and what it may do
 
-**A child is a session with a parent, and no persona of its own.** Everything that asks a session for its persona (`Personas.forSession`) gets one worked out for a child at that moment: its parent’s persona as it is now, with the child’s name, harness and model. It’s never stored, so:
-- **A child can’t have more than its parent,** and the person narrowing the parent narrows its children from their next turn, as it does the parent. A process that’s running is asked about as the parent’s is (`server/narrow-save.mjs`).
-- The Personas page doesn’t fill with temporary agents.
+**A child is a member of the conversation, with a persona record of its own marked `child`** (`server/children.mjs`). So a mention, a turn, Stop, a card and a delete reach it as they reach any agent, and closing it is deleting it. No list of personas shows it, and `@all` leaves it out, since it’s there for its one task.
+- **What it may do is a copy of its parent’s grants,** changed whenever the parent’s are (`server/child-grants.mjs`). The person narrowing the parent narrows its children, and a running process is asked about as the parent’s is (`server/narrow-save.mjs`).
+- **It doesn’t have its parent’s instructions,** as a harness’s subagent doesn’t. The task says what it needs.
 
-The conversation’s own rules are the parent’s too: allowed, ask and denied. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
+The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). Confirmed, that work stops, and the child goes on with its task, told why. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
 
 **Its cards are the person’s as any agent’s are.** They name it and its parent.
 
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 
-**What bounds it.** Each start counts toward the room’s loop guard, as a wake does, so agents that start agents without end are stopped by the same guard. Besides that there are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
+**What bounds it.** Each start counts toward the room’s loop guard, as a wake does, and the count holds while a child is in the room, since its result wakes its parent. So agents that start agents without end are stopped by the same guard, one after another too. Besides that there are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
 
 ## Its files
 
 A child’s worktree starts from **a snapshot of its parent’s folder**: what’s committed, staged, changed and new. Without it, a child asked to review uncommitted work would see none. Postbox makes it through a copy of the index (`git add -A`, `write-tree`, `commit-tree` with `GIT_INDEX_FILE`), so the parent’s files, index and stash don’t change. Tried on 15 December 2026 with a staged change, a later one to the same file and a new file: the worktree had all three, and the parent’s status and diffs were the same before and after.
 
-- **Ignored files aren’t in it,** so no `.env` is copied, and `node_modules` isn’t there either. A child that needs dependencies installs them.
+- **A child is kept out of its parent’s folder.** In a real run the parent’s task named a file by its full path, and the child edited it there rather than in its copy. So such paths in the task become the same ones in the child’s copy, the child is told which folder is its own, and Claude Code’s `Edit` rule denies it the parent’s (not where the copy is inside it). A shell command can still reach it.
+- **Ignored files aren’t in it,** so a `.env` that git ignores isn’t copied, and `node_modules` isn’t there either. A child that needs dependencies installs them.
+- **A new file git doesn’t ignore is in it,** so a `.env` with no ignore rule is committed to the child’s branch, which is in the person’s repository alone. Postbox pushes nothing, and a push of that branch would carry it.
 - **At its end,** what it left uncommitted is committed to its branch, `postbox/brisk-otter`, as an Antigravity agent’s turn is today (`server/adapters/agent-worktree-commit.mjs`). The result names the branch and the files that differ from the snapshot. A child that changed nothing leaves no branch.
 - **The parent takes in the changes, with a command the result gives it:** `git diff-tree -p --binary <snapshot> <branch> | git apply`. Postbox doesn’t. It isn’t a merge: the branch starts from a commit of the parent’s uncommitted work, so git refuses to merge it over those same changes. The command carries only what the child changed, and puts in all of it or none: one change that no longer fits leaves every file as it was. So of two children that changed the same lines, the second is refused whole, and the parent makes that change by hand.
 - **The parent deletes the branch** once it has what it wants, with the command the result gives after that. One it never uses stays, since deleting it could lose work.
@@ -142,7 +146,7 @@ Without the redirect, an agent asked to “use a subagent” used its own, with 
 
 ## What the person sees
 
-- **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row opens its thread, and has its own Stop. A parent’s row counts its children and folds them.
+- **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row opens its thread, and has its own Stop.
 - **In the conversation,** one line when a child starts and the same line when it ends, which links what it did.
 - **In the mention menu** while it’s open.
 
@@ -197,13 +201,13 @@ The guide’s “only the person adds agents” changes with them (`server/adapt
 
 **It rests on** what each session has already: an inbox addressed by session, turns on any harness or host, a Stop, permission cards, and threads under a conversation that go when it’s deleted.
 
-**It breaks one assumption in many places:** that a room’s agents are its members, one per persona. Wakes, replies that go back, reviews, the room list and the mention menu each look an agent up by persona or handle among the members (`server/side-threads.mjs`, `server/mention-entries.mjs`, `server/reply-back.mjs`, `server/review-turns.mjs`, `Sessions.roomOf`, `app/js/mention-menu.mjs`). A child is a member of the room with a handle of its own, so a lookup by handle finds the right one. Each lookup by persona has to say whether it means the agent or its children too. Step 1 lists them in an inventory with a test that fails on a new one, as the readers of the live-turn map have (`tests/live-turn-readers.test.mjs`).
+**It breaks one assumption in many places:** that a room’s agents are its members, one per persona. Wakes, replies that go back, reviews, the room list and the mention menu each look an agent up by persona or handle among the members (`server/side-threads.mjs`, `server/mention-entries.mjs`, `server/reply-back.mjs`, `server/review-turns.mjs`, `Sessions.roomOf`, `app/js/mention-menu.mjs`). A child is a member with a handle and a persona record of its own, so each of them finds the right one, and the rule of one session per persona holds.
 
 ## The order
 
 Each step is a change of its own that leaves every agent working.
 
-1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. It measures what a child costs to start.
+1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built,** but for the compact rows, which are a change of their own.
 2. **The redirect for Claude Code.** After it, moving a subagent to the background (#2373) has nothing left to move, and goes.
 3. **Any harness:** a parent on each of the four, a child on each of the four, and the other three redirects, each checked against its real CLI first.
 4. **Hosts.** A child runs where its parent does.

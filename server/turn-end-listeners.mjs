@@ -5,6 +5,7 @@
 // modules do until the services they reach take its place.
 
 import { endFixes } from './apps.mjs';
+import { listenTasksOver } from './child-close.mjs';
 import { outlivesTurn } from './prompt-asker.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';
 import { postSummary } from './share-back.mjs';
@@ -52,6 +53,8 @@ export function listenTurnEnd(rt) {
   bus.on('turn.ended', ({ turn, se }) => {
     if (turn.threadId !== se.threadId) rt.summaries.settleThread(turn.threadId);
   });
+  // Last, and before the inbox hears the turn ended: a temporary agent whose task that was starts nothing more.
+  listenTasksOver(rt);
 }
 
 /**

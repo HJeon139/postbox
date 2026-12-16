@@ -3,6 +3,7 @@
 // Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each function here
 // takes the runtime first.
 
+import { stopChildren, stopWaiting } from './child-close.mjs';
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import { wakeAfterShutdown } from './live-wakes.mjs';
@@ -24,7 +25,7 @@ import { entriesFirst } from './turns.mjs';
 const STOPPED_BY = new Set(['you', 'shutdown', 'hung', 'clock', 'pause']);
 /**
  * @typedef {{ silent?: boolean, jobs?: 'stop' | 'keep', by: 'you' | 'shutdown' | 'hung' | 'clock' | 'pause', why?: string,
- *   sendNow?: boolean }} StopOptions
+ *   sendNow?: boolean, narrowed?: boolean }} StopOptions  narrowed: for a permission taken away (narrow-save.mjs)
  */
 
 /** What a waiting permission is told, by who stopped the turn: the person, or a run clock (server/run-clock.mjs). */
@@ -60,6 +61,12 @@ function stopReasonOf({ sendNow, by, kept }) {
 }
 
 /**
+ * Whether the agents it started stop with it, as its subagents do. Send now only changes its course, and a permission taken
+ * away its work: each child whose work that stops is stopped for it itself, and goes on. @param {StopOptions} opts
+ */
+const endsChildren = ({ sendNow, narrowed, by }) => !sendNow && !narrowed && by !== 'shutdown' && by !== 'hung';
+
+/**
  * Stop ends this agent’s turn and its subagents. Agents it woke keep running. Its process gets SIGINT, then SIGKILL,
  * and the session shows as stopping until it has exited: its next turn waits for that (#126).
  * jobs: what happens to the background jobs the turn started (#129): 'stop' them with it, or 'keep' them running,
@@ -75,14 +82,16 @@ function stopReasonOf({ sendNow, by, kept }) {
  * @param {StopOptions} opts
  */
 export function stop(rt, sessionId, opts) {
-  const { silent = false, jobs = 'stop', by, why, sendNow = false } = opts ?? /** @type {any} */ ({});
+  const { silent = false, jobs = 'stop', by, why, sendNow = false, narrowed = false } = opts ?? /** @type {any} */ ({});
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
+  if (endsChildren(opts)) void stopChildren(rt, sessionId);
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });
   const keep = jobs === 'keep' && !turn.remote ? jobsOf(rt, sessionId, turn) : [];
   turn.keepJobs = new Set(keep.map((j) => j.id));
   turn.stoppedBy = by;
+  turn.narrowed = narrowed;
   turn.stopReason = stopReasonOf({ sendNow, by, kept: keep.length > 0 });
   // Postbox is going: its exit starts nothing, as once it’s closing (turnExited).
   if (by === 'shutdown') turn.shutdown = true;
@@ -249,17 +258,18 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
 
 /**
  * Your Stop with no turn running, for a process that ran on past its turn: it asks about the process’s running jobs, as
- * for a turn, then stops it (live-stop.mjs). Nothing to stop otherwise.
+ * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, and it, if it’s one (child-close.mjs).
  * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs
  */
 function idleStop(rt, se, jobs) {
-  if (!rt.running.executionOf(se.id)?.outlived) return { stopped: false };
+  if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se) };
   const running = processJobs(rt, se.id);
   if (running.length && jobs !== 'stop' && jobs !== 'keep') {
     const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: null };
     rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
     return { ask };
   }
+  stopWaiting(rt, se);
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
 }
 

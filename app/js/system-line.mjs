@@ -4,6 +4,7 @@
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { amendedLine } from './amended.mjs';
+import { CHILD_LINES } from './child-line.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { scheduledWakeLine } from './scheduled-wake-line.mjs';
 
@@ -94,6 +95,6 @@ export function systemLine(it, _ctx) {
     case 'left':
       return h('div.col.sys-line', icon('agent', 'i-sm'), h('b', it.to), ' left');
     default:
-      return h('div.col.sys-line', it.text ?? '');
+      return CHILD_LINES[it.variant ?? '']?.(it) ?? h('div.col.sys-line', it.text ?? '');
   }
 }

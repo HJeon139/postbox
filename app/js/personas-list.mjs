@@ -30,13 +30,15 @@ export function personasList({ at, paint, edit, openNewAgent, closeSettings }) {
     at,
     name: 'pickedPersona',
     empty: 'No agents yet.',
-    rows: Object.values(S().personas).map((/** @type {any} */ p) => ({
-      key: p.id,
-      name: p.handle,
-      className: 'persona-row',
-      marks: [mockMarker(p), h('span.small.dim', `v${p.version ?? 1}`)],
-      facts: [p.remote?.hostId ? `On ${S().hosts?.[p.remote.hostId]?.name ?? 'a removed host'}` : null, p.retired ? 'Retired' : p.description],
-    })),
+    rows: Object.values(S().personas)
+      .filter((/** @type {any} */ p) => !p.child)
+      .map((/** @type {any} */ p) => ({
+        key: p.id,
+        name: p.handle,
+        className: 'persona-row',
+        marks: [mockMarker(p), h('span.small.dim', `v${p.version ?? 1}`)],
+        facts: [p.remote?.hostId ? `On ${S().hosts?.[p.remote.hostId]?.name ?? 'a removed host'}` : null, p.retired ? 'Retired' : p.description],
+      })),
     open: (r) => open(r.key),
     controls: (r) => {
       const p = r && S().personas[r.key];

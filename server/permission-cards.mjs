@@ -3,6 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { CARD_WAIT_MS } from '../shared/postbox-server.mjs';
+import { subagentOf, UNNAMED } from '../shared/subagent-words.mjs';
 import { cleanSaid, cutText } from '../shared/text-parts.mjs';
 import { adapterOf } from './adapters/adapter.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
@@ -168,7 +169,7 @@ export function resolvePermission(rt, threadId, itemId, action, values = {}) {
   if (it?.kind !== 'permission' || it.status !== 'open' || !rt.permissionWaits.has(itemId))
     throw httpError(409, 'That request was already answered, or the turn that asked has ended.');
   if (!['allow', 'always', 'edit', 'deny'].includes(action)) throw httpError(400, 'A permission request takes “allow”, “always”, “edit” or “deny”.');
-  const asked = `${it.who ? `@${it.handle}’s subagent (${it.who})` : `@${it.handle}`} to ${it.summary}`;
+  const asked = `${it.who ? subagentOf(`@${it.handle}`, it.who) : `@${it.handle}`} to ${it.summary}`;
   if (action === 'allow') {
     rt.threads.addItem(threadId, { kind: 'voice', text: `Allowed: ${asked}` });
     rt.settlePermission(itemId, 'allowed');
@@ -294,6 +295,6 @@ function writeOf(tool, input, detail, given) {
 /** The subagent behind a prompt, from the adapter’s stream (claude-stream.mjs, who), bounded; null for the agent itself. */
 function whoAsked(turn, agentId, toolUseId) {
   const ids = { agentId: agentId ? String(agentId) : null, toolUseId: toolUseId ? String(toolUseId) : null };
-  const name = turn.subagentName?.(ids) ?? (ids.agentId ? 'a subagent' : null);
+  const name = turn.subagentName?.(ids) ?? (ids.agentId ? UNNAMED : null);
   return name ? cutText(String(name), 40) : null;
 }

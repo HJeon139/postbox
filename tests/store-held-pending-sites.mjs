@@ -1,6 +1,7 @@
 // Where server code reads store.pending, by file and function, with the reason each read decides a write: the pending
 // sites tests/store-held-guard.test.mjs places. Moved out of that file, which had reached its length limit.
 
+import { CHILD_PENDING } from './store-held-pending-children.mjs';
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
 import { REVIEW_PENDING } from './store-held-pending-review.mjs';
@@ -108,7 +109,6 @@ export const PENDING = {
   // as the reply’s mark is written; and every session’s asks on a view. Each may be behind a held commit, as the reply is.
   'person-mentions.mjs': ['peopleAsked', 'keep', 'markAsks', 'readAsks', 'readAsks', 'readAsks', 'nextAsk'],
   'persona-create.mjs': ['createPersonaFor'], // the conversation a new agent joins, maybe started behind a held commit (#1292)
-  'mention-entries.mjs': ['mentionEntries'], // the session whose final reply makes entries, maybe made behind a held commit
   'held-session.mjs': ['heldSession'], // a delivery to a session just made behind a held commit waits until it's published (#796's class in sessions)
   'hosted-saved-folders.mjs': ['dropServerFolders'], // the conversations whose saved server folders a hosted start clears, as written (#1982)
   // A job's end: the list it leaves, whether a kept job still runs to hold the steps, and the steps to stall (#957).
@@ -133,6 +133,7 @@ export const PENDING = {
   // maybe written behind a held commit (#623).
   'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone', 'replyOf'], // replyOf: the reply an idle Stop’s line goes under, maybe added behind a held commit (#2182)
   'live-stop.mjs': ['processJobs', 'endLiveProcess', 'endLiveProcess', 'releaseHeld', 'watchIdleStop'], // endLiveProcess: the session and its persona whose process no longer runs on, maybe made behind a held commit. The rest: the jobs Stop keeps or stops with the process, maybe recorded behind a held commit; the session whose waiting messages go on, and whose “Stopping” settles, maybe made behind one
+  ...CHILD_PENDING,
   'live-wakes.mjs': ['wakeForStoppedJobs'], // the session the wake goes to, maybe made behind a held commit, as Delivery’s send reads it
   'narrow-save.mjs': ['guardNarrowing', 'guardNarrowing', 'narrowedSince', 'updatePersonaGuarded'], // the sessions a save reaches, each one’s probe turn and its conversation’s title for the confirm, and the session whose grant a save narrowed since its process started, maybe made behind a held commit
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
@@ -173,7 +174,6 @@ export const PENDING = {
   // conversation’s newest clock line, maybe just added, whether a holding clock still needs one.
   'run-clock-notes.mjs': ['clockNote', 'repairClockNote', 'repairClockNote'],
   // An agent changed or deleted, and a deleted agent’s sessions, any of them maybe made behind a held commit.
-  'personas.mjs': ['checked', 'update', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   ...DELETE_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
@@ -197,23 +197,6 @@ export const PENDING = {
   // which its session joins, and who answers in it, read as a topic opened behind a held commit leaves them (#1292).
   // deletedFrom: whether an agent left the conversation, which decides who answers or writes a
   // summary (#283), maybe behind a held commit.
-  'side-threads.mjs': [
-    'agentWake',
-    'agentWake',
-    'agentWake',
-    'endChain',
-    'endChain',
-    'dropWakes',
-    'threadPersona',
-    'threadPersona',
-    'deletedFrom',
-    // the side thread whose line it updates, maybe opened behind a held commit (#623), and its items
-    'bumpSideLink',
-    'bumpSideLink',
-    'bumpSideLink',
-    // the session whose last messages it keeps, maybe written behind a held commit (#623)
-    'recordAgentMessage',
-  ],
   // A thread’s apps, removed in a sweep; and the threads’ members and sessions it erases, maybe made behind a held commit.
   'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
   // The thread a turn answers in, as deliver chose it from pending, and the topic a turn's end settles: a topic
@@ -271,7 +254,7 @@ export const PENDING = {
   // session still waits for that schedule, which its fire or end clears: each maybe held behind a commit (#466).
   'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],
   // Stop's session as its own write of heldSteps left it, so Keep running's steps run on behind a held commit (#1042).
-  'turn-stop.mjs': ['stop', 'turnExited'],
+  'turn-stop.mjs': ['stop', 'turnExited', 'idleStop'],
   // Whether a newer tools-down note was set, maybe behind a held commit, before a turn that never reached its agent
   // gives back the one it took (#1171), with the notices it took (#1904). neverReached: whether a host turn’s link gave
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).

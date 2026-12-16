@@ -5,6 +5,7 @@
 // and wakes whom its replies mentioned, as its last step. Functions take the Runtime first, as waiting code does until
 // Turns is a service.
 
+import { listenChildren } from './child-close.mjs';
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
@@ -74,7 +75,13 @@ export function listenInbox(rt) {
     // Send now is the person’s change of course, not their Stop: the room goes on, so the author is woken.
     checkAsks(rt, turn.sessionId, { stopped: turn.stoppedBy === 'you' && turn.stopReason !== 'send-now' });
   });
+  lastOfAll(rt);
+}
+
+/** What waited for a turn’s end goes on, then a temporary agent whose task it ended closes. @param {any} rt */
+function lastOfAll(rt) {
   turnsOver(rt);
+  listenChildren(rt);
 }
 
 /**

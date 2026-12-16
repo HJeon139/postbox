@@ -151,6 +151,7 @@ export function processGone(rt, sessionId, execution, threadId = null) {
     );
   if (execution.stopped) stoppedLine(rt, execution);
   releaseHeld(rt, sessionId, execution);
+  rt.bus.emit('process.gone', { sessionId });
   // The limit ended it with jobs running: the agent is woken once, and told which (live-wakes.mjs).
   if (execution.atLimit) wakeForStoppedJobs(rt, sessionId, execution.atLimit.jobs, 'limit', { held: execution.atLimit.held });
 }

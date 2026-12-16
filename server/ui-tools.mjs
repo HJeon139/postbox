@@ -8,6 +8,8 @@ import { cutText } from '../shared/text-parts.mjs';
 import { amendMessage } from './amend-message.mjs';
 import { readApp } from './app-publish.mjs';
 import { bringToConversation } from './bring.mjs';
+import { stopAgent } from './child-close.mjs';
+import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
 import { reactTool } from './reactions.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
@@ -56,6 +58,8 @@ export function toolsFor(rt, sessionId, turn = null) {
     schedule_wake: (args) => scheduleWakeTool(rt, sessionId, args),
     cancel_wake: (args) => cancelWake(rt, sessionId, args),
     open_topic: (args) => openTopic(rt, sessionId, args),
+    start_agent: (args) => startAgent(rt, sessionId, turn, args),
+    stop_agent: (args) => stopAgent(rt, sessionId, args),
     bring_to_conversation: (args = {}) => bringToConversation(rt, sessionId, turn, args),
     read_conversation(args = {}) {
       try {

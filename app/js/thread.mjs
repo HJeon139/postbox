@@ -12,6 +12,7 @@ import { amendedNote } from './amended.mjs';
 import { enhanceMarkdown, releaseApps, renderAppItem } from './apps.mjs';
 import { attChip } from './attachment-chip.mjs';
 import { renderBlock } from './blocks.mjs';
+import { stopsChild } from './child-agents.mjs';
 import { api, busy, client, hrefOf, itemsOf, pageConfig, placeIn, S, sessionsAt, sessionsOf, sideSessionsOf, stopSession, threadLink } from './client.mjs';
 import { commandBlock } from './command-block.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
@@ -898,7 +899,9 @@ export function mountComposer(threadId, { side = false } = {}) {
     // In a conversation, Stop reaches its side threads too (#121), but not a turn in a topic thread: it has its own (#228).
     // only: the agent `@handle /stop` names (#405).
     const t = thread();
-    const go = (se) => (!only || se.id === only.id) && busy(se) && !(t?.kind !== 'topic' && S().threads[se.sideTurn?.threadId]?.kind === 'topic');
+    // An agent whose temporary agents work has ended its own turn (#1614): Stop reaches them through it.
+    const turnHere = (se) => busy(se) && !(t?.kind !== 'topic' && S().threads[se.sideTurn?.threadId]?.kind === 'topic');
+    const go = (se) => (!only || se.id === only.id) && (turnHere(se) || stopsChild(se, Boolean(only), threadId));
     const working = (t?.kind === 'side' || t?.kind === 'topic' ? sessionsAt(threadId) : [...sessionsOf(threadId), ...sideSessionsOf(threadId)]).filter(go);
     if (!working.length) return say(only ? `${only.handle} isn’t working.` : 'Nothing is running here.');
     for (const se of working)

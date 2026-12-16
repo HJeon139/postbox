@@ -122,6 +122,8 @@ export class Personas {
     examples = [],
     createdBy = null,
     remote = null,
+    allowRequested = undefined,
+    child = null,
   }) {
     handle = handleOf(handle);
     if (this.byHandle(handle)) throw httpError(409, `@${handle} already exists. Pick another name.`);
@@ -157,6 +159,9 @@ export class Personas {
       createdAt: Date.now(),
       version: 1,
       retired: false,
+      ...(allowRequested === undefined ? {} : { allowRequested }),
+      // A child agent’s own (children.mjs): whose it is, how deep, and where its task and its files are.
+      ...(child ? { child } : {}),
     };
     this.store.emit('persona', p);
     return p;
@@ -229,6 +234,12 @@ export class Personas {
     this.store.emit('persona', next);
     this.bus.emit('persona.updated', { persona: next, was: p, patch });
     return next;
+  }
+
+  /** A child agent’s record says where its task is, once that’s made (children.mjs). @param {string} id @param {Record<string, string>} where */
+  markChild(id, where) {
+    const p = this.store.pending.persona(id);
+    if (p?.child) this.store.emit('persona', { ...p, child: { ...p.child, ...where } });
   }
 
   /**

@@ -21,7 +21,9 @@ export function startTopic(rt, threadId, itemId) {
   const items = rt.store.pending.items(threadId);
   const idx = positionOf(items, itemId);
   const root = items[idx];
-  if (!root || !['user', 'agent', 'block', 'shared'].includes(root.kind)) throw httpError(404, 'That message can’t start a thread.');
+  // Or the line that says a child agent started, whose task runs under it (children.mjs).
+  const starts = root && (['user', 'agent', 'block', 'shared'].includes(root.kind) || root.variant === 'child');
+  if (!starts) throw httpError(404, 'That message can’t start a thread.');
   if (root.topicId && rt.store.pending.thread(root.topicId)) return { threadId: root.topicId, created: false };
   const topic = rt.threads.put({
     id: newId('th'),

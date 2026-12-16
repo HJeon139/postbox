@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { stop } from '../server/turn-stop.mjs';
 
 /** A runtime with no turn running and no live process: stop would return false at once, so the check has to come first. */
-const idle = { turns: new Map(), running: { executionOf: () => undefined } };
+const idle = { turns: new Map(), running: { executionOf: () => undefined }, store: { pending: { sessions: () => ({}) } } };
 
 test('#1987 a stop that doesn’t say who stopped the turn is refused, whether or not a turn runs', () => {
   for (const opts of [undefined, {}, { silent: true }, { by: 'someone' }, { by: 'store' }])
