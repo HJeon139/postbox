@@ -55,7 +55,7 @@ test('a commit Claude Code reports (gitOperation) is recorded once, and a branch
   );
   assert.equal(of('commit')[2].branch, 'topic');
   assert.ok(
-    repo.git.calls.every((c) => /^git (rev-parse|ls-files|show|status|log|branch -r|check-ignore|symbolic-ref|for-each-ref|rev-list|diff)\b/.test(c)),
+    repo.git.calls.every((c) => /^git (rev-parse|ls-files|show|status|log|branch -(a|r)|check-ignore|symbolic-ref|for-each-ref|rev-list|diff)\b/.test(c)),
     'nothing but reads',
   );
 });
@@ -105,6 +105,29 @@ test('every git read sets off the commands a repository’s config can name, its
   assert.equal(config(calls[0].env)['core.fsmonitor'], 'false');
 });
 
+test('pure ref reads skip the filter-config lookup, while commands that read files keep it (#2115, #351)', async () => {
+  const calls = [];
+  const exec = (_file, args, _opts, cb) => {
+    calls.push(args[0]);
+    cb(null, '', '');
+  };
+  await runGit(ROOT, ['for-each-ref', '--format=%(HEAD) %(objectname) %(refname)', 'refs/heads', 'refs/remotes'], { exec });
+  await runGit(ROOT, ['rev-parse', '--show-toplevel'], { exec });
+  assert.deepEqual(calls, ['for-each-ref', 'rev-parse']);
+});
+
+test('a command that makes no commit snapshots git in one call at start and one at end (#2115)', async () => {
+  const repo = fakeRepo(ROOT, { 'a.txt': 'one\n' });
+  repo.commit('Start');
+  const { run, end } = await ledgerIn(repo);
+  await run('true');
+  const before = repo.git.calls.length;
+  await run('true');
+  const after = repo.git.calls.length;
+  await end();
+  assert.equal(after - before, 2, `expected 2 git calls for a warmed command, got ${after - before}: ${repo.git.calls.slice(before).join(' | ')}`);
+});
+
 test('a SHA-256 repository’s 64-hex commit is recorded, as a SHA-1 one is (#351)', async () => {
   const repo = fakeRepo(ROOT, { 'a.txt': 'one\n' });
   repo.commit('Start');
@@ -124,7 +147,7 @@ test('a command outside git records nothing from git', async () => {
   await run('make');
   await end();
   assert.deepEqual([of('commit').length, of('branch').length], [0, 0]);
-  assert.ok(!repo.git.calls.some((c) => / (for-each-ref|status|log) /.test(c)), 'no snapshot was asked for a folder outside git');
+  assert.ok(!repo.git.calls.some((c) => / (branch -a|for-each-ref|status|log) /.test(c)), 'no snapshot was asked for a folder outside git');
 });
 
 test('a pull’s commits aren’t the agent’s, but commits it pushed are (#156)', async () => {

@@ -32,7 +32,9 @@ function answersFor(st) {
   return {
     'rev-parse': (a) => (a[0] === '--show-toplevel' ? `${root}\n` : head() ? `${head()}\n` : null),
     'symbolic-ref': () => `${st.branch}\n`,
-    'for-each-ref': () => [...refs].map(([n, s]) => `${s} refs/heads/${n}\n`).join('') + [...st.remotes].map(([n, s]) => `${s} refs/remotes/${n}\n`).join(''),
+    'for-each-ref': () =>
+      [...refs].map(([n, s]) => `${n === st.branch ? '*' : ' '} ${s} refs/heads/${n}\n`).join('') +
+      [...st.remotes].map(([n, s]) => `  ${s} refs/remotes/${n}\n`).join(''),
     status: () => {
       const now = rels();
       const at = tree(head());
