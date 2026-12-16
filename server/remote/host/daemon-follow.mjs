@@ -4,6 +4,7 @@
 
 import { promises as fsp, watch } from 'node:fs';
 import { encodedBytes, REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
+import { agyErrorLine } from './agy-error-line.mjs';
 import { READ_CHUNK } from './daemon-constants.mjs';
 import { readExit, sizeOf } from './daemon-files.mjs';
 import { fail, send } from './daemon-reply.mjs';
@@ -213,7 +214,8 @@ async function run(fl) {
       if (which === 'out') {
         const size = (await d.cleanup.deletedSize(turn)) ?? (await sizeOf(fl.path));
         // Its process may still run there, so the laptop leaves its resume to the person (#872).
-        await send(c, 'ended', { turn, exit, size, ...(!exit && unkilled(d, turn) ? { unkilled: true } : {}) });
+        const error = exit ? await agyErrorLine(d, turn) : null;
+        await send(c, 'ended', { turn, exit, size, ...(!exit && unkilled(d, turn) ? { unkilled: true } : {}), ...(error ? { error } : {}) });
       }
       relayedEnded(d, turn);
       if (exit) d.cleanup.turnEnded(turn).catch((e) => d.log(`Cleaning turn ${turn} failed: ${e.message}`));

@@ -3,20 +3,20 @@
 // call, broker-postbox.mjs sends it again and settles it at a hello, and broker.mjs answers for a lost link.
 
 import { REMOTE_READ_TIMEOUT_MS } from '../../../shared/limits.mjs';
-import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { REMOTE_LIMITS, takenOverText } from '../../../shared/remote-protocol.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { readConversation, readMessage } from './broker-reading.mjs';
 import { written } from './broker-records.mjs';
 import { snapshotOf } from './broker-snapshot.mjs';
-import { toOwner } from './broker-state.mjs';
+import { attachedFor, toOwner } from './broker-state.mjs';
 
 /**
  * @typedef {import('./broker-state.mjs').Broker} Broker
  * @typedef {import('./broker-state.mjs').Tool} Tool
  */
 
-/** Whether a call is a read that can only be answered from the snapshot, because no Postbox is attached. @param {Broker} b @param {any} t */
-export const detached = (b, t) => t.route === 'read' && !b.attached();
+/** Whether a call is a read that can only be answered from the snapshot, because its turn’s Postbox isn’t attached. @param {Broker} b @param {any} t */
+export const detached = (b, t) => t.route === 'read' && !attachedFor(b, t.turn);
 
 export const OFFLINE_NOTE = '\n\n(Read offline as of this turn’s start; earlier or changed items may be missing.)';
 
@@ -84,6 +84,30 @@ export async function settleOffline(b, t) {
     if (t.saved && !(await t.saved)) {
       const why = await written(b, t.turn, 'tools', { op: 'reply', id: t.id, ok: r.ok, text }, true);
       if (why) b.log(`Turn ${t.turn}’s ${t.name} (${t.id}) offline record failed: ${why}`);
+    }
+  } finally {
+    release();
+  }
+}
+
+/**
+ * Refuses an open asked call because another Postbox took over the host, once: only the Postbox running its turn can
+ * answer it, and its agent is waiting (#612). Claimed like an offline read, so no hello sends it on.
+ * @param {Broker} b @param {any} t
+ */
+export async function settleTaken(b, t) {
+  if (t.route !== 'ask' || settled(t) || b.closed) return;
+  const release = claim(t);
+  t.offline = true;
+  try {
+    const text = takenOverText(t.name);
+    t.result = { ok: false, text };
+    t.replied = true;
+    t.args = null;
+    toOwner(b, t, 'result', { id: t.id, ok: false, text });
+    if (t.saved && !(await t.saved)) {
+      const why = await written(b, t.turn, 'tools', { op: 'reply', id: t.id, ok: false, text }, true);
+      if (why) b.log(`Turn ${t.turn}’s ${t.name} (${t.id}) takeover record failed: ${why}`);
     }
   } finally {
     release();

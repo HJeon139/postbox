@@ -6,8 +6,8 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
 import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from './agy-hook.mjs';
-import { POSTBOX_SERVER } from './setup.mjs';
 
 /** Whether an agy version supports PreToolUse hooks (1.4.7 and newer). */
 export function agySupportsHooks(version) {
@@ -68,15 +68,15 @@ const PROBE_CALL = JSON.stringify({ toolCall: { name: 'search_web', args: { quer
  * Runs the hook once, as this Node and the script, on a web search in Run everything with Web off, and resolves
  * whether it answered deny. A hook that can’t load (a broken import, as one write could make) prints nothing, which
  * agy takes as allowed (PR #1515’s second review), and only running it shows that. About 60 ms, once per run of a turn.
- * @param {string} script @param {{ spawnImpl?: typeof spawn, timeoutMs?: number }} [opts]
+ * @param {string} script @param {{ spawnImpl?: typeof spawn, timeoutMs?: number, node?: string }} [opts]  node: the one agy will run it with
  * @returns {Promise<boolean>}
  */
-export function probeAgyHook(script, { spawnImpl = spawn, timeoutMs = 15_000 } = {}) {
+export function probeAgyHook(script, { spawnImpl = spawn, timeoutMs = 15_000, node = process.execPath } = {}) {
   return new Promise((resolve) => {
     const env = { PATH: process.env.PATH ?? '', HOME: homedir(), POSTBOX_AGY_MODE: 'bypass', POSTBOX_AGY_TOOLS: '[]' };
     let child;
     try {
-      child = spawnImpl(process.execPath, [script], { cwd: dirname(script), env, stdio: ['pipe', 'pipe', 'ignore'] });
+      child = spawnImpl(node, [script], { cwd: dirname(script), env, stdio: ['pipe', 'pipe', 'ignore'] });
     } catch {
       resolve(false); // couldn’t start: no hook
       return;

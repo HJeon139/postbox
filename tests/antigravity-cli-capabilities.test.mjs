@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { AGY_REMOTE } from '../server/adapters/agy-remote.mjs';
 import { AGY_CAPABILITIES, AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { AGY_DEFAULT_MODEL } from '../shared/agent-facts.mjs';
 
@@ -18,10 +19,11 @@ test('the capabilities: resumes, can’t fork, reads no Claude Code rules, can�
       preferModel: { id: AGY_DEFAULT_MODEL, prefix: 'gemini-' },
       promptTool: true,
       promptHook: true,
+      remote: AGY_REMOTE,
     },
   );
   const a = new AntigravityCliAdapter({ workRoot: '/tmp/x', models: ['gemini-3.8-flash-high'] });
   assert.deepEqual(a.capabilities.models, ['gemini-3.8-flash-high']);
   assert.equal(new AntigravityCliAdapter({ workRoot: '/tmp/x' }).capabilities.models, undefined);
-  assert.equal(a.capabilities.remote, undefined, 'it can’t run on a remote host yet');
+  assert.deepEqual([AGY_REMOTE.stdin, AGY_REMOTE.server, AGY_REMOTE.work], ['file', 'plugin', 'open-tool-call'], 'how it runs on a host (#2315)');
 });

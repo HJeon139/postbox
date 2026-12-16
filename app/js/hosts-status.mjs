@@ -24,11 +24,12 @@ const STATES = {
   'not-installed': 'Not installed',
 };
 
-/** The harnesses a host’s daemon looks for, with the setting that names each one’s path. */
+/** The harnesses a host’s daemon looks for, with the setting that names each one’s path, or null for one with none. */
 const HARNESSES = {
   'claude-code': ['Claude Code', 'claudePath'],
   'kiro-cli': ['Kiro CLI', 'kiroPath'],
   codex: ['Codex', 'codexPath'],
+  'antigravity-cli': ['Antigravity CLI', null],
 };
 
 /** What a harness’s card line adds of its sign-in (#1608): nothing when the host couldn’t tell, or hasn’t said. */
@@ -207,7 +208,7 @@ const failureView = (p, host, f) => {
 const welcomeView = (host, w) => {
   const facts = [h('dt', 'Node'), h('dd', w.node ? `${w.node.version} at ${w.node.path}` : 'Not reported')];
   const signedOut = [];
-  for (const [name, [label]] of Object.entries(HARNESSES)) {
+  for (const [name, [label, setting]] of Object.entries(HARNESSES)) {
     const x = (w.harnesses ?? []).find((/** @type {any} */ y) => y.name === name);
     const signIn = x?.path ? signInOf(host.id, name) : null;
     if (signIn === 'signed-out') signedOut.push([name, label]);
@@ -218,7 +219,7 @@ const welcomeView = (host, w) => {
         { style: { overflowWrap: 'anywhere' } },
         x?.path
           ? `${x.version ?? 'Version unknown'} at ${x.path}${foundViaLogin(x) ? ', found through your login shell' : ''}${SIGN_IN_WORDS[signIn ?? ''] ?? ''}`
-          : `Not found${x?.looked?.length ? `. The daemon looked in ${x.looked.join(', ')}` : ''}. Install it there, or set its path in this host’s settings.`,
+          : `Not found${x?.looked?.length ? `. The daemon looked in ${x.looked.join(', ')}` : ''}. Install it there${setting ? ', or set its path in this host’s settings' : ''}.`,
       ),
     );
   }

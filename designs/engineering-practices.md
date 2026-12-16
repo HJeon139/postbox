@@ -27,11 +27,13 @@ It runs, in order:
 The browser half of the gate is the specs. A change that’s visible in the UI also gets a browser spec from whoever writes it: Playwright Test, in `tests/browser/*.spec.mjs` (architecture/browser-checks.md, “Browser checks on Playwright Test”, #303). Each spec file starts its own Postbox with `startPostbox()` from `tests/browser/postbox.mjs` and calls `failOnPageErrors(test)`. It waits with web-first assertions or `expect.poll`, never for a fixed time: Biome’s `no-fixed-waits` rule fails `npm run check` on `page.waitForTimeout` or `setTimeout` in a spec.
 
 ```bash
-npx playwright test                               # every spec
-POSTBOX_STREAM_LAG=300 npx playwright test         # with the server’s events late, as CI’s second pass
+npx playwright test                               # every spec, as CI runs them on main
+POSTBOX_STREAM_LAG=300 npx playwright test         # with the server’s events late, as CI runs them on a pull request
 ```
 
-CI runs every spec twice on each pull request, once normally and once with the server’s events late. There are no retries: one failure fails the run. Each pass is split into five shards by spec file (`npx playwright test --shard=1/5`), with the demo’s accessibility spec on two runners of its own, and all fourteen run at once; the check “Demo in Chrome, with accessibility checks” passes only when all of them did. A pull request that changes only docs (Markdown outside `server/personas/`, `designs/` and `LICENSE`) skips the browser specs, and that check passes.
+CI runs every spec once on each pull request, with the server’s events late, and once on `main` after the merge, without the delay ([#2356](https://github.com/HJeon139/postbox/issues/2356)). A release waits for `main`’s run, so what ships has passed both. There are no retries: one failure fails the run. Each run is split into eight shards, every eighth spec file in each, with the demo’s accessibility spec on a runner of its own, beside the check job rather than after it; the check “Demo in Chrome, with accessibility checks” passes only when all of them did. A spec that fails only without the delay therefore shows on `main` first, and holds the release until it’s fixed: run the plain pass of the specs you touched before you push. A pull request that changes only docs (Markdown outside `server/personas/`, `designs/` and `LICENSE`) skips the browser specs, and that check passes.
+
+A run is Chromium alone, locally and on CI, unless `POSTBOX_ENGINES` is set. Firefox and WebKit take the shell, composer, block and app sandbox specs (`ENGINE_SPECS` in `playwright.config.mjs`). To run them, `npx playwright install --with-deps firefox webkit` once, then `POSTBOX_ENGINES=1 npx playwright test`. The nightly and on-demand run of those two is decided and not built yet (#670).
 
 The required checks run on each merge group of GitHub’s merge queue too (`merge_group` in check.yml and dependency-review.yml, #1640): main’s tip with the pull requests ahead in the queue merged on top, so what reaches main is what was checked. A merge group skips the two commit checks, which read only the pull request’s own commits, and skips the browser specs when every pull request in it changes only docs. `tests/workflows.test.mjs` fails when a required check’s workflow doesn’t run on merge groups, or shares one concurrency group among them. A merge group’s run releases nothing: release.yml reads only check.yml’s runs on a push to main, which the queue’s merge makes. The queue isn’t available on this repository, which a user owns rather than an organization: the API refused the `merge_queue` rule (422, invalid rule). So the triggers wait, harmless, for a move to an organization, and the integrator merges in batches by hand instead (review-guide.md, “Merging: batches”).
 
@@ -151,7 +153,7 @@ The target is WCAG 2.1 AA, with zero axe violations in every demo scene.
 
 **Do**
 - Run Kokoro (`kokoro-js`) only in its own child process. It starts on first use and stops after five idle minutes. It brings native packages that have had advisories (`sharp`, `onnxruntime-node`), and they must never load into the server.
-- Keep its packages patched even so. `package.json` overrides `sharp` to a fixed release that `@huggingface/transformers` 3.x doesn’t allow yet (#348). Remove the override once a `kokoro-js` release depends on a transformers version that does.
+- Keep its packages patched even so. `package.json` overrides `sharp` and `tar` to fixed releases that `@huggingface/transformers` 3.x and `onnxruntime-node` don’t allow yet (#348, #2350). Remove each override once a `kokoro-js` release brings a version that does.
 - Keep it optional. Without it, the player says narration isn’t installed, and the transcript still reads.
 - Download the voice model to the data folder on first use, never into the repo, and never during tests.
 - Cache audio by the SHA-256 of the text and voice, so the same passage is synthesized once.

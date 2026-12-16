@@ -1,0 +1,4 @@
+{
+  "about": "A command as agy’s stream showed it in a room on 15 December 2026 (agy 1.5.31): its first 512 characters and “…”. The hook’s prompt for it had the whole command, which wasn’t recorded. The folder’s name is changed, at the same length.",
+  "CommandLine": "cd /home/user/work/builder-one && gh pr create --draft --title \"fix(deps): override tar to 8.1.9 and bump aws-cdk-lib to 2.279.0\" --body \"$(cat <<'EOF'\n## Why\n\nDependabot reports 24 open alerts on `main`: 23 for `tar` (`7.5.22`, brought in by optional `kokoro-js` → `@huggingface/transformers` → `onnxruntime-node`) and 1 for `minimatch` (`11.0.9`, bundled in `infra/`'s `aws-cdk-lib` `2.278.0`). Neither `tar` nor `minimatch` is imported by Postbox's own code (`bin/`, `app/`, `server/`, `shared/`, `tools/`, `i…"
+}

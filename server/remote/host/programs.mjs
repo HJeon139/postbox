@@ -16,6 +16,8 @@
 // - Codex’s installer (`curl -fsSL https://chatgpt.com/codex/install.sh | sh`, github.com/openai/codex) uses
 //   BIN_DIR="${CODEX_INSTALL_DIR:-$HOME/.local/bin}"; `npm install -g @openai/codex` uses npm’s prefix as above, and
 //   a build from source with cargo, ~/.cargo/bin.
+// - Antigravity CLI’s installer (`curl -fsSL https://antigravity.google/cli/install.sh | bash`) uses ~/.local/bin (seen on
+//   a Linux host, agy 1.5.31).
 //
 // Each program found is asked `--version` (an argument array, never a shell, with a time limit), and the version is
 // reported, so the laptop can refuse a `claude` older than its MCP timeout behavior needs (the plan’s C3).
@@ -34,11 +36,12 @@ export const VERSION_TIMEOUT_MS = 10_000;
 /** welcome.harnesses[].looked holds at most this many (REMOTE_LIMITS.looked). */
 const LOOKED_MAX = 32;
 
-/** Each harness’s program name and the setting that names its path. */
+/** Each harness’s program name and the setting that names its path, or null for one only looked for. */
 export const HARNESS_PROGRAMS = Object.freeze({
   'claude-code': { program: 'claude', setting: 'claudePath' },
   'kiro-cli': { program: 'kiro-cli', setting: 'kiroPath' },
   codex: { program: 'codex', setting: 'codexPath' },
+  'antigravity-cli': { program: 'agy', setting: null },
 });
 
 /**
@@ -154,7 +157,7 @@ export async function findPrograms({
   const folders = hostFolders([...login, ...(await searchFolders(home, env.PATH, listDir))]);
   const harnesses = await Promise.all(
     Object.entries(HARNESS_PROGRAMS).map(async ([name, { program, setting }]) => {
-      const configured = settings[setting];
+      const configured = setting && settings[setting];
       const candidates = configured ? [configured] : folders.map((d) => `${d}/${program}`);
       /** @type {string[]} */
       const looked = [];

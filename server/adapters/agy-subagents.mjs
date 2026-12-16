@@ -14,8 +14,9 @@ import { nameOf, stepId, toolOf } from './agy-tools.mjs';
 const EVERY_MS = 1_000;
 const BRAIN = join(homedir(), '.gemini', 'antigravity-cli', 'brain');
 
-/** The log a subagent’s start names, only in agy’s own folder: the path comes from the stream. @param {unknown} uri @param {string} brain */
+/** The log a subagent’s start names, only in agy’s own folder: the path comes from the stream. @param {unknown} uri @param {string | null} brain */
 function logOf(uri, brain) {
+  if (brain === null) return null; // the turn ran on a host, and so is the log
   try {
     const path = resolve(fileURLToPath(String(uri)));
     return path.startsWith(`${brain}/`) && path.endsWith('.jsonl') ? path : null;
@@ -82,7 +83,7 @@ const stepsOf = (lines) =>
 
 /**
  * @param {(e: any) => void} emit
- * @param {{ windowOf: (model: string) => number|null, brain?: string, everyMs?: number, read?: typeof addedTo }} opts
+ * @param {{ windowOf: (model: string) => number|null, brain?: string | null, everyMs?: number, read?: typeof addedTo }} opts
  */
 export function agySubagents(emit, { windowOf, brain = BRAIN, everyMs = EVERY_MS, read = addedTo }) {
   /** @type {Map<string, { log: string|null, seen: number }>} each subagent at work, by its call, and the bytes of its log read so far */

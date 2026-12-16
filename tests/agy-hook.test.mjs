@@ -1,12 +1,12 @@
-// #370: Antigravity CLI PreToolUse hook (server/adapters/agy-hook.mjs): tool classification, self-edit protection,
+// #370: Antigravity CLI PreToolUse hook (server/remote/host/agy-hook.mjs): tool classification, self-edit protection,
 // permission_prompt over MCP, and fail-closed output under every error path.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool, HOOK_SCRIPT, HOOK_TIMEOUT_S, isProtectedPath, mcpPost, runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
+import { decideAgyTool, HOOK_SCRIPT, HOOK_TIMEOUT_S, isProtectedPath, mcpPost, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 test('#370 condition 3: self-edit protection denies writes and edits to .agents/plugins, agy-hook.mjs and ~/.gemini/antigravity-cli', () => {

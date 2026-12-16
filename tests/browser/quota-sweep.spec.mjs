@@ -1,5 +1,5 @@
-// The quota line at every width (#442): from 320 to 1280 px in 4 px steps, with one to four bars at 100%, fresh and
-// stale, each bar’s percent stays whole inside it, no two bars show the same label, a stale bar is marked without
+// The quota line at every width (#442): from 320 to 1280 px in 40 px steps, and at the last and first pixel of each
+// width where it or the page’s layout changes (#2356), with one to four bars at 100%, fresh and stale, each bar’s percent stays whole inside it, no two bars show the same label, a stale bar is marked without
 // color (“~”), and nothing overflows. The line spans the input card, each bar’s track fills its part, and its words
 // are below it (#1463). The bars give way in the order the design gives: short names, then the percent alone
 // (designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”).
@@ -142,17 +142,53 @@ const outOfOrder = (page) =>
     return out;
   });
 
+const FROM = 320;
+const TO = 1280;
+const STEP = 40;
+
+/** The widths where the page’s own styles change its layout, each with the pixel before and after. */
+const layoutEdges = (page) =>
+  page.evaluate(() => {
+    const at = new Set();
+    const read = (/** @type {CSSRuleList} */ rules) => {
+      for (const r of rules) {
+        if (r instanceof CSSMediaRule) for (const [, px] of r.conditionText.matchAll(/width[^\d]*([\d.]+)px/g)) at.add(Math.round(Number(px)));
+        if ('cssRules' in r) read(/** @type {CSSGroupingRule} */ (r).cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) read(sheet.cssRules);
+    return [...at].flatMap((w) => [w - 1, w, w + 1]);
+  });
+
 for (const [which, bars] of CASES)
   test(`#442 ${which} fit every width from 320 to 1280 px, in order`, async ({ page }) => {
-    test.setTimeout(120_000);
     await room(page, bars);
     const found = [];
-    for (let width = 320; width <= 1280; width += 4) {
+    const levels = new Map();
+    /** Checks the line at a width, once, and gives its level. */
+    const look = async (/** @type {number} */ width) => {
+      if (levels.has(width)) return levels.get(width);
       await page.setViewportSize({ width, height: 800 });
       await frames(page);
       await frames(page);
       const sideways = (await pageWidth(page)) > (await page.evaluate(() => innerWidth)) ? ['the page scrolls sideways'] : [];
       for (const p of [...(await problems(page)), ...sideways, ...(await outOfOrder(page))]) found.push(`${width} px: ${p}`);
+      levels.set(width, await page.locator('.composer .quota-line').getAttribute('data-fit'));
+      return levels.get(width);
+    };
+    const edges = (await layoutEdges(page)).filter((w) => w > FROM && w < TO);
+    expect(edges.length, 'the page’s layout changes at some widths').toBeGreaterThan(0);
+    const steps = Array.from({ length: (TO - FROM) / STEP + 1 }, (_, i) => FROM + i * STEP);
+    const widths = [...new Set([...steps, ...edges])].sort((a, b) => a - b);
+    for (const w of widths) await look(w);
+    // Between two widths at different levels, halves down to the two pixels either side of the change.
+    for (let i = 1; i < widths.length; i++) {
+      let [low, high] = [widths[i - 1], widths[i]];
+      while (high - low > 1 && (await look(low)) !== (await look(high))) {
+        const middle = Math.floor((low + high) / 2);
+        if ((await look(middle)) === (await look(low))) low = middle;
+        else high = middle;
+      }
     }
     expect(found.slice(0, 20), `${found.length} problems`).toEqual([]);
   });

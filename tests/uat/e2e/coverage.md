@@ -21,7 +21,7 @@ Use it two ways:
 | A topic thread that starts from its message           | `topic`     | `opentopic`, `thread-focus`                | `server/topic-open.mjs`, forks in `server/adapters/`            |
 | Compacting on request                                 | `compact`   |                                            | `server/agent-commands.mjs`, `server/adapters/`                 |
 | A picture the person attached                         | `picture`   | `attachimage`, `attachimage-compat`        | `server/adapters/attached-files.mjs`                            |
-| A tool that’s off, asked for, and turned on           | `tool-off`  |                                            | `server/tool-ask.mjs`, `server/adapters/agy-hook.mjs`           |
+| A tool that’s off, asked for, and turned on           | `tool-off`  |                                            | `server/tool-ask.mjs`, `server/remote/host/agy-hook.mjs`        |
 | Background jobs that outlive a reply                  | nothing yet | `workroom`, on Claude Code                 | `server/turn-held.mjs`, `server/live-*.mjs`                     |
 | A permission card in Auto, allowed and refused        | nothing yet | `allowonce`, on Claude Code                | `server/permission-*.mjs`, `server/adapters/codex-approval.mjs` |
 | A turn lost to the network or out of quota            | nothing yet | `dismissfailed`, with a fault              | `server/harness-failure.mjs`                                    |
@@ -30,14 +30,15 @@ Use it two ways:
 
 ## Postbox’s tools, which an agent has to find and use
 
-| Function                                    | Live check  | Scenario                    | Behind it                                  |
-| ------------------------------------------- | ----------- | --------------------------- | ------------------------------------------ |
-| Asking with a block, and hearing the answer | `block`     | `wikisearch`, `askquestion` | `server/blocks.mjs`, `server/ui-tools.mjs` |
-| Correcting a message it sent                | `amend`     |                             | `server/amend-message.mjs`                 |
-| Files the conversation keeps                | `asset`     | `assets-room`               | `server/asset-*.mjs`                       |
-| Waking itself later                         | `wake`      | `delivery`                  | `server/schedul*.mjs`                      |
-| Apps, shown and updated                     | nothing yet | `scifact`, `malformedapp`   | `server/app-*.mjs`                         |
-| A review, commented on and revised          | nothing yet | `reviewcycle`, `signoff`    | `server/review-*.mjs`                      |
+| Function                                    | Live check    | Scenario                    | Behind it                                                 |
+| ------------------------------------------- | ------------- | --------------------------- | --------------------------------------------------------- |
+| Asking with a block, and hearing the answer | `block`       | `wikisearch`, `askquestion` | `server/blocks.mjs`, `server/ui-tools.mjs`                |
+| Changing a block already shown              | `block-again` | nothing yet                 | `server/block-update.mjs`, `shared/block-json-schema.mjs` |
+| Correcting a message it sent                | `amend`       |                             | `server/amend-message.mjs`                                |
+| Files the conversation keeps                | `asset`       | `assets-room`               | `server/asset-*.mjs`                                      |
+| Waking itself later                         | `wake`        | `delivery`                  | `server/schedul*.mjs`                                     |
+| Apps, shown and updated                     | nothing yet   | `scifact`, `malformedapp`   | `server/app-*.mjs`                                        |
+| A review, commented on and revised          | nothing yet   | `reviewcycle`, `signoff`    | `server/review-*.mjs`                                     |
 
 ## Agents as a team
 

@@ -14,6 +14,8 @@ import { setupOf } from './setup.mjs';
 export function agyHookVars({ mcpUrl, persona, cwd, addDirs, reads = [] }) {
   return {
     POSTBOX_MCP_URL: mcpUrl,
+    // A turn here asks this Postbox. One started by an agent on a host would inherit that turn’s, and ask its shim.
+    POSTBOX_AGY_TURN: '',
     POSTBOX_AGY_MODE: persona?.permissionMode ?? 'auto',
     POSTBOX_AGY_FOLDERS: JSON.stringify([cwd, ...addDirs]),
     POSTBOX_AGY_READS: JSON.stringify(reads),

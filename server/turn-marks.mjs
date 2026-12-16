@@ -2,6 +2,7 @@
 // (#135), and the lint mark. A turn continued on a host (#120) carries what the turn it continues was asked
 // (server/remote/turns-origin.mjs), so it reads as that turn did.
 
+import { PERSON } from './entry-starts.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { keptMessage, readRef } from './remote/turns-origin.mjs';
 
@@ -86,6 +87,18 @@ export const wokeOf = (turn) => {
   if (m?.kind === 'wake') return { woke: { scheduled: true } };
   return m?.kind === 'agent' ? { woke: { by: String(m.from ?? '').replace(/^@/, ''), ...(m.saidIn ? { reply: true, in: m.saidIn } : {}) } } : {};
 };
+
+/**
+ * Whether the person asked for a turn: it took something of theirs, a message, an answer, a command or a click in an
+ * app. One another agent started, the agent’s own wake, Postbox’s word to it, or the CLI itself didn’t. A continued
+ * turn is as the turn it continues. @param {any} turn
+ */
+export function personAsked(turn) {
+  if (!turn) return true;
+  if (turn.kind === 'cli' || wokeOf(turn).woke) return false;
+  const m = turn.asked?.message;
+  return Array.isArray(m?.entries) ? m.entries.some((/** @type {any} */ e) => PERSON.has(e.source)) : m?.kind !== 'notice' && m?.kind !== 'lint';
+}
 
 /** What each reply of a turn carries: what woke it, and that a reply to a lint message isn’t linted again, by the turn or by the browser’s diagram check. @param {any} turn */
 export const replyMarks = (turn) => ({

@@ -3,9 +3,9 @@
 
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { HOOK_TIMEOUT_S } from '../remote/host/agy-hook.mjs';
+import { agyHooksJson } from '../remote/host/agy-hook-check.mjs';
 import { agentSkillFiles } from './agent-plugin.mjs';
-import { HOOK_TIMEOUT_S } from './agy-hook.mjs';
-import { agyHooksJson } from './agy-hook-check.mjs';
 import { configHash, dropPlugin, notePlugin, PLUGIN_DIR, removePluginFolder, writeRefusal } from './agy-plugin-record.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 import { postboxSkillsOn } from './skill-config.mjs';
@@ -21,11 +21,12 @@ export const AGY_RULES_LIMIT = 12_000;
  * under its skills folder (agentSkillFiles in agent-plugin.mjs), which go in the plugin’s own skills/ folder. Checked
  * with agy 1.5.3: `/skills` listed `postbox:visual-explainer` from there, with the plugin as its source, before the
  * model ran, and `agy plugin validate` counted it.
- * @param {{ mcpUrl: string, rules: string, hookCommand?: string|null, hookTimeout?: number, skills?: Record<string, string> }} opts
+ * server: Postbox’s, as agy’s mcp_config.json names it, where it isn’t this computer’s mcpUrl (a host’s shim, #2315).
+ * @param {{ mcpUrl?: string, server?: object, rules: string, hookCommand?: string|null, hookTimeout?: number, skills?: Record<string, string> }} opts
  */
-export const agyPlugin = ({ mcpUrl, rules, hookCommand = null, hookTimeout = HOOK_TIMEOUT_S, skills = {} }) => ({
+export const agyPlugin = ({ mcpUrl, server = { serverUrl: mcpUrl }, rules, hookCommand = null, hookTimeout = HOOK_TIMEOUT_S, skills = {} }) => ({
   'plugin.json': `${JSON.stringify({ name: POSTBOX_SERVER })}\n`,
-  'mcp_config.json': `${JSON.stringify({ mcpServers: { [POSTBOX_SERVER]: { serverUrl: mcpUrl } } }, null, 2)}\n`,
+  'mcp_config.json': `${JSON.stringify({ mcpServers: { [POSTBOX_SERVER]: server } }, null, 2)}\n`,
   'rules/AGENTS.md': rules,
   ...(hookCommand ? { 'hooks.json': `${JSON.stringify(agyHooksJson(hookCommand, hookTimeout), null, 2)}\n` } : {}),
   ...Object.fromEntries(Object.entries(skills).map(([path, text]) => [`skills/${path}`, text])),

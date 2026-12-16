@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { HOST_DEFAULTS, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { note, record, refusal, unrecorded, written } from './broker-records.mjs';
-import { CANCELED, key, STOPPED_TEXT, takes } from './broker-state.mjs';
+import { CANCELED, key, otherDriver, STOPPED_TEXT, takes } from './broker-state.mjs';
 
 /**
  * @typedef {import('./broker-state.mjs').Broker} Broker
@@ -22,7 +22,7 @@ export const promptBody = (q) => ({ id: q.id, turn: q.turn, entry: q.entry, requ
 export function sendExpiry(b, x) {
   const k = key(x.turn, x.id);
   b.expiries.set(k, x);
-  if (b.toPostbox('prompt-expired', { id: x.id, turn: x.turn, at: x.at, reason: x.reason })) {
+  if (!otherDriver(b, x.turn) && b.toPostbox('prompt-expired', { id: x.id, turn: x.turn, at: x.at, reason: x.reason })) {
     b.expiries.delete(k);
     note(b, x.turn, 'prompts', { op: 'expiry-sent', id: x.id });
   }
@@ -144,7 +144,8 @@ export async function permission(b, c, turn, m) {
     if (b.prompts.get(k) === q) b.prompts.delete(k);
     return deny(saved);
   }
-  if (!q.over) b.toPostbox('prompt', promptBody(q));
+  // While another Postbox drives the host, it waits for its own (#612).
+  if (!q.over && !otherDriver(b, turn)) b.toPostbox('prompt', promptBody(q));
 }
 
 /**

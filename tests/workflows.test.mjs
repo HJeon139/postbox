@@ -51,3 +51,29 @@ test('a workflow that runs on merge groups gives each its own concurrency group'
     assert.ok(!group.includes('pull_request.number') || group.includes('||'), `${name}: ${group}`);
   }
 });
+
+// #2356: a pull request runs the browser specs late and main runs them plain, so each is green on what’s released.
+test('the browser specs run late everywhere but on main, and every spec file is in one shard', () => {
+  const text = readFileSync(new URL('check.yml', DIR), 'utf8');
+  // GitHub reads '' as false, so the form `push && '' || '300'` would be late on main too.
+  assert.match(text, /^ {10}POSTBOX_STREAM_LAG: \$\{\{ github\.event_name != 'push' && '300' \|\| '' \}\}$/m);
+  const shards = (text.match(/^ {8}shard: \[(.*), demo\]$/m)?.[1] ?? '').split(', ').map(Number);
+  const [, every, of] = text.match(/awk -v n="\$SHARD" 'NR % (\d+) == n % (\d+)'/) ?? [];
+  assert.equal(every, of);
+  assert.deepEqual(
+    shards,
+    Array.from({ length: Number(every) }, (_, i) => i + 1),
+    'a shard for each turn',
+  );
+  // The shards list the folder itself, so a spec in a folder under it would run nowhere.
+  const specs = readdirSync(new URL('browser/', import.meta.url), { recursive: true }).filter((f) => /\.spec\.mjs$/.test(String(f)));
+  assert.deepEqual(
+    specs.filter((f) => /[\\/]/.test(String(f))),
+    [],
+  );
+  assert.deepEqual(
+    specs.filter((f) => String(f).startsWith('demo-a11y')),
+    ['demo-a11y.spec.mjs'],
+    'the demo shard’s one file',
+  );
+});
