@@ -77,11 +77,12 @@ test('it shows under the agent that started it while it works, in the thread of 
   await expect(page.locator('.sys-line', { hasText: 'at work' })).toHaveCount(0);
   await page.locator('a.replies').last().click();
   const thread = page.locator('aside.sidepanel');
-  await expect(thread.locator('.sys-line', { hasText: 'at work · Check the retry path' })).toBeVisible();
+  await expect(thread.locator('.sys-line')).toHaveText([`indexer started ${name} · at work`]);
+  await expect(thread.getByText('Check the retry path in the queue, and say what it does.'), 'the task, once').toHaveCount(1);
 
   finish.get(name)?.('It retries three times.');
   await expect(rowOf(page, name)).toHaveCount(0);
-  await expect(thread.locator('.sys-line', { hasText: 'finished · Check the retry path' }).filter({ hasText: name })).toBeVisible();
+  await expect(thread.locator('.sys-line')).toHaveText([`indexer started ${name} · finished`]);
   await expect(thread.getByText('It retries three times.')).toBeVisible();
 });
 
@@ -93,7 +94,7 @@ test('its name opens its thread, where its work is, and its Stop ends it', async
     .click();
   await expect(rowOf(page, name)).toHaveCount(0);
   await page.locator('a.replies').last().click();
-  await expect(page.locator('aside.sidepanel .sys-line', { hasText: 'stopped · Check' }).filter({ hasText: name })).toBeVisible();
+  await expect(page.locator('aside.sidepanel .sys-line', { hasText: 'stopped' }).filter({ hasText: name })).toBeVisible();
 
   finish.clear();
   const next = await started(page);
@@ -166,6 +167,32 @@ test('a line the release before left in a conversation still opens its thread', 
   arrange.post(rt, threadId, { kind: 'agent', handle: 'old-otter', text: 'It was read long ago.', status: 'done' });
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
+  await expect(page.locator('.sys-line', { hasText: 'old-otter' })).toContainText('finished · Read the queue');
   await page.getByRole('link', { name: 'old-otter: open its thread' }).click();
   await expect(page.locator('aside.sidepanel').getByText('It was read long ago.')).toBeVisible();
+});
+
+test('two in one thread, at 375 px: each line is one line, with its branch once it has ended', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const { rt } = app;
+  const se = arrange.agentIn(rt, room.id, 'indexer');
+  const post = arrange.post(rt, room.id, {
+    kind: 'agent',
+    sessionId: se.id,
+    personaId: se.personaId,
+    handle: 'indexer',
+    text: 'Two are on it.',
+    status: 'done',
+  });
+  const { threadId } = rt.startTopic(room.id, post.id);
+  const line = { kind: 'system', variant: 'child', by: 'indexer', text: 'Check the retry path in the queue, and say what it does.' };
+  rt.threads.addItem(threadId, { ...line, handle: 'calm-heron', state: 'working' });
+  rt.threads.addItem(threadId, { ...line, handle: 'proud-walnut', state: 'done', branch: 'postbox/proud-walnut' });
+  await page.goto(`${app.origin}/#/t/${room.id}/side/${threadId}`);
+  await synced(page, app);
+  const lines = page.locator('aside.sidepanel .sys-line');
+  await expect(lines).toHaveText(['indexer started calm-heron · at work', 'indexer started proud-walnut · finished · postbox/proud-walnut']);
+  const tall = await lines.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().height)));
+  expect(tall[0]).toBeLessThan(24);
+  expect(tall[1], 'the branch may wrap once').toBeLessThan(44);
 });
