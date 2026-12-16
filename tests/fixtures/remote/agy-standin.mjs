@@ -40,8 +40,9 @@ const plugin = (/** @type {string} */ name) => (existsSync(join(PLUGIN, name)) ?
 trace({ ev: 'start', argv, cwd: process.cwd(), rules: plugin('rules/AGENTS.md'), hooks: plugin('hooks.json') !== null });
 
 const content = JSON.parse(readFileSync(0, 'utf8')).message.content;
-// Only what’s for it this turn: the facts before it list what the person said earlier, which it did then (#2310).
-const said = content.split(/\n\[Postbox\] \d+ messages? for you /).at(-1);
+// Only what’s for it this turn, not the room’s facts: they list what the person said earlier, which it did then (#2310).
+// They come before the messages for it, and after a block’s answer, which has no such heading.
+const said = content.replace(/\[Postbox\] What’s current in this room:\n[\s\S]*?(?=\n\[Postbox\] |$)/, '');
 const history = join(/** @type {string} */ (process.env.HOME), '.gemini', 'antigravity-cli', 'conversations');
 mkdirSync(history, { recursive: true });
 const asked = after('--conversation');
