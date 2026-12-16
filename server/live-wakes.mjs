@@ -5,6 +5,7 @@
 // the turn’s own end, told it. The wake is a stored entry in the agent’s inbox (Delivery), so it outlives a restart, and
 // Delivery’s start wakes the agent from it once Postbox is up.
 
+import { QUIET } from '../shared/limits.mjs';
 import { waitCeiling } from './adapters/claude-stdin.mjs';
 import { clipText } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -15,6 +16,7 @@ const WHY = Object.freeze({
   crash: (/** @type {boolean} */ jobs) =>
     `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
   died: 'Claude Code ended by itself while your background work ran, so that work is lost.',
+  quiet: `Your background work on the host said nothing for ${QUIET.backgroundMax / 3_600_000} hours, so Postbox stopped it.`,
   limit: () =>
     `Your background work ran for ${minutes(waitCeiling(process.env))} after your last turn with nothing new to report, so Postbox stopped it, as Claude Code stops background work it has waited on that long.`,
 });
@@ -24,6 +26,7 @@ const NEXT = Object.freeze({
   shutdown: 'Start it again if it’s still needed.',
   crash: 'Check whether each job still runs, by its output or its process, before you start it again.',
   died: 'Check what it finished, and whether a command it left still runs, before you start it again.',
+  quiet: 'Check what it finished before you start it again.',
   limit: 'Start it again if it’s still needed, and check on long work from a turn of your own.',
 });
 

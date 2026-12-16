@@ -8,7 +8,8 @@
 // - The host’s claude must be 2.1.187 or later (C3), and 2.1.259 or later with the host’s denyPrompts on, which passes
 //   --permission-prompts none instead of --permission-prompt-tool (D2). A resume after an interrupted turn sets
 //   CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1, so the cut-off turn goes on (D2). Every turn sets CLAUDE_CODE_TERMINAL_MCP_TOOLS
-//   to Postbox’s react, which the daemon adds to the host’s own list (#1712). No other variable crosses.
+//   to Postbox’s react, which the daemon adds to the host’s own list (#1712), and CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
+//   to 0 (WAIT_CEILING_VAR, below). No other variable crosses.
 // - Stop goes through the daemon (process-group.mjs’s remote branch). Stop keeps no background job, and while the
 //   turn runs a job has no Stop of its own: the runtime offers neither, and a keep that reaches here is reported stopped.
 //   Jobs still running at the reply are another matter: the turn ends there and they run on (claude-host-jobs.mjs).
@@ -26,6 +27,13 @@ import { PERMISSION_WAIT_MARGIN_MS, POSTBOX_REACT_TOOL, shimServer } from './set
 export { attachmentPaths } from './remote-turn.mjs';
 
 /**
+ * How long the CLI waits, idle, for background work after its last turn. On a host its stdin is closed, so at 10 minutes
+ * it would stop a subagent at work and exit 0, with its agent never told (2.1.339). 0 is no limit: Postbox keeps its own
+ * there, which counts only quiet and says what it stopped (turns-background.mjs).
+ */
+const WAIT_CEILING_VAR = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
+
+/**
  * What this backend can do, for the runtime and the UI (#117). Left out, it forks, reads rules and offers Claude’s
  * models. On a remote host (#120), the message goes in a file, the variables it sets are the resume of an interrupted
  * turn (D2) and the tools a turn may end on quietly (#1712), Postbox’s server goes in --mcp-config, a quiet tool call still prints tool_progress, a wait on a background task lists it (#847), and a sign-in that ran
@@ -38,7 +46,7 @@ export const CLAUDE_CODE_CAPABILITIES = Object.freeze({
   liveProcess: true,
   remote: Object.freeze({
     stdin: 'file',
-    env: Object.freeze(['CLAUDE_CODE_RESUME_INTERRUPTED_TURN', TERMINAL_TOOLS_VAR]),
+    env: Object.freeze(['CLAUDE_CODE_RESUME_INTERRUPTED_TURN', TERMINAL_TOOLS_VAR, WAIT_CEILING_VAR]),
     server: 'mcp-config',
     work: 'events',
     backgroundTasks: 'background_tasks_changed',
@@ -104,7 +112,11 @@ export function remoteTurn(remote, folder, turn, resumeInterrupted, attach = fal
   const welcome = remote.welcome ?? remote.link?.welcome;
   const server = shimServer({ ...hostShim(remote, welcome, turn), timeout: hostWaitMax(remote) + PERMISSION_WAIT_MARGIN_MS });
   /** @type {Record<string, string>} */
-  const set = { [TERMINAL_TOOLS_VAR]: POSTBOX_REACT_TOOL, ...(resumeInterrupted ? { CLAUDE_CODE_RESUME_INTERRUPTED_TURN: '1' } : {}) };
+  const set = {
+    [TERMINAL_TOOLS_VAR]: POSTBOX_REACT_TOOL,
+    [WAIT_CEILING_VAR]: '0',
+    ...(resumeInterrupted ? { CLAUDE_CODE_RESUME_INTERRUPTED_TURN: '1' } : {}),
+  };
   // Only the names capabilities.remote lists: the laptop’s environment never crosses.
   const env = Object.fromEntries(Object.entries(set).filter(([k]) => CLAUDE_CODE_CAPABILITIES.remote.env.includes(k)));
   const spawnImpl = /** @type {typeof import('node:child_process').spawn} */ (

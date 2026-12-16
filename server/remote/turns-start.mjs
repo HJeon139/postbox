@@ -57,6 +57,7 @@ export function begin(rts, turn, hostId, adapter) {
     backgroundTasks: caps?.backgroundTasks ?? null,
     background: null,
     resultSent: false,
+    subagentAt: 0,
     lastEvent: rts.now(),
     signIn: false,
     exit: undefined,
