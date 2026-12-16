@@ -14,6 +14,7 @@ import { grantsOf } from './child-grants.mjs';
 import { childName } from './child-names.mjs';
 import { dropPlace, inPlace, keepOut, openPlace } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
+import { storeText } from './live-text.mjs';
 import { hostOf } from './remote/placement.mjs';
 import { replySegment } from './reply-segment.mjs';
 import { startTopic } from './topic-open.mjs';
@@ -89,8 +90,9 @@ function threadFor(rt, turn, se, conv, task) {
     rt.threads.addItem(conv, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text: task, status: 'done', fromTurnId: turn.id })
       .id;
   const root = turn.threadId === conv ? (turn.lastSegment ?? replySegment(rt, turn, se)) : posted();
+  // Named after the message, whose latest words may still be held (live-text.mjs), or after the task while it has none.
+  storeText(rt, turn);
   const { threadId, created } = startTopic(rt, conv, root);
-  // Named after the message, or after the task while the message has no words.
   if (created && !String(rt.store.pending.item(conv, root)?.text ?? '').trim()) rt.threads.patch(threadId, { title: clip(task.split('\n')[0], 60) });
   return threadId;
 }

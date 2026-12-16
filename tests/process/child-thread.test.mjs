@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startTopic } from '../../server/topic-open.mjs';
+import { tempDir } from '../temp-dirs.mjs';
 import { sessionOf, setup, start, turnsOf, until } from './child-room.mjs';
 
 /** @param {any} r */
@@ -55,6 +56,21 @@ test('a parent that speaks in a thread has its children there, a child’s own t
   await until(() => r.results().length === 1, 'the result');
   assert.equal(threads(r).length, 1);
   assert.equal(r.store.items(threads(r)[0].id).filter((/** @type {any} */ i) => i.variant === 'child').length, 2);
+});
+
+test('its thread is named after words its parent has only just written, which aren’t stored yet', async () => {
+  const r = setup();
+  // Not a repository, so there’s no worktree to make, and it starts within the 50 ms a reply’s words are held.
+  r.store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-plain-') });
+  r.play.planner.push(async (c) => {
+    c.text('I’ll hand');
+    c.text(' these out.');
+    await c.tools.start_agent({ task: 'Write alpha' });
+  });
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  await until(() => threads(r)[0], 'the thread');
+  assert.equal(threads(r)[0].title, 'I’ll hand these out.');
+  await r.gone();
 });
 
 test('it is given its task, and not what its sibling or the room said before it', async () => {
