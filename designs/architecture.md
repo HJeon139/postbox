@@ -163,6 +163,7 @@ Each is one line: the decision, why, and where its detail is.
 | [disk.md](architecture/disk.md) | What Postbox clears from the data folder: a deleted agent’s or project’s worktree when nothing in it would be lost, and a deleted conversation’s files in `blobs/` when nothing else names them |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |
 | [people.md](architecture/people.md) | Who is asking, a person’s record and profile, and what agents are told of them |
+| [child-sessions.md](architecture/child-sessions.md) | A subagent as a session Postbox runs (proposed): its temporary name, its worktree, its result, what it may do, how each harness’s own subagent tool is caught, and the order |
 | [hosted.md](architecture/hosted.md) | One Postbox for a team on a server (proposed): the address it answers, sign-in at the load balancer, who may reach a room, what assumed one computer, and the slices |
 | [work-ledger.md](architecture/work-ledger.md) | The work ledger, what a command committed, and Restore |
 | [run-clock.md](architecture/run-clock.md) | Run clocks for timed trials, off by default: state, the turn’s line, holds and stops, and the outage limit |
