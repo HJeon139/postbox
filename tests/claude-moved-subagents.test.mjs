@@ -25,29 +25,49 @@ const started = (/** @type {string} */ id) => ({ type: 'system', subtype: 'task_
 
 /** The follower, with a message waiting or not, and what it wrote to the CLI. */
 function follow(waits = true) {
-  const o = { waits, /** @type {any[]} */ asked: [] };
-  const m = movedSubagents({ write: (line) => o.asked.push(JSON.parse(line)), wanted: () => o.waits });
-  return Object.assign(o, { move: m.move, read: (/** @type {any[]} */ ...es) => es.forEach(m.read), ids: () => o.asked.map((a) => a.request.tool_use_id) });
+  const o = { waits, looks: 0, /** @type {any[]} */ asked: [] };
+  const wanted = () => {
+    o.looks++;
+    return o.waits;
+  };
+  const m = movedSubagents({ write: (line) => o.asked.push(JSON.parse(line)), wanted });
+  return Object.assign(o, { free: m.free, read: (/** @type {any[]} */ ...es) => es.forEach(m.read), ids: () => o.asked.map((a) => a.request.tool_use_id) });
 }
 
 test('a running subagent is moved once for a message: one that came before it, or one that comes while it runs', () => {
   const before = follow();
   before.read(call('a'));
-  before.move();
+  before.free();
   assert.deepEqual(before.ids(), [], 'not before the CLI runs it');
   before.read(started('a'));
   assert.deepEqual(before.asked[0].request, { subtype: 'background_tasks', tool_use_id: 'a' });
   before.read(call('x', 'Bash', 'a'), returned('x', 'a'));
-  before.move();
+  before.free();
   assert.equal(before.asked.length, 1, 'asked once');
 
   const during = follow(false);
   during.read(call('a'), started('a'));
-  during.move();
+  during.free();
   assert.deepEqual(during.ids(), [], 'nothing waits, so the agent waits for its subagent as it meant to');
   during.waits = true;
-  during.move();
+  during.free();
   assert.deepEqual(during.ids(), ['a']);
+});
+
+test('whether a message waits is looked at once a turn, and when one starts to, not at each call a subagent makes', () => {
+  const o = follow(false);
+  o.read(call('a'), started('a'));
+  for (let i = 0; i < 100; i++) o.read(call(`x${i}`, 'Bash', 'a'), returned(`x${i}`, 'a'));
+  assert.equal(o.looks, 1);
+  o.waits = true;
+  o.free();
+  assert.deepEqual([o.looks, o.ids()], [2, ['a']]);
+  // One left waiting as the turn ended, which nothing announces again, is found in the next.
+  const next = follow(false);
+  next.read(call('a'), started('a'), returned('a'), { type: 'result' });
+  next.waits = true;
+  next.read(call('b'), started('b'));
+  assert.deepEqual(next.ids(), ['b']);
 });
 
 test('every subagent the agent waits for is moved, and none while it waits for something else too', () => {
@@ -64,7 +84,7 @@ test('a subagent of a subagent, and a call that has returned, are left alone', (
   const o = follow();
   o.read(call('a', 'Agent', 'outer'), started('a'));
   o.read(call('b'), returned('b'), started('b'));
-  o.move();
+  o.free();
   assert.deepEqual(o.ids(), []);
 });
 
