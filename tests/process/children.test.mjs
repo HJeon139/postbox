@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../../server/adapters/adapter.mjs';
 import { folderOf } from '../../server/adapters/folder.mjs';
+import { sweepChildren } from '../../server/child-close.mjs';
 import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -264,4 +265,30 @@ test('an empty task, and a turn stopped while the worktree is made, start nothin
   assert.equal((await late).ok, false);
   assert.equal(s.child(), undefined);
   assert.equal(git(s.folder, 'branch').trim(), '* main');
+});
+
+test('a child whose task ended as Postbox stopped closes at the next start, and one whose parent is gone closes too', async () => {
+  const r = setup();
+  start(r);
+  const child = await until(() => r.child(), 'the child');
+  const se = /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.personaId === child.id));
+  r.rt.delivery.leaving.add(se.id); // as if Postbox stopped before it could close it
+  await until(() => r.turns.some((x) => x.who === 'child') && !r.rt.turns.has(se.id), 'its turn to end');
+  await sleep(30);
+  assert.ok(r.child(), 'still here');
+  r.rt.delivery.leaving.clear();
+  sweepChildren(r.rt);
+  await r.gone();
+  await until(() => r.results().length === 1, 'its parent hears once');
+
+  const o = setup();
+  o.play.child.push((c) => new Promise((_, no) => c.signal.addEventListener('abort', () => no(c.signal.reason))));
+  start(o);
+  await until(() => o.turns.some((x) => x.who === 'child'), 'the child’s turn');
+  const parent = /** @type {any} */ (Object.values(o.store.state.sessions).find((/** @type {any} */ s) => s.handle === 'planner'));
+  await until(() => !o.rt.turns.has(parent.id), 'its parent’s turn to end');
+  o.rt.deleteSession(parent.id);
+  await until(() => !o.child(), 'the child to leave with its parent');
+  assert.deepEqual(o.people(), ['critic']);
+  assert.equal(git(o.folder, 'worktree', 'list').trim().split('\n').length, 1);
 });
