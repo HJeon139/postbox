@@ -39,7 +39,7 @@
 //   - auto: --mode auto, agy’s own sandbox and safety check. What it would still ask about is refused. An account
 //     without auto mode runs as ask: agy warns and continues in its default mode.
 //   - acceptEdits: --mode accept-edits.
-//   - bypass: --dangerously-skip-permissions, with the hook required when Web is off.
+//   - bypass: --dangerously-skip-permissions, with the hook when something it can refuse is off, required when Web is.
 // - Tools: in bypass with Web off, the hook refuses web tools, commands without Shell, and publishing tools unless
 //   the persona can publish (agy-bypass.mjs). Nothing else can: agy reads deny rules only from your own settings,
 //   which every agy session shares. The rules file says what’s off, and what Antigravity can’t enforce.
@@ -50,7 +50,7 @@
 // Stop sends SIGINT, then SIGKILL if the CLI doesn’t exit. POSTBOX_AGY_RECORD=<folder> saves each turn’s raw stream.
 
 import { spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS, modelDefault } from '../../shared/agent-facts.mjs';
@@ -66,7 +66,7 @@ import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
 import { commitTurn } from './agent-worktree-commit.mjs';
-import { agyArgs, agyBypassWebOff } from './agy-args.mjs';
+import { agyArgs, agyBypassWebOff, agyHookWanted } from './agy-args.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { AgyWindows } from './agy-context.mjs';
@@ -158,8 +158,8 @@ export function agyRules({ persona, guide, schemas = null, hooked = false, place
   const offIds = setupOf(persona).canPublish ? ids : [...ids, 'publish'];
   const words = (/** @type {string} */ id) => (id === 'publish' ? 'publishing or posting anything outside Postbox' : TOOL_WORDS[id]);
   const off = offIds.map((id) => (id === 'publish' ? words(id) : `${words(id)} (${id})`));
-  // Run everything’s hook, which runs with Web off, refuses some limits (agy-bypass.mjs); nothing enforces the rest.
-  const refused = hooked && agyBypassWebOff(persona) ? offIds.filter((id) => HOOK_REFUSES.includes(id)) : [];
+  // Run everything’s hook refuses some limits (agy-bypass.mjs); nothing enforces the rest.
+  const refused = hooked && persona?.permissionMode === 'bypass' ? offIds.filter((id) => HOOK_REFUSES.includes(id)) : [];
   // A tool id can be turned on from a card the agent asks for (#104); publishing is the persona’s own setting.
   const ask = ids.length
     ? ` If a task needs ${ids.length === 1 ? 'it' : 'one of the tools'}, say it’s turned off in Postbox, and ask the person to turn it on with ask_for_tool { tool: "${ids[0]}", why }.`
@@ -522,7 +522,7 @@ export class AntigravityCliAdapter {
     // agyRules carries tool guidance, and its 12,000-character rules file has no room for #131’s sections.
     const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false });
     const prompt = formatMessage(turnMessage, ctx.pathOf);
-    const useHook = agySupportsHooks(this.version) && (persona?.permissionMode !== 'bypass' || agyBypassWebOff(persona));
+    const useHook = agySupportsHooks(this.version) && agyHookWanted(persona);
     const place = worktreeNote(cwd, persona, ctx.project, this.workRoot) || besideNote(cwd, ctx.project, this.workRoot, at.why);
     // Not without the hook, where agy refuses the reads it promises and has no room; Run everything refuses nothing.
     const rulesWith = (hooked) =>
@@ -555,6 +555,8 @@ export class AntigravityCliAdapter {
       // A hook that didn’t check out isn’t passed, so agy refuses what it would ask about: the rules say so, not “a card”.
       const unhooked = written && useHook && !hookConfirmed && !agyBypassWebOff(persona);
       if (unhooked) await writeFile(join(plugin, 'rules', 'AGENTS.md'), rulesWith(false));
+      // In Run everything agy would still run it, without what it decides by, and it would ask about every call.
+      if (unhooked && persona?.permissionMode === 'bypass') await rm(join(plugin, 'hooks.json'), { force: true });
       const rulesRead = unhooked ? rulesWith(false) : rules; // the rules file as agy reads it, recorded with each run’s prompt
       // What every run of this turn shares: where agy runs, and the rules file it reads, recorded with each run’s prompt.
       const each = { ctx, cwd, addDirs, reads, guide: rulesRead };

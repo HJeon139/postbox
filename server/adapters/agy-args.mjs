@@ -1,5 +1,19 @@
-/** @param {any} persona */
+import { HOOK_REFUSES } from '../remote/host/agy-bypass.mjs';
+import { setupOf } from './setup.mjs';
+
+/** Run everything with Web off: the turn needs Postbox’s hook, or it doesn’t start. @param {any} persona */
 export const agyBypassWebOff = (persona) => persona?.permissionMode === 'bypass' && !(Array.isArray(persona.tools) && persona.tools.includes('web.fetch'));
+
+/**
+ * Whether a turn runs Postbox’s hook where agy has hooks: in Auto always, and in Run everything when something the hook can
+ * refuse is off. With Web on there, the hook only adds what it can hold: without it the turn runs, and the agent is told.
+ * @param {any} persona
+ */
+export function agyHookWanted(persona) {
+  if (persona?.permissionMode !== 'bypass') return true;
+  const on = [...(Array.isArray(persona.tools) ? persona.tools : []), ...(setupOf(persona).canPublish ? ['publish'] : [])];
+  return HOOK_REFUSES.some((limit) => !on.includes(limit));
+}
 
 /** The persona’s permission mode as agy’s flags (#370: --dangerously-skip-permissions only once the PreToolUse hook is confirmed). */
 export function modeArgs(persona, { hookConfirmed = false } = {}) {

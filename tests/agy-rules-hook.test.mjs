@@ -51,7 +51,7 @@ test('the rules say which limits the hook refuses and that Antigravity can’t e
   const held = agyRules({ persona: { permissionMode: 'bypass', tools: ['agents.outside'] }, guide: 'G', hooked: true });
   assert.match(held, /outside Postbox\. Postbox’s permission hook refuses them, so say so if a task needs one\./);
   assert.doesNotMatch(held, /can’t enforce/);
-  // With Web on no hook runs in Run everything, so nothing is refused.
+  // Without the hook, as on an agy too old for it, nothing is refused.
   const webOn = agyRules({ persona: { permissionMode: 'bypass', tools: ['web.fetch'] }, guide: 'G', hooked: false });
   assert.match(webOn, /Antigravity can’t enforce that/);
   assert.doesNotMatch(webOn, /permission hook refuses/);
