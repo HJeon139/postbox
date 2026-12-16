@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyCommand, closePlace, dropCommand, dropPlace, inPlace, keepOut, openPlace } from '../../server/child-worktree.mjs';
@@ -178,4 +178,25 @@ test('two children that changed one file: both apply where they changed other li
   const before = [state(), readFileSync(join(top, 'long.txt'), 'utf8')];
   assert.notEqual(shell(applyCommand(all[2].place)), 0);
   assert.deepEqual([state(), readFileSync(join(top, 'long.txt'), 'utf8')], before);
+});
+
+test('an edit made in the same second as the last commit, that leaves a file as long as it was, is in the copy', async () => {
+  const { top } = repo();
+  run(top, 'add', '-A');
+  run(top, 'commit', '-q', '-m', 'all');
+  writeFileSync(join(top, 'app', 'a.txt'), 'COMMITTED\nstaged\nchanged\n');
+  // git tells such an edit by its index being no newer than the file. Both are older than the copy made of the index.
+  const then = new Date(Math.floor(Date.now() / 1000) * 1000 - 5000);
+  run(top, 'config', 'core.trustctime', 'false');
+  const entry = join(top, '.git', 'index');
+  utimesSync(join(top, 'app', 'a.txt'), then, then);
+  rmSync(entry);
+  writeFileSync(join(top, 'app', 'a.txt'), 'committed\nstaged\nchanged\n');
+  utimesSync(join(top, 'app', 'a.txt'), then, then);
+  run(top, 'add', '-A');
+  writeFileSync(join(top, 'app', 'a.txt'), 'COMMITTED\nstaged\nchanged\n');
+  utimesSync(join(top, 'app', 'a.txt'), then, then);
+  utimesSync(entry, then, then);
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('early-tulip') }));
+  assert.equal(readFileSync(join(place.dir, 'app', 'a.txt'), 'utf8'), 'COMMITTED\nstaged\nchanged\n');
 });
