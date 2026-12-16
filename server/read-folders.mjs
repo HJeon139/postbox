@@ -6,6 +6,7 @@
 
 import { realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { readDirsOf } from './child-grants.mjs';
 import { httpError } from './helpers.mjs';
 
 /** The backend whose read cards offer a readable folder. */
@@ -92,10 +93,11 @@ export function readFolderOffer({ backend, tool, input, hostId = null, home }) {
 export function inReadFolder(rt, sessionId, { tool, input, hostPrompt = null }) {
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
   const backend = se ? rt.persona(se.personaId)?.backend : undefined;
-  if (!se?.readDirs?.length || !answersRead({ backend, tool, hostId: hostPrompt?.hostId ?? null })) return false;
+  const dirs = se ? readDirsOf(rt, se) : [];
+  if (!dirs.length || !answersRead({ backend, tool, hostId: hostPrompt?.hostId ?? null })) return false;
   // Where each read leads, so a link in a saved folder to ~/.ssh isn’t inside it. A saved folder passed the offer’s
   // checks, so it never holds home or a dot-folder in it.
-  const saved = (/** @type {string | null} */ dir) => dir !== null && se.readDirs.some((/** @type {string} */ d) => dir === d || dir.startsWith(d + sep));
+  const saved = (/** @type {string | null} */ dir) => dir !== null && dirs.some((/** @type {string} */ d) => dir === d || dir.startsWith(d + sep));
   return readPaths(input).every((file_path) => saved(folderOf({ file_path })));
 }
 

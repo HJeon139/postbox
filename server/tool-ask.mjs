@@ -8,6 +8,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { REAL_BACKEND_TOOLS } from './adapters/setup.mjs';
 import { askAgain } from './ask-again.mjs';
 import { releaseNeed } from './card-needs.mjs';
+import { isChild, noCard } from './child-asks.mjs';
 import { answeredAlready, httpError } from './helpers.mjs';
 import { KNOWN_TOOLS } from './seed.mjs';
 
@@ -27,6 +28,7 @@ export function askForTool(rt, sessionId, { tool, why } = {}, endSegment = () =>
   if (!LABELS.has(id)) return { ok: false, message: `There’s no tool “${id}” to turn on. The ids are ${[...LABELS.keys()].join(', ')}.` };
   if ((persona?.tools ?? []).includes(id))
     return { ok: false, message: `${id} is already on for you. Its tools are in your list from your next turn after it was turned on.` };
+  if (isChild(rt, sessionId)) return noCard(`${id} is off for the agent that started you, so it’s off for you.`);
   const open = rt.store.pending.items(threadId).find((x) => x.kind === 'toolask' && x.sessionId === sessionId && x.tool === id && x.status === 'open');
   if (open) {
     askAgain(rt, se, open, threadId);

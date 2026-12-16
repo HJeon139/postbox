@@ -23,8 +23,12 @@ export async function until(ok, what) {
   return assert.fail(`timed out waiting for ${what}`);
 }
 
-/** A room with @planner and @critic in a repository with uncommitted work. Each turn runs `play[handle]`, in order. */
-export function setup() {
+/**
+ * A room with @planner and @critic in a repository with uncommitted work. Each turn runs `play[handle]`, in order.
+ * harnesses: stand-ins for real ones, each scripted the same, with its real capabilities; the first is @planner’s and @critic’s.
+ * @param {{ harnesses?: Record<string, any> }} [o]
+ */
+export function setup({ harnesses = {} } = {}) {
   const folder = tempDir('pb-children-');
   git(folder, 'init', '-q', '-b', 'main');
   writeFileSync(join(folder, 'a.txt'), 'one\n');
@@ -37,9 +41,15 @@ export function setup() {
     folderFor: async (/** @type {any} */ p, /** @type {any} */ project) => folderOf(p, project, tempDir('pb-children-work-')),
   });
   const config = { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, workRoot: join(tempDir('pb-children-data-'), 'workspaces') };
-  const rt = new Runtime({ store, adapters: new AdapterRegistry().register(adapter), config: /** @type {any} */ (config) });
+  const registry = new AdapterRegistry().register(adapter);
+  const standIns = Object.entries(harnesses).map(([name, capabilities]) => ({ ...adapter, name, capabilities }));
+  for (const a of standIns) registry.register(a);
+  const home = tempDir('pb-children-home-');
+  const rt = new Runtime({ store, adapters: registry, config: /** @type {any} */ ({ ...config, home }) });
   store.emit('project', { id: 'p1', name: 'P', folder });
-  const [planner, critic] = ['planner', 'critic'].map((handle) => rt.createPersona({ handle }));
+  const [planner, critic] = ['planner', 'critic'].map((handle) =>
+    rt.createPersona({ handle, backend: standIns[0]?.name ?? 'mock', tools: ['shell', 'web.fetch'] }),
+  );
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [planner.id, critic.id] });
   /** @type {Record<string, ((c: any, m: any) => Promise<void>)[]>} what each agent’s next turns do; a child’s are under `child` */
   const play = { planner: [], critic: [], child: [] };
@@ -50,6 +60,7 @@ export function setup() {
     turns.push({ who, c, m });
     await (play[who].shift() ?? (async () => c.text('Fine.')))(c, m);
   };
+  for (const a of standIns) a.deliver = adapter.deliver;
   const people = () => Object.values(store.state.sessions).map((/** @type {any} */ s) => s.handle);
   const child = () => /** @type {any} */ (Object.values(store.state.personas).find((/** @type {any} */ p) => p.child));
   const line = () =>
@@ -66,11 +77,11 @@ export function setup() {
   return { rt, store, t, folder, play, turns, people, child, line, gone, results, planner };
 }
 /** @planner starts a child on `task` in its first turn, and says what the tool answered. */
-export function start(/** @type {any} */ r, task = 'Add a line to a.txt') {
+export function start(/** @type {any} */ r, task = 'Add a line to a.txt', /** @type {any} */ more = {}) {
   /** @type {any} */
   const said = {};
   r.play.planner.unshift(async (/** @type {any} */ c) => {
-    Object.assign(said, await c.tools.start_agent({ task }));
+    Object.assign(said, await c.tools.start_agent({ task, ...more }));
     c.text('On it.');
   });
   r.rt.sendMessage(r.t.id, { text: '@planner go' });

@@ -2,6 +2,8 @@
 // parent may, as the parent is now, and never more. Its record holds a copy of its parent’s grants, changed whenever the
 // parent’s are, and the conversation’s rules are read from its parent at each turn.
 
+import { copiesOf } from './child-worktree.mjs';
+
 /** The persona fields that say what an agent may do. Its folder is its own worktree, and its model its own choice. */
 export const GRANTS = Object.freeze(['permissionMode', 'tools', 'canPublish', 'usesHostSetup', 'allowRequested', 'mcpOff', 'skillsOff']);
 
@@ -60,4 +62,24 @@ export function addDirsOf(rt, se, saved) {
   const above = up && rt.store.pending.session(up.by);
   const own = (saved?.id === se?.id && saved?.addDirs) || se?.addDirs;
   return [...new Set([...(above ? addDirsOf(rt, above, saved) : []), ...(own ?? [])])];
+}
+
+/** The folders the person let an agent read, the same way, and for a child the one its copy was made from. @param {any} rt @param {any} se @returns {string[]} */
+export function readDirsOf(rt, se) {
+  const up = rt.persona(se.personaId)?.child;
+  const above = up && rt.store.pending.session(up.by);
+  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...(up?.place?.repos ?? []), ...(se?.readDirs ?? [])])];
+}
+
+/**
+ * The folders whose local settings an “Always allow” for an agent is saved in: its own. A child’s goes with it, so the
+ * rule is saved in its parent’s folder, and in the copies of that at work now.
+ * @param {any} rt @param {any} persona @param {any} project @param {any} adapter  its own @returns {Promise<string[]>}
+ */
+export async function ruleFolders(rt, persona, project, adapter) {
+  let at = persona;
+  while (at.child) at = rt.store.pending.persona(at.child.parent);
+  if (at === persona) return [await adapter.folderFor(persona, project)];
+  const folder = await rt.adapters.get(at.backend).folderFor(at, project);
+  return [folder, ...copiesOf(placesOf(rt), folder)];
 }

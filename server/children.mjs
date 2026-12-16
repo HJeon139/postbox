@@ -11,6 +11,7 @@ import { worktreesRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { grantsOf } from './child-grants.mjs';
+import { cantRunOn, harnessName } from './child-harness.mjs';
 import { childName } from './child-names.mjs';
 import { dropPlace, inPlace, keepOut, openPlace } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
@@ -32,17 +33,15 @@ function whyNot(persona, turn) {
   if ((persona.child?.level ?? 0) >= CHILD_LEVELS)
     return `You’re ${CHILD_LEVELS} levels down, as deep as agents go. Do this yourself, or say in your result what’s left.`;
   if (hostOf(persona)) return 'An agent on a host can’t start one yet. Use your own subagent tool, or do it yourself.';
-  if (persona.backend !== 'claude-code' && persona.backend !== 'mock')
-    return 'Only a Claude Code agent can start one yet. Use your own subagent tool, or do it yourself.';
   return null;
 }
 
 /**
  * start_agent: a temporary agent for one task, which starts on it at once. It answers as soon as the child has its
  * worktree; its result comes later, as an entry in the caller’s inbox (child-close.mjs).
- * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string }} args
+ * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string, harness?: string }} args
  */
-export async function startAgent(rt, sessionId, turn, { task, model } = {}) {
+export async function startAgent(rt, sessionId, turn, { task, model, harness } = {}) {
   const se = rt.store.pending.session(sessionId);
   const parent = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
   const no = whyNot(parent, turn);
@@ -51,6 +50,9 @@ export async function startAgent(rt, sessionId, turn, { task, model } = {}) {
   if (!text) return refused('Say what the agent should do, in `task`. It sees only that, not this conversation.');
   const long = tooLongToSend('A task', text);
   if (long) return long;
+  const backend = String(harness || parent.backend);
+  const cant = cantRunOn(rt, backend, parent);
+  if (cant) return refused(`No agent started. ${cant}`);
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
   // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
   if (atCap(conv)) return stopChain(rt, conv);
@@ -67,7 +69,7 @@ export async function startAgent(rt, sessionId, turn, { task, model } = {}) {
       if (place) await dropPlace(place);
       return refused('Your turn was stopped before the agent started, so it didn’t.');
     }
-    return begin(rt, { se, parent, conv, turn, name, text, model, folder, place });
+    return begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place });
   } catch (e) {
     return refused(`Postbox couldn’t make a worktree for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
   } finally {
@@ -98,15 +100,16 @@ function threadFor(rt, turn, se, conv, task) {
 }
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
-function begin(rt, { se, parent, conv, turn, name, text, model, folder, place }) {
+function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place }) {
+  // Its parent’s model and effort are its harness’s: on another, it starts on that one’s own.
+  const like = backend === parent.backend ? { model: parent.model, effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
   const persona = rt.personas.create({
     ...grantsOf(parent),
     handle: name,
     description: `Working for @${se.handle}: ${clip(text, 120)}`,
-    backend: parent.backend,
-    model: model || parent.model,
-    effort: parent.effort,
-    contextWindow: parent.contextWindow ?? null,
+    backend,
+    ...like,
+    ...(model ? { model } : {}),
     folder: place?.folder ?? folder ?? '',
     createdBy: se.handle,
     child: { parent: parent.id, by: se.id, level: (parent.child?.level ?? 0) + 1, replyTo: turn.threadId, place },
@@ -114,7 +117,7 @@ function begin(rt, { se, parent, conv, turn, name, text, model, folder, place })
   const threadId = threadFor(rt, turn, se, conv.id, text);
   const line = rt.threads.addItem(threadId, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `@${se.handle} started you for one task, in the thread of the message it started you from.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}.` : ''} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to @${se.handle} goes in your result: do what you can without it first.`,
+    brief: `${se.handle} started you for one task, in the thread of the message it started you from.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave.` : ''} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to ${se.handle} goes in your result: do what you can without it first. What you say last is your result, and reaches ${se.handle} by itself. An @ before its name wakes it at once, so write the name without one.`,
   });
   rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
   // It sees its task, not what the room or the thread said before it came.
@@ -136,6 +139,6 @@ function begin(rt, { se, parent, conv, turn, name, text, model, folder, place })
     : 'Your folder isn’t in a git repository, so it works in the same folder as you: don’t change the same files.';
   return {
     ok: true,
-    message: `Started ${name} on it. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
+    message: `Started ${name} on it${backend === parent.backend ? '' : `, on ${harnessName(backend)}`}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
   };
 }

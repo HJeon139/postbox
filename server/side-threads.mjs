@@ -6,7 +6,7 @@
 import { HOP_LIMIT } from '../shared/limits.mjs';
 import { endFixes } from './apps.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
-import { inResultOnly } from './child-waits.mjs';
+import { isChild, noCard } from './child-asks.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { clip } from './helpers.mjs';
 import { reviewStopped } from './review-rereview.mjs';
@@ -18,9 +18,6 @@ export { resolveHop } from './wake-cards.mjs';
 export { HOP_LIMIT };
 
 // ── Agents waking agents ───────────────────────────────────────────────────────────
-
-/** What a temporary agent is told of a message to the agent that started it. */
-const IN_RESULT = 'The agent that started you gets what you say last as your result, once your task is done, so this didn’t wake it.';
 
 /** What a wake from a summary's turn is told (#225): one text, whichever tool it came through. */
 export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one: finish it, and the person decides the rest.';
@@ -66,8 +63,6 @@ export function agentWake(
   const parent = rt.store.pending.thread(rt.threads.conversationToWrite(from.threadId));
   const target = rt.sessions.pendingIn(parent.id).find((x) => x.personaId === p.id && !x.retiredFork);
   if (target?.id === from.id) return { ok: false, message: `@${p.handle} is you: just carry on.` };
-  // A temporary agent’s word to its parent comes with its result, which wakes it once (child-waits.mjs).
-  if (!bounce && inResultOnly(rt, from, p.handle)) return { ok: false, message: IN_RESULT };
   // A host turn’s replay after a restart posts a mention it already handed over (#1138’s class): stored once, counted once.
   if (target && retryId && rt.delivery.inbox(target.id).some((/** @type {any} */ e) => e.retryId === retryId)) return { ok: true, itemId };
   // Where the waker speaks now: a topic thread it’s in, else the conversation. Agents talk where the person reads,
@@ -187,6 +182,7 @@ export function sideSession(rt, side, personaId, by) {
 function wakeAbsent(rt, from, parent, p, card, prose) {
   if (deletedFrom(rt, parent, p))
     return { ok: false, message: `@${p.handle} isn’t in this conversation any more, so it didn’t get your message. Carry on without it.` };
+  if (isChild(rt, from.id)) return noCard(`${p.handle} isn’t in this conversation.`);
   return askToAdd(rt, from, parent, p, card, { prose });
 }
 
