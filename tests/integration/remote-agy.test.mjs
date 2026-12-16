@@ -4,7 +4,7 @@
 // agy allowing a call whose hook fails among it, so a hook that didn’t reach the person would show here as a command that ran.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
@@ -188,5 +188,35 @@ test('#2315 an agent that moved to the host starts its conversation over there o
     assert.ok(standins(m)[0].start.argv.includes('--conversation'));
     assert.ok(!standins(m)[1].start.argv.includes('--conversation'));
     assert.match(replyText(p), /The word is nothing\./);
+  }),
+);
+
+test('#2315 a block’s answer starts a turn on the host, which does nothing the person asked for earlier', TEST, () =>
+  onMachines({}, async (m, postboxes) => {
+    const p = await gemini(m, postboxes);
+    const first = await run(m, p, 'Please block touch:early.txt');
+    await until(() => blocks(p).length === 1, 'the block');
+    const early = join(first.run.start.cwd, 'early.txt');
+    assert.ok(existsSync(early));
+    rmSync(early);
+    await p.rt.act(p.t.id, blocks(p)[0].id, 'choose', { selected: ['a'] });
+    const second = await until(() => standins(m)[1], 'the turn it starts', 20_000);
+    await heard(m, second.pid, 'end');
+    await settled(p);
+    assert.ok(!existsSync(early), 'the earlier command isn’t run again');
+  }),
+);
+
+test('#2367 a turn that runs out of quota on the host is marked so, with when it comes back, and nothing else of its log crosses', TEST, () =>
+  onMachines({}, async (m, postboxes) => {
+    const p = await gemini(m, postboxes);
+    const before = Date.now();
+    p.rt.sendMessage(p.t.id, { text: 'Please quota' });
+    const until_ = await until(() => p.se()?.quota?.until, 'the agent to wait for its quota', 20_000);
+    const wait = (2 * 60 + 31) * 60_000 + 44_000;
+    assert.ok(until_ >= before + wait && until_ <= Date.now() + wait, 'when agy said it resets');
+    const ended = m.sessions.flatMap((s) => s.got).filter((x) => x.type === 'ended');
+    assert.match(ended.at(-1).error, /^AGY_ERROR: \{/);
+    assert.ok(!JSON.stringify(m.sessions.flatMap((s) => s.got)).includes('a line of its own'));
   }),
 );

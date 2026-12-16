@@ -206,13 +206,15 @@ export const POSTBOX_CHANNELS = {
       turnId(m.turn, 'caught-up.turn') ||
       oneOf(m.log, 'caught-up.log', LOGS) ||
       int(m.size, 'caught-up.size', 0, Number.MAX_SAFE_INTEGER),
-    /** { turn, exit, size, unkilled? }: after the turn’s last line; exit is null for an interrupted turn. unkilled: its
-     * runner hung past the silence ceiling and its process was still there after its SIGKILL, so it may still run (#872). */
+    /** { turn, exit, size, unkilled?, error? }: after the turn’s last line; exit is null for an interrupted turn. unkilled: its
+     * runner hung past the silence ceiling and its process was still there after its SIGKILL, so it may still run (#872). error:
+     * the line agy wrote for programs as the turn failed (agy-error-line.mjs); nothing else of its stderr crosses. */
     ended: (m) =>
-      fields(m, 'ended', ['turn', 'exit', 'size'], ['unkilled']) ||
+      fields(m, 'ended', ['turn', 'exit', 'size'], ['unkilled', 'error']) ||
       turnId(m.turn, 'ended.turn') ||
       (m.exit === null ? '' : checkExit(m.exit, 'ended.exit')) ||
       opt(m.unkilled, (v) => (typeof v === 'boolean' ? '' : 'ended.unkilled must be true or false.')) ||
+      opt(m.error, (v) => str(v, 'ended.error', REMOTE_LIMITS.messageChars, 1)) ||
       int(m.size, 'ended.size', 0, Number.MAX_SAFE_INTEGER),
     /** { turn, jobs: [{ id, state }] }: the background jobs kept at that turn’s end, and whether each still runs (#1614). */
     jobs: (m) => fields(m, 'jobs', ['turn', 'jobs']) || turnId(m.turn, 'jobs.turn') || checkJobStates(m.jobs),

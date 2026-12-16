@@ -80,10 +80,11 @@ test('#2315 a file attached to the message is readable with no card, by its path
   assert.ok(JSON.parse(start.files[0].text).message.content.includes(at));
 });
 
-test('#2315 Run everything with Web on runs with no hook, as it does here', async () => {
-  const start = await deliver(await setup({ permissionMode: 'bypass', tools: ['web.fetch'] }));
+test('#2315 Run everything runs with the hook when it has something to refuse, as it does here, and without it when not', async () => {
+  const start = await deliver(await setup({ permissionMode: 'bypass', tools: ['shell', 'web.fetch'], canPublish: true }));
   assert.equal(start.agentPlugin.hook, false);
   assert.deepEqual(start.env, {});
+  assert.equal((await deliver(await setup({ permissionMode: 'bypass', tools: ['shell', 'web.fetch'] }))).agentPlugin.hook, true);
 });
 
 test('#2315 an agy too old for Postbox’s hook starts nothing, and says what to do', async () => {

@@ -10,7 +10,8 @@
 // - SIGINT writes a result with status ERROR and exits 1.
 // The message says what to do, one thing a word: `remember:<word>`, `recall`, `block` (show_block through the server),
 // `touch:<file>` (a routine command that makes that file where it starts), `run:<file>` (the same through `sh -c`, which isn’t
-// routine), and `gate` (writes until `go` is in the trace folder).
+// routine), `gate` (writes until `go` is in the trace folder), and `quota`
+// (ends as a turn out of quota did, recorded in tests/agy-quota-stderr.test.mjs: the words on stdout, the status on stderr).
 // POSTBOX_STANDIN_TRACE gets `<pid>.jsonl`, its events, and `<pid>.out.jsonl`, every line it wrote, as claude-standin.mjs’s.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -40,8 +41,9 @@ const plugin = (/** @type {string} */ name) => (existsSync(join(PLUGIN, name)) ?
 trace({ ev: 'start', argv, cwd: process.cwd(), rules: plugin('rules/AGENTS.md'), hooks: plugin('hooks.json') !== null });
 
 const content = JSON.parse(readFileSync(0, 'utf8')).message.content;
-// Only what’s for it this turn: the facts before it list what the person said earlier, which it did then (#2310).
-const said = content.split(/\n\[Postbox\] \d+ messages? for you /).at(-1);
+// Only what’s for it this turn, not the room’s facts: they list what the person said earlier, which it did then (#2310).
+// They come before the messages for it, and after a block’s answer, which has no such heading.
+const said = content.replace(/\[Postbox\] What’s current in this room:\n[\s\S]*?(?=\n\[Postbox\] |$)/, '');
 const history = join(/** @type {string} */ (process.env.HOME), '.gemini', 'antigravity-cli', 'conversations');
 mkdirSync(history, { recursive: true });
 const asked = after('--conversation');
@@ -125,11 +127,19 @@ async function tool(/** @type {string} */ name, /** @type {object} */ parameters
 
 await call('initialize', {});
 trace({ ev: 'mcp', tools: /** @type {any} */ (await call('tools/list', {})).result.tools.map((/** @type {any} */ t) => t.name) });
-for (const word of said.match(/\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|gate)(?=\s|$)/g) ?? []) {
+for (const word of said.match(/\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate)(?=\s|$)/g) ?? []) {
   const [what, arg] = word.split(':');
   if (what === 'remember') {
     kept.word = arg;
     say('Noted. ');
+  } else if (what === 'quota') {
+    const error = 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h31m44s.';
+    result({ status: 'ERROR', response: '', error });
+    writeSync(
+      2,
+      `a line of its own\nAGY_ERROR: ${JSON.stringify({ short_error: `RESOURCE_EXHAUSTED (code 429): ${error}`, status: 'RESOURCE_EXHAUSTED', error_code: 429 })}\n`,
+    );
+    process.exit(3);
   } else if (what === 'recall') say(`The word is ${kept.word}. `);
   else if (what === 'block') {
     const block = { id: 'pick', type: 'choice', version: 1, title: 'Pick', fallback: 'Pick one', prompt: 'Which?', options: [{ id: 'a', label: 'A' }] };

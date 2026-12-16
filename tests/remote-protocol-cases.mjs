@@ -199,6 +199,7 @@ export const CASES = {
       bad: [
         [{ turn: 't1', exit: { code: 0, signal: 'SIGINT', at: 1 }, size: 0 }, /a code or a signal, never both or neither/],
         [{ turn: 't1', exit: { code: null, signal: 'INT', at: 1 }, size: 0 }, /signal must be a signal name/],
+        [{ turn: 't1', exit: null, size: 0, error: 3 }, /ended\.error must be text/],
       ],
     },
     tool: {

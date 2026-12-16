@@ -62,8 +62,9 @@ flowchart LR
 - **The hook is the host’s own,** the same script the laptop runs, which ships with the host code ([`server/remote/host/agy-hook.mjs`](../../server/remote/host/agy-hook.mjs)). Only the daemon writes `hooks.json`, and it runs the hook once first: one that doesn’t answer starts nothing, since agy would then allow every call. The agent’s mode, tools and folders reach the hook in its environment.
 - **It asks through the shim,** run for that one question. So a prompt has what any backend’s has here: the turn’s token, a reconnect when the daemon restarts, an answer for that shim alone, and a denial at `permissionWaitMax`.
 - **The host’s agy settings are never written.** On the laptop Postbox adds a rule that allows its own tools. With the hook, or in Run everything, agy asks about nothing, so a host needs none.
+- **Out of quota is heard.** agy’s stream says only that a turn failed; the status is in one line it writes for programs on stderr, `AGY_ERROR: {…}`. The daemon sends that line with the turn’s end (`ended.error`), so the agent waits for its quota as it does on the laptop. Nothing else of `err.log` leaves the host.
 - **A conversation stays on its computer.** An agent moved to a host starts its conversation over there once, and says so.
-- **Not covered:** a subagent’s steps and context, which agy logs on the host (the subagent shows as one step until the turn ends); the quota; and the context window of a model Postbox has no cited window for, which the laptop asks agy for. agy older than 1.4.7 is refused, since it has no hooks. There’s no host setting for agy’s path: the daemon finds it where it looks for the others.
+- **Not covered:** a subagent’s steps and context, which agy logs on the host (the subagent shows as one step until the turn ends); how much of the quota is used; and the context window of a model Postbox has no cited window for, which the laptop asks agy for. agy older than 1.4.7 is refused, since it has no hooks. There’s no host setting for agy’s path: the daemon finds it where it looks for the others.
 
 ## A turn doesn’t depend on anything staying connected
 
