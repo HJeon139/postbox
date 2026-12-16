@@ -55,6 +55,8 @@ class Recorded {
       .filter((i) => i.kind === 'agent' && i.handle !== se.handle && i.text?.trim())
       .at(-1);
     if (waker && play.react) ctx.tools.react({ id: waker.id, emoji: '✅' });
+    // A reaction that ends the turn (#2381): what it writes after it isn’t posted.
+    if (waker && play.ends) ctx.tools.react({ id: waker.id, emoji: '✅', end: true });
     // The person’s reaction is theirs: it ends no agent’s exchange.
     if (waker && play.personReacts) this.rt.threads.toggleReaction(se.threadId, waker.id, '👍', null);
     // Work of its own: a tool call that shows as a step, which a reaction doesn’t (tool-labels.mjs, QUIET).

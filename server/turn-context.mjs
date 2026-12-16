@@ -6,6 +6,7 @@ import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
+import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
@@ -94,6 +95,7 @@ function workCallbacks(rt, turn, live) {
     /** @param {any} u */
     toolUse(u) {
       work.toolUse(u);
+      noteSubagentEnd(turn, u);
       if (live()) recordScheduledTool(rt, turn, u, false);
     },
   };
@@ -163,9 +165,10 @@ function replyWords(rt, se0, turn, live) {
   const ensureSegment = () => replySegment(rt, turn, se0);
   return {
     text(delta) {
-      if (!live() || !delta) return;
+      if (!live() || !delta || turn.endedOnReaction) return; // ending-reaction.mjs
       const id = wordsSegment(rt, turn, se0);
       turn.said += delta;
+      if (delta.trim()) toldOfWork(turn);
       turn.partWords[id] = (turn.partWords[id] ?? 0) + delta.length;
       liveText(rt, turn, id, delta); // held for its window, then stored (server/live-text.mjs)
       if (rt.store.pending.session(turn.sessionId)?.state !== 'gen') liveUpdate(rt, turn, { state: 'gen', currentStep: 'Writing a reply' });
@@ -232,6 +235,7 @@ function stepCallback(rt, se0, turn, live) {
       postbox = false,
     }) {
       if (!live()) return;
+      stepGoesOn(turn, { who, kind, postbox });
       // A lint turn that only calls tools (define_term, say) is quiet: it ends as a one-line note, not a reply.
       if (!turn.first && turn.kind !== 'lint') ensureSegment();
       if (!who) stepTaken(turn);

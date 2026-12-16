@@ -51,5 +51,5 @@ export function wakeEach(rt, { threadId, itemId, all }, handles, wake) {
  */
 export const toEveryAgent = (item) =>
   item?.toAll
-    ? `\n(This went to every agent here. If it asks anything of you, answer for your part, even if only to say you have nothing. If it only tells you something, react to ${item.id} and end with no words.)`
+    ? `\n(This went to every agent here. If it asks anything of you, answer for your part, even if only to say you have nothing. If it only tells you something, react to ${item.id} with end: true.)`
     : '';
