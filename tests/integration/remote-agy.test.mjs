@@ -190,3 +190,17 @@ test('#2315 an agent that moved to the host starts its conversation over there o
     assert.match(replyText(p), /The word is nothing\./);
   }),
 );
+
+test('#2367 a turn that runs out of quota on the host is marked so, with when it comes back, and nothing else of its log crosses', TEST, () =>
+  onMachines({}, async (m, postboxes) => {
+    const p = await gemini(m, postboxes);
+    const before = Date.now();
+    p.rt.sendMessage(p.t.id, { text: 'Please quota' });
+    const until_ = await until(() => p.se()?.quota?.until, 'the agent to wait for its quota', 20_000);
+    const wait = (2 * 60 + 31) * 60_000 + 44_000;
+    assert.ok(until_ >= before + wait && until_ <= Date.now() + wait, 'when agy said it resets');
+    const ended = m.sessions.flatMap((s) => s.got).filter((x) => x.type === 'ended');
+    assert.match(ended.at(-1).error, /^AGY_ERROR: \{/);
+    assert.ok(!JSON.stringify(m.sessions.flatMap((s) => s.got)).includes('a line of its own'));
+  }),
+);
