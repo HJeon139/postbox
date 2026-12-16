@@ -4,11 +4,11 @@ export const AGENT_TOOL_DEFS = [
   {
     name: 'start_agent',
     description:
-      'Start a temporary agent for one task. Use it wherever you’d use a subagent, or to split work that can run at once: one call for each part. It works in its own git worktree, made from your folder as it is now, with what you may do. Its result comes as a message that wakes you, with the branch its changes are on, so never wait or check: go on, or end your turn. It sees only the task, not this conversation, and leaves when that’s done; for more, start another. Do small work yourself.',
+      'Start a temporary agent for one task: in place of a subagent, or one for each part of work that can run at once. It works in its own git worktree of your folder as it is now, with what you may do, and sees only the task. Its result is a message that wakes you and names the branch its changes are on, so don’t wait or check: go on, or end your turn.',
     inputSchema: {
       type: 'object',
       properties: {
-        task: { type: 'string', description: 'The whole task: what to do, all it needs to know, and what to report.' },
+        task: { type: 'string', description: 'All it needs to know and do, and what to report.' },
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
