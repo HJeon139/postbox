@@ -70,7 +70,7 @@ import { agyArgs, agyBypassWebOff } from './agy-args.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { AgyWindows } from './agy-context.mjs';
-import { exitError, resetIn } from './agy-errors.mjs';
+import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
@@ -653,7 +653,7 @@ export class AntigravityCliAdapter {
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
-        if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota));
+        if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));
         if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote, model: mapper.model });
       };

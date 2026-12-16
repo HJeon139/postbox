@@ -68,7 +68,7 @@ The person directs agents that edit code, run commands, commit, push and file is
 - The second turn is listed under **Left nothing lasting**, and **Open this turn** on it shows only the benchmark command.
 - With the real agent: the counts match git’s, the commit is listed with its branch and **Pushed**, and the branch is listed as made.
 - With the real agent, a `sed -i` across three files and `git add -A && git commit -q -m …` in one command list the commit, with its three files (#156). The files under the command are #240’s.
-- In a conversation with more than 50 commands, a turn’s row for an early command opens full screen with that command drawn and focused, and **Show 50 earlier commands** and **Show 50 later commands** each draw 50 more.
+- In a conversation with more than 50 commands, a turn’s row for an early command opens full screen with that command drawn and focused, and **Show 50 earlier commands** and **Show 50 later commands** each draw 50 more. Scrolling to an edge control also loads its next page. Opening Work and resyncing with it open each read one window per list, regardless of how many older entries there are.
 - With the Codex and Antigravity agents: each reply has its line (“1 file +1 −0 · 1 command · …”), and Work lists both files with lines that match `git diff --stat`, both commands as the agents wrote them with their exits, and both agents’ turns.
 - The spec passes: each held press opens what it was on, and the update it held shows after.
 - The old work link shows the right file after navigation and reload, and **Diff** opens the same entry. A newer file update is shown once, even if an older work response reaches the page later.

@@ -1,6 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -56,6 +58,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  */
 export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
   const here = new Set(room.map((r) => r.handle));
+  const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
@@ -65,12 +68,20 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    offText(toolsOff(persona, toolRules)),
+    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
+    offText(off),
     askedText(asked),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
+ * Only an agent with a shell, company, and a project in a git repository can meet it, so it’s in the turn’s facts, not
+ * the guide every agent reads.
+ */
+const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take another agent’s entry. To set work aside, make a WIP commit.';
 
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
@@ -106,13 +117,15 @@ A cause outside this room (another team’s code, a missing package, a service t
  * and role-based agent teams do better with explicit handoffs than with role names alone (MetaGPT, arXiv 2308.00352).
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
- * @param {{ handle: string, role: string }[]} room
+ * @param {{ handle: string, role: string, stopped?: string }[]} room  stopped: why one can’t work now (entry-starts.mjs, stoppedBy)
  * @param {{ all?: boolean, jobsWake?: boolean }} [opts]  all: whether @all names the room’s agents (#2261), which an
  *   agent of that name takes from it; jobsWake: as agentGuide’s
  */
 export function roomText(room, { all = true, jobsWake = false } = {}) {
   if (!room.length) return '';
-  const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}`).join('\n');
+  // Without it, a teammate asked a stopped agent for progress and counted its work as under way (#2314’s room).
+  const now = (/** @type {{ stopped?: string }} */ r) => (r.stopped ? ` (Can’t work now: ${r.stopped}. What you send it waits.)` : '');
+  const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}${now(r)}`).join('\n');
   return `## In this conversation
 
 ${who}
@@ -440,4 +453,10 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
+}
+
+/** Whether folder, or a folder above it, holds a `.git` (a directory, or the file a linked worktree has). @param {string} [folder] */
+function inGitRepository(folder) {
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (existsSync(join(dir, '.git'))) return true;
+  return false;
 }

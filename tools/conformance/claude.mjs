@@ -1,9 +1,12 @@
-// Claude Code’s guide on a start and resume, observed at a local fake Messages endpoint (#2147).
+// Claude Code’s guide on a start, and the adapter’s replacement of a changed role and instructions on a resume,
+// observed at a local fake Messages endpoint (#2147, #2320). A resume keeps its first system prompt, so the
+// replacement travels in the turn’s message.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { claudeArgs } from '../../server/adapters/claude-code-args.mjs';
+import { personaGuideUpdate } from '../../server/adapters/persona-guide.mjs';
 import { markedGuide, newMarker, withProbeHome } from './probe-home.mjs';
 import { PLACEHOLDER, sandboxEnv } from './sandbox-env.mjs';
 
@@ -27,7 +30,7 @@ export function claudeProbeEnv(home, baseUrl, from = process.env) {
 /** @param {import('node:http').IncomingHttpHeaders} headers */
 export const claudeRequestOk = (headers) => headers['x-api-key'] === PLACEHOLDER && !headers.authorization;
 
-/** @param {number|null} code @param {any[]} requests @param {{ guide: string, marker: string }} step */
+/** @param {number|null} code @param {any[]} requests @param {{ guide: string }} step */
 export function claudeStepResult(code, requests, step) {
   const delivered = requests.filter((body) => {
     const system = Array.isArray(body?.system) ? body.system : [];
@@ -37,6 +40,28 @@ export function claudeStepResult(code, requests, step) {
     name: 'the turn sends its whole guide',
     ok: code === 0 && requests.length > 0 && delivered === requests.length,
     detail: `exit ${code}, ${delivered} of ${requests.length} requests hold the whole guide`,
+  };
+}
+
+/** The text of a request’s newest user message: history doesn’t count as this turn’s delivery. @param {any} body */
+function turnText(body) {
+  const message = (Array.isArray(body?.messages) ? body.messages : []).findLast((/** @type {any} */ m) => m?.role === 'user');
+  if (typeof message?.content === 'string') return message.content;
+  return (Array.isArray(message?.content) ? message.content : [])
+    .map((/** @type {any} */ part) => (typeof part?.text === 'string' ? part.text : ''))
+    .join('\n');
+}
+
+/**
+ * A changed agent’s turn holds the whole replacement, and an unchanged one holds none of it.
+ * @param {number|null} code @param {any[]} requests @param {{ update: string, changed: boolean }} step
+ */
+export function claudeUpdateResult(code, requests, { update, changed }) {
+  const held = requests.filter((body) => turnText(body).includes(update)).length;
+  return {
+    name: changed ? 'a resume sends the changed role and instructions' : 'an unchanged resume sends no replacement',
+    ok: code === 0 && update !== '' && requests.length > 0 && held === (changed ? requests.length : 0),
+    detail: `exit ${code}, ${held} of ${requests.length} requests hold the replacement in their turn’s message`,
   };
 }
 
@@ -92,10 +117,10 @@ async function fakeMessages() {
   };
 }
 
-/** @param {string} bin @param {string} home @param {Record<string,string>} env @param {string[]} args */
-function runClaude(bin, home, env, args) {
+/** @param {string} bin @param {string} home @param {Record<string,string>} env @param {string[]} args @param {string} prompt */
+function runClaude(bin, home, env, args, prompt) {
   return new Promise((resolve) => {
-    const child = spawn(bin, [...args, 'Reply with ok.'], { cwd: home, env, stdio: ['ignore', 'ignore', 'ignore'], signal: AbortSignal.timeout(30000) });
+    const child = spawn(bin, [...args, prompt], { cwd: home, env, stdio: ['ignore', 'ignore', 'ignore'], signal: AbortSignal.timeout(30000) });
     child.on('error', () => resolve(null));
     child.on('close', (code) => resolve(code));
   });
@@ -109,20 +134,23 @@ export function claudeCheck({ bin }) {
       const env = claudeProbeEnv(home, fake.baseUrl);
       const sessionId = randomUUID();
       const persona = { backend: 'claude-code', permissionMode: 'bypass' };
-      const results = [];
-      for (const resume of [false, true]) {
-        const marker = newMarker(resume ? 'resume' : 'start');
-        const guide = markedGuide('claude-code', marker);
-        const args = claudeArgs({ persona, sessionId, resume, guide, server: {} });
+      const guide = markedGuide('claude-code', newMarker('start'));
+      const marker = newMarker('resume');
+      const changed = { ...persona, description: `Role ${marker}`, instructions: `Instructions ${marker}`, guideRevision: 1 };
+      const update = personaGuideUpdate(changed, { claudeSessionId: sessionId }, {});
+      /** @param {boolean} resume @param {string} prompt */
+      const turn = async (resume, prompt) => {
         const before = fake.seen.length;
-        const code = /** @type {number|null} */ (await runClaude(bin, home, env, args));
-        const result = claudeStepResult(
-          code,
-          fake.seen.slice(before).map((r) => r.body),
-          { marker, guide },
-        );
-        results.push({ ...result, name: resume ? 'a resume sends its guide' : 'a start sends its guide' });
-      }
+        const code = /** @type {number|null} */ (await runClaude(bin, home, env, claudeArgs({ persona, sessionId, resume, guide, server: {} }), prompt));
+        return { code, requests: fake.seen.slice(before).map((r) => r.body) };
+      };
+      const start = await turn(false, 'Reply with ok.');
+      const results = [{ ...claudeStepResult(start.code, start.requests, { guide }), name: 'a start sends its guide' }];
+      const first = await turn(true, `${update}Reply with ok.`);
+      results.push(claudeUpdateResult(first.code, first.requests, { update, changed: true }));
+      const settled = personaGuideUpdate(changed, { claudeSessionId: sessionId, claudeGuideRevision: 1 }, {});
+      const next = await turn(true, `${settled}Reply with ok.`);
+      results.push(claudeUpdateResult(next.code, next.requests, { update, changed: false }));
       results.push({
         name: 'the fake received only the placeholder',
         ok: fake.seen.length > 0 && fake.seen.every((r) => r.authOk),

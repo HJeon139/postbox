@@ -9,6 +9,7 @@ import { runArgs } from './claude-code-args.mjs';
 import { attachmentPaths } from './claude-code-remote.mjs';
 import { STREAM_INPUT_ARGS } from './claude-stdin.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
+import { personaGuideUpdate } from './persona-guide.mjs';
 
 /** The flags that name the Claude Code session, each with the value after it, or alone. */
 const SESSION_FLAGS = new Map([
@@ -56,7 +57,11 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
   });
   const id = ctx.state.claudeSessionId;
   const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null });
-  return { args: [...args, ...STREAM_INPUT_ARGS], prompt: formatMessage(turned.message, attachmentPaths(ctx, null)), guide: turned.guide };
+  return {
+    args: [...args, ...STREAM_INPUT_ARGS],
+    prompt: personaGuideUpdate(ctx.persona, ctx.state, message) + formatMessage(turned.message, attachmentPaths(ctx, null)),
+    guide: turned.guide,
+  };
 }
 
 /**

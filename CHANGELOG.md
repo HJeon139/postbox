@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.44.1 (2026-12-16)
+
+### Fixes
+
+- **adapters:** hold only the tools the hook decides by name to agy's spelling
+- **adapters:** refuse an Antigravity call whose parameters aren't clear
+- **uat:** a sandboxed CLI's last output always reaches Postbox
+- **adapters:** judge the folder an Antigravity command runs in
+- **adapters:** read Antigravity's relative paths from the agent's folder
+- **adapters:** start over when agy says a conversation is gone
+- **uat:** live checks stopped while starting leave nothing behind
+- **uat:** two checks no longer report what Postbox does on purpose
+- **uat:** tests an agent runs in a room don't record among the run's streams
+- **uat:** a sandboxed CLI writes to pipes of its own, so Codex's turn can't hang
+
 ## 5.44.0 (2026-12-15)
 
 ### Features

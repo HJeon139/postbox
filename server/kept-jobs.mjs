@@ -1,7 +1,8 @@
 // The background jobs Postbox kept running after a Stop (#129, #164): which they are, the poll that sees one end, and
 // their own Stop. Moved from server/runtime.mjs; each function takes the runtime first.
 
-import { runsCommand, stopPgid } from './adapters/process-group.mjs';
+import { runsCommand } from '../shared/tool-shells.mjs';
+import { stopPgid } from './adapters/process-group.mjs';
 import { httpError } from './helpers.mjs';
 import { whenWritable } from './store-wait.mjs';
 
@@ -56,6 +57,7 @@ export async function stopJob(rt, sessionId, jobId) {
   const se = rt.session(sessionId);
   const job = (se.jobs ?? []).find((j) => j.id === jobId);
   if (!job) throw httpError(409, 'That background job already ended.');
+  if (job.host) return rt.remote.stopHostJob(job);
   if (job.kept) {
     // Only the groups still the job’s: one that ended may have left its id to another process.
     const procs = await rt.listProcesses().catch(() => []);

@@ -111,7 +111,7 @@ The daemon sends back stream lines with their offsets, turn endings, queued tool
 
 “To end the turn instead, send SIGINT”; SIGTERM exits with code 143 and records no result for the turn ([headless](https://code.claude.com/docs/en/headless)). The shim is stopped the way the MCP spec stops a stdio server: close its input, then SIGTERM, then SIGKILL ([lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)). Two Claude Code Stop features are declined for remote turns in the first version:
 - **Keeping background jobs on Stop** ([#164](https://github.com/HJeon139/postbox/issues/164), `keepJobs`) isn’t offered: a remote turn’s Stop is always a plain stop, and the Stop control says the host’s background jobs stop with the turn, before you stop. If `keepJobs` reaches the adapter for a remote turn anyway, it reports each job as stopped, not kept.
-- **A background job’s own Stop** (`stopJobUnder`) isn’t offered for a remote turn.
+- **A background job’s own Stop** (`stopJobUnder`) isn’t offered while the remote turn runs. A shell job still running at a Claude Code turn’s reply is kept by the daemon when the turn ends there, and then has one ([background-processes.md](background-processes.md), “Hosts”).
 
 ## Postbox’s tools on the host: a stdio shim
 
@@ -284,6 +284,6 @@ Tests that need `/proc` or logind skip on macOS and say why; CI runs them on Lin
 - Kiro CLI can ask over ACP headless ([#136](https://github.com/HJeon139/postbox/issues/136)).
 - People want an Antigravity subagent’s steps on a host. Then the daemon reads agy’s log there and sends what it says.
 - People want the work ledger and Restore for files on a host. Then the daemon reads those files for the ledger.
-- People want to keep a remote turn’s background jobs on Stop, or stop one job. Then route `keepJobs` and `stopJobUnder` to the daemon.
+- People want to keep a remote turn’s background jobs on Stop, or stop one job while its turn runs. Then route `keepJobs` and `stopJobUnder` to the daemon’s `stop` with `keep` and `job-stop`, which a turn’s end at its reply uses.
 - A host has no Node 22, and people want Postbox to bring one. That needs a decided source and checksum check first.
 - People need Postbox itself on the host, served to the browser over a tunnel. That changes the assumptions in [security-boundaries.md](security-boundaries.md), “Writes need the page’s token”, and is out of scope here.

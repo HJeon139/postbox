@@ -19,14 +19,11 @@ import { loadWork } from './work-load.mjs';
 const FOCUSABLE = 'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
 function loadPaneWork(convId, r) {
-  if (r.at && r.full !== 'work') return;
-  let scope = { overview: true, selected: r.turn ?? undefined };
-  if (r.full === 'work') scope = r.turn ? { turn: r.turn } : {};
-  void loadWork(convId, scope);
+  if (!r.at) void loadWork(convId, { overview: true, selected: r.turn ?? undefined });
 }
 
-function reloadPaneWork(convId, ch) {
-  if (ch.type !== 'load') return;
+function reloadPaneWork(convId, fullKind, ch) {
+  if (ch.type !== 'load' || fullKind === 'work') return;
   const r = route();
   if (r.threadId === convId && r.work) loadPaneWork(convId, r);
 }
@@ -200,10 +197,10 @@ export function mountPane(convId) {
       else if (again && !r.turn) work.focus();
       lastTurn = r.turn;
     }
-    if (r.slot === 'work') loadPaneWork(convId, r);
+    if (r.slot === 'work' && full !== 'work') loadPaneWork(convId, r);
   }
 
-  const offLoad = client.on((ch) => reloadPaneWork(convId, ch));
+  const offLoad = client.on((ch) => reloadPaneWork(convId, fullKind, ch));
 
   // A thread whose event lands after its address did, as Reply in thread’s can (#887).
   const stopLate = openLateThread(convId, { mounted: () => thread !== null, set });

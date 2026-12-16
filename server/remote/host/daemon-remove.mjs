@@ -3,6 +3,7 @@
 
 import { TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { readJson } from './daemon-files.mjs';
+import { killJobs } from './daemon-jobs.mjs';
 import { fail, send } from './daemon-reply.mjs';
 import { scan } from './daemon-scan.mjs';
 import { stopTurn } from './daemon-stop.mjs';
@@ -33,6 +34,7 @@ export async function remove(d, c) {
     return fail(c, 'internal', why, 'remove');
   }
   for (const x of d.conns) for (const f of x.follows.values()) f.stop();
+  await killJobs(d);
   try {
     await d.cleanup.removeAll((pid) => d.kill(pid, 'SIGTERM'));
   } catch (e) {

@@ -16,6 +16,19 @@ const PERSON = new Set(['person', 'answer', 'command', 'event']);
 const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.quota.until > Date.now());
 
 /**
+ * Why a teammate’s message can’t start an agent’s turn now, for the agents who’d send it one, or null. One that tries
+ * again by itself shortly isn’t stopped. @param {any} se
+ * @returns {string | null}
+ */
+export function stoppedBy(se) {
+  if (outOfQuota(se)) {
+    const until = se.quota.until;
+    return until == null ? 'out of quota' : `out of quota until ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  }
+  return se.state === 'failed' && failedForYou(se) ? 'its last turn failed, and it waits for the person' : null;
+}
+
+/**
  * Whether an entry can start a turn: not a notice, and, for an agent whose failure needs the person, their own action or
  * its own scheduled wake, since anything else waits for them; not their messages that were waiting when its turn failed, though
  * (Delivery’s failedWith). Out of quota, the person’s own action alone (#442).

@@ -24,6 +24,7 @@ import {
   VERSION_RE,
 } from './remote-protocol-checks.mjs';
 import { HARNESSES, MESSAGE_FILE, REMOTE_LIMITS, SIGN_IN_STATES, STDIN_KINDS, TOOL_ROUTES } from './remote-protocol-constants.mjs';
+import { checkJobStates, checkKeep } from './remote-protocol-jobs.mjs';
 import {
   checkAgentFile,
   checkArgv,
@@ -117,8 +118,16 @@ export const POSTBOX_CHANNELS = {
       id(m.id, 'reply.id') ||
       bool(m.ok, 'reply.ok') ||
       str(m.text, 'reply.text', REMOTE_LIMITS.replyChars),
-    /** { turn } */
-    stop: (m) => fields(m, 'stop', ['turn']) || turnId(m.turn, 'stop.turn'),
+    /** { turn, keep?, at? }: keep names the background jobs to leave running, for a turn whose reply has come, as far as
+     * Postbox has read: at is that offset of out.jsonl, and the turn runs on if it has written more since (#1614). */
+    stop: (m) =>
+      m.keep === undefined
+        ? fields(m, 'stop', ['turn']) || turnId(m.turn, 'stop.turn')
+        : fields(m, 'stop', ['turn', 'keep', 'at']) || turnId(m.turn, 'stop.turn') || checkKeep(m.keep) || int(m.at, 'stop.at', 0, Number.MAX_SAFE_INTEGER),
+    /** { turn }: which of the jobs kept at that turn’s end still run, answered by `jobs`. */
+    jobs: (m) => fields(m, 'jobs', ['turn']) || turnId(m.turn, 'jobs.turn'),
+    /** { turn, job }: stop one of them, answered by `jobs`. */
+    'job-stop': (m) => fields(m, 'job-stop', ['turn', 'job']) || turnId(m.turn, 'job-stop.turn') || id(m.job, 'job-stop.job'),
     /** { turn, upTo }: Postbox has applied out.jsonl up to this offset. */
     ack: (m) => fields(m, 'ack', ['turn', 'upTo']) || turnId(m.turn, 'ack.turn') || int(m.upTo, 'ack.upTo', 0, Number.MAX_SAFE_INTEGER),
     /** {}: stop everything and delete ~/.postbox-remote. */
@@ -137,7 +146,8 @@ export const POSTBOX_CHANNELS = {
   'daemon-to-postbox': {
     /** The reply to a good hello. */
     welcome: (m) =>
-      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks']) ||
+      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks', 'keepsJobs']) ||
+      opt(m.keepsJobs, (v) => bool(v, 'welcome.keepsJobs')) ||
       opt(m.claudeChecks, (v) => bool(v, 'welcome.claudeChecks')) ||
       int(m.version, 'welcome.version', 1, 1_000_000) ||
       hostPath(m.home, 'welcome.home') ||
@@ -204,6 +214,8 @@ export const POSTBOX_CHANNELS = {
       (m.exit === null ? '' : checkExit(m.exit, 'ended.exit')) ||
       opt(m.unkilled, (v) => (typeof v === 'boolean' ? '' : 'ended.unkilled must be true or false.')) ||
       int(m.size, 'ended.size', 0, Number.MAX_SAFE_INTEGER),
+    /** { turn, jobs: [{ id, state }] }: the background jobs kept at that turn’s end, and whether each still runs (#1614). */
+    jobs: (m) => fields(m, 'jobs', ['turn', 'jobs']) || turnId(m.turn, 'jobs.turn') || checkJobStates(m.jobs),
     /** { turn, id, name, args }: a shim tool call for Postbox; id is the shim’s, unique only within the turn. */
     tool: (m) =>
       fields(m, 'tool', ['turn', 'id', 'name', 'args']) ||

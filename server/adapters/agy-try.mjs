@@ -3,7 +3,7 @@
 
 import { withQuota } from '../harness-failure.mjs';
 import { agyArgs } from './agy-args.mjs';
-import { exitError } from './agy-errors.mjs';
+import { exitError, quotaIn } from './agy-errors.mjs';
 import { stdinLine } from './agy-remote.mjs';
 import { agyEffort, agyModel, createAgyMapper } from './antigravity-cli.mjs';
 import { runTry, TRY_PROMPT, tryContext, tryPersona } from './try-run.mjs';
@@ -22,7 +22,7 @@ export function tryAgy({ bin, spawn, kill, list, env, capabilities }, model, on)
     input: on.spawnOnHost ? stdinLine(TRY_PROMPT) : null,
     read: (e) => mapper.push(e),
     end(code, stderr) {
-      if (mapper.error) return withQuota(new Error(mapper.error), mapper.quota);
+      if (mapper.error) return withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr, Date.now()));
       return code === 0 && mapper.finished ? null : new Error(exitError(code, stderr));
     },
   });

@@ -29,7 +29,8 @@ const WELCOME = {
 
 /**
  * The scripted Claude Code agent: its capabilities are the real adapter’s, so it can run on a host. Asked for a job,
- * it starts one in the background and works until it’s stopped; otherwise it replies at once. It records each
+ * it starts one in the background and works until it’s stopped, or, asked to leave it running, ends its turn with the
+ * job left on the host (#1614); otherwise it replies at once. It records each
  * message it’s given in delivered, with the lines the runtime put before it.
  */
 function scripted(app, delivered) {
@@ -46,6 +47,7 @@ function scripted(app, delivered) {
       ctx.text('Starting the test run in the background.');
       ctx.activity({ id: 'tu_job', label: 'Run the whole test suite', state: 'running', job: 'bgjob1' });
       ctx.job({ id: 'bgjob1', toolUseId: 'tu_job', label: 'Run the whole test suite', command: 'npm test', outputFile: '/tmp/out.txt', state: 'running' });
+      if (/leave it running/.test(message.text)) return ctx.job({ id: 'bgjob1', kept: true, onHost: true });
       await new Promise((r) => ctx.signal.addEventListener('abort', r));
       ctx.job({ id: 'bgjob1', state: 'stopped' });
     },

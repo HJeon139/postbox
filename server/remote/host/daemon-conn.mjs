@@ -5,6 +5,7 @@ import { createLineReader, encode, parseLine, validateMessage } from '../../../s
 import { check } from './daemon-check.mjs';
 import { forget } from './daemon-forget.mjs';
 import { hello } from './daemon-hello.mjs';
+import { jobs, stopJob } from './daemon-jobs.mjs';
 import { models } from './daemon-models.mjs';
 import { ack, read } from './daemon-read.mjs';
 import { remove } from './daemon-remove.mjs';
@@ -90,6 +91,8 @@ const handlers = {
   read: (d, c, m) => read(d, c, m),
   write: (d, c, m) => write(d, c, m),
   stop: (d, c, m) => stop(d, c, m),
+  jobs: (d, c, m) => jobs(d, c, m),
+  'job-stop': (d, c, m) => stopJob(d, c, m),
   ack: (d, c, m) => ack(d, c, m),
   remove: (d, c) => remove(d, c),
   check: (d, c) => check(d, c),

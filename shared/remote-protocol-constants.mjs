@@ -27,6 +27,9 @@ export const REMOTE_LIMITS = Object.freeze({
    * turn’s record of its calls (tools.jsonl), which a daemon reads whole when it restarts.
    */
   waitingCalls: 256,
+  /** The background jobs a stop may keep, as many as Postbox keeps on a session, and the length of each one’s command (#1614). */
+  jobs: 50,
+  commandChars: 8000,
   waitingCallBytes: 64 * MiB,
   callRecordBytes: 256 * MiB,
   /** One out.jsonl or in.jsonl line as text; a longer one is sent cut (see the header). A `write` line too. */
@@ -209,6 +212,7 @@ export const ERROR_CODES = Object.freeze(
     'no-tool', // a reply to a tool that isn’t queued
     'disconnected', // to the shim: an asked tool while Postbox isn’t connected
     'no-node', // the host has no Node 22 or later to run the daemon (the `host` launcher, or the daemon’s own check)
+    'no-jobs', // no record here of background jobs kept at that turn’s end (#1614)
     'no-check', // a `check` when the driver’s hello sent no signInCheck
     'internal',
   ]),

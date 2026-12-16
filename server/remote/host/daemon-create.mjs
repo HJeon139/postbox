@@ -15,13 +15,16 @@ import { stopTurn } from './daemon-stop.mjs';
 import { defaultWriteRunner, writeHeld } from './daemon-write.mjs';
 import { probeLoginPath as defaultProbeLoginPath } from './login-path.mjs';
 import { hostVersion } from './paths.mjs';
-import * as defaultProc from './proc.mjs';
+import * as procFacts from './proc.mjs';
+import { groupsLeft, jobGroups } from './proc-jobs.mjs';
 import { findPrograms as defaultFindPrograms } from './programs.mjs';
 import { closeRelays, connectSocket, RELAY_CHECK_MS, RELAY_WELCOME_MS } from './relay.mjs';
 import { ownTurns } from './relay-turns.mjs';
 import { askRunner as defaultAskRunner, launchRunner as defaultLaunchRunner, logindFacts } from './runner-client.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').DaemonOpts} DaemonOpts */
+
+const defaultProc = { ...procFacts, groupsLeft, jobGroups };
 
 /**
  * The daemon, driven by connections. Everything outside the process is injected, so tests run it in-process with
