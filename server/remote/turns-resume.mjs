@@ -4,18 +4,17 @@
 // host’s welcome lists it.
 
 import { replacedReply } from '../../shared/marked-items.mjs';
-import { defaultHostSettings } from '../../shared/remote-settings.mjs';
 import { forgetAsk } from '../person-mentions.mjs';
 import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
 import { forgetWait } from '../turn-transient.mjs';
 import { hostOf, unregisteredWhy } from './placement.mjs';
-import { backgroundStopText, waitingOnBackground } from './turns-background.mjs';
 import { releaseHost } from './turns-need.mjs';
 import { continuing, settleTaken } from './turns-origin.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
-import { AUTO_RESUMES, clock, isBack, ON_HOST, remoteOf, remotes, SIGN_IN_RECHECK_MS, updateRemote } from './turns-shared.mjs';
+import { AUTO_RESUMES, isBack, ON_HOST, remoteOf, remotes, SIGN_IN_RECHECK_MS, updateRemote } from './turns-shared.mjs';
+import { checkStalls } from './turns-stalls.mjs';
 import { askStop } from './turns-stops.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
@@ -27,25 +26,6 @@ export function tick(rts) {
   for (const se of remotes(rts))
     if (se.remoteTurn?.state === 'signin' && se.remoteTurn.resume && rts.now() - (rts.checkedAt.get(se.id) ?? 0) >= SIGN_IN_RECHECK_MS)
       void trySignInResume(rts, se.id);
-}
-
-/** Stops each running remote turn that has been quiet for its host’s stallTimeout with nothing open. @param {RemoteTurns} rts */
-export function checkStalls(rts) {
-  const now = rts.now();
-  for (const live of [...rts.live.values()]) {
-    if (live.rt.closed || live.hung || !live.current || !live.link?.connected) continue;
-    const host = rts.rt.s.hosts?.[live.hostId];
-    const stall = Number(host?.settings?.stallTimeout ?? defaultHostSettings().stallTimeout);
-    if (now - live.lastEvent < stall) continue;
-    // Waiting on you isn’t hung, and neither is an open tool call for an adapter that prints nothing while one runs.
-    if ([...rts.rt.permissionWaits.values()].some((w) => w.sessionId === live.sessionId)) continue;
-    if (live.work === 'open-tool-call' && live.rt.steps.some((/** @type {any} */ s) => s.state === 'running')) continue;
-    // Nor is a result sent with a background task still open, up to its ceiling (#847).
-    if (waitingOnBackground(live, now)) continue;
-    const text = backgroundStopText(live) ?? `Stopped: no output for ${Math.round(stall / 60_000)} min (the last at ${clock(live.lastEvent)})`;
-    live.hung = { at: live.lastEvent, text };
-    rts.rt.stop(live.sessionId, { by: 'hung', why: text });
-  }
 }
 
 /** @param {RemoteTurns} rts @param {string} hostId */
