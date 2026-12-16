@@ -125,7 +125,7 @@ function replyGoes(entries, wroteOnly) {
   const react = 'If the exchange is done, react to the reply: then your reply this turn doesn’t go back to its sender. An @-mention still wakes whom it names.';
   // A Retry’s entries carry whom its failed reply woke, as retryMarks (turns.mjs) reads them.
   if (entries.some((e) => Array.isArray(e.woken))) return `${goes} ${react}`;
-  const end = `${react} You can also end without writing anything.`;
+  const end = `${react} If you have nothing to add, react with end: true: your turn ends there, and what you write after it isn’t posted.`;
   // Per exchange: only the agents its last reply in words went to. The others get this one as any reply.
   const again = to.filter((h) => wroteOnly.includes(h));
   if (!again.length) return `${goes} ${end}`;
@@ -142,7 +142,7 @@ function replyGoes(entries, wroteOnly) {
  */
 function reactedLine(reacted) {
   if (!reacted.length) return '';
-  return ` ${handles(reacted)} reacted to your reply and did no work. If nothing is asked of you, react and end with no words.`;
+  return ` ${handles(reacted)} reacted to your reply and did no work. If nothing is asked of you, react with end: true.`;
 }
 
 /** The first part: the entries, with where the reply posts and goes, who only reacted, and what waits elsewhere. */

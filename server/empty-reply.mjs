@@ -4,6 +4,7 @@
 // ends as a failed reply that says so, with Retry, keeping the turn’s last raw lines for diagnosis, and the agent hears
 // of it at its next turn.
 
+import { noteEnding } from './ending-reaction.mjs';
 import { endedExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
 
@@ -22,6 +23,7 @@ const ASKED = new Set(['user', 'agent']);
  * @param {any} turn  the turn the call came from, or null @param {string} name @param {any} r  the tool’s result
  */
 export function noteAnswer(turn, name, r) {
+  noteEnding(turn, name, r);
   if (!turn || (r?.ok === false && !r?.waiting)) return;
   // Each of its calls that may have written, by name, which a retry of the turn is told to check (#1713): open_topic
   // and react are quiet and make no step, and a call outside Postbox’s process makes none either.

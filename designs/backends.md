@@ -131,7 +131,7 @@ Every real adapter shares a system prompt that teaches the catalog, the kit and 
 - `read_message`, one item in full by that id or a block’s id, 40,000 characters at a time
 - `search_conversation`, which finds items of the conversation and its topic and side threads by their words, best first, each with its id and the words around the match ([`server/search-conversation.mjs`](../server/search-conversation.mjs), #1340)
 - `amend_message`, which corrects the agent’s own message, at any time: the message shows the new text marked “edited by the agent”, with the reason, a diff and what it said first, and the conversation gets a line of its own that the other agents’ catch-up reports. It refuses another agent’s or the person’s message, and wakes no one (#212)
-- `react`, a reaction on a message, block or app by its id, as you react (#270): the agent whose message it is hears it at its next turn, and calling it again takes it back
+- `react`, a reaction on a message, block or app by its id, as you react (#270): the agent whose message it is hears it at its next turn, and calling it again takes it back; with `end: true` the agent’s turn ends on it, and what it writes after it isn’t posted (#2381)
 - `list_assets`, `read_asset`, `write_asset`, `rename_asset`, `delete_asset` and `restore_asset`, the files a conversation keeps, where each write is a new version and the earlier ones stay ([`server/asset-tools.mjs`](../server/asset-tools.mjs), #516); data an agent brings in goes there too
 - `search_assets`, which searches the conversation’s text assets with BM25 and a stub meaning score, a passage at a time ([`server/asset-search.mjs`](../server/asset-search.mjs), #516)
 - `permission_prompt`, which Claude Code calls before a tool that needs your OK

@@ -145,12 +145,13 @@ export const TOOL_DEFS = [
   },
   {
     name: 'react',
-    description: `React to a message, block or app in this conversation or its topic and side threads, your own included, with one of ${REACTIONS.map(([e, w]) => `${e} (${w.toLowerCase()})`).join(', ')}, as the person can. 🚩 flags something that went wrong. The agent whose message it is hears it at its next turn, as feedback; it wakes no one. Calling it again with the same emoji takes yours back. id: the item’s id, from read_conversation, or a block’s id.`,
+    description: `React to a message, block or app in this conversation or its topic and side threads, your own included, with one of ${REACTIONS.map(([e, w]) => `${e} (${w.toLowerCase()})`).join(', ')}, as the person can. 🚩 flags something that went wrong. The agent whose message it is hears it at its next turn, as feedback; it wakes no one. Calling it again with the same emoji takes yours back.`,
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'The item’s id, such as it_4kQ2xY9a, or a block’s id.' },
+        id: { type: 'string', description: 'The item’s id, from read_conversation, or a block’s id.' },
         emoji: { type: 'string', enum: REACTIONS.map(([e]) => e) },
+        end: { type: 'boolean', description: 'Ends your turn here, when you have nothing to add: what you write after it isn’t posted.' },
       },
       required: ['id', 'emoji'],
     },

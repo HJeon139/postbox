@@ -20,4 +20,4 @@ export async function alphaSays(/** @type {any} */ f, /** @type {string} */ text
   return f.items().find((/** @type {any} */ x) => x.text === text);
 }
 export const NOTE =
-  /\(This went to every agent here\. If it asks anything of you, answer for your part, even if only to say you have nothing\. If it only tells you something, react to (it_\w+) and end with no words\.\)/;
+  /\(This went to every agent here\. If it asks anything of you, answer for your part, even if only to say you have nothing\. If it only tells you something, react to (it_\w+) with end: true\.\)/;

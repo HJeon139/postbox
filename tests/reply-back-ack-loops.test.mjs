@@ -104,7 +104,7 @@ test('#1591: an agent is told when its next reply that only writes will wake no 
   assert.match(back, /Your reply posts there and goes back to @critic\. @-mention another agent to hand off to them instead\. If the exchange is done, /);
   assert.match(
     back,
-    /react to the reply: then your reply this turn doesn’t go back to its sender\. An @-mention still wakes whom it names\. You can also end without writing anything\.\n/,
+    /react to the reply: then your reply this turn doesn’t go back to its sender\. An @-mention still wakes whom it names\. If you have nothing to add, react with end: true: your turn ends there, and what you write after it isn’t posted\.\n/,
   );
   assert.match(again, /Your reply posts there\. Your last reply to @critic only wrote, so this one goes back to @critic only if you do work this turn /);
   assert.match(
