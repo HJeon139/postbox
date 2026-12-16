@@ -16,6 +16,30 @@ const MCP_TOOLS = new Set(['call_mcp_tool', 'list_resources', 'read_resource']);
 
 /** @typedef {{ tool: string, input: Record<string, unknown> }} Card */
 
+/**
+ * How much of one text agy’s stream shows: it cuts a longer one here and ends it with “…”, where its hook gets the whole
+ * (recorded in a room, agy 1.5.31: tests/fixtures/antigravity-cli/long-command.json).
+ */
+const STREAM_TEXT = 512;
+
+/**
+ * Whether the prompt’s value is the stream’s, as far as the stream shows it: the same, or for a text the stream cut, one
+ * that begins with all it showed and goes on. A copy that only begins alike gets nothing by it: the call is claimed
+ * once, so the hook’s own prompt is then refused, and the call with it (server/prompt-claim.mjs).
+ * @param {unknown} shown @param {unknown} asked @returns {boolean}
+ */
+function agrees(shown, asked) {
+  if (typeof shown === 'string' && typeof asked === 'string') {
+    const start = shown.slice(0, -1);
+    const cut = shown.endsWith('…') && (start.length === STREAM_TEXT || [...start].length === STREAM_TEXT);
+    return asked === shown || (cut && asked.length > shown.length - 1 && asked.startsWith(start));
+  }
+  if (Array.isArray(shown)) return Array.isArray(asked) && asked.length === shown.length && shown.every((v, i) => agrees(v, asked[i]));
+  if (!isRecord(shown) || !isRecord(asked)) return isDeepStrictEqual(asked, shown);
+  const keys = Object.keys(shown);
+  return keys.length === Object.keys(asked).length && keys.every((k) => Object.hasOwn(asked, k) && agrees(shown[k], asked[k]));
+}
+
 /** @param {unknown} v @returns {v is Record<string, any>} */
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** The paths a call names, as a card names them, each once; null when one isn’t a path. @param {Record<string, unknown>} p */
@@ -49,14 +73,15 @@ function cardOf(name, p, input) {
   if (MCP_TOOLS.has(name)) {
     const args = isRecord(p.Arguments) ? p.Arguments : {};
     const tool = `mcp__${String(p.ServerName ?? '') || 'mcp'}__${String(p.ToolName ?? '') || name}`;
-    return isDeepStrictEqual(input, args) ? { tool, input: args } : null;
+    return agrees(args, input) ? { tool, input } : null;
   }
   if (WRITE_TOOLS.has(name)) return writeCard(name, p, input);
   if (READ_TOOLS.has(name)) return readCard(p, input);
   if (name === 'run_command') {
-    const command = String(p.CommandLine ?? '');
-    if (input.command !== command) return null;
-    // agy’s summary of the command isn’t in its stream: the card keeps only the hook’s warning, which the call decides.
+    if (typeof input.command !== 'string' || !agrees(String(p.CommandLine ?? ''), input.command)) return null;
+    // The whole command, so the card shows what would run, and the warning is for all of it. agy’s summary of it isn’t in
+    // its stream: the card keeps only the hook’s warning, which the call decides.
+    const { command } = input;
     return { tool: 'Bash', input: { command, ...(PROTECTED_CMD.test(command) ? { description: PROTECTED_WARNING } : {}) } };
   }
   if (name === 'search_web') return exact('WebSearch', { query: String(p.query ?? p.Query ?? '') }, input);
@@ -67,7 +92,7 @@ function cardOf(name, p, input) {
 }
 
 /** @param {string} tool @param {Record<string, unknown>} want @param {Record<string, unknown>} input @returns {Card | null} */
-const exact = (tool, want, input) => (isDeepStrictEqual(input, want) ? { tool, input: want } : null);
+const exact = (tool, want, input) => (agrees(want, input) ? { tool, input } : null);
 
 /**
  * An edit’s card: the one file the call names. A call that names more can’t be one card’s file, so it gets none.
