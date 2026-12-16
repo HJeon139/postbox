@@ -33,7 +33,7 @@ function serial(ledger, root, fn) {
 
 /** Where a folder stands in git: { head, branch, refs: Map(branch → tip), remotes: Map(ref → tip) }, or null. */
 async function snapshot(ledger, root) {
-  const r = await ledger.git(root, ['branch', '-a', '--format=%(HEAD) %(objectname) %(refname)']);
+  const r = await ledger.git(root, ['for-each-ref', '--format=%(HEAD) %(objectname) %(refname)', 'refs/heads', 'refs/remotes']);
   if (r.code !== 0) return null;
   let head = null;
   let branch = '';
@@ -45,14 +45,20 @@ async function snapshot(ledger, root) {
     const sp = rest.indexOf(' ');
     if (sp < 0) continue;
     const [sha, name] = [rest.slice(0, sp), rest.slice(sp + 1)];
-    if (mark === '* ') head = sha || null;
     if (name.startsWith('refs/heads/')) {
       const short = name.slice(11);
       tips.set(short, sha);
-      if (mark === '* ') branch = short;
+      if (mark === '* ') {
+        head = sha || null;
+        branch = short;
+      }
     } else if (name.startsWith('refs/remotes/')) {
       remotes.set(name, sha);
     }
+  }
+  if (!head) {
+    const h = await ledger.git(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+    if (h.code === 0) head = h.stdout.trim() || null;
   }
   return { head, branch, refs: tips, remotes };
 }

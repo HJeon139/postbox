@@ -188,7 +188,7 @@ test('#2117: recordChange patches an existing file entry instead of duplicating 
     git: async (cwd, args) => {
       if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: `${cwd}\n`, stderr: '' };
       // First snapshot (before command) lacks feat-z; second snapshot (after) gains feat-z so compare must check branchesByName.
-      if (args[0] === 'branch' && args[1] === '-a') {
+      if (args[0] === 'for-each-ref') {
         const out =
           refCalls++ === 0
             ? '* 1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/main\n'
@@ -233,7 +233,7 @@ test('#2117: commandEnded and compare distinguish same-named branches in differe
   let phase = 0;
   const git = async (cwd, args) => {
     if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: `${cwd}\n`, stderr: '' };
-    if (args[0] === 'branch' && args[1] === '-a') {
+    if (args[0] === 'for-each-ref') {
       const out = phase === 0 ? `* ${activeSha} refs/heads/main\n` : `* ${nextSha} refs/heads/main\n  ${nextSha} refs/heads/feat-z\n`;
       phase++;
       return { code: 0, stdout: out, stderr: '' };

@@ -111,9 +111,9 @@ test('pure ref reads skip the filter-config lookup, while commands that read fil
     calls.push(args[0]);
     cb(null, '', '');
   };
-  await runGit(ROOT, ['branch', '-a', '--format=%(HEAD) %(objectname) %(refname)'], { exec });
+  await runGit(ROOT, ['for-each-ref', '--format=%(HEAD) %(objectname) %(refname)', 'refs/heads', 'refs/remotes'], { exec });
   await runGit(ROOT, ['rev-parse', '--show-toplevel'], { exec });
-  assert.deepEqual(calls, ['branch', 'rev-parse']);
+  assert.deepEqual(calls, ['for-each-ref', 'rev-parse']);
 });
 
 test('a command that makes no commit snapshots git in one call at start and one at end (#2115)', async () => {
