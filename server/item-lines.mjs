@@ -287,6 +287,8 @@ export function describeItem(memory, i, se, n, reader) {
       if (i.variant === 'amended') return i.handle === reader?.handle ? null : amendedLine(memory, i, reader, text);
       if (i.variant === 'joined') return `@${i.to} joined`;
       if (i.variant === 'left') return `@${i.to} left`;
+      if (i.variant === 'child') return childLine(i, text);
+      if (i.variant === 'child-gone') return text(i.text);
       return null;
     case 'sidelink': {
       const gist = i.threadSummary ? `; in short, as a model summarized it: “${i.threadSummary}”` : '';
@@ -319,3 +321,15 @@ function commandEnd(i) {
   if (i.error) return `it couldn’t start: ${i.error}`;
   return `it exited with ${i.exitCode ?? i.signal}`;
 }
+
+/** What became of a child agent, by its line’s state (child-close.mjs). */
+const CHILD_STATE = /** @type {Record<string, string>} */ ({
+  working: 'is at work on it',
+  done: 'finished it and left',
+  failed: 'failed and left',
+  stopped: 'was stopped and left',
+});
+
+/** The line that a child agent started (children.mjs), with how it stands. @param {any} i @param {(t: string) => string} text */
+const childLine = (i, text) =>
+  `@${i.by} started @${i.handle} for one task, and it ${CHILD_STATE[i.state] ?? 'left'}${i.branch ? `, with its changes on ${i.branch}` : ''}: “${text(i.text)}”`;

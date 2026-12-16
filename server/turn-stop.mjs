@@ -3,6 +3,7 @@
 // Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each function here
 // takes the runtime first.
 
+import { stopChildren } from './child-close.mjs';
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import { wakeAfterShutdown } from './live-wakes.mjs';
@@ -77,6 +78,8 @@ function stopReasonOf({ sendNow, by, kept }) {
 export function stop(rt, sessionId, opts) {
   const { silent = false, jobs = 'stop', by, why, sendNow = false } = opts ?? /** @type {any} */ ({});
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
+  // The agents it started stop with it, as its subagents do; Send now only changes its course.
+  if (!sendNow && by !== 'shutdown' && by !== 'hung') void stopChildren(rt, sessionId);
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });

@@ -1,0 +1,139 @@
+// A temporary agent one agent starts for a task (#1614, server/children.mjs), as the page shows it: under the agent that
+// started it while it works, with Stop, its thread a click away, and gone once it’s done, with a line that keeps its
+// thread. A scripted backend plays the agents; start_agent and all that follows is the runtime’s own.
+
+import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
+import { tempDir } from '../temp-dirs.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+
+/** @type {Awaited<ReturnType<typeof startPostbox>>} */
+let app;
+let room;
+/** Lets each child’s turn end, by its name. @type {Map<string, (text: string) => void>} */
+const finish = new Map();
+/** How many levels of children the next one starts under itself. */
+let deeper = 0;
+
+test.beforeAll(async () => {
+  app = await startPostbox('child-agents');
+  const folder = tempDir('pb-child-agents-'); // not a repository: worktrees are tests/process/children.test.mjs’s
+  arrange.withAdapter(app.rt, {
+    name: 'mock',
+    async folderFor() {
+      return folder;
+    },
+    async deliver(_session, message, ctx) {
+      const { child, handle } = ctx.persona;
+      if (!child && message.kind === 'notice') return ctx.text('Thanks.');
+      if (!child || deeper > 0) {
+        if (child) deeper--;
+        await ctx.tools.start_agent({ task: 'Check the retry path in the queue, and say what it does.' });
+      }
+      if (!child) return ctx.text('On it.');
+      ctx.status({ state: 'tool', currentStep: 'Reading the queue' });
+      ctx.text(
+        await new Promise((done, stop) => {
+          finish.set(handle, done);
+          ctx.signal.addEventListener('abort', () => stop(ctx.signal.reason));
+        }),
+      );
+    },
+  });
+  room = Object.values(app.store.state.threads).find((/** @type {any} */ t) => t.title === 'Index planning');
+});
+const children = () => Object.values(app.store.state.personas).filter((/** @type {any} */ p) => p.child);
+test.beforeEach(() => finish.clear());
+test.afterEach(async () => {
+  app.rt.stop(arrange.agentIn(app.rt, room.id, 'indexer').id, { by: 'you' }); // its children stop with it
+  await expect.poll(() => children().length).toBe(0);
+});
+test.afterAll(() => app?.stop());
+failOnPageErrors(test);
+
+const rowOf = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ name) =>
+  page.locator('.agents-sec li.agent-row').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${name}$`) }) });
+const namesIn = (/** @type {import('@playwright/test').Page} */ page) => page.locator('.agents-sec .agent-btn b').allTextContents();
+
+/** The room open, and @indexer’s child at work. Returns the child’s name. */
+async function started(/** @type {import('@playwright/test').Page} */ page, levels = 1) {
+  deeper = levels - 1;
+  const indexer = arrange.agentIn(app.rt, room.id, 'indexer');
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
+  await expect.poll(() => finish.size).toBe(levels);
+  return [...finish.keys()][0];
+}
+
+test('it shows under the agent that started it while it works, and leaves when it’s done, with its thread to read', async ({ page }) => {
+  const name = await started(page);
+  await expect(rowOf(page, name)).toBeVisible();
+  const names = await namesIn(page);
+  expect(names.indexOf(name)).toBe(names.indexOf('indexer') + 1);
+  const [parent, child] = await Promise.all(['indexer', name].map((n) => rowOf(page, n).locator('.agent-btn').boundingBox()));
+  expect(/** @type {any} */ (child).x).toBeGreaterThan(/** @type {any} */ (parent).x + 10);
+  await expect(page.locator('.sys-line', { hasText: 'at work · Check the retry path' })).toBeVisible();
+
+  finish.get(name)?.('It retries three times.');
+  await expect(rowOf(page, name)).toHaveCount(0);
+  const line = page.locator('.sys-line', { hasText: 'finished · Check the retry path' }).filter({ hasText: name });
+  await line.getByRole('link', { name: `${name}: open its thread` }).click();
+  await expect(page.getByText('It retries three times.')).toBeVisible();
+});
+
+test('its name opens its thread, where its work is, and its Stop ends it', async ({ page }) => {
+  const name = await started(page);
+  await page
+    .locator('.agents-sec')
+    .getByRole('button', { name: `Stop ${name}` })
+    .click();
+  await expect(rowOf(page, name)).toHaveCount(0);
+  await expect(page.locator('.sys-line', { hasText: 'stopped · Check' }).filter({ hasText: name })).toBeVisible();
+
+  finish.clear();
+  const next = await started(page);
+  await rowOf(page, next).locator('.agent-btn').click();
+  await expect(page).toHaveURL(new RegExp(app.store.state.personas[arrange.agentIn(app.rt, room.id, next).personaId].child.topicId));
+  await expect(page.getByText(`${next} and indexer are in this thread.`)).toBeVisible();
+});
+
+test('a child’s own child is one step further in', async ({ page }) => {
+  const name = await started(page, 2);
+  await expect.poll(async () => (await namesIn(page)).indexOf(name) - (await namesIn(page)).indexOf('indexer')).toBe(2);
+  const names = await namesIn(page);
+  const at = names.indexOf('indexer');
+  const xs = await Promise.all(
+    [0, 1, 2].map(
+      async (i) =>
+        /** @type {any} */ (
+          await rowOf(page, names[at + i])
+            .locator('.agent-btn')
+            .boundingBox()
+        ).x,
+    ),
+  );
+  expect(xs[1] - xs[0]).toBeGreaterThan(10);
+  expect(Math.round(xs[2] - xs[1])).toBe(Math.round(xs[1] - xs[0]));
+});
+
+test('no list of personas has it, and only its own conversation’s mention menu offers it', async ({ page }) => {
+  const name = await started(page);
+  const other = Object.values(app.store.state.threads).find((/** @type {any} */ t) => t.kind !== 'topic' && t.id !== room.id && t.members.length);
+  const menu = async (/** @type {string} */ threadId) => {
+    await page.goto(`${app.origin}/#/t/${threadId}`);
+    await synced(page, app);
+    await page
+      .locator('.composer textarea')
+      .first()
+      .fill(`@${name.slice(0, 4)}`);
+    return page.locator('.mention-menu', { hasText: name });
+  };
+  await expect(await menu(room.id)).toBeVisible();
+  await expect(await menu(/** @type {any} */ (other).id)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('tab', { name: 'Personas' }).click();
+  await expect(dialog.locator('.persona-row', { hasText: 'indexer' })).toBeVisible();
+  await expect(dialog.locator('.persona-row', { hasText: name })).toHaveCount(0);
+});

@@ -3,10 +3,10 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { closePlace, dropPlace, openPlace } from '../../server/child-worktree.mjs';
+import { closePlace, dropPlace, inPlace, keepOut, openPlace } from '../../server/child-worktree.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
@@ -95,4 +95,17 @@ test('a folder with no repository, or one with no commit yet, has none to make',
   const empty = tempDir('pb-child-empty-');
   run(empty, 'init', '-q');
   assert.equal(await openPlace({ folder: empty, ...at('y') }), null);
+});
+
+test('a path to its parent’s folder in its task is the same one in its copy, however the folder is spelled', async () => {
+  const { top } = repo();
+  const real = realpathSync.native(top);
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('warm-cove') }));
+  const task = `Fix ${top}/app/a.txt and \`${real}/app/new.txt\` in ${top}. Not ${top}-old/a.txt, nor ${top}.bak.`;
+  assert.equal(inPlace(task, place), `Fix ${place.dir}/app/a.txt and \`${place.dir}/app/new.txt\` in ${place.dir}. Not ${top}-old/a.txt, nor ${top}.bak.`);
+});
+
+test('its edits are kept out of its parent’s folder, unless its own copy is in there', () => {
+  assert.deepEqual(keepOut(/** @type {any} */ ({ repos: ['/nowhere/repo'], dir: '/nowhere/data/w' })), ['Edit(//nowhere/repo/**)']);
+  assert.deepEqual(keepOut(/** @type {any} */ ({ repos: ['/nowhere/repo'], dir: '/nowhere/repo/data/w' })), []);
 });

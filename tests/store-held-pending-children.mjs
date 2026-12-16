@@ -1,0 +1,24 @@
+// The pending reads of temporary agents (#1614) of the personas they’re kept as, and of the mentions that reach them, for tests/store-held-guard.test.mjs, as store-held-pending-sites.mjs’s.
+
+export const CHILD_PENDING = {
+  // Temporary agents (#1614): who is one, whose, and what it may do, all decide a start, a close or a turn’s grant, and
+  // each may have been made, changed or removed behind a held commit.
+  'child-close.mjs': [
+    'working',
+    'settleChild',
+    'settleChild',
+    'lastWords',
+    'closeChild',
+    'closeChild',
+    'closeChild',
+    'turnAway',
+    'mentionsGone',
+    'listenChildren',
+    'listenChildren',
+    'sweepChildren',
+  ],
+  'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf'],
+  'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent'],
+  'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
+  'mention-entries.mjs': ['mentionEntries'], // the session whose final reply makes entries, maybe made behind a held commit
+};

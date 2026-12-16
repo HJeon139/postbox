@@ -112,7 +112,7 @@ const replyInOf = (rt, se) => {
 };
 
 /** The sources of entries one agent makes for another, which a chain of wakes is made of. */
-const CHAINED = new Set(['mention', 'review', 'rereview']);
+const CHAINED = new Set(['mention', 'review', 'rereview', 'task', 'result']);
 
 /**
  * When the last agent working in a conversation ends its turn with nothing left to answer, the chain of wakes has ended,

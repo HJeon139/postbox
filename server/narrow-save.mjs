@@ -9,6 +9,7 @@
 // process ends as Stop ends it, with Stop’s record of its jobs. With no process running work, nothing is asked.
 
 import { narrows } from './adapters/claude-grant.mjs';
+import { childrenOf, savedFor } from './child-grants.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { probeContext } from './live-admit.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -84,12 +85,14 @@ export function updatePersonaGuarded(rt, id, body) {
   // Checked first, and compared as it would be stored (a retired mode is saved as Auto): an invalid save fails here,
   // before anything is asked.
   const patch = rt.personas.checked(id, asked);
-  const sessions = Object.values(rt.store.pending.sessions()).filter((/** @type {any} */ se) => se.personaId === id);
+  // Its children may do only what it may (child-grants.mjs), so the save narrows them too.
+  const own = Object.values(rt.store.pending.sessions()).filter((/** @type {any} */ se) => se.personaId === id);
+  const sessions = [...own, ...childrenOf(rt, id).map((c) => c.se)];
   const after = guardNarrowing(
     rt,
     sessions.map((/** @type {any} */ se) => se.id),
     (ctx) => {
-      ctx.persona = { ...ctx.persona, ...patch };
+      ctx.persona = savedFor(ctx.persona, id, patch);
     },
     confirmStop === true,
   );

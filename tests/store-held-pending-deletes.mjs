@@ -17,6 +17,7 @@ export const DELETE_PENDING = {
     'deleteSessionsOf',
     'deleteSessionsOf',
     'removeSession',
+    'removeSession', // whether it was a temporary agent, whose own line says it left (#1614)
   ],
   'review-folders.mjs': ['withReviewsAside'], // the threads a delete that stopped halfway left, whose review files go back (#2217)
   // The project a delete takes, the projects it counts so the last one stays, and its conversations, any of them maybe

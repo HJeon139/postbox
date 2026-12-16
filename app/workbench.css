@@ -1665,6 +1665,9 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 /* The host as a short badge, so a long SSH destination doesn’t fill the row; its tooltip has the whole line. */
 .host-badge { display: inline-block; max-width: 9ch; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--chip);
   color: var(--text); font-size: 11px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: 1px; }
+/* A temporary agent, under the one that started it (#1614): one step in for each level. */
+.agent-row.child { padding-left: calc(var(--depth) * 18px); }
+.agent-line > .child-stop { flex: none; }
 .agent-asks { padding-left: 38px; }
 .agent-asks > [hidden] { display: none; }
 /* The agent tree (#121): its turn in a side thread, and its forks there, nested under its row. */

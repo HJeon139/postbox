@@ -6,6 +6,8 @@
 // An agent whose turns run on a host (#120) says so in its row: the host, the connection in words, when
 // Postbox last heard from it, and a turn there that’s stopping, lost or waiting to be resumed (app/js/remote.mjs).
 //
+// A temporary agent one of them started is right under it, indented (child-agents.mjs, #1614).
+//
 // Under each row, the room’s agent tree (#121), in agent-tree.mjs: where the agent’s turn is when it’s in a side or
 // topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
 // started it, with what it was asked and what it’s doing now, a line each, without hover.
@@ -18,6 +20,7 @@ import { everyMinute, hostBadge } from './agent-host.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
+import { childOf, childStop, nested, openChild, paintChild } from './child-agents.mjs';
 import { client, headerOf, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
 import { needsAnother } from './needs-mine.mjs';
@@ -47,10 +50,10 @@ export function agentsSection(threadId) {
     el.hidden = !ses.length;
     syncList(
       list,
-      ses,
-      (se) => se.id,
-      (se) => agentRow(se),
-      (n, se) => paintRow(n, se),
+      nested(ses),
+      ({ se }) => se.id,
+      ({ se, depth }) => agentRow(se, depth),
+      (n, { se, depth }) => paintRow(n, se, depth),
     );
   };
   paint();
@@ -96,12 +99,14 @@ export function inThreadLine(threadId) {
  * One agent’s row: its ring, which goes to what it needs while it needs you (#320, needs-nav.mjs), then a button with its
  * name that opens its persona sheet, always, and its open asks under it.
  */
-function agentRow(se) {
+function agentRow(se, depth) {
+  const child = childOf(se);
   const button = h('button.agent-btn', {
     type: 'button',
     id: `agent-row-${se.id}`,
-    'aria-haspopup': 'dialog',
-    onclick: () => openSettings('personas', se.personaId),
+    // A temporary agent has no settings of its own: its name opens what it’s doing.
+    ...(child ? {} : { 'aria-haspopup': 'dialog' }),
+    onclick: () => (child ? openChild(se) : openSettings('personas', se.personaId)),
   });
   // Its ring is made once and kept, so its animation keeps running; the words beside it repaint.
   const ring = ringFor(se, 'sm');
@@ -113,17 +118,19 @@ function agentRow(se) {
       'div.agent-line',
       h('span.ring-slot', ring),
       button,
-      subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se)),
+      subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se, depth)),
+      childStop(se.id),
       agentQueueButton(se),
     ),
     h('div.agent-asks', openAsksEl(se)),
     h('ul.agent-subs', { id: `agent-subs-${se.id}`, 'aria-label': `Where ${se.handle} is at work, and its subagents` }),
   );
-  paintRow(n, se, true);
+  paintRow(n, se, depth, true);
   return n;
 }
 
-function paintRow(n, se, fresh = false) {
+function paintRow(n, se, depth, fresh = false) {
+  paintChild(n, se, depth);
   const f = factsOf(se);
   const runs = f.mock ? '' : [chipModel(f), chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean).join(' · ');
   const joined = joinedWhy(se);

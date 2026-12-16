@@ -97,7 +97,8 @@ function removeSession(rt, se, { t, others, erase }) {
     }));
     for (const it of rt.store.pending.items(t.id)) if (it.sessionId === sessionId) rt.threads.patchItem(t.id, it.id, { deletedAgent: true });
     // Which agent left, by its persona as well as its handle: a new agent given the handle wasn’t deleted (#283).
-    rt.threads.addItem(t.id, { kind: 'system', variant: 'left', to: se.handle, personaId: se.personaId });
+    // A child’s own line says it finished (child-close.mjs).
+    if (!rt.store.pending.persona(se.personaId)?.child) rt.threads.addItem(t.id, { kind: 'system', variant: 'left', to: se.handle, personaId: se.personaId });
   }
   dropSchedulesOf(rt, sessionId);
   rt.sessions.remove(sessionId);

@@ -5,16 +5,18 @@
 
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
+import { escapeRegExp } from '../shared/regex.mjs';
 import { gitTimeoutFor } from './adapters/agent-worktree.mjs';
 import { exists, gitsReason, removeWorktree } from './adapters/worktree-state.mjs';
 import { runGit } from './ledger-git.mjs';
 
 /** @typedef {import('./adapters/agent-worktree.mjs').Git} Git */
 /**
- * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string }} Place
+ * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[] }} Place
  *   folder: where the child works, in its worktree; dir: the worktree’s top; repo: the repository’s, of the parent;
- *   base: the snapshot’s commit, which its branch started at
+ *   base: the snapshot’s commit, which its branch started at; repos: the repository’s top as git says it, and as the
+ *   parent’s folder is written, which a link in its path makes another
  */
 
 /** git as Postbox runs it (ledger-git.mjs). @type {Git} */
@@ -74,7 +76,14 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
   const base = await snapshot(git, repo);
   await mkdir(dirname(dir), { recursive: true });
   const added = await git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]);
-  const place = { folder: join(dir, prefix.trim()), dir, repo, branch, base };
+  const written = resolve(
+    folder,
+    ...prefix
+      .split('/')
+      .filter((x) => x.trim())
+      .map(() => '..'),
+  );
+  const place = { folder: join(dir, prefix.trim()), dir, repo, branch, base, repos: [...new Set([repo, written])] };
   if (added.code !== 0) {
     await dropPlace(place, { git });
     throw new Error(gitsReason(added));
@@ -90,6 +99,25 @@ async function copySettings(from, to) {
   await mkdir(dirname(join(to, LOCAL_SETTINGS)), { recursive: true });
   await copyFile(join(from, LOCAL_SETTINGS), join(to, LOCAL_SETTINGS));
 }
+
+/** Whether a path is a folder or in it. @param {string} path @param {string} folder */
+const within = (path, folder) => path === folder || path.startsWith(`${folder}${sep}`);
+
+/**
+ * The task with each path to the parent’s folder turned into the same one in the child’s copy: an agent names files as it
+ * sees them, and a child that followed such a path worked in its parent’s folder. @param {string} task @param {Place} place
+ */
+export function inPlace(task, { repos, dir }) {
+  const said = (/** @type {string} */ text, /** @type {string} */ top) =>
+    text.replace(new RegExp(`${escapeRegExp(top)}(?=/|$|[^\\w.-]|\\.(?:\\s|$))`, 'g'), () => dir);
+  return repos.toSorted((a, b) => b.length - a.length).reduce(said, task);
+}
+
+/**
+ * Claude Code rules that keep a child’s edits out of its parent’s folder. None where its own copy is inside that folder,
+ * as when Postbox’s data folder is: they’d shut it out of its own. @param {Place} place @returns {string[]}
+ */
+export const keepOut = ({ repos, dir }) => repos.filter((top) => !within(dir, top)).map((top) => `Edit(/${top}/**)`);
 
 /**
  * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it

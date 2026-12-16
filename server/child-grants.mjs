@@ -1,0 +1,49 @@
+// What a child agent may do (#1614; designs/architecture/child-sessions.md, “Who it is, and what it may do”): what its
+// parent may, as the parent is now, and never more. Its record holds a copy of its parent’s grants, changed whenever the
+// parent’s are, and the conversation’s rules are read from its parent at each turn.
+
+/** The persona fields that say what an agent may do. Its folder is its own worktree, and its model its own choice. */
+export const GRANTS = Object.freeze(['permissionMode', 'tools', 'canPublish', 'usesHostSetup', 'allowRequested', 'mcpOff', 'skillsOff']);
+
+/** @param {any} persona @returns {Record<string, any>} */
+export const grantsOf = (persona) => Object.fromEntries(GRANTS.filter((k) => persona[k] !== undefined).map((k) => [k, persona[k]]));
+
+/** Every child here now: its session and its persona, as written. @param {any} rt @returns {{ se: any, persona: any }[]} */
+export const children = (rt) =>
+  Object.values(rt.store.pending.sessions())
+    .map((/** @type {any} */ se) => ({ se, persona: rt.store.pending.persona(se.personaId) }))
+    .filter(({ persona }) => persona?.child);
+
+/** The children an agent’s sessions started, and theirs. @param {any} rt @param {string} personaId @returns {{ se: any, persona: any }[]} */
+export function childrenOf(rt, personaId) {
+  const own = children(rt).filter(({ persona }) => persona.child.parent === personaId);
+  return own.flatMap((c) => [c, ...childrenOf(rt, c.persona.id)]);
+}
+
+/** An agent’s grants changed: its children’s change with them, theirs by the same signal. @param {any} rt @param {any} persona */
+export function passGrants(rt, persona) {
+  for (const c of children(rt)) if (c.persona.child.parent === persona.id) rt.personas.update(c.persona.id, grantsOf(persona));
+}
+
+/** What a save changes for a session: all of it for the agent saved, and only what it may do for a child’s. @param {any} persona  the session’s @param {string} id  the agent saved @param {any} patch */
+export const savedFor = (persona, id, patch) => ({ ...persona, ...(persona.id === id ? patch : grantsOf(patch)) });
+
+const LISTS = /** @type {const} */ (['allow', 'ask', 'deny']);
+
+/**
+ * The rules the person made for this conversation, for one of its agents: a child has its parent’s, and its own from
+ * cards answered for it. @param {any} rt @param {any} se @returns {{ allow: string[], ask: string[], deny: string[] }}
+ */
+export function rulesOf(rt, se) {
+  const up = rt.store.pending.persona(se?.personaId)?.child;
+  const above = up && rt.store.pending.session(up.by);
+  const parents = above ? rulesOf(rt, above) : { allow: [], ask: [], deny: [] };
+  return /** @type {any} */ (Object.fromEntries(LISTS.map((k) => [k, [...new Set([...parents[k], ...(se?.rules?.[k] ?? [])])]])));
+}
+
+/** The folders the person added for this conversation, the same way. @param {any} rt @param {any} se @returns {string[]} */
+export function addDirsOf(rt, se) {
+  const up = rt.store.pending.persona(se?.personaId)?.child;
+  const above = up && rt.store.pending.session(up.by);
+  return [...new Set([...(above ? addDirsOf(rt, above) : []), ...(se?.addDirs ?? [])])];
+}

@@ -1,5 +1,6 @@
 // The New conversation sheet: a direct message with one agent, or a room with several. Moved from sheets.mjs.
 
+import { keptPersonas } from './child-agents.mjs';
 import { api, client } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { goToNew } from './go-when-there.mjs';
@@ -12,7 +13,7 @@ const S = () => client.state;
  * it a room; { room: true } starts with that intent and asks for at least two.
  */
 export function openNewThread(projectId, { room = false } = {}) {
-  const personas = Object.values(S().personas).filter((p) => !p.retired);
+  const personas = keptPersonas();
   const picked = new Set(room ? [] : personas.slice(0, 1).map((p) => p.id));
   const title = h('input.input', { id: 'nt-title', placeholder: room ? 'What will the room work on?' : 'What’s it about?' });
   const list = h('div.chips', { role: 'group', 'aria-label': 'Agents' });
