@@ -5,22 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitsFor } from '../../server/child-waits.mjs';
 import { withQuota } from '../../server/harness-failure.mjs';
-import { setup, sleep, start, until } from './child-room.mjs';
-
-/** @param {any} r @param {string} who */
-const sessionOf = (r, who) => /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.handle === who));
-const childSession = (/** @type {any} */ r) => sessionOf(r, r.child().handle);
-const turnsOf = (/** @type {any} */ r, /** @type {string} */ who) => r.turns.filter((/** @type {any} */ x) => x.who === who);
-/** The child has ended its first turn, and is still here a moment later. */
-async function waits(/** @type {any} */ r) {
-  await until(() => turnsOf(r, 'child').length && r.child() && !r.rt.turns.has(childSession(r).id), 'its turn to end');
-  await sleep(60);
-  assert.ok(r.child(), 'it is still here');
-}
-const parentIdle = (/** @type {any} */ r) => until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its parent’s turn to end');
-/** What its parent was told of its waiting, in its inbox. */
-const told = (/** @type {any} */ r) =>
-  r.rt.delivery.inbox(sessionOf(r, 'planner').id).filter((/** @type {any} */ e) => e.source === 'notice' && /waits for/.test(e.text ?? ''));
+import { childSession, parentIdle, sessionOf, setup, sleep, start, told, turnsOf, until, waits } from './child-room.mjs';
 
 test('one that asked a teammate gets the answer, goes on, and then is done', async () => {
   const r = setup();

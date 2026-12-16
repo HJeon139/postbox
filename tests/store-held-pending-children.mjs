@@ -10,6 +10,7 @@ export const CHILD_PENDING = {
     'closeChild',
     'closeChild',
     'closeChild',
+    'closeChild',
     'turnAway',
     'stopWaiting',
     'mentionsGone',
@@ -17,9 +18,11 @@ export const CHILD_PENDING = {
     'listenChildren',
     'listenChildren',
     'listenChildren',
+    'listenTasksOver',
     'sweepChildren',
   ],
-  'child-waits.mjs': ['waitsFor'], // the wakes it set, which its own turn may have written behind a held commit
+  // whose turn asked a teammate, the wakes it set, and whose child it is, each maybe written behind a held commit
+  'child-waits.mjs': ['questions', 'inResultOnly', 'inResultOnly', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf'],
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent'],
   'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes

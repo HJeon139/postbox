@@ -74,7 +74,10 @@ test('a rule or a folder taken from an agent asks about each child’s running w
   const { rules, addDirs } = r.store.state.sessions[r.parent.id];
   assert.deepEqual([rules, addDirs], [before.rules, before.addDirs], 'nothing saved');
   await r.rt.changePermissionRule({ sessionId: r.parent.id, behavior: 'deny', rule: 'Bash(git push:*)', where: 'conversation', confirmStop: true });
-  await until(() => !r.child(), 'confirmed, both end');
+  // Only its permission changed: the child whose parent it is goes on with its task, told why its work stopped.
+  await until(() => r.turns.some((x) => x.who === 'child' && JSON.stringify(x.m).includes('changed what you may do')), 'the child to go on');
+  await until(() => r.results().length === 1, 'its result');
+  assert.match(r.results()[0], /finished the task you gave it/);
 });
 
 test('a rule saved for the folder reaches the copy in each child’s worktree, and theirs', async () => {
