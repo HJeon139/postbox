@@ -12,7 +12,6 @@ import {
   MCP_STATUS,
   modeHelp,
   modelDefault,
-  PERMISSIONS,
   selectBackend,
 } from '/shared/agent-facts.mjs';
 import { memoryLine } from '/shared/agent-memory.mjs';
@@ -38,6 +37,7 @@ import { roomsTab } from './rooms-tab.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
 import { setupField } from './setup-field.mjs';
 import { fullHeight, holdSheet } from './sheet-hold.mjs';
+import { SHEET_MODES, seg } from './sheet-permissions.mjs';
 import { placeField, saveRefused } from './sheets-place.mjs';
 import { appearance, connect } from './sheets-settings.mjs';
 import { skillsField } from './skills-field.mjs';
@@ -45,14 +45,6 @@ import { keepFocus, navigate, openDialog, say, toast } from './ui.mjs';
 
 export { capsOf, EFFORT_NAMES, MCP_SCOPE, MCP_STATUS, modeHelp, modelsFor };
 
-/**
- * The permission modes the sheet offers: the harness judges, or it runs everything. Postbox’s own permission layer, with
- * Ask me and Accept edits, is going, so the harness decides and Postbox shows what it did.
- */
-const SHEET_MODES = [
-  ['auto', 'Auto (the harness judges)', 'Its harness judges each call in its own Auto mode, and asks you only when it can’t decide.'],
-  ['bypass', 'Run everything', PERMISSIONS.find(([id]) => id === 'bypass')?.[2] ?? ''],
-];
 /** A stored mode as the sheet shows and saves it: Run everything stays, and Ask me or Accept edits is Auto. */
 const sheetMode = (mode) => (mode === 'bypass' ? 'bypass' : 'auto');
 const toolsInProject = (projectId) =>
@@ -63,25 +55,6 @@ const toolsInProject = (projectId) =>
   );
 
 export const defaultBackend = () => BACKENDS.map(([id]) => id).find((id) => (pageConfig().adapters ?? []).includes(id)) ?? 'mock';
-
-function seg(label, options, value, onPick) {
-  return h(
-    'div.seg',
-    { role: 'radiogroup', 'aria-label': label },
-    options.map(([id, name]) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          role: 'radio',
-          'aria-checked': String(value === id),
-          onclick: () => onPick(id),
-        },
-        name,
-      ),
-    ),
-  );
-}
 
 /**
  * Your MCP servers (#59): each one found, with its status from the agent’s latest turn and a checkbox that’s on by
