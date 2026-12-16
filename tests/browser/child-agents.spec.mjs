@@ -141,6 +141,7 @@ test('no list of personas has it, and only its own conversation’s mention menu
 test('/stop reaches a child through its parent, whose own turn is over, or by its name, and one that waits has its Stop', async ({ page }) => {
   for (const to of ['', '@indexer ', 'its own']) {
     const name = await started(page);
+    await expect(rowOf(page, name)).toBeVisible(); // the page has it, with its events late too
     const command = to === 'its own' ? `@${name} /stop` : `${to}/stop`;
     const box = page.locator('.composer textarea').first();
     await box.fill(command);
