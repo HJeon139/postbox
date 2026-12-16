@@ -214,3 +214,45 @@ test('#1975 the limit stops when the process exits, so it never signals a group 
     mock.timers.reset();
   }
 });
+
+const byAgent = (/** @type {string} */ type, /** @type {any} */ block) => ({ type, parent_tool_use_id: 'toolu_a', message: { content: [block] } });
+const runs = byAgent('assistant', { type: 'tool_use', id: 'toolu_c', name: 'Bash', input: {} });
+const ran = byAgent('user', { type: 'tool_result', tool_use_id: 'toolu_c' });
+
+test('#1614 a subagent at work isn’t ended: the limit counts from its last word, and not while a call of its own runs', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { read, ends } = limited(600_000);
+    read(tasks(['local_agent']));
+    read(result);
+    mock.timers.tick(500_000);
+    read(runs);
+    mock.timers.tick(10 * 600_000);
+    assert.equal(ends.n, 0, 'its command runs, and says nothing meanwhile');
+    read(ran);
+    mock.timers.tick(599_999);
+    assert.equal(ends.n, 0);
+    read(byAgent('assistant', { type: 'text', text: 'Now the second half.' }));
+    mock.timers.tick(599_999);
+    assert.equal(ends.n, 0, 'from its last word');
+    mock.timers.tick(1);
+    assert.equal(ends.n, 1, 'one that says nothing at all for the whole limit is ended');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('#1614 a subagent that ended in the middle of a call doesn’t hold the limit off for another', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { read, ends } = limited(600_000);
+    read(tasks(['local_agent', 'local_agent']));
+    read(result);
+    read(runs);
+    read({ type: 'system', subtype: 'task_notification', task_id: 't0', tool_use_id: 'toolu_a', status: 'stopped' });
+    mock.timers.tick(600_000);
+    assert.equal(ends.n, 1);
+  } finally {
+    mock.timers.reset();
+  }
+});

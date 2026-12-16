@@ -11,6 +11,7 @@
 // and none was recorded. Neither is a CLI that sends no `result` and waits on stdin, which none checked here did.
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
+import { subagentCalls } from './claude-subagent-work.mjs';
 import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
 
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
@@ -209,6 +210,7 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
   const pending = loopState();
   const tasks = monitorTasks();
   const reports = reportsOwed();
+  const subagents = subagentCalls();
   let idle = false; // after a result, until a turn the CLI starts itself
   let listed = { ids: /** @type {string[]} */ ([]), working: false, shells: /** @type {string[]} */ ([]), key: '' };
   // At the limit, a process with work listed ends, as the CLI ends it at its ceiling. One that only owes a report has
@@ -231,19 +233,21 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
     const changed = snapshot !== undefined && snapshot.key !== listed.key;
     if (snapshot) listed = snapshot;
     const owedChanged = reports.read(e, snapshot);
+    // A subagent at work isn’t idle waiting: the limit counts from its last event, and not while a call of its own runs.
+    const worked = subagents.read(e, snapshot);
     if (turnStart(e)) {
       idle = false; // a turn runs: the CLI isn’t waiting
       return clear();
     }
     if (e?.type === 'result')
       idle = reports.open() === 0; // idle once no turn the CLI opened is still running
-    else if (!changed && !monitor && !owedChanged) return;
+    else if (!changed && !monitor && !owedChanged && !worked) return;
     if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0 && reports.open() === 0) {
       clear();
       stdin.end();
       return;
     }
-    limit.restart(waiting(looping) && listed.working && !exempt());
+    limit.restart(waiting(looping) && listed.working && !exempt() && !subagents.busy());
     grace.restart(waiting(looping) && !listed.working && reports.owed() > 0);
   };
   // What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot
