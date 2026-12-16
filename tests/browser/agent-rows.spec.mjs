@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 const HARNESSES = { 'claude-code': 'Claude Code', codex: 'Codex', 'kiro-cli': 'Kiro CLI', 'antigravity-cli': 'Antigravity CLI' };
 
@@ -49,6 +49,38 @@ for (const colorScheme of /** @type {const} */ (['dark', 'light']))
     }
     expect(masks.size).toBe(4);
   });
+
+test('each mark is in the middle of its ring', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  for (const i of Object.keys(HARNESSES).keys()) {
+    const off = await row(page, i).evaluate((el) => {
+      const middle = (/** @type {string} */ at) => {
+        const b = /** @type {Element} */ (el.querySelector(at)).getBoundingClientRect();
+        return [b.x + b.width / 2, b.y + b.height / 2];
+      };
+      const [ring, mark] = [middle('.ring-slot pb-ring svg'), middle('.harness-mark')];
+      return [mark[0] - ring[0], mark[1] - ring[1]];
+    });
+    expect(off, Object.values(HARNESSES)[i]).toEqual([0, 0]);
+  }
+});
+
+test('with a mark’s file gone, its ring is as it was with nothing in the middle, and the row still names the harness', async ({ page }) => {
+  const errors = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/codex.svg'));
+  allowPageError(page, /Failed to load resource/);
+  await page.route('**/app/marks/codex.svg', (route) => route.abort());
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  await errors;
+  const codex = row(page, 1);
+  await expect(codex.locator('.agent-btn')).toHaveAccessibleName(/Codex/);
+  const ring = codex.locator('.ring-slot');
+  await expect(ring.locator('pb-ring svg').first()).toBeVisible();
+  const without = await ring.screenshot({ animations: 'disabled' });
+  await codex.locator('.harness-mark').evaluate((el) => el.remove());
+  expect((await ring.screenshot({ animations: 'disabled' })).equals(without), 'nothing is drawn for the missing mark').toBe(true);
+});
 
 test('the row shows the model it’s set to; its state is its ring, and in words for who can’t see that', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${room.id}`);
