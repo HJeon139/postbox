@@ -581,7 +581,8 @@ export class AntigravityCliAdapter {
         }
       } finally {
         if (written) await removeAgyPlugin(plugin, this.workRoot);
-        await commitTurn(cwd, persona, ctx.project, this.workRoot); // what the turn left, in its own worktree (#1709)
+        // What the turn left, in its own worktree (#1709). A temporary agent’s is committed as it leaves (child-worktree.mjs).
+        if (!persona.child) await commitTurn(cwd, persona, ctx.project, this.workRoot);
       }
       // Off the turn, without Postbox’s plugin: the turn doesn’t wait for it, and the next of this model reads it (#2041).
       if (!ctx.signal.aborted) this.windows.learn({ version: this.version, cwd, sessionId: ctx.state.agySessionId, model });
