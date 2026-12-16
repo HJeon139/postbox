@@ -33,14 +33,24 @@ async function pointAt(page, title) {
   }, `${title} live under the pointer`).toPass({ timeout: 10_000 });
 }
 /**
- * A real click at a point in an app’s frame, once it takes the pointer there and has been drawn so: one sent with the
- * move, sooner than any hand’s, goes to the page (#38). @param {any} page @param {any} frame  its iframe @param {{ x: number, y: number }} at
+ * Moves the pointer to a point in an app’s frame, and waits until the frame takes it there and has been drawn so: a click
+ * or a wheel turn sent with the move, sooner than any hand’s, goes to the page (#38).
+ * @param {any} page @param {any} frame  its iframe @param {{ x: number, y: number }} at
  */
-export async function clickInApp(page, frame, at) {
+async function pointInApp(page, frame, at) {
   await page.mouse.move(at.x, at.y, { steps: 4 });
   await expect(frame, 'the app takes the pointer').toHaveClass(/\blive\b/);
   await settled(page);
+}
+/** A real click at a point in an app’s frame. @param {any} page @param {any} frame  its iframe @param {{ x: number, y: number }} at */
+export async function clickInApp(page, frame, at) {
+  await pointInApp(page, frame, at);
   await page.mouse.click(at.x, at.y);
+}
+/** A real turn of the wheel there. @param {any} page @param {any} frame  its iframe @param {{ x: number, y: number }} at @param {number} dy */
+export async function wheelInApp(page, frame, at, dy) {
+  await pointInApp(page, frame, at);
+  await page.mouse.wheel(0, dy);
 }
 /** A real click on an app’s big button. */
 export async function clickApp(page, title) {

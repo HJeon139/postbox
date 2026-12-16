@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
 import { askerOf, joinProcess, outlivesTurn, stillAsks } from '../server/prompt-asker.mjs';
+import { answerCall, seeCall } from '../server/turn-work.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
 import { room, sleep, until } from './live-process-room.mjs';
 
@@ -160,4 +161,15 @@ test('nobody asks between turns but a process that outlived its turn, and a prom
   assert.equal(stillAsks(rt, a), false);
   assert.equal(outlivesTurn({ process: execution }), false);
   assert.equal(outlivesTurn({}), false, 'the agent’s own card goes with its turn');
+});
+
+test('a process’s next turn has the calls that still wait for a result, and none of the answered ones', () => {
+  /** @type {any} */
+  const execution = { outlived: true, retiring: false };
+  const [first, next] = ['a', 'b'].map((id) => /** @type {any} */ ({ id, sessionId: 's' }));
+  joinProcess(first, execution);
+  for (const id of ['done', 'open']) seeCall(first, { id, name: 'Bash', input: {}, parent: 'agent' });
+  answerCall(first, 'done');
+  joinProcess(next, execution);
+  assert.deepEqual([...next.seenCalls.keys()], ['open']);
 });

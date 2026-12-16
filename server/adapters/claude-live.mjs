@@ -112,7 +112,7 @@ class LiveTurns {
     // (#2156, found in review of #2173), so it reads what holds the process and the grant it started with. A runtime
     // without the hook (a remote host’s, which runs no live process here) registers nothing.
     this.live?.control?.({
-      free: () => this.moved.move(),
+      free: () => this.moved.free(),
       holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
       // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
       grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({

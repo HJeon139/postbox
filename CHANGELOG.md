@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.48.1 (2026-12-16)
+
+### Fixes
+
+- **claude:** look for a waiting message once a turn, not at each call a subagent makes
+
 ## 5.48.0 (2026-12-16)
 
 ### Features
