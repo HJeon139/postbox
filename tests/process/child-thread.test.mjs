@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { startTopic } from '../../server/topic-open.mjs';
 import { sessionOf, setup, start, turnsOf, until } from './child-room.mjs';
 
 /** @param {any} r */
@@ -86,4 +87,28 @@ test('once they have left, what the person says in the thread goes to the agent 
   r.rt.sendMessage(threads(r)[0].id, { text: 'Why that way?' });
   const asked = await until(() => turnsOf(r, 'planner')[before], 'its answer');
   assert.match(JSON.stringify(asked.m), /Why that way/);
+});
+
+test('one started by the release before, under a line of its own in the conversation, ends there, and its thread still opens', async () => {
+  const r = setup();
+  let finish = () => {};
+  r.play.child.push(async (c) => {
+    await new Promise((done) => {
+      finish = () => done(undefined);
+    });
+    c.text('Done the old way.');
+  });
+  start(r);
+  await until(() => turnsOf(r, 'child').length, 'its turn');
+  // As v5.48.0 kept it: the line is in the conversation, and the thread hangs on the line.
+  const { id, handle } = r.child();
+  const old = r.rt.threads.addItem(r.t.id, { kind: 'system', variant: 'child', by: 'planner', handle, text: 'Add a line', state: 'working' });
+  const { threadId } = startTopic(r.rt, r.t.id, old.id);
+  r.rt.personas.markChild(id, { lineId: old.id, topicId: r.child().child.topicId });
+  finish();
+  await until(() => !r.child(), 'it to leave');
+  const line = room(r).find((/** @type {any} */ i) => i.id === old.id);
+  assert.equal(line.state, 'done', 'its own line says how it ended');
+  assert.equal(line.topicId, threadId, 'and still has its thread');
+  assert.ok(r.store.state.threads[threadId]);
 });

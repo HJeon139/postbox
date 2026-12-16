@@ -158,3 +158,14 @@ test('/stop reaches a child through its parent, whose own turn is over, or by it
   arrange.setSession(app.rt, se.id, { state: 'idle', currentStep: '' });
   await expect(page.locator('.agents-sec').getByRole('button', { name: `Stop ${waiting}` })).toBeVisible();
 });
+
+test('a line the release before left in a conversation still opens its thread', async ({ page }) => {
+  const { rt } = app;
+  const line = rt.threads.addItem(room.id, { kind: 'system', variant: 'child', by: 'indexer', handle: 'old-otter', text: 'Read the queue', state: 'done' });
+  const { threadId } = rt.startTopic(room.id, line.id);
+  arrange.post(rt, threadId, { kind: 'agent', handle: 'old-otter', text: 'It was read long ago.', status: 'done' });
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  await page.getByRole('link', { name: 'old-otter: open its thread' }).click();
+  await expect(page.locator('aside.sidepanel').getByText('It was read long ago.')).toBeVisible();
+});
