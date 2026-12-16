@@ -77,7 +77,11 @@ export function listenInbox(rt) {
   turnsOver(rt);
 }
 
-/** Last, once a turn has ended any way and settled: what waited for its end starts (StartsAfter). @param {any} rt */
-function turnsOver({ bus, delivery }) {
+/**
+ * Last, once a turn has ended any way and settled: what waited for its end starts (StartsAfter). And what waits for a turn
+ * that only waits for its subagents ends it sooner (claude-moved-subagents.mjs). @param {any} rt
+ */
+function turnsOver({ bus, delivery, running }) {
+  bus.on('entry.held', ({ sessionId }) => running.executionOf(sessionId)?.control.free?.());
   for (const end of /** @type {const} */ (['turn.ended', 'turn.failed', 'turn.exited'])) bus.on(end, ({ turn }) => delivery.turnOver(turn));
 }

@@ -50,6 +50,8 @@ export function liveHooks(rt, turn, execution, how) {
       rt.running.retire(turn.sessionId);
       execution.atLimit = { jobs: processJobs(rt, turn.sessionId), held: execution.control.holding?.() ?? null };
     },
+    /** Whether a message waits for the agent that this turn’s end would let in. */
+    messageWaits: () => rt.delivery.wantsTurn(turn.sessionId),
     /** Whether a save has narrowed its grant since it started, so it mustn’t run on past its first turn (#2173). */
     narrowed: () => narrowedSince(rt, turn.sessionId, execution),
     /** What the stdin rule holds the process for changed with no turn running (a report owed, or paid): whether a
