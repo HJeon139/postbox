@@ -65,7 +65,7 @@ test('#2121: Kiro exit 0 without runFinished succeeds after turn_end (end_turn) 
     workRoot: join(root, 'work'),
     isolatedHome: join(root, 'home'),
     spawnImpl: /** @type {any} */ (fakeSpawn(afterEndTurn, { code: 0 })),
-    env: {},
+    env: { KIRO_HOME: join(root, 'kiro') }, // never the real ~/.kiro
   }).deliver({}, { kind: 'user', text: 'Say ok' }, okCtx);
   assert.equal(okCtx.calls.text, 'OK');
 
@@ -75,7 +75,7 @@ test('#2121: Kiro exit 0 without runFinished succeeds after turn_end (end_turn) 
       workRoot: join(root, 'work'),
       isolatedHome: join(root, 'home'),
       spawnImpl: /** @type {any} */ (fakeSpawn(beforeEndTurn, { code: 0 })),
-      env: {},
+      env: { KIRO_HOME: join(root, 'kiro') }, // never the real ~/.kiro
     }).deliver({}, { kind: 'user', text: 'Say ok' }, fakeCtx(join(root, 'work'))),
     /Kiro ended without finishing the turn/,
   );
@@ -86,7 +86,7 @@ test('#2121: Kiro exit 0 without runFinished succeeds after turn_end (end_turn) 
       workRoot: join(root, 'work'),
       isolatedHome: join(root, 'home'),
       spawnImpl: /** @type {any} */ (fakeSpawn([...afterEndTurn, lines[10]], { code: 0 })),
-      env: {},
+      env: { KIRO_HOME: join(root, 'kiro') }, // never the real ~/.kiro
     }).deliver({}, { kind: 'user', text: 'Say ok' }, fakeCtx(join(root, 'work'))),
     /Kiro ended without finishing the turn/,
   );
@@ -97,7 +97,7 @@ test('#2121: Kiro exit 0 without runFinished succeeds after turn_end (end_turn) 
       workRoot: join(root, 'work'),
       isolatedHome: join(root, 'home'),
       spawnImpl: /** @type {any} */ (fakeSpawn(afterEndTurn, { code: 1 })),
-      env: {},
+      env: { KIRO_HOME: join(root, 'kiro') }, // never the real ~/.kiro
     }).deliver({}, { kind: 'user', text: 'Say ok' }, fakeCtx(join(root, 'work'))),
     /Kiro exited with code 1/,
   );
@@ -115,7 +115,7 @@ test('#2121: Kiro clean exit 0 after turn_end calls finish() to close open tool 
     workRoot: join(root, 'work'),
     isolatedHome: join(root, 'home'),
     spawnImpl: /** @type {any} */ (fakeSpawn(openTool, { code: 0 })),
-    env: {},
+    env: { KIRO_HOME: join(root, 'kiro') }, // never the real ~/.kiro
   }).deliver({}, { kind: 'user', text: 'Run echo' }, ctx);
   assert.equal(ctx.calls.activity.at(-1).state, 'done');
 });

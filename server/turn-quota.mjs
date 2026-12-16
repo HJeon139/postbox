@@ -36,12 +36,23 @@ function quotaName(rt, se) {
 }
 
 /**
+ * When a quota its harness didn’t date resets, by the usage it last reported (quota-usage.mjs): the latest reset among
+ * the windows it has used up. Codex refuses a turn with no time, having just sent the window at 100% and when it ends.
+ * Null when no window is used up, or one doesn’t say. @param {any} rt @param {string} key @returns {number | null}
+ */
+function resetOf(rt, key) {
+  const full = (rt.s.quota?.[key]?.windows ?? []).filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || w.resetsAt > Date.now()));
+  return full.length && full.every((/** @type {any} */ w) => w.resetsAt) ? Math.max(...full.map((/** @type {any} */ w) => w.resetsAt)) : null;
+}
+
+/**
  * The session ran out of quota: every agent on that quota is out of it, the notice for the quota, once, and a
  * wake at the reset. Returns the session’s `quota`, which its own failure records. @param {any} rt @param {any} se
- * @param {number | null} until  when the quota resets, in epoch ms, if the harness said @param {string} threadId
+ * @param {number | null} said  when the quota resets, in epoch ms, if the harness said @param {string} threadId
  */
-export function outOfQuota(rt, se, until, threadId) {
+export function outOfQuota(rt, se, said, threadId) {
   const key = quotaKey(rt, se);
+  const until = said ?? resetOf(rt, key);
   for (const other of sessionsOn(rt, key)) if (other.id !== se.id) rt.sessions.update(other.id, { quota: { until } });
   const noticed = rt.turnService.quotaNoticed;
   if (!noticed.has(key)) {

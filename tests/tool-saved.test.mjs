@@ -132,13 +132,18 @@ test('a call that reads, is refused, or changes nothing waits for no disk', asyn
 
 test('a host’s call is answered once its change, and the reply kept for a repeat, are on disk; one that can’t be isn’t', async () => {
   const { disk, store } = await onDisk();
+  // Its turn’s words are written too, at a moment of their own: only the term’s write has to be on disk.
+  let term = Number.POSITIVE_INFINITY;
+  store.subscribe((/** @type {any} */ e) => {
+    if (e.type === 'glossary') term = Math.min(term, e.seq);
+  });
   const r = rig({ store });
   const turn = await running(r);
   const replies = (/** @type {string} */ id) => r.link.sent.filter((/** @type {any} */ m) => m.type === 'reply' && m.id === id);
   const saved = r.d.tool(turn, 'define_term', { term: 'A', definition: 'one' });
   await until(() => replies(saved).length === 1, 'the reply');
   assert.equal(replies(saved)[0].ok, true);
-  assert.equal(store.savedThrough >= store.writtenThrough, true, 'nothing it wrote was still unsynced');
+  assert.ok(store.savedThrough >= term, 'the term it wrote is synced');
   await store.flush();
   disk.before = fails;
   const lost = r.d.tool(turn, 'define_term', { term: 'B', definition: 'two' });
