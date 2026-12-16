@@ -150,8 +150,13 @@ Use the Claude Code persona in **Ask me**, placed on the host. Remove is the las
 - **You should see:** Postbox reconnects on its own after the wake, without your opening anything. The card is still open, and Allow runs the command.
 
 **3.5 Stop**
-- **Steps:** ask: “Use the Bash tool to run exactly: sleep 100. Then reply done.” Press **Stop** while it sleeps. Then repeat with a background job: “Use the Bash tool with run_in_background set to true to run exactly: sleep 300. Then reply started.”, and press Stop.
+- **Steps:** ask: “Use the Bash tool to run exactly: sleep 100. Then reply done.” Press **Stop** while it sleeps. Then repeat with a background job the turn is still beside: “Use the Bash tool with run_in_background set to true to run exactly: sleep 300. Then use the Bash tool to run exactly: sleep 100. Then reply done.”, and press Stop during the second sleep.
 - **You should see:** “Stopping on host.example.com” beside the agent, then “Stopped by you”, within about 10 seconds. On the host, `pgrep -a -g $pid` prints nothing, and `exit.json` records the signal. With the background job, Stop says first that the job stops with the turn, and offers no “Keep running”; afterward `pgrep -fa 'sleep 300'` on the host prints nothing.
+
+**3.5.1 A background job that outlives its turn** (#1614)
+- **Steps:** ask: “Use the Bash tool with run_in_background set to true to run exactly: sleep 120; echo finished. Reply started and end your turn. When it has finished, tell me.” Once it has replied, ask: “What is 17 times 23?” Then wait. Repeat with sleep 300, and press the job’s own **Stop**.
+- **You should see:** the reply ends at “started”, the agent reads as free, and the job’s row stays under that reply with a **Stop** of its own. The question is answered while `pgrep -fa 'sleep 120'` on the host still prints the job. When the job ends, its row goes and the agent says so by itself, once. With the second, the job’s Stop ends it on the host within about 10 seconds, and the agent isn’t woken.
+- **If not:** an agent that stays busy until the job ends is the bug this is for. A background subagent or a Monitor does hold it, for up to 2 h.
 
 **3.6 Hung**
 - **Steps:** in the host’s settings, set **Stop a quiet turn after** to 10 min. Ask: “Use the Bash tool to run exactly: sleep 60. Then reply done.” While it sleeps, freeze the harness on the host: `kill -STOP $(pgrep -P $pid)`. Wait 11 minutes.

@@ -35,6 +35,16 @@ export function hostPaths(home, version) {
     lock: `${root}/locks/${version}.lock`,
     token: `${root}/token`,
     turns: `${root}/turns`,
+    /**
+     * The background jobs kept at each turn’s end, one file a turn (#1614). Not in the turn’s folder: a daemon of an
+     * older version, which may still run on the host, deletes what it doesn’t know from there.
+     */
+    jobs: `${root}/jobs`,
+    /** @param {string} turn */
+    turnJobs(turn) {
+      if (!TURN_RE.test(turn)) throw new TypeError(`“${clip(turn)}” isn’t a turn ID.`);
+      return `${root}/jobs/${turn}.json`;
+    },
     /** @param {string} turn @param {string} [file]  one of TURN_FILES’ values, MESSAGE_FILE, or `${ATTACHMENTS_DIR}/<name>` */
     turn(turn, file) {
       if (!TURN_RE.test(turn)) throw new TypeError(`“${clip(turn)}” isn’t a turn ID.`);

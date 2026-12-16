@@ -140,7 +140,6 @@ export const CASES = {
         [{ turn: 't1', id: 'tool-1', ok: 'yes', text: '' }, /reply\.ok must be true or false/],
       ],
     },
-    stop: { ok: { turn: 't1' }, bad: [[{}, /stop needs “turn”/]] },
     ack: { ok: { turn: 't1', upTo: 120 }, bad: [[{ turn: 't1', upTo: '120' }, /ack\.upTo must be a whole number/]] },
     remove: { ok: {}, bad: [[{ force: true }, /“force” isn’t a field of remove/]] },
     // No argv: the daemon runs the signInCheck hello sent, so a check can’t name another program.

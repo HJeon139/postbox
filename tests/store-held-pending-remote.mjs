@@ -7,6 +7,8 @@ export const REMOTE_PENDING = {
   // behind a held commit, so the write doesn’t bring one back (#119).
   'remote/host-admin.mjs': ['removeHost', 'setProjectHostFolder'],
   'remote/turns-end.mjs': ['stoppedHung'], // the hung host turn’s own replies
+  // The jobs left running on hosts, and the session one’s end wakes: each decides a write (#1614).
+  'remote/turns-jobs.mjs': ['jobsOnHosts', 'ended'],
   'remote/turns-prompt-cards.mjs': ['permissionCards'], // a host turn’s own cards, and a question’s blocks (#1059): the sweep its callers settle, and the calls an attach after a restart holds (#353)
   'remote/turns-resume.mjs': ['reattach', 'lostReply'], // the replayed turn’s replies, replaced in a sweep; the reply a lost turn left, which becomes its Interrupted card (#2294)
   // A remote turn’s session as written, for each read that decides a write of its remoteTurn (its replies, stops, state,

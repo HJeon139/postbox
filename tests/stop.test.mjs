@@ -10,8 +10,9 @@ import { test } from 'node:test';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { createStreamMapper } from '../server/adapters/claude-stream.mjs';
 import { KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
-import { evalOf, parsePs, runsCommand, shellGroups, stopTurn } from '../server/adapters/process-group.mjs';
+import { parsePs, shellGroups, stopTurn } from '../server/adapters/process-group.mjs';
 import { handleMcp } from '../server/mcp.mjs';
+import { evalOf, runsCommand } from '../shared/tool-shells.mjs';
 import * as arrange from './arrange.mjs';
 import { exitedGroups, fakeKill, STOP_DIR, setup, shellRow, slowToExit } from './stop-fixture.mjs';
 

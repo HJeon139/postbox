@@ -27,7 +27,7 @@ const AFTER_COMM = 3;
  */
 
 /** @param {string} file @param {string[]} args */
-const runProgram = (file, args) =>
+export const runProgram = (file, args) =>
   execFileSync(file, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } });
 
 /** This boot’s ID, a lowercase UUID, or null where the host doesn’t give one. @param {ProcOpts} [opts] */

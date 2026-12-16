@@ -151,3 +151,36 @@ test('#120: two turns on one connection each get only their own lines', async ()
   assert.deepEqual(a.out, LINES.slice(0, 2));
   assert.deepEqual(b.out, LINES.slice(0, 2));
 });
+
+test('#1614 a turn asked to keep its jobs is asked again at each welcome until the host answers, and never after it was stopped', async () => {
+  const d = createFakeDaemon({ autoEnd: false, stopExit: null });
+  const connection = connectTo(d);
+  const spawn = remoteSpawn({ connection, harness: 'claude-code', folder: FOLDER, stdin: 'none', turn: 't1' });
+  const child = spawn('claude', []);
+  await until(() => sent(d, 'read').length === 1, 'the turn to be read');
+  const keeps = () => sent(d, 'stop').filter((m) => m.keep).length;
+  const { send } = connection;
+  await until(() => child.next > 0, 'the stream to be read');
+  connection.send = () => false; // the link is down as it asks
+  child.keepJobs([{ id: 'b1', command: 'npm test' }], child.next);
+  assert.equal(keeps(), 0);
+  connection.send = send;
+  /** @type {any} */
+  let answered = null;
+  child.once('jobs', (/** @type {any} */ jobs) => {
+    answered = jobs;
+  });
+  connection.emit('connected');
+  await until(() => answered, 'the host’s answer to the request sent again');
+  assert.deepEqual(answered, [{ id: 'b1', state: 'running' }]);
+  connection.emit('connected');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(keeps(), 1, 'answered, so it isn’t asked again');
+
+  const other = remoteSpawn({ connection, harness: 'claude-code', folder: FOLDER, stdin: 'none', turn: 't2' })('claude', []);
+  await until(() => sent(d, 'read').some((m) => m.turn === 't2'), 'the second turn to be read');
+  other.kill('SIGINT');
+  other.keepJobs([{ id: 'b2', command: 'npm test' }], other.next);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(keeps(), 1, 'Stop stops its jobs too');
+});

@@ -69,8 +69,9 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { MESSAGE_FILE } from '../../shared/remote-protocol.mjs';
+import { finish } from './process-end.mjs';
 import { apply, applyIn, handle, onDaemonError, onStarted, settle } from './process-receive.mjs';
-import { ack, build, pump, read, resume, send, sendStart, startFiles } from './process-send.mjs';
+import { ack, build, keepJobs, pump, read, resume, send, sendStart, startFiles } from './process-send.mjs';
 import { makeStdin } from './process-stdin.mjs';
 
 export { ACK_LINES, ACK_MS } from './process-receive.mjs';
@@ -166,6 +167,8 @@ export class RemoteProcess extends EventEmitter {
     this.ackTimer = null;
     this.stopSent = false;
     this.stopPending = false;
+    /** @type {{ keep: { id: string, command: string }[], at: number } | null} what keepJobs asked, until the host has answered */
+    this.keep = null;
     /** @type {string[]} */
     this.queue = [];
     /** @type {{ line: string, sent: boolean, base: number } | null} */
@@ -202,6 +205,10 @@ export class RemoteProcess extends EventEmitter {
     this.stopSent = true;
     this.stopPending = !this.send('stop', { turn: this.turn });
     return true;
+  }
+
+  keepJobs(keep, at) {
+    return keepJobs(this, keep, at);
   }
 
   // ── Sending ─────────────────────────────────────────────────────────────────────────
@@ -278,34 +285,8 @@ export class RemoteProcess extends EventEmitter {
     this.finish({ code: null, signal: null }, { lost: true });
   }
 
-  /**
-   * exit, then close once stdout and stderr have ended, as a local child’s close waits for its stdio.
-   * @param {{ code: number | null, signal: string | null } | null} exit  null: interrupted
-   * @param {{ lost?: boolean }} [o]  lost: the connection failed, which isn’t the turn’s end on the host
-   */
-  finish(exit, { lost = false } = {}) {
-    if (this.ended) return;
-    if (this.ackTimer) clearTimeout(this.ackTimer);
-    this.ackTimer = null;
-    this.ended = true;
-    this.interrupted = exit === null && !lost;
-    this.exitCode = exit?.code ?? null;
-    this.signalCode = exit?.signal ?? null;
-    this.queue = [];
-    this.conn.off('message', this.onMessage);
-    this.conn.off('connected', this.onConnected);
-    this.conn.off('error', this.onError);
-    const ends = [this.stdout, this.stderr].map(
-      (s) =>
-        new Promise((resolve) => {
-          s.once('end', resolve);
-          s.push(null);
-          // Nobody reads it: let it drain, so close still comes.
-          if (s.readableFlowing === null) s.resume();
-        }),
-    );
-    this.emit('exit', this.exitCode, this.signalCode);
-    void Promise.all(ends).then(() => this.emit('close', this.exitCode, this.signalCode));
+  finish(exit, o) {
+    return finish(this, exit, o);
   }
 
   makeStdin() {

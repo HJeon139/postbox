@@ -4,6 +4,7 @@
 // and no saved session; it uses the sign-in Claude Code already has. Postbox never reads or stores a key.
 
 import { spawn } from 'node:child_process';
+import { REFUSE_OTHER_SESSIONS } from '../shared/claude-inbound.mjs';
 import { stopProbe } from './remote/host/probe-stop.mjs';
 
 /** The most of what the CLI prints that is read: its init, with every command it lists, the reply and the result. */
@@ -33,6 +34,10 @@ export const onceArgs = (model) => [
   '1',
   '--tools=',
   '--setting-sources=',
+  // The flag layer still loads with no setting sources. The call reads thread text, so no other session writes into it
+  // (#2072, as agent turns since #2056).
+  '--settings',
+  JSON.stringify(REFUSE_OTHER_SESSIONS),
   '--strict-mcp-config', // With no --mcp-config: the call has no MCP server, as it has no tools.
   '--no-session-persistence',
 ];

@@ -56,6 +56,7 @@ function rig({ hosts = manager(), busy = false, left = [], noToken = false, stop
     return answer;
   };
   const hostTurns = {
+    gone: (/** @type {string} */ id) => ask(`gone ${id}`, undefined),
     busyOn: (/** @type {string} */ id) => ask(`busyOn ${id}`, busy),
     sessionsOn: (/** @type {string} */ id) => ask(`sessionsOn ${id}`, ['se_2']),
     stopOn: (/** @type {string} */ sessionId) => ask(`stopOn ${sessionId}`, stoppable.includes(sessionId)),
@@ -91,7 +92,7 @@ test('update refuses a new destination while turns run there, asking the hostTur
     () => service.update(h.id, { name: 'dev@other' }),
     refused(
       409,
-      /^dev@box can’t be renamed while agents’ turns run there or wait to go on there: they’d carry on on dev@box while new ones went to dev@other\./,
+      /^dev@box can’t be renamed while agents’ turns or background jobs run there, or turns wait to go on there: they’d carry on on dev@box while new ones went to dev@other\./,
     ),
   );
   assert.deepEqual(asked, [`busyOn ${h.id}`]);
@@ -118,7 +119,7 @@ test('remove stops the turns on the host through hostTurns, waits for them, leav
   running.begin(turn);
   running.exit('se_1', { turn, held: [], silent: true });
   assert.deepEqual(await service.remove(h.id, { waitMs: 50 }), { ok: true, stopped: 2 });
-  assert.deepEqual(asked, [`sessionsOn ${h.id}`, 'stopOn se_2', 'cancel se_2', 'stopOn se_1', `confirmStops ${h.id}`]);
+  assert.deepEqual(asked, [`sessionsOn ${h.id}`, 'stopOn se_2', 'cancel se_2', 'stopOn se_1', `confirmStops ${h.id}`, `gone ${h.id}`]);
   assert.deepEqual(hosts.calls, [`removeFromHost ${h.id}`, `forget ${h.id}`]);
   assert.deepEqual([store.state.hosts[h.id], store.state.projects.p1.hostFolders], [undefined, {}]);
 });

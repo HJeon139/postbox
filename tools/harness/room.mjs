@@ -39,7 +39,7 @@ const heldIn = ({ store, rt }, threadId) =>
   rt.threads.conversationThreads(threadId).map((/** @type {string} */ id) => ({ items: store.items(id), work: rt.ledger.entries(id) }));
 
 class Room {
-  /** @param {{ harness: keyof typeof HARNESSES, model: string, dir: string, base: string, open: (fresh: boolean) => Promise<any> }} o */
+  /** @param {{ harness: keyof typeof HARNESSES | 'kiro-cli', model: string, dir: string, base: string, open: (fresh: boolean) => Promise<any> }} o */
   constructor({ harness, model, dir, base, open }) {
     Object.assign(this, { harness, model, dir, base, open });
     this.harness = harness;
@@ -119,17 +119,20 @@ class Room {
 
 /**
  * Starts one. `dir` is the run’s folder, where the streams and conversations stay; everything else goes with close().
- * @param {{ harness: keyof typeof HARNESSES, model?: string, port: number, dir: string }} o
+ * @param {{ harness: keyof typeof HARNESSES | 'kiro-cli', model?: string, port: number, dir: string, info?: { name: string, model: string, record: string } }} o
  */
-export async function openRoom({ harness, model = HARNESSES[harness].model, port, dir }) {
+export async function openRoom({ harness, model, port, dir, info }) {
+  const backend = info ?? HARNESSES[harness];
+  if (!backend) throw new Error(`No harness information for ${harness}.`);
+  const modelName = model ?? backend.model;
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'postbox-harness-')));
   const streams = join(dir, 'streams', harness);
   mkdirSync(streams, { recursive: true });
-  Object.assign(process.env, noGithubEnv({}, dir), { [HARNESSES[harness].record]: streams });
+  Object.assign(process.env, noGithubEnv({}, dir), { [backend.record]: streams });
   // After the environment is set, which Postbox and its adapters read as they load.
   const { start } = await import('../../server/index.mjs');
   const { liveFields } = await import('../../server/live-buffer.mjs');
-  const room = new Room({ harness, model, dir, base, open: (fresh) => start({ port, dataDir: join(base, 'data'), quiet: true, fresh }) });
+  const room = new Room({ harness, model: modelName, dir, base, open: (fresh) => start({ port, dataDir: join(base, 'data'), quiet: true, fresh }) });
   room.liveFields = liveFields;
   project(room.folder);
   room.app = await room.open(true);

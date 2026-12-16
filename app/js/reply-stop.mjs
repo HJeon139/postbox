@@ -45,8 +45,8 @@ export function jobRows(it, steps) {
         h('span.g.g-running', { role: 'img', 'aria-label': 'running' }),
         // What Postbox kept running for it, when it couldn’t tell which process was the job (#164).
         h('span.grow', h('span.dim', 'Background job · '), h('span.mono', s.label), s.detail ? h('span.job-note', s.detail) : null),
-        // A job of a turn on a host has no Stop of its own (#120): the daemon stops the turn as a whole.
-        jobHostNote(it) ??
+        // A job of a turn running on a host has no Stop of its own (#120): the daemon stops the turn as a whole.
+        jobHostNote(it, s.job) ??
           h(
             'button.btn.sm',
             {

@@ -6,6 +6,7 @@
 
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { hostOf } from './placement.mjs';
+import { hasJobs } from './turns-jobs.mjs';
 import { linkOf, listen, needHost, releaseHost } from './turns-need.mjs';
 import { openCards } from './turns-prompt-cards.mjs';
 import { ON_HOST, remoteOf, remotes, send, updateRemote } from './turns-shared.mjs';
@@ -164,11 +165,13 @@ export async function confirmStops(rts, hostId, waitMs) {
 
 /**
  * Whether a host has turns that run there, or may: running here, being attached again, waiting for its stop to be
- * confirmed, or waiting to resume there (Interrupted, Sign-in needed) for an agent still placed there. Renaming it
+ * confirmed, or waiting to resume there (Interrupted, Sign-in needed) for an agent still placed there, or a background
+ * job one left running there (#1614). Renaming it
  * is refused meanwhile.
  * @param {RemoteTurns} rts @param {string} hostId
  */
 export function busyOn(rts, hostId) {
+  if (hasJobs(rts, hostId)) return true;
   if ([...rts.live.values()].some((l) => l.hostId === hostId)) return true;
   if ([...rts.stopping.values()].some((s) => s.hostId === hostId)) return true;
   // As written: a resume or a stop recorded behind a held commit keeps the host busy too (#1896).

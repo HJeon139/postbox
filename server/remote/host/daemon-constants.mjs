@@ -6,6 +6,12 @@ import { PROGRAMS } from './paths.mjs';
 
 /** Stop’s grace period between SIGINT to the turn’s group and SIGKILL (C5: SIGINT ends a Claude Code turn). */
 export const STOP_GRACE_MS = 10_000;
+/**
+ * How long a turn whose reply has come has to have written nothing before its CLI is killed and its jobs kept (#1614).
+ * Claude Code writes its own session file a little behind its output, and all of it only as it exits, which a SIGKILL
+ * skips: killed at once, it could resume without the reply the person has read. How far behind isn’t documented.
+ */
+export const KEEP_QUIET_MS = 1000;
 /** How often a follower looks at its log when no file event came (fs.watch can miss events, or be unavailable). */
 export const POLL_MS = 1000;
 /** How long a runner has to answer a liveness check. */
@@ -61,6 +67,8 @@ export const READ_CHUNK = 64 * 1024;
  *   scoped: the runner went into a systemd user scope; lingerOff: logind says lingering is off for this user
  * @typedef {(socketPath: string, turn: string, o: { timeoutMs: number, token: string }) => Promise<boolean>} AskRunner
  * @typedef {{ sameProcess: (r: import('../../../shared/remote-protocol.mjs').RunnerRecord) => boolean | Promise<boolean>, bootId: () => string | null,
+ *   jobGroups: (pgid: number, jobs: { id: string, command: string }[]) => import('./proc-jobs.mjs').Job[] | null,
+ *   groupsLeft: (groups: import('./proc-jobs.mjs').JobGroup[]) => import('./proc-jobs.mjs').JobGroup[] | null,
  *   toolGroups: (pgid: number) => import('./proc.mjs').ToolGroup[] | null,
  *   liveGroups: (groups: import('./proc.mjs').ToolGroup[]) => import('./proc.mjs').ToolGroup[] | Promise<import('./proc.mjs').ToolGroup[]> }} Proc
  * @typedef {(o: { socketPath: string, turn: string, line: string, token: string }) => Promise<number>} WriteRunner

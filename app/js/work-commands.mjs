@@ -35,7 +35,7 @@ export const GLYPH = {
  * Every command in s, the view’s summary, as items that open on their output.
  * @param {any} s
  * @param {{ threadId: string, item: Function, load: Function, loaded: Map<string, any>, win: Function }} view  the view’s
- *   conversation, its item(), its requests and what they returned, and its windows (app/js/work-window.mjs)
+ *   conversation, its item(), its requests and what they returned, and its paged windows (app/js/work-detail.mjs)
  */
 export function commandsSection(s, { threadId, item, load, loaded, win }) {
   // In the order they ran, so the newest are at the end (#618).
@@ -44,7 +44,7 @@ export function commandsSection(s, { threadId, item, load, loaded, win }) {
   return section(
     'work-commands',
     'Commands',
-    s.commands.length,
+    s.pages.commands.total,
     above,
     s.commands.length
       ? h(
@@ -78,10 +78,15 @@ export function commandsSection(s, { threadId, item, load, loaded, win }) {
 const folders = (threadId, c) => [S().projects?.[S().threads[threadId]?.projectId]?.folder, S().personas?.[S().sessions?.[c.sessionId]?.personaId]?.folder];
 function commandBody(c, { threadId, load, loaded }) {
   const key = `out:${c.id}`;
+  const commandKey = `command:${c.id}`;
+  if (c.commandPreview) void load(commandKey, `/api/threads/${threadId}/work?entry=${encodeURIComponent(c.id)}`);
+  const full = loaded.get(commandKey);
+  const command = full?.entries?.[0]?.entry.command ?? c.command;
   if (c.state !== 'running' && c.output?.sha256) load(`${key}:${c.output.sha256}`, `/api/threads/${threadId}/work/commands/${c.id}/output`, 'text');
   const out = c.output?.sha256 ? loaded.get(`${key}:${c.output.sha256}`) : '';
   return [
-    h('pre.md-code.work-cmd-full', h('code', c.command)),
+    h('pre.md-code.work-cmd-full', h('code', command)),
+    c.commandPreview && full?.error ? h('p.small.dim', 'The full command couldn’t load.') : null,
     h('p.small.dim', `Started ${timeOf(c.startedAt)}${c.who ? ` by the subagent ${c.who}` : ''}.`),
     c.keptRunning
       ? h(

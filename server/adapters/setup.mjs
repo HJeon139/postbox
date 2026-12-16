@@ -177,11 +177,15 @@ export const fromContext = (ctx, memoryRoot) => ({
  * checks that those local tools stay allowed.
  */
 export const PUBLISHING_TOOLS = [
-  // Built-in: publish a page on claude.ai, answer its comments, write its shared data; push a notification.
+  // Built-in: publish a page on claude.ai, answer its comments, write its shared data; push a notification; write to a
+  // claude.ai project or design (seen in an init event of Claude Code 2.1.339, 15 December 2026).
   'Artifact',
   'ArtifactComments',
   'ArtifactData',
   'PushNotification',
+  'DesignSync',
+  'SendToProject',
+  'SendToProjectContext',
   // Any server: tools named for sending or posting, verb first (send_message, share_file, post).
   ...['send', 'post', 'reply', 'publish', 'share', 'comment'].flatMap((v) => [`mcp__*__${v}`, `mcp__*__${v}_*`]),
   // The same after a service prefix (slack_send_message), where the word doesn’t also name something to read.

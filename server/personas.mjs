@@ -8,6 +8,7 @@
 
 import { modelDefault } from '../shared/agent-facts.mjs';
 import { carryOverWorkspaces, idLocalFolderName } from './adapters/folder.mjs';
+import { changedGuideRevision } from './adapters/persona-guide.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, POSTBOX_SERVER } from './adapters/setup.mjs';
 import { placedFolder } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
@@ -223,6 +224,7 @@ export class Personas {
       ]),
       version: (p.version ?? 1) + 1,
     };
+    Object.assign(next, changedGuideRevision(p, next));
     this.store.emit('persona', next);
     this.bus.emit('persona.updated', { persona: next, was: p, patch });
     return next;
