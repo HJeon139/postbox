@@ -143,7 +143,7 @@ function paintRow(n, se, depth, fresh = false) {
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
   const model = f.mock ? '' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
-  const differs = Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
+  const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
