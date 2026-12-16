@@ -114,3 +114,64 @@ test('naming its parent doesn’t keep its reply from the teammate that asked it
   go();
   await r.gone();
 });
+
+/** Turns that only say these words, one each. */
+const says = (/** @type {string[]} */ ...words) => words.map((text) => async (/** @type {any} */ c) => c.text(text));
+const beta = 'A “beta” is a release that a few people try first.';
+
+test('the room of that run from 22:33:03: the child’s report is its end, and @gem and @gpt go on without it', async () => {
+  const r = setup();
+  // @critic is @gpt, whose answer the child waits out, and @scribe is @gem, which asks the child meanwhile.
+  r.rt.createPersona({ handle: 'scribe' });
+  const scribe = /** @type {any} */ (Object.values(r.store.state.personas).find((/** @type {any} */ p) => p.handle === 'scribe'));
+  r.rt.sessions.ensure(r.t.id, scribe.id);
+  let reported = false;
+  let answer = () => {};
+  Object.assign(r.play, { scribe: says('All set on my side.', 'Thanks, noted.', 'Done.', '✅', 'All done.', '✅', '✅') });
+  r.play.critic.push(
+    async (c) => {
+      await new Promise((done) => {
+        answer = () => done(undefined);
+      });
+      c.text(beta);
+    },
+    // It was still on what the child had said meanwhile as the child reported.
+    async (c) => {
+      await until(() => reported, 'the report');
+      await sleep(20);
+      c.text(beta);
+    },
+    ...says('✅', '✅', '✅'),
+  );
+  // What it wrote, by what it had been told: where it is, its report once @gpt has answered, and then only that it’s done,
+  // naming whom it won’t answer.
+  let told = 0;
+  const done = [
+    'I’m not sending anything more to @scribe.',
+    'I reacted to @scribe’s "Done." and am not replying.',
+    'I reacted to @critic’s ✅ and am not replying.',
+  ];
+  const speak = async (/** @type {any} */ c, /** @type {any} */ m) => {
+    if (reported) return c.text(`My part is finished. ${done.shift() ?? 'I reacted to @scribe’s ✅ and am not replying.'}`);
+    if (m.kind === 'agent') return c.text('@planner: alpha is written in my worktree. Beta is still waiting on @critic, which is busy.');
+    if (!JSON.stringify(m).includes(beta)) return c.text(told++ ? 'Still waiting.' : '@scribe: nothing new from me. Beta is still waiting on @critic.');
+    reported = true;
+    c.activity({ id: 'step-1', label: 'Ran git diff', state: 'done' });
+    c.text('@planner: both lines are done in my worktree. gpt answered my beta question, so I used it in my own wording.');
+  };
+  r.play.child.push(...Array.from({ length: 20 }, () => speak));
+  start(r);
+  await waits(r);
+  r.rt.agentWake(sessionOf(r, 'scribe').id, r.child().handle, 'What are you defining?');
+  await until(() => turnsOf(r, 'scribe').length >= 2, '@scribe to be answered');
+  await waits(r);
+  const before = turnsOf(r, 'child').length;
+  answer();
+  await r.gone();
+  await until(() => r.results().length === 1, 'its result');
+  await sleep(150);
+  const after = turnsOf(r, 'child').length - before;
+  assert.ok(after <= 2, `${after} turns after the answer: its report, and one more at most`);
+  assert.match(r.results()[0], /both lines are done in my worktree/);
+  assert.equal(turnsOf(r, 'planner').length, 2, 'the turn that started it, and one for its result');
+});
