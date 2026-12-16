@@ -201,6 +201,7 @@ function finishSchedule(rt, sc, status, patch = {}) {
   rt.store.emit('schedule', { id: sc.id, removed: true });
   endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status, retryAttempt: null, retryStopped: false, ...patch });
+  rt.bus.emit('schedule.ended', { sessionId: sc.sessionId });
 }
 
 /** Cancels one pending or running schedule. @param {any} rt @param {string} scheduleId */

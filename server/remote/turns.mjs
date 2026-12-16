@@ -58,9 +58,10 @@ import { dropJobs, hostGone, JOBS_POLL_MS, stopHostJob, watchJobs } from './turn
 import { callsIn, onConnected, onHostMessage } from './turns-messages.mjs';
 import { ask } from './turns-prompts.mjs';
 import { cancel, keepsCard, restore } from './turns-restore.mjs';
-import { checkStalls, comesBack, onHostStatus, resume, tick } from './turns-resume.mjs';
+import { comesBack, onHostStatus, resume, tick } from './turns-resume.mjs';
 import { ON_HOST, remotes, TICK_MS } from './turns-shared.mjs';
 import { flushSnapshots, onStoreEvent } from './turns-snapshot.mjs';
+import { checkStalls } from './turns-stalls.mjs';
 import { begin, leaveMoved, prepare } from './turns-start.mjs';
 import { busyOn, confirmStops, keepStops } from './turns-stops.mjs';
 

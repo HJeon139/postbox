@@ -2,11 +2,11 @@
 // folder holds, changes nothing there, and leaves a branch only when it changed something.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { closePlace, dropPlace, inPlace, keepOut, openPlace } from '../../server/child-worktree.mjs';
+import { applyCommand, closePlace, dropCommand, dropPlace, inPlace, keepOut, openPlace } from '../../server/child-worktree.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
@@ -108,4 +108,74 @@ test('a path to its parent’s folder in its task is the same one in its copy, h
 test('its edits are kept out of its parent’s folder, unless its own copy is in there', () => {
   assert.deepEqual(keepOut(/** @type {any} */ ({ repos: ['/nowhere/repo'], dir: '/nowhere/data/w' })), ['Edit(//nowhere/repo/**)']);
   assert.deepEqual(keepOut(/** @type {any} */ ({ repos: ['/nowhere/repo'], dir: '/nowhere/repo/data/w' })), []);
+});
+
+/** A child that changes its copy as `change` does and closes: the place, for the commands its parent is given. */
+async function childThat(/** @type {string} */ top, /** @type {string} */ name, /** @type {(dir: string) => void} */ change) {
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at(name) }));
+  const close = () => {
+    change(place.dir);
+    return closePlace(place, { message: 'Left' });
+  };
+  return { place, close };
+}
+/** Runs a command as an agent’s shell does, from another folder. @returns {number} its exit code */
+const shell = (/** @type {string} */ command) => spawnSync('bash', ['-o', 'pipefail', '-c', command], { cwd: tempDir('pb-child-cwd-') }).status ?? -1;
+
+test('the command its parent is given applies its changes alone, over uncommitted work, whatever git is set to', async () => {
+  const made = repo();
+  const top = `${made.top} it’s “one” $HOME'`;
+  renameSync(made.top, top);
+  run(top, 'config', 'diff.noprefix', 'true');
+  run(top, 'config', 'color.ui', 'always');
+  run(top, 'config', 'diff.external', 'false');
+  const staged = run(top, 'diff-index', '--cached', 'HEAD');
+  const bytes = Buffer.from([0, 1, 2, 255, 0, 10]);
+  const { place, close } = await childThat(top, 'brisk-otter', (dir) => {
+    writeFileSync(join(dir, 'app', 'a.txt'), 'first\ncommitted\nstaged\nchanged\n');
+    writeFileSync(join(dir, 'pic.bin'), bytes);
+    rmSync(join(dir, 'app', 'new.txt'));
+  });
+  await close();
+  assert.equal(shell(applyCommand(place)), 0);
+  assert.equal(readFileSync(join(top, 'app', 'a.txt'), 'utf8'), 'first\ncommitted\nstaged\nchanged\n');
+  assert.deepEqual(readFileSync(join(top, 'pic.bin')), bytes);
+  assert.equal(existsSync(join(top, 'app', 'new.txt')), false);
+  assert.equal(run(top, 'diff-index', '--cached', 'HEAD'), staged, 'what was staged still is, and nothing more');
+  assert.equal(shell(dropCommand(place)), 0);
+  assert.deepEqual(branches(top), ['main']);
+});
+
+test('changes that don’t fit its parent’s files any more change none of them', async () => {
+  const { top, state } = repo();
+  const both = await childThat(top, 'calm-heron', (dir) => {
+    writeFileSync(join(dir, 'added.txt'), 'added\n');
+    writeFileSync(join(dir, 'app', 'a.txt'), 'committed\nstaged\ntheirs\n');
+  });
+  await both.close();
+  writeFileSync(join(top, 'app', 'a.txt'), 'committed\nstaged\nmine\n');
+  const before = state();
+  assert.notEqual(shell(applyCommand(both.place)), 0);
+  assert.deepEqual(state(), before);
+  assert.equal(existsSync(join(top, 'added.txt')), false, 'not even the one that fits');
+});
+
+test('two children that changed one file: both apply where they changed other lines, and the second not at all where the same', async () => {
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+  const wrote = (/** @type {number} */ i, /** @type {string} */ text) => (/** @type {string} */ dir) =>
+    writeFileSync(join(dir, 'long.txt'), `${lines.with(i, text).join('\n')}\n`);
+  const { top, state } = repo();
+  writeFileSync(join(top, 'long.txt'), `${lines.join('\n')}\n`);
+  const all = [
+    await childThat(top, 'one-elm', wrote(1, 'one')),
+    await childThat(top, 'two-elm', wrote(18, 'two')),
+    await childThat(top, 'three-elm', wrote(1, 'three')),
+  ];
+  for (const c of all) await c.close();
+  assert.equal(shell(applyCommand(all[0].place)), 0);
+  assert.equal(shell(applyCommand(all[1].place)), 0);
+  assert.equal(readFileSync(join(top, 'long.txt'), 'utf8'), `${lines.with(1, 'one').with(18, 'two').join('\n')}\n`);
+  const before = [state(), readFileSync(join(top, 'long.txt'), 'utf8')];
+  assert.notEqual(shell(applyCommand(all[2].place)), 0);
+  assert.deepEqual([state(), readFileSync(join(top, 'long.txt'), 'utf8')], before);
 });

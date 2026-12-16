@@ -9,7 +9,7 @@
 // gone on since. So each request says how far the turn had been read (`at`), the host does nothing if it has written
 // more, and the next line decides again.
 
-import { monitorTasks, snapshotOf } from './claude-stdin.mjs';
+import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
 
 /** Whether this host’s daemon can keep a turn’s jobs: one from before it could waits, as before. @param {any} remote  ctx.remote */
 export const keepsJobs = (remote) => (remote?.welcome ?? remote?.link?.welcome)?.keepsJobs === true;

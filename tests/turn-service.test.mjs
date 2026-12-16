@@ -60,7 +60,7 @@ const PENDING = {
     'rt.requestPermission',
     'rt.settlePermission',
   ],
-  'remote/turns-resume.mjs': ['rt.permissionWaits'],
+  'remote/turns-stalls.mjs': ['rt.permissionWaits'],
   'remote/turns-start.mjs': ['permission-prompt.mjs'],
   'restart-sweep.mjs': ['card-needs.mjs'],
 };

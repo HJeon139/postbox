@@ -144,6 +144,18 @@ export async function closePlace(place, { message, git = defaultGit }) {
   }
 }
 
+/** @param {string} word */
+const quoted = (word) => `'${word.replaceAll("'", "'\\''")}'`;
+
+/**
+ * The command that puts a child’s changes, and only those, in its parent’s files: all of them, or none if one doesn’t fit.
+ * diff-tree, since `git diff` writes a patch the person’s own settings shape. @param {Place} place
+ */
+export const applyCommand = ({ repo, base, branch }) => `git -C ${quoted(repo)} diff-tree -p --binary ${base} ${branch} | git -C ${quoted(repo)} apply`;
+
+/** The command that deletes a child’s branch, once its parent has what it wants of it. @param {Place} place */
+export const dropCommand = ({ repo, branch }) => `git -C ${quoted(repo)} branch -D ${branch}`;
+
 /** Takes away a worktree whose child never started, with its branch. @param {Place} place @param {{ git?: Git }} [o] */
 export async function dropPlace({ dir, repo, branch }, { git = defaultGit } = {}) {
   await removeWorktree(git, repo, dir);

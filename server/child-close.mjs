@@ -4,36 +4,30 @@
 
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
-import { closePlace } from './child-worktree.mjs';
+import { goOnAtReset, tellWaits, waitsFor } from './child-waits.mjs';
+import { applyCommand, closePlace, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
 import { whenWritable } from './store-wait.mjs';
 
 /** @typedef {'done' | 'failed' | 'stopped' | 'ended' | 'quiet'} How  ended: its parent ended it; quiet: its parent was stopped or is gone, so nobody is told */
 
-/** The entries that don’t keep a child working: what others said to it, once its task is done. */
-const OTHERS = new Set(['mention', 'person', 'notice']);
-
-/**
- * Whether a child’s task still goes on: a turn, what one left running, a child of its own, something of its task waiting
- * for its next turn, or the person’s answer. @param {any} rt @param {any} se
- */
+/** Whether a child is at work: a turn, what one left running, or a child of its own. @param {any} rt @param {any} se */
 function working(rt, se) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return true;
   if (children(rt).some((c) => c.persona.child.by === se.id)) return true;
   const held = rt.running.executionOf(se.id)?.control.holding?.();
-  if (held && (held.subagents || held.looping || held.owed || processJobs(rt, se.id).length)) return true;
-  const now = rt.store.pending.session(se.id);
-  if (now.autoRetry || now.wakeRetry || (now.needs && now.needs.kind !== 'failed')) return true;
-  return rt.delivery.waiting(se.id).some((/** @type {any} */ e) => !OTHERS.has(e.source));
+  return Boolean(held && (held.subagents || held.looping || held.owed || processJobs(rt, se.id).length));
 }
 
-/** A child may have finished: it closes if nothing of its task is left. @param {any} rt @param {string} sessionId */
+/** A child may have finished: it closes if it isn’t at work and nothing is to come for its task (child-waits.mjs). @param {any} rt @param {string} sessionId */
 export function settleChild(rt, sessionId) {
   const se = rt.store.pending.session(sessionId);
   const persona = se && rt.store.pending.persona(se.personaId);
   if (persona?.child && !rt.store.writable && !rt.closing) return void whenWritable(rt, () => settleChild(rt, sessionId));
   if (!persona?.child || rt.closing || rt.delivery.leaving.has(sessionId) || working(rt, se)) return;
+  const waits = waitsFor(rt, se, persona.child);
+  if (waits) return tellWaits(rt, se, persona, waits);
   const failed = se.state === 'failed';
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? se.currentStep : '');
 }
@@ -43,7 +37,8 @@ const lastWords = (rt, se, child) =>
   rt.store.pending.items(child.topicId).findLast((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && String(i.text ?? '').trim());
 
 const HOW = Object.freeze({
-  done: (/** @type {string} */ name) => `${name} finished the task you gave it, and has left the room.`,
+  done: (/** @type {string} */ name) =>
+    `${name} finished the task you gave it, and has left the room. If it asks you something, take in its work, then start another agent with the answer.`,
   failed: (/** @type {string} */ name, /** @type {string} */ why) =>
     `${name} failed before it finished the task you gave it${why ? ` (${clip(why, 300)})` : ''}, and has left the room.`,
   stopped: (/** @type {string} */ name) =>
@@ -57,7 +52,12 @@ function workText(left, place) {
   if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}.`;
   if (!left.branch) return '\n\nIt changed no files.';
   const files = `${left.files.join(', ')}${left.more ? `, and ${left.more} more` : ''}`;
-  return `\n\nIts changes are committed on the branch ${left.branch}, which started from your folder as it was then: ${files}. Merge it if you want them.`;
+  return [
+    `\n\nIts changes are committed on the branch ${left.branch}: ${files}. They aren’t in your folder yet. To apply them, and only them:`,
+    `\n\n    ${applyCommand(place)}`,
+    `\n\nDon’t merge the branch: it starts from a commit of your uncommitted work. If a change doesn’t fit your files as they are now, git changes none of them and says which, so make that one by hand. Once you have what you want, delete the branch:`,
+    `\n\n    ${dropCommand(place)}`,
+  ].join('');
 }
 
 /**
@@ -170,7 +170,19 @@ export function listenChildren(rt) {
   rt.bus.on('persona.updated', (/** @type {any} */ { persona }) => passGrants(rt, persona));
   const later = (/** @type {string} */ id) => queueMicrotask(() => settleChild(rt, id)); // once the turn’s end has settled
   rt.bus.on('item.final', (/** @type {any} */ final) => mentionsGone(rt, final));
-  rt.bus.on('turn.failed', (/** @type {any} */ { se, resends }) => resends || later(se.id));
+  rt.bus.on('turn.failed', (/** @type {any} */ { se, resends }) => {
+    const now = rt.store.pending.session(se.id);
+    const child = now && rt.store.pending.persona(now.personaId)?.child;
+    if (child && now.quota?.until > Date.now()) goOnAtReset(rt, now, child);
+    if (!resends) later(se.id);
+  });
+  // What a child waited for may be over with no turn of its own: a teammate it asked ended its turn, or left; a wake it set
+  // was canceled; or a card of its closed.
+  const every = () => children(rt).forEach((c) => void later(c.se.id));
+  for (const end of ['turn.ended', 'turn.failed', 'turn.exited', 'schedule.ended', 'session.removing']) rt.bus.on(end, every);
+  rt.store.subscribe((/** @type {any} */ ev) => {
+    if (ev.type === 'session.patch' && ev.data.patch.needs === null) later(ev.data.id);
+  });
   rt.bus.on('process.gone', (/** @type {any} */ { sessionId }) => later(sessionId));
   // A person’s Stop on a child ends its task; a Stop by the one that closes it is already that.
   rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => {

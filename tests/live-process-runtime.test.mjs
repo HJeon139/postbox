@@ -14,7 +14,7 @@ import { room, sleep, until } from './live-process-room.mjs';
 const call = (/** @type {any} */ rt, /** @type {string} */ sessionId, /** @type {string} */ name, /** @type {any} */ args, /** @type {string} */ token) =>
   handleMcp(rt, sessionId, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, token);
 
-/** A call with the process’s token between turns: a read runs, a write and a permission prompt don’t, through callerOf. */
+/** A call with the process’s token between turns: a read runs, a write doesn’t, nor a prompt for a call nothing showed. */
 async function callsBetweenTurns(
   /** @type {any} */ rt,
   /** @type {any} */ store,
@@ -28,7 +28,7 @@ async function callsBetweenTurns(
   assert.match(write.result.content[0].text, /Postbox shows this in your next turn/);
   assert.deepEqual(store.state.glossary[threadId] ?? {}, {}, 'nothing written');
   const asked = await call(rt, sessionId, 'permission_prompt', { tool_name: 'Bash', input: { command: 'ls' } }, token);
-  assert.match(JSON.stringify(asked), /No turn is open/);
+  assert.match(JSON.stringify(asked), /it saw no call of this turn/);
 }
 
 /** A progress step the running turn shows for its job, still running when the turn ends (#2154’s rule holds it). */

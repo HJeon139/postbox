@@ -11,10 +11,12 @@ import { enters } from './live-admit.mjs';
 import { endLiveProcess, processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { narrowedSince } from './narrow-save.mjs';
+import { joinProcess } from './prompt-asker.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
 import { atWork, newTurn } from './turn-new.mjs';
 import { turnExited } from './turn-stop.mjs';
+import { answerCall, seeCall } from './turn-work.mjs';
 
 /**
  * What the adapter is given, as `ctx.live`, for a turn in a process that can outlive it.
@@ -36,6 +38,10 @@ export function liveHooks(rt, turn, execution, how) {
     open: () => cliTurn(rt, turn, execution, how),
     /** What reaches the process with no turn running: Stop with the person’s jobs choice, and one job’s Stop. */
     control: (/** @type {any} */ c) => Object.assign(execution.control, c),
+    /** A background subagent’s call shown with no turn running, and its result: what its permission prompt can be for
+     * (prompt-asker.mjs). @param {{ id: string, name: string, input: unknown, parent: string }} call */
+    subagentCall: (/** @type {any} */ call) => seeCall(execution.asker, call),
+    subagentAnswer: (/** @type {string} */ id) => answerCall(execution.asker, id),
     /** Whether Postbox has decided to end the process (Stop, the limit, shutdown). */
     retiring: () => execution.retiring,
     /** Postbox has decided to end the process itself (the limit): its token is refused from now, and its jobs are kept
@@ -44,6 +50,8 @@ export function liveHooks(rt, turn, execution, how) {
       rt.running.retire(turn.sessionId);
       execution.atLimit = { jobs: processJobs(rt, turn.sessionId), held: execution.control.holding?.() ?? null };
     },
+    /** Whether a message waits for the agent that this turn’s end would let in. */
+    messageWaits: () => rt.delivery.wantsTurn(turn.sessionId),
     /** Whether a save has narrowed its grant since it started, so it mustn’t run on past its first turn (#2173). */
     narrowed: () => narrowedSince(rt, turn.sessionId, execution),
     /** What the stdin rule holds the process for changed with no turn running (a report owed, or paid): whether a
@@ -72,6 +80,7 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
   if (!se) return null;
   const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });
   turn.token = execution.token;
+  joinProcess(turn, execution);
   turn.exited = execution.gone;
   rt.running.begin(turn);
   const project = rt.s.projects[rt.s.threads[se.threadId]?.projectId] ?? null;
@@ -121,6 +130,8 @@ export function processGone(rt, sessionId, execution, threadId = null) {
   const live = rt.running.executionOf(sessionId) === execution;
   rt.running.closeExecution(sessionId, execution);
   execution.exit();
+  // The cards its subagents waited on (outlivesTurn): nobody reads the answer now.
+  rt.turnService.asks.expirePermissions(sessionId, undefined, {}, (/** @type {any} */ w) => w.process !== execution);
   // A record the watchdog dropped, or one replaced since: what still waited on it goes on, not lost (releaseHeld).
   if (!live) return releaseHeld(rt, sessionId, execution);
   endLiveProcess(rt, sessionId);

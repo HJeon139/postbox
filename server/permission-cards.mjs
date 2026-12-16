@@ -12,6 +12,7 @@ import { changeHostRule } from './host-rules.mjs';
 import { editedInput, MAX_EDIT_INPUT, MAX_REASON } from './permission-edit.mjs';
 import { closeCard, dismissPermission } from './permission-expiry.mjs';
 import { addAllowRule, rulesFor, takeBackRule } from './permission-rules.mjs';
+import { askerOf } from './prompt-asker.mjs';
 import { inReadFolder } from './read-folders.mjs';
 import { gated } from './store-outage.mjs';
 import { draftOf, isWriteCall, whereOf } from './write-guard.mjs';
@@ -23,7 +24,8 @@ export { expireStalePermissions } from './permission-expiry.mjs';
 // ── Permission prompts ─────────────────────────────────────────────────────────────
 // A real agent in “ask” mode stops before anything risky, such as running a command. Postbox shows a card
 // in the thread, the agent needs you, and the tool call waits for your answer. Ending the turn, or Stop,
-// turns any open card into “expired” and answers no. So does a card left for CARD_WAIT_MS (#220): Claude Code gives up
+// turns any open card into “expired” and answers no, but a background subagent’s, which waits as long as its process
+// runs (prompt-asker.mjs). So does a card left for CARD_WAIT_MS (#220): Claude Code gives up
 // on the call at POSTBOX_TIMEOUT_MS (shared/postbox-server.mjs), timed from when it sent the call, and an answer after
 // that would go nowhere. The card’s wait starts later, when the call arrives, so it ends a margin early, while Claude
 // Code still waits, and the no reaches the call. A minute is far more than a call takes to reach Postbox.
@@ -58,7 +60,7 @@ export function askPerson(
   { tool, summary, detail = '', toolUseId = null, input = null, suggestions = null, agentId = null, suppressAlways = false, draft, hostPrompt = null },
 ) {
   const se = rt.s.sessions[sessionId];
-  const turn = rt.turns.get(sessionId);
+  const turn = askerOf(rt, sessionId);
   if (!se || !turn) return Promise.resolve({ allow: false, message: 'The turn has ended.' });
   const json = input && typeof input === 'object' && !Array.isArray(input) ? JSON.stringify(input) : null;
   const it = rt.threads.addItem(turn.threadId, {
@@ -98,7 +100,7 @@ export function askPerson(
     // Claude Code waits on its shim, not on POSTBOX_TIMEOUT_MS, so CARD_WAIT_MS doesn’t apply to it.
     const timer = hostPrompt ? null : setTimeout(() => gated(rt, () => expireWait(rt, it.id)), CARD_WAIT_MS);
     timer?.unref?.();
-    rt.permissionWaits.set(it.id, { resolve, threadId: turn.threadId, sessionId, timer });
+    rt.permissionWaits.set(it.id, { resolve, threadId: turn.threadId, sessionId, timer, process: agentId ? rt.running.executionOf(sessionId) : undefined });
   });
 }
 

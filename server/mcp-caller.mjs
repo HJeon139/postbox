@@ -25,8 +25,5 @@ export function callerOf(rt, sessionId, token) {
   return execution && sameToken(execution.token, token) ? { between: execution } : null;
 }
 
-/** Why a call between turns didn’t run, by tool: a write, or a permission prompt, which only a turn asks. */
-export const BETWEEN_TURNS = Object.freeze({
-  write: 'Postbox shows this in your next turn; the job’s end wakes you. This call came between turns, so it didn’t run.',
-  prompt: 'No turn is open, so Postbox didn’t ask the person and the call didn’t run.',
-});
+/** Why a write between turns didn’t run. */
+export const BETWEEN_TURNS = 'Postbox shows this in your next turn; the job’s end wakes you. This call came between turns, so it didn’t run.';

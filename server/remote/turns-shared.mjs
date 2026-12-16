@@ -35,7 +35,7 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  * One running remote turn: the runtime’s turn (`rt`) and the host turns it ran as.
  * @typedef {{ sessionId: string, hostId: string, rt: any, link: any, hostTurns: Set<string>, current: string | null,
  *   work: string, signInError: Record<string, unknown> | null, backgroundTasks: string | null,
- *   background: { tasks: Map<string, { since: number, name: string }> } | null, resultSent: boolean, lastEvent: number, signIn: boolean,
+ *   background: { tasks: Map<string, { since: number, name: string }> } | null, resultSent: boolean, subagentAt: number, lastEvent: number, signIn: boolean,
  *   exit: { code: number | null, signal: string | null } | null | undefined, unkilled?: boolean, hung: { at: number, text: string } | null,
  *   offset: number, offsetSaved: number, attach: boolean, started: boolean, startSent: boolean, resent?: boolean, origin: any,
  *   replay: { done: Promise<unknown>, end: () => void } | null,

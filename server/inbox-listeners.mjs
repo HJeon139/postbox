@@ -75,13 +75,20 @@ export function listenInbox(rt) {
     // Send now is the person’s change of course, not their Stop: the room goes on, so the author is woken.
     checkAsks(rt, turn.sessionId, { stopped: turn.stoppedBy === 'you' && turn.stopReason !== 'send-now' });
   });
-  turnsOver(rt);
+  lastOfAll(rt);
 }
 
-/** Last, once a turn has ended any way and settled: what waited for its end starts (StartsAfter). @param {any} rt */
-function turnsOver(rt) {
-  const { bus, delivery } = rt;
-  for (const end of /** @type {const} */ (['turn.ended', 'turn.failed', 'turn.exited'])) bus.on(end, ({ turn }) => delivery.turnOver(turn));
-  // Then a temporary agent whose task that ended closes (child-close.mjs).
+/** What waited for a turn’s end goes on, then a temporary agent whose task it ended closes. @param {any} rt */
+function lastOfAll(rt) {
+  turnsOver(rt);
   listenChildren(rt);
+}
+
+/**
+ * Last, once a turn has ended any way and settled: what waited for its end starts (StartsAfter). And what waits for a turn
+ * that only waits for its subagents ends it sooner (claude-moved-subagents.mjs). @param {any} rt
+ */
+function turnsOver({ bus, delivery, running }) {
+  bus.on('entry.held', ({ sessionId }) => running.executionOf(sessionId)?.control.free?.());
+  for (const end of /** @type {const} */ (['turn.ended', 'turn.failed', 'turn.exited'])) bus.on(end, ({ turn }) => delivery.turnOver(turn));
 }
