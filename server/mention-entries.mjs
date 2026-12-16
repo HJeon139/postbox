@@ -6,7 +6,6 @@
 // Functions take the Runtime first, as waiting code does until Turns is a service.
 
 import { EVERY_AGENT } from '../shared/limits.mjs';
-import { inResultOnly } from './child-waits.mjs';
 import { copiedLine } from './copied-line.mjs';
 import { mentionedIn, wakeEach } from './room-mentions.mjs';
 
@@ -34,7 +33,7 @@ export function mentionEntries(rt, { threadId, item }) {
   // Each mention after the first reuses the message the first went out as: a reply in an old side thread posts it once.
   let said = item.id;
   const { named, all, handles } = mentionedIn(rt, se.threadId, item.text, copiedLine(rt, se));
-  const others = handles.filter((h) => h.toLowerCase() !== se.handle.toLowerCase() && !inResultOnly(rt, se, h));
+  const others = handles.filter((h) => h.toLowerCase() !== se.handle.toLowerCase());
   if (!others.length) return;
   // It named an agent, so it doesn’t go back to the one that woke it (reply-back.mjs), whether or not this wakes it.
   turn.named = true;
