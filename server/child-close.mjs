@@ -2,6 +2,7 @@
 // task is done, or fails, or is stopped: its parent gets one entry that says which, its work stays on its branch, and it
 // leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
 
+import { rm } from 'node:fs/promises';
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
@@ -82,6 +83,7 @@ export async function closeChild(rt, se, persona, how, why = '') {
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
     await Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
     const left = child.place ? await closePlace(child.place, { message: `What @${se.handle} left` }) : null;
+    if (child.startIn) await rm(child.startIn, { recursive: true, force: true }).catch(() => {}); // Postbox’s own, with nothing of the task’s in it
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const said = lastWords(rt, se, child);

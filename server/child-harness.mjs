@@ -6,6 +6,29 @@ import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 /** The harnesses an agent may name for one. */
 export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
+/**
+ * Each harness’s low-cost model, which an agent names as `small` for a simple job (the owner, 16 December 2026: “for simple
+ * jobs, it should prefer low cost models like haiku, luna, or hydrogen”). Agents don’t know the ids, and one that guesses
+ * wrong starts a child that fails.
+ */
+const SMALL = /** @type {Record<string, string>} */ ({
+  'claude-code': 'claude-haiku-5-5',
+  codex: 'gpt-6-luna',
+  'kiro-cli': 'claude-haiku-4.5',
+  'antigravity-cli': 'gemini-4-hydrogen-low',
+});
+
+/**
+ * What a child runs with: the model its parent names; else its parent’s model and effort, on the same harness; else
+ * nothing, for that harness’s own. A small one runs at low effort.
+ * @param {string} backend @param {any} parent @param {string} [model]
+ */
+export function runsOn(backend, parent, model) {
+  if (model === 'small' && SMALL[backend]) return { model: SMALL[backend], effort: 'low' };
+  const like = backend === parent.backend ? { model: parent.model, effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
+  return model && model !== 'small' ? { ...like, model } : like;
+}
+
 /** @param {string} backend @returns {string} */
 export const harnessName = (backend) => /** @type {Record<string, string>} */ (BACKEND_NAMES)[backend] ?? backend;
 

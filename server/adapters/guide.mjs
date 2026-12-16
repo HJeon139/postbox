@@ -69,12 +69,25 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
+    !jobsWake && !persona.child && !persona.remote && !off.includes('shell') && STARTS.has(persona.backend) ? LONG_WITH_HELP : '',
     offText(off),
     askedText(asked),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
+
+/** The harnesses that run a command only within a turn, and whose agents can start a temporary one (children.mjs). */
+const STARTS = new Set(['codex', 'kiro-cli', 'antigravity-cli']);
+
+/**
+ * What such an agent does with a long command (#1614). Nothing wakes it when one it left running ends, so it waited in its
+ * turn, and every message to it waited too. A temporary agent waits in its place. In each turn’s message: Antigravity’s
+ * rules file has no room for it. A Claude Code agent here needs none, as its own background work wakes it (LONG_COMMANDS).
+ */
+const LONG_WITH_HELP = `## Long commands
+
+Give a command that may take more than a minute, such as a full test run or a build, to a temporary agent: call start_agent with here: true, model: "small", and as its task the command and what to report. While you wait for one yourself, nobody can reach you. Then do what else you can, or end your turn saying what’s running. Its result wakes you. Never report a result you haven’t read.`;
 
 /**
  * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
@@ -172,7 +185,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const TURN_ENDS = `## When your turn ends
 
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, and don’t end with “results will follow”. If something must outlive your turn, call schedule_wake with a note to yourself and say when you’ll check.`;
+Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If something must outlive your turn, call schedule_wake with a note to yourself and say when you’ll check.`;
 
 /**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until

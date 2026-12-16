@@ -6,12 +6,12 @@
 // shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation.
 
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { grantsOf } from './child-grants.mjs';
-import { cantRunOn, harnessName } from './child-harness.mjs';
+import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { childName } from './child-names.mjs';
 import { dropPlace, inPlace, keepOut, openPlace } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
@@ -39,9 +39,10 @@ function whyNot(persona, turn) {
 /**
  * start_agent: a temporary agent for one task, which starts on it at once. It answers as soon as the child has its
  * worktree; its result comes later, as an entry in the caller’s inbox (child-close.mjs).
- * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string, harness?: string }} args
+ * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string, harness?: string, here?: boolean }} args  here: in its parent’s folder
+ *   itself, where what git ignores is too, such as installed packages
  */
-export async function startAgent(rt, sessionId, turn, { task, model, harness } = {}) {
+export async function startAgent(rt, sessionId, turn, { task, model, harness, here } = {}) {
   const se = rt.store.pending.session(sessionId);
   const parent = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
   const no = whyNot(parent, turn);
@@ -61,15 +62,16 @@ export async function startAgent(rt, sessionId, turn, { task, model, harness } =
   try {
     const project = rt.s.projects[conv.projectId] ?? null;
     const folder = await workFolder(rt.adapters.get(parent.backend), parent, project);
-    const place = folder
-      ? await openPlace({ folder, dir: join(worktreesRootFor(rt.config.workRoot), 'children', `${conv.id}-${name}`), branch: `postbox/${name}` })
-      : null;
+    const place =
+      folder && here !== true
+        ? await openPlace({ folder, dir: join(worktreesRootFor(rt.config.workRoot), 'children', `${conv.id}-${name}`), branch: `postbox/${name}` })
+        : null;
     // The worktree took a moment: the turn may have been stopped, or the agent removed, meanwhile.
     if (turn.closed || rt.closing || !rt.store.pending.session(sessionId)) {
       if (place) await dropPlace(place);
       return refused('Your turn was stopped before the agent started, so it didn’t.');
     }
-    return begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place });
+    return begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place, here: here === true });
   } catch (e) {
     return refused(`Postbox couldn’t make a worktree for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
   } finally {
@@ -100,29 +102,35 @@ function threadFor(rt, turn, se, conv, task) {
 }
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
-function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place }) {
-  // Its parent’s model and effort are its harness’s: on another, it starts on that one’s own.
-  const like = backend === parent.backend ? { model: parent.model, effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
+function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place, here }) {
+  // Antigravity runs one turn at a time in the folder it starts in, so one in its parent’s would keep its parent waiting.
+  const startIn = !place && folder && backend === 'antigravity-cli' ? join(dirname(rt.config.workRoot), 'child-folders', `${conv.id}-${name}`) : null;
   const persona = rt.personas.create({
     ...grantsOf(parent),
     handle: name,
     description: `Working for @${se.handle}: ${clip(text, 120)}`,
     backend,
-    ...like,
-    ...(model ? { model } : {}),
-    folder: place?.folder ?? folder ?? '',
+    ...runsOn(backend, parent, model),
+    folder: place?.folder ?? startIn ?? folder ?? '',
     createdBy: se.handle,
-    child: { parent: parent.id, by: se.id, level: (parent.child?.level ?? 0) + 1, replyTo: turn.threadId, place },
+    child: { parent: parent.id, by: se.id, level: (parent.child?.level ?? 0) + 1, replyTo: turn.threadId, place, startIn },
   });
   const threadId = threadFor(rt, turn, se, conv.id, text);
   const line = rt.threads.addItem(threadId, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
+  const inTheirs = folder
+    ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
+    : '';
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `${se.handle} started you for one task, in the thread of the message it started you from.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave.` : ''} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to ${se.handle} goes in your result: do what you can without it first. What you say last is your result, and reaches ${se.handle} by itself. An @ before its name wakes it at once, so write the name without one.`,
+    brief: `${se.handle} started you for one task, in the thread of the message it started you from.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave.` : inTheirs} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to ${se.handle} goes in your result: do what you can without it first. What you say last is your result, and reaches ${se.handle} by itself. An @ before its name wakes it at once, so write the name without one.`,
   });
   rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
   // It sees its task, not what the room or the thread said before it came.
   const seen = { seenItem: rt.store.pending.items(conv.id).at(-1)?.id ?? null, seenIn: { [threadId]: line.id } };
-  rt.sessions.update(child.id, { ...seen, ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}) });
+  rt.sessions.update(child.id, {
+    ...seen,
+    ...(startIn ? { addDirs: [folder] } : {}),
+    ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}),
+  });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
   const ask = rt.threads.addItem(threadId, {
     kind: 'agent',
@@ -136,7 +144,7 @@ function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder,
   rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.`
-    : 'Your folder isn’t in a git repository, so it works in the same folder as you: don’t change the same files.';
+    : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
     message: `Started ${name} on it${backend === parent.backend ? '' : `, on ${harnessName(backend)}`}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
