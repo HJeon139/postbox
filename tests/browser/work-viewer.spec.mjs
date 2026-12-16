@@ -139,14 +139,22 @@ test('a changed file shows as the agents left it, as text, and Diff opens it ful
 });
 
 test('#2112 a changed file can be retried in the viewer', async ({ page }) => {
-  allowPageError(page, /502|Failed to load resource/);
+  // The viewer tries again by itself four times (work-load.mjs, RETRY_DELAY), and one that works takes the button away.
+  // So all five tries fail here, and the press comes once it has given up.
+  const tries = 5;
+  allowPageError(page, /502|Failed to load resource/, { times: tries });
+  let failed = 0;
+  page.on('requestfinished', async (request) => {
+    if ((await request.response())?.status() === 502) failed++;
+  });
   await page.route(
     (url) => url.pathname === `/api/threads/${conv.id}/work` && url.searchParams.get('entry') === ids.file,
     (route) => route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } }),
-    { times: 1 },
+    { times: tries },
   );
   await open(page, `?work&at=${ids.file}`);
   const viewer = page.locator('#work-pane .wv');
+  await expect.poll(() => failed, { timeout: 15_000 }).toBe(tries);
   await expect(viewer).toContainText('Postbox couldn’t load the changed file.');
   await viewer.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(viewer.locator('pre.wv-pre')).toHaveText(SCRIPT.trimEnd());
