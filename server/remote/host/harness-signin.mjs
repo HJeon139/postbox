@@ -34,13 +34,15 @@ export const STATUS_OUTPUT_CHARS = 64 * 1024;
 
 /**
  * Each harness’s status command, by the adapter’s name (HARNESSES): its arguments after the program, whether its
- * output is read at all, and how a run reads. Codex’s output isn’t: its exit code says it all.
+ * output is read at all, and how a run reads. Codex’s and agy’s aren’t: the exit code says it all.
  * @type {Record<string, { args: string[], reads: boolean, read: (r: StatusRun) => Reading }>}
  */
 export const STATUS_COMMANDS = {
   'claude-code': { args: ['auth', 'status'], reads: true, read: readClaude },
   codex: { args: ['login', 'status'], reads: false, read: readCodex },
   'kiro-cli': { args: ['whoami', '--format', 'json'], reads: true, read: readKiro },
+  // Since agy 1.5.28, exit 0 or 1 (recorded on 1.5.31). An older one refuses the flag with exit 2, which is unknown.
+  'antigravity-cli': { args: ['login', '--status'], reads: false, read: readCodex },
 };
 
 /**
@@ -56,7 +58,7 @@ export function readClaude(r) {
   return { state: 'signed-in', ...method('claude-code', o.authMethod), expiresAt: expiry(o.loginExpiresAt) };
 }
 
-/** Codex’s `codex login status`: exit 0 when signed in, 1 when not; what it prints isn’t read. @param {StatusRun} r @returns {Reading} */
+/** Codex’s `codex login status` and agy’s `agy login --status`: exit 0 when signed in, 1 when not; what they print isn’t read. @param {StatusRun} r @returns {Reading} */
 export function readCodex(r) {
   if (r.exit === 0) return { state: 'signed-in' };
   return { state: r.exit === 1 ? 'signed-out' : 'unknown' };

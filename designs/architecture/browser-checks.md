@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Decision** (#303). The headless browser checks are Playwright Test specs, `@playwright/test`, a dev dependency at an exact version, in `tests/browser/*.spec.mjs`. They replaced the repo’s own runner (`tools/cdp.mjs`, `tools/harness.mjs`, `tools/check-all.mjs`), which is gone. The two checks that drive no browser run npm, git and an installed postbox, which `tests/guard.mjs` keeps out of the unit tests, so they’re `node:test` files in `tests/process/`, which `npm run check` runs. The demo’s accessibility gate is a spec too: `tests/browser/demo-a11y.spec.mjs` plays the demo’s scenes (`play()` in `tools/demo.mjs`) and runs axe-core on each, in both passes. `tools/shoot-app.mjs` only takes the screenshots, which CI uploads without failing on them.
+**Decision** (#303). The headless browser checks are Playwright Test specs, `@playwright/test`, a dev dependency at an exact version, in `tests/browser/*.spec.mjs`. They replaced the repo’s own runner (`tools/cdp.mjs`, `tools/harness.mjs`, `tools/check-all.mjs`), which is gone. The two checks that drive no browser run npm, git and an installed postbox, which `tests/guard.mjs` keeps out of the unit tests, so they’re `node:test` files in `tests/process/`, which `npm run check` runs. The demo’s accessibility gate is a spec too: `tests/browser/demo-a11y.spec.mjs` plays the demo’s scenes (`play()` in `tools/demo.mjs`) and runs axe-core on each, in both passes (late on a pull request, plain on `main`). `tools/shoot-app.mjs` only takes the screenshots, which CI uploads without failing on them.
 
 ## What it rests on
 

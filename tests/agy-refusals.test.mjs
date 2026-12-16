@@ -7,12 +7,12 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from '../server/adapters/agy-hook.mjs';
-import { agyHookCommand, agyHooksJson, agySupportsHooks, confirmAgyHook } from '../server/adapters/agy-hook-check.mjs';
 import { makeReadOnly } from '../server/adapters/agy-plugin.mjs';
 import { refusalFollowUp, refusalOf } from '../server/adapters/agy-refusals.mjs';
 import { AntigravityCliAdapter, agyArgs, createAgyMapper, modeArgs, PLUGIN_DIR } from '../server/adapters/antigravity-cli.mjs';
 import { CARD_WAIT_MS } from '../server/permission-cards.mjs';
+import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from '../server/remote/host/agy-hook.mjs';
+import { agyHookCommand, agyHooksJson, agySupportsHooks, confirmAgyHook } from '../server/remote/host/agy-hook-check.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const fixture = (name) =>
@@ -62,14 +62,27 @@ test('#370 the follow-up asks the agent to say that Run everything would allow t
   assert.match(refusalFollowUp('Ran ls -la'), /that your permission mode in Postbox didn’t allow it, and that Run everything would/);
 });
 
-test('Run everything installs the Web restriction hook only for a Web-off persona', async () => {
+test('Run everything with Web off installs the hook, and with nothing off it doesn’t', async () => {
   const off = await runDeliverTurn('bypass', { version: '1.4.7' });
   assert.equal(off.hasHooks, true);
   assert.equal(off.env.POSTBOX_AGY_MODE, 'bypass');
   assert.ok(off.args.includes('--dangerously-skip-permissions'));
   assert.match(off.rules, /Postbox’s permission hook refuses running commands; fetching web pages or searching the web; publishing/);
-  const on = await runDeliverTurn('bypass', { version: '1.4.7' }, { tools: ['web.fetch'] });
+  const on = await runDeliverTurn('bypass', { version: '1.4.7' }, { tools: ['shell', 'web.fetch'], canPublish: true });
   assert.equal(on.hasHooks, false);
+});
+
+test('Run everything with Web on starts without the hook where it can’t run, and the agent is told what’s off', async () => {
+  const on = { tools: ['shell', 'web.fetch'] };
+  const held = await runDeliverTurn('bypass', { version: '1.4.7' }, on);
+  assert.equal(held.hasHooks, true);
+  assert.match(held.rules, /Postbox’s permission hook refuses publishing/);
+  for (const o of [{ version: '1.4.5' }, { version: '1.4.7', hookScript: '/nonexistent/agy-hook.mjs' }]) {
+    const told = await runDeliverTurn('bypass', o, on);
+    assert.ok(told.args.includes('--dangerously-skip-permissions'));
+    assert.equal(told.hasHooks, false, 'one that didn’t check out would run without what it decides by');
+    assert.match(told.rules, /publishing or posting anything outside Postbox.* Antigravity can’t enforce that/);
+  }
 });
 
 test('Run everything with Web off requires an available Antigravity hook', async () => {
@@ -88,8 +101,8 @@ test('#370 condition 1: --dangerously-skip-permissions is passed for ask, auto a
   for (const v of ['1.4.7', '1.4.8', '1.5.0', '2.0.0']) assert.equal(agySupportsHooks(v), true, v);
   for (const v of ['1.4.6', '1.4.5', '1.4.4', '1.3.9', '0.9.0', 'unknown', null, undefined, '']) assert.equal(agySupportsHooks(v), false, String(v));
   assert.equal(
-    agyHookCommand('/opt/postbox/server/adapters/agy-hook.mjs', '/usr/local/bin/node'),
-    '/usr/local/bin/node /opt/postbox/server/adapters/agy-hook.mjs',
+    agyHookCommand('/opt/postbox/server/remote/host/agy-hook.mjs', '/usr/local/bin/node'),
+    '/usr/local/bin/node /opt/postbox/server/remote/host/agy-hook.mjs',
   );
   // A path with a space or another shell character is quoted for agy’s /bin/sh -c, not given up on (PR #1515’s second
   // review: a Node path with a space lost the hook in every mode).

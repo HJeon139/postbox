@@ -20,6 +20,8 @@ import {
   writeAtomic,
 } from './cleanup-files.mjs';
 
+import { dropAgentPlugin } from './cleanup-plugin.mjs';
+
 /** @typedef {import('./cleanup-files.mjs').Cleanup} Cleanup @typedef {import('./cleanup-files.mjs').Swept} Swept */
 /** @typedef {import('./cleanup-files.mjs').TurnState} TurnState */
 
@@ -39,7 +41,7 @@ async function stateOf(cl, dir) {
  * turn shares it: writeAgentFile never writes over a file that’s there.
  * @param {Cleanup} cl @param {string} turn @param {string} dir
  */
-export async function dropAgentFile(cl, turn, dir) {
+async function dropAgentFile(cl, turn, dir) {
   const rec = await readJson(`${dir}/${AGENT_RECORD}`);
   if (!rec || typeof rec.path !== 'string' || !rec.path.startsWith('/') || !rec.path.endsWith('.json') || typeof rec.sha256 !== 'string') {
     if (rec !== undefined) await unlink(cl, `${dir}/${AGENT_RECORD}`);
@@ -52,6 +54,12 @@ export async function dropAgentFile(cl, turn, dir) {
     else cl.log(`Turn ${turn}’s agent file ${rec.path} has changed since the daemon wrote it, so it stays.`);
   }
   await unlink(cl, `${dir}/${AGENT_RECORD}`);
+}
+
+/** Removes what a turn’s start wrote outside its folder: a Kiro agent file, or an Antigravity plugin. @param {Cleanup} cl @param {string} turn @param {string} dir */
+export async function dropOutside(cl, turn, dir) {
+  await dropAgentFile(cl, turn, dir);
+  await dropAgentPlugin(cl, turn, dir);
 }
 
 // ── A turn ──
@@ -67,7 +75,7 @@ export async function tidy(cl, turn, done) {
   const st = await stateOf(cl, dir);
   const { logRetention, logMaxBytes } = cl.settings();
   if (st.state !== 'running' && st.state !== 'starting' && cl.now() - (await newest(dir)) > logRetention) {
-    await dropAgentFile(cl, turn, dir);
+    await dropOutside(cl, turn, dir);
     await fsp.rm(dir, { recursive: true, force: true });
     cl.capped.delete(turn);
     done.folders.push(turn);
@@ -134,7 +142,7 @@ async function dropAttachments(cl, dir) {
 
 /** Ended: the turn’s own files go, and its logs once Postbox has acked all of out.jsonl. @param {Cleanup} cl @param {string} turn @param {string} dir @param {Swept} done */
 async function tidyEnded(cl, turn, dir, done) {
-  await dropAgentFile(cl, turn, dir);
+  await dropOutside(cl, turn, dir);
   for (const name of await fsp.readdir(dir).catch(() => [])) {
     // A .tmp is a file being written whole (a snapshot that came late, say); it’s left to the folder’s retention.
     if (KEEP.has(name) || name.endsWith('.tmp')) continue;

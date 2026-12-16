@@ -298,7 +298,7 @@ Each step is its own change, with its own checks, and lands in this order. The o
 | 4 | Codex, here and on a host | Keeping background work at the turn’s end | No message waits behind a background job, since none survives the turn: the guide says to run the command in the foreground, and a message waits for that call | The command’s run | Background work is kept, with a wake |
 | 5 | Live input for a backend above that ends its turn at the reply, once it’s proven there | Live input | The two waits in “When a turn still waits” | 2 h | No wait after a reply |
 
-Kiro and Codex run on hosts today, and Antigravity doesn’t yet (`server/adapters/adapter.mjs`, the `remote` capability). Each gets its step on a host in the same change as on this computer, and Antigravity’s host step comes with its host support.
+Kiro, Codex and Antigravity run on hosts (`server/adapters/adapter.mjs`, the `remote` capability). Each gets its step on a host in the same change as on this computer.
 
 ### Hosts
 

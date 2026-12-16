@@ -78,22 +78,33 @@ function entrySchema() {
   };
 }
 
-/** A review’s update, whose threads are entries too: the short form beside it says their fields. @param {Record<string, any>} json */
-const withEntries = (json) =>
-  json.properties.threads ? { ...json, properties: { ...json.properties, threads: { type: 'array', items: { type: 'object' } } } } : json;
+/**
+ * A whole block again, whatever its type: the fields every type has, with each type’s own left to the agent guide
+ * (“Blocks”), which every agent always has, since a harness that loads tools on demand may hold this one without show_block. Both lists of types took a quarter of what every agent’s tools add to each request (#2346),
+ * and the catalog checks the block either way (validateBlock), with the type’s example in its refusal.
+ */
+function wholeAgain() {
+  const { id, title, fallback, outcome } = typeSchema('choice').properties;
+  return {
+    type: 'object',
+    description: 'The whole block again, with its type’s fields as your Postbox guide’s “Blocks” lists them.',
+    properties: { id, type: { type: 'string', enum: TYPES }, version: { type: 'integer', minimum: 1 }, title, fallback, outcome },
+    required: ['id', ...COMMON_REQUIRED.filter((k) => k !== 'id')],
+  };
+}
 
 /**
  * update_block’s block: a whole block, or { id, threads }, { id, outcome } or { id, withdraw }, which server/blocks.mjs
- * reads by shared/block-updates.mjs’s updateKind. @param {Record<string, any>} files  the JSON Schema of a review’s files
+ * reads by shared/block-updates.mjs’s updateKind.
  */
-export function updatedBlock(files) {
+export function updatedBlock() {
   const { id, outcome } = typeSchema('choice').properties;
   const threads = { type: 'array', items: entrySchema(), maxItems: REVIEW_THREADS_MAX };
   return {
     type: 'object',
     description: DESCRIPTION,
     anyOf: [
-      ...TYPES.map((t) => withEntries(forReview(typeSchema(t), files))),
+      wholeAgain(),
       { type: 'object', properties: { id, threads }, required: ['id', 'threads'] },
       { type: 'object', properties: { id, outcome }, required: ['id', 'outcome'] },
       { type: 'object', properties: { id, withdraw: outcome }, required: ['id', 'withdraw'] },

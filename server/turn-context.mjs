@@ -59,7 +59,7 @@ function whatTheTurnIs(rt, se0, turn) {
     thread: { id: turn.threadId, title: thread?.title ?? '', kind: thread?.kind ?? 'thread' },
     handles: rt.personas.handles(),
     room: rt.sessions.roomOf(turn.threadId, se0),
-    asked: askedFor(rt, turn, se0.handle),
+    asked: askedFor(rt, turn),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),

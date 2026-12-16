@@ -2,7 +2,7 @@
 // the demo, moved here from tools/shoot-app.mjs so every browser check runs on Playwright Test (#303). It plays the
 // scenes of tools/demo.mjs, the ones the screenshot tool shoots, with the same speed and the same prepare steps.
 //
-// The scenes are in GROUPS, each a test that can run on a worker, and on a CI shard, of its own. play() builds every
+// The scenes are in GROUPS, each a test that can run on a worker of its own. play() builds every
 // scene on the ones before it, against one Postbox, so each group’s test starts a Postbox of its own and plays the
 // demo from the start: the scenes before its group play without being checked, and it stops after its group’s last.
 // As one test, all 23 scenes took 220 s on CI’s runner, and held up the shard it ran in by three minutes.
@@ -248,9 +248,8 @@ async function checkGroup(page, browser, app, scenes) {
   if (last) expect(shown, 'every scene the demo shows is in a group').toEqual(GROUPS.flat());
 }
 
-// CI runs these in halves, on two runners (--shard=1/2 and 2/2, which split them in the order they’re declared): the
-// first group with the third, and the second with the last, so each half has one of the two that play the most.
-for (const scenes of [GROUPS[0], GROUPS[2], GROUPS[1], GROUPS[3]])
+// CI runs these on a runner of their own, one on each of its four cores.
+for (const scenes of GROUPS)
   test(`demo scenes ${scenes[0]} to ${scenes.at(-1)} have no axe violations, at 1280 and 375 px in dark and light`, async ({ page, browser }) => {
     // Up to 23 scenes played, and up to 7 checked in four variants each.
     test.setTimeout(10 * 60_000);

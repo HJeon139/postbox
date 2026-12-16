@@ -47,7 +47,7 @@ const PUBLISHED = {
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
   'share-back.mjs': ['shareToConversation'], // the topic’s question before the item; the item itself reads store.pending (#2067)
   'shell-runs.mjs': ['stopShellCommand'], // the person’s Stop on a command they see
-  'standing-ask.mjs': ['saidIn'], // the prompt for a later turn: what the person asked for
+  'standing-ask.mjs': ['askedFor'], // the prompt for a later turn: what the person has said
   'store-outage.mjs': ['settleOrphanTurns'], // at a reload, when nothing is held
   'thread-catch-up.mjs': ['threadTail', 'threadCatchUp', 'threadLines', 'readUpTo', 'reactionLines'], // prompts for a later turn
   'thread-summary.mjs': ['lineOf', 'lineOf', 'summarizeThread', 'summarizeThread'], // summaries for a later turn

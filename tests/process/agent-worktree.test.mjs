@@ -10,8 +10,8 @@ import { test } from 'node:test';
 import { ownFolderFor } from '../../server/adapters/agent-own-folder.mjs';
 import { agentPlace, agentWorktree, branchFor } from '../../server/adapters/agent-worktree.mjs';
 import { commitTurn } from '../../server/adapters/agent-worktree-commit.mjs';
-import { decideAgyTool } from '../../server/adapters/agy-hook.mjs';
 import { excludePlugin, PLUGIN_DIR } from '../../server/adapters/agy-plugin.mjs';
+import { decideAgyTool } from '../../server/remote/host/agy-hook.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 
 /** Where an agent’s turn starts. @param {Parameters<typeof agentPlace>} args */

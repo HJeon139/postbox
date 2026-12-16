@@ -2,6 +2,74 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.46.2 (2026-12-16)
+
+### Fixes
+
+- **ledger:** use for-each-ref instead of branch in snapshot
+- **ledger:** snapshot git in one branch call and skip filter config on ref reads
+
+## 5.46.1 (2026-12-16)
+
+### Fixes
+
+- **sheets:** say what an unticked tool does on Antigravity
+- **remote:** mark a host's Antigravity turn as out of quota
+- **deps:** update semver to 7.8.6
+- **adapters:** hold Shell and publishing off in Antigravity's Run everything
+- **adapters:** let an Antigravity command name the agent's own notes
+- **adapters:** let Antigravity's turn-only tools run without a card
+
+## 5.46.0 (2026-12-16)
+
+### Features
+
+- **claude-code:** a new agent leaves out claude.ai's plugins and connectors
+- **remote:** run Antigravity agents on a remote host
+
+### Fixes
+
+- **reviews:** a host's agent is woken to say who approves its review
+- **agents:** a message is marked answered only on proof that its agents answered it
+- **agents:** every turn carries what the person has said, in order, with what was answered
+- **reviews:** an agent says who approves a review the person didn't ask for
+- **adapters:** ask about an Antigravity command longer than its stream shows
+- **deps:** override tar to 8.1.9 and bump aws-cdk-lib to 2.279.0
+- **mcp:** update_block points to the guide for a block's fields, not to show_block
+- **mcp:** update_block no longer repeats every block's schema
+- **remote:** allow the relayed close reason in the daemon's connection type
+- **remote:** keep a turn's calls and prompts for its own postbox after a takeover
+
+## 5.45.0 (2026-12-16)
+
+### Features
+
+- **app:** time slow keys in the lag log where the browser has no Event Timing
+- **hosts:** an agent on a host is free while its background job runs
+- **hosts:** a host keeps a turn’s background jobs past its reply
+
+### Fixes
+
+- **claude-code:** one-off calls refuse other sessions' messages
+- **adapters:** keep a slash command bare after a role or instructions change
+- **claude-code:** an agent that may not publish can't write to a claude.ai project or design
+- **quota:** a used-up window that gives no reset time still counts
+- **guide:** set work aside with a WIP commit, and no second way
+- **quota:** a refusal with no time waits for the reset its harness just reported
+- **adapters:** deliver changed persona instructions on resume
+- **hosts:** let a turn’s CLI write its reply down before it’s ended
+- **agents:** an agent is told which teammates can't work now, and why
+- **antigravity:** an agent out of quota waits for its reset, not for the person
+- **guide:** tell only an agent whose project is in a git repository about the shared stash
+- **guide:** move the stash line to the facts of an agent with a shell and company
+- **guide:** tell agents worktrees share one git stash
+- **hosts:** close the gap between a kept job’s answer and its turn’s end
+- **hosts:** keep a job’s end, its agent’s turn and Stop right when they meet
+- **work:** refresh full-screen Work by the span the person loaded
+- **work:** let a full page window take new rows rather than swap them in
+- **work:** keep the rows the person loaded across a live refresh
+- **work:** page full-screen history by list
+
 ## 5.44.1 (2026-12-16)
 
 ### Fixes

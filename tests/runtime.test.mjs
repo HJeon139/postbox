@@ -1450,16 +1450,16 @@ test('a persona’s permission mode reaches its running conversations from their
   assert.deepEqual(seen, ['auto', 'bypass']);
 });
 
-test('#57: a persona uses your Claude Code setup and can’t publish outside Postbox, unless it’s set otherwise', () => {
+test('#57: a new persona uses your setup without claude.ai’s part of it (#2346) and can’t publish outside Postbox, unless it’s set otherwise', () => {
   const { rt, store } = setup();
   const p = rt.createPersona({ handle: 'coder' });
-  assert.deepEqual([p.usesHostSetup, p.canPublish], [true, false], 'the defaults');
+  assert.deepEqual([p.usesHostSetup, p.canPublish], ['lean', false], 'the defaults');
   const q = rt.createPersona({ handle: 'loner', usesHostSetup: false, canPublish: true });
   assert.deepEqual([q.usesHostSetup, q.canPublish], [false, true]);
   for (const bad of ['yes', 1, null, 'false', {}]) {
     assert.throws(
       () => rt.createPersona({ handle: 'nope', usesHostSetup: bad }),
-      (e) => e.status === 422 && /Uses your Claude Code setup/.test(e.message),
+      (e) => e.status === 422 && /Your Claude Code setup/.test(e.message),
     );
     assert.throws(
       () => rt.createPersona({ handle: 'nope', canPublish: bad }),
@@ -1482,8 +1482,8 @@ test('#57: a persona uses your Claude Code setup and can’t publish outside Pos
 
 test('#57: setup choices are in a session’s snapshot, and like permissions they follow the persona from the next turn', async () => {
   const { rt, t, a, adapter, store } = setup();
-  // A persona from before the fields existed gets the defaults.
-  assert.equal(store.state.personas[a.id].usesHostSetup, true);
+  // A persona from before the fields existed gets what it had then: all of your setup.
+  assert.equal(store.state.personas[a.id].usesHostSetup, 'lean');
   store.emit('persona', { ...store.state.personas[a.id], usesHostSetup: undefined, canPublish: undefined });
   const seen = [];
   adapter.next.push(async (c) => seen.push([c.persona.usesHostSetup, c.persona.canPublish]));

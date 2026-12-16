@@ -30,6 +30,8 @@ export function handle(p, m) {
       return void p.emit('jobs', m.jobs);
     case 'ended':
       p.ack();
+      // What the CLI wrote there for programs, read by its adapter as a local child’s is.
+      if (m.error) p.stderr.push(`${m.error}\n`);
       return p.finish(m.exit);
     case 'error':
       return p.onDaemonError(m);

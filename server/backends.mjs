@@ -43,9 +43,8 @@ const withTry = (adapter, tries) =>
  * @param {{ dataDir: string, demo: boolean, probes?: Partial<typeof PROBES> }} opts
  */
 export async function registerBackends(adapters, { dataDir, demo, probes }) {
-  // The real backends. Those that can run on a host (capabilities.remote: Claude Code, Kiro CLI and Codex) register
-  // without their CLI here too, as host-only (here: false), so an agent can run them there (#120); the rest only when
-  // they can run here. POSTBOX_BACKENDS=mock turns them all off (tests, demo).
+  // The real backends. Those that can run on a host (capabilities.remote) register without their CLI here too, as
+  // host-only (here: false), so an agent can run them there (#120). POSTBOX_BACKENDS=mock turns them all off (tests, demo).
   const real = (probes !== undefined || process.env.POSTBOX_BACKENDS !== 'mock') && !demo;
   const look = { ...PROBES, ...probes };
   const workRoot = join(dataDir, 'workspaces');
@@ -62,7 +61,7 @@ export async function registerBackends(adapters, { dataDir, demo, probes }) {
   const agy = real ? await look.agy() : null;
   // Its quota comes from asking agy’s /usage alongside a turn (#1466).
   const usage = usageProbe((signal) => agyUsage(findAgy(), { signal }));
-  if (agy) adapters.register(withTry(new AntigravityCliAdapter({ workRoot, version: agy, usage }), tryAgy));
+  if (real) adapters.register(withTry(new AntigravityCliAdapter({ workRoot, version: agy, usage }), tryAgy), { here: !!agy });
   const codex = real ? await look.codex() : null;
   if (real) adapters.register(withTry(new CodexAdapter({ workRoot }), tryCodex), { here: !!codex });
   return { real, claude, kiro, agy, codex, usage };

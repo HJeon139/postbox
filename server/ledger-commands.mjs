@@ -33,20 +33,34 @@ function serial(ledger, root, fn) {
 
 /** Where a folder stands in git: { head, branch, refs: Map(branch → tip), remotes: Map(ref → tip) }, or null. */
 async function snapshot(ledger, root) {
-  const [head, branch, refs] = await Promise.all([
-    ledger.git(root, ['rev-parse', '--verify', '-q', 'HEAD']),
-    ledger.git(root, ['symbolic-ref', '-q', '--short', 'HEAD']),
-    ledger.git(root, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads', 'refs/remotes']),
-  ]);
-  if (refs.code !== 0) return null;
+  const r = await ledger.git(root, ['for-each-ref', '--format=%(HEAD) %(objectname) %(refname)', 'refs/heads', 'refs/remotes']);
+  if (r.code !== 0) return null;
+  let head = null;
+  let branch = '';
   const tips = new Map();
   const remotes = new Map();
-  for (const l of refs.stdout.split('\n').filter(Boolean)) {
-    const [sha, name] = [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)];
-    if (name.startsWith('refs/heads/')) tips.set(name.slice(11), sha);
-    else remotes.set(name, sha);
+  for (const l of r.stdout.split('\n').filter(Boolean)) {
+    const mark = l.slice(0, 2);
+    const rest = l.slice(2);
+    const sp = rest.indexOf(' ');
+    if (sp < 0) continue;
+    const [sha, name] = [rest.slice(0, sp), rest.slice(sp + 1)];
+    if (name.startsWith('refs/heads/')) {
+      const short = name.slice(11);
+      tips.set(short, sha);
+      if (mark === '* ') {
+        head = sha || null;
+        branch = short;
+      }
+    } else if (name.startsWith('refs/remotes/')) {
+      remotes.set(name, sha);
+    }
   }
-  return { head: head.code === 0 ? head.stdout.trim() || null : null, branch: branch.code === 0 ? branch.stdout.trim() : '', refs: tips, remotes };
+  if (!head) {
+    const h = await ledger.git(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+    if (h.code === 0) head = h.stdout.trim() || null;
+  }
+  return { head, branch, refs: tips, remotes };
 }
 
 /** A turn ended: its commands that still run can’t be followed, except one in the background, until it ends. */

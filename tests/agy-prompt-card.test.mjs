@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool, PROTECTED_WARNING, runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { hookPromptCard } from '../server/adapters/agy-prompt-card.mjs';
+import { decideAgyTool, PROTECTED_WARNING, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** The hook’s prompt for a call, in Ask me, with the agent’s folder `ws`. */
@@ -110,4 +110,30 @@ test('#907 the hook won’t ask without the step agy says the call is, so its pr
   const event = JSON.stringify({ conversationId: '07ca51cf-88e9', stepIdx: 2, toolCall: call });
   const out = await runAgyHook(event, { cwd: root, env, fetchImpl: /** @type {any} */ (fetchImpl) });
   assert.deepEqual([out.decision, sent], ['allow', ['agy-07ca51cf-2']]);
+});
+
+test('a value agy’s stream cut at 512 characters agrees with the hook’s whole one, and with nothing else', () => {
+  const start = 'x'.repeat(512);
+  const card = (/** @type {string} */ shown, /** @type {string} */ asked) =>
+    hookPromptCard({ name: 'run_command', args: { CommandLine: shown } }, { tool_name: 'Bash', input: { command: asked } });
+  assert.deepEqual(card(`${start}…`, `${start}yz`)?.input, { command: `${start}yz` });
+  assert.ok(card(`${start}…`, `${start}…`), 'a command that really ends so');
+  for (const [shown, asked, why] of [
+    [`${start}…`, start, 'it doesn’t go on'],
+    [`${start}…`, `y${start}z`, 'it begins another way'],
+    ['echo hi…', 'echo hi there', 'a short text isn’t cut'],
+    [`${start}x…`, `${start}xyz`, 'nor is one cut elsewhere'],
+    [start, `${start}yz`, 'nor one with no …'],
+  ])
+    assert.equal(card(shown, asked), null, why);
+  // The warning is for the whole command, whatever part the stream showed.
+  const deep = `${start} .agents/plugins/postbox/hooks.json`;
+  assert.equal(card(`${start}…`, deep)?.input.description, PROTECTED_WARNING);
+  // Inside an MCP call’s arguments too, where every other value must still be the stream’s.
+  const mcp = (/** @type {object} */ Arguments, /** @type {object} */ input) =>
+    hookPromptCard({ name: 'call_mcp_tool', args: { ServerName: 'gh', ToolName: 'new_issue', Arguments } }, { tool_name: 'mcp__gh__new_issue', input });
+  const shown = { title: 'T', body: `${start}…`, labels: ['a'] };
+  assert.deepEqual(mcp(shown, { title: 'T', body: `${start}yz`, labels: ['a'] })?.input.body, `${start}yz`);
+  for (const other of [{ title: 'U' }, { labels: ['a', 'b'] }, { labels: ['b'] }, { more: 1 }])
+    assert.equal(mcp(shown, { ...shown, body: `${start}yz`, ...other }), null);
 });

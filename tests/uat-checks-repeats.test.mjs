@@ -173,7 +173,7 @@ test('unlabeled-repeat doesn’t count Retry’s resend, which sends the same me
 });
 
 test('unlabeled-repeat stays silent on the person’s request kept in front of a turn a teammate started (#2310)', () => {
-  const asked = askedText({ said: [{ id: 'it_draft', text: DRAFT, to: ['researcher'] }], alone: true });
+  const asked = askedText({ said: [{ id: 'it_draft', text: DRAFT, to: ['researcher'] }], left: 0 });
   assert.deepEqual(found(repeatRoom(`${asked}\n\n[Postbox] 1 message for you. @critic: Done.`), 'unlabeled-repeat'), []);
   const again = `${asked}\n\n[Postbox] What happened in this room since your last turn:\n\nYou: ${DRAFT}`;
   assert.equal(found(repeatRoom(again), 'unlabeled-repeat').length, 1, 'and still fires on one given again beside it');

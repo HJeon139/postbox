@@ -24,7 +24,7 @@
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import { createConnection } from 'node:net';
-import { createLineReader, encode, message, PROTOCOL_VERSION, parseLine } from '../../../shared/remote-protocol.mjs';
+import { createLineReader, encode, message, PROTOCOL_VERSION, parseLine, RELAY_PREFIX } from '../../../shared/remote-protocol.mjs';
 import { send } from './daemon-reply.mjs';
 import { olderTurns, socketOf, stopped } from './relay-turns.mjs';
 
@@ -41,8 +41,7 @@ import { olderTurns, socketOf, stopped } from './relay-turns.mjs';
  *   how long the older daemon has to welcome it. holdsAnswers: an answer or a reply waits in `waiting`.
  */
 
-/** How a relay’s hello says what it is. */
-export const RELAY_PREFIX = 'relay_';
+export { RELAY_PREFIX };
 /** How often a relay looks whether its turns still run, once Postbox no longer reads them. */
 export const RELAY_CHECK_MS = 30_000;
 /**

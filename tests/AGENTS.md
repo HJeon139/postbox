@@ -4,6 +4,8 @@ The root `AGENTS.md` applies here too.
 
 ## Unit tests
 
+Browser specs run on Chromium on every pull request (`npx playwright test`), and the shell, composer, block and app sandbox specs can run on Firefox and WebKit too with `POSTBOX_ENGINES=1` (designs/engineering-practices.md, “The gate”).
+
 `npm test` runs `tests/*.test.mjs` with `node:test`, loading `tests/guard.mjs` first. These come from designs/developing.md, “Tests”, and designs/engineering-practices.md, “Tests”:
 - A file is named for the module it tests (`tests/store.test.mjs` for `server/store.mjs`). When that file is at its ceiling, add `tests/<module>-<concern>.test.mjs`. Every file ends in `.test.mjs`, or it runs nowhere and passes.
 - One behavior per test, named as a sentence that says what broke when it fails.
@@ -30,7 +32,7 @@ Browser checks are Playwright Test specs in `tests/browser/*.spec.mjs` (designs/
 - A spec that shows one of Postbox’s screens can call `expectTidyText(page)` from `tests/browser/text-layout.mjs`, at each width it opens: it fails on text drawn over text or run into a control, text cut off by its box, and a word broken mid-word with under 4 characters on a line (#681). It runs the pre-display check’s own text checks (`app/kit/check-layout.js`, `check-text.js`) with `app/kit/check-breaks.js`, through `tools/text-layout.mjs`, so agents’ apps and Postbox’s screens are held to one rule. `tests/browser/text-layout.spec.mjs` holds it on Postbox’s own screens at 375 and 1280 px, and `tests/browser/demo-a11y.spec.mjs` on every demo scene at each width.
 - A test that holds what were separate checks makes its expects soft (`expect.soft`), so each reports whichever fails first.
 - Tests that don’t depend on each other stay independent; a story whose steps build on each other is one test with `test.step`s and `expect.soft`.
-- Show a new spec failing on the code without its fix. CI runs every spec twice, once with the events late, with no retries.
+- Show a new spec failing on the code without its fix. CI runs every spec with the events late on a pull request, and plain on `main`, with no retries.
 
 ## UAT docs
 

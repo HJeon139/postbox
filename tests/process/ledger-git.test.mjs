@@ -189,3 +189,21 @@ scene('a folder Claude Code says it ran git in, left over from another repositor
     [['Here', 'here']],
   );
 });
+
+scene('column.ui=always and invalid branch.sort still record the commit (#2115)', async (dir) => {
+  repo(dir);
+  sh(dir, 'git branch aa && git branch bb && git config column.ui always && git config branch.sort bogus');
+  const { run, end, of } = ledgerAt(dir);
+  await run('echo two > a.txt && git commit -qam Configs');
+  await end();
+  assert.deepEqual(commits(of), ['Configs']);
+});
+
+scene('a detached HEAD records its commit (#2115)', async (dir) => {
+  repo(dir);
+  sh(dir, 'git checkout -q --detach');
+  const { run, end, of } = ledgerAt(dir);
+  await run('echo two > a.txt && git commit -qam Detached');
+  await end();
+  assert.deepEqual(commits(of), ['Detached']);
+});

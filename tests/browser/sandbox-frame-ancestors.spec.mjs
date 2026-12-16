@@ -11,8 +11,8 @@
 // computer). Each case checks the sandbox page was asked for and answered, so a refusal before that can’t pass it.
 //
 // Once the frame has fired load, the test reads the document it holds from Playwright: a refused frame holds the
-// browser’s error page (Chromium’s chrome-error://chromewebdata/, Firefox’s empty URL), so the sandbox page and its
-// scripts never ran. A message it didn’t send can’t serve alone: a cross-origin frame’s first message can reach the
+// browser’s error page (Chromium’s chrome-error://chromewebdata/, Firefox’s empty URL) or, on WebKit, which keeps the
+// URL, an empty document, so the sandbox page and its scripts never ran. A message it didn’t send can’t serve alone: a cross-origin frame’s first message can reach the
 // page after its load event, so its absence proves little. The case where the page frames its own origin shows the
 // frame holding the sandbox page and its first message heard, and without the header every refused case does too.
 
@@ -158,9 +158,23 @@ test.describe('#992: framed from outside Postbox’s page', () => {
         allowPageError(page, /frame-ancestors/);
         const { url, answered, heard } = await frameFrom(page, c.page(), c.sandbox() + path);
         expect(answered, 'the browser asked for the sandbox page and got it, so what refused it was its header').toEqual([200]);
-        await expect
-          .poll(url, { message: 'the frame holds the browser’s error page, not the sandbox page' })
-          .toBe(browserName === 'firefox' ? '' : 'chrome-error://chromewebdata/');
+        if (browserName === 'webkit')
+          await expect
+            .poll(
+              () =>
+                page
+                  .mainFrame()
+                  .childFrames()[0]
+                  ?.evaluate(() => document.documentElement.outerHTML),
+              {
+                message: 'the frame holds an empty document, not the sandbox page',
+              },
+            )
+            .toBe('<html><head></head><body></body></html>');
+        else
+          await expect
+            .poll(url, { message: 'the frame holds the browser’s error page, not the sandbox page' })
+            .toBe(browserName === 'firefox' ? '' : 'chrome-error://chromewebdata/');
         expect.soft(await heard(), 'and nothing came from it').toEqual([]);
       });
 });
