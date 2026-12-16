@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.46.2 (2026-12-16)
+
+### Fixes
+
+- **ledger:** use for-each-ref instead of branch in snapshot
+- **ledger:** snapshot git in one branch call and skip filter config on ref reads
+
 ## 5.46.1 (2026-12-16)
 
 ### Fixes
