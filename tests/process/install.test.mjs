@@ -118,7 +118,7 @@ after(async () => {
 
 test('ships only bin/, app/, server/, shared/, agent-plugin/ and the docs, with what runs, and none of the rest', () => {
   const files = packed.files.map((f) => f.path);
-  const allowed = new Set(['bin', 'app', 'server', 'shared', 'agent-plugin', 'package.json', 'README.md', 'LICENSE', 'CHANGELOG.md']);
+  const allowed = new Set(['bin', 'app', 'server', 'shared', 'agent-plugin', 'package.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'NOTICE']);
   assert.deepEqual(
     [...new Set(files.map((f) => f.split('/')[0]))].filter((t) => !allowed.has(t)),
     [],

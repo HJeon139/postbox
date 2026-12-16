@@ -1637,7 +1637,14 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 /* The ring beside the name, a button of its own while its agent needs you (#320); the name opens the panel. */
 .agent-line { display: flex; align-items: center; gap: 2px; }
 /* As wide as its ring needs (#475): with subagents, a sm ring is 30 px and its “+N” follows, so neither runs under the name. */
-.agent-line > .ring-slot { padding-left: 8px; width: auto; min-width: 30px; }
+.agent-line > .ring-slot { position: relative; margin-left: 6px; width: auto; min-width: 26px; }
+/* The harness’s mark in the middle of the ring (harness-mark.mjs): a mask, so it’s the text’s color in either theme. */
+.harness-mark { display: none; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; pointer-events: none; background: var(--text); }
+.ring-slot[data-harness="claude-code"] > .harness-mark { display: block; mask: url("/app/marks/claude-code.svg") center / contain no-repeat; }
+.ring-slot[data-harness="codex"] > .harness-mark { display: block; mask: url("/app/marks/codex.svg") center / contain no-repeat; }
+.ring-slot[data-harness="kiro-cli"] > .harness-mark { display: block; mask: url("/app/marks/kiro-cli.svg") center / contain no-repeat; }
+/* Antigravity’s file has a margin of its own, so it’s drawn larger to look the same size. */
+.ring-slot[data-harness="antigravity-cli"] > .harness-mark { display: block; width: 18px; height: 18px; mask: url("/app/marks/antigravity-cli.png") center / contain no-repeat; }
 /* Its subagents’ toggle (#477): a chevron and their count, so the name keeps its room. */
 .agent-line > .sub-toggle { flex: none; gap: 2px; padding: 0 6px; margin-right: 4px; color: var(--dim); }
 .agent-queue-button { position: relative; flex: none; }
@@ -1651,7 +1658,7 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .agent-queue-text[role="button"] { cursor: pointer; }
 .agent-queue-text[aria-expanded="true"] { display: block; height: auto; }
 .agent-queue-edit { width: 100%; min-height: 96px; }
-.agent-btn { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px;
+.agent-btn { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 32px; padding: 3px 8px 3px 6px; border: 1px solid transparent; border-radius: 6px;
   background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .agent-btn:hover, .agent-btn[aria-expanded="true"] { border-color: var(--line); background: var(--panel); }
 .agent-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1659,7 +1666,8 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .agent-btn .name > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-btn .name b { font-weight: 500; }
 .agent-btn .name .sub { font-size: 12px; color: var(--dim); }
-.agent-btn .agent-state { color: var(--dim); font-size: 12px; }
+.agent-btn .name .need-line { color: var(--accent); }
+.agent-btn .agent-model { color: var(--dim); font-size: 12px; }
 /* Where an agent on a host runs, and how its turn there stands (#120): words that wrap, never cut off. */
 .agent-btn .name > .host-line, .agent-btn .name > .host-turn { white-space: normal; overflow-wrap: anywhere; }
 /* The host as a short badge, so a long SSH destination doesn’t fill the row; its tooltip has the whole line. */
