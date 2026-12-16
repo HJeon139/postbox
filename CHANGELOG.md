@@ -2,6 +2,26 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.46.0 (2026-12-16)
+
+### Features
+
+- **claude-code:** a new agent leaves out claude.ai's plugins and connectors
+- **remote:** run Antigravity agents on a remote host
+
+### Fixes
+
+- **reviews:** a host's agent is woken to say who approves its review
+- **agents:** a message is marked answered only on proof that its agents answered it
+- **agents:** every turn carries what the person has said, in order, with what was answered
+- **reviews:** an agent says who approves a review the person didn't ask for
+- **adapters:** ask about an Antigravity command longer than its stream shows
+- **deps:** override tar to 8.1.9 and bump aws-cdk-lib to 2.279.0
+- **mcp:** update_block points to the guide for a block's fields, not to show_block
+- **mcp:** update_block no longer repeats every block's schema
+- **remote:** allow the relayed close reason in the daemon's connection type
+- **remote:** keep a turn's calls and prompts for its own postbox after a takeover
+
 ## 5.45.0 (2026-12-16)
 
 ### Features
