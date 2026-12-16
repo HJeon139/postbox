@@ -66,20 +66,23 @@ async function started(/** @type {import('@playwright/test').Page} */ page, leve
   return [...finish.keys()][0];
 }
 
-test('it shows under the agent that started it while it works, and leaves when it’s done, with its thread to read', async ({ page }) => {
+test('it shows under the agent that started it while it works, in the thread of that agent’s message, and leaves when it’s done', async ({ page }) => {
   const name = await started(page);
   await expect(rowOf(page, name)).toBeVisible();
   const names = await namesIn(page);
   expect(names.indexOf(name)).toBe(names.indexOf('indexer') + 1);
   const [parent, child] = await Promise.all(['indexer', name].map((n) => rowOf(page, n).locator('.agent-btn').boundingBox()));
   expect(/** @type {any} */ (child).x).toBeGreaterThan(/** @type {any} */ (parent).x + 10);
-  await expect(page.locator('.sys-line', { hasText: 'at work · Check the retry path' })).toBeVisible();
+  // The conversation has its parent’s message, with its thread, and nothing of the child’s.
+  await expect(page.locator('.sys-line', { hasText: 'at work' })).toHaveCount(0);
+  await page.locator('a.replies').last().click();
+  const thread = page.locator('aside.sidepanel');
+  await expect(thread.locator('.sys-line', { hasText: 'at work · Check the retry path' })).toBeVisible();
 
   finish.get(name)?.('It retries three times.');
   await expect(rowOf(page, name)).toHaveCount(0);
-  const line = page.locator('.sys-line', { hasText: 'finished · Check the retry path' }).filter({ hasText: name });
-  await line.getByRole('link', { name: `${name}: open its thread` }).click();
-  await expect(page.getByText('It retries three times.')).toBeVisible();
+  await expect(thread.locator('.sys-line', { hasText: 'finished · Check the retry path' }).filter({ hasText: name })).toBeVisible();
+  await expect(thread.getByText('It retries three times.')).toBeVisible();
 });
 
 test('its name opens its thread, where its work is, and its Stop ends it', async ({ page }) => {
@@ -89,13 +92,14 @@ test('its name opens its thread, where its work is, and its Stop ends it', async
     .getByRole('button', { name: `Stop ${name}` })
     .click();
   await expect(rowOf(page, name)).toHaveCount(0);
-  await expect(page.locator('.sys-line', { hasText: 'stopped · Check' }).filter({ hasText: name })).toBeVisible();
+  await page.locator('a.replies').last().click();
+  await expect(page.locator('aside.sidepanel .sys-line', { hasText: 'stopped · Check' }).filter({ hasText: name })).toBeVisible();
 
   finish.clear();
   const next = await started(page);
   await rowOf(page, next).locator('.agent-btn').click();
   await expect(page).toHaveURL(new RegExp(app.store.state.personas[arrange.agentIn(app.rt, room.id, next).personaId].child.topicId));
-  await expect(page.getByText(`${next} and indexer are in this thread.`)).toBeVisible();
+  await expect(page.getByText(`indexer and ${next} are in this thread.`)).toBeVisible();
 });
 
 test('a child’s own child is one step further in', async ({ page }) => {

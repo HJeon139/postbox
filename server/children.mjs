@@ -3,8 +3,8 @@
 // can @-mention it, and it goes as soon as its task is done: its result wakes its parent, once, however it ended.
 //
 // A child is a member of the conversation with a persona record of its own, marked `child`, which no list of personas
-// shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in a topic thread
-// under the line that says it started, so its work stays out of the conversation.
+// shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
+// the message its parent started it from, with its siblings’, so their work stays out of the conversation.
 
 import { join } from 'node:path';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
@@ -15,6 +15,7 @@ import { childName } from './child-names.mjs';
 import { dropPlace, inPlace, keepOut, openPlace } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { hostOf } from './remote/placement.mjs';
+import { replySegment } from './reply-segment.mjs';
 import { startTopic } from './topic-open.mjs';
 
 /** How deep children go: an agent’s, that child’s, and that one’s (the owner, 15 December 2026). */
@@ -76,6 +77,24 @@ export async function startAgent(rt, sessionId, turn, { task, model } = {}) {
 /** The names of children being started, whose worktrees are being made. @type {Set<string>} */
 const starting = new Set();
 
+/**
+ * The thread a child works in: that of the message its parent is writing, made for it if it has none, or the thread its
+ * parent speaks in already, since a thread starts no other. @param {any} rt @param {any} turn  its parent’s @param {any} se  its parent
+ * @param {string} conv @param {string} task @returns {string}
+ */
+function threadFor(rt, turn, se, conv, task) {
+  if (rt.store.pending.thread(turn.threadId)?.kind === 'topic') return turn.threadId;
+  // A turn in a side thread from before #372 has no message in the conversation, so the task is one.
+  const posted = () =>
+    rt.threads.addItem(conv, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text: task, status: 'done', fromTurnId: turn.id })
+      .id;
+  const root = turn.threadId === conv ? (turn.lastSegment ?? replySegment(rt, turn, se)) : posted();
+  const { threadId, created } = startTopic(rt, conv, root);
+  // Named after the message, or after the task while the message has no words.
+  if (created && !String(rt.store.pending.item(conv, root)?.text ?? '').trim()) rt.threads.patch(threadId, { title: clip(task.split('\n')[0], 60) });
+  return threadId;
+}
+
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
 function begin(rt, { se, parent, conv, turn, name, text, model, folder, place }) {
   const persona = rt.personas.create({
@@ -90,15 +109,15 @@ function begin(rt, { se, parent, conv, turn, name, text, model, folder, place })
     createdBy: se.handle,
     child: { parent: parent.id, by: se.id, level: (parent.child?.level ?? 0) + 1, replyTo: turn.threadId, place },
   });
-  const line = rt.threads.addItem(conv.id, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
-  const { threadId } = startTopic(rt, conv.id, line.id);
+  const threadId = threadFor(rt, turn, se, conv.id, text);
+  const line = rt.threads.addItem(threadId, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `@${se.handle} started you for one task, in a thread of its own.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}.` : ''} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to @${se.handle} goes in your result: do what you can without it first.`,
+    brief: `@${se.handle} started you for one task, in the thread of the message it started you from.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}.` : ''} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to @${se.handle} goes in your result: do what you can without it first.`,
   });
-  rt.threads.patch(threadId, { woke: name });
   rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
-  // It sees its task, not what the room said before it came.
-  rt.sessions.update(child.id, { seenItem: line.id, ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}) });
+  // It sees its task, not what the room or the thread said before it came.
+  const seen = { seenItem: rt.store.pending.items(conv.id).at(-1)?.id ?? null, seenIn: { [threadId]: line.id } };
+  rt.sessions.update(child.id, { ...seen, ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}) });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
   const ask = rt.threads.addItem(threadId, {
     kind: 'agent',

@@ -99,7 +99,8 @@ export async function closeChild(rt, se, persona, how, why = '') {
       );
     const conv = rt.threads.conversationToWrite(se.threadId);
     const line = { state: how === 'quiet' || how === 'ended' ? 'stopped' : how, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
-    if (child.lineId) rt.threads.patchItem(conv, child.lineId, line);
+    // Its line is in its thread, or, for one started before 16 December 2026, in the conversation.
+    if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, line);
     const by = rt.store.pending.session(child.by)?.handle ?? '';
     rt.threads.patch(conv, (/** @type {any} */ t) => ({ closed: { ...t.closed, [se.handle]: { ...t.closed?.[se.handle], by } } }));
     rt.deletePersona(persona.id);

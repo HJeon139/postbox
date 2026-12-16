@@ -80,7 +80,7 @@ stateDiagram-v2
 - **Its task is done when its turn has ended, nothing it started still runs** (a background job, a child of its own), **and nothing for it is still to come.** The next section says what that is.
 - **Closing is at once.** It ends the process, removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more takes in its changes and starts another child, whose snapshot then has that work.
 - **Whoever wrote to it too late is told,** whether the mention still waited when it closed or came after. Each agent is told once of each child, and its parent never, since the result said so. In the first real runs neither held: a parent’s “I started @lucky-cove” woke the child after its task, and each “it has left” named it again, for 21 requests where 3 did the work. For the same reason `start_agent` gives the name without an @.
-- **What it did stays readable,** from its line in the conversation, until the conversation is deleted. The person comes back to evidence (intent.md, “Purpose”), and a child’s work is part of it.
+- **What it did stays readable,** in its thread, until the conversation is deleted. The person comes back to evidence (intent.md, “Purpose”), and a child’s work is part of it.
 - **A name is never used again in a room,** so an old mention can’t reach a newer child. Names come from a list in the repo, and skip the handles of personas.
 
 ### When its task is done
@@ -147,7 +147,7 @@ Without the redirect, an agent asked to “use a subagent” used its own, with 
 ## What the person sees
 
 - **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row opens its thread, and has its own Stop.
-- **In the conversation,** one line when a child starts and the same line when it ends, which links what it did.
+- **In the thread of the message it was started from** (the owner, 16 December 2026): a line when it starts, which says how it ended, its task and its work. Children started from one message share its thread, and a child’s own work there too, since a thread starts no other. So the conversation shows the parent’s message and its count of replies, and nothing of theirs. It had a line and a thread of its own in the conversation before. A child is given its task alone, not what its siblings or the room said. Once they’ve left, what the person says in the thread goes to the agent that started them.
 - **In the mention menu** while it’s open.
 
 **The rows get smaller for everyone,** since a room now holds more of them. Measured in the app on 15 December 2026 at the sidebar’s width of 231 px:

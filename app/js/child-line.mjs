@@ -1,5 +1,5 @@
-// The line in a conversation that says an agent started a temporary one for a task (server/children.mjs), and how that
-// ended, and the one that says it has left. The thread under the line has the child’s work, also once it has left.
+// The line that says an agent started a temporary one for a task (server/children.mjs), and how that ended, in the thread of
+// the message it was started from, where its work is; and the one that says it has left.
 
 import { clip } from '/shared/text.mjs';
 import { hrefOf } from './client.mjs';

@@ -82,14 +82,16 @@ export function stateWords(st) {
 export function inThreadLine(threadId) {
   const el = h('p.small.dim');
   const paint = () => {
-    const names = [...new Set([S().threads[threadId]?.woke, ...headerOf(threadId).speakers].filter(Boolean))];
+    // A temporary agent at work there is in it before it has said a word (#1614).
+    const children = Object.values(S().sessions).flatMap((x) => (childOf(x)?.topicId === threadId ? [x.handle] : []));
+    const names = [...new Set([S().threads[threadId]?.woke, ...headerOf(threadId).speakers, ...children].filter(Boolean))];
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     const text = list ? `${list} ${names.length > 1 ? 'are' : 'is'} in this thread.` : 'No agent is in this thread yet. @-mention one to bring it in.';
     if (el.textContent !== text) el.textContent = text;
   };
   paint();
   const off = client.on((ch) => {
-    if (['header', 'thread', 'load'].includes(ch.type)) paint();
+    if (['header', 'thread', 'load', 'session', 'persona'].includes(ch.type)) paint();
   });
   return { el, destroy: off };
 }
