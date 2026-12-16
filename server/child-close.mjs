@@ -4,7 +4,7 @@
 
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
-import { goesOn, goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
+import { goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, closePlace, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -213,11 +213,12 @@ export function listenChildren(rt) {
     if (ev.type === 'session.patch' && ev.data.patch.needs === null) later(ev.data.id);
   });
   rt.bus.on('process.gone', (/** @type {any} */ { sessionId }) => later(sessionId));
-  // A person’s Stop on a child ends its task; a Stop by the one that closes it is already that.
+  // A person’s Stop on a child ends its task, but not one for a permission taken away: it goes on (goOnNarrowed). A Stop
+  // by the one that closes it is already that.
   rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => {
     const se = rt.store.pending.session(turn.sessionId);
     const persona = se && rt.store.pending.persona(se.personaId);
-    if (persona?.child && turn.stopReason !== 'send-now' && !rt.closing && !goesOn(rt, se.id)) void closeChild(rt, se, persona, 'stopped');
+    if (persona?.child && turn.stopReason !== 'send-now' && !turn.narrowed && !rt.closing) void closeChild(rt, se, persona, 'stopped');
   });
   // Its parent goes: nobody is left to hear it.
   rt.bus.on('session.removing', (/** @type {any} */ { id }) => void stopChildren(rt, id));

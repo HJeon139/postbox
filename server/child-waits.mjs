@@ -141,9 +141,6 @@ export function tellWaits(rt, se, persona, { what, tell }) {
 const NARROWED =
   'The person changed what you may do, and that stopped what you were running. Go on with your task within it, or say in your result what you couldn’t do.';
 
-/** Whether a child that was just stopped goes on, since only its permission changed. @param {any} rt @param {string} sessionId */
-export const goesOn = (rt, sessionId) => rt.delivery.waiting(sessionId).some((/** @type {any} */ e) => e.text === NARROWED);
-
 /** A child’s process stopped for a permission taken away, not its task. @param {any} rt @param {string} sessionId */
 export function goOnNarrowed(rt, sessionId) {
   const se = rt.store.pending.session(sessionId);

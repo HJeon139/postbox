@@ -25,7 +25,7 @@ import { entriesFirst } from './turns.mjs';
 const STOPPED_BY = new Set(['you', 'shutdown', 'hung', 'clock', 'pause']);
 /**
  * @typedef {{ silent?: boolean, jobs?: 'stop' | 'keep', by: 'you' | 'shutdown' | 'hung' | 'clock' | 'pause', why?: string,
- *   sendNow?: boolean }} StopOptions
+ *   sendNow?: boolean, narrowed?: boolean }} StopOptions  narrowed: for a permission taken away (narrow-save.mjs)
  */
 
 /** What a waiting permission is told, by who stopped the turn: the person, or a run clock (server/run-clock.mjs). */
@@ -61,6 +61,12 @@ function stopReasonOf({ sendNow, by, kept }) {
 }
 
 /**
+ * Whether the agents it started stop with it, as its subagents do. Send now only changes its course, and a permission taken
+ * away its work: each child whose work that stops is stopped for it itself, and goes on. @param {StopOptions} opts
+ */
+const endsChildren = ({ sendNow, narrowed, by }) => !sendNow && !narrowed && by !== 'shutdown' && by !== 'hung';
+
+/**
  * Stop ends this agent’s turn and its subagents. Agents it woke keep running. Its process gets SIGINT, then SIGKILL,
  * and the session shows as stopping until it has exited: its next turn waits for that (#126).
  * jobs: what happens to the background jobs the turn started (#129): 'stop' them with it, or 'keep' them running,
@@ -76,16 +82,16 @@ function stopReasonOf({ sendNow, by, kept }) {
  * @param {StopOptions} opts
  */
 export function stop(rt, sessionId, opts) {
-  const { silent = false, jobs = 'stop', by, why, sendNow = false } = opts ?? /** @type {any} */ ({});
+  const { silent = false, jobs = 'stop', by, why, sendNow = false, narrowed = false } = opts ?? /** @type {any} */ ({});
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
-  // The agents it started stop with it, as its subagents do; Send now only changes its course.
-  if (!sendNow && by !== 'shutdown' && by !== 'hung') void stopChildren(rt, sessionId);
+  if (endsChildren(opts)) void stopChildren(rt, sessionId);
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });
   const keep = jobs === 'keep' && !turn.remote ? jobsOf(rt, sessionId, turn) : [];
   turn.keepJobs = new Set(keep.map((j) => j.id));
   turn.stoppedBy = by;
+  turn.narrowed = narrowed;
   turn.stopReason = stopReasonOf({ sendNow, by, kept: keep.length > 0 });
   // Postbox is going: its exit starts nothing, as once it’s closing (turnExited).
   if (by === 'shutdown') turn.shutdown = true;

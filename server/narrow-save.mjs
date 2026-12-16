@@ -61,7 +61,7 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
   }
   return () => {
     for (const h of hits) {
-      rt.stop(h.id, { by: 'you', jobs: 'stop' });
+      rt.stop(h.id, { by: 'you', jobs: 'stop', narrowed: true });
       goOnNarrowed(rt, h.id);
     }
   };
