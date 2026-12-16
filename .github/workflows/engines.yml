@@ -1,0 +1,56 @@
+# The shell, composer, block and app sandbox browser specs on Firefox and WebKit, nightly and on demand (#670). A pull
+# request runs Chromium alone (check.yml), unless it changes what this run is made of: then it runs here too, so a
+# change to it has had a real run before it merges. Which specs is ENGINE_SPECS in playwright.config.mjs.
+name: engines
+
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/engines.yml
+      - .github/actions/playwright-chromium/**
+      - playwright.config.mjs
+
+permissions:
+  contents: read
+
+# A newer push to a pull request stops the run of the one before it. Each nightly run is its own.
+concurrency:
+  group: engines-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  browser-specs:
+    name: Browser specs (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # One engine failing doesn’t cancel the other.
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install Playwright’s browser
+        uses: ./.github/actions/playwright-chromium
+        with:
+          browser: ${{ matrix.engine }}
+      - name: Browser specs
+        run: npx playwright test --project="$ENGINE"
+        env:
+          ENGINE: ${{ matrix.engine }}
+          # Without it a run on CI is Chromium alone (playwright.config.mjs).
+          POSTBOX_ENGINES: '1'
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-${{ matrix.engine }}
+          path: test-results/
+          retention-days: 14
