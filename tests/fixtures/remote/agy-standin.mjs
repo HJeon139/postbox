@@ -39,7 +39,9 @@ const PLUGIN = join(process.cwd(), '.agents', 'plugins', 'postbox');
 const plugin = (/** @type {string} */ name) => (existsSync(join(PLUGIN, name)) ? readFileSync(join(PLUGIN, name), 'utf8') : null);
 trace({ ev: 'start', argv, cwd: process.cwd(), rules: plugin('rules/AGENTS.md'), hooks: plugin('hooks.json') !== null });
 
-const said = JSON.parse(readFileSync(0, 'utf8')).message.content;
+const content = JSON.parse(readFileSync(0, 'utf8')).message.content;
+// Only what’s for it this turn: the facts before it list what the person said earlier, which it did then (#2310).
+const said = content.split(/\n\[Postbox\] \d+ messages? for you /).at(-1);
 const history = join(/** @type {string} */ (process.env.HOME), '.gemini', 'antigravity-cli', 'conversations');
 mkdirSync(history, { recursive: true });
 const asked = after('--conversation');
