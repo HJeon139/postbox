@@ -29,7 +29,7 @@ By the owner, 15 December 2026:
 5. **Stop on an agent stops its children.** Send now doesn’t.
 6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
 7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
-8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s icon inside the ring.
+8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s mark, in one color, inside the ring.
 
 ## What an agent sees
 
@@ -133,10 +133,10 @@ The tool alone isn’t enough. In a test with Claude Code’s `Agent` tool denie
 | An agent’s row | 47 px | 32 px, and 30 px for a child |
 | First line | Name and state | The same |
 | Second line | Always: the model and effort | Only when there’s something to read: what it needs from the person, when its quota comes back, a host that’s away |
-| The ring | Its context and state | The same, larger, with the harness’s icon in the middle |
+| The ring | Its context and state | The same, larger, with the harness’s mark in the middle |
 | The model and effort | On the row | On hover, in the row’s name for a screen reader, and on the Personas page |
 
-The icon says the harness, which the model’s name says today. Each vendor’s terms for its mark are checked before one ships, and an icon never carries anything alone: the harness is in the row’s accessible name.
+The mark says the harness, which the model’s name says today: Claude’s burst, Codex’s prompt, Antigravity’s arch and Kiro’s ghost. Each is one color, the text’s own, with no border or background (the owner’s choice, 15 December 2026), so the only color in a ring is its state’s. Each is the vendor’s own drawing, not a copy of ours, as a vector, and each vendor’s terms for it are checked before it ships. A mark never carries anything alone: the harness is in the row’s accessible name.
 
 This is what [#228](https://github.com/HJeon139/postbox/issues/228) asked for and didn’t have then. It removed copies of agents that did the work out of sight, under the same names. A child has its own name, is shown under the agent that started it, and goes when it’s done.
 
