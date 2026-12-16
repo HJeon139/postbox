@@ -1,5 +1,6 @@
 // A turn’s start (daemon.mjs’s header, #120): the checks, the turn folder and its files and attachments, a Kiro agent
-// file where the runner’s Kiro reads agents (with memory off in an Isolated persona’s own Kiro home, #479), start.json,
+// file where the runner’s Kiro reads agents (with memory off in an Isolated persona’s own Kiro home, #479), an
+// Antigravity plugin where agy will start (#2315), start.json,
 // and the runner’s launch, answered `started` once the runner is up.
 
 import { randomBytes } from 'node:crypto';
@@ -8,6 +9,7 @@ import { dirname, posix } from 'node:path';
 import { claudeMissing, claudeVersionProblem } from '../../../shared/claude-version-check.mjs';
 import { ATTACHMENTS_DIR, DIR_MODE, FILE_MODE, lookedText, socketPathFits, TURN_FILES, validateStartRecord } from '../../../shared/remote-protocol.mjs';
 import { withHostTerminalTools } from '../../../shared/terminal-tools.mjs';
+import { pluginFolder } from './cleanup-plugin.mjs';
 import { RUNNER_START_POLL_MS } from './daemon-constants.mjs';
 import { exists, runnerAlive, writeAtomic } from './daemon-files.mjs';
 import { reprobe, turnEnv } from './daemon-login.mjs';
@@ -134,7 +136,9 @@ async function checkStart(d, m, failStart) {
   if (!(await workFolder(d, m, failStart))) return;
   // A list of tools Claude Code may end a turn on joins the host’s own, not replaces it (#1712).
   const env = turnEnv(d, withHostTerminalTools(d.env, m.env));
-  const record = { turn: m.turn, harness: m.harness, program: harness.path, argv: m.argv, env, stdin: m.stdin, folder: m.folder };
+  // An Antigravity turn starts in a folder of its conversation’s own, where its plugin is (#2315).
+  const cwd = m.agentPlugin ? { cwd: pluginFolder(d.home, m.agentPlugin.name) } : {};
+  const record = { turn: m.turn, harness: m.harness, program: harness.path, argv: m.argv, env, stdin: m.stdin, folder: m.folder, ...cwd };
   const checked = validateStartRecord(record);
   if (!checked.ok) return failStart('start-failed', checked.error);
   return { node, dir, agents, record };
@@ -201,6 +205,7 @@ async function launch(d, m, { node, dir, agents, record }, failStart, instance) 
     if (agents?.isolated) await kiroMemoryOff(agents.isolated);
     // Outside the turn folder (a Kiro home’s agents folder), recorded in it, so it goes when the turn ends.
     if (m.agentFile && agents && 'dir' in agents) await d.cleanup.writeAgentFile(m.turn, { dir: agents.dir, name: m.agentFile.name, text: m.agentFile.text });
+    if (m.agentPlugin) await d.cleanup.writeAgentPlugin(m.turn, { ...m.agentPlugin, node, spawn: d.spawn });
     await writeAtomic(d, `${dir}/${TURN_FILES.start}`, JSON.stringify(record));
     // A stop came meanwhile (from the next channel, this one having dropped): nothing runs. Checked just before the
     // launch, so a stop after it waits for the runner and stops it.
@@ -209,7 +214,7 @@ async function launch(d, m, { node, dir, agents, record }, failStart, instance) 
     d.log(`Started turn ${m.turn} (${m.harness}), runner ${pid}${scoped ? ', in a systemd user scope' : ''}.`);
     return true;
   } catch (e) {
-    await d.cleanup.dropAgentFile(m.turn).catch(() => {});
+    await d.cleanup.dropOutside(m.turn).catch(() => {});
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
     failStart(e.code === 'turn-stopped' ? 'turn-stopped' : 'start-failed', `Couldn’t start turn ${m.turn}: ${e.message}`);
     return false;

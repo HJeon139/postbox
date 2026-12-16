@@ -240,7 +240,14 @@ test('every backend’s turn is given it: each passes what its context holds to 
   const calls = readdirSync(adapters).flatMap((file) =>
     [...readFileSync(join(adapters, file), 'utf8').matchAll(/ = turnGuide\(message, (\{[^;]*\})\);/g)].map((m) => ({ file, passes: m[1] })),
   );
-  assert.deepEqual(calls.map((c) => c.file).sort(), ['antigravity-cli.mjs', 'claude-admit.mjs', 'claude-code.mjs', 'codex.mjs', 'kiro-cli.mjs']);
+  assert.deepEqual(calls.map((c) => c.file).sort(), [
+    'agy-remote.mjs',
+    'antigravity-cli.mjs',
+    'claude-admit.mjs',
+    'claude-code.mjs',
+    'codex.mjs',
+    'kiro-cli.mjs',
+  ]);
   for (const { file, passes } of calls) assert.match(passes, /\.\.\.ctx|asked: ctx\.asked/, file);
 });
 

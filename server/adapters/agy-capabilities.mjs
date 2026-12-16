@@ -2,7 +2,8 @@
 // the file-length rule. antigravity-cli.mjs re-exports it.
 
 import { AGY_DEFAULT_MODEL } from '../../shared/agent-facts.mjs';
-import { HOOK_PROMPTS } from './agy-hook.mjs';
+import { HOOK_PROMPTS } from '../remote/host/agy-hook.mjs';
+import { AGY_REMOTE } from './agy-remote.mjs';
 
 /** What this backend can do, for the runtime and the UI (#117, #370). The adapter adds the models it found. */
 export const AGY_CAPABILITIES = Object.freeze({
@@ -16,4 +17,5 @@ export const AGY_CAPABILITIES = Object.freeze({
   // The model it starts with when it doesn’t list Postbox’s default, Claude’s: Gemini’s, then any Gemini (#390).
   preferModel: Object.freeze({ id: AGY_DEFAULT_MODEL, prefix: 'gemini-' }),
   ...HOOK_PROMPTS,
+  remote: AGY_REMOTE,
 });

@@ -9,6 +9,8 @@ import { FILE_MODE, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 export const ACK_FILE = '.ack';
 /** Where a turn’s agent file is recorded: { path, sha256 } of what the daemon wrote. */
 export const AGENT_RECORD = '.agent-file.json';
+/** Where a turn’s Antigravity plugin is recorded: { name } of the folder it’s in (cleanup-plugin.mjs). */
+export const PLUGIN_RECORD = '.agent-plugin.json';
 /** A folder with no runner.json yet, younger than this, may be a turn the daemon is starting. */
 export const START_GRACE_MS = 60_000;
 
@@ -24,6 +26,7 @@ export const KEEP = new Set([
   TURN_FILES.tools,
   ACK_FILE,
   AGENT_RECORD,
+  PLUGIN_RECORD,
 ]);
 export const LOGS = [TURN_FILES.out, TURN_FILES.in, TURN_FILES.err];
 /** An installed version’s folder name (paths.mjs’s rule). */

@@ -143,13 +143,14 @@ export function isProtectedPath(rawPath, { cwd = process.cwd(), scriptPath, home
 }
 
 /**
- * The folders of Postbox’s code the hook runs, lowercased: the server/ its script is in, and shared/ beside it. The
+ * The folders of Postbox’s code the hook runs, lowercased: the server/ its script is in (server/remote/host/), and
+ * shared/ beside it. The
  * hook imports nearly all of both, and one write that breaks an import makes it print nothing, which agy takes as
  * allowed (PR #1515’s second review). A script elsewhere, as tests pass, has none.
  * @param {string} realScript  lowercased
  */
 function hookCode(realScript) {
-  const server = dirname(dirname(realScript));
+  const server = dirname(dirname(dirname(realScript)));
   return basename(server) === 'server' ? [server, join(dirname(server), 'shared')] : [];
 }
 

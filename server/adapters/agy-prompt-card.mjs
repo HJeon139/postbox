@@ -9,8 +9,8 @@
 // allowed still gets its card.
 
 import { isDeepStrictEqual } from 'node:util';
-import { PROTECTED_CMD, PROTECTED_WARNING, READ_TOOLS, WRITE_TOOLS } from './agy-hook.mjs';
-import { pathArgs, tidyPath } from './agy-paths.mjs';
+import { PROTECTED_CMD, PROTECTED_WARNING, READ_TOOLS, WRITE_TOOLS } from '../remote/host/agy-hook.mjs';
+import { pathArgs, tidyPath } from '../remote/host/agy-paths.mjs';
 
 const MCP_TOOLS = new Set(['call_mcp_tool', 'list_resources', 'read_resource']);
 

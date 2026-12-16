@@ -19,7 +19,7 @@ export const SIGNIN_CASES = {
       },
       bad: [
         [{ harnesses: [{ name: 'codex', state: 'maybe' }] }, /signed\.harnesses\[0\]\.state must be one of signed-in, signed-out, unknown/],
-        [{ harnesses: [{ name: 'antigravity-cli', state: 'unknown' }] }, /signed\.harnesses\[0\]\.name must be one of/],
+        [{ harnesses: [{ name: 'mock', state: 'unknown' }] }, /signed\.harnesses\[0\]\.name must be one of/],
         // The method is a short name: an email or a path from the command’s output never crosses in it.
         [{ harnesses: [{ name: 'claude-code', state: 'signed-in', method: 'robin@example.com' }] }, /signed\.harnesses\[0\]\.method must be an ID/],
         [{ harnesses: [{ name: 'claude-code', state: 'signed-in', email: 'robin@example.com' }] }, /“email” isn’t a field of signed\.harnesses\[0\]/],
@@ -33,7 +33,7 @@ export const SIGNIN_CASES = {
           },
           /twice/,
         ],
-        [{ harnesses: [{}, {}, {}, {}] }, /signed\.harnesses has 4 entries; the limit is 3/],
+        [{ harnesses: [{}, {}, {}, {}, {}] }, /signed\.harnesses has 5 entries; the limit is 4/],
       ],
     },
   },

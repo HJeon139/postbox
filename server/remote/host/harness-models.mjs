@@ -1,11 +1,12 @@
-// The models a harness’s CLI lists, asked of the CLI itself, which runs no model: Claude Code’s, Kiro’s and Codex’s.
+// The models a harness’s CLI lists, asked of the CLI itself, which runs no model: Claude Code’s, Kiro’s, Codex’s
+// and Antigravity’s.
 // Here, so a host’s daemon can run them too (install-bundle.mjs ships only shared/ and server/remote/host/); the
 // laptop’s adapters run the same code.
 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { REFUSE_OTHER_SESSIONS } from '../../../shared/claude-inbound.mjs';
-import { claudeModelIds, isModelId, kiroModelIds, MAX_MODELS } from '../../../shared/model-ids.mjs';
+import { agyModelIds, claudeModelIds, isModelId, kiroModelIds, MAX_MODELS } from '../../../shared/model-ids.mjs';
 import { stopProbe } from './probe-stop.mjs';
 
 /** How long a listing may take before it counts as failed. */
@@ -131,5 +132,32 @@ export async function codexModels(bin, { spawnImpl = spawn } = {}) {
     });
     child.stdin.write(`${JSON.stringify({ id: 1, method: 'initialize', params: { clientInfo: { name: 'postbox', title: 'Postbox', version: '0.2.0' } } })}\n`);
     child.stdin.write(`${JSON.stringify({ method: 'initialized', params: {} })}\n`);
+  });
+}
+
+/**
+ * The models this sign-in offers, for the model field’s suggestions: Gemini’s, and the others agy runs (Claude,
+ * GPT-OSS). Read from `agy models`, which runs no model. Empty if it fails.
+ * @param {string} bin @param {{ spawnImpl?: typeof spawn }} [opts] @returns {Promise<string[]>}
+ */
+export function agyModels(bin, { spawnImpl = spawn } = {}) {
+  return new Promise((resolve) => {
+    let out = '';
+    /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, null>} */
+    let p;
+    try {
+      p = spawnImpl(bin, ['models'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      return resolve([]);
+    }
+    const timer = setTimeout(() => stopProbe(p), 15000);
+    p.stdout.on('data', (d) => {
+      out = (out + d).slice(-200_000);
+    });
+    p.on('error', () => resolve([]));
+    p.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? agyModelIds(out) : []);
+    });
   });
 }

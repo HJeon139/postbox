@@ -7,12 +7,12 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from '../server/adapters/agy-hook.mjs';
-import { agyHookCommand, agyHooksJson, agySupportsHooks, confirmAgyHook } from '../server/adapters/agy-hook-check.mjs';
 import { makeReadOnly } from '../server/adapters/agy-plugin.mjs';
 import { refusalFollowUp, refusalOf } from '../server/adapters/agy-refusals.mjs';
 import { AntigravityCliAdapter, agyArgs, createAgyMapper, modeArgs, PLUGIN_DIR } from '../server/adapters/antigravity-cli.mjs';
 import { CARD_WAIT_MS } from '../server/permission-cards.mjs';
+import { HOOK_SCRIPT, HOOK_TIMEOUT_S } from '../server/remote/host/agy-hook.mjs';
+import { agyHookCommand, agyHooksJson, agySupportsHooks, confirmAgyHook } from '../server/remote/host/agy-hook-check.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const fixture = (name) =>
@@ -88,8 +88,8 @@ test('#370 condition 1: --dangerously-skip-permissions is passed for ask, auto a
   for (const v of ['1.4.7', '1.4.8', '1.5.0', '2.0.0']) assert.equal(agySupportsHooks(v), true, v);
   for (const v of ['1.4.6', '1.4.5', '1.4.4', '1.3.9', '0.9.0', 'unknown', null, undefined, '']) assert.equal(agySupportsHooks(v), false, String(v));
   assert.equal(
-    agyHookCommand('/opt/postbox/server/adapters/agy-hook.mjs', '/usr/local/bin/node'),
-    '/usr/local/bin/node /opt/postbox/server/adapters/agy-hook.mjs',
+    agyHookCommand('/opt/postbox/server/remote/host/agy-hook.mjs', '/usr/local/bin/node'),
+    '/usr/local/bin/node /opt/postbox/server/remote/host/agy-hook.mjs',
   );
   // A path with a space or another shell character is quoted for agy’s /bin/sh -c, not given up on (PR #1515’s second
   // review: a Node path with a space lost the hook in every mode).

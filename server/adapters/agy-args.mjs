@@ -19,9 +19,10 @@ export function modeArgs(persona, { hookConfirmed = false } = {}) {
 /**
  * The CLI arguments for one turn. Pure, so the tests can check them. Every flag comes before the message: given
  * as --print=<message>, it is one argument whatever it starts with.
- * @param {{ persona: any, model: string, effort: string|null, sessionId?: string|null, prompt: string, addDirs?: string[], hookConfirmed?: boolean }} turn
+ * @param {{ persona: any, model: string, effort: string|null, sessionId?: string|null, prompt: string, addDirs?: string[], hookConfirmed?: boolean, stdin?: boolean }} turn
+ *   stdin: the message goes on stdin, as on a host (agy-remote.mjs’s stdinLine), and --print is empty
  */
-export function agyArgs({ persona, model, effort, sessionId = null, prompt, addDirs = [], hookConfirmed = false }) {
+export function agyArgs({ persona, model, effort, sessionId = null, prompt, addDirs = [], hookConfirmed = false, stdin = false }) {
   if (agyBypassWebOff(persona) && !hookConfirmed)
     throw new Error(
       'Postbox couldn’t start its permission hook, which keeps Web off for this Antigravity agent in Run everything, so the turn didn’t start. The hook needs agy 1.4.7 or newer. Turn Web on for this agent, or pick another permission mode.',
@@ -38,6 +39,6 @@ export function agyArgs({ persona, model, effort, sessionId = null, prompt, addD
     '--output-format',
     'stream-json',
     ...addDirs.flatMap((d) => ['--add-dir', d]),
-    `--print=${prompt}`,
+    ...(stdin ? ['--input-format', 'stream-json', '--print='] : [`--print=${prompt}`]),
   ];
 }

@@ -1,6 +1,6 @@
 // What every backend’s remote turn (#120, ctx.remote) shares: the host’s stdio shim as Postbox’s server, how long a
 // call to it can wait on Postbox, and where the agent reads the message’s attachments there. Each adapter’s own remote
-// module (claude-code-remote.mjs, codex-remote.mjs, kiro-cli-remote.mjs) puts them where its CLI reads its servers.
+// module (claude-code-remote.mjs, codex-remote.mjs, kiro-cli-remote.mjs, agy-remote.mjs) puts them where its CLI reads its servers.
 
 import { ATTACHMENTS_DIR, hostPaths } from '../../shared/remote-protocol.mjs';
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
