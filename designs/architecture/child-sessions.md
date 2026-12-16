@@ -39,7 +39,7 @@ One new tool, `start_agent`, with a `task`, and optionally a `harness` and a `mo
 |---|---|
 | Say more to a child, or ask it something | @-mentions it |
 | Hear the result | Does nothing: it arrives as a message that wakes it |
-| Take the child’s changes | Merges the branch the result names |
+| Take the child’s changes | Applies them with the command the result gives |
 | End a child early | Calls `stop_agent` with its name |
 
 The tool’s text says not to wait or check, and that the child sees only the task. With a stand-in for this tool and Claude Haiku 5.5, three of three runs used it, ended the turn within about 4 s, and answered from the result when it came. One was asked for two pieces of work at once and started two. One was asked for a Codex agent and chose `codex`.
@@ -77,11 +77,26 @@ stateDiagram-v2
 ```
 
 - **Every end tells the parent, once:** a result, a failure, a quota that ran out, a Stop by the person. The message says which. It’s a stored inbox entry, so a restart loses none (`server/delivery.mjs`). When the person stopped the parent itself, nothing wakes it.
-- **Its task is done when a turn of its own ends with nothing left running:** no background job, and no child of its own. A turn that only answered someone’s mention doesn’t end the task.
-- **Closing is at once.** It ends the process, removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more merges the branch and starts another child, whose snapshot then has that work.
+- **Its task is done when its turn has ended, nothing it started still runs** (a background job, a child of its own), **and nothing for it is still to come.** The next section says what that is.
+- **Closing is at once.** It ends the process, removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more takes in its changes and starts another child, whose snapshot then has that work.
 - **Whoever wrote to it too late is told,** whether the mention still waited when it closed or came after. Each agent is told once of each child, and its parent never, since the result said so. In the first real runs neither held: a parent’s “I started @lucky-cove” woke the child after its task, and each “it has left” named it again, for 21 requests where 3 did the work. For the same reason `start_agent` gives the name without an @.
 - **What it did stays readable,** from its line in the conversation, until the conversation is deleted. The person comes back to evidence (intent.md, “Purpose”), and a child’s work is part of it.
 - **A name is never used again in a room,** so an old mention can’t reach a newer child. Names come from a list in the repo, and skip the handles of personas.
+
+### When its task is done
+
+An agent also ends its turn while it waits on someone, as the guide tells it to. A child that closed there would lose the answer (found in review of #2374). So it isn’t done while one of these is still to come, read from what’s stored each time (`server/child-waits.mjs`):
+
+| What’s still to come | What ends the wait | Its parent is told |
+|---|---|---|
+| A teammate’s answer to its @-mention | The answer, which starts its next turn. Or that teammate’s turn ends with none, is stopped, or the teammate leaves | Only if the teammate can’t answer now: out of quota, failed, or its host out of reach |
+| The person’s answer, to a block, a card or a review | Their answer, or the card closing. “Needs you” shows it until then | Yes |
+| A wake it set | The wake, or its cancellation | Yes |
+| Its quota, with a reset time | The reset, when it goes on with its task. With no reset time it has failed, and closes | Yes |
+
+- **No timer ends a wait.** Each ends by itself or is in view. The child’s row is under its parent the whole time, with its own Stop, which the copies [#228](https://github.com/HJeon139/postbox/issues/228) removed never had.
+- **Its parent is told once of each reason, and isn’t woken,** since the only thing it can do is end the child with `stop_agent`. It reads this in its next turn. A parent that’s idle may have none for a while, which is fine: what waits on the person is in “needs you”.
+- **A mention of its parent is its result, not a question.** In real runs children ended with “@planner, done”, and a child that waited for an answer to that would stay and chat. So a question for its parent goes in its result, after what it could do without the answer. The child is told so as it starts, and the result tells its parent to start another agent with the answer.
 
 ## Who it is, and what it may do
 
@@ -104,7 +119,8 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 - **A child is kept out of its parent’s folder.** In a real run the parent’s task named a file by its full path, and the child edited it there rather than in its copy. So such paths in the task become the same ones in the child’s copy, the child is told which folder is its own, and Claude Code’s `Edit` rule denies it the parent’s (not where the copy is inside it). A shell command can still reach it.
 - **Ignored files aren’t in it,** so no `.env` is copied, and `node_modules` isn’t there either. A child that needs dependencies installs them.
 - **At its end,** what it left uncommitted is committed to its branch, `postbox/brisk-otter`, as an Antigravity agent’s turn is today (`server/adapters/agent-worktree-commit.mjs`). The result names the branch and the files that differ from the snapshot. A child that changed nothing leaves no branch.
-- **The parent merges it.** Postbox doesn’t.
+- **The parent takes in the changes, with a command the result gives it:** `git diff-tree -p --binary <snapshot> <branch> | git apply`. Postbox doesn’t. It isn’t a merge: the branch starts from a commit of the parent’s uncommitted work, so git refuses to merge it over those same changes. The command carries only what the child changed, and puts in all of it or none: one change that no longer fits leaves every file as it was. So of two children that changed the same lines, the second is refused whole, and the parent makes that change by hand.
+- **The parent deletes the branch** once it has what it wants, with the command the result gives after that. One it never uses stays, since deleting it could lose work.
 - **A folder that isn’t in a git repository** can have no worktree. The child works in its parent’s folder, and both are told so.
 - Worktrees are keyed by persona today (`server/adapters/agent-worktree.mjs`). A child’s is keyed by its session, so two never share one, and an Antigravity child never queues for a folder.
 
@@ -119,7 +135,9 @@ The tool alone isn’t enough. In a test with Claude Code’s `Agent` tool denie
 | Kiro | Its subagent tool left out of the agent file Postbox writes | Not checked |
 | Antigravity | Its `PreToolUse` hook refuses the subagent tool and names `start_agent` | Not checked |
 
-**Every subagent is redirected,** small searches too. A child costs about what a subagent does. Measured on 15 December 2026 with Haiku 5.5, from the sessions’ own usage: the first request of 7 children carried 41,000 to 42,500 tokens, and that of 19 subagents Claude Code ran itself 29,000 to 44,000. A child’s first turn began about 2 s after its parent’s call.
+**Every subagent is redirected,** small searches too, if a measurement says they can be (below). A child costs about what a subagent does. Measured on 15 December 2026 with Haiku 5.5, from the sessions’ own usage: the first request of 7 children carried 41,000 to 42,500 tokens, and that of 19 subagents Claude Code ran itself 29,000 to 44,000. A child’s first turn began about 2 s after its parent’s call.
+
+**What decides it, before step 2:** the same small search, run through a child and through a subagent of Claude Code’s own, three times each. Counted for the whole exchange, with the turn the child’s result starts in its parent: new tokens and cached ones apart, and seconds. If the child’s median is over 1.5 times the tokens, or twice the time, small searches stay in the harness. A median between 1.25 and 2 times takes more runs before it decides. [#2346](https://github.com/HJeon139/postbox/issues/2346) is why: agents already use up the person’s quota. These are paid runs, so they wait for the owner’s go-ahead.
 
 Without the redirect, an agent asked to “use a subagent” used its own, with `start_agent` in its tools (one run). That subagent worked in the person’s folder: it undid their uncommitted change and left the folder on another branch.
 

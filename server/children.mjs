@@ -93,7 +93,7 @@ function begin(rt, { se, parent, conv, turn, name, text, model, folder, place })
   const line = rt.threads.addItem(conv.id, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
   const { threadId } = startTopic(rt, conv.id, line.id);
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `@${se.handle} started you for one task, in a thread of its own.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}.` : ''}`,
+    brief: `@${se.handle} started you for one task, in a thread of its own.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}.` : ''} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to @${se.handle} goes in your result: do what you can without it first.`,
   });
   rt.threads.patch(threadId, { woke: name });
   rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
