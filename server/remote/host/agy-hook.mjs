@@ -59,14 +59,15 @@ function besidesNotes(command, conversation) {
 /**
  * Why a call is refused whatever the mode, or null. One that names a parameter unclearly is refused rather than asked
  * about: no card could show what it would do, and the agent can make the call again at once.
- * @param {string} name @param {any} args @param {{ cwd: string, scriptPath: string, home: string, canPublish: boolean }} where
+ * Run everything with Shell and Web on may edit Postbox’s running code and agy’s files: a command reaches them anyway.
+ * @param {string} name @param {any} args @param {{ cwd: string, scriptPath: string, home: string, canPublish: boolean, free: boolean }} where
  */
-function refusedOutright(name, args, { cwd, scriptPath, home, canPublish }) {
+function refusedOutright(name, args, { cwd, scriptPath, home, canPublish, free }) {
   const unclear = unclearName(args, DECIDED_BY_NAME.has(name));
   if (unclear !== null) return `Postbox can’t tell what this call’s “${cutText(unclear, 40)}” is. ${NAME_ONCE}`;
   if (MCP_TOOLS.has(name) && ['postbox_postbox', 'postbox'].includes(String(args.ServerName ?? '')) && String(args.ToolName ?? '') === 'permission_prompt')
     return 'Postbox’s permission_prompt tool is only for the PreToolUse hook.';
-  if (WRITE_TOOLS.has(name) && protectedWrite(args, { cwd, scriptPath, home }))
+  if (!free && WRITE_TOOLS.has(name) && protectedWrite(args, { cwd, scriptPath, home }))
     return 'Postbox doesn’t allow editing Antigravity’s plugin, hook or settings files.';
   return !canPublish && publishingCall(name, args) ? PUBLISH_OFF : null;
 }
@@ -86,7 +87,8 @@ export function decideAgyTool(
   const name = `${event?.toolCall?.name ?? ''}`.trim().toLowerCase();
   const args = event?.toolCall?.args && typeof event.toolCall.args === 'object' ? event.toolCall.args : {};
   if (!name) return { decision: 'deny', reason: 'Postbox’s Antigravity hook received no tool name.' };
-  const refused = refusedOutright(name, args, { cwd, scriptPath, home, canPublish });
+  const free = mode === 'bypass' && ['shell', 'web.fetch'].every((t) => tools.includes(t));
+  const refused = refusedOutright(name, args, { cwd, scriptPath, home, canPublish, free });
   if (refused) return { decision: 'deny', reason: refused };
   const mcp = MCP_TOOLS.has(name);
   const server = String(args.ServerName ?? '');

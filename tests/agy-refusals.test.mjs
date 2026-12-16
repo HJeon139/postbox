@@ -62,14 +62,27 @@ test('#370 the follow-up asks the agent to say that Run everything would allow t
   assert.match(refusalFollowUp('Ran ls -la'), /that your permission mode in Postbox didn’t allow it, and that Run everything would/);
 });
 
-test('Run everything installs the Web restriction hook only for a Web-off persona', async () => {
+test('Run everything with Web off installs the hook, and with nothing off it doesn’t', async () => {
   const off = await runDeliverTurn('bypass', { version: '1.4.7' });
   assert.equal(off.hasHooks, true);
   assert.equal(off.env.POSTBOX_AGY_MODE, 'bypass');
   assert.ok(off.args.includes('--dangerously-skip-permissions'));
   assert.match(off.rules, /Postbox’s permission hook refuses running commands; fetching web pages or searching the web; publishing/);
-  const on = await runDeliverTurn('bypass', { version: '1.4.7' }, { tools: ['web.fetch'] });
+  const on = await runDeliverTurn('bypass', { version: '1.4.7' }, { tools: ['shell', 'web.fetch'], canPublish: true });
   assert.equal(on.hasHooks, false);
+});
+
+test('Run everything with Web on starts without the hook where it can’t run, and the agent is told what’s off', async () => {
+  const on = { tools: ['shell', 'web.fetch'] };
+  const held = await runDeliverTurn('bypass', { version: '1.4.7' }, on);
+  assert.equal(held.hasHooks, true);
+  assert.match(held.rules, /Postbox’s permission hook refuses publishing/);
+  for (const o of [{ version: '1.4.5' }, { version: '1.4.7', hookScript: '/nonexistent/agy-hook.mjs' }]) {
+    const told = await runDeliverTurn('bypass', o, on);
+    assert.ok(told.args.includes('--dangerously-skip-permissions'));
+    assert.equal(told.hasHooks, false, 'one that didn’t check out would run without what it decides by');
+    assert.match(told.rules, /publishing or posting anything outside Postbox.* Antigravity can’t enforce that/);
+  }
 });
 
 test('Run everything with Web off requires an available Antigravity hook', async () => {

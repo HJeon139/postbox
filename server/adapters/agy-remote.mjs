@@ -17,7 +17,7 @@ import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { agySupportsHooks } from '../remote/host/agy-hook-check.mjs';
 import { remoteSpawn } from '../remote/process.mjs';
 import { checkRemoteContext } from './adapter.mjs';
-import { agyBypassWebOff } from './agy-args.mjs';
+import { agyHookWanted } from './agy-args.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { agyPlugin, agySkillFiles } from './agy-plugin.mjs';
 import { AGY_SERVER } from './agy-settings.mjs';
@@ -74,7 +74,7 @@ export async function deliverOnHost(adapter, session, message, ctx, agyRules) {
   const name = `agy.${memoryFolderName(persona.id)}.${memoryFolderName(session?.id ?? 'session')}`;
   const home = welcome.home === '/' ? '' : welcome.home;
   const cwd = `${home}/postbox-work/${name}`;
-  const hook = persona?.permissionMode !== 'bypass' || agyBypassWebOff(persona);
+  const hook = agyHookWanted(persona);
   const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false });
   const schemas = `${home}/.gemini/antigravity-cli/mcp/${AGY_SERVER}`;
   const rules = agyRules({ persona, guide, schemas, hooked: hook, place: placeNote(remote.folder) });
