@@ -54,15 +54,17 @@ test('each mark is in the middle of its ring', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
   for (const i of Object.keys(HARNESSES).keys()) {
-    const off = await row(page, i).evaluate((el) => {
+    const drawn = await row(page, i).evaluate((el) => {
       const middle = (/** @type {string} */ at) => {
         const b = /** @type {Element} */ (el.querySelector(at)).getBoundingClientRect();
         return [b.x + b.width / 2, b.y + b.height / 2];
       };
       const [ring, mark] = [middle('.ring-slot pb-ring svg'), middle('.harness-mark')];
-      return [mark[0] - ring[0], mark[1] - ring[1]];
+      // An odd width in an even ring starts between two pixels, and is drawn to one side.
+      const { x, y } = /** @type {Element} */ (el.querySelector('.harness-mark')).getBoundingClientRect();
+      return { off: [mark[0] - ring[0], mark[1] - ring[1]], between: [x % 1, y % 1] };
     });
-    expect(off, Object.values(HARNESSES)[i]).toEqual([0, 0]);
+    expect(drawn, Object.values(HARNESSES)[i]).toEqual({ off: [0, 0], between: [0, 0] });
   }
 });
 
