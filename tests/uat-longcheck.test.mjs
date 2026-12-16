@@ -190,6 +190,45 @@ test('only messages to the check’s agent, sent while it ran, count', () => {
   assert.equal(TRIGGERS['message-while-check-ran'].run(f).length, 1);
 });
 
+// Only Claude Code leaves a transcript, so any other harness’s command is read from Postbox’s own record of it.
+test('a check on another harness is its agent’s, and its turn is held while it’s in one', () => {
+  const ran = { type: 'work.add', data: { entry: { kind: 'command', handle: 'developer', command: CHECK, startedAt: at(9) } } };
+  const f = room({ lines: [], events: [ran, session('idle', 255, true), taken, session('think', 256)] });
+  assert.deepEqual(found({ ...f, transcripts: [] }), ['message-held-by-wait', 'long-command-waits']);
+  assert.match(
+    runChecks({ ...f, transcripts: [] }, { only: ['long-command-waits'] })[0].evidence,
+    /^@developer’s check from .* its turn was held 4 min 0 s for it/,
+  );
+  assert.equal(TRIGGERS['message-while-check-ran'].recorded({ ...f, transcripts: [] }), true);
+});
+
+test('a check its temporary agent ran is the agent’s own, which stayed free, and that one’s messages aren’t a teammate’s', () => {
+  const ran = { type: 'work.add', data: { entry: { kind: 'command', handle: 'brisk-otter', command: CHECK, startedAt: at(9) } } };
+  const line = {
+    type: 'item.add',
+    data: { threadId: 'th', item: { id: 'it_c', kind: 'system', variant: 'child', by: 'developer', handle: 'brisk-otter', at: at(5) } },
+  };
+  const asks = { type: 'entry.add', data: { sessionId: 'se_dev', entry: { id: 'en_c', from: 'brisk-otter', at: at(90), itemId: 'it_q' } } };
+  const events = [
+    line,
+    ran,
+    session('idle', 15, true),
+    taken,
+    session('think', 71),
+    session('idle', 80, true),
+    asks,
+    session('think', 252),
+    session('idle', 260, true),
+  ];
+  const f = { ...room({ lines: [], events }), transcripts: [] };
+  assert.deepEqual(found(f), ['long-command-waits']);
+  assert.match(
+    runChecks(f, { only: IDS })[0].evidence,
+    /^@developer’s check, which its temporary agent brisk-otter ran, from .* held 14 s for it; messages: The person’s waited 1 s\.$/,
+  );
+  assert.equal(TRIGGERS['agent-message-while-check-ran'].run(f).length, 0);
+});
+
 test('a check that was stopped didn’t run to its end', () => {
   const f = room({ end: 'stopped', lines: [call('c1', { command: CHECK, run_in_background: true }, 9, 10)], events: [] });
   assert.deepEqual(TRIGGERS['full-check-ended'].run(f), []);
@@ -205,7 +244,7 @@ test('a run with no full check gets nothing from these checks', () => {
   assert.deepEqual(found({ workspace: tempDir('pb-test-longcheck-none-'), transcripts: [], events: [], threads: [], state: {} }), []);
 });
 
-test('the scenario is Claude Code’s alone, its triggers exist, and what the person sends doesn’t say how to run the check', () => {
+test('the scenario is Claude Code’s unless a run says otherwise, its triggers exist, and what the person sends doesn’t say how to run the check', () => {
   const s = parseScenario(readFileSync(new URL('./uat/e2e/scenarios/longcheck.md', import.meta.url), 'utf8'));
   assert.deepEqual(unknownTriggers(s), []);
   assert.deepEqual(compatBackends(s), []);

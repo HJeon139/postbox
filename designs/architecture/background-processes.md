@@ -435,7 +435,7 @@ The first step, live input for Claude Code on this computer:
 - **Unit tests:** the one queue per process, and the agent’s state words.
 - **A browser spec** for “job running: …” on a free agent, run plain and with `POSTBOX_STREAM_LAG=300`.
 
-What agents do with it is their choice, so only a run with real agents shows it: the [`longcheck` scenario](../../tests/uat/e2e/scenarios/longcheck.md) has an agent run a four-minute check while the person, then another agent, sends it a question. `long-command-waits` says how long its turn was held and how long each message waited, `message-held-by-wait` finds a message that waited behind it, and `check-result-dropped` finds an agent that ended its turn and never came back to the check. No run has been made yet.
+What agents do with it is their choice, so only a run with real agents shows it: the [`longcheck` scenario](../../tests/uat/e2e/scenarios/longcheck.md) has an agent run a four-minute check while the person, then another agent, sends it a question. `long-command-waits` says how long its turn was held and how long each message waited, `message-held-by-wait` finds a message that waited behind it, and `check-result-dropped` finds an agent that ended its turn and never came back to the check. It runs on each harness: a Codex, Kiro or Antigravity agent gives the check to a temporary agent ([`child-sessions.md`](child-sessions.md), “A long command”), and a check that one ran counts as its parent’s. No run has been made yet.
 
 Ending the turn at the reply:
 - **The room outcome, through the normal turn path,** with recorded Claude Code streams.

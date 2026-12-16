@@ -8,7 +8,7 @@
 //                           waited, to compare two runs
 
 import { clip } from '../../shared/text.mjs';
-import { activeAfter, fullChecks, heldWithin, lastSeen, messagesDuring } from './full-check-log.mjs';
+import { activeAfter, commandsOf, fullChecks, heldWithin, lastSeen, messagesDuring } from './full-check-log.mjs';
 import { clockOf } from './quiet-stretches.mjs';
 import { lengthOf } from './room-checks-idle.mjs';
 
@@ -61,7 +61,7 @@ function checkLine(f, c) {
   const waits = messagesDuring(f, c).map((m) => `${who(m.from)}’s ${m.takenAt === null ? 'wasn’t taken' : `waited ${lengthOf(m.takenAt - m.at)}`}`);
   const end = c.stopped ? 'stopped' : 'ended';
   const over = c.to === null ? 'still running when the records end' : `${end} after ${lengthOf(c.to - c.from)}`;
-  return `@${c.handle}’s check from ${clockOf(c.from)}, ${over}: its turn was held ${lengthOf(heldWithin(f, c.handle, c.from, to))} for it; messages: ${waits.join(', ') || 'none'}.`;
+  return `@${c.handle}’s check${c.by === c.handle ? '' : `, which its temporary agent ${c.by} ran,`} from ${clockOf(c.from)}, ${over}: its turn was held ${lengthOf(heldWithin(f, c.handle, c.from, to))} for it; messages: ${waits.join(', ') || 'none'}.`;
 }
 
 /** @param {any} f */
@@ -85,7 +85,8 @@ export const BACKGROUND_CHECKS = [
   { id: 'long-command-waits', inputs, issue: null, run: waitsMeasure },
 ];
 
-const recorded = (/** @type {any} */ f) => typeof (f.workspaceKept ?? f.workspace) === 'string' && (f.transcripts ?? []).length > 0;
+const recorded = (/** @type {any} */ f) =>
+  typeof (f.workspaceKept ?? f.workspace) === 'string' && ((f.transcripts ?? []).length > 0 || commandsOf(f).length > 0);
 
 /** Each message that reached a check’s agent while it ran, from those `from` picks. @param {any} f @param {(from: string) => boolean} from */
 const arrived = (f, from) =>
