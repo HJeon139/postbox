@@ -124,6 +124,8 @@ export function endChain(rt, threadId) {
   const conv = rt.threads.conversationToWrite(threadId);
   if (!rt.store.pending.thread(conv)?.hops) return;
   if (rt.sessions.pendingIn(conv).some((se) => rt.turns.has(se.id) || rt.exiting.has(se.id))) return;
+  // A temporary agent’s result is still to come, and wakes the agent that started it (child-close.mjs).
+  if (rt.sessions.pendingIn(conv).some((se) => rt.store.pending.persona(se.personaId)?.child)) return;
   // A mention, a review or a re-review still waiting in an inbox there is the chain going on (designs/rooms-at-scale.md, “Delivery”).
   if (rt.sessions.pendingIn(conv).some((se) => rt.delivery.waiting(se.id).some((e) => CHAINED.has(e.source)))) return;
   if (rt.store.pending.items(conv).some((x) => x.kind === 'hop' && x.status === 'open')) return;

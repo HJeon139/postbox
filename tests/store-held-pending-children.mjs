@@ -23,4 +23,22 @@ export const CHILD_PENDING = {
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent'],
   'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   'mention-entries.mjs': ['mentionEntries'], // the session whose final reply makes entries, maybe made behind a held commit
+  'side-threads.mjs': [
+    'agentWake',
+    'agentWake',
+    'agentWake',
+    'endChain',
+    'endChain', // whether a temporary agent is there, maybe started behind a held commit
+    'endChain',
+    'dropWakes',
+    'threadPersona',
+    'threadPersona',
+    'deletedFrom',
+    // the side thread whose line it updates, maybe opened behind a held commit (#623), and its items
+    'bumpSideLink',
+    'bumpSideLink',
+    'bumpSideLink',
+    // the session whose last messages it keeps, maybe written behind a held commit (#623)
+    'recordAgentMessage',
+  ],
 };
