@@ -175,3 +175,20 @@ test('a partial teammate proposal cannot offer creation', async ({ page }) => {
   expect(logged.join('\n')).toContain('Proposed tools are missing');
   expect(logged.join('\n')).toContain('Extra tools are missing');
 });
+
+test('a partial choice answer keeps the rest of the conversation readable', async ({ page }) => {
+  const t = room('Partial choice answer', 'answerer');
+  store(t.id, 'partial_choice_answer', {
+    kind: 'block',
+    valid: true,
+    handle: 'answerer',
+    answered: true,
+    answer: { at: Date.now(), values: { selected: {} } },
+    block: { type: 'choice', options: [{ id: 'yes', label: 'Yes' }] },
+  });
+  const after = arrange.post(app.rt, t.id, { kind: 'user', text: 'After the choice.' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator('.transcript [data-key="partial_choice_answer"]')).toContainText('Answered at');
+  await expect(page.locator(`.transcript [data-key="${after.id}"]`)).toContainText('After the choice.');
+});

@@ -105,7 +105,7 @@ function rowBody(r) {
  * The turn’s list: its line, then its rows, or the line alone for a turn recorded before the list (no entries). It
  * repaints itself when the ledger changes one of the turn’s entries (a background command ends, a file is put back)
  * or an app changes (retired), for as long as it’s on the page.
- * @param {any} it  the item the list goes under @param {string} conv  the conversation whose Work it opens
+ * @param {import('/shared/stored-types.mjs').Item} it  the item the list goes under @param {string} conv  the conversation whose Work it opens
  * @param {(string|null)[]} folders  folders a command’s leading `cd` may name and leave out
  * @param {boolean} [withLine]  heads it with the turn’s line, which the turn’s work record otherwise says
  */
@@ -117,7 +117,7 @@ export function workList(it, conv, folders, withLine = true) {
   const paint = () => {
     const entries = S().work?.[conv] ?? [];
     // Under a turn with a record, the calls it lists (files, commands, reads) aren't listed again: what they made is.
-    const rows = turnRows(entries, turnId, { folders }).filter((r) => withLine || !CALLS.has(r.kind));
+    const rows = turnRows(entries, turnId ?? '', { folders }).filter((r) => withLine || !CALLS.has(r.kind));
     // Worked out with the rows, so it follows the ledger after the turn too; the item’s copy is for an old turn.
     const line = turnLine(entries, turnId) ?? it.work;
     const shown = expanded.has(turnId) || rows.length <= SHOWN ? rows : rows.slice(0, SHOWN);

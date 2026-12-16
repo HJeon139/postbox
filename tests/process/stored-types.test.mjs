@@ -223,3 +223,24 @@ test('a patch can add a step without an id', () => {
   );
   assert.match(typeErrors(dir), /activity-steps\.mjs.*error TS18048: 'step\.id' is possibly 'undefined'/);
 });
+
+for (const [path, before, after] of [
+  ['blocks.mjs', 'function answeredNote(item) {', 'function answeredNote(item) { item.text.trim();'],
+  ['blocks.mjs', '  choice(b, item, ctx) {', '  choice(b, item, ctx) { item.text.trim();'],
+  ['work-record.mjs', 'export function recordWords(it, threadId, fallback) {', 'export function recordWords(it, threadId, fallback) { it.text.trim();'],
+  [
+    'work-list.mjs',
+    'export function workList(it, conv, folders, withLine = true) {',
+    'export function workList(it, conv, folders, withLine = true) { it.text.trim();',
+  ],
+]) {
+  test(`${path} rejects an unchecked item text`, () => {
+    const dir = copiedProject();
+    const file = join(dir, 'app/js', path);
+    const source = readFileSync(file, 'utf8');
+    const mutated = source.replace(before, after);
+    assert.notEqual(mutated, source);
+    writeFileSync(file, mutated);
+    assert.match(typeErrors(dir), /error TS18048: '(?:it|item)\.text' is possibly 'undefined'/);
+  });
+}
