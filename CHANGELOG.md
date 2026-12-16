@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.46.1 (2026-12-16)
+
+### Fixes
+
+- **sheets:** say what an unticked tool does on Antigravity
+- **remote:** mark a host's Antigravity turn as out of quota
+- **deps:** update semver to 7.8.6
+- **adapters:** hold Shell and publishing off in Antigravity's Run everything
+- **adapters:** let an Antigravity command name the agent's own notes
+- **adapters:** let Antigravity's turn-only tools run without a card
+
 ## 5.46.0 (2026-12-16)
 
 ### Features
