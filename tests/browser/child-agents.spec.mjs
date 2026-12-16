@@ -137,3 +137,19 @@ test('no list of personas has it, and only its own conversation’s mention menu
   await expect(dialog.locator('.persona-row', { hasText: 'indexer' })).toBeVisible();
   await expect(dialog.locator('.persona-row', { hasText: name })).toHaveCount(0);
 });
+
+test('/stop reaches a child through its parent, whose own turn is over, or by its name, and one that waits has its Stop', async ({ page }) => {
+  for (const to of ['', '@indexer ', 'its own']) {
+    const name = await started(page);
+    const command = to === 'its own' ? `@${name} /stop` : `${to}/stop`;
+    const box = page.locator('.composer textarea').first();
+    await box.fill(command);
+    await box.press('Enter');
+    await expect(rowOf(page, name), command).toHaveCount(0);
+    finish.clear();
+  }
+  const waiting = await started(page);
+  const se = arrange.agentIn(app.rt, room.id, waiting);
+  arrange.setSession(app.rt, se.id, { state: 'idle', currentStep: '' });
+  await expect(page.locator('.agents-sec').getByRole('button', { name: `Stop ${waiting}` })).toBeVisible();
+});

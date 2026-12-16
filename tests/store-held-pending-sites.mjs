@@ -254,7 +254,7 @@ export const PENDING = {
   // session still waits for that schedule, which its fire or end clears: each maybe held behind a commit (#466).
   'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],
   // Stop's session as its own write of heldSteps left it, so Keep running's steps run on behind a held commit (#1042).
-  'turn-stop.mjs': ['stop', 'turnExited'],
+  'turn-stop.mjs': ['stop', 'turnExited', 'idleStop'],
   // Whether a newer tools-down note was set, maybe behind a held commit, before a turn that never reached its agent
   // gives back the one it took (#1171), with the notices it took (#1904). neverReached: whether a host turn’s link gave
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).

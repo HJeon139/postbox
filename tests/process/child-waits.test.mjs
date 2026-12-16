@@ -208,3 +208,26 @@ test('what it looks at is what came since the child did, however long the room',
   answer();
   await r.gone();
 });
+
+test('Stop from the page ends a child that waits, and through its parent, whose own turn is over, one at work', async () => {
+  const r = setup();
+  r.play.critic.push((c) => new Promise((_, no) => c.signal.addEventListener('abort', () => no(c.signal.reason))));
+  r.play.child.push(async (c) => c.text('@critic tabs or spaces?'));
+  start(r);
+  await waits(r);
+  assert.deepEqual(r.rt.requestStop(childSession(r).id), { stopped: true });
+  await r.gone();
+  assert.equal(r.line().state, 'stopped');
+  await until(() => r.results().length === 1, 'its parent to hear');
+  assert.match(r.results()[0], /The person stopped/);
+
+  const p = setup();
+  p.play.child.push((c) => new Promise((_, no) => c.signal.addEventListener('abort', () => no(c.signal.reason))));
+  start(p);
+  await until(() => turnsOf(p, 'child').length && !p.rt.turns.has(sessionOf(p, 'planner').id), 'the child at work, its parent’s turn over');
+  assert.deepEqual(p.rt.requestStop(sessionOf(p, 'planner').id), { stopped: true });
+  await p.gone();
+  await sleep(50);
+  assert.equal(p.results().length, 0, 'the person stopped the parent itself, so nothing wakes it');
+  assert.deepEqual(p.rt.requestStop(sessionOf(p, 'planner').id), { stopped: false }, 'with none left, there’s nothing to stop');
+});

@@ -3,7 +3,7 @@
 // Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each function here
 // takes the runtime first.
 
-import { stopChildren } from './child-close.mjs';
+import { stopChildren, stopWaiting } from './child-close.mjs';
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import { wakeAfterShutdown } from './live-wakes.mjs';
@@ -252,17 +252,18 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
 
 /**
  * Your Stop with no turn running, for a process that ran on past its turn: it asks about the process’s running jobs, as
- * for a turn, then stops it (live-stop.mjs). Nothing to stop otherwise.
+ * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, and it, if it’s one (child-close.mjs).
  * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs
  */
 function idleStop(rt, se, jobs) {
-  if (!rt.running.executionOf(se.id)?.outlived) return { stopped: false };
+  if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se) };
   const running = processJobs(rt, se.id);
   if (running.length && jobs !== 'stop' && jobs !== 'keep') {
     const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: null };
     rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
     return { ask };
   }
+  stopWaiting(rt, se);
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
 }
 
