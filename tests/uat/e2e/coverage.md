@@ -30,14 +30,15 @@ Use it two ways:
 
 ## Postbox’s tools, which an agent has to find and use
 
-| Function                                    | Live check  | Scenario                    | Behind it                                  |
-| ------------------------------------------- | ----------- | --------------------------- | ------------------------------------------ |
-| Asking with a block, and hearing the answer | `block`     | `wikisearch`, `askquestion` | `server/blocks.mjs`, `server/ui-tools.mjs` |
-| Correcting a message it sent                | `amend`     |                             | `server/amend-message.mjs`                 |
-| Files the conversation keeps                | `asset`     | `assets-room`               | `server/asset-*.mjs`                       |
-| Waking itself later                         | `wake`      | `delivery`                  | `server/schedul*.mjs`                      |
-| Apps, shown and updated                     | nothing yet | `scifact`, `malformedapp`   | `server/app-*.mjs`                         |
-| A review, commented on and revised          | nothing yet | `reviewcycle`, `signoff`    | `server/review-*.mjs`                      |
+| Function                                    | Live check    | Scenario                    | Behind it                                                 |
+| ------------------------------------------- | ------------- | --------------------------- | --------------------------------------------------------- |
+| Asking with a block, and hearing the answer | `block`       | `wikisearch`, `askquestion` | `server/blocks.mjs`, `server/ui-tools.mjs`                |
+| Changing a block already shown              | `block-again` | nothing yet                 | `server/block-update.mjs`, `shared/block-json-schema.mjs` |
+| Correcting a message it sent                | `amend`       |                             | `server/amend-message.mjs`                                |
+| Files the conversation keeps                | `asset`       | `assets-room`               | `server/asset-*.mjs`                                      |
+| Waking itself later                         | `wake`        | `delivery`                  | `server/schedul*.mjs`                                     |
+| Apps, shown and updated                     | nothing yet   | `scifact`, `malformedapp`   | `server/app-*.mjs`                                        |
+| A review, commented on and revised          | nothing yet   | `reviewcycle`, `signoff`    | `server/review-*.mjs`                                     |
 
 ## Agents as a team
 
