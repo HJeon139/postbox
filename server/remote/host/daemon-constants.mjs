@@ -6,6 +6,12 @@ import { PROGRAMS } from './paths.mjs';
 
 /** Stop’s grace period between SIGINT to the turn’s group and SIGKILL (C5: SIGINT ends a Claude Code turn). */
 export const STOP_GRACE_MS = 10_000;
+/**
+ * How long a turn whose reply has come has to have written nothing before its CLI is killed and its jobs kept (#1614).
+ * Claude Code writes its own session file a little behind its output, and all of it only as it exits, which a SIGKILL
+ * skips: killed at once, it could resume without the reply the person has read. How far behind isn’t documented.
+ */
+export const KEEP_QUIET_MS = 1000;
 /** How often a follower looks at its log when no file event came (fs.watch can miss events, or be unavailable). */
 export const POLL_MS = 1000;
 /** How long a runner has to answer a liveness check. */
@@ -61,6 +67,8 @@ export const READ_CHUNK = 64 * 1024;
  *   scoped: the runner went into a systemd user scope; lingerOff: logind says lingering is off for this user
  * @typedef {(socketPath: string, turn: string, o: { timeoutMs: number, token: string }) => Promise<boolean>} AskRunner
  * @typedef {{ sameProcess: (r: import('../../../shared/remote-protocol.mjs').RunnerRecord) => boolean | Promise<boolean>, bootId: () => string | null,
+ *   jobGroups: (pgid: number, jobs: { id: string, command: string }[]) => import('./proc-jobs.mjs').Job[] | null,
+ *   groupsLeft: (groups: import('./proc-jobs.mjs').JobGroup[]) => import('./proc-jobs.mjs').JobGroup[] | null,
  *   toolGroups: (pgid: number) => import('./proc.mjs').ToolGroup[] | null,
  *   liveGroups: (groups: import('./proc.mjs').ToolGroup[]) => import('./proc.mjs').ToolGroup[] | Promise<import('./proc.mjs').ToolGroup[]> }} Proc
  * @typedef {(o: { socketPath: string, turn: string, line: string, token: string }) => Promise<number>} WriteRunner
@@ -68,7 +76,7 @@ export const READ_CHUNK = 64 * 1024;
  * @typedef {{ setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (t: any) => void }} Timers
  * @typedef {{ write: (s: string) => boolean, end: () => void, once?: (e: 'drain', fn: () => void) => any }} Output
  * @typedef {{ id: number, output: Output, ready: boolean, closed: boolean, follows: Map<string, Follower>,
- *   queue: Promise<void>, close: (reason?: 'replaced' | 'taken-over') => void, instance?: string | null }} Conn
+ *   queue: Promise<void>, close: (reason?: 'replaced' | 'relayed' | 'taken-over') => void, instance?: string | null }} Conn
  *   instance: the Postbox its hello named, once it’s the driver (daemon-hello.mjs)
  * @typedef {{ stop: () => void, poke: () => void }} Follower
  * @typedef {{ since: number, checked: number, look: number, pid: number, over: boolean, killedAt: number | null, unkilled: boolean }} Silence
@@ -79,9 +87,9 @@ export const READ_CHUNK = 64 * 1024;
  *   exit: import('../../../shared/remote-protocol.mjs').ExitRecord | null, unkilled?: true }} TurnFound
  * @typedef {{ hello?: (send: (type: string, body: Record<string, unknown>) => void) => void | Promise<void>,
  *   message?: (msg: any, reply: { send: (type: string, body: Record<string, unknown>) => void, fail: (code: string, text: string) => void }) => boolean | Promise<boolean>,
- *   load?: (turns: TurnFound[]) => Promise<void>, starting?: (turn: string) => Promise<void>, started?: (turn: string) => unknown,
+ *   load?: (turns: TurnFound[]) => Promise<void>, starting?: (turn: string, instance?: string | null) => Promise<void>, started?: (turn: string) => unknown,
  *   stopping?: (turn: string) => Promise<void>, checkWrite?: (turn: string, line: string) => { refused: string } | { done: (ok: boolean) => void },
- *   shim?: ShimSeam, driverLost?: () => void, close?: () => void | Promise<void> }} Broker
+ *   shim?: ShimSeam, driverLost?: (reason?: string) => void, close?: () => void | Promise<void> }} Broker
  *   broker.mjs’s seam: hello is called after each welcome (to resend what waits for Postbox); message gets snapshot,
  *   snapshot-items, answer and reply (remove is the daemon’s own: cleanup.mjs), and returns false for one it doesn’t
  *   take; load replays the turn folders at start; starting and started bracket a turn’s runner launch; stopping comes

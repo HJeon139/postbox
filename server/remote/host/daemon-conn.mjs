@@ -5,6 +5,7 @@ import { createLineReader, encode, parseLine, validateMessage } from '../../../s
 import { check } from './daemon-check.mjs';
 import { forget } from './daemon-forget.mjs';
 import { hello } from './daemon-hello.mjs';
+import { jobs, stopJob } from './daemon-jobs.mjs';
 import { models } from './daemon-models.mjs';
 import { ack, read } from './daemon-read.mjs';
 import { remove } from './daemon-remove.mjs';
@@ -51,7 +52,7 @@ function openConn(d, output, end = () => output.end()) {
       checkIdle(d);
       // In this tick, never later: on a takeover the new driver's hello resends what is still unsettled, and a deferred
       // call could run after it. A same-instance replacement keeps its reads: the new driver is sent them again.
-      if (wasDriver && reason !== 'replaced') d.brk.driverLost?.();
+      if (wasDriver && reason !== 'replaced') d.brk.driverLost?.(reason);
     },
   };
   d.conns.add(c);
@@ -90,6 +91,8 @@ const handlers = {
   read: (d, c, m) => read(d, c, m),
   write: (d, c, m) => write(d, c, m),
   stop: (d, c, m) => stop(d, c, m),
+  jobs: (d, c, m) => jobs(d, c, m),
+  'job-stop': (d, c, m) => stopJob(d, c, m),
   ack: (d, c, m) => ack(d, c, m),
   remove: (d, c) => remove(d, c),
   check: (d, c) => check(d, c),

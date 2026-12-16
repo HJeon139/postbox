@@ -29,6 +29,9 @@ function room({ acp, version = '1.5.19', persona = 'gemini-4-neon-medium', repor
   return { agy, adapter, conversation, turn, rings };
 }
 
+/** A turn that waited out a lookup’s read or its grace takes 2 s each (agy-context.mjs). One that didn’t can still be slow on a busy computer. */
+const WAITED_OUT_MS = 1_500;
+
 test('#2041 the turn ends before a slow context lookup does', async () => {
   const gate = deferred();
   const { agy, conversation, turn } = room({ acp: loads({ gate: gate.promise }) });
@@ -84,7 +87,7 @@ test('#2041 a later turn of the same session takes it back from its lookup at on
   });
   const started = Date.now();
   await turn(ctx);
-  assert.ok(Date.now() - started < 500, 'the next turn didn’t wait out the lookup');
+  assert.ok(Date.now() - started < WAITED_OUT_MS, 'the next turn didn’t wait out the lookup');
   assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT', 'SIGKILL'], 'its group got SIGKILL right after SIGINT, no grace');
   assert.deepEqual(closedAtRun, [false, true], 'the lookup was gone before the next run opened the session');
   assert.deepEqual(rings(ctx), [null, null], 'nothing was learned');
@@ -103,7 +106,7 @@ test('#2041 a turn arriving while an answered lookup’s agy is slow to exit doe
   assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT'], 'the lookup answered and is being stopped gracefully');
   const started = Date.now();
   await turn(ctx);
-  assert.ok(Date.now() - started < 500, 'the next turn didn’t wait out the grace');
+  assert.ok(Date.now() - started < WAITED_OUT_MS, 'the next turn didn’t wait out the grace');
   assert.deepEqual(agy.of('acp')[0].child.signals, ['SIGINT', 'SIGINT', 'SIGKILL'], 'its group got SIGKILL as the turn took it back');
   assert.equal(rings(ctx).at(-1), 1, 'the window it had found is kept and fills the next turn’s ring');
   assert.equal(agy.of('acp').length, 1);

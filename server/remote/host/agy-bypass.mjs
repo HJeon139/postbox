@@ -20,17 +20,26 @@ export const isWebTool = (name) => WEB_WORDS.test(name) && !LOCAL_SEARCHES.has(n
 /** agy’s tools that run commands or code, or edit a file as a command would (sed_file), now or later: need Shell. */
 const CODE_TOOLS = new Set(['run_command', 'send_command_input', 'notebook_execution', 'notebook_edit', 'run_workflow', 'sed_file', 'schedule']);
 /**
+ * agy’s tools that only touch the agent’s own turn: its list of steps, its waits and its end, the messages sent to it, a
+ * note to the person, its own commands’ status and what it may do. They reach no file, command or address, so they run
+ * with no card in Auto too (agy-hook.mjs).
+ */
+export const TURN_TOOLS = new Set([
+  ...['update_steps', 'task_boundary', 'finish', 'wait', 'wait_5_seconds'],
+  ...['manage_inbox', 'notify_user', 'command_status', 'list_permissions'],
+]);
+/**
  * agy’s tools that work only in the agent’s folder, the conversation, Postbox (call_mcp_tool, judged by agy-hook.mjs’s
  * guards) or agy itself, allowed whatever the persona has. Not send_message, which can reach agents outside the turn,
  * nor invoke_subagent and manage_subagents, since a subagent answers with it (#2301; the hook does run inside one).
  */
 const LOCAL_TOOLS = new Set([
   ...LOCAL_SEARCHES,
-  ...['view_file', 'read_file', 'list_dir', 'find_by_name', 'command_status', 'read_terminal'],
+  ...TURN_TOOLS,
+  ...['view_file', 'read_file', 'list_dir', 'find_by_name', 'read_terminal'],
   ...['write_to_file', 'write_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content'],
   ...['call_mcp_tool', 'list_resources', 'read_resource', 'ask_question', 'ask_permission', 'ask_custom_permission'],
-  ...['finish', 'wait', 'wait_5_seconds', 'task_boundary', 'notify_user', 'manage_task', 'manage_inbox'],
-  ...['list_permissions', 'generate_image', 'delete_knowledge', 'define_subagent'],
+  ...['manage_task', 'generate_image', 'delete_knowledge', 'define_subagent'],
 ]);
 
 // An MCP server’s tools go by the same words in the server’s and the tool’s names, as fetch/fetch and
@@ -43,15 +52,17 @@ const mcpReachesWeb = (name, args) =>
   WEB_WORDS.test(`${args?.ServerName ?? ''} ${args?.ToolName ?? ''}`.toLowerCase());
 
 /**
- * A Run everything call’s decision, while the hook holds the persona’s limits: refused when it needs Web or Shell and
- * the persona turned it off, or when it isn’t one of agy’s tools Postbox knows; else allowed.
+ * A Run everything call’s decision, while the hook holds the persona’s limits: refused when it needs Web or Shell and the
+ * persona turned it off. With Web off, so is a tool Postbox doesn’t know, a subagent’s among them, since it could reach the
+ * web. With Web on, every other tool runs, as it did before the hook ran there: one a later agy adds isn’t taken away,
+ * though with Shell off it might run code, which the agent is told not to do.
  * @param {string} name  lowercased @param {{ tools: string[] }} persona @param {any} [args]  the call’s
  */
 export function decideBypass(name, { tools }, args = {}) {
   const web = isWebTool(name) || mcpReachesWeb(name, args);
   if (web && !tools.includes('web.fetch')) return { decision: 'deny', reason: 'The person turned Web off for this agent in Postbox.' };
   if (CODE_TOOLS.has(name) && !tools.includes('shell')) return { decision: 'deny', reason: 'The person turned Shell off for this agent in Postbox.' };
-  if (web || CODE_TOOLS.has(name) || LOCAL_TOOLS.has(name)) return { decision: 'allow' };
+  if (tools.includes('web.fetch') || CODE_TOOLS.has(name) || LOCAL_TOOLS.has(name)) return { decision: 'allow' };
   return { decision: 'deny', reason: `Postbox doesn’t know Antigravity’s ${name} tool, so it can’t keep this agent’s limits with it.` };
 }
 

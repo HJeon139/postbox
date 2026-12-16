@@ -54,6 +54,7 @@
 
 import { hostOf } from './placement.mjs';
 import { ended, stopped } from './turns-end.mjs';
+import { dropJobs, hostGone, JOBS_POLL_MS, stopHostJob, watchJobs } from './turns-jobs.mjs';
 import { callsIn, onConnected, onHostMessage } from './turns-messages.mjs';
 import { ask } from './turns-prompts.mjs';
 import { cancel, keepsCard, restore } from './turns-restore.mjs';
@@ -77,9 +78,9 @@ export class RemoteTurns {
   /**
    * @param {any} rt  the Runtime
    * @param {{ hosts?: HostManager | null, now?: () => number, setTimer?: (fn: () => void, ms: number) => any,
-   *   clearTimer?: (t: any) => void, tickMs?: number }} [o]  now and the timers are for tests
+   *   clearTimer?: (t: any) => void, tickMs?: number, jobsPollMs?: number }} [o]  now and the timers are for tests
    */
-  constructor(rt, { hosts = null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, tickMs = TICK_MS } = {}) {
+  constructor(rt, { hosts = null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, tickMs = TICK_MS, jobsPollMs = JOBS_POLL_MS } = {}) {
     this.rt = rt;
     this.hosts = hosts;
     this.now = now;
@@ -119,6 +120,11 @@ export class RemoteTurns {
     this.stopping = new Map();
     /** @type {Set<(hostId: string) => void>} told the host when a stop there is confirmed (#1680) */
     this.stopsEnded = new Set();
+    /** @type {Set<string>} hosts needed for a background job a turn left running there (turns-jobs.mjs) */
+    this.jobHosts = new Set();
+    /** @type {any} */
+    this.jobTimer = null;
+    this.jobsPollMs = jobsPollMs;
     this.closed = false;
     this.unsubscribe = rt.store.subscribe((/** @type {any} */ ev) => onStoreEvent(this, ev));
     // A removed session’s stops still waiting on a host outlive it in the host’s record (#1796). The bus has no off(),
@@ -162,6 +168,7 @@ export class RemoteTurns {
     this.closed = true;
     if (this.tickTimer) clearInterval(this.tickTimer);
     if (this.flushTimer) this.clearTimer(this.flushTimer);
+    clearInterval(this.jobTimer);
     this.unsubscribe?.();
     this.hosts?.off?.('status', this.onStatus);
     for (const h of this.needed.values()) h.off();
@@ -229,6 +236,26 @@ export class RemoteTurns {
   /** @param {string} sessionId */
   resume(sessionId) {
     return resume(this, sessionId);
+  }
+
+  /** A background job was left running on a host, or let go: its host is asked about it while it runs. */
+  watchJobs() {
+    return watchJobs(this);
+  }
+
+  /** @param {any} job */
+  stopHostJob(job) {
+    return stopHostJob(this, job);
+  }
+
+  /** @param {string[]} sessionIds */
+  dropJobs(sessionIds) {
+    return dropJobs(this, sessionIds);
+  }
+
+  /** @param {string} hostId */
+  hostGone(hostId) {
+    return hostGone(this, hostId);
   }
 
   /** @param {any} it */

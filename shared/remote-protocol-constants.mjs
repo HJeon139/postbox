@@ -7,6 +7,13 @@ import { defaultHostSettings, PATH_BYTES } from './remote-settings.mjs';
 /** Bumped on any change a peer of the previous version would refuse or misread. */
 export const PROTOCOL_VERSION = 3;
 
+/** How a relay’s hello (`server/remote/host/relay.mjs`, #759) says it speaks for a newer daemon on the same host. */
+export const RELAY_PREFIX = 'relay_';
+
+/** What an asked call hears when another Postbox is driving the host instead of the one running its turn (#612). */
+export const takenOverText = (/** @type {string} */ name) =>
+  `Another Postbox took over this host, so there’s no answer to ${name} from the Postbox running this turn. If it changes anything, check whether it ran before you call it again.`;
+
 /** How long the daemon lets the host’s signInCheck run before it kills it and answers that the check failed. */
 export const SIGN_IN_CHECK_MS = 30_000;
 /** How long the daemon lets a harness’s sign-in status command run before it’s stopped and reads as unknown (#1608). */
@@ -27,6 +34,9 @@ export const REMOTE_LIMITS = Object.freeze({
    * turn’s record of its calls (tools.jsonl), which a daemon reads whole when it restarts.
    */
   waitingCalls: 256,
+  /** The background jobs a stop may keep, as many as Postbox keeps on a session, and the length of each one’s command (#1614). */
+  jobs: 50,
+  commandChars: 8000,
   waitingCallBytes: 64 * MiB,
   callRecordBytes: 256 * MiB,
   /** One out.jsonl or in.jsonl line as text; a longer one is sent cut (see the header). A `write` line too. */
@@ -45,6 +55,8 @@ export const REMOTE_LIMITS = Object.freeze({
   files: 8,
   fileBytes: 4 * MiB,
   filesBytes: 8 * MiB,
+  /** An Antigravity turn’s plugin: its rules, its server and Postbox’s skills (start.agentPlugin). */
+  pluginFiles: 64,
   /**
    * The person’s files one `start` carries (start.attachments), and their size as decoded bytes, one and in all. They
    * go as base64, a third larger, so a start with files, argv and env at their limits (8 + 1 + 2 MiB) and attachments
@@ -89,7 +101,7 @@ export const HOST_ENFORCED = Object.freeze(
 export const HOST_DEFAULTS = Object.freeze(Object.fromEntries(HOST_ENFORCED.map((k) => [k, defaultHostSettings()[k]])));
 
 /** The harnesses a host can run, by the adapter’s `name`. */
-export const HARNESSES = Object.freeze(/** @type {const} */ (['claude-code', 'kiro-cli', 'codex']));
+export const HARNESSES = Object.freeze(/** @type {const} */ (['claude-code', 'kiro-cli', 'codex', 'antigravity-cli']));
 /** @typedef {typeof HARNESSES[number]} Harness */
 
 /**
@@ -100,7 +112,12 @@ export const SIGN_IN_STATES = Object.freeze(/** @type {const} */ (['signed-in', 
 /** @typedef {typeof SIGN_IN_STATES[number]} SignInState */
 
 /** What the person runs on the host to sign a harness in (#1608), as each harness’s own CLI names it. */
-export const LOGIN_COMMANDS = Object.freeze({ 'claude-code': 'claude auth login', codex: 'codex login', 'kiro-cli': 'kiro-cli login' });
+export const LOGIN_COMMANDS = Object.freeze({
+  'claude-code': 'claude auth login',
+  codex: 'codex login',
+  'kiro-cli': 'kiro-cli login',
+  'antigravity-cli': 'agy login',
+});
 
 /** How a turn’s stdin is fed (the design’s “A turn doesn’t depend on anything staying connected”). */
 export const STDIN_KINDS = Object.freeze(/** @type {const} */ (['file', 'none', 'held']));
@@ -202,6 +219,7 @@ export const ERROR_CODES = Object.freeze(
     'no-tool', // a reply to a tool that isn’t queued
     'disconnected', // to the shim: an asked tool while Postbox isn’t connected
     'no-node', // the host has no Node 22 or later to run the daemon (the `host` launcher, or the daemon’s own check)
+    'no-jobs', // no record here of background jobs kept at that turn’s end (#1614)
     'no-check', // a `check` when the driver’s hello sent no signInCheck
     'internal',
   ]),

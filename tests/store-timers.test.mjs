@@ -23,10 +23,8 @@ import { test } from 'node:test';
 
 /** file → number of timer mentions (SITE), each file placed in the timers table (the 1b PR body). */
 const PLACED = {
-  'adapters/agy-cli-probes.mjs': 2, // kills a CLI probe: no store
+  'adapters/agy-cli-probes.mjs': 1, // kills a CLI probe: no store
   'adapters/agy-context.mjs': 1, // stops the context metadata probe: no store
-  'adapters/agy-hook-check.mjs': 1, // the hook probe’s kill after its timeout: no store
-  'adapters/agy-hook.mjs': 1, // a request’s socket timeout: no store
   'adapters/agy-subagents.mjs': 1, // reads a subagent’s log while its turn runs, and stops at its end: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-bin.mjs': 1, // kills a CLI probe: no store
@@ -78,6 +76,7 @@ const PLACED = {
   'remote/process.mjs': 1, // a nextTick that starts or reads a host turn’s process after spawn returns: messages to a host, no store
   'remote/ssh-connection.mjs': 6, // a reconnect timer, and the kill, welcome and exit timers of an ssh child: no store
   'remote/ssh-reconnect.mjs': 4, // reconnect timers: no store
+  'remote/turns-jobs.mjs': 1, // asks hosts about the jobs left running there (#1614): reads; an answer ends none while closed, and the next one after Retry does
   'remote/turns-replay.mjs': 1, // a host prompt’s ceiling on its wait for the read (#353): ends that wait as turn-work.mjs’s does, memory only
   'remote/turns-resume.mjs': 1, // a microtask resumes turns waiting on a host: a start, held by heldTurn while closed
   'remote/turns-snapshot.mjs': 1, // flushes conversation snapshots to hosts: reads

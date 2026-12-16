@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { runAgyHook } from '../server/adapters/agy-hook.mjs';
+import { runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** An agent’s folder, `ws`, with a folder in it, a folder beside it, one it may only read, and a link that leads out. */

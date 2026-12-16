@@ -24,6 +24,7 @@ import {
   VERSION_RE,
 } from './remote-protocol-checks.mjs';
 import { HARNESSES, MESSAGE_FILE, REMOTE_LIMITS, SIGN_IN_STATES, STDIN_KINDS, TOOL_ROUTES } from './remote-protocol-constants.mjs';
+import { checkJobStates, checkKeep } from './remote-protocol-jobs.mjs';
 import {
   checkAgentFile,
   checkArgv,
@@ -38,6 +39,7 @@ import {
   checkRequest,
   checkSettings,
 } from './remote-protocol-parts.mjs';
+import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
 
 export const POSTBOX_CHANNELS = {
   /** Postbox → daemon, over the SSH channel’s stdin. */
@@ -50,9 +52,9 @@ export const POSTBOX_CHANNELS = {
       opt(m.instance, (v) => token(v, 'hello.instance')) ||
       opt(m.takeover, (v) => bool(v, 'hello.takeover')) ||
       opt(m.settings, (v) => checkSettings(v)),
-    /** { turn, harness, folder, argv, env, stdin, files, agentFile?, attachments?, claudeCheck? } */
+    /** { turn, harness, folder, argv, env, stdin, files, agentFile?, agentPlugin?, attachments?, claudeCheck? } */
     start: (m) =>
-      fields(m, 'start', ['turn', 'harness', 'folder', 'argv', 'env', 'stdin', 'files'], ['agentFile', 'attachments', 'claudeCheck']) ||
+      fields(m, 'start', ['turn', 'harness', 'folder', 'argv', 'env', 'stdin', 'files'], ['agentFile', 'agentPlugin', 'attachments', 'claudeCheck']) ||
       turnId(m.turn, 'start.turn') ||
       oneOf(m.harness, 'start.harness', HARNESSES) ||
       hostPath(m.folder, 'start.folder') ||
@@ -64,6 +66,9 @@ export const POSTBOX_CHANNELS = {
         ? `A turn that reads its stdin from a file must send ${MESSAGE_FILE} in start.files.`
         : '') ||
       opt(m.agentFile, (v) => (m.harness === 'kiro-cli' ? checkAgentFile(v) : `start.agentFile is only for kiro-cli; this start is for ${m.harness}.`)) ||
+      opt(m.agentPlugin, (v) =>
+        m.harness === 'antigravity-cli' ? checkAgentPlugin(v) : `start.agentPlugin is only for antigravity-cli; this start is for ${m.harness}.`,
+      ) ||
       opt(m.attachments, (v) => checkAttachments(v)) ||
       // The claude version floor a daemon that checks claude holds the turn to (#1084), for claude only.
       opt(m.claudeCheck, (v) =>
@@ -113,8 +118,16 @@ export const POSTBOX_CHANNELS = {
       id(m.id, 'reply.id') ||
       bool(m.ok, 'reply.ok') ||
       str(m.text, 'reply.text', REMOTE_LIMITS.replyChars),
-    /** { turn } */
-    stop: (m) => fields(m, 'stop', ['turn']) || turnId(m.turn, 'stop.turn'),
+    /** { turn, keep?, at? }: keep names the background jobs to leave running, for a turn whose reply has come, as far as
+     * Postbox has read: at is that offset of out.jsonl, and the turn runs on if it has written more since (#1614). */
+    stop: (m) =>
+      m.keep === undefined
+        ? fields(m, 'stop', ['turn']) || turnId(m.turn, 'stop.turn')
+        : fields(m, 'stop', ['turn', 'keep', 'at']) || turnId(m.turn, 'stop.turn') || checkKeep(m.keep) || int(m.at, 'stop.at', 0, Number.MAX_SAFE_INTEGER),
+    /** { turn }: which of the jobs kept at that turn’s end still run, answered by `jobs`. */
+    jobs: (m) => fields(m, 'jobs', ['turn']) || turnId(m.turn, 'jobs.turn'),
+    /** { turn, job }: stop one of them, answered by `jobs`. */
+    'job-stop': (m) => fields(m, 'job-stop', ['turn', 'job']) || turnId(m.turn, 'job-stop.turn') || id(m.job, 'job-stop.job'),
     /** { turn, upTo }: Postbox has applied out.jsonl up to this offset. */
     ack: (m) => fields(m, 'ack', ['turn', 'upTo']) || turnId(m.turn, 'ack.turn') || int(m.upTo, 'ack.upTo', 0, Number.MAX_SAFE_INTEGER),
     /** {}: stop everything and delete ~/.postbox-remote. */
@@ -133,7 +146,8 @@ export const POSTBOX_CHANNELS = {
   'daemon-to-postbox': {
     /** The reply to a good hello. */
     welcome: (m) =>
-      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks']) ||
+      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks', 'keepsJobs']) ||
+      opt(m.keepsJobs, (v) => bool(v, 'welcome.keepsJobs')) ||
       opt(m.claudeChecks, (v) => bool(v, 'welcome.claudeChecks')) ||
       int(m.version, 'welcome.version', 1, 1_000_000) ||
       hostPath(m.home, 'welcome.home') ||
@@ -192,14 +206,18 @@ export const POSTBOX_CHANNELS = {
       turnId(m.turn, 'caught-up.turn') ||
       oneOf(m.log, 'caught-up.log', LOGS) ||
       int(m.size, 'caught-up.size', 0, Number.MAX_SAFE_INTEGER),
-    /** { turn, exit, size, unkilled? }: after the turn’s last line; exit is null for an interrupted turn. unkilled: its
-     * runner hung past the silence ceiling and its process was still there after its SIGKILL, so it may still run (#872). */
+    /** { turn, exit, size, unkilled?, error? }: after the turn’s last line; exit is null for an interrupted turn. unkilled: its
+     * runner hung past the silence ceiling and its process was still there after its SIGKILL, so it may still run (#872). error:
+     * the line agy wrote for programs as the turn failed (agy-error-line.mjs); nothing else of its stderr crosses. */
     ended: (m) =>
-      fields(m, 'ended', ['turn', 'exit', 'size'], ['unkilled']) ||
+      fields(m, 'ended', ['turn', 'exit', 'size'], ['unkilled', 'error']) ||
       turnId(m.turn, 'ended.turn') ||
       (m.exit === null ? '' : checkExit(m.exit, 'ended.exit')) ||
       opt(m.unkilled, (v) => (typeof v === 'boolean' ? '' : 'ended.unkilled must be true or false.')) ||
+      opt(m.error, (v) => str(v, 'ended.error', REMOTE_LIMITS.messageChars, 1)) ||
       int(m.size, 'ended.size', 0, Number.MAX_SAFE_INTEGER),
+    /** { turn, jobs: [{ id, state }] }: the background jobs kept at that turn’s end, and whether each still runs (#1614). */
+    jobs: (m) => fields(m, 'jobs', ['turn', 'jobs']) || turnId(m.turn, 'jobs.turn') || checkJobStates(m.jobs),
     /** { turn, id, name, args }: a shim tool call for Postbox; id is the shim’s, unique only within the turn. */
     tool: (m) =>
       fields(m, 'tool', ['turn', 'id', 'name', 'args']) ||

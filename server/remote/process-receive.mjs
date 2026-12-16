@@ -25,8 +25,13 @@ export function handle(p, m) {
     case 'caught-up':
       // A read’s first pass has sent what the log had (the Codex rebuild waits for both logs’).
       return void p.emit('caught-up', { log: m.log, size: m.size });
+    case 'jobs':
+      p.keep = null;
+      return void p.emit('jobs', m.jobs);
     case 'ended':
       p.ack();
+      // What the CLI wrote there for programs, read by its adapter as a local child’s is.
+      if (m.error) p.stderr.push(`${m.error}\n`);
       return p.finish(m.exit);
     case 'error':
       return p.onDaemonError(m);
@@ -49,7 +54,10 @@ export function apply(p, m) {
   if (m.cut) {
     p.emit('cut', { offset: m.offset, next: m.next });
     p.note(`A line of the agent’s output at byte ${m.offset} was too long to send from the host, so it was left out.`);
-  } else p.stdout.push(`${m.text}\n`);
+  } else {
+    p.emit('applied', m);
+    p.stdout.push(`${m.text}\n`);
+  }
   p.next = m.next;
   if (++p.unacked >= ACK_LINES) p.ack();
   else if (!p.ackTimer) {

@@ -70,7 +70,7 @@
 //                                     run on a host takes listModels(listed), listed giving what the host’s CLI lists
 //                                     tryModel(model, on) runs one short turn with a model, for the model field’s “Try it”,
 //                                     rejecting with why it failed (try-run.mjs; server/backends.mjs gives it)
-//   capabilities.tools: 'none'        it can’t turn a tool off for one agent, so the Tools help says so (#143)
+//   capabilities.tools: 'none'        its CLI can’t turn a tool off for one agent (#143); the Tools help says what Postbox does
 //   capabilities.isolation: false     it always loads your own setup, so the sheet has no Isolated switch (#143)
 //   capabilities.images: true         its agent sees an image in a tool’s result, so view_app sends the picture itself;
 //                                     to any other, view_app gives the path of the copy it saved (#95)
@@ -86,24 +86,24 @@
 //                                       until the turn ends (Codex’s JSON-RPC)
 //     env: [names]                      the variables it sets on purpose, the only ones that reach the host, such as
 //                                       KIRO_HOME for an Isolated Kiro persona; the rest of the laptop’s don’t
-//     server: 'mcp-config' | 'agent-file' | 'codex-config'  where Postbox’s server is named: --mcp-config, the
-//                                       custom agent file, or Codex’s -c mcp_servers.postbox.* overrides
+//     server: 'mcp-config' | 'agent-file' | 'codex-config' | 'plugin'  where Postbox’s server is named: --mcp-config,
+//                                       the custom agent file, Codex’s -c mcp_servers.postbox.* overrides, or the plugin
 //     work: 'events' | 'open-tool-call' | 'model-checks'  its sign of work while quiet, so a quiet turn isn’t taken
 //                                       for a hung one: events on stdout (Claude Code’s tool_progress), a tool call
-//                                       still in progress (Kiro prints nothing while a command runs), or the
+//                                       still in progress (Kiro and agy print nothing while a command runs), or the
 //                                       model’s checks on a background command (Codex, about every 5 minutes)
 //     backgroundTasks?: subtype          the `system` event that lists its open background tasks (Claude Code’s
 //                                       background_tasks_changed): a turn waiting on one after its result prints
 //                                       nothing, so it isn’t hung until shared/limits.mjs’s QUIET.backgroundMax (#847)
 //     signInError: { field: value } | null  the fields of a stream event that mean the host’s sign-in ran out, so
 //                                       the turn shows Sign-in needed rather than an error; null until one is recorded
-//   Left out, it can’t run on a remote host: the Antigravity CLI and the mock aren’t covered yet.
+//   Left out, it can’t run on a remote host, as the mock can’t.
 // Left out, an adapter is taken to fork and read rules, with Claude’s models, as Claude Code does, and to ask
 // through permission_prompt, as the Claude Code CLI does. The page gets every adapter’s capabilities in /api/state
 // (config.backends).
 
 /**
- * @typedef {{ stdin: 'file' | 'none' | 'held', env: string[], server: 'mcp-config' | 'agent-file' | 'codex-config',
+ * @typedef {{ stdin: 'file' | 'none' | 'held', env: string[], server: 'mcp-config' | 'agent-file' | 'codex-config' | 'plugin',
  *   work: 'events' | 'open-tool-call' | 'model-checks', backgroundTasks?: string, signInError: Record<string, unknown> | null }} RemoteCapabilities
  */
 
@@ -165,7 +165,7 @@ export class AdapterRegistry {
   }
   /**
    * An adapter runs on this computer unless it’s registered with here: false. server/index.mjs registers Claude Code,
-   * Kiro CLI and Codex that way when their CLI isn’t found, so an agent can still run them on a host; anything else
+   * Kiro CLI, Codex and Antigravity that way when their CLI isn’t found, so an agent can still run them on a host; anything else
    * (the mock, or a scripted adapter a check or test puts in) runs here. Registering a name again replaces its adapter
    * and where it runs.
    * @param {any} adapter @param {{ here?: boolean }} [o]

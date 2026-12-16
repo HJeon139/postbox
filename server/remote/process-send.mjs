@@ -15,6 +15,29 @@ export function send(p, type, body) {
   return p.conn.send(p.build(type, body)) === true;
 }
 
+/**
+ * A new turn’s start, all but its ID, from what remoteSpawn was given and the CLI’s arguments: what it carries besides
+ * its files only when there is some.
+ * @param {{ harness: string, folder: string, stdin: import('./process.mjs').StdinKind, env?: Record<string, string>,
+ *   files?: import('./process.mjs').TurnFile[], agentFile?: import('./process.mjs').AgentFile, agentPlugin?: import('./process.mjs').AgentPlugin,
+ *   attachments?: import('./process.mjs').Attachment[], claudeCheck?: { denyPrompts: boolean } }} o
+ * @param {readonly string[]} args
+ */
+export function startOf({ harness, folder, stdin, env = {}, files = [], agentFile, agentPlugin, attachments = [], claudeCheck }, args) {
+  return {
+    harness,
+    folder,
+    argv: [...args],
+    env: { ...env },
+    stdin,
+    files: [...files],
+    ...(agentFile ? { agentFile: { ...agentFile } } : {}),
+    ...(agentPlugin ? { agentPlugin: { ...agentPlugin } } : {}),
+    ...(attachments.length ? { attachments: attachments.map((x) => ({ ...x })) } : {}),
+    ...(claudeCheck ? { claudeCheck: { ...claudeCheck } } : {}),
+  };
+}
+
 /** start’s files: the caller’s, and for a file stdin the message. @param {string | null} text @param {RemoteProcess} p */
 export function startFiles(p, text) {
   const b = /** @type {NonNullable<typeof p.startBody>} */ (p.startBody);
@@ -73,6 +96,18 @@ export function pump(p) {
   }
 }
 
+/**
+ * Ends the turn, whose reply has come, and leaves these background jobs running on the host (#1614). The host answers
+ * with 'jobs', which says which still run, and the turn’s `ended`; it’s asked again at each welcome until it has.
+ * The host does nothing if the turn has written past `at`, the offset of out.jsonl this was decided at.
+ * @param {RemoteProcess} p @param {{ id: string, command: string }[]} keep @param {number} at
+ */
+export function keepJobs(p, keep, at) {
+  if (p.ended || p.killed) return;
+  p.keep = { keep: keep.map(({ id, command }) => ({ id, command })), at };
+  p.send('stop', { turn: p.turn, ...p.keep });
+}
+
 /** Whatever didn’t reach the daemon, at a welcome. @param {RemoteProcess} p */
 export function resume(p) {
   if (p.ended) return;
@@ -82,6 +117,7 @@ export function resume(p) {
     // after the person asked to stop it.
     p.stopPending = !p.send('stop', { turn: p.turn });
   } else if (p.stopPending) p.stopPending = !p.send('stop', { turn: p.turn });
+  if (p.keep && !p.killed) p.send('stop', { turn: p.turn, ...p.keep });
   if (!p.killed && p.startSent && !p.started && p.startBody) {
     // It may have reached the daemon before the drop: a turn-exists answer then means it did.
     p.startResent = true;

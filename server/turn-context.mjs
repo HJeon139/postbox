@@ -5,6 +5,7 @@
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
+import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
@@ -57,7 +58,7 @@ function whatTheTurnIs(rt, se0, turn) {
     thread: { id: turn.threadId, title: thread?.title ?? '', kind: thread?.kind ?? 'thread' },
     handles: rt.personas.handles(),
     room: rt.sessions.roomOf(turn.threadId, se0),
-    asked: askedFor(rt, turn, se0.handle),
+    asked: askedFor(rt, turn),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),
@@ -130,6 +131,8 @@ function turnHooks(rt, turn, live) {
     job(j) {
       rt.recordJob(turn, j);
     },
+    /** The background jobs this turn started that run under its CLI now: [{ id, command }]. */
+    runningJobs: () => runningJobs(rt, turn.sessionId, turn.id).map((j) => ({ id: j.id, command: j.command })),
     /** The backend refused a tool call without asking: { toolUseId, tool, input, label, reason, reasonType, who }. */
     denied(d) {
       if (!live()) return;

@@ -126,6 +126,14 @@ test('an existing conversation’s private ledger is refused by the Work handler
     }),
     { status: 404, message: 'This conversation’s work isn’t available.' },
   );
+  const { workDetail } = await import('../server/work-detail.mjs?private-work');
+  await assert.rejects(
+    workDetail(store, 'th', new URLSearchParams({ detail: '' }), async () => {
+      gitAsked = true;
+      return null;
+    }),
+    { status: 404, message: 'This conversation’s work isn’t available.' },
+  );
   assert.equal(gitAsked, false);
 });
 

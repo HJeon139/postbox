@@ -6,7 +6,10 @@ Part of [the architecture](../architecture.md). Everything Postbox passes to a t
 
 ## Setting sources
 
-`--setting-sources user,project,local`, so an agent has the same skills, slash commands, plugins and permission rules as your terminal. A persona set to Isolated (“Uses your Claude Code setup” off) gets `project,local`: the project’s settings, and the local file where Always allow saves its rules.
+`--setting-sources user,project,local`, so an agent has the same skills, slash commands, plugins and permission rules as your terminal. How much it has is the persona’s “Your Claude Code setup” ([`shared/claude-setup.mjs`](../../shared/claude-setup.mjs)):
+- **Without claude.ai’s plugins and connectors,** a new agent’s ([#2346](https://github.com/HJeon139/postbox/issues/2346)). The same sources, and the overlay sets `syncClaudeAiPlugins` and `syncClaudeAiSkills` to false and `disableClaudeAiConnectors` to true, so what the person’s claude.ai account adds stays out. Every request carries what an agent loads. On the owner’s computer, with nine synced plugins and their connectors, an agent started at 55,300 tokens with everything and 44,600 this way, and still followed the person’s CLAUDE.md (one short turn each, Claude Code 2.1.339).
+- **Everything, as in your terminal,** which an agent from before the choice keeps.
+- **Nothing of yours** (Isolated): the project’s settings, and the local file where Always allow saves its rules.
 
 ## Ending on a reaction
 
@@ -22,7 +25,7 @@ From [#2056](https://github.com/HJeon139/postbox/issues/2056). The same overlay 
 
 ## Publishing tools
 
-`--disallowedTools` removes tools that publish outside Postbox, unless the persona “Can publish outside Postbox”. In a UAT run an agent published its result as a claude.ai artifact, so the work left the conversation. The list is the built-in Artifact, ArtifactComments, ArtifactData and PushNotification, plus connector tools matched by verb (deny rules take globs in the tool name). Outward verbs such as `mcp__*__send_*` match any server; `create` and `upload` match only claude.ai connectors (`mcp__claude_ai_*__create_*`), so a local server’s `create_directory` or `git_create_branch` stays usable: never denied, though it asks first as a write (below). It was built from a real `init` event’s `tools`, and a second real turn confirmed Claude Code removed exactly those. Read-only connector tools stay, and no rule may match Postbox’s own tools, since deny beats allow. A real turn with your connectors and plugin servers loading confirmed it again ([#59](https://github.com/HJeon139/postbox/issues/59)).
+`--disallowedTools` removes tools that publish outside Postbox, unless the persona “Can publish outside Postbox”. In a UAT run an agent published its result as a claude.ai artifact, so the work left the conversation. The list is the built-in Artifact, ArtifactComments, ArtifactData, PushNotification, DesignSync, SendToProject and SendToProjectContext, plus connector tools matched by verb (deny rules take globs in the tool name). Outward verbs such as `mcp__*__send_*` match any server; `create` and `upload` match only claude.ai connectors (`mcp__claude_ai_*__create_*`), so a local server’s `create_directory` or `git_create_branch` stays usable: never denied, though it asks first as a write (below). It was built from a real `init` event’s `tools`, and a second real turn confirmed Claude Code removed exactly those. Read-only connector tools stay, and no rule may match Postbox’s own tools, since deny beats allow. A real turn with your connectors and plugin servers loading confirmed it again ([#59](https://github.com/HJeon139/postbox/issues/59)).
 
 ## Writes outside Postbox
 
@@ -32,7 +35,7 @@ From [#2056](https://github.com/HJeon139/postbox/issues/2056). The same overlay 
 
 ## Your MCP servers
 
-From [#59](https://github.com/HJeon139/postbox/issues/59). They load as in your terminal, claude.ai connectors and plugin servers included. Postbox adds its own with `--mcp-config`, always named `postbox`. An Isolated persona gets `--strict-mcp-config`, so only Postbox’s loads. A persona can turn any of yours off: they go in the settings overlay’s `deniedMcpServers`, the denylist Claude Code merges from every source. A real turn confirmed a turned-off server leaves the `init`’s `mcp_servers`, with its tools. The persona sheet lists the servers found in your config (user, project and local scopes, names only) and the ones the last `init` reported, with that init’s status.
+From [#59](https://github.com/HJeon139/postbox/issues/59). They load as in your terminal, plugin servers included, and claude.ai connectors where the persona loads everything. Postbox adds its own with `--mcp-config`, always named `postbox`. An Isolated persona gets `--strict-mcp-config`, so only Postbox’s loads. A persona can turn any of yours off: they go in the settings overlay’s `deniedMcpServers`, the denylist Claude Code merges from every source. A real turn confirmed a turned-off server leaves the `init`’s `mcp_servers`, with its tools. The persona sheet lists the servers found in your config (user, project and local scopes, names only) and the ones the last `init` reported, with that init’s status.
 
 ## Postbox’s own skills
 

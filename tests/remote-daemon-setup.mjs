@@ -69,6 +69,33 @@ export function fakeClock(t0 = 1_760_000_000_000) {
 }
 
 /**
+ * setup’s state, which a test changes: what the fake launchRunner reports (runner.mjs’s scoped and lingerOff), and
+ * what the fake proc reports: toolGroups’ answers, one per call (null: the processes can’t be listed), and the
+ * groups liveGroups and groupsLeft find gone. jobGroups: what it finds for the jobs of a stop that keeps them (null:
+ * the processes can’t be listed), and jobLookups what it was asked. launching: what launchRunner waits for before its runner is up. logind: what the
+ * daemon’s logind check finds (runner.mjs’s logindFacts), and logindAsks how often it was asked. boot: this boot’s ID.
+ * @param {boolean} same
+ * @returns {{ same: boolean, scoped: boolean, lingerOff: boolean, refuse: string, groups: any[][] | null, goneGroups: number[] | null, jobGroups: any[] | null, jobLookups: any[], launching: Promise<void> | null,
+ *   logind: { killUserProcesses: boolean | null, linger: boolean | null }, logindAsks: number, boot: string }}
+ */
+function fakeState(same) {
+  return {
+    same,
+    scoped: false,
+    lingerOff: false,
+    refuse: '',
+    groups: [],
+    goneGroups: [],
+    jobGroups: [],
+    jobLookups: [],
+    launching: null,
+    logind: { killUserProcesses: null, linger: null },
+    logindAsks: 0,
+    boot: BOOT,
+  };
+}
+
+/**
  * A daemon over a temp home, with fake runners.
  * @param {{ token?: string | null, same?: boolean, clock?: ReturnType<typeof fakeClock>, onIdle?: () => void, settings?: object, uid?: number, spawn?: any, broker?: any,
  *   log?: (line: string) => void, sameProcess?: (r: any) => boolean | Promise<boolean>, answer?: (turn: string) => boolean, pollMs?: number, stopGraceMs?: number,
@@ -108,26 +135,7 @@ export function setup({
   const kills = [];
   const writes = [];
   const asks = [];
-  /** What the fake launchRunner reports: runner.mjs’s scoped and lingerOff. */
-  /**
-   * What the fake proc reports: toolGroups’ answers, one per call (null: the processes can’t be listed), and the
-   * groups liveGroups finds gone. launching: what launchRunner waits for before its runner is up. logind: what the
-   * daemon’s logind check finds (runner.mjs’s logindFacts), and logindAsks how often it was asked. boot: this boot’s ID.
-   * @type {{ same: boolean, scoped: boolean, lingerOff: boolean, refuse: string, groups: any[][] | null, goneGroups: number[], launching: Promise<void> | null,
-   *   logind: { killUserProcesses: boolean | null, linger: boolean | null }, logindAsks: number, boot: string }}
-   */
-  const state = {
-    same,
-    scoped: false,
-    lingerOff: false,
-    refuse: '',
-    groups: [],
-    goneGroups: [],
-    launching: null,
-    logind: { killUserProcesses: null, linger: null },
-    logindAsks: 0,
-    boot: BOOT,
-  };
+  const state = fakeState(same);
   const groupLookups = [];
   const daemon = createDaemon({
     home,
@@ -197,7 +205,12 @@ function fakeRunners(state, { alive, launches, asks, groupLookups, sameProcess =
         groupLookups.push(pgid);
         return state.groups === null ? null : (state.groups.shift() ?? []);
       },
-      liveGroups: (groups) => groups.filter((g) => !state.goneGroups.includes(g.pgid)),
+      jobGroups: (pgid, jobs) => {
+        state.jobLookups.push({ pgid, jobs });
+        return state.jobGroups;
+      },
+      groupsLeft: (groups) => (state.goneGroups ? groups.filter((g) => !state.goneGroups?.includes(g.pgid)) : null),
+      liveGroups: (groups) => groups.filter((g) => !state.goneGroups?.includes(g.pgid)),
     },
   };
 }

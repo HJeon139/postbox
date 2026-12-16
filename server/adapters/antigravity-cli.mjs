@@ -39,7 +39,7 @@
 //   - auto: --mode auto, agy’s own sandbox and safety check. What it would still ask about is refused. An account
 //     without auto mode runs as ask: agy warns and continues in its default mode.
 //   - acceptEdits: --mode accept-edits.
-//   - bypass: --dangerously-skip-permissions, with the hook required when Web is off.
+//   - bypass: --dangerously-skip-permissions, with the hook when something it can refuse is off, required when Web is.
 // - Tools: in bypass with Web off, the hook refuses web tools, commands without Shell, and publishing tools unless
 //   the persona can publish (agy-bypass.mjs). Nothing else can: agy reads deny rules only from your own settings,
 //   which every agy session shares. The rules file says what’s off, and what Antigravity can’t enforce.
@@ -50,7 +50,7 @@
 // Stop sends SIGINT, then SIGKILL if the CLI doesn’t exit. POSTBOX_AGY_RECORD=<folder> saves each turn’s raw stream.
 
 import { spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS, modelDefault } from '../../shared/agent-facts.mjs';
@@ -59,27 +59,29 @@ import { cleanSaid } from '../../shared/text-parts.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
 import { withQuota } from '../harness-failure.mjs';
 import { firstSentence } from '../harness-tools.mjs';
+import { HOOK_REFUSES, whoHolds } from '../remote/host/agy-bypass.mjs';
+import { HOOK_SCRIPT } from '../remote/host/agy-hook.mjs';
+import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from '../remote/host/agy-hook-check.mjs';
 import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
 import { commitTurn } from './agent-worktree-commit.mjs';
-import { agyArgs, agyBypassWebOff } from './agy-args.mjs';
-import { HOOK_REFUSES, whoHolds } from './agy-bypass.mjs';
+import { agyArgs, agyBypassWebOff, agyHookWanted } from './agy-args.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { AgyWindows } from './agy-context.mjs';
-import { exitError, resetIn } from './agy-errors.mjs';
-import { HOOK_SCRIPT } from './agy-hook.mjs';
-import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from './agy-hook-check.mjs';
+import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
+import { deliverOnHost } from './agy-remote.mjs';
 import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
 import { agySubagents } from './agy-subagents.mjs';
 import { nameOf, stepId, toolOf } from './agy-tools.mjs';
 import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
+import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { noCompaction } from './no-compaction.mjs';
@@ -89,7 +91,7 @@ import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, 
 import { stderrTail } from './stderr-tail.mjs';
 import { agyResult } from './work-calls.mjs';
 
-export { modelIds } from './agy-model-ids.mjs';
+export { agyModelIds as modelIds } from '../../shared/model-ids.mjs';
 // exitError and resetIn moved to agy-errors.mjs, and findAgy, agyVersion and agyModels to agy-cli-probes.mjs; kept
 // here for those that import them from this module.
 export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL, agyModels, agyVersion, exitError, findAgy, resetIn };
@@ -156,8 +158,8 @@ export function agyRules({ persona, guide, schemas = null, hooked = false, place
   const offIds = setupOf(persona).canPublish ? ids : [...ids, 'publish'];
   const words = (/** @type {string} */ id) => (id === 'publish' ? 'publishing or posting anything outside Postbox' : TOOL_WORDS[id]);
   const off = offIds.map((id) => (id === 'publish' ? words(id) : `${words(id)} (${id})`));
-  // Run everything’s hook, which runs with Web off, refuses some limits (agy-bypass.mjs); nothing enforces the rest.
-  const refused = hooked && agyBypassWebOff(persona) ? offIds.filter((id) => HOOK_REFUSES.includes(id)) : [];
+  // Run everything’s hook refuses some limits (agy-bypass.mjs); nothing enforces the rest.
+  const refused = hooked && persona?.permissionMode === 'bypass' ? offIds.filter((id) => HOOK_REFUSES.includes(id)) : [];
   // A tool id can be turned on from a card the agent asks for (#104); publishing is the persona’s own setting.
   const ask = ids.length
     ? ` If a task needs ${ids.length === 1 ? 'it' : 'one of the tools'}, say it’s turned off in Postbox, and ask the person to turn it on with ask_for_tool { tool: "${ids[0]}", why }.`
@@ -237,7 +239,7 @@ const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null, io?: { brain?: string, everyMs?: number } }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, windowOf?: (model: string) => number|null, io?: { brain?: string | null, everyMs?: number } }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
  *   windowOf: a model’s context window, if known (agy-context.mjs, #2041)
  */
@@ -486,8 +488,8 @@ export class AntigravityCliAdapter {
   }
 
   /** The models its harness offers, for the model field (server/model-lists.mjs). Empty if it can’t list. */
-  listModels() {
-    return agyModels(this.bin, { spawnImpl: this.spawn });
+  listModels(listed = () => agyModels(this.bin, { spawnImpl: this.spawn })) {
+    return listed();
   }
 
   /** The card for a prompt from its hook, made from the stream’s call, or null when they disagree (agy-prompt-card.mjs, #907). */
@@ -497,10 +499,13 @@ export class AntigravityCliAdapter {
 
   /** The folder the agent works in: its own worktree of the project’s repository, else the project’s or its own (agent-worktree.mjs, #1709, #1856). */
   folderFor(persona, project) {
+    // One on a host works there, so it has no worktree here: your `!` commands run in the project’s folder, as for the rest.
+    if (persona?.remote?.hostId) return agentFolder(persona, project, this.workRoot);
     return agentWorktree(persona, project, this.workRoot, { git: this.git });
   }
 
   async deliver(session, message, ctx) {
+    if (ctx.remote) return deliverOnHost(this, session, message, ctx, agyRules);
     const persona = ctx.persona;
     const at = await agentPlace(persona, ctx.project, this.workRoot, { git: this.git });
     const cwd = at.folder;
@@ -517,7 +522,7 @@ export class AntigravityCliAdapter {
     // agyRules carries tool guidance, and its 12,000-character rules file has no room for #131’s sections.
     const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false });
     const prompt = formatMessage(turnMessage, ctx.pathOf);
-    const useHook = agySupportsHooks(this.version) && (persona?.permissionMode !== 'bypass' || agyBypassWebOff(persona));
+    const useHook = agySupportsHooks(this.version) && agyHookWanted(persona);
     const place = worktreeNote(cwd, persona, ctx.project, this.workRoot) || besideNote(cwd, ctx.project, this.workRoot, at.why);
     // Not without the hook, where agy refuses the reads it promises and has no room; Run everything refuses nothing.
     const rulesWith = (hooked) =>
@@ -550,6 +555,8 @@ export class AntigravityCliAdapter {
       // A hook that didn’t check out isn’t passed, so agy refuses what it would ask about: the rules say so, not “a card”.
       const unhooked = written && useHook && !hookConfirmed && !agyBypassWebOff(persona);
       if (unhooked) await writeFile(join(plugin, 'rules', 'AGENTS.md'), rulesWith(false));
+      // In Run everything agy would still run it, without what it decides by, and it would ask about every call.
+      if (unhooked && persona?.permissionMode === 'bypass') await rm(join(plugin, 'hooks.json'), { force: true });
       const rulesRead = unhooked ? rulesWith(false) : rules; // the rules file as agy reads it, recorded with each run’s prompt
       // What every run of this turn shares: where agy runs, and the rules file it reads, recorded with each run’s prompt.
       const each = { ctx, cwd, addDirs, reads, guide: rulesRead };
@@ -583,29 +590,32 @@ export class AntigravityCliAdapter {
   }
 
   /**
-   * @param {{ ctx: any, cwd: string, addDirs: string[], reads?: string[], prompt: string, guide?: string, sessionId: string|null, wrote?: boolean, hookConfirmed?: boolean }} turn
+   * @param {{ ctx: any, cwd: string, addDirs: string[], reads?: string[], prompt: string, guide?: string, sessionId: string|null, wrote?: boolean, hookConfirmed?: boolean,
+   *   host?: { spawn: any, windowOf: (model: string) => number|null, send: (child: any, prompt: string) => void } | null }} turn  host: a turn on a host (agy-remote.mjs)
    * @returns {Promise<{ missingSession?: boolean, endedOnRefusal?: string|null, wrote?: boolean, model?: string|null }>}
    */
-  async run({ ctx, cwd, addDirs, reads = ctx.readFiles ?? [], prompt, guide, sessionId, wrote = false, hookConfirmed = false }) {
-    await this.windows.settled(sessionId); // agy can’t open a session its context lookup still reads (#2041)
+  async run({ ctx, cwd, addDirs, reads = ctx.readFiles ?? [], prompt, guide, sessionId, wrote = false, hookConfirmed = false, host = null }) {
+    if (!host) await this.windows.settled(sessionId); // agy can’t open a session its context lookup still reads (#2041)
     if (ctx.signal.aborted) return {};
     const persona = ctx.persona;
     const model = agyModel(persona, this.capabilities.models);
     const effort = agyEffort(model, effortOf(persona));
-    const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed });
-    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, windowOf: (m) => this.windows.of(this.version, m) });
+    const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
+    const windowOf = host?.windowOf ?? ((/** @type {string} */ m) => this.windows.of(this.version, m));
+    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, windowOf, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
     const env = hookConfirmed ? { ...this.env, ...hookVars } : this.env;
     return new Promise((resolve, reject) => {
       let child;
       try {
         // Its own process group, so Stop reaches everything it started (#126).
-        child = this.spawn(this.bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+        child = (host?.spawn ?? this.spawn)(this.bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       } catch (e) {
         reject(agyStartError(e, prompt, this.bin));
         return;
       }
-      recordOnceSpawned(ctx, child, { guide, text: prompt });
+      if (host) host.send(child, prompt);
+      else recordOnceSpawned(ctx, child, { guide, text: prompt });
       const c = child;
       const exited = new Promise((r) => {
         c.once('exit', r);
@@ -645,7 +655,7 @@ export class AntigravityCliAdapter {
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
-        if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota));
+        if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));
         if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote, model: mapper.model });
       };

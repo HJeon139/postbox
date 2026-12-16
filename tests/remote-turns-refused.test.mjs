@@ -4,8 +4,9 @@
 // the agent’s next turn there. Over the real Claude Code adapter and tests/fake-daemon.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { joinConversation } from '../server/conversation-join.mjs';
 import { STOPPED_TEXT } from '../server/remote/turns.mjs';
-import { rig, running, settled, until } from './remote-turns-helpers.mjs';
+import { messageOf, rig, running, settled, starts, until } from './remote-turns-helpers.mjs';
 
 const refusal = (r, id) => r.link.sent.find((m) => m.type === 'reply' && m.id === id);
 
@@ -87,6 +88,26 @@ test('#2217 an update from a host that leaves an answered review as it was is to
   r.d.end(turn);
   // The person’s answer starts its next turn.
   await until(() => [...r.d.turns.keys()].some((id) => id !== turn), 'the answer’s turn');
+  for (const id of [...r.d.turns.keys()]) if (id !== turn) r.d.end(id);
+  await settled(r);
+});
+
+test('#1613 a host agent’s review that names nobody, in a turn its own wake started, wakes it to say who approves it', async () => {
+  const r = rig();
+  joinConversation(r.rt, r.t.id, r.rt.createPersona({ handle: 'critic', backend: 'claude-code' }).id);
+  r.rt.delivery.send({ sessionId: r.se().id, threadId: r.t.id, source: 'scheduled', text: 'Go on.', message: { kind: 'wake', note: 'Go on.' } });
+  await until(() => r.d.turns.size === 1, 'the wake’s turn');
+  const [turn] = [...r.d.turns.keys()];
+  await until(() => r.d.received.some((m) => m.type === 'read' && m.turn === turn), 'the turn to be read');
+  const block = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'x', format: 'markdown', content: 'One.' };
+  r.link.hear({ type: 'tool', turn, id: 'show', name: 'show_block', args: { block } });
+  await until(() => refusal(r, 'show'), 'its refusal');
+  assert.ok(!r.store.items(r.t.id).some((i) => i.kind === 'block'), 'it isn’t shown');
+  r.d.end(turn);
+  await until(() => [...r.d.turns.keys()].some((id) => id !== turn), 'the turn that says so');
+  const said = messageOf(starts(r.d).at(-1));
+  assert.match(said, /Your show_block call from the host didn’t go through: This review doesn’t say who must approve it/);
+  assert.match(said, /critic/);
   for (const id of [...r.d.turns.keys()]) if (id !== turn) r.d.end(id);
   await settled(r);
 });

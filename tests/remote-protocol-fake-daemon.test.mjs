@@ -35,6 +35,7 @@ test('the fake daemon refuses a wrong token, then welcomes the right one with th
       ['claude-code', true],
       ['kiro-cli', false],
       ['codex', false],
+      ['antigravity-cli', false],
     ],
   );
 });

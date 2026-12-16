@@ -7,7 +7,9 @@
 // listeners do what that means for host turns, sessions, tool asks and the queue.
 
 import { modelDefault } from '../shared/agent-facts.mjs';
+import { LEAN, setupChoice } from '../shared/claude-setup.mjs';
 import { carryOverWorkspaces, idLocalFolderName } from './adapters/folder.mjs';
+import { changedGuideRevision } from './adapters/persona-guide.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, POSTBOX_SERVER } from './adapters/setup.mjs';
 import { placedFolder } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
@@ -78,7 +80,7 @@ export class Personas {
         permissionMode: runsAs(p.permissionMode),
         // Whether it loads your Claude Code setup and may publish outside Postbox are permissions too (#57), and
         // so are the MCP servers it turned off (#59) and its tools, which real backends deny when unticked (#5).
-        usesHostSetup: p.usesHostSetup !== false,
+        usesHostSetup: setupChoice(p),
         canPublish: p.canPublish === true,
         mcpOff: p.mcpOff ?? [],
         skillsOff: p.skillsOff ?? [],
@@ -111,7 +113,7 @@ export class Personas {
     effort = DEFAULT_EFFORT,
     contextWindow = null,
     permissionMode = 'auto',
-    usesHostSetup = true,
+    usesHostSetup = LEAN,
     canPublish = false,
     mcpOff = [],
     skillsOff = [],
@@ -223,6 +225,7 @@ export class Personas {
       ]),
       version: (p.version ?? 1) + 1,
     };
+    Object.assign(next, changedGuideRevision(p, next));
     this.store.emit('persona', next);
     this.bus.emit('persona.updated', { persona: next, was: p, patch });
     return next;

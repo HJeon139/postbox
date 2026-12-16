@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideAgyTool, runAgyHook } from '../server/adapters/agy-hook.mjs';
+import { decideAgyTool, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 function workspace() {

@@ -26,3 +26,20 @@ export function exitError(code, stderr = '') {
   if (code === 0) return `Antigravity ended without finishing the turn${why ? `: ${why}` : ''}.`;
   return `Antigravity exited with code ${code}${why ? `: ${why}` : ''}.`;
 }
+
+/**
+ * The quota a turn ran out of, from the line agy writes for programs on stderr, `AGY_ERROR: {…}`, or null. Its result
+ * said RESOURCE_EXHAUSTED itself once (#396); agy 1.5.31’s says only ERROR there, and this line has the status.
+ * @param {string} stderr @param {number} now @returns {{ until: number | null } | null}
+ */
+export function quotaIn(stderr, now) {
+  for (const [, json] of String(stderr).matchAll(/^AGY_ERROR: (\{.*\})\s*$/gm)) {
+    try {
+      const e = JSON.parse(json);
+      if (e.status === 'RESOURCE_EXHAUSTED') return { until: resetIn(e.short_error, now) };
+    } catch {
+      // the start of the line can be past what Postbox keeps of stderr
+    }
+  }
+  return null;
+}

@@ -75,6 +75,14 @@
 //   the stop sent on the next one. A stop that comes while its turn’s start is under way waits for that start to
 //   answer, and the start launches nothing if its runner hadn’t launched yet. So `no-turn` to a stop means the turn
 //   won’t run there. The daemon keeps this in memory only: a restart ends the old channels too.
+// - A `stop` with `keep` ends a turn whose reply has come while the background jobs it names run on (#1614): the CLI is
+//   killed, each job’s processes are recorded (hostPaths().turnJobs), and `jobs { turn, jobs: [{ id, state }] }` says
+//   which still run. It has no answer, and the turn runs on, if the turn has written past `at`, where Postbox had read to
+//   when it decided, or if one of the jobs has ended: the CLI is about to say so itself. Postbox hears those lines and
+//   decides again. Postbox asks later with `jobs { turn }`, answered from what runs at that moment, so an end that came
+//   while Postbox was away needs no message of its own; `no-jobs` says the host has no record to tell by. `job-stop
+//   { turn, job }` stops one, and a plain `stop` for a turn that ended so stops them all. A daemon that takes these says
+//   `keepsJobs` in its welcome; with one that doesn’t, Postbox waits for the CLI to exit, as before.
 // - Settings that the host enforces (HOST_ENFORCED) go in `hello.settings`, with remote-settings.mjs’s names, units
 //   and ranges; HOST_DEFAULTS applies to any not sent. The rest of a host’s settings stay on the laptop.
 // - `check` asks the daemon to run the host’s sign-in check, the signInCheck its driver’s hello sent, as an argument
@@ -117,6 +125,7 @@ import {
   LOGIN_COMMANDS,
   MESSAGE_FILE,
   PROTOCOL_VERSION,
+  RELAY_PREFIX,
   REMOTE_DIR,
   REMOTE_LIMITS,
   SIGN_IN_CHECK_MS,
@@ -127,6 +136,7 @@ import {
   STDIN_KINDS,
   TOOL_ROUTES,
   TURN_FILES,
+  takenOverText,
   toolRoute,
 } from './remote-protocol-constants.mjs';
 import { hostPaths, socketPathFits, validateExitRecord, validateRunnerRecord, validateStartRecord } from './remote-protocol-files.mjs';
@@ -166,6 +176,7 @@ export {
   messageTypes,
   PROTOCOL_VERSION,
   parseLine,
+  RELAY_PREFIX,
   REMOTE_DIR,
   REMOTE_LIMITS,
   refusesType,
@@ -178,6 +189,7 @@ export {
   socketPathFits,
   TOOL_ROUTES,
   TURN_FILES,
+  takenOverText,
   toolRoute,
   utf8Bytes,
   VALIDATORS,

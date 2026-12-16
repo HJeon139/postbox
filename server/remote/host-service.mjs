@@ -10,7 +10,7 @@ import { oweForget, watchForgets } from './host-forget.mjs';
 import { describeHostInstall, hostStatus, installHost, retryHost, setHostKeepUpdated, watchHosts } from './host-status.mjs';
 
 /**
- * @typedef {{ busyOn: (hostId: string) => boolean, sessionsOn: (hostId: string) => string[],
+ * @typedef {{ busyOn: (hostId: string) => boolean, gone: (hostId: string) => void, sessionsOn: (hostId: string) => string[],
  *             stopOn: (sessionId: string) => boolean, cancel: (sessionId: string) => boolean,
  *             confirmStops: (hostId: string, waitMs: number) => Promise<{ left: string[], noToken: boolean }>,
  *             stoppingSession: (turnId: string) => string|null|undefined,

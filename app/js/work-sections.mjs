@@ -3,7 +3,6 @@
 
 import { formatDuration } from '/shared/text.mjs';
 import { formatCost, formatTokens, signed } from '/shared/work.mjs';
-import { ledgerIndex } from '/shared/work-index.mjs';
 import { retiredApp } from '/shared/work-list.mjs';
 import { client } from './client.mjs';
 import { h, icon, plural, timeOf } from './dom.mjs';
@@ -46,75 +45,88 @@ export function workLink(threadId, to, ...children) {
 export const section = (id, title, n, ...body) =>
   h('section.work-sec', { id, 'aria-labelledby': `${id}-h` }, h('h2', { id: `${id}-h` }, title, n ? h('span.badge', String(n)) : null), ...body);
 
+const entryId = { idOf: (row) => row.id, elId: (row) => row.id };
+const listWindow = (s, key, noun) => s.window(key, { ...entryId, before: `earlier ${noun}`, after: `later ${noun}` });
+
 export function vcsSection(s, git) {
-  const rows = [
-    ...s.branches.map((b) => ({
-      at: b.at,
-      el: h('li', icon('right', 'i-sm'), 'Made branch ', h('b.mono', b.name), h('span.small.dim', ` · ${who(b)} · ${timeOf(b.at)}`)),
-    })),
-    ...s.commits.map((c) => {
-      const pushed = git?.commits?.[c.id]?.pushed;
-      return {
-        at: c.at,
-        el: h(
-          'li',
-          { id: c.id, tabindex: '-1' },
-          h('span.mono.dim', c.sha.slice(0, 7)),
-          ' ',
-          h('b', c.message || '(no message)'),
-          c.branch ? h('span.small.dim', ` on ${c.branch}`) : null,
-          c.left ? h('span.small.dim', ' · no longer on a branch') : null,
-          c.overlap ? h('span.small.dim', ' · or a command beside it') : null,
-          // Git here can’t say what a host’s commit holds or whether it was pushed (#120); its push, if the stream
-          // reported one, is listed.
-          c.host
-            ? null
-            : [
-                ' · ',
-                c.files.length ? [plural(c.files.length, 'file'), ' ', signedEl(c.added, c.deleted)] : 'files unknown',
-                ' ',
-                h('span.status-tag', { class: pushed ? 'ws-pushed' : 'ws-committed' }, git ? (pushed ? 'Pushed' : 'Not pushed') : '…'),
-              ],
-          h('span.small.dim', ` · ${who(c)} · ${timeOf(c.at)}`),
-        ),
-      };
-    }),
-    ...s.pushes.map((p) => ({
-      at: p.at,
-      el: h(
-        'li',
-        { id: p.id, tabindex: '-1' },
-        icon('upload', 'i-sm'),
-        ' Pushed ',
-        h('b.mono', p.branch || 'a branch'),
-        p.remote ? [' to ', h('span.mono', p.remote)] : null,
-        p.refs.length ? h('span.small.dim', ` (${p.refs.join(', ')})`) : null,
-        h('span.small.dim', ` · ${who(p)} · ${timeOf(p.at)}`),
-      ),
-    })),
-  ].sort((a, b) => a.at - b.at);
+  const { items, above, below } = listWindow(s, 'vcs', 'entry');
+  const rows = items.map((entry) => vcsRow(entry, git));
   return section(
     'work-vcs',
     'Version control',
-    rows.length,
-    rows.length
-      ? h(
-          'ul.work-list',
-          rows.map((r) => r.el),
-        )
-      : h('p.empty-note', 'No branches, commits or pushes yet.'),
+    s.pages.vcs.total,
+    above,
+    rows.length ? h('ul.work-list', rows) : h('p.empty-note', 'No branches, commits or pushes yet.'),
+    below,
+  );
+}
+
+function vcsRow(entry, git) {
+  if (entry.kind === 'branch') return branchRow(entry);
+  if (entry.kind === 'commit') return commitRow(entry, git);
+  return pushRow(entry);
+}
+
+function branchRow(b) {
+  return h(
+    'li',
+    { id: b.id, tabindex: '-1' },
+    icon('right', 'i-sm'),
+    'Made branch ',
+    h('b.mono', b.name),
+    h('span.small.dim', ` · ${who(b)} · ${timeOf(b.at)}`),
+  );
+}
+
+function commitRow(c, git) {
+  const pushed = c.pushed;
+  return h(
+    'li',
+    { id: c.id, tabindex: '-1' },
+    h('span.mono.dim', c.sha.slice(0, 7)),
+    ' ',
+    h('b', c.message || '(no message)'),
+    c.branch ? h('span.small.dim', ` on ${c.branch}`) : null,
+    c.left ? h('span.small.dim', ' · no longer on a branch') : null,
+    c.overlap ? h('span.small.dim', ' · or a command beside it') : null,
+    // Git here can’t say what a host’s commit holds or whether it was pushed (#120); its push, if the stream
+    // reported one, is listed.
+    c.host
+      ? null
+      : [
+          ' · ',
+          c.files.length ? [plural(c.files.length, 'file'), ' ', signedEl(c.added, c.deleted)] : 'files unknown',
+          ' ',
+          h('span.status-tag', { class: pushed ? 'ws-pushed' : 'ws-committed' }, git ? (pushed ? 'Pushed' : 'Not pushed') : '…'),
+        ],
+    h('span.small.dim', ` · ${who(c)} · ${timeOf(c.at)}`),
+  );
+}
+
+function pushRow(p) {
+  return h(
+    'li',
+    { id: p.id, tabindex: '-1' },
+    icon('upload', 'i-sm'),
+    ' Pushed ',
+    h('b.mono', p.branch || 'a branch'),
+    p.remote ? [' to ', h('span.mono', p.remote)] : null,
+    p.refs.length ? h('span.small.dim', ` (${p.refs.join(', ')})`) : null,
+    h('span.small.dim', ` · ${who(p)} · ${timeOf(p.at)}`),
   );
 }
 
 export function externalSection(s) {
+  const { items, above, below } = listWindow(s, 'external', 'entry');
   return section(
     'work-external',
     'Outside Postbox',
-    s.external.length,
-    s.external.length
+    s.pages.external.total,
+    above,
+    items.length
       ? h(
           'ul.work-list',
-          s.external.map((x) =>
+          items.map((x) =>
             h(
               'li',
               { id: x.id, tabindex: '-1' },
@@ -135,10 +147,11 @@ export function externalSection(s) {
           ),
         )
       : h('p.empty-note', 'Nothing published outside Postbox yet: issues, pull requests and comments an agent writes with gh or a connector show here.'),
+    below,
   );
 }
 
-export function effortSection(s, entries, threadId, win) {
+export function effortSection(s, threadId, win) {
   const anyPrice = s.effort.priced;
   const row = (a, total = false) =>
     h(
@@ -157,7 +170,7 @@ export function effortSection(s, entries, threadId, win) {
     'work-effort',
     'Effort',
     0,
-    s.turns.length
+    s.hasTurns
       ? scrollStop(
           h(
             'div.tbl-wrap.work-tbl',
@@ -187,15 +200,14 @@ export function effortSection(s, entries, threadId, win) {
           ),
         )
       : h('p.empty-note', 'No turns yet.'),
-    anyPrice || !s.turns.length ? null : h('p.small.dim', 'Spend shows for Claude Code turns.'),
-    idleList(s, entries, threadId, win),
+    anyPrice || !s.hasTurns ? null : h('p.small.dim', 'Spend shows for Claude Code turns.'),
+    idleList(s, threadId, win),
   );
 }
 
 /** The turns that left nothing lasting, each with what it took and tried. */
-function idleList(s, entries, threadId, win) {
+function idleList(s, threadId, win) {
   const anyPrice = s.effort.priced;
-  const { byTurn } = ledgerIndex(entries);
   const ids = { idOf: (t) => t.id, elId: (t) => `widle-${t.id}` };
   const { items: idle, above, below } = win('idle', s.idle.list, { ...ids, newest: 'end', before: 'earlier turn', after: 'later turn' });
   if (!idle.length) return null;
@@ -205,18 +217,14 @@ function idleList(s, entries, threadId, win) {
     h(
       'ul.work-list',
       idle.map((t) => {
-        // The turn’s own entries, from the ledger’s index rather than a scan of it for each turn (#618).
-        const mine = byTurn.get(t.id) ?? [];
-        const cmds = mine.filter((c) => c.kind === 'command');
-        const failed = cmds.filter((c) => c.state === 'failed').length;
-        const files = mine.filter((e) => e.kind === 'change').length;
+        const { commands, failed, files } = t.idleCounts;
         return h(
           'li',
           { id: `widle-${t.id}`, tabindex: '-1' },
           workLink(threadId, { full: true, turn: t.id }, `${t.handle} at ${timeOf(t.startedAt)}`),
           h(
             'span.small.dim',
-            ` · ${[dur(t.ms), anyPrice ? formatCost(t.costUsd ?? 0) : null, cmds.length ? `${plural(cmds.length, 'command')}${failed ? `, ${failed} failed` : ''}` : null, files ? `${plural(files, 'file')} put back` : null].filter(Boolean).join(' · ')}`,
+            ` · ${[dur(t.ms), anyPrice ? formatCost(t.costUsd ?? 0) : null, commands ? `${plural(commands, 'command')}${failed ? `, ${failed} failed` : ''}` : null, files ? `${plural(files, 'file')} put back` : null].filter(Boolean).join(' · ')}`,
           ),
         );
       }),
@@ -227,14 +235,16 @@ function idleList(s, entries, threadId, win) {
 
 /** What the agents showed in the conversation (#195): apps at their version, and blocks, each leading back to it. */
 export function publishSection(s, conv, apps = {}) {
+  const { items, above, below } = listWindow(s, 'shown', 'entry');
   return section(
     'work-shown',
     'Shown in the conversation',
-    s.publishes.length,
-    s.publishes.length
+    s.pages.shown.total,
+    above,
+    items.length
       ? h(
           'ul.work-list',
-          s.publishes.map((p) => {
+          items.map((p) => {
             const app = p.what === 'app' ? apps[p.blockId] : null;
             return h(
               'li',
@@ -250,6 +260,7 @@ export function publishSection(s, conv, apps = {}) {
           }),
         )
       : h('p.empty-note', 'No apps or blocks shown yet.'),
+    below,
   );
 }
 
@@ -262,7 +273,7 @@ export function readsSection(s, win) {
   const el = section(
     'work-reads',
     'Reads',
-    s.reads.length,
+    s.pages.reads.total,
     above,
     s.reads.length
       ? h(

@@ -1,7 +1,7 @@
 // A Postbox’s hello (daemon.mjs’s header, #120): the protocol version and the host’s token, one driver at a time
 // unless a hello takes over, and the welcome, with the programs found, the problems and every turn folder.
 
-import { HOST_DEFAULTS, PROTOCOL_VERSION, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { HOST_DEFAULTS, PROTOCOL_VERSION, RELAY_PREFIX, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { tokenMatches } from './daemon-files.mjs';
 import { findWithLogin, welcomeLoginPath } from './daemon-login.mjs';
 import { fail, send } from './daemon-reply.mjs';
@@ -27,6 +27,16 @@ function checkLinger(d) {
   else d.problems.delete('no-linger');
 }
 
+/**
+ * Why a hello ends the driver it replaces. A relay speaks for the Postbox driving a newer daemon (#759), which may be
+ * the one that started these turns, so its takeover doesn’t settle their asked calls (#612).
+ * @param {boolean} same @param {unknown} instance
+ */
+function closeReason(same, instance) {
+  if (same) return 'replaced';
+  return typeof instance === 'string' && instance.startsWith(RELAY_PREFIX) ? 'relayed' : 'taken-over';
+}
+
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export async function hello(d, c, m) {
   if (m.version !== PROTOCOL_VERSION)
@@ -48,7 +58,7 @@ export async function hello(d, c, m) {
       d.log(`Connection ${c.id} took over from ${old.id}.`);
       fail(old, 'taken-over', 'Another Postbox took over this host.');
     }
-    old.close(same ? 'replaced' : 'taken-over');
+    old.close(closeReason(same, m.instance));
   }
   c.instance = typeof m.instance === 'string' ? m.instance : null;
   d.driver = c;
@@ -61,6 +71,7 @@ export async function hello(d, c, m) {
   const allProblems = [...d.programs.problems, ...[...d.problems].map(([code, text]) => ({ code, message: text }))].slice(0, REMOTE_LIMITS.problems);
   const { node, harnesses } = d.programs;
   // claudeChecks: a turn’s start may carry claude’s version floor, which this daemon checks there (#1084).
+  // keepsJobs: a stop may name background jobs to keep, and they can be asked about (daemon-jobs.mjs, #1614).
   const welcome = { version: PROTOCOL_VERSION, home: d.home, node, harnesses, problems: allProblems, turns, loginPath: welcomeLoginPath(d) };
   // The turns this host still runs under an older Postbox, relayed to that version’s daemon (#759): planned before the
   // welcome, so the snapshots Postbox sends once welcomed go there, and connected after it.
@@ -70,7 +81,7 @@ export async function hello(d, c, m) {
   });
   if (c.closed) return closeRelays(d, c);
   try {
-    await send(c, 'welcome', { ...welcome, claudeChecks: true });
+    await send(c, 'welcome', { ...welcome, claudeChecks: true, keepsJobs: true });
     checkIdle(d);
     await d.brk.hello?.((type, body) => send(c, type, body));
   } catch (e) {

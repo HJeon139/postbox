@@ -1,7 +1,7 @@
 // The host’s files (shared/remote-protocol.mjs): the paths of one version’s code and of a turn’s folder, and the
 // checks on the records a turn’s folder holds (start.json, runner.json, exit.json).
 
-import { BOOT_ID_RE, clip, fields, hostPath, int, oneOf, run, TURN_RE, turnId, utf8Bytes, VERSION_RE } from './remote-protocol-checks.mjs';
+import { BOOT_ID_RE, clip, fields, hostPath, int, oneOf, opt, run, TURN_RE, turnId, utf8Bytes, VERSION_RE } from './remote-protocol-checks.mjs';
 import { HARNESSES, REMOTE_DIR, SOCKET_PATH_BYTES, STDIN_KINDS } from './remote-protocol-constants.mjs';
 import { checkArgv, checkEnv, checkExit } from './remote-protocol-parts.mjs';
 
@@ -35,6 +35,16 @@ export function hostPaths(home, version) {
     lock: `${root}/locks/${version}.lock`,
     token: `${root}/token`,
     turns: `${root}/turns`,
+    /**
+     * The background jobs kept at each turn’s end, one file a turn (#1614). Not in the turn’s folder: a daemon of an
+     * older version, which may still run on the host, deletes what it doesn’t know from there.
+     */
+    jobs: `${root}/jobs`,
+    /** @param {string} turn */
+    turnJobs(turn) {
+      if (!TURN_RE.test(turn)) throw new TypeError(`“${clip(turn)}” isn’t a turn ID.`);
+      return `${root}/jobs/${turn}.json`;
+    },
     /** @param {string} turn @param {string} [file]  one of TURN_FILES’ values, MESSAGE_FILE, or `${ATTACHMENTS_DIR}/<name>` */
     turn(turn, file) {
       if (!TURN_RE.test(turn)) throw new TypeError(`“${clip(turn)}” isn’t a turn ID.`);
@@ -63,7 +73,8 @@ export const socketPathFits = (path) => utf8Bytes(path) <= SOCKET_PATH_BYTES;
  * arguments, for the rest. `program` is the absolute path of the harness the daemon found (or the configured one);
  * `argv`, `env`, `stdin` and `folder` are the `start` message’s, unchanged.
  * @typedef {{ turn: string, harness: string, program: string, argv: string[], env: Record<string, string>,
- *   stdin: 'file' | 'none' | 'held', folder: string }} StartRecord
+ *   stdin: 'file' | 'none' | 'held', folder: string, cwd?: string }} StartRecord
+ *   cwd: where the harness starts, when that isn’t `folder`, where its agent works (start.agentPlugin, #2315)
  */
 
 /** @param {unknown} v @returns {Result<StartRecord>} */
@@ -71,14 +82,15 @@ export function validateStartRecord(v) {
   return run('start.json', v, () => {
     const m = /** @type {any} */ (v);
     return (
-      fields(m, 'start.json', ['turn', 'harness', 'program', 'argv', 'env', 'stdin', 'folder']) ||
+      fields(m, 'start.json', ['turn', 'harness', 'program', 'argv', 'env', 'stdin', 'folder'], ['cwd']) ||
       turnId(m.turn, 'start.json.turn') ||
       oneOf(m.harness, 'start.json.harness', HARNESSES) ||
       hostPath(m.program, 'start.json.program') ||
       checkArgv(m.argv) ||
       checkEnv(m.env) ||
       oneOf(m.stdin, 'start.json.stdin', STDIN_KINDS) ||
-      hostPath(m.folder, 'start.json.folder')
+      hostPath(m.folder, 'start.json.folder') ||
+      opt(m.cwd, (v) => hostPath(v, 'start.json.cwd'))
     );
   });
 }

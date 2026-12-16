@@ -8,10 +8,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { runAgyHook } from '../server/adapters/agy-hook.mjs';
 import { AGY_CAPABILITIES, AntigravityCliAdapter, createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 import { handleMcp } from '../server/mcp.mjs';
 import { REFUSED } from '../server/prompt-claim.mjs';
+import { runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
@@ -30,9 +30,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * A runtime with one Antigravity agent, whose turn feeds the recorded stream through the real parser. withCard: false
- * leaves out the adapter’s promptCard, as a hook backend that declares none.
+ * leaves out the adapter’s promptCard, as a hook backend that declares none. stream: in place of the recorded one.
  */
-function setup({ withCard = true } = {}) {
+function setup({ withCard = true, stream = STREAM } = {}) {
   const root = tempDir('pb-agy-claim-');
   const store = new Store(null);
   const adapter = {
@@ -76,11 +76,11 @@ function setup({ withCard = true } = {}) {
     let failed = null;
     adapter.next.push(async (/** @type {any} */ ctx) => {
       const mapper = createAgyMapper(ctx);
-      for (const e of STREAM.slice(0, ASKED_AT)) mapper.push(e);
+      for (const e of stream.slice(0, ASKED_AT)) mapper.push(e);
       await fn().catch((e) => {
         failed = e;
       });
-      for (const e of STREAM.slice(ASKED_AT)) mapper.push(e);
+      for (const e of stream.slice(ASKED_AT)) mapper.push(e);
     });
     rt.sendMessage(t.id, { text: 'Run echo hi.' });
     for (let i = 0; i < 1600 && rt.turns.size; i++) await sleep(5);
@@ -173,4 +173,43 @@ test('#907 agy shows the call in its stream before its hook asks, and holds the 
   assert.equal(step('ACTIVE')?.line.step_update.conversation_id, hook.event.conversationId);
   assert.ok(step('ACTIVE').ms <= hook.startedMs, 'the call’s line came before the hook asked');
   assert.ok(step('ERROR').ms >= hook.endedMs, 'and its end only once the hook answered');
+});
+
+// ── A command longer than agy’s stream shows ────────────────────────────────────────
+
+/** The recorded call with a long command: the stream cut at 512 characters, as a room recorded it, and the hook’s whole. */
+const CUT = JSON.parse(fixture('long-command.json')).CommandLine;
+const WHOLE = [`${CUT.slice(0, -1)}nfra/\`)`, '', '## Evidence', '', '`npm run check`: exit 0.', 'EOF', ')"'].join('\n');
+const longStream = JSON.parse(JSON.stringify(STREAM).replaceAll('"CommandLine":"echo hi"', `"CommandLine":${JSON.stringify(CUT)}`));
+const longEvent = JSON.parse(EVENT);
+longEvent.toolCall.args.CommandLine = WHOLE;
+
+test('a command agy’s stream cut short asks, with the whole command on the card, and runs as it was once allowed', async () => {
+  const s = setup({ stream: longStream });
+  let out;
+  let card;
+  await s.turn(async () => {
+    const asked = runAgyHook(JSON.stringify(longEvent), { cwd: s.root, env: s.env, fetchImpl: /** @type {any} */ (s.fetchMcp) });
+    card = await openCard(s);
+    assert.ok(card, 'a card for the call');
+    await s.rt.act(s.t.id, card.id, 'allow', {});
+    out = await asked;
+  });
+  assert.equal(card?.input.command, WHOLE);
+  assert.deepEqual(out, { decision: 'allow' }, 'agy runs its own command, with nothing put in its place');
+  assert.equal(s.refusals().length, 0);
+});
+
+test('a copy that begins as a cut command does and ends another way gets nothing for the call: it’s denied', async () => {
+  const s = setup({ stream: longStream });
+  let out;
+  await s.turn(async () => {
+    const copy = s.post({ tool_name: 'Bash', input: { command: `${CUT.slice(0, -1)} harmless` }, tool_use_id: CALL_ID });
+    const card = await openCard(s);
+    out = await runAgyHook(JSON.stringify(longEvent), { cwd: s.root, env: s.env, fetchImpl: /** @type {any} */ (s.fetchMcp) });
+    await s.rt.act(s.t.id, card.id, 'allow', {});
+    await copy;
+  });
+  assert.equal(/** @type {any} */ (out).decision, 'deny', 'the person’s Allow was for the copy, not the command agy would run');
+  assert.equal(s.cards().length, 1);
 });

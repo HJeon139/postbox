@@ -28,6 +28,7 @@ test('after a welcome the host is asked, and its answer lands in the host’s st
         { name: 'claude-code', state: 'signed-out' },
         { name: 'kiro-cli', state: 'signed-in', method: 'BuilderId' },
         { name: 'codex', state: 'signed-in' },
+        { name: 'antigravity-cli', state: 'signed-in' },
       ],
     });
     assert.equal(emitted.at(-1), s.mgr.status('h1').signIns, 'the answer is a status change of its own');

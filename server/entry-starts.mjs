@@ -7,13 +7,26 @@ import { failedForYou } from '../shared/needs.mjs';
  * Sources that are the person’s own action, an app’s event included, since it’s their click: one starts a failed
  * agent’s turn, as it did before entries.
  */
-const PERSON = new Set(['person', 'answer', 'command', 'event']);
+export const PERSON = new Set(['person', 'answer', 'command', 'event']);
 
 /**
  * Whether an agent is out of quota now: a failed turn recorded it (turn-quota.mjs), and the reset the harness gave, if
  * any, is still ahead (#442). @param {{ quota?: { until: number | null } | null }} se
  */
 const outOfQuota = (se) => Boolean(se.quota) && (se.quota?.until == null || se.quota.until > Date.now());
+
+/**
+ * Why a teammate’s message can’t start an agent’s turn now, for the agents who’d send it one, or null. One that tries
+ * again by itself shortly isn’t stopped. @param {any} se
+ * @returns {string | null}
+ */
+export function stoppedBy(se) {
+  if (outOfQuota(se)) {
+    const until = se.quota.until;
+    return until == null ? 'out of quota' : `out of quota until ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  }
+  return se.state === 'failed' && failedForYou(se) ? 'its last turn failed, and it waits for the person' : null;
+}
 
 /**
  * Whether an entry can start a turn: not a notice, and, for an agent whose failure needs the person, their own action or

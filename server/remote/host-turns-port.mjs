@@ -6,6 +6,7 @@
 export function hostTurnsPort(rt) {
   return {
     busyOn: (hostId) => rt.remote.busyOn(hostId),
+    gone: (hostId) => rt.remote.hostGone(hostId),
     sessionsOn: (hostId) => rt.remote.sessionsOn(hostId),
     stopOn: (sessionId) => rt.stop(sessionId, { silent: true, by: 'you' }),
     cancel: (sessionId) => rt.remote.cancel(sessionId),

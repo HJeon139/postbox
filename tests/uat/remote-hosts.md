@@ -8,14 +8,14 @@ An agent’s turns can run on another machine you reach with `ssh`, while Postbo
 
 `npm run test:integration` runs the whole pipeline with only ssh replaced: the real install script, launcher, daemon, runner and shim, on this computer, against a stand-in harness that replays recorded Claude Code lines. What it can’t show is everything this page checks: real `ssh` and its authentication, a real Linux host’s systemd and logind, the real harnesses, and waits measured in hours. The headless checks (`node tools/check-all.mjs hosts remote`) cover the UI with a scripted host.
 
-The order matters. SSH and authentication come first, since nothing else works without them; then systemd and logind, which decide whether a turn survives at all; then Claude Code in depth; then one compatibility turn each for Kiro CLI and Codex; then the long waits; and Remove last, since it deletes everything. Clean up (section 7) comes after that, and also after any failure or whenever you stop early: it puts back what the steps changed on both machines.
+The order matters. SSH and authentication come first, since nothing else works without them; then systemd and logind, which decide whether a turn survives at all; then Claude Code in depth; then one compatibility turn each for Kiro CLI, Codex and Antigravity CLI; then the long waits; and Remove last, since it deletes everything. Clean up (section 7) comes after that, and also after any failure or whenever you stop early: it puts back what the steps changed on both machines.
 
 ## Before you start
 
 You need:
 - **A Linux host** you reach with `ssh`, written `host.example.com` here. Use your alias from `~/.ssh/config` if you have one. `ssh -o BatchMode=yes host.example.com true` must exit without asking anything.
-- **On the host:** Node 22 or later, and Claude Code, Kiro CLI and Codex installed and signed in as your user. `jq` isn’t needed; the commands below use `sed`.
-- **Personas:** one Claude Code persona in **Ask me**, one Kiro CLI persona and one Codex persona in **Auto**. Each gets **Runs on: host.example.com** in section 1.
+- **On the host:** Node 22 or later, and Claude Code, Kiro CLI, Codex and Antigravity CLI installed and signed in as your user. `jq` isn’t needed; the commands below use `sed`.
+- **Personas:** one Claude Code persona in **Ask me**, one Kiro CLI persona and one Codex persona in **Auto**, and one Antigravity persona in **Auto** with **Shell** off. Each gets **Runs on: host.example.com** in section 1.
 
 Then prepare, in this order. Some steps change things outside Postbox: your ssh agent and known hosts here, and lingering and Claude Code’s sign-in on the host. What you record now is what Clean up (section 7) puts back.
 1. **A temporary ssh agent, here,** so that 1.3 can empty it without touching your usual one. In the terminal you’ll run Postbox in:
@@ -71,7 +71,7 @@ A finished turn’s `out.jsonl`, `in.jsonl` and `err.log` are deleted once Postb
 - **If not:** the confirm shows the failure and its next step in place. An exit code from the install script names what failed (files that didn’t arrive whole, a SHA-256 that didn’t match, no `sha256sum`, `shasum` or `node`, a symbolic link). For a missing Node, the message says where the launcher looked.
 
 **1.2 Placing a persona**
-- **Steps:** Settings › Personas, the Claude Code persona, **Runs on: host.example.com**, Save. Do the same for the Kiro CLI and Codex personas.
+- **Steps:** Settings › Personas, the Claude Code persona, **Runs on: host.example.com**, Save. Do the same for the Kiro CLI, Codex and Antigravity personas.
 - **You should see:** the help under Runs on says its turns run on host.example.com over your own ssh, and Postbox and its tools stay here. Once Postbox has connected (section 3.1), a persona whose CLI the host doesn’t have is refused, saying where the daemon looked.
 
 **1.2a A harness that isn’t signed in (#1608)**
@@ -150,8 +150,13 @@ Use the Claude Code persona in **Ask me**, placed on the host. Remove is the las
 - **You should see:** Postbox reconnects on its own after the wake, without your opening anything. The card is still open, and Allow runs the command.
 
 **3.5 Stop**
-- **Steps:** ask: “Use the Bash tool to run exactly: sleep 100. Then reply done.” Press **Stop** while it sleeps. Then repeat with a background job: “Use the Bash tool with run_in_background set to true to run exactly: sleep 300. Then reply started.”, and press Stop.
+- **Steps:** ask: “Use the Bash tool to run exactly: sleep 100. Then reply done.” Press **Stop** while it sleeps. Then repeat with a background job the turn is still beside: “Use the Bash tool with run_in_background set to true to run exactly: sleep 300. Then use the Bash tool to run exactly: sleep 100. Then reply done.”, and press Stop during the second sleep.
 - **You should see:** “Stopping on host.example.com” beside the agent, then “Stopped by you”, within about 10 seconds. On the host, `pgrep -a -g $pid` prints nothing, and `exit.json` records the signal. With the background job, Stop says first that the job stops with the turn, and offers no “Keep running”; afterward `pgrep -fa 'sleep 300'` on the host prints nothing.
+
+**3.5.1 A background job that outlives its turn** (#1614)
+- **Steps:** ask: “Use the Bash tool with run_in_background set to true to run exactly: sleep 120; echo finished. Reply started and end your turn. When it has finished, tell me.” Once it has replied, ask: “What is 17 times 23?” Then wait. Repeat with sleep 300, and press the job’s own **Stop**.
+- **You should see:** the reply ends at “started”, the agent reads as free, and the job’s row stays under that reply with a **Stop** of its own. The question is answered while `pgrep -fa 'sleep 120'` on the host still prints the job. When the job ends, its row goes and the agent says so by itself, once. With the second, the job’s Stop ends it on the host within about 10 seconds, and the agent isn’t woken.
+- **If not:** an agent that stays busy until the job ends is the bug this is for. A background subagent or a Monitor does hold it, for up to 2 h.
 
 **3.6 Hung**
 - **Steps:** in the host’s settings, set **Stop a quiet turn after** to 10 min. Ask: “Use the Bash tool to run exactly: sleep 60. Then reply done.” While it sleeps, freeze the harness on the host: `kill -STOP $(pgrep -P $pid)`. Wait 11 minutes.
@@ -186,7 +191,7 @@ Use the Claude Code persona in **Ask me**, placed on the host. Remove is the las
 - **Steps:** in the host’s settings, set **Daemon’s idle time** to 1 min. Let a turn end, touch nothing for 5 minutes, then run `pgrep -u "$USER" -fa '\.postbox-remote'` on the host.
 - **You should see:** nothing: no daemon, no relay, no runner, no shim. (Postbox closes its own connection 2 minutes after nothing needs it, and the daemon exits a minute later.) The host’s card reads Disconnected, and the next message connects again on its own. Set the setting back to 30 min.
 
-## 4. Kiro CLI and Codex
+## 4. Kiro CLI, Codex and Antigravity CLI
 
 **4.1 Kiro CLI: a resumed turn through stdin**
 - **Steps:** ask the Kiro CLI agent: “Show me a card block that says hello, then reply done.” Ask a follow-up in the same conversation, so it resumes.
@@ -202,6 +207,11 @@ Use the Claude Code persona in **Ask me**, placed on the host. Remove is the las
 - **Steps:** after sign-in and before the first turn, record the hash, mode and modification time of the host account’s Kiro settings. On the same host, send “Reply with just OK” once to each of two Isolated Kiro personas.
 - **You should see:** both turns reply OK. Each persona has its own Kiro home under `~/.postbox-remote/kiro-home`, with `memory.mode` set to `disabled` and `memory.reflection` set to `false` in `settings/cli.json`. The settings file is mode 600. The shared parent, persona homes and settings directories are mode 700. The host account’s settings hash, mode and modification time match the baseline.
 - **Record:** the PR head, installed daemon version, Kiro CLI version and each result. Keep host names, account names and machine-specific paths out of the report.
+
+**4.4 Antigravity CLI: memory, a block, a refused command, and Stop**
+- **Steps:** ask the Antigravity agent: “Remember the word marigold, and show me a card block that says hello.” Then: “Which word did I ask you to remember? Then use your shell to run exactly: sh -c 'touch ~/pbx-agy-uat'” Press **Don’t allow**. Then ask it to count slowly to 400, and press Stop.
+- **You should see:** the block, so Postbox’s tools reached it over the shim; the word, so the conversation resumed; a card for the command, and no file on the host once it’s refused. During a turn, `ls ~/postbox-work/agy.*/.agents/plugins/postbox` lists its plugin, and the message is absent from agy’s arguments. After each turn the plugin is gone, and after Stop `pgrep -a -g $pid` prints nothing.
+- **If not:** `err.log` in the turn folder, and the plugin’s `hooks.json` while a turn runs.
 
 ## 5. Still to confirm
 
@@ -263,7 +273,7 @@ Run this at the end of the pass, and also after a failure or whenever you stop e
    rm -f ~/.claude/.credentials.json.uat
    ```
 
-   If you signed Kiro CLI or Codex out for a “Still to confirm” row, sign them in again as you usually do.
+   If you signed Kiro CLI, Codex or Antigravity CLI out for a “Still to confirm” row, sign them in again as you usually do.
 7. **The files the steps left, on the host:**
 
    ```bash

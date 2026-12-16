@@ -40,6 +40,15 @@ test('a Claude Code too old for auth status is unknown, never signed out', () =>
   assert.deepEqual(readClaude({ exit: null, stdout: '' }), { state: 'unknown' }, 'stopped before it exited');
 });
 
+test('#2315 Antigravity reads by its exit code alone: 0 or 1 as recorded on 1.5.31, and an agy too old for the flag (2) is unknown', () => {
+  const { args, read } = STATUS_COMMANDS['antigravity-cli'];
+  assert.deepEqual(args, ['login', '--status']);
+  assert.deepEqual(
+    [0, 1, 2, null].map((exit) => read({ exit, stdout: '' }).state),
+    ['signed-in', 'signed-out', 'unknown', 'unknown'],
+  );
+});
+
 test('Codex reads by its exit code alone', () => {
   assert.deepEqual(readCodex(run('codex-signed-in')), { state: 'signed-in' });
   assert.deepEqual(readCodex(run('codex-signed-out')), { state: 'signed-out' });

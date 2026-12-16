@@ -69,8 +69,9 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { MESSAGE_FILE } from '../../shared/remote-protocol.mjs';
+import { finish } from './process-end.mjs';
 import { apply, applyIn, handle, onDaemonError, onStarted, settle } from './process-receive.mjs';
-import { ack, build, pump, read, resume, send, sendStart, startFiles } from './process-send.mjs';
+import { ack, build, keepJobs, pump, read, resume, send, sendStart, startFiles, startOf } from './process-send.mjs';
 import { makeStdin } from './process-stdin.mjs';
 
 export { ACK_LINES, ACK_MS } from './process-receive.mjs';
@@ -80,6 +81,7 @@ export { ACK_LINES, ACK_MS } from './process-receive.mjs';
  * @typedef {'file' | 'none' | 'held'} StdinKind
  * @typedef {{ name: string, text: string }} TurnFile
  * @typedef {{ name: string, text: string }} AgentFile
+ * @typedef {{ name: string, files: { path: string, text: string }[], hook: boolean }} AgentPlugin
  * @typedef {{ name: string, base64: string }} Attachment
  */
 
@@ -92,12 +94,13 @@ export { ACK_LINES, ACK_MS } from './process-receive.mjs';
  * every start as they are (the message’s files, which the daemon writes under the turn folder’s attachments/), so a
  * later call carries them again.
  * @param {{ connection: RemoteConnection, harness: import('../../shared/remote-protocol.mjs').Harness, folder: string,
- *           stdin: StdinKind, env?: Record<string, string>, files?: TurnFile[], agentFile?: AgentFile, turn?: string,
+ *           stdin: StdinKind, env?: Record<string, string>, files?: TurnFile[], agentFile?: AgentFile, agentPlugin?: AgentPlugin, turn?: string,
  *           attach?: { from?: number }, attachments?: Attachment[], claudeCheck?: { denyPrompts: boolean }, resent?: boolean }} o
+ *   agentPlugin: an Antigravity turn’s plugin, which the daemon writes where agy starts (#2315)
  *   resent: the first start goes again after a restart (#2088), so the host’s turn-exists means it has the turn
  * @returns {(bin: string, args?: readonly string[], opts?: object) => RemoteProcess}
  */
-export function remoteSpawn({ connection, harness, folder, stdin, env = {}, files = [], agentFile, turn, attach, attachments = [], claudeCheck, resent }) {
+export function remoteSpawn({ connection, stdin, turn, attach, resent, ...given }) {
   let first = turn;
   return (_bin, args = [], _opts) => {
     const id = first ?? randomUUID();
@@ -105,11 +108,7 @@ export function remoteSpawn({ connection, harness, folder, stdin, env = {}, file
     const again = resent === true && first !== undefined;
     first = undefined;
     if (attach) return attachRemote(connection, { turn: id, from: attach.from ?? 0, stdin });
-    const agent = agentFile ? { agentFile: { ...agentFile } } : {};
-    const carried = attachments.length ? { attachments: attachments.map((x) => ({ ...x })) } : {};
-    const check = claudeCheck ? { claudeCheck: { ...claudeCheck } } : {};
-    const start = { harness, folder, argv: [...args], env: { ...env }, stdin, files: [...files], ...agent, ...carried, ...check };
-    const p = new RemoteProcess(connection, { turn: id, start });
+    const p = new RemoteProcess(connection, { turn: id, start: startOf({ stdin, ...given }, args) });
     // A start sent again after a restart (#2088): the host’s turn-exists then means it has the turn.
     if (again) p.startResent = true;
     return p;
@@ -166,6 +165,8 @@ export class RemoteProcess extends EventEmitter {
     this.ackTimer = null;
     this.stopSent = false;
     this.stopPending = false;
+    /** @type {{ keep: { id: string, command: string }[], at: number } | null} what keepJobs asked, until the host has answered */
+    this.keep = null;
     /** @type {string[]} */
     this.queue = [];
     /** @type {{ line: string, sent: boolean, base: number } | null} */
@@ -202,6 +203,10 @@ export class RemoteProcess extends EventEmitter {
     this.stopSent = true;
     this.stopPending = !this.send('stop', { turn: this.turn });
     return true;
+  }
+
+  keepJobs(keep, at) {
+    return keepJobs(this, keep, at);
   }
 
   // ── Sending ─────────────────────────────────────────────────────────────────────────
@@ -278,34 +283,8 @@ export class RemoteProcess extends EventEmitter {
     this.finish({ code: null, signal: null }, { lost: true });
   }
 
-  /**
-   * exit, then close once stdout and stderr have ended, as a local child’s close waits for its stdio.
-   * @param {{ code: number | null, signal: string | null } | null} exit  null: interrupted
-   * @param {{ lost?: boolean }} [o]  lost: the connection failed, which isn’t the turn’s end on the host
-   */
-  finish(exit, { lost = false } = {}) {
-    if (this.ended) return;
-    if (this.ackTimer) clearTimeout(this.ackTimer);
-    this.ackTimer = null;
-    this.ended = true;
-    this.interrupted = exit === null && !lost;
-    this.exitCode = exit?.code ?? null;
-    this.signalCode = exit?.signal ?? null;
-    this.queue = [];
-    this.conn.off('message', this.onMessage);
-    this.conn.off('connected', this.onConnected);
-    this.conn.off('error', this.onError);
-    const ends = [this.stdout, this.stderr].map(
-      (s) =>
-        new Promise((resolve) => {
-          s.once('end', resolve);
-          s.push(null);
-          // Nobody reads it: let it drain, so close still comes.
-          if (s.readableFlowing === null) s.resume();
-        }),
-    );
-    this.emit('exit', this.exitCode, this.signalCode);
-    void Promise.all(ends).then(() => this.emit('close', this.exitCode, this.signalCode));
+  finish(exit, o) {
+    return finish(this, exit, o);
   }
 
   makeStdin() {

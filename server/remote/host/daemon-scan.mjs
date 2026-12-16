@@ -4,6 +4,7 @@
 import { promises as fsp } from 'node:fs';
 import { REMOTE_LIMITS, TURN_FILES, validateStartRecord } from '../../../shared/remote-protocol.mjs';
 import { readExit, readJson, sizeOf } from './daemon-files.mjs';
+import { tidyJobs } from './daemon-jobs.mjs';
 import { forgetSilence, turnRunning, unkilled } from './daemon-running.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').TurnFound} TurnFound */
@@ -115,6 +116,7 @@ export function armSweep(d) {
     if (d.closed) return;
     d.cleanup
       .sweep()
+      .then(() => tidyJobs(d))
       .catch((e) => d.log(`The cleanup sweep failed: ${e.message}`))
       .then(() => armSweep(d));
   }, d.sweepMs);

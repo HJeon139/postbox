@@ -1,6 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -47,7 +49,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * Postbox knows of the session, and the tools turned off.
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
- * asked: what the person asked for, on a turn whose request doesn’t say it (standing-ask.mjs), last, beside the request;
+ * asked: what the person has said here (standing-ask.mjs), last, beside the request;
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
@@ -56,6 +58,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  */
 export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
   const here = new Set(room.map((r) => r.handle));
+  const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
@@ -65,12 +68,20 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    offText(toolsOff(persona, toolRules)),
+    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
+    offText(off),
     askedText(asked),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
+ * Only an agent with a shell, company, and a project in a git repository can meet it, so it’s in the turn’s facts, not
+ * the guide every agent reads.
+ */
+const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take another agent’s entry. To set work aside, make a WIP commit.';
 
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
@@ -106,13 +117,15 @@ A cause outside this room (another team’s code, a missing package, a service t
  * and role-based agent teams do better with explicit handoffs than with role names alone (MetaGPT, arXiv 2308.00352).
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
- * @param {{ handle: string, role: string }[]} room
+ * @param {{ handle: string, role: string, stopped?: string }[]} room  stopped: why one can’t work now (entry-starts.mjs, stoppedBy)
  * @param {{ all?: boolean, jobsWake?: boolean }} [opts]  all: whether @all names the room’s agents (#2261), which an
  *   agent of that name takes from it; jobsWake: as agentGuide’s
  */
 export function roomText(room, { all = true, jobsWake = false } = {}) {
   if (!room.length) return '';
-  const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}`).join('\n');
+  // Without it, a teammate asked a stopped agent for progress and counted its work as under way (#2314’s room).
+  const now = (/** @type {{ stopped?: string }} */ r) => (r.stopped ? ` (Can’t work now: ${r.stopped}. What you send it waits.)` : '');
+  const who = room.map((r) => `- @${r.handle}${r.role ? `: ${r.role}` : ''}${now(r)}`).join('\n');
   return `## In this conversation
 
 ${who}
@@ -204,7 +217,7 @@ export function guideText(limits = LIMITS) {
 Use the forms below whether or not the person asked for a block:
 - Options to pick from → a choice, not a numbered list; prose weighing options still ends with a choice of what to do next. If options make different things, start each description with what the person gets (“You get the chat”), and list each in the fallback.
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
-- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked to approve it, or decides; agents to judge it.
+- A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; else agents. Never status.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
 - A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Move it on with update_block as items finish, and close every step as done or failed before your turn ends; one left running shows as stalled. Give each parallel subagent its own step.
 - A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
@@ -440,4 +453,10 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
+}
+
+/** Whether folder, or a folder above it, holds a `.git` (a directory, or the file a linked worktree has). @param {string} [folder] */
+function inGitRepository(folder) {
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (existsSync(join(dir, '.git'))) return true;
+  return false;
 }
