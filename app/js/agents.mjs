@@ -15,7 +15,7 @@
 import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
-import { factsOf, mockMarker } from './agent-facts.mjs';
+import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
@@ -144,7 +144,7 @@ function paintRow(n, se, depth, fresh = false) {
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
-  const model = f.mock ? '' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
+  const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // The ring shows the state; when a quota comes back is a time no ring can.
@@ -156,10 +156,10 @@ function paintRow(n, se, depth, fresh = false) {
   n.dataset.sig = sig;
   fill(
     n.querySelector('.agent-btn .name'),
-    // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614). Its state is its ring, and in
+    // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614), or “mock” for a scripted one. Its state is its ring, and in
     // words for a screen reader and on hover, with its harness and effort. A second line is only for what there is to
     // read, such as that its last turn ran on others than it’s set to (#60).
-    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), mockMarker(se), model && h('span.agent-model', ` · ${model}`)),
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), h('span.agent-model', ` · ${model}`)),
     h('span.agent-state.sr-only', ` · ${state}`),
     harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
     differs ? h('span.sub', runs) : null,

@@ -84,7 +84,7 @@ test('#60 each agent’s row says its state, the model that answered and the eff
   // Before its first turn, the model and effort it’s set to.
   await seesText(row(page, 'researcher'), 'researcher · Opus 5.5 · idle · Claude Code · high effort');
   // A mock agent has no model or effort.
-  await seesText(row(page, 'critic'), 'critic mock · idle');
+  await seesText(row(page, 'critic'), 'critic · mock · idle');
 });
 
 test('#60 a new last model reaches the row without a reload', async ({ page }) => {
@@ -129,8 +129,9 @@ test('#12 a mock agent is marked in its agent row, rail row and speaker line, an
     arrange.post(app.rt, room.id, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle, text: `A reply from @${handle}.`, status: 'done' });
   }
   await open(page, `#/t/${room.id}`);
-  await markedMock(row(page, 'critic'), 'the agent row says “mock”');
-  await expect(row(page, 'indexer').locator('.mock-tag'), 'a Claude Code agent’s row doesn’t say “mock”').toHaveCount(0);
+  // An agent’s row says it where another’s says its model, so the rows read alike (the owner, 16 December 2026).
+  await expect(row(page, 'critic').locator('.agent-model'), 'the agent row says “mock”').toHaveText(' · mock');
+  await expect(row(page, 'indexer').locator('.agent-model'), 'a Claude Code agent’s row doesn’t say “mock”').toHaveText(' · Opus 5.5');
   // The room’s rail row names all four, and marks the two on the mock.
   await seesText(railWho(page), 'librarian mock, indexer, researcher, critic mock · idle');
   // Speaker lines.
@@ -144,13 +145,12 @@ test('#12 the marker follows the persona: moved to Claude Code, the agent row an
   try {
     real('librarian', { backend: 'claude-code', model: 'claude-opus-5-5', effort: 'low' });
     // Its session keeps the effort it started with; the model was “mock”, so it runs the default.
-    await expect(row(page, 'librarian').locator('.mock-tag'), 'the agent row drops “mock”').toHaveCount(0);
-    await expect(row(page, 'librarian')).toContainText('Opus 5.5');
+    await expect(row(page, 'librarian').locator('.agent-model'), 'the agent row drops “mock”').toHaveText(' · Opus 5.5');
     await seesText(railWho(page), 'librarian, indexer, researcher, critic mock · idle', 'the rail row drops “mock”');
   } finally {
     real('librarian', { backend: 'mock', model: 'mock' });
   }
-  await markedMock(row(page, 'librarian'), 'the agent row says “mock” again');
+  await expect(row(page, 'librarian').locator('.agent-model'), 'the agent row says “mock” again').toHaveText(' · mock');
 });
 
 test('#12 the room’s Members list and the Personas list mark mock agents', async ({ page }) => {
