@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { pressAndWatch } from './press-twice.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -62,18 +63,14 @@ for (const width of [375, 1440])
       expect(item().closed?.by).toBe('person');
     });
 
-test('a double press on a review’s Dismiss presses nothing else in the header, and its place closes up once the pointer moves', async ({ page }) => {
+test('a double press on a review’s Dismiss presses nothing else in the header, and its place closes up after', async ({ page }) => {
   const { on, dismiss } = await asked(page, 'Double press', REVIEW);
-  const full = on.locator('.rv-full-btn');
-  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await dismiss.boundingBox());
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  const menu = await on.locator('.rv-revision').boundingBox();
-  await page.mouse.click(x, y);
+  const { seen } = await pressAndWatch(page, dismiss);
   await expect(dismiss).toHaveCount(0);
-  expect(await on.locator('.rv-revision').boundingBox(), 'nothing moved').toEqual(menu);
-  await page.mouse.click(x, y);
-  await expect(full).toHaveAttribute('aria-label', 'Full screen');
-  await page.mouse.move(x, y + 300);
+  expect(
+    (await seen()).filter((name) => name !== 'Dismiss'),
+    'where Dismiss was, for as long as a double press takes',
+  ).toEqual([null]);
   await expect(on.locator('.press-still')).toHaveCount(0);
 });
 
