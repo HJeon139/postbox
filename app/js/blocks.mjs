@@ -10,6 +10,7 @@ import { onPageOrigin } from '/shared/urls.mjs';
 import { asDrawn, closing } from './block-close.mjs';
 import { draft, drafts } from './block-drafts.mjs';
 import { keepBlockFocus } from './block-focus.mjs';
+import { head } from './block-head.mjs';
 import { invalidBlock } from './block-invalid.mjs';
 import { choiceKeys } from './choice-keys.mjs';
 import { fitChoiceOptions } from './choice-layout.mjs';
@@ -53,18 +54,6 @@ const staleNote = (item) =>
     ? h('span.small.dim.stale-note', { id: `${item.id}-stale`, role: 'status' }, 'Changed', h('span', ' since you first saw it'))
     : null;
 const md = (src, cls = '') => h(`div.md${cls}`, { html: trusted(renderMarkdown(src)) });
-const KIND = {
-  choice: 'Choice',
-  form: 'Form',
-  table: 'Table',
-  progress: 'Progress',
-  card: 'Card',
-  confirm: 'Confirm',
-  image: 'Image',
-  code: 'Code',
-  review: 'Review',
-  app: 'App',
-};
 
 /**
  * @param {object} item  a transcript item of kind "block"
@@ -88,10 +77,6 @@ export function renderBlock(item, ctx) {
   return node;
 }
 
-function head(b, extra = [], kind = KIND[b.type]) {
-  const id = `bt-${b.id}-${Math.random().toString(36).slice(2, 6)}`;
-  return [h('div.block-head', h('span.title.grow', { id }, b.title ?? KIND[b.type]), h('span.kind', kind), ...extra), id];
-}
 const answeredNote = (item) =>
   h('span.answered-note', icon('check', 'i-sm'), `Answered at ${timeOf(item.answer.at)} · only a new block, or an update to it, can ask again`);
 // A result the agent reported on an answered choice, form, confirm or review (#94, #106), under your answer.
