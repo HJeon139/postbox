@@ -54,7 +54,7 @@ export function tickProgress(node) {
 let progressClock = 0;
 export function startProgressClock() {
   if (progressClock) return;
-  progressClock = setInterval(() => {
+  progressClock = window.setInterval(() => {
     const blocks = [...document.querySelectorAll('[data-progress]')].filter(isRunning);
     for (const node of blocks) tickProgress(/** @type {HTMLElement} */ (node));
     if (!blocks.length) {

@@ -16,8 +16,8 @@ export function publish(v) {
   const reading = !v.stuck && v.anchor;
   const next = {
     viewMode: v.stuck ? 'following' : 'reading',
-    viewAnchor: reading ? v.anchor.key : '',
-    viewOffset: reading ? String(Math.round((v.anchor.shown ?? v.anchor.at) * 10) / 10) : '',
+    viewAnchor: reading ? reading.key : '',
+    viewOffset: reading ? String(Math.round((reading.shown ?? reading.at) * 10) / 10) : '',
     viewMoving: v.smoothing ? 'to-end' : '',
   };
   for (const [k, value] of Object.entries(next)) if (v.el.dataset[k] !== value) v.el.dataset[k] = value;

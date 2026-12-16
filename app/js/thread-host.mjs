@@ -13,9 +13,9 @@ import { say, toast } from './ui.mjs';
 
 // ── The transcript ──────────────────────────────────────────────────────────────────────
 
-/** “coder · Stopping on host.example.com: Postbox asked it to stop, and waits for the host to confirm.” @param {any} se */
+/** “coder · Stopping on host.example.com: Postbox asked it to stop, and waits for the host to confirm.” @param {import('/shared/stored-types.mjs').Session} se */
 function hostTurnRow(se) {
-  const name = S().hosts?.[se.remoteTurn?.hostId]?.name ?? 'its host';
+  const name = S().hosts?.[String(se.remoteTurn?.hostId)]?.name ?? 'its host';
   return h(
     'div.host-turn.small',
     h('span.g.g-running', { 'aria-hidden': 'true' }),
@@ -49,7 +49,7 @@ const replyOf = new WeakMap();
 
 /**
  * Marks a reply’s node with what its look on a host depends on (remoteSig) and whose reply it is, as it’s drawn.
- * @param {HTMLElement} node @param {any} it  an agent’s reply
+ * @param {HTMLElement} node @param {import('/shared/stored-types.mjs').Item} it  an agent’s reply
  */
 export function markRemote(node, it) {
   node.dataset.remoteSig = remoteSig(it);
@@ -96,15 +96,15 @@ const KIRO_ARGV_STEP = 'kiro-remote-argv';
  * How a failed reply’s turn on a host ended, when that’s one the design names (#120, “Turn states”): Sign-in needed
  * and Interrupted (the runtime marks the reply with remote.state), or Lost, when Postbox’s link gave up with the turn
  * still there. canResume: it’s the agent’s latest turn there, and waits for Resume. Null for any other failure.
- * @param {any} it
+ * @param {import('/shared/stored-types.mjs').Item} it
  */
 function remoteFailure(it) {
-  const se = S().sessions[it.sessionId];
+  const se = S().sessions[String(it.sessionId)];
   const r = se?.remoteTurn;
   const latest = ranOnHost(se, it.turnId);
   const state = it.remote?.state ?? (r?.state === 'lost' && latest ? 'lost' : null);
   if (state !== 'signin' && state !== 'interrupted' && state !== 'lost') return null;
-  const name = S().hosts?.[it.remote?.hostId ?? r?.hostId]?.name ?? 'its host';
+  const name = S().hosts?.[String(it.remote?.hostId ?? r?.hostId)]?.name ?? 'its host';
   const canResume = state !== 'lost' && latest && r?.state === state && !!r.resume && !busy(se) && se.state !== 'stopping';
   return { state, name, se, canResume };
 }
@@ -113,7 +113,7 @@ export const remoteSig = (it) => {
   if (it.kind !== 'agent' || !it.sessionId) return '';
   const f = it.status === 'failed' ? remoteFailure(it) : null;
   if (f) return [f.state, f.name, f.canResume, f.canResume ? resumeHint(f.se) : ''].join('|');
-  const se = S().sessions[it.sessionId];
+  const se = S().sessions[String(it.sessionId)];
   return ranOnHost(se, it.turnId) ? ['host', ...leftRunning(se)].join('|') : '';
 };
 
@@ -121,7 +121,7 @@ export const remoteSig = (it) => {
  * “Sign-in needed on host.example.com”, “Interrupted on host.example.com”, each with Resume while it waits for it, or
  * “Lost: Postbox can’t reach host.example.com”, which has nothing to resume: the turn may still run there, and
  * Postbox attaches to it again when the host is back. Retry isn’t offered: it would start over, not resume.
- * @param {any} it @param {NonNullable<ReturnType<typeof remoteFailure>>} f @param {string} [threadId]  for Dismiss
+ * @param {import('/shared/stored-types.mjs').Item} it @param {NonNullable<ReturnType<typeof remoteFailure>>} f @param {string} [threadId]  for Dismiss
  */
 function remoteCallout(it, f, threadId) {
   const title =
@@ -167,7 +167,7 @@ function remoteCallout(it, f, threadId) {
 
 /**
  * A failed reply’s callout when its turn on a host ended in a state the design names, else null.
- * @param {any} it @param {string} [threadId]  the transcript's thread, for its Dismiss
+ * @param {import('/shared/stored-types.mjs').Item} it @param {string} [threadId]  the transcript's thread, for its Dismiss
  */
 export function failedOnHost(it, threadId) {
   const f = remoteFailure(it);
@@ -177,7 +177,7 @@ export function failedOnHost(it, threadId) {
 /**
  * How a reply’s turn on a host ended, under the reply: a turn Postbox stopped because it hung says why, with the last
  * output’s time, and Sign-in needed, Interrupted or Lost has a callout of its own, with Dismiss.
- * @param {any} it @param {string} threadId
+ * @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId
  */
 export const hostEnd = (it, threadId) => [
   it.note ? h('span.stopped-tag.hung-note', it.note) : null,
@@ -186,7 +186,7 @@ export const hostEnd = (it, threadId) => [
 
 /**
  * A reply’s steps without the obsolete Kiro CLI argv warning that older stored turns may carry.
- * @param {any} it @returns {[any, any[]]}
+ * @param {Pick<import('/shared/stored-types.mjs').Item, 'activity'>} it @returns {[null, import('/shared/stored-types.mjs').Step[]]}
  */
 export function kiroStep(it) {
   const all = it.activity?.steps ?? [];
@@ -199,10 +199,10 @@ const leftRunning = (se) => (se?.jobs ?? []).filter((/** @type {any} */ j) => j.
 
 /**
  * In place of a background job’s Stop, while its turn on a host runs: the daemon stops the turn as a whole. Null
- * otherwise. @param {any} it @param {string} [job]
+ * otherwise. @param {import('/shared/stored-types.mjs').Item} it @param {string} [job]
  */
 export function jobHostNote(it, job) {
-  const se = S().sessions[it.sessionId];
+  const se = S().sessions[String(it.sessionId)];
   if (leftRunning(se).includes(job)) return null;
   const host = ranOnHost(se, it.turnId) ? hostOf(se) : null;
   return host ? h('span.small.dim.job-host', `A job on a host stops with its turn. Stop ${se.handle} to stop it.`) : null;
@@ -211,12 +211,13 @@ export function jobHostNote(it, job) {
 /**
  * A `!` command run here while the agent works on a host: the line that says so, on a line of its own so the output
  * starts with the command’s, and its output without the line the runtime put first for the agents.
- * @param {any} it @param {boolean} running @returns {{ where: any, text: string }}
+ * @param {import('/shared/stored-types.mjs').Item} it @param {boolean} running @returns {{ where: HTMLElement | null, text: string | undefined }}
  */
 export function ranHere(it, running) {
+  const text = String(it.text ?? '');
   const first = it.notOn ? `! commands run on this computer, not on ${it.notOn}.` : '';
   return {
     where: first ? h('p.small.cmd-where', `${running ? 'Running' : 'Ran'} on this computer, not on ${it.notOn}.`) : null,
-    text: first && String(it.text ?? '').startsWith(`${first}\n`) ? it.text.slice(first.length + 1) : it.text,
+    text: first && text.startsWith(`${first}\n`) ? text.slice(first.length + 1) : it.text,
   };
 }

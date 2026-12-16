@@ -48,7 +48,7 @@ function select(f, d, common, v) {
         },
       },
       h('option', { value: '' }, 'Choose…'),
-      f.options.map((o) => h('option', { value: o.id, selected: v === o.id }, o.description ? `${o.label} — ${o.description}` : o.label)),
+      (f.options ?? []).map((o) => h('option', { value: o.id, selected: v === o.id }, o.description ? `${o.label} — ${o.description}` : o.label)),
     ),
     icon('down'),
   );

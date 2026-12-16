@@ -77,7 +77,7 @@ export function keepBlockFocus(itemId, from, to) {
   const want = pending.get(itemId);
   if (!want) return () => {};
   if (want.line !== null && want.on !== to) {
-    const [c] = followLines([{ line: want.line }], want.on, to);
+    const [c] = followLines([/** @type {{ line: number, moved?: boolean }} */ ({ line: want.line })], want.on, to);
     if (c.moved || typeof c.line !== 'number') {
       pending.delete(itemId);
       return () => {};

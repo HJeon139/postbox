@@ -111,6 +111,9 @@ export function saveRefused(e, run, p, paintRun, runBox) {
     run.placeError = e.message;
     paintRun();
     if (!runBox.querySelector('#pe-where-err')) toast({ title: 'Couldn’t save', text: e.message, level: 'blocking' });
-    else runBox.querySelector('#pe-where')?.focus();
+    else {
+      const where = /** @type {HTMLElement | null} */ (runBox.querySelector('#pe-where'));
+      where?.focus();
+    }
   } else toast({ title: 'Couldn’t save', text: e.message, level: 'blocking' });
 }

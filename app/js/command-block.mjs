@@ -9,7 +9,7 @@ import { toast } from './ui.mjs';
 /**
  * A `!command` you ran (#67): the command line, where it ran, its output as it streams (the last 64 KB, saying when
  * earlier output was cut), Stop while it runs, then the exit code and how long it took. The agents read it on their
- * next turn.
+ * next turn. @param {import('/shared/stored-types.mjs').CommandItem} it @param {{ threadId: string }} ctx
  */
 export function commandBlock(it, ctx) {
   const running = it.status === 'running';

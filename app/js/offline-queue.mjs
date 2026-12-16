@@ -39,7 +39,10 @@ export function paintOfflineQueue(container, messages, { wait = 'connection', se
     ...(more > 0 ? [h('div.queued.small.dim', { dataset: { key: 'offline-more' } }, moreText)] : []),
     ...(slow ? [slowLine(sendNow)] : []),
   );
-  if (focused) (container.querySelector('.outbox-slow button') ?? input)?.focus({ preventScroll: true });
+  if (focused) {
+    const button = /** @type {HTMLButtonElement | null} */ (container.querySelector('.outbox-slow button'));
+    (button ?? input)?.focus({ preventScroll: true });
+  }
 }
 
 /** The line past the quick tries. The page saw only that no answer came, so it says that, not why. */

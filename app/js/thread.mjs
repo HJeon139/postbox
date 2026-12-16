@@ -114,12 +114,12 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   // Above them, a turn on a host Postbox asked to stop and the host hasn’t confirmed it stopped (#120).
   const hostTurns = hostTurnsList(threadId);
 
-  const draw = (it, prev) => {
+  const draw = (/** @type {import('/shared/stored-types.mjs').Item} */ it, /** @type {import('/shared/stored-types.mjs').Item | null | undefined} */ prev) => {
     const ctx = { threadId, kind: S().threads[threadId]?.kind, rerender: () => redrawForPerson(it.id), answered };
     const node = renderItem(it, prev, ctx);
     messageActions(node, it, ctx);
     node.dataset.key = it.id;
-    const drawn = S().apps[drawnApp(it)];
+    const drawn = S().apps[String(drawnApp(it))];
     if (drawn) node.dataset.appSig = appSig(drawn);
     if (it.kind === 'agent') markRemote(node, it);
     noteDrawn(node, it, prev);
@@ -129,7 +129,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     return node;
   };
   // An item whose drawing throws shows as a line that says so, and the rest draw (item-boundary.mjs).
-  const render = (it, prev) => drawnOr(it, () => draw(it, prev), { article: !inPanel });
+  const render = (/** @type {import('/shared/stored-types.mjs').Item} */ it, /** @type {import('/shared/stored-types.mjs').Item | null | undefined} */ prev) =>
+    drawnOr(it, () => draw(it, prev), { article: !inPanel });
   const rerender = (id) => {
     const list = itemsOf(threadId);
     const i = placeIn(threadId, id);
@@ -166,16 +167,20 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     rerender(id);
   };
   /** The item at i follows another item now: its speaker line, in place where it can be, else the item drawn again. */
-  const speakerLine = (/** @type {any[]} */ list, /** @type {number} */ i) =>
+  const speakerLine = (/** @type {import('/shared/stored-types.mjs').Item[]} */ list, /** @type {number} */ i) =>
     moveSpeakerLine(nodes.get(list[i].id), list[i], list[i - 1], threadId) || rerender(list[i].id);
   // The nodes a rebuild keeps where they are, while it runs (resync-keep.mjs, #987).
   let held = new Map();
-  const mountAt = (/** @type {any[]} */ list, /** @type {number} */ i) => {
+  const mountAt = (/** @type {import('/shared/stored-types.mjs').Item[]} */ list, /** @type {number} */ i) => {
     const n = held.has(list[i].id) ? standIn(list[i].id) : render(list[i], list[i - 1]);
     nodes.set(list[i].id, n);
     return n;
   };
-  const appendNew = (/** @type {any[]} */ list, /** @type {number} */ i, /** @type {HTMLElement | null} */ drawn = null) => {
+  const appendNew = (
+    /** @type {import('/shared/stored-types.mjs').Item[]} */ list,
+    /** @type {number} */ i,
+    /** @type {HTMLElement | null} */ drawn = null,
+  ) => {
     if (drawn) nodes.set(list[i].id, drawn);
     // Drawn, it’s at the end already: put there again, its frames would load again.
     const n = drawn ?? el.appendChild(mountAt(list, i));
@@ -398,51 +403,59 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
 }
 
+/**
+ * @param {import('/shared/stored-types.mjs').Item} it @param {import('/shared/stored-types.mjs').Item | null | undefined} prev
+ * @param {{ threadId: string, kind?: string, rerender: () => void, answered: () => void }} ctx
+ */
 function renderItem(it, prev, ctx) {
   const showWho = namesSpeaker(it, prev, ctx.threadId);
   switch (it.kind) {
     case 'user': {
+      const user = /** @type {import('/shared/stored-types.mjs').UserItem} */ (it);
       return h(
         'div.col.turn.me',
-        showWho ? who(it, { you: true }) : null,
+        showWho ? who(user, { you: true }) : null,
         h(
           'div.me-card',
-          h('div.md', { html: trusted(renderMarkdown(it.text, { mentions: handles() })) }),
-          it.attachments?.length ? h('div.attachments', it.attachments.map(attChip)) : null,
+          h('div.md', { html: trusted(renderMarkdown(user.text ?? '', { mentions: handles() })) }),
+          user.attachments?.length ? h('div.attachments', user.attachments.map(attChip)) : null,
         ),
         // Removed from every agent’s queue before one read it (#1404): it stays where it was said, marked.
-        it.removed ? h('span.stopped-tag', 'Removed before any agent read it') : wentToAllNote(it),
+        user.removed
+          ? h('span.stopped-tag', 'Removed before any agent read it')
+          : wentToAllNote(/** @type {import('/shared/stored-types.mjs').UserItem} */ (user)),
       );
     }
     case 'agent': {
+      const reply = /** @type {import('/shared/stored-types.mjs').AgentItem} */ (it);
       // Replayed whole from the host after a restart (#120), or only steps whose record shows with the words: nothing.
-      if (drawsNothing(it, ctx.threadId)) return h('div.col.replaced', { hidden: true });
+      if (drawsNothing(reply, ctx.threadId)) return h('div.col.replaced', { hidden: true });
       const node = h(
         'div.col.turn',
-        showWho ? who(it, ctx) : null,
-        ...activityParts(it, ctx.threadId),
-        it.text || it.status === 'streaming' ? h('div.md') : null,
-        amendedNote(it),
+        showWho ? who(reply, ctx) : null,
+        ...activityParts(reply, ctx.threadId),
+        reply.text || reply.status === 'streaming' ? h('div.md') : null,
+        amendedNote(reply),
         // What the turn changed, ran and published, under its last reply (#132, #195), leading to Work.
-        it.work ? workChip(it, ctx) : null,
-        hostEnd(it, ctx.threadId),
-        wentBackNote(it),
-        wentToAllNote(it),
-        it.status === 'stopped' && !it.note ? stoppedTag(it) : null,
-        it.processStopped && it.status !== 'stopped' ? processStoppedTag(it) : null,
-        it.status === 'failed' && !failedOnHost(it) ? failedCallout(ctx.threadId, it, failureText(it.error)) : null,
-        it.status === 'retried' ? h('span.stopped-tag', 'Retried below') : null,
-        it.sources?.length
+        reply.work ? workChip(reply, ctx) : null,
+        hostEnd(reply, ctx.threadId),
+        wentBackNote(reply),
+        wentToAllNote(/** @type {import('/shared/stored-types.mjs').AgentItem} */ (reply)),
+        reply.status === 'stopped' && !reply.note ? stoppedTag(reply) : null,
+        reply.processStopped && reply.status !== 'stopped' ? processStoppedTag(reply.processStopped) : null,
+        reply.status === 'failed' && !failedOnHost(reply) ? failedCallout(ctx.threadId, it, failureText(reply.error)) : null,
+        reply.status === 'retried' ? h('span.stopped-tag', 'Retried below') : null,
+        reply.sources?.length
           ? h(
               'details.sources',
               { open: true },
-              h('summary', `Sources · ${it.sources.length}`),
+              h('summary', `Sources · ${reply.sources.length}`),
               h(
                 'ol',
-                it.sources.map((s, i) =>
+                reply.sources.map((s, i) =>
                   h(
                     'li',
-                    { id: `src-${it.id}-${i + 1}` },
+                    { id: `src-${reply.id}-${i + 1}` },
                     s.authors ? `${s.authors.split(',')[0]}${s.authors.includes(',') ? ' et al.' : ''} ` : '',
                     s.year ? `(${s.year}). ` : '',
                     h('i', s.title),
@@ -457,41 +470,51 @@ function renderItem(it, prev, ctx) {
       const box = node.querySelector(':scope > .md');
       if (box) {
         paintAgentMarkdown(box, it, ctx.threadId);
-        if (it.status !== 'streaming') queueMicrotask(() => enhanceMarkdown(box));
+        if (reply.status !== 'streaming') queueMicrotask(() => enhanceMarkdown(box));
       }
       return node;
     }
     case 'block': {
-      if (it.valid && it.block.type === 'app') {
+      const blockItem = /** @type {import('/shared/stored-types.mjs').BlockItem} */ (it);
+      if (blockItem.valid && blockItem.block?.type === 'app') {
         // Named like any other block (#88). Only the agent that wrote an app can update it, so this is also who
         // made each version.
-        return h('div.wide', showWho ? h('div.col', who(it, ctx)) : null, renderAppItem(it, ctx), it.work ? workChip(it, ctx) : null);
+        return h(
+          'div.wide',
+          showWho ? h('div.col', who(blockItem, ctx)) : null,
+          renderAppItem(blockItem, ctx),
+          blockItem.work ? workChip(blockItem, ctx) : null,
+        );
       }
       // revision: the one the person answered (#123); a card’s or table’s action doesn’t say.
       const act = async (action, values, revision) => {
         // An app review’s answer, a dismissal too (#2217), says which version of its app the page shows: the one it’s
         // measured against (#2214).
-        const sent = it.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(it.block, false) } : values;
-        const r = await api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action, values: sent, revision });
+        const sent =
+          blockItem.block?.format === 'app' && ['submit', 'dismiss'].includes(action) ? { ...values, shownVersion: versionOf(blockItem.block, false) } : values;
+        const r = await api(`/api/threads/${ctx.threadId}/items/${blockItem.id}/act`, { action, values: sent, revision });
         // A thread’s resolve or reopen keeps focus on the thread’s control (#2215); an answer hands it to the composer.
         if (action !== '@status') ctx.answered();
         return r;
       };
-      return h('div.col.turn', showWho ? who(it, ctx) : null, renderBlock(it, { ...ctx, act }), it.work ? workChip(it, ctx) : null);
+      return h('div.col.turn', showWho ? who(blockItem, ctx) : null, renderBlock(blockItem, { ...ctx, act }), blockItem.work ? workChip(blockItem, ctx) : null);
     }
-    case 'voice':
+    case 'voice': {
+      const voice = /** @type {import('/shared/stored-types.mjs').VoiceItem} */ (it);
       // An app’s summary is its own wording, so it shows beside your line as a quote from the app, never in your
       // voice (#51).
       return h(
         'div.col.turn.me',
-        h('span.voice', icon('thread', 'i-sm'), it.text),
-        it.quote ? h('span.app-says', 'The app’s summary: ', h('q', it.quote)) : null,
+        h('span.voice', icon('thread', 'i-sm'), voice.text),
+        voice.quote ? h('span.app-says', 'The app’s summary: ', h('q', voice.quote)) : null,
       );
+    }
     case 'shared': {
+      const shared = /** @type {import('/shared/stored-types.mjs').SharedItem} */ (it);
       // A reply or a summary sent back from a topic or side thread, by you or by an agent itself (#128, #382). Its agents
       // read it at the start of their next turn. It’s drawn as an agent’s reply is (#99), with the glossary of the
       // thread it was written in while that thread is there, and its terms look their cards up there too.
-      const from = S().threads[it.fromThreadId] ? it.fromThreadId : ctx.threadId;
+      const from = S().threads[String(shared.fromThreadId)] ? String(shared.fromThreadId) : ctx.threadId;
       const node = h(
         'div.col.turn',
         h(
@@ -501,15 +524,15 @@ function renderItem(it, prev, ctx) {
             icon('thread', 'i-sm'),
             h(
               'span.grow',
-              it.summary ? 'Summary of the thread ' : 'From the thread ',
-              h('b', `“${it.fromTitle}”`),
-              ` · ${it.agent ? `posted by ${it.handle}` : it.handle || 'you'}`,
+              shared.summary ? 'Summary of the thread ' : 'From the thread ',
+              h('b', `“${shared.fromTitle}”`),
+              ` · ${shared.agent ? `posted by ${shared.handle}` : shared.handle || 'you'}`,
             ),
-            S().threads[it.fromThreadId] ? h('a.small', { href: hrefOf(it.fromThreadId) }, 'Open thread') : null,
+            S().threads[String(shared.fromThreadId)] ? h('a.small', { href: hrefOf(String(shared.fromThreadId)) }, 'Open thread') : null,
           ),
-          h('div.md', { html: trusted(agentMarkdown(it, from)), dataset: { thread: from } }),
+          h('div.md', { html: trusted(agentMarkdown(shared, from)), dataset: { thread: from } }),
         ),
-        wentToAllNote(it),
+        wentToAllNote(shared),
       );
       const box = node.querySelector('.shared-card > .md');
       markTerms(box, from);
@@ -517,27 +540,27 @@ function renderItem(it, prev, ctx) {
       return node;
     }
     case 'system':
-      return systemLine(it, ctx);
+      return systemLine(/** @type {import('/shared/stored-types.mjs').SystemItem} */ (it), ctx);
     case 'sidelink':
-      return sideLine(it, ctx);
+      return sideLine(/** @type {import('/shared/stored-types.mjs').SideLinkItem} */ (it), ctx);
     case 'hop':
-      return hopBlock(it, ctx);
+      return hopBlock(/** @type {import('/shared/stored-types.mjs').HopItem} */ (/** @type {unknown} */ (it)), ctx);
     case 'permission':
-      return permissionBlock(it, ctx);
+      return permissionBlock(/** @type {import('/shared/stored-types.mjs').PermissionItem} */ (it), ctx);
     case 'command':
-      return commandBlock(it, ctx);
+      return commandBlock(/** @type {import('/shared/stored-types.mjs').CommandItem} */ (it), ctx);
     case 'denial':
-      return denialBlock(it, ctx);
+      return denialBlock(/** @type {import('/shared/stored-types.mjs').DenialItem} */ (it), ctx);
     case 'toolask':
-      return toolAskBlock(it, ctx);
+      return toolAskBlock(/** @type {import('/shared/stored-types.mjs').ToolAskItem} */ (it), ctx);
     case 'viewask':
-      return viewAskBlock(it, ctx);
+      return viewAskBlock(/** @type {import('/shared/stored-types.mjs').ViewAskItem} */ (it), ctx);
     case 'allowedcall':
-      return allowedCallLine(it, ctx);
+      return allowedCallLine(/** @type {import('/shared/stored-types.mjs').AllowedCallItem} */ (it), ctx);
     case 'moved':
-      return movedLine(it, ctx);
+      return movedLine(/** @type {import('/shared/stored-types.mjs').MovedItem} */ (it), ctx);
     case 'proposal':
-      return proposalBlock(it, ctx, showWho);
+      return proposalBlock(/** @type {import('/shared/stored-types.mjs').ProposalItem} */ (it), ctx, showWho);
     default:
       // A kind this Postbox no longer draws, from an older data folder, shows the plain line the server gave it.
       return h('div.col.small.dim', typeof it.text === 'string' ? it.text : `Unknown item “${it.kind}”.`);
@@ -545,11 +568,12 @@ function renderItem(it, prev, ctx) {
 }
 
 /** A turn’s list from the work ledger (#132, #195), leading to Work, headed by its line unless its record says it. */
+/** @param {import('/shared/stored-types.mjs').Item} it @param {{threadId: string}} ctx */
 function workChip(it, ctx) {
   const t = S().threads[ctx.threadId];
   const conv = (t?.kind === 'side' || t?.kind === 'topic') && t.parentId ? t.parentId : ctx.threadId;
   const s = S();
-  const folders = [s.projects?.[s.threads[conv]?.projectId]?.folder, s.personas?.[s.sessions?.[it.sessionId]?.personaId]?.folder];
+  const folders = [s.projects?.[String(s.threads[conv]?.projectId)]?.folder, s.personas?.[String(s.sessions?.[String(it.sessionId)]?.personaId)]?.folder];
   return workList(it, conv, folders, !hasRecord(it, ctx.threadId));
 }
 
@@ -562,6 +586,7 @@ function failureText(msg = 'This reply didn’t finish.') {
  * Where an app or a block was before an update brought it to the newest point (#49, #92): one line that leads to it.
  * There’s one live copy, below; this only says it moved.
  */
+/** @param {import('/shared/stored-types.mjs').MovedItem} it @param {{ threadId: string }} ctx */
 function movedLine(it, ctx) {
   const live = placeIn(ctx.threadId, it.itemId) >= 0;
   const line = h(
@@ -575,7 +600,7 @@ function movedLine(it, ctx) {
             type: 'button',
             // The name starts with the words on the button, so saying what you see presses it (WCAG 2.5.3).
             'aria-label': `Go to it: ${it.title}`,
-            onclick: (e) => goToItem(e, it.itemId),
+            onclick: (e) => goToItem(e, /** @type {string} */ (it.itemId)),
           },
           'Go to it',
         )
@@ -593,8 +618,13 @@ const BACKEND_NAMES = {
   mock: 'Mock agent',
 };
 
+/** @param {import('/shared/stored-types.mjs').ProposalItem} it @param {{ threadId: string, kind?: string }} ctx @param {boolean} showWho */
 function proposalBlock(it, ctx, showWho) {
   const p = it.proposal;
+  if (!p) throw new Error('Proposed teammate is missing.');
+  if (!Array.isArray(p.tools)) throw new Error('Proposed tools are missing.');
+  if (!Array.isArray(it.extraTools)) throw new Error('Extra tools are missing.');
+  const extraTools = it.extraTools;
   const open = it.status === 'open';
   const act = (action) =>
     api(`/api/threads/${ctx.threadId}/items/${it.id}/act`, { action })
@@ -613,20 +643,20 @@ function proposalBlock(it, ctx, showWho) {
         h(
           'dl.facts',
           h('dt', 'Runs on'),
-          h('dd', BACKEND_NAMES[S().personas[S().sessions[it.sessionId]?.personaId]?.backend] ?? 'Mock agent', ', asking before anything risky'),
+          h('dd', BACKEND_NAMES[S().personas[S().sessions[String(it.sessionId)]?.personaId]?.backend] ?? 'Mock agent', ', asking before anything risky'),
           h('dt', 'Tools'),
           h(
             'dd',
             h(
               'div.chips',
-              p.tools.map((t) => h('span.pill', { style: it.extraTools.includes(t) ? { borderColor: 'var(--accent)' } : {} }, h('b', { class: 'mono' }, t))),
+              p.tools.map((t) => h('span.pill', { style: extraTools.includes(t) ? { borderColor: 'var(--accent)' } : {} }, h('b', { class: 'mono' }, t))),
             ),
-            it.extraTools.length
+            extraTools.length
               ? h(
                   'span.err',
                   { style: { color: 'var(--accent)' } },
                   icon('warn'),
-                  `${it.extraTools.join(', ')} ${it.extraTools.length === 1 ? 'is' : 'are'} more than ${it.handle} has. Creating ${p.handle} grants ${it.extraTools.length === 1 ? 'it' : 'them'}.`,
+                  `${extraTools.join(', ')} ${extraTools.length === 1 ? 'is' : 'are'} more than ${it.handle} has. Creating ${p.handle} grants ${extraTools.length === 1 ? 'it' : 'them'}.`,
                 )
               : null,
           ),

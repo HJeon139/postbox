@@ -15,7 +15,7 @@ const DONE = Object.freeze({
   declined: ['x', 'Not downloaded. Agents can’t see their apps. Postbox asks again in a week.'],
 });
 
-/** @param {any} it @param {{ threadId: string }} ctx */
+/** @param {import('/shared/stored-types.mjs').ViewAskItem} it @param {{ threadId: string }} ctx */
 export function viewAskBlock(it, ctx) {
   const open = it.status === 'open';
   const act = (action) =>
@@ -23,7 +23,7 @@ export function viewAskBlock(it, ctx) {
       .then(focusComposer)
       .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   const titleId = `va-${it.id}`;
-  const done = DONE[it.status];
+  const done = DONE[String(it.status)];
   return h(
     'div.col.block',
     { role: 'group', 'aria-labelledby': titleId, class: open ? '' : 'answered', style: open ? { borderColor: 'var(--accent)' } : {} },

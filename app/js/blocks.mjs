@@ -31,7 +31,7 @@ import { sortedRows } from './table-sort.mjs';
 // The answer says which revision it’s for, so one the agent replaced before the page drew it is refused instead of
 // landing on text they didn’t see. When the page draws a newer revision, it says so at once, with the diff from the
 // text they saw (stale), and their next click answers what’s on screen: a change never costs a click to find out.
-/** @type {Map<string, { revision: number, block: any, stale: { block: any, revision: number } | null }>} */
+/** @type {Map<string, { revision: number, block: unknown, stale: { block: unknown, revision: number } | null }>} */
 const seen = new Map();
 function track(item) {
   if (!ASKING.has(item.block.type) || item.answered) return void seen.delete(item.id);
@@ -56,13 +56,13 @@ const staleNote = (item) =>
 const md = (src, cls = '') => h(`div.md${cls}`, { html: trusted(renderMarkdown(src)) });
 
 /**
- * @param {object} item  a transcript item of kind "block"
- * @param {{ act(action, values): Promise<any>, threadId: string }} ctx
+ * @param {import('/shared/stored-types.mjs').Item} item  a transcript item of kind "block"
+ * @param {{ act(action, values): Promise<unknown>, threadId: string }} ctx
  */
 export function renderBlock(item, ctx) {
-  if (!item.valid) return invalidBlock(item);
+  if (!item.valid || !item.block?.type) return invalidBlock(item);
   item = whole(item);
-  const b = item.block;
+  const b = /** @type {{ type: string }} */ (item.block);
   track(item);
   // An agent’s update keeps the person’s focus on the same control (#2241). A review notes its own: its lines move.
   if (b.type !== 'review') requestAnimationFrame(keepBlockFocus(item.id));
@@ -125,7 +125,8 @@ const RENDER = {
     const node = h('div', { class: done ? 'answered' : '', 'aria-labelledby': titleId });
     // A pick re-renders the block; focus goes back to the same option so the keyboard keeps its place.
     const rerender = () => {
-      const n = node.contains(document.activeElement) ? document.activeElement.dataset.n : null;
+      const active = /** @type {HTMLElement | null} */ (document.activeElement);
+      const n = node.contains(active) ? active?.dataset.n : null;
       const next = renderBlock(item, ctx);
       node.replaceWith(next);
       if (n) next.querySelector(`.chip[data-n="${n}"]`)?.focus();

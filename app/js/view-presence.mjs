@@ -18,5 +18,5 @@ export function reportView(threadId, conversationOf) {
     if (side) fetch(`/api/threads/${side}/view`, { method: 'POST' }).catch(() => {});
   };
   ping();
-  viewTimer = setInterval(ping, 10000);
+  viewTimer = window.setInterval(ping, 10000);
 }

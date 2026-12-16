@@ -7,6 +7,7 @@ import { openDialog, toast } from './ui.mjs';
 export function confirmRestore(threadId, f) {
   const by = f.handles.join(', ');
   const name = f.rel.replace(/^.*\//, '');
+  /** @type {ReturnType<typeof openDialog> | null} */
   let dlg = null;
   const go = async (button) => {
     button.disabled = true;

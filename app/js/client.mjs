@@ -45,6 +45,7 @@ export const client = {
   epoch: '',
   // Whether the server can save changes, and why not (ST-3): { writable, cause: { code, message } | null, lost, warning,
   // retrying, savedThrough }, from /api/state and then the stream’s `status` frames (app/js/store-line.mjs).
+  /** @type {{ writable: boolean, cause: { code?: string, message?: string } | null, warning?: string | null, retrying: boolean, savedThrough: number } | null} */
   store: null,
   connection: 'connecting',
   attempts: 0,
@@ -124,7 +125,7 @@ function hear(t, e) {
   }
   const data = JSON.parse(e.data);
   // An item’s change applies only to a range the page holds (app/js/item-ranges.mjs).
-  const verdict = t.startsWith('item.') ? gate(client.state, client.ranges, t, data, seq) : 'apply';
+  const verdict = t.startsWith('item.') ? gate(S(), client.ranges, t, data, seq) : 'apply';
   client.seq = seq || client.seq;
   if (verdict === 'reload') client.emit({ type: 'range.stale', data: { threadId: data.threadId } });
   if (verdict === 'beyond') client.emit({ type: 'item.beyond', data: { threadId: data.threadId, item: data.item } });
@@ -281,6 +282,7 @@ export const hrefOf = (threadId) => {
 /** A thread’s whole address, to share (#121): Copy link and the composer’s # give it, and an agent reads its id. */
 export const threadLink = (threadId) => new URL(hrefOf(threadId), location.href).href;
 export const sessionsOf = (threadId) => (S().threads[threadId]?.members ?? []).map((id) => S().sessions[id]).filter(Boolean);
+/** @returns {import('/shared/stored-types.mjs').Item[]} */
 export const itemsOf = (threadId) => S().items[threadId] ?? [];
 /** @type {import('/shared/thread-header.mjs').ThreadHeader} */
 const NO_HEADER = Object.freeze({ count: 0, lastAt: null, speakers: [], asks: [], blocks: {} });

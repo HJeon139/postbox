@@ -55,7 +55,7 @@ function load(threadId, query, how) {
       if (r) r.loads = Math.max(0, r.loads - 1);
       return refused;
     }
-    const stale = place(client.state, ranges, answer, how);
+    const stale = place(S(), ranges, answer, how);
     client.emit({ type: 'range', data: { threadId, how } });
     if (stale) void load(threadId, `?limit=${PAGE}`, 'replace');
   };
@@ -81,7 +81,7 @@ function release(threadId) {
   client.open.delete(threadId);
   queues.delete(threadId);
   tails.delete(threadId);
-  forget(client.state, client.ranges, threadId);
+  forget(S(), client.ranges, threadId);
   forgetWork(client.state, threadId);
   reopen();
 }
@@ -107,7 +107,9 @@ export function openThread(threadId) {
   // Around where the person was, when the page loaded itself (page-place.mjs). Gone since, it opens as it would.
   const at = windowOn() ? placedAt(threadId) : null;
   if (!at) return void load(threadId, latest, 'replace');
-  void load(threadId, `?around=${encodeURIComponent(at)}&limit=${PAGE}&${rest}`, 'replace').then((why) => why === 'gone' && load(threadId, latest, 'replace'));
+  void load(threadId, `?around=${encodeURIComponent(at)}&limit=${PAGE}&${rest}`, 'replace').then((why) => {
+    if (why === 'gone') return load(threadId, latest, 'replace');
+  });
 }
 
 /**
@@ -146,7 +148,7 @@ export async function whenLoaded(threadId) {
 export async function toFirst(threadId) {
   if (!client.open.has(threadId)) return;
   // The head kept since the conversation opened, when there's one: Home with no load.
-  if (placeHead(client.state, client.ranges, threadId, client.seq)) {
+  if (placeHead(S(), client.ranges, threadId, client.seq)) {
     const anchor = S().items[threadId][0]?.id;
     client.emit({ type: 'range', data: { threadId, how: 'replace', anchor } });
   } else await load(threadId, `?first&limit=${PAGE}`, 'replace');
@@ -158,7 +160,7 @@ export async function toFirst(threadId) {
  */
 export async function toLast(threadId) {
   if (!client.open.has(threadId)) return;
-  if (!placeTail(client.state, client.ranges, threadId, client.seq)) return refresh(threadId);
+  if (!placeTail(S(), client.ranges, threadId, client.seq)) return refresh(threadId);
   const anchor = S().items[threadId].at(-1)?.id;
   client.emit({ type: 'range', data: { threadId, how: 'replace', anchor } });
 }
@@ -240,7 +242,7 @@ function opened(threadId, wanted) {
  * leaving the jump to say the item wasn’t there (#2100). Resolves true once it’s held; 'gone' when the server has no
  * such item there; 'failed' when its load failed; false when the jump stopped being wanted.
  * @param {string | null | undefined} threadId @param {string} itemId @param {Wanted} [wanted]
- * @returns {Promise<boolean | 'gone' | 'failed'>}
+ * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */
 export async function reach(threadId, itemId, wanted = wantedFor(3000)) {
   if (!threadId) return false;
@@ -249,7 +251,7 @@ export async function reach(threadId, itemId, wanted = wantedFor(3000)) {
   await queues.get(threadId);
   if (held() || !client.open.has(threadId)) return held();
   // Kept since the conversation opened, around an ask or at an end: placed with no load.
-  if (placeAround(client.state, client.ranges, threadId, itemId, client.seq)) {
+  if (placeAround(S(), client.ranges, threadId, itemId, client.seq)) {
     client.emit({ type: 'range', data: { threadId, how: 'replace', anchor: itemId } });
     return true;
   }

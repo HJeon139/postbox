@@ -12,10 +12,12 @@ import { apply } from '/shared/state.mjs';
 import { heldCopy, keepAsks, keepHead, keepTail, keptTail } from './kept-items.mjs';
 
 /**
+ * @typedef {import('/shared/stored-types.mjs').Item} Item
+ * @typedef {import('/shared/stored-types.mjs').State} State
  * @typedef {{ type: string, data: any, seq: number, applied: boolean }} Heard
- * @typedef {{ id: string, start: number, items: any[] }} AskRange
- * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, replaces?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, any[]> }, head?: any[], tail?: any[], asks?: AskRange[], shown?: string }} Range
- * @typedef {{ threadId: string, seq: number, start: number, total: number, items: any[], head?: any[], asks?: AskRange[], epoch?: string }} Answer
+ * @typedef {{ id: string, start: number, items: Item[] }} AskRange
+ * @typedef {{ start: number, total: number, seq: number, loads: number, joins?: number, replaces?: number, turn?: number, heard: Heard[], beyond?: { items: Record<string, Item[]> }, head?: Item[], tail?: Item[], asks?: AskRange[], shown?: string }} Range
+ * @typedef {{ threadId: string, seq: number, start: number, total: number, items: Item[], head?: Item[], asks?: AskRange[], epoch?: string }} Answer
  */
 
 /** A conversation’s items from the server: the latest, or before, after or around an item. @param {string} threadId @param {string} [query] */
@@ -29,7 +31,7 @@ export async function fetchRange(threadId, query = '') {
   return /** @type {Promise<Answer>} */ (r.json());
 }
 
-/** Whether a range reaches the conversation’s newest item. @param {any[]} list @param {Range} r */
+/** Whether a range reaches the conversation’s newest item. @param {Item[]} list @param {Range} r */
 export const atEnd = (list, r) => r.start + list.length >= r.total;
 
 /**
@@ -38,7 +40,7 @@ export const atEnd = (list, r) => r.start + list.length >= r.total;
  * keepBeyond), draw a moved item's stub where the item was and keep the item apart, as an add (an item moved past
  * the range's end, 'moved'), or load the latest range again (an item moved to an end the range holds, from a place it
  * doesn’t). Keeps the event while a load is in flight.
- * @param {any} state @param {Map<string, Range>} ranges @param {string} type @param {any} d @param {number} seq
+ * @param {State} state @param {Map<string, Range>} ranges @param {string} type @param {any} d @param {number} seq
  * @returns {'apply' | 'skip' | 'reload' | 'beyond' | 'moved'}
  */
 export function gate(state, ranges, type, d, seq) {
@@ -113,7 +115,7 @@ export function landed(r, how, turn) {
  * Puts the kept head in place as the range, as a load of the first items would, with no load: says whether it could
  * (there's a head, and no load in flight whose events it would have to wait for, replacing). The range it replaces, if
  * it held the newest items, is kept as the tail, for End.
- * @param {any} state @param {Map<string, Range>} ranges @param {string} threadId @param {number} seq  the page's place
+ * @param {State} state @param {Map<string, Range>} ranges @param {string} threadId @param {number} seq  the page's place
  */
 export function placeHead(state, ranges, threadId, seq) {
   const r = ranges.get(threadId);
@@ -130,7 +132,7 @@ export function placeHead(state, ranges, threadId, seq) {
  * Puts the items kept around an item in place as the range, with no load, for a jump to it: the head or the tail when
  * they hold it, else the range kept around one of the asks. Says whether it could. The range it replaces is kept as the
  * tail, if it held the newest items, or the head, if it held the first.
- * @param {any} state @param {Map<string, Range>} ranges @param {string} threadId @param {string} itemId @param {number} seq
+ * @param {State} state @param {Map<string, Range>} ranges @param {string} threadId @param {string} itemId @param {number} seq
  */
 export function placeAround(state, ranges, threadId, itemId, seq) {
   const r = ranges.get(threadId);
@@ -152,7 +154,7 @@ export function placeAround(state, ranges, threadId, itemId, seq) {
 /**
  * Puts the kept tail back as the range, with no load, as End: says whether it could. The range it replaces, the first
  * items, is kept as the head again, for the next Home.
- * @param {any} state @param {Map<string, Range>} ranges @param {string} threadId @param {number} seq  the page's place
+ * @param {State} state @param {Map<string, Range>} ranges @param {string} threadId @param {number} seq  the page's place
  */
 export function placeTail(state, ranges, threadId, seq) {
   const r = ranges.get(threadId);
@@ -202,7 +204,7 @@ export function showBeyond(r, threadId, id) {
   return item;
 }
 
-/** @param {any} state @param {Range} r @param {string} type @param {any} d @param {number} seq @returns {'apply' | 'skip' | 'reload' | 'beyond' | 'moved'} */
+/** @param {State} state @param {Range} r @param {string} type @param {any} d @param {number} seq @returns {'apply' | 'skip' | 'reload' | 'beyond' | 'moved'} */
 function judge(state, r, type, d, seq) {
   if (seq && seq <= r.seq) return 'skip';
   const list = state.items[d.threadId] ?? [];
@@ -221,7 +223,7 @@ function judge(state, r, type, d, seq) {
  * An item moved to the newest point (item.move): applied where the range holds the end and the item; where it holds the
  * end but not the item, the latest range is loaded again; off the end, its stub takes its place, and the page draws it
  * there ('moved').
- * @param {any[]} list @param {boolean} end @param {any} d @returns {'apply' | 'reload' | 'moved'}
+ * @param {Item[]} list @param {boolean} end @param {any} d @returns {'apply' | 'reload' | 'moved'}
  */
 function moveIn(list, end, d) {
   const at = positionOf(list, d.id);
@@ -250,7 +252,7 @@ export function loading(ranges, threadId) {
  * joined one, those not applied to the range it had. A load from another history (an answer as of a seq the page passed
  * on another epoch) is the caller’s to refuse, and a joined one that doesn’t touch the range isn’t placed. Says whether
  * to load the latest range again.
- * @param {any} state @param {Map<string, Range>} ranges @param {Answer} answer @param {'replace' | 'before' | 'after'} how
+ * @param {State} state @param {Map<string, Range>} ranges @param {Answer} answer @param {'replace' | 'before' | 'after'} how
  * @returns {boolean}
  */
 export function place(state, ranges, answer, how) {
@@ -300,7 +302,7 @@ export function place(state, ranges, answer, how) {
  * Applies again what a load couldn’t hold. Each message added after the load’s seq was the conversation’s next in turn,
  * from the load’s total on, so it’s added where the range reaches that place. Says whether to load the latest range
  * again (an item moved to an end the range holds, from a place it doesn’t).
- * @param {any} state @param {Range} r @param {Answer} answer @param {Heard[]} again @param {'replace' | 'before' | 'after'} how
+ * @param {State} state @param {Range} r @param {Answer} answer @param {Heard[]} again @param {'replace' | 'before' | 'after'} how
  * @returns {boolean}
  */
 function replay(state, r, answer, again, how) {
@@ -324,7 +326,7 @@ function replay(state, r, answer, again, how) {
   return reload;
 }
 
-/** Forgets a conversation the page closed: its items and its range. @param {any} state @param {Map<string, Range>} ranges @param {string} threadId */
+/** Forgets a conversation the page closed: its items and its range. @param {State} state @param {Map<string, Range>} ranges @param {string} threadId */
 export function forget(state, ranges, threadId) {
   ranges.delete(threadId);
   delete state.items[threadId];
@@ -333,7 +335,7 @@ export function forget(state, ranges, threadId) {
 /**
  * A conversation’s newest items as the page knows them, whatever range it shows (#1446 review): the range, when it
  * reaches the end; else the newest items kept as the tail; else those added past its end since.
- * @param {any} state @param {Range | undefined} r @param {string} threadId
+ * @param {State} state @param {Range | undefined} r @param {string} threadId
  */
 export function latestItems(state, r, threadId) {
   const list = state.items[threadId] ?? [];

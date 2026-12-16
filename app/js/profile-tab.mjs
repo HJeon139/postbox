@@ -62,7 +62,7 @@ export const called = (/** @type {any} */ person) => person?.profile?.name ?? pe
 
 /**
  * Whose message it is, over a person’s message (#1742): “You” for the one looking and for a message that names no
- * sender, else what the person who sent it is called. @param {any} it
+ * sender, else what the person who sent it is called. @param {import('/shared/stored-types.mjs').Item} it
  */
 export const saidBy = (it) => {
   const other = otherPerson(it);

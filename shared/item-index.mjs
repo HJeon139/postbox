@@ -65,7 +65,7 @@ export function positionOf(list, id) {
   return p ?? -1;
 }
 
-/** The first item in the list with this id, or undefined. @param {readonly any[]} list @param {string} id */
+/** The first item in the list with this id, or undefined. @template T @param {readonly T[]} list @param {string} id @returns {T | undefined} */
 export function itemOf(list, id) {
   const p = positionOf(list, id);
   return p < 0 ? undefined : list[p];

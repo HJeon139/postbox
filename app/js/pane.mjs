@@ -36,6 +36,7 @@ export function mountPane(convId) {
   let work = null;
   let lastTurn = null;
   /** The view opened last, which opens full screen where the pane can’t sit beside the conversation. */
+  /** @type {'work' | 'thread' | null} */
   let latest = null;
 
   const divider = mountDivider(el);
@@ -54,6 +55,7 @@ export function mountPane(convId) {
   /** @type {'work' | 'thread' | null} */
   let fullKind = null;
   /** What had focus when full screen began, found again by id if the pane repainted it. */
+  /** @type {{ el: Element, id: string } | null} */
   let opener = null;
   const viewOf = (kind) => (kind === 'thread' ? thread?.view : kind && kind === work?.kind ? work : null);
   const titleOf = (kind) => (kind === 'work' ? 'wp-title' : 'sp-title');

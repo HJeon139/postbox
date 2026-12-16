@@ -371,7 +371,7 @@ function runPayload(s) {
 }
 
 /** The New agent sheet; boilerplateId starts it on that boilerplate, as Settings › Personas’ row does. */
-/** @param {{ threadId?: string | null, projectId?: string | null, preset?: any, boilerplateId?: string | null, onCreated?: (() => unknown) | null }} [o] */
+/** @param {{ threadId?: string | null, projectId?: string | null, preset?: any, boilerplateId?: string | null, onCreated?: ((persona: { id: string, handle: string }) => unknown) | null }} [o] */
 export function openNewAgent({ threadId = null, projectId: pid = null, preset = null, boilerplateId = null, onCreated = null } = {}) {
   const t = threadId ? S().threads[threadId] : null;
   const projectId = t?.projectId ?? pid ?? Object.keys(S().projects)[0];
@@ -726,6 +726,7 @@ export function confirmDelete(se, { keepConversation = false, removed } = {}) {
 
 // ── Settings ────────────────────────────────────────────────────────────────────────────
 
+/** @param {string} [tab] @param {string | null} [personaId] */
 export function openSettings(tab = 'appearance', personaId = null) {
   let cur = tab;
   const at = openAt(tab, personaId, S().projects);

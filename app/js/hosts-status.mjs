@@ -169,7 +169,7 @@ const stateNote = (host, state) => {
 const failureView = (p, host, f) => {
   const actions = [];
   // What only you can fix in a terminal: the command to run there, then reconnect.
-  const commands = f.kind === 'sign-in' || f.kind === 'host-key' ? commandsIn(f.next) : [];
+  const commands = f.kind === 'sign-in' || f.kind === 'host-key' ? commandsIn(f.next ?? '') : [];
   if (f.kind === 'sign-in' || f.kind === 'host-key') actions.push(retryButton(host, 'Reconnect'));
   else if (f.kind === 'not-installed' || f.kind === 'version') actions.push(installButton(host, 'Install…'));
   else if (f.kind === 'bad-token') actions.push(installButton(host, 'Reinstall…'));

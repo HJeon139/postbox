@@ -9,6 +9,9 @@ import { h } from './dom.mjs';
 import { restRing, ringFor, stateWordOf } from './ring.mjs';
 import { latestReply } from './speaker-line.mjs';
 
+/** @typedef {import('/shared/stored-types.mjs').Item} Item */
+/** @typedef {import('/shared/stored-types.mjs').Session} Session */
+
 /** Puts the session’s state in words on a line that follows it, and empties the words on one that doesn’t. */
 function paintWord(el, se, follows) {
   const text = follows && se.state !== 'idle' ? `· ${stateWordOf(se).toLowerCase()}` : '';
@@ -19,7 +22,7 @@ function paintWord(el, se, follows) {
 /**
  * A speaker line’s ring and words for a message, as it’s drawn: following the session on its latest reply, resting
  * on any other.
- * @param {any} it  the message @param {any} se  its session @param {string} threadId  the transcript’s thread
+ * @param {Item} it  the message @param {Session} se  its session @param {string} threadId  the transcript’s thread
  */
 export function replyLine(it, se, threadId) {
   const follows = latestReply(threadId, se.id) === it.id;
@@ -61,7 +64,7 @@ function lineOf(root, key) {
 
 /**
  * The transcript’s latest line for the session, when it’s already drawn, made to follow it and put on the list.
- * @param {Element | null} root  the transcript @param {string} threadId @param {any} se
+ * @param {Element | null} root  the transcript @param {string} threadId @param {Session} se
  */
 function promote(root, threadId, se) {
   const key = latestReply(threadId, se.id);
@@ -79,7 +82,7 @@ function promote(root, threadId, se) {
  * Paints the lines that follow a session: each that is still its latest reply follows it; one that isn’t any more
  * rests and leaves the list, and its transcript’s latest line, if drawn, takes its place. O(the lines that follow it)
  * on a session event.
- * @param {any} se  the session
+ * @param {Session} se  the session
  */
 function paintLines(se) {
   const set = followers.get(se.id);

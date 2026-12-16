@@ -40,14 +40,14 @@ async function captured(threadId, id) {
 export async function mountCapture(root) {
   const threadId = params.get('thread') ?? '';
   const item = CAPTURE ? await captured(threadId, CAPTURE) : null;
-  if (!item?.block || !S().apps?.[item.block.id]) {
+  if (!item?.block || !S().apps?.[String(item.block.id)]) {
     root.replaceChildren(h('p', { dataset: { capture: 'missing' } }, 'There’s no such app here.'));
     return;
   }
   // The app itself while its check is pending or its agent is fixing what the check found: the agent asked to see it,
   // and the person would see a placeholder. Any other result, a note say, shows as the person sees it. This page has
   // its own copy of the state, with no stream, so this changes nothing for the person.
-  const app = S().apps[item.block.id];
+  const app = S().apps[String(item.block.id)];
   if (app.check?.status === 'pending' || app.check?.status === 'fixing') app.check = { ...app.check, status: 'passed' };
   const region = captureRegion();
   let holder;

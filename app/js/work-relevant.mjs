@@ -3,7 +3,7 @@
 // the pane’s viewer. Names come with the ranking, so only the rows shown are drawn.
 
 import { RELEVANT_MAX, relevantRefs, roomAsset, saidKey } from '/shared/room-refs.mjs';
-import { client } from './client.mjs';
+import { client, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { latestItems } from './item-ranges.mjs';
 import { readingHold } from './reading-hold.mjs';
@@ -15,7 +15,7 @@ import { row, sec, short } from './work-pane-parts.mjs';
 const FIRST = 5;
 
 /** The conversation’s newest items, from the range the page holds or what it kept of the end. @param {string} convId */
-const latest = (convId) => latestItems(client.state, client.ranges.get(convId), convId);
+const latest = (convId) => latestItems(S(), client.ranges.get(convId), convId);
 
 /** What In this chat ranks now. @param {string} convId */
 export const relevantNow = (convId) => relevantRefs(client.state, convId, latest(convId));

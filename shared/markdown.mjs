@@ -37,6 +37,7 @@ export { closesFence, FENCE, HEADING, LIST_ITEM, QUOTE, RULE, TABLE_SEP };
  *   mentions?: string[],         // handles without the @
  *   folds?: boolean,             // false shows <details> as text, as a review does
  *   pageOrigin?: string,         // the page’s origin, which Postbox’s own images move to (#180, #218)
+ *   files?: ReturnType<typeof import('./review-files.mjs').reviewFileKeys>, // attached review files
  *   positions?: boolean,         // mark where each part came from in src, for a review’s comments (#179; see inline)
  * }} [opts]
  * @returns {string} HTML

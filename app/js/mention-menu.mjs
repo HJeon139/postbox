@@ -19,7 +19,7 @@ export function agentsFor(threadId, query) {
   const members = new Set(sessionsOf(threadId).map((x) => x.personaId));
   const agents = Object.values(S().personas)
     .filter((p) => !p.retired && p.handle.toLowerCase().startsWith(query))
-    .sort((a, b) => members.has(b.id) - members.has(a.id) || a.handle.localeCompare(b.handle))
+    .sort((a, b) => Number(members.has(b.id)) - Number(members.has(a.id)) || a.handle.localeCompare(b.handle))
     .slice(0, 6)
     .map((p) => ({ p, se: sessionsOf(threadId).find((x) => x.personaId === p.id) }));
   if (!EVERY_AGENT.startsWith(query) || !allIsFree(handles()) || agentsHere(threadId).length < 2) return agents;

@@ -136,6 +136,7 @@ export function paintSubagents(list, after, subs, se) {
         h('button.btn.sm.ghost.sub-end', { type: 'button', onclick: () => endSubagent(se.id, /** @type {HTMLElement} */ (li)) }, 'End'),
       );
     }
+    li = /** @type {HTMLElement} */ (li);
     li.dataset.depth = String(Math.min(depth, 3));
     // Set only when changed: a ring repaints on each attribute it’s given.
     const ring = li.querySelector('pb-ring');

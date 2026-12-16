@@ -14,6 +14,7 @@ import { openWork, paneHref } from './ui.mjs';
  * room mounts them as you scroll. `any` says whether the conversation has anything to link: with no live asset and no
  * changed file, a reply costs no DOM query at all (#1447 review: the pass slowed a scroll back in a room with none).
  */
+/** @type {{ state: typeof client.state, key: string, any: boolean, find: (t: string) => import('/shared/room-refs.mjs').Ref | null }} */
 let cached = { state: null, key: '', any: false, find: (/** @type {string} */ _t) => /** @type {import('/shared/room-refs.mjs').Ref | null} */ (null) };
 function lookupFor(convId) {
   const key = `${convId}\u0000${client.seq}`;

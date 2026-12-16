@@ -149,9 +149,11 @@ export function renderReview(now, item, ctx, kit) {
   } else {
     const lines = splitLines(b.content);
     const doc = h('div.rv-doc', { class: b.format === 'code' ? 'code-doc code' : '', role: 'list', 'aria-label': 'Lines' });
+    /** @type {import('/shared/review-lines.mjs').Row[]} */
     const rows = isDiff ? diffLines(splitLines(compared.text), lines) : lines.map((t, i) => ({ t, kind: 'same', n: i + 1 }));
     if (rows.some((r) => (r.n ?? r.o ?? 0) > 99)) doc.classList.add('wide-ln');
     // Markdown renders by block (a table, list or fence as a whole), with a target per line inside it.
+    /** @type {import('/shared/review-lines.mjs').Group[]} */
     const groups = b.format === 'markdown' ? groupReviewLines(rows) : rows.map((r) => ({ type: 'line', depth: 0, unit: rowUnit(r) }));
     const marked = (u) => u.lines.some((k) => threadsAt(k).some((t) => past || !t.outdated) || draftsAt(k).length);
     const unitClass = (u) => [u.kind === 'same' ? '' : u.kind, marked(u) ? 'marked' : ''].join(' ');
@@ -191,7 +193,7 @@ export function renderReview(now, item, ctx, kit) {
       return els;
     };
     const quoted = (depth) => (depth ? `quote q${Math.min(depth, 3)}` : '');
-    const lineRow = (u, depth, opts) => renderLineRow(u, depth, opts, { format: b.format, files, unitClass, quoted, onLine, gutter, listed, threadsOf });
+    const lineRow = (u, depth, opts = {}) => renderLineRow(u, depth, opts, { format: b.format, files, unitClass, quoted, onLine, gutter, listed, threadsOf });
     // A hidden line (a delimiter row, a fence marker) that a diff changed shows as its source, so the
     // change is visible; an unchanged one shows only its threads.
     const hiddenRow = (r, depth) => {

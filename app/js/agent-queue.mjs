@@ -204,7 +204,7 @@ function paintRows(list, all, paint, items) {
     () => {},
   );
   for (const [i, row] of [...list.children].entries()) {
-    fillRow(row, all[i] ?? row._entry, i + 1, all.length);
+    fillRow(row, all[i] ?? /** @type {any} */ (row)._entry, i + 1, all.length);
     items.fill(row);
   }
   markClamped(list);
@@ -222,6 +222,7 @@ function followQueueChanges(list, repaint) {
   });
 }
 
+/** @param {string} sessionId @param {HTMLElement | null} [anchor] */
 export function openQueue(sessionId, anchor = null) {
   const session = S().sessions[sessionId];
   if (!session) return;

@@ -27,7 +27,7 @@ function barView(current) {
  * @param {{ root: HTMLElement, current: any, render: (o: { rebuild: boolean }) => void }} view  main.mjs’s root, its open route and its render
  */
 export function refreshTop({ root, current, render }) {
-  const old = root.querySelector('header.topbar');
+  const old = /** @type {HTMLElement | null} */ (root.querySelector('header.topbar'));
   if (!old || !current) return;
   // Only a change to what the bar shows rebuilds it: another conversation’s event costs a compare, not a layout (#986).
   if (old.dataset.sig === topbarSig(barView(current))) return;

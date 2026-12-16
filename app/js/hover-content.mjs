@@ -75,7 +75,7 @@ function reactionCard(trigger) {
   const emoji = trigger.dataset.emoji ?? '';
   const names = reactors(it, emoji);
   if (!names.length) return null;
-  const label = new Map(REACTIONS).get(emoji) ?? emoji;
+  const label = REACTIONS.find(([key]) => key === emoji)?.[1] ?? emoji;
   const said = who(names);
   return { label: `${label}: who reacted`, head: [h('span.label', label)], body: [h('p', said[0].toUpperCase() + said.slice(1))] };
 }

@@ -244,6 +244,7 @@ export function modelField(st, paint, { idp }) {
  */
 export function contextWindowField(st, paint, { idp }) {
   const current = st.contextWindow ? String(st.contextWindow) : '';
+  /** @type {(readonly [string, string])[]} */
   const options = [...CODEX_CONTEXT_OPTIONS];
   if (current && !options.some(([v]) => v === current)) options.push([current, `${Number(current).toLocaleString('en-US')} tokens`]);
   return h(

@@ -105,7 +105,7 @@ export function openPermissions({ threadId = null, sessionId = null, personaId =
   let view = null;
   let error = '';
   let status = '';
-  let mcp = null;
+  let mcp = /** @type {Parameters<typeof mcpSection>[1]} */ (null);
   const draft = { behavior: 'allow', tool: 'Bash', pattern: '', where: 'local', call: '' };
   const body = h('div.perm-panel');
 
@@ -194,7 +194,7 @@ export function openPermissions({ threadId = null, sessionId = null, personaId =
 
   /** Every rule, by behavior, each with its source and whether Postbox may remove it; forDecide: only those that apply. */
   function allRules(forDecide = false) {
-    /** @type {Record<'deny'|'ask'|'allow', { rule: string, source: string, root?: string, removable: boolean, hostId?: string, host?: string }[]>} */
+    /** @type {Record<'deny'|'ask'|'allow', { rule: string, source: string, root?: string, removable: boolean, hostId?: string, host?: string, unless?: string[] }[]>} */
     const out = { deny: [], ask: [], allow: [] };
     for (const f of view.files)
       for (const b of /** @type {const} */ (['deny', 'ask', 'allow']))

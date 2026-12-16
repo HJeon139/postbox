@@ -32,6 +32,24 @@ function noRuleNote(why, by) {
 }
 const onHostNote = (by) =>
   `${by} runs on a host, and Postbox can’t save a rule there, so there’s no Always allow. Allow it once and retry, or add the rule to the agent folder’s .claude/settings.local.json on the host.`;
+/** @param {import('/shared/stored-types.mjs').DenialItem['rules']} rules @param {string} by */
+function ruleNote(rules, by) {
+  if (!rules) return 'The refusal’s rule details are unavailable.';
+  return noRuleNote(rules.why, by);
+}
+/** @param {import('/shared/stored-types.mjs').DenialItem} it @param {string} by */
+function outcomeNote(it, by) {
+  if (it.status !== 'open') return h('span.answered-note', icon(it.status === 'left' ? 'x' : 'check', 'i-sm'), DENIAL_DONE[String(it.status)] ?? it.status);
+  if (!it.rules?.once) return h('p.small', ruleNote(it.rules, by));
+  if (it.remote) return h('p.small.dim', onHostNote(by));
+  return h(
+    'p.small.dim',
+    'Always allow adds ',
+    h('code', it.rules.always),
+    ' to .claude/settings.local.json in the agent’s folder, so your terminal sessions follow it too. A deny rule in your Claude Code settings still wins.',
+  );
+}
+/** @param {import('/shared/stored-types.mjs').DenialItem} it @param {{ threadId: string }} ctx */
 export function denialBlock(it, ctx) {
   const open = it.status === 'open';
   const act = (action) =>
@@ -39,43 +57,34 @@ export function denialBlock(it, ctx) {
       .then(focusComposer)
       .catch((e) => e.code === 'answered' || toast({ title: 'That didn’t go through', text: e.message, level: 'blocking' }));
   const titleId = `dn-${it.id}`;
-  const by = it.who ? `${it.handle}’s subagent (${it.who})` : it.handle;
+  let by = it.handle ?? 'the agent';
+  if (it.who) by = `${it.handle}’s subagent (${it.who})`;
   // A chained command gets no rule: one for the whole line would never match (#238). Nor does one with a *, which a
   // rule reads as a wildcard (#281). server/permission-rules.mjs, rulesFor, says which in why.
-  const noRule = !it.rules.once;
+  const rules = it.rules ?? {};
+  const summary = it.summary ?? 'run a call';
   return h(
     'div.col.block',
     { role: 'group', 'aria-labelledby': titleId, class: open ? '' : 'answered' },
     h(
       'div.block-head',
-      h('span.title.grow', { id: titleId }, `Refused: ${by} tried to ${it.summary.charAt(0).toLowerCase()}${it.summary.slice(1)}`),
+      h('span.title.grow', { id: titleId }, `Refused: ${by} tried to ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`),
       h('span.kind', 'Refused · ', h('span.tool-name', it.tool)),
     ),
     h(
       'div.block-body',
       it.detail ? h('pre.md-code.perm-detail', h('code', it.detail)) : null,
-      it.reason || DENIAL_WHY[it.reasonType]
-        ? h('p.small', h('b', 'Why: '), it.reason || '', DENIAL_WHY[it.reasonType] ? ` (${DENIAL_WHY[it.reasonType]})` : '')
+      it.reason || DENIAL_WHY[String(it.reasonType)]
+        ? h('p.small', h('b', 'Why: '), it.reason || '', DENIAL_WHY[String(it.reasonType)] ? ` (${DENIAL_WHY[String(it.reasonType)]})` : '')
         : null,
-      open && noRule
-        ? h('p.small', noRuleNote(it.rules.why, by))
-        : open && it.remote
-          ? h('p.small.dim', onHostNote(by))
-          : open
-            ? h(
-                'p.small.dim',
-                'Always allow adds ',
-                h('code', it.rules.always),
-                ' to .claude/settings.local.json in the agent’s folder, so your terminal sessions follow it too. A deny rule in your Claude Code settings still wins.',
-              )
-            : h('span.answered-note', icon(it.status === 'left' ? 'x' : 'check', 'i-sm'), DENIAL_DONE[it.status] ?? it.status),
+      outcomeNote(it, by),
     ),
     // Nothing to acknowledge: with no rule to offer, the card has no buttons.
-    open && (it.rules.once || it.rules.always)
+    open && (rules.once || rules.always)
       ? h(
           'div.block-foot',
-          it.rules.once ? h('button.btn', { type: 'button', onclick: () => act('once') }, 'Allow once and retry') : null,
-          it.rules.always ? h('button.btn', { type: 'button', onclick: () => act('always') }, `Always allow ${it.rules.alwaysWords}`) : null,
+          rules.once ? h('button.btn', { type: 'button', onclick: () => act('once') }, 'Allow once and retry') : null,
+          rules.always ? h('button.btn', { type: 'button', onclick: () => act('always') }, `Always allow ${rules.alwaysWords}`) : null,
         )
       : null,
   );

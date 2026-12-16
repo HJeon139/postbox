@@ -103,6 +103,7 @@ function kept() {
  * open now or later. @param {(message: Unsent) => void} take
  */
 export function takeUnsent(take) {
+  /** @type {Set<string>} */
   const asked = new Set([PAGE]);
   const waitFor = (/** @type {string} */ page) => {
     if (asked.has(page)) return;
