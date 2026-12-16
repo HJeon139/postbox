@@ -52,7 +52,10 @@ export function setup() {
   };
   const people = () => Object.values(store.state.sessions).map((/** @type {any} */ s) => s.handle);
   const child = () => /** @type {any} */ (Object.values(store.state.personas).find((/** @type {any} */ p) => p.child));
-  const line = () => store.items(t.id).find((/** @type {any} */ i) => i.variant === 'child');
+  const line = () =>
+    Object.keys(store.state.threads)
+      .flatMap((id) => store.items(id))
+      .find((/** @type {any} */ i) => i.variant === 'child');
   const gone = () => until(() => line() && !child() && line().state !== 'working', 'the child to leave');
   /** What @planner was given as results, from its turns. */
   const results = () =>

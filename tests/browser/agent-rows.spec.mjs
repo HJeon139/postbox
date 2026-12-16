@@ -18,7 +18,8 @@ test.beforeAll(async () => {
     store.emit('persona', { ...store.state.personas[persona.id], backend });
     return persona.id;
   });
-  room = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: 'Rows', personaIds: made });
+  const mock = rt.createPersona({ handle: 'scripted', backend: 'mock' });
+  room = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: 'Rows', personaIds: [...made, mock.id] });
 });
 test.afterAll(() => app?.stop());
 failOnPageErrors(test);
@@ -50,10 +51,21 @@ for (const colorScheme of /** @type {const} */ (['dark', 'light']))
     expect(masks.size).toBe(4);
   });
 
+test('a mock agent’s row is like the others: Postbox’s mark in its ring, and “mock” where they have a model', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const mock = row(page, 4);
+  await expect(mock.locator('.agent-model')).toHaveText(' · mock');
+  await expect(mock.locator('.harness-mark')).toBeVisible();
+  await expect(mock.locator('.mock-tag')).toHaveCount(0);
+  const [it, other] = await Promise.all([mock, row(page, 0)].map((r) => r.boundingBox()));
+  expect(it?.height).toBe(other?.height);
+});
+
 test('each mark is in the middle of its ring', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
-  for (const i of Object.keys(HARNESSES).keys()) {
+  for (const i of [...Object.keys(HARNESSES).keys(), 4]) {
     const drawn = await row(page, i).evaluate((el) => {
       const middle = (/** @type {string} */ at) => {
         const b = /** @type {Element} */ (el.querySelector(at)).getBoundingClientRect();
@@ -64,7 +76,7 @@ test('each mark is in the middle of its ring', async ({ page }) => {
       const { x, y } = /** @type {Element} */ (el.querySelector('.harness-mark')).getBoundingClientRect();
       return { off: [mark[0] - ring[0], mark[1] - ring[1]], between: [x % 1, y % 1] };
     });
-    expect(drawn, Object.values(HARNESSES)[i]).toEqual({ off: [0, 0], between: [0, 0] });
+    expect(drawn, Object.values(HARNESSES)[i] ?? 'mock').toEqual({ off: [0, 0], between: [0, 0] });
   }
 });
 

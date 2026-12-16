@@ -405,7 +405,7 @@ td .md-player { width: 220px; }
 .sys .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); white-space: nowrap; }
 .sys .pill b { color: var(--text); font-weight: 500; }
 .sys-line { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
-.sys-line b { color: var(--text); font-weight: 500; }
+.sys-line b { color: var(--text); font-weight: 500; white-space: nowrap; }
 
 /* An agent’s amended message: the note, its diff and what it said before (#212) */
 details.amended { font-size: 12px; color: var(--dim); }
@@ -1642,6 +1642,8 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .harness-mark { display: none; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; pointer-events: none; background: var(--text); }
 .ring-slot[data-harness="claude-code"] > .harness-mark { display: block; mask: url("/app/marks/claude-code.svg") center / contain no-repeat; }
 .ring-slot[data-harness="codex"] > .harness-mark { display: block; mask: url("/app/marks/codex.svg") center / contain no-repeat; }
+/* A mock agent runs on Postbox’s own script, so its mark is Postbox’s. */
+.ring-slot[data-harness="mock"] > .harness-mark { display: block; width: 12px; height: 12px; mask: url("/app/marks/mock.svg") center / contain no-repeat; }
 .ring-slot[data-harness="kiro-cli"] > .harness-mark { display: block; mask: url("/app/marks/kiro-cli.svg") center / contain no-repeat; }
 /* Antigravity’s file has a margin of its own, so it’s drawn larger to look the same size. */
 .ring-slot[data-harness="antigravity-cli"] > .harness-mark { display: block; width: 18px; height: 18px; mask: url("/app/marks/antigravity-cli.png") center / contain no-repeat; }
