@@ -8,6 +8,13 @@ import { CHILD_LINES } from './child-line.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { scheduledWakeLine } from './scheduled-wake-line.mjs';
 
+/** @param {import('/shared/stored-types.mjs').SystemItem} it */
+function compactionCounts(it) {
+  if (!Number.isFinite(it.kept) || !Number.isFinite(it.total)) return null;
+  return ` · kept ${Math.round(/** @type {number} */ (it.kept) / 1000)}k of ${Math.round(/** @type {number} */ (it.total) / 1000)}k tokens`;
+}
+
+/** @param {import('/shared/stored-types.mjs').SystemItem} it @param {{ threadId: string }} _ctx */
 export function systemLine(it, _ctx) {
   switch (it.variant) {
     case 'attached':
@@ -65,7 +72,7 @@ export function systemLine(it, _ctx) {
             h('b', it.handle),
             ` #${it.n}`,
             // A harness that doesn’t count what it kept, as Codex doesn’t (#425), shows no counts.
-            Number.isFinite(it.kept) && Number.isFinite(it.total) ? ` · kept ${Math.round(it.kept / 1000)}k of ${Math.round(it.total / 1000)}k tokens` : null,
+            compactionCounts(it),
             btn,
           ),
         ),
@@ -88,6 +95,6 @@ export function systemLine(it, _ctx) {
     case 'left':
       return h('div.col.sys-line', icon('agent', 'i-sm'), h('b', it.to), ' left');
     default:
-      return CHILD_LINES[it.variant]?.(it) ?? h('div.col.sys-line', it.text ?? '');
+      return CHILD_LINES[it.variant ?? '']?.(it) ?? h('div.col.sys-line', it.text ?? '');
   }
 }

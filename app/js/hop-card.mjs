@@ -12,6 +12,7 @@ export const focusComposer = () => $('#composer-input')?.focus();
  * A card that asked to continue a chain of wakes, or a pair’s, from before #1623: nothing asks that now, and one still
  * open closed at startup, so it shows what became of it, with no count and nothing to answer.
  */
+/** @param {import('/shared/stored-types.mjs').HopItem} it */
 function oldWakeCard(it) {
   return h('div.col.sys-line', icon('agent', 'i-sm'), h('b', it.from), ' asked to wake ', h('b', it.to), ` · ${oldOutcome(it.status)}`);
 }
@@ -23,6 +24,7 @@ function oldOutcome(status) {
   return 'closed';
 }
 
+/** @param {import('/shared/stored-types.mjs').HopItem} it @param {{ threadId: string }} ctx */
 export function hopBlock(it, ctx) {
   if (!it.join) return oldWakeCard(it);
   const open = it.status === 'open';
@@ -57,6 +59,7 @@ export function hopBlock(it, ctx) {
 }
 
 /** The wakes held on a waiting card (#439): they go, or don’t, with your answer, so the card says whose they are. */
+/** @param {{ from?: string, to?: string }[]} held */
 function heldLine(held) {
   const who = held.map((w) => `${w.from}’s message to ${w.to}`);
   const list = who.length > 3 ? `${who.slice(0, 3).join(', ')} and ${who.length - 3} more` : who.join(who.length === 2 ? ' and ' : ', ');
@@ -64,6 +67,7 @@ function heldLine(held) {
 }
 
 /** What became of an answered card. */
+/** @param {import('/shared/stored-types.mjs').HopItem} it */
 function answeredNote(it) {
   // Its agent was removed or retired, so no answer was needed (#693).
   if (it.status === 'closed') return `Closed: ${it.closedWhy ?? 'its agent left'}, so nothing went`;

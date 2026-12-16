@@ -1,12 +1,10 @@
 // Open blocks (#69): asking blocks you left open from an earlier turn, shown quietly beside their agent as
 // “1 open review”, a button under an agent’s row. A message’s link to its topic thread says the same of the reviews there.
 
-import { client, headerOf } from './client.mjs';
+import { client, headerOf, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { onChangeWhileAlive, WeakElements } from './held-weakly.mjs';
 import { goToItem } from './needs-nav.mjs';
-
-const S = () => client.state;
 
 // ── Open blocks ─────────────────────────────────────────────────────────────────────────
 // Asking blocks you left open from an earlier turn don’t make their agent need you. They show quietly

@@ -2,13 +2,11 @@
 // the words and glyphs the pane’s rows share. Moved from app/js/work.mjs.
 
 import { commandLabel } from '/shared/work-list.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 import { h, timeOf } from './dom.mjs';
 import { scrollStop } from './scroll-stop.mjs';
 import { backgroundNote } from './work-hosts.mjs';
 import { dur, section, who } from './work-sections.mjs';
-
-const S = () => client.state;
 
 export const COMMAND_WORDS = {
   running: 'Running',

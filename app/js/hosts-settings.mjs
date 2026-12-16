@@ -10,6 +10,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const MIB = 1024 * 1024;
 /** The units a duration is written in, largest last. */
+/** @type {[string, number][]} */
 export const UNITS = [
   ['min', MINUTE],
   ['h', HOUR],

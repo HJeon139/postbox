@@ -4,7 +4,7 @@
 // Blank has no chip: the New agent button beside the row starts on it.
 
 import { boilerplateUnavailable } from '/shared/agent-facts.mjs';
-import { client } from './client.mjs';
+import { client, S } from './client.mjs';
 import { h } from './dom.mjs';
 
 /**
@@ -13,7 +13,7 @@ import { h } from './dom.mjs';
  * @param {{ openNewAgent: (o: any) => void, closeSettings: () => void }} sheets
  */
 export function boilerplateRow({ openNewAgent, closeSettings }) {
-  const bps = Object.values(client.state.boilerplates).filter((b) => b.id !== 'bp-blank');
+  const bps = Object.values(S().boilerplates).filter((b) => b.id !== 'bp-blank');
   return h(
     'div.field',
     h('span.label', { id: 'bp-row-label' }, 'Start from a boilerplate'),

@@ -1,12 +1,11 @@
 // Deleting a persona from its sheet (#208): one confirm says what goes and what stays, then it goes at once, as
 // deleting a session or a conversation does (server/persona-delete.mjs).
 
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
-const S = () => client.state;
 /**
  * The sheet’s last two buttons: Retire (or Bring back), and Delete, which asks first.
  * @param {any} p  the persona @param {() => void} back  what the sheet does after Save

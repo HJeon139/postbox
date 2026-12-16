@@ -5,6 +5,10 @@
 // steps are “N earlier steps”, and with eight or more agents working, a turn’s steps are one line: what it’s doing now
 // and how many steps it took.
 
+/** @typedef {import('/shared/stored-types.mjs').Step} Step */
+/** @typedef {import('/shared/stored-types.mjs').Item} Item */
+/** @typedef {import('/shared/stored-types.mjs').Session} Session */
+
 import { stepCounts as counts, stepRow } from './activity-steps.mjs';
 import { busy, itemsOf, placeIn, sessionsAt } from './client.mjs';
 import { h, plural } from './dom.mjs';
@@ -29,7 +33,7 @@ export const CROWD = 8;
 export const PARTS_WITHIN = 200;
 const GLYPH = { running: 'running', failed: 'failed', denied: 'failed', done: 'done', stopped: 'stalled' };
 
-/** The sessions at work in a conversation now: busy, with their turn here rather than in a side thread (#110). */
+/** The sessions at work in a conversation now: busy, with their turn here rather than in a side thread (#110). @returns {Session[]} */
 const atWork = (/** @type {string} */ threadId) =>
   sessionsAt(threadId).filter((se) => !se.archived && busy(se) && (!se.sideTurn || se.sideTurn.threadId === threadId));
 
@@ -39,7 +43,7 @@ export const liveAgents = (threadId) => atWork(threadId).length;
 /**
  * Whether a reply’s turn still runs: it’s still being written, or its agent is at work here and this is its newest
  * turn. A part ends early when anything is posted below it (reply-segment.mjs), and shows its steps while the turn runs.
- * @param {any} it @param {string} threadId
+ * @param {Item} it @param {string} threadId
  */
 export function isLive(it, threadId) {
   if (it?.kind !== 'agent') return false;
@@ -54,7 +58,7 @@ export function isLive(it, threadId) {
 
 /**
  * A turn’s first part, which keeps all its steps (server/reply-segment.mjs, placeStep): this one, or the nearest above
- * of its turn. @param {any} it @param {string} threadId
+ * of its turn. @param {Item} it @param {string} threadId
  */
 export function firstPart(it, threadId) {
   if (it.activity || !it.turnId) return it;
@@ -69,17 +73,17 @@ export function firstPart(it, threadId) {
 
 /**
  * The steps a part of a reply shows while its turn runs: the ones that fell in it. A post below the reply puts the
- * steps after it in a later part, with the words they led to. @param {any} it @param {string} threadId
+ * steps after it in a later part, with the words they led to. @param {Item} it @param {string} threadId
  */
 export function partSteps(it, threadId) {
   const first = firstPart(it, threadId);
-  return (first?.activity?.steps ?? []).filter((/** @type {any} */ s) => (s.part ?? first.id) === it.id);
+  return (first?.activity?.steps ?? []).filter((/** @type {Step} */ s) => (s.part ?? /** @type {Item} */ (first).id) === it.id);
 }
 
 /**
  * The drawn parts of a reply that a step patch on its first part draws again: all its later ones, when the step shows
  * in one of them or moves to one from the part before (server/reply-segment.mjs, placeStep).
- * @param {{ id: string, activityStep?: any }} d  the item.patch's data @param {string} threadId @param {any[]} drawn
+ * @param {{ id: string, activityStep?: Partial<Step>, foldSteps?: boolean }} d  the item.patch's data @param {string} threadId @param {Item[]} drawn
  */
 export function laterParts(d, threadId, drawn) {
   // Or the turn ended, or a finished turn’s step changed: its record may show on a later part (work-record.mjs).
@@ -141,23 +145,23 @@ function fit(threadId, text, thinks) {
 }
 
 /** The steps a live turn shows: its own, at the top of its list (a subagent’s show under the step that started it). */
-const ownSteps = (/** @type {any[]} */ steps) => steps.filter((s) => !s.parent && !s.who && s.kind !== 'said');
-/** Its calls, without its thoughts, which show whole between them. @param {any[]} steps */
+const ownSteps = (/** @type {Step[]} */ steps) => steps.filter((s) => !s.parent && !s.who && s.kind !== 'said');
+/** Its calls, without its thoughts, which show whole between them. @param {Step[]} steps */
 const callsOf = (steps) => steps.filter((s) => s.kind !== 'thought');
 
-/** A step’s glyph and what it says to a screen reader: a thought, or its state. @param {any} s */
+/** A step’s glyph and what it says to a screen reader: a thought, or its state. @param {Step} s */
 function glyphOf(s) {
   if (s.kind === 'thought') return { glyph: 'thought', said: 'thought' };
   return { glyph: GLYPH[/** @type {'done'} */ (s.state)] ?? 'done', said: s.state === 'denied' ? 'refused' : s.state };
 }
 
-/** A step in one line: its glyph, its label, and what an edit changed. @param {any} s */
+/** A step in one line: its glyph, its label, and what an edit changed. @param {Step} s */
 function lineRow(s) {
   const { glyph, said } = glyphOf(s);
   return h('li.step-line', h(`span.g.g-${glyph}`, { role: 'img', 'aria-label': said }), h('span.mono', s.label), counts(s));
 }
 
-/** The newest step in full: as the list draws it, with an edit’s diff and its counts. @param {any} s */
+/** The newest step in full: as the list draws it, with an edit’s diff and its counts. @param {Step} s */
 function fullRow(s) {
   const row = stepRow(s);
   row.classList.add('step-full');
@@ -178,7 +182,7 @@ function fullRow(s) {
 
 /**
  * Where the reply’s Markdown box starts in its text: after the words the turn wrote before its last step. The words
- * before it are drawn between the steps (liveParts); crowded, the box has them all. @param {any} it
+ * before it are drawn between the steps (liveParts); crowded, the box has them all. @param {Item} it
  */
 export function textFrom(it, /** @type {string} */ threadId) {
   if (!isLive(it, threadId)) return 0;
@@ -199,14 +203,14 @@ function tailFrom(text) {
   return text[from - 1] === '\n' || space < 0 || space >= end ? from : space + 1;
 }
 
-/** The id of a turn’s newest call, in whichever of its reply’s parts it fell. @param {any} it @param {string} threadId */
+/** The id of a turn’s newest call, in whichever of its reply’s parts it fell. @param {Item} it @param {string} threadId */
 export const newestCall = (it, threadId) => callsOf(ownSteps(firstPart(it, threadId)?.activity?.steps ?? [])).at(-1)?.id;
 
 /**
  * A running turn’s steps between its words: each run of steps with the words written before it, the words after the
  * last step left to the reply’s Markdown box (textFrom). Only the turn’s newest call shows in full (`newestId`), so a
  * reply in parts shows one. Crowded, one line.
- * @param {any} it  the agent item @param {string} threadId @param {(text: string) => HTMLElement} words  draws words
+ * @param {Item} it  the agent item @param {string} threadId @param {(text: string) => HTMLElement} words  draws words
  * @param {string} [newestId]  the turn’s newest call (newestCall)
  */
 export function liveParts(it, threadId, words, newestId) {
@@ -218,7 +222,7 @@ export function liveParts(it, threadId, words, newestId) {
   const thinking = steps.findLast((s) => s.kind === 'thought');
   const { lines, full, thought } = fit(threadId, text, Boolean(thinking));
   const calls = steps.filter((s) => s !== thinking);
-  const last = callsOf(steps).at(-1) ?? steps.at(-1);
+  const last = callsOf(steps).at(-1) ?? steps[steps.length - 1];
   const newest = full && (newestId === undefined || last.id === newestId) ? last : null;
   // The number of agents at work it was drawn for (liveStale).
   const agents = { dataset: { agents: String(liveAgents(threadId)) } };
@@ -232,7 +236,7 @@ export function liveParts(it, threadId, words, newestId) {
   const shownFrom = Math.max(0, calls.length - (full ? 1 : 0) - lines); // older than this, a step is one of “N earlier steps”
   const parts = [];
   let cursor = 0;
-  /** @type {any[]} */
+  /** @type {Step[]} */
   let run = [];
   const flush = () => {
     if (!run.length) return;
@@ -274,7 +278,7 @@ const wholeReplies = new Set();
 /**
  * A crowded reply’s control for the rest of its words, which its box shows a line of. It asks for the reply to be
  * painted again (activity-paint.mjs, the live-repaint event), and keeps focus, as it’s drawn again in its place.
- * @param {any} it
+ * @param {Item} it
  */
 function wholeButton(it) {
   const whole = wholeReplies.has(it.id);
@@ -293,7 +297,7 @@ function wholeButton(it) {
   );
 }
 
-/** A thought, capped at `lines` with a button to show it whole when it’s longer. @param {any} s @param {number} lines */
+/** A thought, capped at `lines` with a button to show it whole when it’s longer. @param {Step} s @param {number} lines */
 function thoughtParts(s, lines) {
   const text = String(s.detail || s.label);
   const capped = text.length > lines * LINE_CHARS && !wholeThoughts.has(s.id);
@@ -319,7 +323,7 @@ function thoughtParts(s, lines) {
 /**
  * Whether a reply was drawn for another moment than now: 'live' when its turn started or stopped running since, and
  * 'agents' when as many agents aren’t at work now, so its steps no longer fit its share of the screen.
- * @param {HTMLElement | undefined} node @param {any} it @param {string} threadId @returns {'live' | 'agents' | false}
+ * @param {HTMLElement | undefined} node @param {Item} it @param {string} threadId @returns {'live' | 'agents' | false}
  */
 export function liveStale(node, it, threadId) {
   if (!node || it?.kind !== 'agent') return false;

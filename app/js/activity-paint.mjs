@@ -13,9 +13,9 @@ import { kiroStep } from './thread-host.mjs';
 import { recordOf, recordWords, workLink } from './work-record.mjs';
 
 /** Each list’s steps, which its first open builds; a live step changes them. */
-const stepsOf = /** @type {WeakMap<HTMLElement, any[]>} */ (new WeakMap());
+const stepsOf = /** @type {WeakMap<HTMLElement, import('/shared/stored-types.mjs').Step[]>} */ (new WeakMap());
 
-/** Words of a running turn, drawn between its steps. @param {any} it @param {string} threadId */
+/** Words of a running turn, drawn between its steps. @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId */
 const wordsOf = (it, threadId) => (/** @type {string} */ text) => {
   const box = h('div.md.live-words', { html: trusted(agentMarkdown({ ...it, text, status: 'done' }, threadId)) });
   markTerms(box, threadId);
@@ -25,7 +25,7 @@ const wordsOf = (it, threadId) => (/** @type {string} */ text) => {
 /**
  * The parts of an agent reply its steps decide: a notice, its steps (live while it runs, else folded under its work
  * record), and the running jobs’ rows.
- * @param {any} it  the agent item @param {string} threadId @returns {[any, HTMLElement | null, HTMLElement | null]}
+ * @param {import('/shared/stored-types.mjs').Item} it  the agent item @param {string} threadId @returns {[null, HTMLElement | null, HTMLElement | null]}
  */
 export function activityParts(it, threadId) {
   const [notice, steps] = kiroStep(it);
@@ -52,17 +52,17 @@ export function activityParts(it, threadId) {
 
 /**
  * A finished turn’s first part with only steps, whose record shows with the turn’s words below it (recordOf): it shows
- * nothing. One with a job still running, or that failed or was stopped, still shows. @param {any} it @param {string} threadId
+ * nothing. One with a job still running, or that failed or was stopped, still shows. @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId
  */
 export function recordMoved(it, threadId) {
   if (it?.kind !== 'agent' || it.status !== 'done' || !it.activity?.steps?.length || String(it.text ?? '').trim()) return false;
-  if (it.activity.steps.some((/** @type {any} */ s) => s.job && s.state === 'running') || isLive(it, threadId)) return false;
+  if (it.activity.steps.some((s) => s.job && s.state === 'running') || isLive(it, threadId)) return false;
   return recordOf(it, threadId) === null;
 }
 
 /**
  * Whether a finished turn’s work record says its line: its first part, which holds it, has steps. The work list under
- * the turn’s last item then leaves its own copy of the line out. @param {any} it  an item of the turn @param {string} threadId
+ * the turn’s last item then leaves its own copy of the line out. @param {import('/shared/stored-types.mjs').Item} it  an item of the turn @param {string} threadId
  */
 export const hasRecord = (it, threadId) => {
   const first = firstPart(it, threadId);
@@ -73,7 +73,7 @@ export const hasRecord = (it, threadId) => {
  * A folded list holds its summary and the steps’ labels as text, not the steps (#1028): most lists are never opened,
  * and in a long room their steps were most of the page’s elements. The text sits in the details, so it’s hidden with
  * them and Find still finds a step, opening them in Chromium. The first open builds the steps, and they stay built.
- * @param {HTMLElement} summary @param {any[]} steps @param {HTMLElement | null} link  to the turn in Work
+ * @param {HTMLElement} summary @param {import('/shared/stored-types.mjs').Step[]} steps @param {HTMLElement | null} link  to the turn in Work
  */
 function foldedList(summary, steps, link) {
   const text = h('div.steps-folded', steps.map((s) => s.label).join('\n'));
@@ -121,7 +121,7 @@ function moveInto(old, next) {
 
 /**
  * Builds a built list’s steps again in its place. An expanded thought stays expanded, and a focused one keeps focus.
- * @param {HTMLElement} tree  the list’s ul.steps @param {any[]} steps
+ * @param {HTMLElement} tree  the list’s ul.steps @param {import('/shared/stored-types.mjs').Step[]} steps
  */
 function moveSteps(tree, steps) {
   const fresh = stepTree(steps);
@@ -135,17 +135,17 @@ function moveSteps(tree, steps) {
 /**
  * Whether an item.patch changes only a reply’s steps: one step (#452), or the whole list, which a terminal’s mirror
  * sends for each tool call and a turn sends when it ends.
- * @param {{ patch?: Record<string, any>, activityStep?: any }} d  the event’s data
+ * @param {{ patch?: Record<string, unknown>, activityStep?: Partial<import('/shared/stored-types.mjs').Step> }} d  the event’s data
  */
 export const stepsOnly = (d) => Boolean(d.activityStep || d.patch?.activity) && Object.keys(d.patch ?? {}).every((k) => k === 'activity');
 
-/** Whether an item.patch changes only whether a reply is still being written. @param {{ patch?: Record<string, any> }} d */
+/** Whether an item.patch changes only whether a reply is still being written. @param {{ patch?: Record<string, unknown> }} d */
 const statusOnly = (d) => Boolean(d.patch) && Object.keys(/** @type {object} */ (d.patch)).every((k) => k === 'status');
 
 /**
  * Paints what an item.patch changed in a reply, and only that, when it can: its steps (paintActivity), or, while its
  * turn runs, whether this part is still being written, which another part of the reply starting ends.
- * @param {HTMLElement | undefined} node @param {any} it @param {string} threadId @param {any} d  the patch’s data
+ * @param {HTMLElement | undefined} node @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId @param {{ patch?: Record<string, unknown>, activityStep?: Partial<import('/shared/stored-types.mjs').Step>, reaction?: unknown }} d  the patch’s data
  * @returns {boolean} false when the caller draws the whole reply instead
  */
 export function paintPatch(node, it, threadId, d) {
@@ -157,7 +157,7 @@ export function paintPatch(node, it, threadId, d) {
 /**
  * Whether a reply has to be drawn again whole for what it was drawn for (liveStale): when its turn started or stopped
  * running. When only the number of agents at work changed, its live block is painted again instead.
- * @param {HTMLElement | undefined} node @param {any} it @param {string} threadId
+ * @param {HTMLElement | undefined} node @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId
  */
 export function drawnStale(node, it, threadId) {
   const why = liveStale(node, it, threadId);
@@ -166,7 +166,7 @@ export function drawnStale(node, it, threadId) {
 
 /**
  * Paints a reply’s activity list and job rows again from its item, leaving the rest of the reply as it is.
- * @param {HTMLElement | undefined} node  the reply as drawn @param {any} it  the agent item @param {string} threadId
+ * @param {HTMLElement | undefined} node  the reply as drawn @param {import('/shared/stored-types.mjs').Item} it  the agent item @param {string} threadId
  * @returns {boolean} false when it couldn’t, and the caller draws the whole reply instead
  */
 export function paintActivity(node, it, threadId) {
@@ -227,7 +227,7 @@ function liveSoon(node, id, threadId) {
 /**
  * Paints a running reply’s live block, its job rows, and its Markdown box when a step moved where the box starts, and
  * nothing else. “N earlier steps” stays open, and its summary keeps focus, as the person left them.
- * @param {HTMLElement} node @param {any} it @param {string} threadId
+ * @param {HTMLElement} node @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId
  */
 function paintLive(node, it, threadId) {
   const old = node.querySelector(':scope > .live-steps');

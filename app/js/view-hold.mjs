@@ -82,8 +82,10 @@ function middleOf(v, s) {
  * @param {View} v @param {HTMLElement} item
  */
 function itemBox(v, item) {
-  if (v.anchor?.key === item.dataset.key && !v.inPanel) {
-    const top = v.anchor.shown ?? v.anchor.at;
+  // itemOf only returns items with a key, so equality also means the anchor exists.
+  const anchor = /** @type {NonNullable<View['anchor']>} */ (v.anchor);
+  if (anchor?.key === item.dataset.key && !v.inPanel) {
+    const top = anchor.shown ?? anchor.at;
     return { top, bottom: top + item.offsetHeight };
   }
   return item.getBoundingClientRect();
@@ -121,7 +123,7 @@ function pointerOver(v) {
 /** Whether the end stopped the view short of the place its anchor keeps to go back to, as in a window grown taller (#837). @param {View} v @param {Element} s */
 function stoppedShort(v, s) {
   const n = v.anchor && v.nodes.get(v.anchor.key);
-  return !!n && Math.abs(topOf(n) - viewTop(v, s) - v.anchor.at) >= 1;
+  return !!n && Math.abs(topOf(n) - viewTop(v, s) - /** @type {NonNullable<View['anchor']>} */ (v.anchor).at) >= 1;
 }
 /**
  * Takes the element to hold, where it is now: called once the view has held its place, so nothing has moved since

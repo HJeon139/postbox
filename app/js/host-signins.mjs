@@ -3,7 +3,7 @@
 // before work is handed to an agent there, not when a turn fails.
 
 import { LOGIN_COMMANDS } from '/shared/remote-protocol-constants.mjs';
-import { client } from './client.mjs';
+import { S } from './client.mjs';
 
 /**
  * A harness’s sign-in on a host, as the host last said: 'signed-in', 'signed-out' or 'unknown' (it couldn’t tell), or
@@ -11,7 +11,7 @@ import { client } from './client.mjs';
  * @param {string} hostId @param {string} harness @returns {string | null}
  */
 export function signInOf(hostId, harness) {
-  const said = client.state.hostStatus?.[hostId]?.signIns?.harnesses;
+  const said = S().hostStatus?.[hostId]?.signIns?.harnesses;
   const x = Array.isArray(said) ? said.find((/** @type {any} */ y) => y?.name === harness) : null;
   return x?.state ?? null;
 }

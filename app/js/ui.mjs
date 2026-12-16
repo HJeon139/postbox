@@ -5,7 +5,6 @@ import { renderMarkdown } from '/shared/markdown.mjs';
 import { spokenSentences } from '/shared/text.mjs';
 import { $, $$, h, icon, trusted } from './dom.mjs';
 import { fitStop } from './scroll-stop.mjs';
-import { addToast, removeToast } from './toast-stack.mjs';
 import { rememberWork } from './work-memory.mjs';
 
 export { initHoverCards } from './hovercards.mjs';
@@ -98,38 +97,13 @@ export function closeWork(threadId) {
  */
 export function setPaneFull(kind, { turn = null, at = null } = {}) {
   const r = route();
-  if (r.view !== 'thread') return;
+  if (r.view !== 'thread' || !r.threadId) return;
   navigate(paneHref(r.threadId, { side: r.sideId, work: r.work, full: kind, turn, at }), { replace: true });
 }
 
 // ── Toasts ──────────────────────────────────────────────────────────────────────────────
 
-export function toast({ title, text = '', ring = null, action = null, level = 'info', timeout = 8000 }) {
-  const box = $('#toasts');
-  const close = () => removeToast(el);
-  const el = h(
-    'div.toast',
-    { class: level === 'info' ? 'plain' : '', role: level === 'blocking' ? 'alert' : 'status' },
-    ring,
-    h('div.t-body', h('b', title), text ? h('span.small', text) : null),
-    action
-      ? h(
-          'button.btn.sm',
-          {
-            onclick: () => {
-              close();
-              action.run();
-            },
-          },
-          action.label,
-        )
-      : null,
-    h('button.btn.icon.sm.ghost', { 'aria-label': 'Dismiss', onclick: close }, icon('x')),
-  );
-  addToast(box, el);
-  if (timeout) setTimeout(close, timeout);
-  return close;
-}
+export { toast } from './toast.mjs';
 
 // ── Screen-reader announcements ────────────────────────────────────────────────────────
 
@@ -275,11 +249,11 @@ export function openDialog({ title, sub, body, foot, size = '', role = 'dialog',
       close();
     }
     if (e.key === 'Tab') {
-      const f = $$(FOCUSABLE, dialog).filter((x) => !x.disabled && x.offsetParent !== null);
+      const f = /** @type {(HTMLElement & { disabled?: boolean })[]} */ ($$(FOCUSABLE, dialog)).filter((x) => !x.disabled && x.offsetParent !== null);
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) {
         e.preventDefault();
-        f.at(-1).focus();
+        f[f.length - 1].focus();
       } else if (!e.shiftKey && document.activeElement === f.at(-1)) {
         e.preventDefault();
         f[0].focus();
@@ -317,6 +291,7 @@ function placeBeside(backdrop, dialog, anchor) {
 
 // ── Menus ───────────────────────────────────────────────────────────────────────────────
 
+/** @type {(() => void) | null} */
 let openMenuEl = null;
 /** @type {(() => HTMLElement | null) | null} */
 let openAnchor = null;

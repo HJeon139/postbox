@@ -4,7 +4,7 @@
 // Each conversation’s loads run one after another, so a later one is placed after an earlier one.
 
 import { positionOf } from '/shared/item-index.mjs';
-import { client, reopen } from './client.mjs';
+import { client, reopen, S } from './client.mjs';
 import { atEnd, fetchRange, forget, joining, landed, loading, place, placeAround, placeHead, placeTail, replaceAsked } from './item-ranges.mjs';
 import { placedAt } from './page-place.mjs';
 import { windowOn } from './window-flag.mjs';
@@ -33,7 +33,7 @@ const tails = new Map();
 function load(threadId, query, how) {
   const run = async () => {
     // A conversation deleted meanwhile has nothing to load: the server would answer 404.
-    if (!client.open.has(threadId) || !client.state.threads[threadId]) return;
+    if (!client.open.has(threadId) || !S().threads[threadId]) return;
     const q = typeof query === 'function' ? query() : query;
     if (q === null) return;
     // A load past an edge says so before it starts, so Home, End and a jump needn’t wait for it (item-ranges.mjs).
@@ -55,7 +55,7 @@ function load(threadId, query, how) {
       if (r) r.loads = Math.max(0, r.loads - 1);
       return refused;
     }
-    const stale = place(client.state, ranges, answer, how);
+    const stale = place(S(), ranges, answer, how);
     client.emit({ type: 'range', data: { threadId, how } });
     if (stale) void load(threadId, `?limit=${PAGE}`, 'replace');
   };
@@ -81,7 +81,7 @@ function release(threadId) {
   client.open.delete(threadId);
   queues.delete(threadId);
   tails.delete(threadId);
-  forget(client.state, client.ranges, threadId);
+  forget(S(), client.ranges, threadId);
   forgetWork(client.state, threadId);
   reopen();
 }
@@ -107,7 +107,9 @@ export function openThread(threadId) {
   // Around where the person was, when the page loaded itself (page-place.mjs). Gone since, it opens as it would.
   const at = windowOn() ? placedAt(threadId) : null;
   if (!at) return void load(threadId, latest, 'replace');
-  void load(threadId, `?around=${encodeURIComponent(at)}&limit=${PAGE}&${rest}`, 'replace').then((why) => why === 'gone' && load(threadId, latest, 'replace'));
+  void load(threadId, `?around=${encodeURIComponent(at)}&limit=${PAGE}&${rest}`, 'replace').then((why) => {
+    if (why === 'gone') return load(threadId, latest, 'replace');
+  });
 }
 
 /**
@@ -146,8 +148,8 @@ export async function whenLoaded(threadId) {
 export async function toFirst(threadId) {
   if (!client.open.has(threadId)) return;
   // The head kept since the conversation opened, when there's one: Home with no load.
-  if (placeHead(client.state, client.ranges, threadId, client.seq)) {
-    const anchor = client.state.items[threadId][0]?.id;
+  if (placeHead(S(), client.ranges, threadId, client.seq)) {
+    const anchor = S().items[threadId][0]?.id;
     client.emit({ type: 'range', data: { threadId, how: 'replace', anchor } });
   } else await load(threadId, `?first&limit=${PAGE}`, 'replace');
 }
@@ -158,8 +160,8 @@ export async function toFirst(threadId) {
  */
 export async function toLast(threadId) {
   if (!client.open.has(threadId)) return;
-  if (!placeTail(client.state, client.ranges, threadId, client.seq)) return refresh(threadId);
-  const anchor = client.state.items[threadId].at(-1)?.id;
+  if (!placeTail(S(), client.ranges, threadId, client.seq)) return refresh(threadId);
+  const anchor = S().items[threadId].at(-1)?.id;
   client.emit({ type: 'range', data: { threadId, how: 'replace', anchor } });
 }
 
@@ -169,7 +171,7 @@ export const loaded = (threadId) => Number.isFinite(client.ranges.get(threadId)?
 /** Whether the server has items past the loaded range, above or below. @param {string} threadId @param {'before' | 'after'} side */
 export function more(threadId, side) {
   const r = client.ranges.get(threadId);
-  const list = client.state.items[threadId] ?? [];
+  const list = S().items[threadId] ?? [];
   if (!r || !loaded(threadId) || !list.length) return false;
   return side === 'before' ? r.start > 0 : !atEnd(list, r);
 }
@@ -197,7 +199,7 @@ export async function grow(threadId, side) {
  * @param {string} threadId @param {'before' | 'after'} side
  */
 function edgeQuery(threadId, side) {
-  const list = client.state.items[threadId] ?? [];
+  const list = S().items[threadId] ?? [];
   const edge = side === 'before' ? list[0] : list.at(-1);
   return edge && more(threadId, side) ? `?${side}=${encodeURIComponent(edge.id)}&limit=${PAGE}` : null;
 }
@@ -220,7 +222,7 @@ function wantedFor(ms) {
  */
 function opened(threadId, wanted) {
   if (client.open.has(threadId)) return true;
-  if (!wanted.still() || !client.state.threads[threadId]) return false;
+  if (!wanted.still() || !S().threads[threadId]) return false;
   return new Promise((done) => {
     const waiting = opening.get(threadId) ?? new Set();
     opening.set(threadId, waiting);
@@ -240,16 +242,16 @@ function opened(threadId, wanted) {
  * leaving the jump to say the item wasn’t there (#2100). Resolves true once it’s held; 'gone' when the server has no
  * such item there; 'failed' when its load failed; false when the jump stopped being wanted.
  * @param {string | null | undefined} threadId @param {string} itemId @param {Wanted} [wanted]
- * @returns {Promise<boolean | 'gone' | 'failed'>}
+ * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */
 export async function reach(threadId, itemId, wanted = wantedFor(3000)) {
   if (!threadId) return false;
-  const held = () => positionOf(client.state.items[threadId] ?? [], itemId) >= 0;
+  const held = () => positionOf(S().items[threadId] ?? [], itemId) >= 0;
   if (!(await opened(threadId, wanted))) return false;
   await queues.get(threadId);
   if (held() || !client.open.has(threadId)) return held();
   // Kept since the conversation opened, around an ask or at an end: placed with no load.
-  if (placeAround(client.state, client.ranges, threadId, itemId, client.seq)) {
+  if (placeAround(S(), client.ranges, threadId, itemId, client.seq)) {
     client.emit({ type: 'range', data: { threadId, how: 'replace', anchor: itemId } });
     return true;
   }

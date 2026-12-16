@@ -16,7 +16,7 @@ const spent = new WeakMap();
 
 /**
  * Whether the message carries a click in the app that hasn’t opened a link yet: 'fresh', 'spent' when that click
- * already opened one, or 'none' when it carries no click. @param {MessageEvent} e @param {HTMLIFrameElement} frame
+ * already opened one, or 'none' when it carries no click. @param {MessageEvent & { userActivation?: { isActive: boolean } }} e @param {HTMLIFrameElement} frame
  */
 function clickIn(e, frame, now = Date.now()) {
   // Without the click’s snapshot in the message (Firefox and Safari, #76), Postbox can’t tell which frame was clicked:

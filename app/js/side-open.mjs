@@ -8,7 +8,7 @@ import { INPUTS } from './scroll-input.mjs';
 import { jumpBack, jumpTo } from './view-jump.mjs';
 
 /** The transcript’s items on the page. @param {HTMLElement} transcript */
-const itemsIn = (transcript) => [...transcript.children].filter((n) => n instanceof HTMLElement && n.dataset.key);
+const itemsIn = (transcript) => [...transcript.children].filter((n) => n instanceof HTMLElement && n.dataset.key).map((n) => /** @type {HTMLElement} */ (n));
 
 /**
  * Opens the panel’s transcript at its newest review’s top, if it should, once its items are drawn: they load after
@@ -28,8 +28,9 @@ export function openAtReview(transcript) {
 function atReview(transcript) {
   // One that draws nothing, such as a turn’s end with no words, isn’t the newest you see.
   const newest = () => itemsIn(transcript).findLast((n) => !n.hidden);
-  let review = newest();
-  if (!review || itemIn(transcript.dataset.thread, review.dataset.key)?.block?.type !== 'review') return;
+  const review = newest();
+  if (!review || itemIn(transcript.dataset.thread ?? '', review.dataset.key ?? '')?.block?.type !== 'review') return;
+  let current = review;
   // Still shorter than the panel, as before its diagram is drawn, the review leaves the view at its end, which then
   // follows it down as it grows. So each time it grows, it’s put at its top again, until the view holds it there or a
   // newer item comes (#2211). Once the person acts, it’s put back where it was as they did instead: what they see stays
@@ -40,7 +41,7 @@ function atReview(transcript) {
   const acted = () => {
     // Once the view reads, its own hold has the place (view-hold.mjs).
     if (!following()) return stop();
-    actedAt = review.getBoundingClientRect().top;
+    actedAt = current.getBoundingClientRect().top;
   };
   const stop = () => {
     grown.disconnect();
@@ -48,15 +49,15 @@ function atReview(transcript) {
   };
   const toTop = () => {
     const now = newest();
-    if (!now || now.dataset.key !== review.dataset.key || !transcript.isConnected || !following()) return stop();
+    if (!now || now.dataset.key !== current.dataset.key || !transcript.isConnected || !following()) return stop();
     // Drawn anew, as for a comment, it’s still the one to open at.
-    if (now !== review) {
+    if (now !== current) {
       grown.disconnect();
-      review = now;
-      grown.observe(review);
+      current = now;
+      grown.observe(current);
     }
-    if (actedAt === null) jumpTo(review, 'start');
-    else jumpBack(review, actedAt);
+    if (actedAt === null) jumpTo(current, 'start');
+    else jumpBack(current, actedAt);
   };
   const grown = new ResizeObserver(toTop);
   grown.observe(review);

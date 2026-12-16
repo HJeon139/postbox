@@ -9,19 +9,22 @@ import { h, icon } from './dom.mjs';
 import { toast } from './ui.mjs';
 
 /** A command’s first line, short enough for one line of the conversation; another tool by its name. */
+/** @param {import('/shared/stored-types.mjs').AllowedCallItem} it */
 const first = (it) => {
   const line = String(it.tool === 'Bash' ? it.detail : it.tool).split('\n')[0];
   return line.length > 80 ? `${cutText(line, 79)}…` : line;
 };
 
 /** A push Postbox made itself: what landed where, or why it couldn’t, so the card asks instead. */
+/** @param {import('/shared/stored-types.mjs').AllowedCallItem} it @param {NonNullable<import('/shared/stored-types.mjs').AllowedCallItem['push']>} p @param {string} why */
 function pushSaid(it, p, why) {
+  if (!p.sha) return ['Push details are incomplete'];
   const sha = h('code', p.sha.slice(0, 7));
   if (it.status === 'failed') return ['Couldn’t push ', sha, ` to ${p.branch} of ${p.url} for ${it.handle}: ${p.error}. It asks you on a card instead`];
   return ['Pushed ', sha, ` to ${p.branch} of ${p.url} for ${it.handle}, in place of its own git push: ${why}`];
 }
 
-/** @param {any} it  the allowedcall item @param {{ threadId: string }} ctx */
+/** @param {import('/shared/stored-types.mjs').AllowedCallItem} it @param {{ threadId: string }} ctx */
 export function allowedCallLine(it, ctx) {
   const stopped = it.status === 'stopped';
   const stop = () =>

@@ -6,7 +6,7 @@ import { toPlainText } from '/shared/markdown-plain.mjs';
 /**
  * Bold, italic and code inside a review line, without block structure. A fold shows as its source. files: the
  * review’s attached images (reviewFileKeys, #780), the same keys Preview resolves, so a figure draws here too.
- * @param {string} t @param {Record<string, { url: string, width: number, height: number }>} [files]
+ * @param {string} t @param {ReturnType<typeof import('/shared/review-files.mjs').reviewFileKeys>} [files]
  */
 export function inlineMd(t, files) {
   return renderMarkdown(t || ' ', { folds: false, pageOrigin: location.origin, files })

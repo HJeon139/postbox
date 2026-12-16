@@ -9,15 +9,13 @@
 // it asks first in hosts-confirm.mjs.
 
 import { checkDestination } from '/shared/remote-settings.mjs';
-import { api, client } from './client.mjs';
+import { api, client, S } from './client.mjs';
 import { fill, h } from './dom.mjs';
 import { confirmRemove } from './hosts-confirm.mjs';
 import { editor, editorActions, openEditor, syncKeepUpdated } from './hosts-editor.mjs';
 import { paintStatus, statusLine, statusView } from './hosts-status.mjs';
 import { barSign, formHead, listHead, pickList } from './manage-list.mjs';
 import { keepFocus, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /**
  * The Hosts tab’s state, kept across repaints: the host being edited and the editor’s values (draft), each field’s

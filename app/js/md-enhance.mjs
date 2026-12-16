@@ -174,7 +174,7 @@ function report(box, body) {
 
 /** Draws each formula in root not drawn yet with KaTeX, loaded the first time. @param {Element} root */
 function drawMath(root) {
-  const math = root.querySelectorAll('.md-math:not(.rendered)');
+  const math = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.md-math:not(.rendered)'));
   if (math.length)
     loadKatex()
       .then((katex) => {
@@ -182,7 +182,7 @@ function drawMath(root) {
           // A reply is drawn more than once after it ends, and each draw asks for the same formulas while KaTeX loads:
           // one another ask has drawn is left as it is, since its text is now the drawing, not its source (“ttt” for $t$).
           if (el.classList.contains('rendered')) continue;
-          const tex = el.textContent;
+          const tex = /** @type {string} */ (el.textContent);
           try {
             katex.render(tex, el, { displayMode: el.dataset.display === 'true', throwOnError: false, trust: false, strict: 'ignore' });
             // KaTeX writes MathML beside the visual math, which is what screen readers read.
@@ -201,12 +201,14 @@ function drawMath(root) {
       .catch(() => {});
 }
 
+/** @type {Promise<{ render: (tex: string, el: HTMLElement, options: object) => void }> | null} */
 let katexP = null;
 function loadKatex() {
   katexP ??= new Promise((resolve, reject) => {
     document.head.append(h('link', { rel: 'stylesheet', href: '/kit/vendor/katex/katex.min.css' }));
     const s = h('script', { src: '/kit/vendor/katex/katex.min.js' });
-    s.onload = () => resolve(window.katex);
+    s.onload = () =>
+      resolve(/** @type {Window & { katex: { render: (tex: string, el: HTMLElement, options: object) => void } }} */ (/** @type {unknown} */ (window)).katex);
     s.onerror = reject;
     document.head.append(s);
   });

@@ -56,6 +56,7 @@ export function replaceTranscriptItem(old, next, view) {
 export function holdFocus() {
   const was = /** @type {HTMLInputElement | null} */ (document.activeElement);
   const id = was?.id;
+  /** @type {[number, number | null, 'forward' | 'backward' | 'none' | null] | null} */
   const caret = typeof was?.selectionStart === 'number' ? [was.selectionStart, was.selectionEnd, was.selectionDirection] : null;
   return () => {
     const next = id ? /** @type {HTMLInputElement | null} */ (document.getElementById(id)) : null;

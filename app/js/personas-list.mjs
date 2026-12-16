@@ -2,12 +2,10 @@
 // and the bar in the row of its heading: + for a new agent, − to delete the one picked, Edit, and Retire or Bring back.
 
 import { mockMarker } from './agent-facts.mjs';
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { barAction, barSign, listHead, pickList } from './manage-list.mjs';
 import { confirmDeletePersona } from './persona-delete.mjs';
-
-const S = () => client.state;
 
 /**
  * @param {{ at: Record<string, any>, paint: () => void, edit: (personaId: string) => void, openNewAgent: Function,

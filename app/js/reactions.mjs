@@ -31,13 +31,13 @@ const react = (threadId, itemId, emoji) =>
 /** “you”, “critic”, “you and critic”, “you, critic and dev”. */
 export const who = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
-/** Who made one reaction on an item: “you” first, then the agents, by handle. */
+/** Who made one reaction on an item: “you” first, then the agents, by handle. @param {import('/shared/stored-types.mjs').Item | undefined} it @param {string} emoji */
 export function reactors(it, emoji) {
   const rs = (it?.reactions ?? []).filter((r) => r.emoji === emoji);
   return [...(rs.some((r) => !r.by) ? ['you'] : []), ...rs.filter((r) => r.by).map((r) => r.handle)];
 }
 
-/** The five buttons, as an item’s reactions stand now. */
+/** The five buttons, as an item’s reactions stand now. @param {import('/shared/stored-types.mjs').Item} it @param {string} threadId */
 function buttons(it, threadId) {
   return REACTIONS.map(([emoji, label]) => {
     const names = reactors(it, emoji);
@@ -58,7 +58,7 @@ function buttons(it, threadId) {
 /**
  * Puts an item’s reactions first in its actions bar, which it returns: the thread button sits on the right, the side
  * a thread opens on (#378).
- * @param {HTMLElement} bar  the item’s actions @param {HTMLElement} _node  the item @param {any} it @param {{ threadId: string }} ctx
+ * @param {HTMLElement} bar  the item’s actions @param {HTMLElement} _node  the item @param {import('/shared/stored-types.mjs').Item} it @param {{ threadId: string }} ctx
  */
 export function reactTo(bar, _node, it, ctx) {
   bar.prepend(

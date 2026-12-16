@@ -21,7 +21,7 @@ import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
 import { childOf, childStop, nested, openChild, paintChild } from './child-agents.mjs';
-import { client, headerOf, sessionsOf } from './client.mjs';
+import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
 import { needsAnother } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
@@ -30,8 +30,6 @@ import { ringFor } from './ring.mjs';
 import { openSettings } from './sheets.mjs';
 
 export { subagentNow } from './agent-tree.mjs';
-
-const S = () => client.state;
 
 // ── The section ─────────────────────────────────────────────────────────────────────────
 

@@ -53,7 +53,8 @@ function keepClear(el) {
   // Where the higher of the two that are beside it starts: the composer’s column, which is all of it that’s drawn (#1463).
   const beside = [composer.querySelector('.col'), composer.querySelector('.jump')]
     .map((n) => n?.getBoundingClientRect())
-    .filter((b) => b?.height && b.left < r.right && b.right > r.left);
+    .filter((b) => b !== undefined)
+    .filter((b) => b.height && b.left < r.right && b.right > r.left);
   const cover = Math.min(...beside.map((b) => b.top));
   if (!beside.length || r.bottom + AIR <= cover) return;
   // Not what’s below the window, but for a field: one that opens can be there for a moment, as what’s above it draws.

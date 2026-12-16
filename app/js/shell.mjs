@@ -3,7 +3,7 @@
 
 import { isMock, mockMarker } from './agent-facts.mjs';
 import { agentsSection } from './agents.mjs';
-import { busy, client, needsYou, sessionsOf, threadsOf, topicsOf } from './client.mjs';
+import { busy, client, needsYou, S, sessionsOf, threadsOf, topicsOf } from './client.mjs';
 import { fill, h, icon, syncList } from './dom.mjs';
 import { installLine } from './install-line.mjs';
 import { nextNeedsYou } from './needs-nav.mjs';
@@ -23,8 +23,6 @@ export { installLine, railHidden, toggleRail };
 
 /** Opens Jump to… (⌘K), with the sheets it offers. */
 export const openJumpTo = () => openPalette({ openNewAgent, openSettings });
-
-const S = () => client.state;
 
 /**
  * The way from a conversation to its controls. One way in (#1735): every control of a room is in the main menu’s form

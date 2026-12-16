@@ -21,21 +21,27 @@ export function detailWork(convId, { turnId, at, repaint }) {
 }
 
 class WorkDetail {
+  /** @type {any} */
   answer = null;
   error = false;
   pending = new Set();
   controls = new Map();
   handle = null;
   revision = 0;
+  /** @type {ReturnType<typeof setTimeout> | number} */
   timer = 0;
   waitingSince = 0;
   gitDirty = false;
   heard = new Set();
+  /** @type {{ cachedGit: boolean } | null} */
   refresh = null;
   failures = new Map();
 
   constructor(convId, turnId, at, repaint) {
-    Object.assign(this, { convId, turnId, at, repaint });
+    this.convId = convId;
+    this.turnId = turnId;
+    this.at = at;
+    this.repaint = repaint;
   }
 
   reset(handle, cachedGit = false) {
@@ -118,6 +124,7 @@ class WorkDetail {
     }
   }
 
+  /** @param {{ key?: string, side?: string, cursor?: string, elId?: (row: any) => string, focus?: boolean, cachedGit?: boolean }} [options] */
   async read({ key = '', side, cursor, elId, focus = false, cachedGit = true } = {}) {
     if (this.pending.has(key)) return;
     const revision = this.revision;
@@ -129,7 +136,7 @@ class WorkDetail {
     if (this.at) q.set('at', this.at);
     if (this.turnId) q.set('turn', this.turnId);
     if (this.handle) q.set('handle', this.handle);
-    if (side) q.set(side, cursor);
+    if (side) q.set(side, /** @type {string} */ (cursor));
     if (!key) this.spans(q);
     if (cachedGit) q.set('cachedGit', '');
     try {
@@ -145,7 +152,7 @@ class WorkDetail {
       if (key) this.extend(key, side, answer.pages[key]);
       else this.answer = answer;
       this.repaint();
-      if (focus && answer.pages[key].rows.length) document.getElementById(elId(answer.pages[key].rows[0]))?.focus();
+      if (focus && answer.pages[key].rows.length) document.getElementById(/** @type {(row: any) => string} */ (elId)(answer.pages[key].rows[0]))?.focus();
     } catch {
       if (this.revision === revision) this.failed(key, { key, side, cursor, elId, focus, cachedGit });
     } finally {
@@ -165,7 +172,7 @@ class WorkDetail {
   // answers those rows with what changed in them, and with what arrived where they meet the end new
   // rows join. A list shorter than a page is the whole list, and is read as it opens.
   spans(q) {
-    for (const [key, page] of Object.entries(this.answer?.pages ?? {})) {
+    for (const [key, page] of Object.entries(/** @type {Record<string, any>} */ (this.answer?.pages ?? {}))) {
       if (page.rows.length < STEP) continue;
       q.set(`first.${key}`, rowId(page.rows[0]));
       q.set(`last.${key}`, rowId(page.rows.at(-1)));

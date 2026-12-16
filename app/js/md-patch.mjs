@@ -52,7 +52,9 @@ function patch(box, keep, htmls, whole) {
   // Only what follows the first `keep`, so a long reply's kept blocks cost nothing a frame.
   /** @type {ChildNode[]} */
   const olds = [];
-  for (let n = box.childNodes[keep] ?? null; n; n = n.nextSibling) olds.push(n);
+  /** @type {ChildNode | null} */
+  let n = box.childNodes[keep] ?? null;
+  for (; n; n = n.nextSibling) olds.push(n);
   // A box written some other way, or changed since at its top level, starts again.
   if (!last || last.parts.length !== keep + olds.length) {
     for (const n of olds) n.remove();

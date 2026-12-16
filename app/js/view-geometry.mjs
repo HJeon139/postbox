@@ -42,6 +42,7 @@ function acrossMiddle(v, s) {
     from = i;
     if (r.bottom <= mid) break;
   }
+  /** @type {{ n: HTMLElement, at: number } | null} */
   let last = null;
   for (let i = from; i < kids.length; i++) {
     const n = /** @type {HTMLElement} */ (kids[i]);

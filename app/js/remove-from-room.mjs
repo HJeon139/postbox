@@ -3,11 +3,9 @@
 // ends, so if it’s added back it starts a new one and reads the room again. The confirm says that, in words that can’t be
 // mistaken for deleting the agent (persona-delete.mjs), which takes it from every room.
 
-import { api, client } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { openDialog, say, toast } from './ui.mjs';
-
-const S = () => client.state;
 
 /**
  * Asks to remove an agent’s session from a room, then removes it, through the route that refuses rather than erase the

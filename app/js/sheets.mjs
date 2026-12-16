@@ -12,7 +12,6 @@ import {
   MCP_STATUS,
   modeHelp,
   modelDefault,
-  PERMISSIONS,
   selectBackend,
 } from '/shared/agent-facts.mjs';
 import { memoryLine } from '/shared/agent-memory.mjs';
@@ -20,7 +19,7 @@ import { LEAN, setupChoice } from '/shared/claude-setup.mjs';
 
 import { boilerplateRow } from './boilerplate-row.mjs';
 import { checkField } from './check-field.mjs';
-import { api, client, headerOf, sessionsOf, threadsOf } from './client.mjs';
+import { api, client, headerOf, pageConfig, S, sessionsOf, threadsOf } from './client.mjs';
 import { ago, fill, h, icon, plural } from './dom.mjs';
 import { goToNew, goWhenThere, heard } from './go-when-there.mjs';
 import { hostsPanel } from './hosts.mjs';
@@ -38,6 +37,7 @@ import { roomsTab } from './rooms-tab.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
 import { setupField } from './setup-field.mjs';
 import { fullHeight, holdSheet } from './sheet-hold.mjs';
+import { SHEET_MODES, seg } from './sheet-permissions.mjs';
 import { placeField, saveRefused } from './sheets-place.mjs';
 import { appearance, connect } from './sheets-settings.mjs';
 import { skillsField } from './skills-field.mjs';
@@ -45,15 +45,6 @@ import { keepFocus, navigate, openDialog, say, toast } from './ui.mjs';
 
 export { capsOf, EFFORT_NAMES, MCP_SCOPE, MCP_STATUS, modeHelp, modelsFor };
 
-const S = () => client.state;
-/**
- * The permission modes the sheet offers: the harness judges, or it runs everything. Postbox’s own permission layer, with
- * Ask me and Accept edits, is going, so the harness decides and Postbox shows what it did.
- */
-const SHEET_MODES = [
-  ['auto', 'Auto (the harness judges)', 'Its harness judges each call in its own Auto mode, and asks you only when it can’t decide.'],
-  ['bypass', 'Run everything', PERMISSIONS.find(([id]) => id === 'bypass')?.[2] ?? ''],
-];
 /** A stored mode as the sheet shows and saves it: Run everything stays, and Ask me or Accept edits is Auto. */
 const sheetMode = (mode) => (mode === 'bypass' ? 'bypass' : 'auto');
 const toolsInProject = (projectId) =>
@@ -63,26 +54,7 @@ const toolsInProject = (projectId) =>
       .flatMap((se) => S().personas[se.personaId]?.tools ?? []),
   );
 
-export const defaultBackend = () => BACKENDS.map(([id]) => id).find((id) => (client.config.adapters ?? []).includes(id)) ?? 'mock';
-
-function seg(label, options, value, onPick) {
-  return h(
-    'div.seg',
-    { role: 'radiogroup', 'aria-label': label },
-    options.map(([id, name]) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          role: 'radio',
-          'aria-checked': String(value === id),
-          onclick: () => onPick(id),
-        },
-        name,
-      ),
-    ),
-  );
-}
+export const defaultBackend = () => BACKENDS.map(([id]) => id).find((id) => (pageConfig().adapters ?? []).includes(id)) ?? 'mock';
 
 /**
  * Your MCP servers (#59): each one found, with its status from the agent’s latest turn and a checkbox that’s on by
@@ -167,11 +139,11 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
   // One that isn’t on this computer can still run on a host, when there is one and it says how (#120).
   const hosts = Object.values(S().hosts ?? {});
   const onHost = (id) => Boolean(capsOf(id).remote) && hosts.length > 0;
-  const local = new Set(client.config.adapters ?? ['mock']);
+  const local = new Set(pageConfig().adapters ?? ['mock']);
   const available = new Set(BACKENDS.map(([id]) => id).filter((id) => local.has(id) || onHost(id)));
   const real = st.backend !== 'mock';
   const perm = SHEET_MODES.find(([id]) => id === st.permissionMode) ?? SHEET_MODES[0];
-  const memory = memoryLine(st.backend, st, client.config.versions);
+  const memory = memoryLine(st.backend, st, pageConfig().versions);
   return [
     // A dropdown, as Effort is: four backends side by side wrapped their names onto two lines in a half-width
     // field. One this computer can’t run stays in the list, disabled, so you can see it exists.
@@ -231,8 +203,8 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
                   st.effort = e.target.value;
                 },
               },
-              (client.config.effortLevels ?? Object.keys(EFFORT_NAMES)).map((l) =>
-                h('option', { value: l, selected: (st.effort ?? client.config.defaultEffort) === l }, EFFORT_NAMES[l] ?? l),
+              (pageConfig().effortLevels ?? Object.keys(EFFORT_NAMES)).map((l) =>
+                h('option', { value: l, selected: (st.effort ?? pageConfig().defaultEffort) === l }, EFFORT_NAMES[l] ?? l),
               ),
             ),
             icon('down'),
@@ -368,7 +340,7 @@ function newAgentChoices({ preset, bps, threadId }) {
     // Postbox’s pick until the person types one, so it follows the models the harness lists (model-field.mjs).
     model: modelDefault(defaultBackend(), client.config),
     modelDefaulted: true,
-    effort: client.config.defaultEffort ?? 'medium',
+    effort: pageConfig().defaultEffort ?? 'medium',
     contextWindow: null,
     permissionMode: 'auto',
     usesHostSetup: LEAN,
@@ -399,6 +371,7 @@ function runPayload(s) {
 }
 
 /** The New agent sheet; boilerplateId starts it on that boilerplate, as Settings › Personas’ row does. */
+/** @param {{ threadId?: string | null, projectId?: string | null, preset?: any, boilerplateId?: string | null, onCreated?: ((persona: { id: string, handle: string }) => unknown) | null }} [o] */
 export function openNewAgent({ threadId = null, projectId: pid = null, preset = null, boilerplateId = null, onCreated = null } = {}) {
   const t = threadId ? S().threads[threadId] : null;
   const projectId = t?.projectId ?? pid ?? Object.keys(S().projects)[0];
@@ -478,7 +451,7 @@ export function openNewAgent({ threadId = null, projectId: pid = null, preset = 
               'div',
               { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' } },
               S().config ? null : null,
-              (client.config.knownTools ?? []).map(([id, label]) => {
+              (pageConfig().knownTools ?? []).map(([id, label]) => {
                 const on = st.tools.has(id);
                 return h(
                   'span.check',
@@ -753,6 +726,7 @@ export function confirmDelete(se, { keepConversation = false, removed } = {}) {
 
 // ── Settings ────────────────────────────────────────────────────────────────────────────
 
+/** @param {string} [tab] @param {string | null} [personaId] */
 export function openSettings(tab = 'appearance', personaId = null) {
   let cur = tab;
   const at = openAt(tab, personaId, S().projects);
@@ -848,7 +822,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
       model: p.backend === 'codex' && codexDefault(p.backend, p.model) ? 'auto' : p.model,
       remote: p.remote?.hostId ?? null,
       placeError: null,
-      effort: p.effort ?? client.config.defaultEffort ?? 'medium',
+      effort: p.effort ?? pageConfig().defaultEffort ?? 'medium',
       contextWindow: p.contextWindow ?? null,
       permissionMode: sheetMode(p.permissionMode),
       folder: p.folder ?? '',
@@ -875,7 +849,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
         h(
           'div.chips',
           // On Codex, Web is the one tool Postbox reads, so it’s the one offered.
-          (client.config.knownTools ?? [])
+          (pageConfig().knownTools ?? [])
             .filter(([id]) => run.backend !== 'codex' || id === 'web.fetch')
             .map(([id]) =>
               h(
