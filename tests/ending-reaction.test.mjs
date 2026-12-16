@@ -66,6 +66,12 @@ test('#2381: a name written after the ending reaction wakes no one, as it isn’
   assert.ok(f.adapter.calls.length <= 4, `it took ${f.adapter.calls.length} turns`);
 });
 
+/** An agent tells of something through a tool of Postbox’s that acts: a card. */
+function shows(c, body) {
+  const r = c.tools.show_block({ block: { version: 1, id: 'report', type: 'card', title: 'Status', body, fallback: body } });
+  assert.notEqual(r.ok, false, r.message);
+}
+
 /** A room where alpha replied to the person, and beta’s next turn runs `play` with the reply’s id. */
 async function betaPlays(play) {
   const f = setup();
@@ -73,9 +79,16 @@ async function betaPlays(play) {
   f.rt.sendMessage(f.t.id, { text: '@alpha why is the list short?' });
   await settle(f.rt);
   const reply = f.store.items(f.t.id).find((x) => x.kind === 'agent');
-  f.adapter.next.push((c) => play({ ...c, rt: f.rt, threadId: f.t.id }, reply.id));
+  // A check that fails inside the turn fails only the turn, so it’s kept and thrown to the test.
+  let failed = null;
+  f.adapter.next.push((c) =>
+    play({ ...c, rt: f.rt, threadId: f.t.id }, reply.id).catch((e) => {
+      failed = e;
+    }),
+  );
   f.rt.sendMessage(f.t.id, { text: '@beta anything to add?' });
   await settle(f.rt);
+  if (failed) throw failed;
   return { ...f, reply };
 }
 
@@ -145,6 +158,41 @@ test('#2381: an agent that worked and hasn’t said so yet still reports, after 
     c.text('terms.md is done, and nothing is waiting on me.');
   });
   assert.deepEqual(said(told, 'beta'), ['terms.md is done.'], 'one it has posted isn’t repeated');
+});
+
+test('#2381: only what is said after the last step reports it: an opening line doesn’t, nor a report before more work', async () => {
+  const opened = await betaPlays(async (c, id) => {
+    c.text('Let me run the tests.');
+    c.activity({ id: 's1', label: 'Ran npm test', state: 'done' });
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('Two tests fail: the month is dropped, and the year too.');
+  });
+  assert.match(said(opened, 'beta').join(' '), /Let me run the tests\..*Two tests fail/s);
+  const committed = await betaPlays(async (c, id) => {
+    c.activity({ id: 's1', label: 'Ran npm test', state: 'done' });
+    c.text('All tests pass.');
+    c.activity({ id: 's2', label: 'Ran git commit', state: 'done' });
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('The commit was refused.');
+  });
+  assert.match(said(committed, 'beta').join(' '), /All tests pass\..*The commit was refused\./s);
+  const brought = await betaPlays(async (c, id) => {
+    shows(c, 'I’ll fix the parser.');
+    c.activity({ id: 's1', label: 'Edit the parser', state: 'done' });
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('The parser is fixed.');
+  });
+  assert.deepEqual(said(brought, 'beta').at(-1), 'The parser is fixed.', 'nor one posted with a tool before the work');
+});
+
+test('#2381: a report posted with one of Postbox’s tools after the work is the report, so the line after it isn’t posted', async () => {
+  const f = await betaPlays(async (c, id) => {
+    c.activity({ id: 's1', label: 'Edit terms.md', state: 'done' });
+    shows(c, 'terms.md is done.');
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('terms.md is done, and nothing is waiting on me.');
+  });
+  assert.ok(!said(f, 'beta').some((x) => x.includes('nothing is waiting on me')), said(f, 'beta').join(' | '));
 });
 
 test('#2381: an ending reaction’s answer doesn’t point at a newer message, which would start the agent again', async () => {

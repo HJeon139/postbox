@@ -216,7 +216,7 @@ An agent ends its turn with just a reaction by `react { id, emoji, end: true }` 
 
 - **An ordinary reaction changes nothing here:** an agent can react 👍 and then answer, and what it wrote before an ending reaction stays posted.
 - **The turn goes on if the agent does.** A step of its own, started or finished after the reaction, or another of Postbox’s tools, means it works on, and its words post again. A thought doesn’t count, nor does a subagent’s step.
-- **Work it hasn’t reported comes first.** A turn that took a step and has said nothing of it, in words or through one of Postbox’s tools, isn’t ended yet: what it writes next is its report, and is posted. The tool’s answer says so.
+- **Work it hasn’t reported comes first.** A turn that has said nothing since its last step of its own, in words or through one of Postbox’s tools that act, isn’t ended yet (a line before the work, “Let me run the tests.”, tells nothing of it): what it writes next is its report, and is posted. The tool’s answer says so.
 - **A subagent’s ending reaction isn’t its parent’s.** The call to Postbox doesn’t say who made it, so the harness’s report of the call does (`noteSubagentEnd`).
 - **A reaction that couldn’t be made ends nothing.** One the agent made before stays, rather than being taken back.
 - **The agent is told,** in the tool’s answer, that its turn ends there and what it writes now isn’t posted. That answer doesn’t point at a newer message from the same sender, as other answers do (#694), since an agent that read it went on and posted a closing line; the message starts its next turn. The person sees the reaction, and nothing else.

@@ -4,7 +4,7 @@
 // ends as a failed reply that says so, with Retry, keeping the turn’s last raw lines for diagnosis, and the agent hears
 // of it at its next turn.
 
-import { noteEnding } from './ending-reaction.mjs';
+import { noteEnding, toldOfWork } from './ending-reaction.mjs';
 import { endedExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
 
@@ -30,7 +30,9 @@ export function noteAnswer(turn, name, r) {
   if (!READ_TOOLS.has(name) && !(turn.wrote ??= []).includes(name)) turn.wrote.push(name);
   if (NO_ANSWER.has(name)) return;
   turn.answered = true;
-  if (isOwnWork(name)) turn.acted = true;
+  if (!isOwnWork(name)) return;
+  turn.acted = true;
+  toldOfWork(turn);
 }
 
 /**

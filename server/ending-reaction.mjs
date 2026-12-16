@@ -7,14 +7,19 @@
 // The turn goes on if the agent does: a step of its own, or another of Postbox’s tools, and its words post again. Every
 // doubt is settled that way, since a line too many costs a turn, and an answer not posted is lost.
 
-import { tookStep } from './reply-back.mjs';
 import { postboxTool } from './tool-gate.mjs';
 
 /**
- * Whether a turn did work and has said nothing of it: no words, and nothing through a tool of Postbox’s that acts. Its
- * ending reaction doesn’t end it yet, since what it writes next is its report. @param {any} turn
+ * Whether a turn did work it hasn’t told of: since its last step of its own it wrote no words, and did nothing through a
+ * tool of Postbox’s that acts. A line before the work (“Let me run the tests.”) tells nothing of it. Its ending reaction
+ * doesn’t end it yet, since what it writes next is its report. @param {any} turn
  */
-export const owesReport = (turn) => Boolean(turn) && tookStep(turn) && !turn.said?.trim() && !turn.acted;
+export const owesReport = (turn) => turn?.untold === true;
+
+/** The turn told of its work: in words, or through a tool of Postbox’s that acts (tool-gate.mjs, isOwnWork). @param {any} turn */
+export function toldOfWork(turn) {
+  turn.untold = false;
+}
 
 /**
  * One of Postbox’s tools answered: a reaction the agent ends its turn on ends it, and any other call goes on with it.
@@ -30,10 +35,13 @@ export function noteEnding(turn, name, r) {
 
 /**
  * A step the turn reported: one of the agent’s own, started or finished, means it works on. A subagent’s doesn’t, nor
- * does a thought or narration. @param {any} turn @param {{ who?: any, kind?: any }} step
+ * does a thought or narration. It’s work to tell of, unless it’s a call to one of Postbox’s own tools, whose answer says
+ * whether it acted. @param {any} turn @param {{ who?: any, kind?: any, postbox?: boolean }} step
  */
-export function stepGoesOn(turn, { who, kind }) {
-  if (!who && kind !== 'thought' && kind !== 'said') turn.endedOnReaction = false;
+export function stepGoesOn(turn, { who, kind, postbox }) {
+  if (who || kind === 'thought' || kind === 'said') return;
+  turn.endedOnReaction = false;
+  if (!postbox) turn.untold = true;
 }
 
 /**
