@@ -7,6 +7,7 @@
 
 import { REACTIONS } from '../shared/reactions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { owesReport } from './ending-reaction.mjs';
 import { httpError } from './helpers.mjs';
 
 /** The act that reacts (POST …/items/<id>/act). An agent’s action ids can’t start with @, so none of theirs is this one. */
@@ -41,14 +42,33 @@ export function toggleReaction(store, threadId, itemId, emoji, by = null) {
   return { ok: true, on, reactions };
 }
 
+/** Whose item an agent reacted to, as it’s told: without @, which is for waking an agent (#2384). @param {any} it @param {any} se */
+function reactedItem(it, se) {
+  if (it.sessionId === se.id) return 'your own message';
+  if (it.kind === 'user') return 'the person’s message';
+  return `${it.handle}’s ${it.kind === 'block' ? 'block' : 'message'}`;
+}
+
+/**
+ * Whether the answer to a reaction asks the agent if it means to wake the one it reacted to (#2384). Agents reacted and then
+ * wrote “I reacted to @gem’s message”, which woke gem. A reply streams straight into the room, so this answer, which comes
+ * just before it, is where an agent can still be asked. It’s asked once a turn, and what it then writes is its answer: it
+ * posts as written, and any @ in it wakes. @param {any} turn @param {any} it @param {any} se
+ */
+function asksToWake(turn, it, se) {
+  if (!turn || turn.askedToWake || it.kind === 'user' || it.sessionId === se.id) return false;
+  turn.askedToWake = true;
+  return true;
+}
+
 /**
  * The react tool: an agent reacts to any message, block or app in its conversation and its topic and side threads, its own
  * included, by the item’s id (read_conversation gives each one’s) or a block’s id. Calling it again takes it back, unless
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
- * @param {boolean} [owes]  whether the turn did work it hasn’t reported, so it doesn’t end yet
+ * @param {any} [turn]  the turn that made the call, or null
  */
-export function reactTool(threads, se, { id, emoji, end } = {}, owes = false) {
+export function reactTool(threads, se, { id, emoji, end } = {}, turn = null) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: react { id, emoji }, with an id from read_conversation, or a block’s id.' };
   const found = threads.conversationThreads(se.threadId).flatMap((th) =>
@@ -64,15 +84,15 @@ export function reactTool(threads, se, { id, emoji, end } = {}, owes = false) {
     const ends = end === true;
     const made = ends && (it.reactions ?? []).some((/** @type {any} */ r) => r.emoji === emoji && r.by === se.id);
     const r = made ? { on: true } : threads.toggleReaction(threadId, it.id, emoji, { id: se.id, handle: se.handle });
-    const what =
-      it.sessionId === se.id
-        ? 'your own message'
-        : it.kind === 'user'
-          ? 'the person’s message'
-          : `@${it.handle}’s ${it.kind === 'block' ? 'block' : 'message'}`;
-    if (ends && owes)
+    const what = reactedItem(it, se);
+    if (ends && owesReport(turn))
       return { ok: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
+    if (r.on && asksToWake(turn, it, se))
+      return {
+        ok: true,
+        message: `You reacted ${emoji} to ${what}. Before you write a reply: do you mean to wake ${it.handle}? @${it.handle} in it does. If you don’t, write ${it.handle}, without the @.`,
+      };
     return { ok: true, message: r.on ? `You reacted ${emoji} to ${what}.` : `You took back your ${emoji} on ${what}.` };
   } catch (e) {
     return { ok: false, message: e.message };
