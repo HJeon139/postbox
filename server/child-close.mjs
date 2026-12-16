@@ -4,7 +4,7 @@
 
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
-import { goOnAtReset, tellWaits, waitsFor } from './child-waits.mjs';
+import { goesOn, goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, closePlace, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -32,9 +32,17 @@ export function settleChild(rt, sessionId) {
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? se.currentStep : '');
 }
 
-/** What the child said last in its own thread: its result. @param {any} rt @param {any} se @param {any} child */
-const lastWords = (rt, se, child) =>
-  rt.store.pending.items(child.topicId).findLast((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && String(i.text ?? '').trim());
+/**
+ * What the child said last in its own thread: its result. After a turn that only wrote, which may be its result or no more
+ * than thanks, what it said before it too. @param {any} rt @param {any} se @param {any} child @returns {string}
+ */
+function lastWords(rt, se, child) {
+  const own = (/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && String(i.text ?? '').trim();
+  const said = rt.store.pending.items(child.topicId).filter(own);
+  const last = said.at(-1);
+  const worked = said.findLast((/** @type {any} */ i) => !child.wrote?.includes(i.turnId));
+  return [...new Set([worked, last])].flatMap((i) => (i ? [i.text] : [])).join('\n\n');
+}
 
 const HOW = Object.freeze({
   done: (/** @type {string} */ name) =>
@@ -79,10 +87,16 @@ export async function closeChild(rt, se, persona, how, why = '') {
     const said = lastWords(rt, se, child);
     turnAway(rt, se, child);
     if (how !== 'quiet' && rt.store.pending.session(child.by)) {
-      const words = said ? `\n\nWhat it said last:\n\n${said.text}` : '\n\nIt said nothing.';
+      const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
       const text = `${HOW[how](se.handle, why)}${words}${workText(left, child.place)}`;
       rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}` });
     }
+    // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
+    if (how === 'quiet' && rt.store.pending.session(child.by) && !leaving.has(child.by))
+      rt.sessions.tell(
+        child.by,
+        `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${workText(left, child.place)}`,
+      );
     const conv = rt.threads.conversationToWrite(se.threadId);
     const line = { state: how === 'quiet' || how === 'ended' ? 'stopped' : how, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
     if (child.lineId) rt.threads.patchItem(conv, child.lineId, line);
@@ -203,7 +217,7 @@ export function listenChildren(rt) {
   rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => {
     const se = rt.store.pending.session(turn.sessionId);
     const persona = se && rt.store.pending.persona(se.personaId);
-    if (persona?.child && turn.stopReason !== 'send-now' && !rt.closing) void closeChild(rt, se, persona, 'stopped');
+    if (persona?.child && turn.stopReason !== 'send-now' && !rt.closing && !goesOn(rt, se.id)) void closeChild(rt, se, persona, 'stopped');
   });
   // Its parent goes: nobody is left to hear it.
   rt.bus.on('session.removing', (/** @type {any} */ { id }) => void stopChildren(rt, id));
@@ -213,7 +227,12 @@ export function listenChildren(rt) {
  * Before the inbox hears a turn ended: a child whose task is over starts no turn for a message that waited, such as its
  * parent’s “I started @brisk-otter”. @param {any} rt
  */
-export const listenTasksOver = (rt) => rt.bus.on('turn.ended', (/** @type {any} */ { se }) => settleChild(rt, se.id));
+export const listenTasksOver = (rt) =>
+  rt.bus.on('turn.ended', (/** @type {any} */ { turn, se }) => {
+    const persona = rt.store.pending.persona(se.personaId);
+    if (persona?.child) noteWrote(rt, turn, persona);
+    settleChild(rt, se.id);
+  });
 
 /** At the start, once what waited has gone on: a child whose task ended as Postbox stopped closes now. @param {any} rt */
 export function sweepChildren(rt) {

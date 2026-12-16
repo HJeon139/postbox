@@ -2,6 +2,7 @@
 // refused, and an agent asking for a tool that’s turned off for it.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
+import { subagentOf } from '/shared/subagent-words.mjs';
 import { api, S } from './client.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { focusComposer } from './hop-card.mjs';
@@ -70,7 +71,7 @@ export function permissionBlock(it, ctx) {
   // A button whose failure the toast above has said: nothing else waits on it.
   const press = (action) => () => act(action).catch(() => null);
   const titleId = `pm-${it.id}`;
-  const by = it.who ? `${it.handle}’s subagent (${it.who})` : it.handle;
+  const by = it.who ? subagentOf(String(it.handle), it.who) : it.handle;
   const bash = it.tool === 'Bash';
   // Edit and Don’t allow open a small form in the card; only one at a time.
   const form = h('div.perm-form');

@@ -26,7 +26,7 @@ By the owner, 15 December 2026:
 2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. A later mention tells its author that it’s gone, and to ask its parent.
 3. **A child can run on any harness the person is signed in to,** with no card.
 4. **A child always works in a git worktree of its own.**
-5. **Stop on an agent stops its children,** also once its own turn is over, as it usually is by then (`@planner /stop`). Send now doesn’t.
+5. **Stop on an agent stops its children,** also once its own turn is over, as it usually is by then (`@planner /stop`). Nothing wakes the agent, and its next turn says which children were stopped with it, or it goes on waiting for them. Send now doesn’t.
 6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
 7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
 8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s mark, in one color, inside the ring.
@@ -89,13 +89,15 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 
 | What’s still to come | What ends the wait | Its parent is told |
 |---|---|---|
-| A teammate’s answer to its @-mention | The answer, which starts its next turn. Or that teammate’s turn ends with none, is stopped, or the teammate leaves | Only if the teammate can’t answer now: out of quota, failed, or its host out of reach |
+| A teammate’s answer to a question of its | The answer, which starts its next turn. Or that teammate’s turn ends with none, is stopped, or the teammate leaves | Only if the teammate can’t answer now: out of quota, failed, or its host out of reach |
 | The person’s answer, to a block, a card or a review | Their answer, or the card closing. “Needs you” shows it until then | Yes |
 | A wake it set | The wake, or its cancellation | Yes |
 | Its quota, with a reset time | The reset, when it goes on with its task. With no reset time it has failed, and closes | Yes |
 
 - **No timer ends a wait.** Each ends by itself or is in view. The child’s row is under its parent the whole time, with its own Stop, which the copies [#228](https://github.com/HJeon139/postbox/issues/228) removed never had.
 - **Its parent is told once of each reason, and isn’t woken,** since the only thing it can do is end the child with `stop_agent`. It reads this in its next turn. A parent that’s idle may have none for a while, which is fine: what waits on the person is in “needs you”.
+- **A question is an @-mention from a turn that did work, or the first one to that teammate.** What a child says after an answer is most often “thanks, nothing more”. In a run with real agents on three harnesses each thanks counted as a question, so a child whose task was done stayed, and answered thanks for three minutes until the person stopped it. A second question to the same teammate, in a turn that only wrote, is lost: the child’s result has it.
+- **What it says to its parent wakes no one, and comes with its result.** In that run a mention woke the parent seven seconds before the result did, with the worktree already gone, and it told the person it couldn’t confirm the work. A parent that asks its child something still gets the reply.
 - **A mention of its parent is its result, not a question.** In real runs children ended with “@planner, done”, and a child that waited for an answer to that would stay and chat. So a question for its parent goes in its result, after what it could do without the answer. The child is told so as it starts, and the result tells its parent to start another agent with the answer.
 
 ## Who it is, and what it may do
@@ -104,7 +106,7 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 - **What it may do is a copy of its parent’s grants,** changed whenever the parent’s are (`server/child-grants.mjs`). The person narrowing the parent narrows its children, and a running process is asked about as the parent’s is (`server/narrow-save.mjs`).
 - **It doesn’t have its parent’s instructions,** as a harness’s subagent doesn’t. The task says what it needs.
 
-The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
+The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). Confirmed, that work stops, and the child goes on with its task, told why. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
 
 **Its cards are the person’s as any agent’s are.** They name it and its parent.
 

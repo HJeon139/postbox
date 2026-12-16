@@ -177,9 +177,9 @@ export const endedExchange = (turn) => !turn.asked?.message?.retry && !turn.orig
 
 /**
  * Whether a turn did no work: it took no step, and acted through none of Postbox’s tools, a reaction aside. Read by
- * endedExchange and markReacted. @param {any} turn
+ * endedExchange and markReacted, and by what a temporary agent waits for (child-waits.mjs). @param {any} turn
  */
-const didNoWork = (turn) => !tookStep(turn) && !turn.acted;
+export const didNoWork = (turn) => !tookStep(turn) && !turn.acted;
 
 /** Whether the entries a turn took were replies going back and Postbox’s notices, with one reply at least. @param {any} turn */
 function onlyBounces(turn) {

@@ -73,3 +73,18 @@ export function start(/** @type {any} */ r, task = 'Add a line to a.txt') {
   r.rt.sendMessage(r.t.id, { text: '@planner go' });
   return said;
 }
+
+/** @param {any} r @param {string} who */
+export const sessionOf = (r, who) => /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.handle === who));
+export const childSession = (/** @type {any} */ r) => sessionOf(r, r.child().handle);
+export const turnsOf = (/** @type {any} */ r, /** @type {string} */ who) => r.turns.filter((/** @type {any} */ x) => x.who === who);
+/** The child has ended its first turn, and is still here a moment later. */
+export async function waits(/** @type {any} */ r) {
+  await until(() => turnsOf(r, 'child').length && r.child() && !r.rt.turns.has(childSession(r).id), 'its turn to end');
+  await sleep(60);
+  assert.ok(r.child(), 'it is still here');
+}
+export const parentIdle = (/** @type {any} */ r) => until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its parent’s turn to end');
+/** What its parent was told of its waiting, in its inbox. */
+export const told = (/** @type {any} */ r) =>
+  r.rt.delivery.inbox(sessionOf(r, 'planner').id).filter((/** @type {any} */ e) => e.source === 'notice' && /waits for/.test(e.text ?? ''));

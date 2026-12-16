@@ -10,6 +10,7 @@
 
 import { narrows } from './adapters/claude-grant.mjs';
 import { addDirsOf, childrenOf, rulesOf, savedFor, under } from './child-grants.mjs';
+import { goOnNarrowed } from './child-waits.mjs';
 import { clipText, httpError } from './helpers.mjs';
 import { probeContext } from './live-admit.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -59,7 +60,10 @@ export function guardNarrowing(rt, sessionIds, change, confirmed) {
     throw Object.assign(httpError(409, `Saving this stops ${said.join('; and ')}.`), { code: 'narrows' });
   }
   return () => {
-    for (const h of hits) rt.stop(h.id, { by: 'you', jobs: 'stop' });
+    for (const h of hits) {
+      rt.stop(h.id, { by: 'you', jobs: 'stop' });
+      goOnNarrowed(rt, h.id);
+    }
   };
 }
 
