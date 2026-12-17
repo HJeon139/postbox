@@ -62,7 +62,6 @@ test('#641: each key typed into the composer costs at most one layout', async ({
 });
 
 test('#641: the composer grows with a long draft, up to its limit, and shrinks when the draft is cleared', async ({ page, browserName }) => {
-  test.fixme(browserName === 'webkit', 'Fails on WebKit: #2339');
   const input = await seeded(page, 'grows');
   const height = () => input.evaluate((el) => Math.round(el.getBoundingClientRect().height));
   const one = await height();

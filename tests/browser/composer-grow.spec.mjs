@@ -71,7 +71,6 @@ test('#422: scrolled up, a growing draft moves nothing you’re reading', async 
 });
 
 test('#360: at the end, sending a six-line draft shrinks the composer, and the reply that streams in is followed', async ({ page, browserName }) => {
-  test.fixme(browserName === 'webkit', 'Fails on WebKit: #2339');
   const { rt } = app;
   const release = Promise.withResolvers();
   const text = LONG(98);
@@ -200,7 +199,6 @@ const twoRepliesInAFrame = (page, threadId, sessionId) =>
   );
 
 test('#360: at the end, replies that come in the frame the composer’s room is released are followed', async ({ page, browserName }) => {
-  test.fixme(browserName === 'webkit', 'Fails on WebKit: #2339');
   const { t, se } = room(app, 'Shrink, then two replies');
   await open(app, page, t, 1280);
   arrange.setSession(app.rt, se.id, { state: 'think' });
