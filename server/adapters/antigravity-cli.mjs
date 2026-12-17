@@ -72,6 +72,7 @@ import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
+import { commandLeftovers } from './agy-leftovers.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
@@ -597,7 +598,8 @@ export class AntigravityCliAdapter {
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
     const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
-    const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars } : this.env);
+    const left = hookConfirmed && !host ? commandLeftovers(ctx, { list: this.list }) : null; // what its commands leave running
+    const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars, ...left?.env } : this.env);
     return new Promise((resolve, reject) => {
       let child;
       try {
@@ -631,6 +633,7 @@ export class AntigravityCliAdapter {
         }
         try {
           mapper.push(e);
+          left?.saw(e);
         } catch (err) {
           console.error(`Postbox couldn’t read an Antigravity CLI event: ${err.message}`);
         }
@@ -653,7 +656,7 @@ export class AntigravityCliAdapter {
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
       };
       // A stopped turn ends once agy's whole group has exited, so the next turn can’t resume beside it (#126).
-      child.on('close', (code) => stop.settle(() => finish(code)));
+      child.on('close', (code) => stop.settle(() => (left ? left.over().then(() => finish(code)) : finish(code))));
     });
   }
 }

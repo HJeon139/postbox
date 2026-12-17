@@ -42,7 +42,7 @@ const PLACED = {
   'diagram-parse-worker.mjs': 2, // the timer functions the worker’s stand-in page hands Mermaid: another thread, no store (#731)
   'identity/stream-end.mjs': 3, // ends a hosted stream when its sign-in ends, by closing its connection: no store
   'identity/alb-key-fetch.mjs': 1, // the deadline on a hosted Postbox’s fetch of a sign-in key, which ends the fetch: no store
-  'kept-jobs.mjs': 1, // pollKept: skips its tick while closed
+  'kept-jobs.mjs': 2, // pollKept: skips its tick while closed; endLeft: between its looks at a leaving agent’s processes, no store
   'lag-log.mjs': 2, // checkStall’s interval: reads store counts and writes lag.jsonl, no store write (#821)
   'live-admit.mjs': 1, // a message its live process never took, with the process gone, starts again once its turn has ended: through startTurn, whose turns wait while the store is closed (heldTurn)
   'live-stop.mjs': 1, // the idle Stop’s watchdog (#1975): lets go of a process that won’t exit; what waited goes through takePending, whose turns wait while the store is closed, as the Stop watchdog’s do

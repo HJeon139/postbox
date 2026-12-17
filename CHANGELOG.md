@@ -2,6 +2,31 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.60.0 (2026-12-17)
+
+### Features
+
+- **agents:** hand a message that waits to a temporary agent, which answers for you
+- **agents:** give the reviews of a block that wait in one turn, and list what else waits
+
+### Fixes
+
+- **agents:** say who still waits when a message handed over wasn’t answered
+- **agents:** keep joined reviews within a turn’s size, and unread words out of thread names
+
+## 5.59.1 (2026-12-17)
+
+### Fixes
+
+- **app:** keep the harness’s mark in the middle of its ring, and a child’s name on one line
+- **remote:** remove the folder an Antigravity agent started in on a host
+
+## 5.59.0 (2026-12-17)
+
+### Features
+
+- **agents:** tell an agent busy for two minutes that someone waits for it
+
 ## 5.58.0 (2026-12-17)
 
 ### Features

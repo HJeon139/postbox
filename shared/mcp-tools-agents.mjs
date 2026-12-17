@@ -8,7 +8,8 @@ export const AGENT_TOOL_DEFS = [
     inputSchema: {
       type: 'object',
       properties: {
-        task: { type: 'string', description: 'All it needs to know and do, and what to report.' },
+        task: { type: 'string', description: 'All it needs to know, and what to report.' },
+        message: { type: 'string', description: 'Id of one waiting for you, to answer it.' },
         here: { type: 'boolean', description: 'In your folder itself: only to run something and report.' },
         harness: {
           type: 'string',
@@ -25,7 +26,7 @@ export const AGENT_TOOL_DEFS = [
   },
   {
     name: 'stop_agent',
-    description: 'End an agent you started with start_agent before it’s done.',
-    inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'Its name, such as brisk-otter.' } }, required: ['name'] },
+    description: 'End an agent you started before it’s done.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'Such as brisk-otter.' } }, required: ['name'] },
   },
 ];

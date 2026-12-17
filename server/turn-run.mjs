@@ -27,6 +27,7 @@ import { askedAgain } from './turn-marks.mjs';
 import { atWork, newTurn } from './turn-new.mjs';
 import { turnExited } from './turn-stop.mjs';
 import { inputOf, withEntries } from './turns.mjs';
+import { waitingText } from './waiting-list.mjs';
 
 /**
  * Runs one agent turn through its adapter.
@@ -167,6 +168,9 @@ function turnMessage(rt, se, message, where, slash) {
   // Problems the checks found in its last reply, still waiting to go as a lint turn, come with this turn instead, as
   // message.lint: fixes it owes, placed with the request rather than in the background.
   if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, message);
+  // What else waits for it, last (#2417).
+  const queue = slash ? '' : waitingText(rt, rt.store.pending.session(sessionId) ?? se);
+  if (queue) message = { ...message, context: [...(message.context ?? []), queue] };
   if (input) return message;
   // A topic or side thread’s request leads; its room catch-up is background. A room turn keeps the existing order. What
   // still waits for the agent as an entry stays out of it, the person’s messages and agents’ mentions alike: each is

@@ -68,9 +68,16 @@ export async function dropAgentPlugin(cl, turn, turnFolder) {
     const owner = await fsp.readFile(`${dir}/.turn`, 'utf8').catch(() => null);
     if (owner === turn && (await ownFolders(cwd))) {
       await fsp.rm(dir, { recursive: true, force: true });
-      // Only if they’re empty: the agent may keep something of its own there.
-      for (const d of levels(cwd).slice(1).reverse()) await fsp.rmdir(d).catch(() => {});
+      // Only if they’re empty: the agent may keep something of its own there. The folder agy starts in goes too, as its
+      // conversation’s next turn makes it again, and nothing says when an agent has left for good.
+      for (const d of levels(cwd).reverse()) await fsp.rmdir(d).catch(() => {});
     }
   }
   await unlink(cl, record);
+}
+
+/** Removes the empty folders agy started in that an earlier version left (#2230). @param {string} home */
+export async function dropEmptyStarts(home) {
+  const root = dirname(pluginFolder(home, 'agy'));
+  for (const name of await fsp.readdir(root).catch(() => [])) if (name.startsWith('agy.')) await fsp.rmdir(`${root}/${name}`).catch(() => {});
 }

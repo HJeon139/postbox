@@ -49,6 +49,22 @@ export async function stopKeptJobs(rt, sessionIds, why) {
   }
 }
 
+/** How long a leaving agent’s jobs get to end: past the SIGKILL that follows the first signal. */
+const LEFT_MS = 5000;
+
+/** Stops the jobs kept for a temporary agent that’s leaving, and waits for them to end (#1606). @param {any} rt @param {string} sessionId */
+export async function endLeft(rt, sessionId) {
+  const jobs = keptJobs(rt).filter((j) => j.sessionId === sessionId);
+  if (!jobs.length) return;
+  await stopKeptJobs(rt, [sessionId], 'Its agent left the room.');
+  for (const until = Date.now() + LEFT_MS; Date.now() < until; ) {
+    const procs = await rt.listProcesses().catch(() => []);
+    if (!jobs.some((j) => liveGroups(j, procs).length)) return;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  console.error(`What a temporary agent left running hadn’t ended ${LEFT_MS / 1000} s after it was told to.`);
+}
+
 /**
  * A background job’s own Stop (#129). One Postbox kept running is signaled by its process group; one still under its
  * agent’s CLI is found there by the adapter, and the CLI reports how it ended.

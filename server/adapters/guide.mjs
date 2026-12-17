@@ -421,11 +421,13 @@ function eventBody(event, last = true) {
     isReview(event)
       ? event.values.comments
           .filter((c) => c && typeof c === 'object')
-          .map((c) => `- ${commentAt(c)}: ${c.text}${underLine(c)}`)
+          .map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`)
           .join('\n')
       : '',
     // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
-    event.from ? reviewedNote(event) : '',
+    // One that waited may be of text since replaced (#2417).
+    event.now ? `This was written of revision ${event.revision}, and the block is at revision ${event.now} now.` : '',
+    last && event.from ? reviewedNote(event) : '',
     // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
     last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
       ? `Each comment is on the block now, by its threadId. ${answerWith(event)} Up to ${REVIEW_THREADS_OPEN} can be open at once.`

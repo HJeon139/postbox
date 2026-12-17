@@ -78,12 +78,12 @@ test.afterEach(() => arrange.setSession(app.rt, indexer.id, { state: 'idle', sub
 
 /**
  * Every ring on screen that shows a “+N”: the box of the label’s text, of the rings it draws, and of what comes after
- * the ring’s slot (the agent’s name in the Agents section).
+ * the ring’s slot.
  */
 const moreBoxes = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('pb-ring')]
-      .filter((x) => x.querySelector('.ring-more') && x.getBoundingClientRect().width > 0)
+      .filter((x) => (x.querySelector('.ring-more')?.getClientRects().length ?? 0) > 0)
       .map((x) => {
         const box = (/** @type {DOMRect} */ r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
         const text = document.createRange();
@@ -199,13 +199,37 @@ for (const theme of /** @type {const} */ (['light', 'dark']))
       expect(await subRings(ring)).toBe(3);
     });
 
+    if (width === 1280)
+      test(`#2423: the harness’s mark is in the middle of its ring, however many subagents are at work (${theme})`, async ({ page }) => {
+        await look(page, width, theme);
+        await page.goto(`${app.origin}/#/t/${planning.id}`);
+        await synced(page, app);
+        for (const n of [0, 1, 2, 3, 12]) {
+          const subagents = Array.from({ length: n }, (_v, i) => ({ id: `s${i}`, name: `part ${i}`, state: 'tool', ctx: 30, tokens: 1000 }));
+          arrange.setSession(app.rt, indexer.id, { state: 'tool', ctx: 40, subagents });
+          const ring = indexerRow(page).locator('.agent-line pb-ring');
+          await expect.poll(() => subRings(ring)).toBe(n);
+          const off = await indexerRow(page).evaluate((row) => {
+            const middle = (/** @type {string} */ s) => {
+              const r = /** @type {Element} */ (row.querySelector(s)).getBoundingClientRect();
+              return [r.x + r.width / 2, r.y + r.height / 2];
+            };
+            const [a, b] = [middle('.harness-mark'), middle('.agent-line pb-ring svg')];
+            return Math.hypot(a[0] - b[0], a[1] - b[1]);
+          });
+          expect(off, `with ${n} subagents`).toBeLessThan(0.6);
+        }
+      });
+
     test(`#475: a ring’s “+N” is clear of its rings and of the name beside it, at ${width} px (${theme})`, async ({ page }) => {
       // Collapsed, as the Agents section starts (#477), so its ring draws the subagents.
       await look(page, width, theme);
       await atWork(page);
       const rings = await moreBoxes(page);
-      // The Agents section at 1280 px; the ring strip at 375 px, where the sidebar doesn’t show.
+      // The room’s row in the sidebar at 1280 px; the ring strip at 375 px, where the sidebar doesn’t show. An agent’s row
+      // shows none (#2423): its toggle counts them.
       expect(rings.map((r) => r.where)).toContain(width === 1280 ? 'rail' : 'strip');
+      await expect(page.locator('.agent-line .ring-more').filter({ visible: true })).toHaveCount(0);
       for (const r of rings) {
         expect(r.more.right - r.more.left, 'the label has a width').toBeGreaterThan(0);
         expect(apart(r.more, r.drawn), `“+1” clear of the drawn rings in the ${r.where}: ${JSON.stringify(r)}`).toBe(true);

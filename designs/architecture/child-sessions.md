@@ -78,7 +78,7 @@ stateDiagram-v2
 
 - **Every end tells the parent, once:** a result, a failure, a quota that ran out, a Stop by the person. The message says which. It’s a stored inbox entry, so a restart loses none (`server/delivery.mjs`). When the person stopped the parent itself, nothing wakes it.
 - **Its task is done when its turn has ended, nothing it started still runs** (a background job, a child of its own), **and nothing for it is still to come.** The next section says what that is.
-- **Closing is at once.** It ends the process, removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more takes in its changes and starts another child, whose snapshot then has that work.
+- **Closing is at once.** It ends the process and what its commands left running, where Postbox knows of it ([background-processes.md](background-processes.md), “What an Antigravity command leaves running”), removes the worktree, keeps the branch if it has commits, and takes the child out of the Agents section, the room list agents are given and the mention menu. There’s no follow-up: a parent that wants more takes in its changes and starts another child, whose snapshot then has that work.
 - **It always leaves, whoever ends it and whatever its process does** ([#2407](https://github.com/HJeon139/postbox/issues/2407)). Every way to end one but its own Stop waited for good when its first turn was still running: for the exit of a process that had gone without a word. Each later end then did nothing. Now a process’s record tells whoever waits as it goes, the close waits 30 seconds at most, and a close that fails can be tried again.
 - **Whoever wrote to it too late is told,** whether the mention still waited when it closed or came after. Each agent is told once of each child, and its parent never, since the result said so. In the first real runs neither held: a parent’s “I started @lucky-cove” woke the child after its task, and each “it has left” named it again, for 21 requests where 3 did the work. For the same reason `start_agent` gives the name without an @.
 - **What it did stays readable,** in its thread, until the conversation is deleted. The person comes back to evidence (intent.md, “Purpose”), and a child’s work is part of it.
@@ -135,6 +135,15 @@ The conversation’s own rules and added folders are the parent’s too, read at
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 
 **What bounds it.** Each start counts toward the room’s loop guard, as a wake does, and the count holds while a child is in the room, since its result wakes its parent. So agents that start agents without end are stopped by the same guard, one after another too. Besides that there are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
+
+## A message handed over
+
+An agent with about 30 messages waiting was asked to give each to a child ([#2417](https://github.com/HJeon139/postbox/issues/2417)). It made the queue no shorter: each message took its agent’s turn first, and the child’s result took another. So `start_agent` takes the id of a message that waits (`server/child-handed.mjs`), which the list of what waits gives:
+
+- **It takes no turn of its agent’s.** The child has the message with its task, and its answer goes to who wrote it. Its agent has a note in its next turn, which starts none.
+- **Its agent is woken as ever when there’s something for it to do:** the child left work on a branch, didn’t finish, said nothing, or who wrote has left.
+- **Only another agent’s message.** The person’s can’t be handed over: they asked that agent, and can change their words until it reads them. Nor can a temporary agent’s question, since it would leave once nothing waits on it.
+- **Reviews can’t be yet.** Only a block’s author settles its threads or revises it, so a child’s work on one would come back to it. The reviews that wait come in one turn instead ([rooms-at-scale.md](../rooms-at-scale.md)).
 
 ## Its files
 
