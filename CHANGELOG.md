@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.52.0 (2026-12-17)
+
+### Features
+
+- **agents:** an agent gives a long command to a temporary one, and stays free
+
+### Fixes
+
+- **agents:** keep the small model to work that needs no thinking
+- **agents:** keep a file a temporary Antigravity agent leaves where it started
+
 ## 5.51.0 (2026-12-17)
 
 ### Features
