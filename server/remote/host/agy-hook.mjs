@@ -19,6 +19,7 @@ import { POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
 import { decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
+import { recordGroup } from './agy-group.mjs';
 import { askShim, HOOK_TIMEOUT_S, mcpPost } from './agy-hook-ask.mjs';
 import { commandFolder, isProtectedPath, leadsInto, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
 import { stepId } from './agy-step.mjs';
@@ -291,7 +292,7 @@ export async function runAgyHook(
   /** @type {{ decision: string, reason?: string, overwrite?: Record<string, any> }} */
   let out = { decision: 'deny', reason: 'Postbox’s Antigravity hook failed before it could check this tool call.' };
   try {
-    out = await evaluateHook(stdinText, { cwd, env, scriptPath, home, fetchImpl });
+    out = recordGroup(await evaluateHook(stdinText, { cwd, env, scriptPath, home, fetchImpl }), JSON.parse(stdinText), env);
   } catch (e) {
     out = { decision: 'deny', reason: `Postbox’s Antigravity hook hit an error: ${e?.message || 'unknown error'}` };
   } finally {
