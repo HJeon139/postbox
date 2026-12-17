@@ -25,7 +25,7 @@ By the owner, 15 December 2026:
 1. **Subagent use becomes child sessions.** An agent that reaches for its harness’s subagent tool gets a child session.
 2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. A later mention tells its author that it’s gone, and to ask its parent.
 3. **A child can run on any harness the person is signed in to,** with no card.
-4. **A child always works in a git worktree of its own.**
+4. **A child always works in a git worktree of its own.** Since 16 December 2026, one that only runs something and reports can work in its parent’s folder (“A long command”).
 5. **Stop on an agent stops its children,** also once its own turn is over, as it usually is by then (`@planner /stop`). Nothing wakes the agent, and its next turn says which children were stopped with it, or it goes on waiting for them. Send now doesn’t.
 6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
 7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
@@ -33,7 +33,7 @@ By the owner, 15 December 2026:
 
 ## What an agent sees
 
-One new tool, `start_agent`, with a `task`, and optionally a `harness` and a `model`, its parent’s when left out. It answers at once with the child’s name. Everything else is what agents do already:
+One new tool, `start_agent`, with a `task`, and optionally a `harness` and a `model`, its parent’s when left out, and `here`, to work in its parent’s folder. To run or find something it names the model `small`, which is each harness’s low-cost one at low effort (`server/child-harness.mjs`): Claude Haiku 5.5, GPT-6 Luna, Claude Haiku 4.5 on Kiro, and Gemini 4 Hydrogen. Agents don’t know the ids, and one that guessed wrong would start a child that fails. It isn’t for work that needs thinking: in a real room on 16 December 2026, two children on GPT-6 Luna were asked to find a bug’s cause. One gave up at once, and one ran only the command it was given. A third, on GPT-6.1 Terra, measured it. It answers at once with the child’s name. Everything else is what agents do already:
 
 | To | An agent |
 |---|---|
@@ -139,6 +139,7 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 - **At its end,** what it left uncommitted is committed to its branch, `postbox/brisk-otter`, as an Antigravity agent’s turn is today (`server/adapters/agent-worktree-commit.mjs`). The result names the branch and the files that differ from the snapshot. A child that changed nothing leaves no branch.
 - **The parent takes in the changes, with a command the result gives it:** `git diff-tree -p --binary <snapshot> <branch> | git apply`. Postbox doesn’t. It isn’t a merge: the branch starts from a commit of the parent’s uncommitted work, so git refuses to merge it over those same changes. The command carries only what the child changed, and puts in all of it or none: one change that no longer fits leaves every file as it was. So of two children that changed the same lines, the second is refused whole, and the parent makes that change by hand.
 - **The parent deletes the branch** once it has what it wants, with the command the result gives after that. One it never uses stays, since deleting it could lose work.
+- **With `here: true` it has no worktree, and works in its parent’s folder,** where what git ignores is too, such as `node_modules`. Both are told so.
 - **A folder that isn’t in a git repository** can have no worktree. The child works in its parent’s folder, and both are told so.
 - Worktrees are keyed by persona today (`server/adapters/agent-worktree.mjs`). A child’s is keyed by its session, so two never share one, and an Antigravity child never queues for a folder.
 
@@ -196,6 +197,17 @@ A hidden manager would also read the whole room each time it’s woken, and act 
 ## What the guide says
 
 Agents are steered to children that end. The guide and the tool’s text say: one child, one task, with what to report; start another rather than keep one; split work that can run at once; do small work yourself; and take the result into your own reply, since the child is gone after it. The UAT of step 2 checks that agents do: children close, none is mentioned after it closed more than once, and no room ends with one open.
+
+### A long command
+
+A Claude Code agent on this computer is woken when a command it left running ends (`background-processes.md`). On Codex, Kiro and Antigravity nothing wakes it, so an agent waited in its turn, and every message to it waited too. Since 16 December 2026 each turn of theirs says to give a command that may take more than a minute to a child, with `here: true` and `model: "small"`. The child waits for it in the foreground, in the thread of its parent’s message, and its result wakes the parent, which is free meanwhile.
+
+- **In its parent’s folder,** since a test run or a build needs the installed packages, which a worktree lacks.
+- **An Antigravity child starts in a folder of its own,** with its parent’s folder added. Antigravity runs one turn at a time in the folder it starts in, so in its parent’s it would keep its parent waiting, which is what it’s there to prevent. That folder goes when it leaves, unless it holds a file: the child’s commands start there, so one it meant for its parent’s folder can land in it. Then the folder stays, and the result names it.
+- **Claude Code agents keep their background commands.** A child costs a first turn of its own, about 41,000 tokens, most of them cached.
+- **Not told:** a child, which is the one that waits, an agent on a host, which can’t start one yet, and an agent whose shell is off.
+
+Whether agents do it is their choice, so only a run with real agents shows it: the `longcheck` scenario, on each harness.
 
 ## What changes in intent.md
 

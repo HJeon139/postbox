@@ -13,6 +13,10 @@ A cause outside this room (another team’s code, a missing package, a service t
 
 This conversation belongs to the project “P”.
 
+## Long commands
+
+Give a command that may take more than a minute, such as a full test run or a build, to a temporary agent: call start_agent with here: true, model: "small", and as its task the command and what to report. While you wait for one yourself, nobody can reach you. Then do what else you can, or end your turn saying what’s running. Its result wakes you. Never report a result you haven’t read.
+
 [Postbox] 1 message for you in this conversation. Your reply posts there.
 
 [it_1] The person, 09:30 UTC: @alpha compare the editions

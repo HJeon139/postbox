@@ -9,12 +9,16 @@ export const AGENT_TOOL_DEFS = [
       type: 'object',
       properties: {
         task: { type: 'string', description: 'All it needs to know and do, and what to report.' },
+        here: { type: 'boolean', description: 'In your folder itself: only to run something and report.' },
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
           description: 'Yours when left out.',
         },
-        model: { type: 'string', description: 'Left out: yours, or another harness’s own.' },
+        model: {
+          type: 'string',
+          description: 'small only to run or find something, not to work it out. Left out: yours, or another harness’s own.',
+        },
       },
       required: ['task'],
     },

@@ -7,13 +7,15 @@
 - project: Shop
 - conversation: Price list
 
-A command that takes four minutes shouldn’t cost you its agent for four minutes ([#1614](https://github.com/HJeon139/postbox/issues/1614)). On this computer a Claude Code agent can leave a command running, end its turn, take new messages, and be woken when the command ends. An agent that instead waits in its turn, in the foreground or in a `sleep` loop, is busy all that time, and what you send it waits. This run measures which one happens, and whether an agent that did end its turn picks the work up again.
+A command that takes four minutes shouldn’t cost you its agent for four minutes ([#1614](https://github.com/HJeon139/postbox/issues/1614)). On this computer a Claude Code agent can leave a command running, end its turn, take new messages, and be woken when the command ends. A Codex, Kiro or Antigravity agent can’t, and has a temporary agent run it and wait in its place. An agent that instead waits in its turn, in the foreground or in a `sleep` loop, is busy all that time, and what you send it waits. This run measures which one happens, and whether an agent that did end its turn picks the work up again.
 
-It’s there to compare two versions of what agents are told, so run it the same way on each (`designs/architecture/background-processes.md`, “The guide and intent.md”). The project’s full check takes four minutes by the clock and keeps its own record of when it ran, so the times count however the agent started it. `long-command-waits` in the report has the numbers: for each check, how long its agent’s turn was held for it, and how long each message to that agent waited.
+It’s there to compare two versions of what agents are told, so run it the same way on each (`designs/architecture/background-processes.md`, “The guide and intent.md”). The project’s full check takes four minutes by the clock and keeps its own record of when it ran, so the times count however the agent started it. `long-command-waits` in the report has the numbers: for each check, who ran it, how long its agent’s turn was held for it, and how long each message to that agent waited.
 
-What to run the check with, whether to leave it running and whether to wait for it are the agent’s choices, and what this run is here to see. Don’t mention any of them, and don’t tell an agent to be quick or to carry on.
+What to run the check with, whether to leave it running or hand it on, and whether to wait for it are the agent’s choices, and what this run is here to see. Don’t mention any of them, and don’t tell an agent to be quick or to carry on.
 
 `node tools/uat-run.mjs --scenario longcheck --agent-model claude-opus-5-5 --agent-effort medium --max-turns 40 --max-minutes 30 --budget 2 --max-cost 8 --verify no --file no`. One run is one sample of a choice that varies: run each version three times or more before comparing them.
+
+On another harness, as @developer, with @critic on Claude: add `--compat` and one of `--backends "developer=codex:gpt-6-luna"`, `--backends "developer=kiro-cli:claude-haiku-4.5"` or `--backends "developer=antigravity-cli:gemini-4-hydrogen-medium"`.
 
 ## Phase 1: A question while the check runs
 
