@@ -9,6 +9,7 @@
 import { readRules } from './attached-files.mjs';
 import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
+import { nudges } from './claude-nudge.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
@@ -104,6 +105,13 @@ class LiveTurns {
       write: (line) => child.stdin.write(line),
       wanted: () => !this.started.allowedOnce && !child.stdin.writableEnded && !this.live?.retiring() && this.live?.messageWaits?.() === true,
     });
+    // What the runtime says to a turn that has run for long. A host’s process takes no input after its first message.
+    this.nudges = nudges({
+      write: (line) => child.stdin.write(line),
+      turn: () => this.current,
+      can: () => !child.stdin.writableEnded && !this.live?.retiring(),
+    });
+    if (this.live) this.nudges.offer(first.ctx);
     /** Ends the process and what it runs, keeping these jobs. @param {any[]} keep */
     this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
     /** @param {any} e */
@@ -147,6 +155,7 @@ class LiveTurns {
     if (this.current) this.current.mapper.push(e);
     else if (this.outlived) callsBetween(this.live, e);
     this.moved.read(e);
+    this.nudges.read(e);
   }
 
   /**
@@ -176,6 +185,7 @@ class LiveTurns {
     // Its Stop ends the process, so it can keep any job the process runs, an earlier turn’s too; kept ones are reported
     // on the first turn’s ctx.job, as the idle Stop reports them (outlive).
     const stop = stopOnAbort(opened.ctx.signal, () => this.stopKeeping(keep()));
+    this.nudges.offer(opened.ctx);
     this.current = { ctx: opened.ctx, mapper, settle: opened.settle, stop, owed: [] }; // its prompt is the CLI’s own
   }
 
@@ -214,6 +224,7 @@ class LiveTurns {
           owed: [{ own: true }],
         };
         this.stdinRead.wrote();
+        this.nudges.offer(ctx);
         // Recorded, in UAT recording mode, once the write succeeded, as the first turn’s is (prompt-sent.mjs, #1528).
         this.child.stdin.write(userLine(prompt), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
       });

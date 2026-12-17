@@ -129,7 +129,7 @@ test('its row shows its whole model, under its name', async ({ page }) => {
   const model = rowOf(page, name).locator('.agent-model');
   for (const id of ['claude-haiku-5-5', 'gemini-4-hydrogen-xhigh']) {
     app.store.emit('persona', { ...app.store.state.personas[personaId], backend: 'antigravity-cli', model: id });
-    await expect(model).toContainText(/Haiku 5\.5|gemini-4-hydrogen-xhigh/);
+    await expect(model).toContainText(/Haiku\s5\.5|gemini-4-hydrogen-xhigh/);
     const cut = await rowOf(page, name).evaluate((row) =>
       [...row.querySelectorAll('.name > span:first-child, .agent-model')].some((el) => el.scrollWidth > el.clientWidth),
     );

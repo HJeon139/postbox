@@ -180,6 +180,32 @@ test('#2315 the host writes the plugin with its own hook, and a turn’s end lea
   assert.ok(!existsSync(join(h.start, '.agents')) && existsSync(join(h.start, 'kept.txt')));
 });
 
+test('#2230 a turn’s end removes the folder its agy started in, unless the agent left a file there, and the next turn makes it again', async () => {
+  const h = host();
+  for (const turn of ['t1', 't2']) {
+    await h.write(turn);
+    assert.ok(existsSync(h.plugin));
+    await h.cl.dropOutside(turn);
+    assert.ok(!existsSync(h.start), `after ${turn}`);
+  }
+  await h.write('t1');
+  mkdirSync(join(h.start, 'notes'));
+  writeFileSync(join(h.start, 'notes', 'kept.txt'), 'the agent’s');
+  await h.cl.dropOutside('t1');
+  assert.equal(readFileSync(join(h.start, 'notes', 'kept.txt'), 'utf8'), 'the agent’s');
+});
+
+test('#2230 the sweep removes the empty ones an earlier version left, and no other folder', async () => {
+  const h = host();
+  const at = (/** @type {string} */ name) => join(h.home, 'postbox-work', name);
+  for (const name of ['agy.pe_old.se_old', 'agy.pe_kept.se_kept', 'agent.pe_1', 'children']) mkdirSync(at(name), { recursive: true });
+  writeFileSync(join(at('agy.pe_kept.se_kept'), 'kept.txt'), 'the agent’s');
+  await h.write('t1');
+  await h.cl.sweep();
+  assert.ok(!existsSync(at('agy.pe_old.se_old')));
+  for (const name of ['agy.pe_kept.se_kept', 'agent.pe_1', 'children']) assert.ok(existsSync(at(name)), name);
+});
+
 test('#2315 the host writes and deletes nothing through a link the agent left in its folder', async () => {
   const h = host();
   const theirs = join(h.home, 'theirs');

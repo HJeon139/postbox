@@ -24,6 +24,7 @@ export const CHILD_PENDING = {
     'sweepChildren',
   ],
   // whether the agent whose turn starts is one, made maybe behind a held commit
+  'busy-nudge.mjs': ['busyHook'],
   'child-command.mjs': ['lateCommandHook', 'lateCommandHook'],
   // a message that waits, whoever wrote it and the agents it’s between, each maybe made or removed behind a held commit
   'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered'],
