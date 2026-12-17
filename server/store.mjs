@@ -16,6 +16,7 @@ import { commit, run } from './store-commit.mjs';
 import { HeldLog, pendingReads } from './store-held.mjs';
 import { close, load } from './store-recover.mjs';
 import { applyOrHold, refuseReserved, rejectedError } from './store-reject.mjs';
+import { sinceSeq } from './store-replay.mjs';
 import { fail, reload } from './store-retry.mjs';
 import { sameRun } from './store-run.mjs';
 
@@ -37,6 +38,7 @@ export class Store {
   steppedAt = 0;
   /** The disk step the writer began last, when, and whether it finished: close()’s error names it (#1314). @type {{ what: string, since: number, done: boolean } | null} */
   step = null;
+  eventMadeAt = new WeakMap(); // when each event was created, including held emits (server/lag-log.mjs)
 
   /**
    * @param {string|null} dir  the data folder; null keeps everything in memory (tests)
@@ -189,7 +191,8 @@ export class Store {
     return { line, heard, error };
   }
 
-  notify(ev) {
+  notify(ev, madeAt = Date.now()) {
+    if (ev && typeof ev === 'object') this.eventMadeAt.set(ev, madeAt);
     for (const fn of this.listeners) fn(ev);
   }
 
@@ -209,11 +212,12 @@ export class Store {
     }
     if (this.waitingCommits || this.held || /** @type {any} */ (this).heldLive) {
       this.held++;
-      const job = { held: ev, json: JSON.stringify(ev), run: sameRun(this) }; // as it is now: the caller may change its object later
+      const job = { held: ev, json: JSON.stringify(ev), run: sameRun(this), madeAt: Date.now() }; // as it is now: the caller may change its object later
       this.queue.push(job);
       this.heldLog.push(job);
       return ev;
     }
+    const madeAt = Date.now();
     this.sequence(ev);
     const { line, heard, error } = this.record(ev);
     // Queued before anyone hears it: what a listener emits has a later number, so its line comes after.
@@ -224,20 +228,20 @@ export class Store {
       this.queue.push({ line, seq: ev.seq, run: sameRun(this) });
       this.sinceSnapshot++;
     }
-    this.notify(heard);
+    this.notify(heard, madeAt);
     if (error) throw rejectedError(ev.seq, type, error);
     return ev;
   }
 
-  /** Releases a held emit: numbered now, applied from the JSON made at the call, broadcast; gives the line to write. @param {{ held: any, json: string }} job */
-  release({ held, json }) {
+  /** Releases a held emit: numbered now, applied from the JSON made at the call, broadcast; gives the line to write. @param {{ held: any, json: string, madeAt?: number }} job */
+  release({ held, json, madeAt }) {
     const ev = this.sequence(JSON.parse(json));
     held.seq = ev.seq;
     // Out of heldLog before it's recorded: a listener's pending read rebuilds from the state that now holds it, and
     // mustn't find it held as well (the integrator's review of #611).
     this.heldLog.shift();
     const { line, heard } = this.record(ev); // a rejected one is logged and kept as rejected; the writer goes on
-    this.notify(heard);
+    this.notify(heard, madeAt);
     if (this.dir) this.sinceSnapshot++;
     this.held--;
     if (!this.held) this.views.clear();
@@ -291,12 +295,7 @@ export class Store {
 
   /** Events after `seq`, or null when they’re no longer kept and the client must refetch the state. */
   since(seq) {
-    if (seq >= this.state.seq) return [];
-    // A page from before a rejected event loads the state again: a handler that broke its contract may have changed it.
-    if (this.lastRejected > seq) return null;
-    const first = this.events[0]?.seq ?? this.state.seq + 1;
-    if (seq + 1 < first) return null;
-    return this.events.filter((e) => e.seq > seq).map((e) => JSON.parse(e.line));
+    return sinceSeq(this, seq);
   }
 
   subscribe(fn) {
