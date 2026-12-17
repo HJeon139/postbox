@@ -70,6 +70,22 @@ test('a model its harness takes starts one: listed, its short name, its dated on
   }
 });
 
+test('a harness under another name, or an option of the wrong type, starts nothing; an extra that changes nothing goes by (#2407)', async () => {
+  const r = room();
+  for (const [args, why] of /** @type {const} */ ([
+    [{ backend: 'codex' }, /has no `backend`\. Name the harness in `harness`/],
+    [{ here: 'true' }, /`here` must be true or false/],
+    [{ model: { id: 'opus' } }, /`model` must be text/],
+  ])) {
+    const said = await asked(r, args);
+    assert.equal(said.ok, false);
+    assert.match(said.message, why);
+    await until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its turn to end');
+  }
+  assert.equal(r.child(), undefined);
+  assert.equal((await asked(r, { description: 'Add a line', harness: null })).ok, true, 'Claude Code adds a description');
+});
+
 test('the answer names the harness and the model it runs on, every time (#2404)', async () => {
   const own = await asked(room(), {});
   assert.match(own.message, /^Started [a-z-]+ on it, on Claude Code with Opus 5\.5\. /);

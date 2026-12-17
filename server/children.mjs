@@ -8,6 +8,7 @@
 
 import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
+import { wrongArgs } from './child-args.mjs';
 import { grantsOf } from './child-grants.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
@@ -41,10 +42,11 @@ function whyNot(persona, turn) {
  * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string, harness?: string, here?: boolean }} args  here: in its parent’s folder
  *   itself, where what git ignores is too, such as installed packages
  */
-export async function startAgent(rt, sessionId, turn, { task, model, harness, here } = {}) {
+export async function startAgent(rt, sessionId, turn, args = {}) {
+  const { task, model, harness, here } = args;
   const se = rt.store.pending.session(sessionId);
   const parent = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
-  const no = whyNot(parent, turn);
+  const no = whyNot(parent, turn) ?? wrongArgs(args);
   if (no) return refused(no);
   const text = String(task ?? '').trim();
   if (!text) return refused('Say what the agent should do, in `task`. It sees only that, not this conversation.');
