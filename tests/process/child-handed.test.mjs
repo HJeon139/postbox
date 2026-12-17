@@ -2,12 +2,12 @@
 // agent’s, and its answer goes to who wrote it. The agent is woken only when there’s something for it to do.
 
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { git, sessionOf, setup, turnsOf, until } from './child-room.mjs';
 
-/** @critic writes to @planner while it works, and @planner then hands the message over. @param {(c: any) => any} child @param {{ stop?: boolean }} [o] */
+/** @critic writes to @planner while it works, and @planner then hands the message over. @param {(c: any, r: any) => any} child @param {{ stop?: boolean }} [o] */
 async function handed(child) {
   const r = setup();
   /** @type {any} */
@@ -24,7 +24,7 @@ async function handed(child) {
     c.text('Handed over.');
   });
   r.play.critic.push(async (/** @type {any} */ c) => c.text('@planner which index does the search use?'));
-  r.play.child.push(child);
+  r.play.child.push((/** @type {any} */ c) => child(c, r));
   r.rt.sendMessage(r.t.id, { text: '@planner go' });
   await until(() => began, 'its turn');
   r.rt.sendMessage(r.t.id, { text: '@critic ask away' });
@@ -46,6 +46,25 @@ test('#2417 a message handed over takes no turn of its agent’s: the answer goe
   r.rt.sendMessage(r.t.id, { text: '@planner and now?' });
   await until(() => read('planner').length === 2, 'its next turn');
   assert.match(read('planner')[1], /answered critic for you.*BM25/);
+});
+
+test('#2426 files it left outside a branch are named to who asked, whose answer may speak of them, and to its agent', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  let brain = '';
+  const { r, read } = await handed(async (c, room) => {
+    brain = join(room.rt.home, '.gemini', 'antigravity-cli', 'brain', id);
+    mkdirSync(join(brain, 'scratch'), { recursive: true });
+    writeFileSync(join(brain, 'scratch', 'report.md'), 'x');
+    c.saveState({ agySessionId: id });
+    c.text('The report is in scratch/report.md.');
+  });
+  await r.gone();
+  await until(() => read('critic').some((m) => /answered for planner/.test(m)), 'the answer');
+  assert.ok(read('critic').at(-1)?.includes(`which Postbox keeps: ${brain}.`), read('critic').at(-1));
+  assert.equal(read('planner').length, 1, 'its agent isn’t woken for it');
+  r.rt.sendMessage(r.t.id, { text: '@planner and now?' });
+  await until(() => read('planner').length === 2, 'its next turn');
+  assert.ok(read('planner')[1].includes(`which Postbox keeps: ${brain}.`));
 });
 
 test('#2417 one that changes files, or fails, wakes its agent as any does, and who wrote hears from no one else', async () => {

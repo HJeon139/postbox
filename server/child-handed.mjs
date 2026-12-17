@@ -44,19 +44,20 @@ export function stillOwed(rt, { handed, by }) {
 
 /**
  * A child that had a message to answer is done: its answer goes to who wrote, and its agent has a note. False when it’s its
- * agent’s to act on instead: it didn’t finish, said nothing, left work, or who wrote has gone.
- * @param {any} rt @param {any} se @param {any} child @param {{ how: string, said: string, branch?: string | null }} end @returns {boolean}
+ * agent’s to act on instead: it didn’t finish, said nothing, left work, or who wrote has gone. files: where any it left outside
+ * a branch are, which both hear, since its answer may speak of them (#2426).
+ * @param {any} rt @param {any} se @param {any} child @param {{ how: string, said: string, branch?: string | null, files?: string }} end @returns {boolean}
  */
-export function answered(rt, se, child, { how, said, branch }) {
+export function answered(rt, se, child, { how, said, branch, files = '' }) {
   const { handed, by, replyTo } = child;
   if (!handed || how !== 'done' || !said || branch) return false;
   const to = senderOf(rt, by, handed.from);
   const parent = rt.store.pending.session(by);
   if (!to || !parent) return false;
   const retryId = `child:${se.id}`;
-  const answer = `${se.handle}, a temporary agent, answered for ${parent.handle} what you wrote to it [${handed.itemId}], and has left the room:\n\n${said}`;
+  const answer = `${se.handle}, a temporary agent, answered for ${parent.handle} what you wrote to it [${handed.itemId}], and has left the room:\n\n${said}${files}`;
   rt.delivery.send({ sessionId: to.id, threadId: handed.threadId, source: 'result', text: answer, from: se.handle, retryId });
-  const note = `${se.handle} answered ${handed.from} for you, on the message you handed it [${handed.itemId}], and has left the room. There’s nothing to do. It said:\n\n${said}`;
+  const note = `${se.handle} answered ${handed.from} for you, on the message you handed it [${handed.itemId}], and has left the room. There’s nothing to do. It said:\n\n${said}${files}`;
   rt.delivery.send({ sessionId: by, threadId: replyTo, source: 'notice', text: note, retryId });
   return true;
 }

@@ -39,7 +39,7 @@
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -189,7 +189,15 @@ if (scenario === 'edit') {
 }
 const plain = ['plain', 'child', 'here', 'edit'].includes(scenario);
 const RECORDING = { deny: 'permission-deny', allow: 'permission-allow', gate: 'permission-allow' };
-const lines = recorded(RECORDING[scenario] ?? 'model-effort');
+// A temporary agent and its parent each keep the id they were started with, as two real sessions do, and a transcript
+// by it where Claude Code keeps one.
+const own = ['child', 'edit'].includes(scenario) && argv.includes('--session-id') ? argv[argv.indexOf('--session-id') + 1] : null;
+if (own) {
+  const project = join(process.env.HOME ?? '', '.claude', 'projects', '-standin');
+  mkdirSync(project, { recursive: true });
+  appendFileSync(join(project, `${own}.jsonl`), `${scenario}\n`);
+}
+const lines = recorded(RECORDING[scenario] ?? 'model-effort').map((l) => (own ? l.replace(/"session_id":"[^"]*"/g, `"session_id":"${own}"`) : l));
 const events = lines.map((l) => JSON.parse(l));
 sessionId = events.find((e) => e.session_id)?.session_id ?? '';
 if (plain || !mcp) {

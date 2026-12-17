@@ -4,6 +4,8 @@
 //   what `folder` holds now. `placed { id, place }` says where it is, or null where there’s none to make.
 // - `place { id, do: 'close', place, message }` commits what’s left there and takes the worktree away: `placed { id, left }`.
 // - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
+// - `place { id, do: 'forget', harness, session }` deletes what a harness there keeps of one that has left, by its session’s
+//   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
 // - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
 //   the same answer and does it once.
 // New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry.
@@ -16,6 +18,12 @@ export const CHILD_PLACES = 'postbox-work/children';
 
 /** How many of the files an agent changed its result names. */
 export const NAMED_FILES = 50;
+
+/** The harnesses whose record of one session can be told apart and deleted. Kiro’s can’t yet. */
+export const RECORDED = Object.freeze(['claude-code', 'codex', 'antigravity-cli']);
+
+/** A session’s id as each of them makes it. */
+export const SESSION_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/;
 const BRANCH_RE = /^postbox\/[a-z0-9][a-z0-9-]{0,99}$/;
@@ -46,8 +54,15 @@ export function checkPlaceAsked(m) {
       name(m.name, 'place.name') ||
       branch(m.branch, 'place.branch')
     );
+  if (m.do === 'forget')
+    return (
+      fields(m, 'place', ['id', 'do', 'harness', 'session']) ||
+      id(m.id, 'place.id') ||
+      oneOf(m.harness, 'place.harness', RECORDED) ||
+      (typeof m.session === 'string' && SESSION_RE.test(m.session) ? '' : 'place.session must be a session’s id.')
+    );
   return (
-    oneOf(m.do, 'place.do', ['open', 'close', 'drop']) ||
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget']) ||
     fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])]) ||
     id(m.id, 'place.id') ||
     checkPlace(m.place, 'place.place') ||
@@ -67,8 +82,9 @@ const checkLeft = (v) =>
 
 /** @param {any} m */
 export const checkPlaced = (m) =>
-  fields(m, 'placed', ['id'], ['place', 'left', 'why']) ||
+  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why']) ||
   id(m.id, 'placed.id') ||
   opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
   opt(m.left, checkLeft) ||
+  opt(m.kept, (v) => hostPath(v, 'placed.kept')) ||
   opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));
