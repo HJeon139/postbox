@@ -3,11 +3,16 @@
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
+import { readDirsOf, ruleFolders } from '../../server/child-grants.mjs';
 import { cantRunOn } from '../../server/child-harness.mjs';
+import { closeAt, openAt } from '../../server/child-places.mjs';
 import { hostRulesOf } from '../../server/host-rules.mjs';
 import { askPlace } from '../../server/remote/hosts-places.mjs';
+import { tempDir } from '../temp-dirs.mjs';
 import { childSession, parentIdle, sessionOf, setup, start, told, turnsOf, until, waits } from './child-room.mjs';
 
 test('one whose turn left a job running on its host stays until the job has ended', async () => {
@@ -91,6 +96,74 @@ test('on a host it can run on a harness that’s there, and an agent that names 
   assert.equal(cantRunOn(rt, 'codex', parent), null);
   assert.match(cantRunOn(rt, 'kiro-cli', parent) ?? '', /isn’t on your host\. Here: claude-code, codex\./);
   assert.equal(cantRunOn(rt, 'kiro-cli', { ...parent, remote: null }), null);
+});
+
+const REAL = { 'claude-code': CLAUDE_CODE_CAPABILITIES };
+
+/** A room whose temporary agent waits, marked as on a host, with a worktree there whose paths are folders here. */
+async function onHost() {
+  const r = setup({ harnesses: REAL });
+  const other = tempDir('pb-child-host-');
+  let finish = () => {};
+  r.play.child.push(() => new Promise((done) => void (finish = () => done(undefined))));
+  start(r);
+  await until(() => turnsOf(r, 'child')[0], 'its turn');
+  const here = r.child().child.place;
+  const put = (/** @type {any} */ place, /** @type {any} */ remote) => r.store.emit('persona', { ...r.child(), remote, child: { ...r.child().child, place } });
+  put({ folder: other, dir: other, repo: r.folder, branch: here.branch, base: here.base, repos: [r.folder] }, { hostId: 'h1' });
+  const end = async () => {
+    put(here, null);
+    finish();
+    await r.gone();
+  };
+  return { r, other, end };
+}
+const settingsIn = (/** @type {string} */ dir) => join(dir, '.claude', 'settings.local.json');
+
+test('a path its host names is never one on this computer: no rule is saved there, and nothing there may be read', async () => {
+  const { r, other, end } = await onHost();
+  const { id } = sessionOf(r, 'planner');
+  await r.rt.changePermissionRule({ sessionId: id, where: 'local', behavior: 'allow', rule: 'Bash(npm publish:*)' });
+  assert.match(readFileSync(settingsIn(r.folder), 'utf8'), /npm publish/, 'the rule is saved for the agent asked for');
+  assert.equal(existsSync(settingsIn(other)), false);
+  const kid = r.rt.persona(r.child().id);
+  const folders = await ruleFolders(r.rt, kid, r.store.state.projects.p1, r.rt.adapters.get('claude-code'));
+  assert.deepEqual(folders, [r.folder], 'nor for an Always allow on one of its calls');
+  assert.deepEqual(readDirsOf(r.rt, childSession(r)), []);
+  await end();
+});
+
+test('a temporary agent stays on the computer it was started on, where its files are', async () => {
+  const { r, end } = await onHost();
+  assert.throws(() => r.rt.updatePersona(r.child().id, { remote: null }), /temporary agent, so it stays where it was started/);
+  await end();
+});
+
+test('a host that answers with another folder or branch than it was asked for starts nothing', async () => {
+  const name = 'th_1-brisk-otter';
+  const branch = 'postbox/brisk-otter';
+  const dir = `/h/postbox-work/children/${name}`;
+  const good = { folder: `${dir}/web`, dir, repo: '/h/p', branch, base: 'a'.repeat(40), repos: ['/h/p'] };
+  const ask = (/** @type {any} */ place) => {
+    const { hosts } = manager([{ type: 'placed', place }]);
+    return openAt({ remote: { hosts } }, { remote: { hostId: 'h1' } }, { folder: '/h/p/web', name, branch });
+  };
+  await kept(async () => {
+    assert.deepEqual(await ask(good), good);
+    assert.equal(await ask(null), null);
+    for (const bad of [
+      { dir: '/h/p', folder: '/h/p' },
+      { dir: `${dir}-2`, folder: `${dir}-2` },
+      { folder: '/h/p' },
+      { folder: `${dir}-2` },
+      { branch: 'postbox/calm-heron' },
+    ])
+      await assert.rejects(ask({ ...good, ...bad }), /another folder or branch/, JSON.stringify(bad));
+    const { hosts } = manager([{ type: 'placed', left: { branch: 'postbox/calm-heron', files: ['a'], more: 0 } }]);
+    const left = await closeAt({ remote: { hosts } }, { remote: { hostId: 'h1' }, child: { place: good } }, 'x');
+    assert.equal(left.branch, branch);
+    assert.match(left.why ?? '', /another branch/);
+  });
 });
 
 /** A host manager whose link answers each `place` with the next of `answers`: a message, or null for a lost connection. */

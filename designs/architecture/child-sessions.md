@@ -203,6 +203,7 @@ Agents are steered to children that end. The guide and the tool’s text say: on
 A child of an agent on a host runs on that host, so what its parent starts there goes on there, and an agent on a host is free while a child waits for a long command, as one here is.
 
 - **Its worktree is made and closed by the host’s daemon,** with the code that does it here (`server/remote/host/child-place.mjs`), under `~/postbox-work/children`. Postbox asks with `place` and hears `placed` (`shared/remote-protocol-place.mjs`). The daemon closes no other folder.
+- **A host’s paths are only ever its own.** Nothing here reads or writes at one, a host’s answer must name the folder and branch it was asked for, and a child can’t be moved to another computer.
 - **A lost connection costs nothing.** Postbox asks again with the same id, and the daemon does it once and gives the same answer. A host that stays away for 10 minutes leaves the worktree where it is, and the result says where.
 - **Its harness is one its host has,** and its own CLI there is signed in as its parent’s would be.
 - **It has its parent’s rules for that host,** those saved with “Always allow” included (`server/host-rules.mjs`).
