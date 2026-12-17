@@ -9,7 +9,7 @@
 import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
-import { grantsOf } from './child-grants.mjs';
+import { children, grantsOf } from './child-grants.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
@@ -102,6 +102,18 @@ function threadFor(rt, turn, se, conv, task) {
   return threadId;
 }
 
+/**
+ * The other children an agent has at work, for the answer to a start, or ''. Nothing reminded one of them: in a room on 16
+ * December 2026, an agent started ten in seven minutes for the same two commands, one for each new commit, and ended none of
+ * those whose commit it had replaced. @param {any} rt @param {string} by  its session @param {string} started  the new one’s
+ */
+function alsoAtWork(rt, by, started) {
+  const others = children(rt).flatMap(({ se, persona }) =>
+    persona.child.by === by && se.id !== started && !rt.delivery.leaving.has(se.id) ? [se.handle] : [],
+  );
+  return others.length ? ` Also at work for you: ${others.join(', ')}. End one whose work is out of date with stop_agent.` : '';
+}
+
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
 function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place, here }) {
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
@@ -148,6 +160,6 @@ function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder,
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
+    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${alsoAtWork(rt, se.id, child.id)}`,
   };
 }

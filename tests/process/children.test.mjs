@@ -255,3 +255,34 @@ for (const [path, method] of [
     await until(() => r.results().length === 1, 'the result');
     assert.equal(git(r.folder, 'show', `postbox/${name}:a.txt`), 'half done\n');
   });
+
+test('a start names the agent’s other children at work, and how to end one, and none when there are none', async () => {
+  const r = setup();
+  const held = (/** @type {any} */ c) => new Promise((_, stop) => c.signal.addEventListener('abort', () => stop(c.signal.reason)));
+  r.play.child.push(held, held, held);
+  /** @type {any[]} */
+  const said = [];
+  r.play.planner.push(async (/** @type {any} */ c) => {
+    for (const task of ['Check commit one', 'Check commit two', 'Check commit three']) said.push(await c.tools.start_agent({ task }));
+    c.text('On it.');
+  });
+  // Another agent’s children aren’t this one’s.
+  r.play.critic.push(async (/** @type {any} */ c) => {
+    said.push(await c.tools.start_agent({ task: 'Mine' }));
+    c.text('On it.');
+  });
+  r.play.child.push(held);
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  await until(() => said.length === 3, 'the starts');
+  r.rt.sendMessage(r.t.id, { text: '@critic go' });
+  await until(() => said.length === 4, 'the other’s');
+  const [one, two, three, other] = said.map((x) => x.message);
+  const [first, second] = [one, two].map((m) => /^Started ([a-z-]+)/.exec(m)?.[1]);
+  assert.doesNotMatch(one, /at work/);
+  assert.match(two, new RegExp(`Also at work for you: ${first}\\. End one whose work is out of date with stop_agent\\.`));
+  assert.match(three, new RegExp(`Also at work for you: ${first}, ${second}\\.`));
+  assert.doesNotMatch(other, /at work/);
+  r.rt.requestStop(/** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.handle === 'planner')).id);
+  r.rt.requestStop(/** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.handle === 'critic')).id);
+  await until(() => r.people().length === 2, 'them to leave');
+});
