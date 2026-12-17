@@ -70,7 +70,7 @@ test('#422: scrolled up, a growing draft moves nothing you’re reading', async 
   expect(await reading(), 'the same message, where it was').toEqual(before);
 });
 
-test('#360: at the end, sending a six-line draft shrinks the composer, and the reply that streams in is followed', async ({ page, browserName }) => {
+test('#360: at the end, sending a six-line draft shrinks the composer, and the reply that streams in is followed', async ({ page }) => {
   const { rt } = app;
   const release = Promise.withResolvers();
   const text = LONG(98);
@@ -198,7 +198,7 @@ const twoRepliesInAFrame = (page, threadId, sessionId) =>
     { threadId, sessionId },
   );
 
-test('#360: at the end, replies that come in the frame the composer’s room is released are followed', async ({ page, browserName }) => {
+test('#360: at the end, replies that come in the frame the composer’s room is released are followed', async ({ page }) => {
   const { t, se } = room(app, 'Shrink, then two replies');
   await open(app, page, t, 1280);
   arrange.setSession(app.rt, se.id, { state: 'think' });
