@@ -39,8 +39,8 @@ async function run(d, m) {
   if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
   if (m.do === 'forget') {
     const codex = d.programs?.harnesses.find((h) => h.name === 'codex')?.path;
-    await dropRecord({ harness: m.harness, session: m.session, home: d.home, env, codex });
-    return {};
+    const kept = await dropRecord({ harness: m.harness, session: m.session, home: d.home, env, codex });
+    return kept ? { kept } : {};
   }
   // Closing one deletes its folder, so only one this daemon makes.
   if (dirname(m.place.dir) !== root || normalize(m.place.dir) !== m.place.dir)

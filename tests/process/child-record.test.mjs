@@ -29,6 +29,25 @@ test('its transcript goes once its parent has its result; its parent’s stays, 
   assert.ok(existsSync(at(PARENT)), 'an agent you keep is yours to clear');
 });
 
+test('a file it wrote in Antigravity’s folder for its session stays, and its result says where', async () => {
+  const r = setup();
+  const brain = join(r.rt.home, '.gemini', 'antigravity-cli', 'brain', CHILD);
+  r.play.child.push(async (c) => {
+    for (const f of ['scratch/report.md', '.system_generated/log.txt']) {
+      mkdirSync(join(brain, f, '..'), { recursive: true });
+      writeFileSync(join(brain, f), 'x');
+    }
+    c.saveState({ agySessionId: CHILD });
+    c.text('The report is in scratch/report.md.');
+  });
+  start(r);
+  await r.gone();
+  await until(() => r.results().length === 1, 'its result');
+  assert.ok(r.results()[0].includes(`which Postbox keeps: ${brain}.`), r.results()[0]);
+  assert.ok(existsSync(join(brain, 'scratch', 'report.md')));
+  assert.ok(!existsSync(join(brain, '.system_generated')));
+});
+
 test('a transcript that can’t be deleted keeps no one in the room', async (t) => {
   const said = t.mock.method(console, 'error', () => {});
   const r = setup();

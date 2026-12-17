@@ -5,7 +5,7 @@
 // - `place { id, do: 'close', place, message }` commits what’s left there and takes the worktree away: `placed { id, left }`.
 // - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
 // - `place { id, do: 'forget', harness, session }` deletes what a harness there keeps of one that has left, by its session’s
-//   id (#2426): `placed { id }`.
+//   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
 // - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
 //   the same answer and does it once.
 // New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry.
@@ -82,8 +82,9 @@ const checkLeft = (v) =>
 
 /** @param {any} m */
 export const checkPlaced = (m) =>
-  fields(m, 'placed', ['id'], ['place', 'left', 'why']) ||
+  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why']) ||
   id(m.id, 'placed.id') ||
   opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
   opt(m.left, checkLeft) ||
+  opt(m.kept, (v) => hostPath(v, 'placed.kept')) ||
   opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));

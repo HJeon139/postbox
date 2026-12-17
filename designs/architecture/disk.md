@@ -51,13 +51,14 @@ Each harness keeps its own record of every session, in its own folder. A tempora
 |---|---|
 | Claude Code | Under `~/.claude`, or `CLAUDE_CONFIG_DIR`: the session’s transcript and the folder beside it, in whichever project has them, and its folders in `session-env` and `file-history` |
 | Codex | What `codex delete` deletes |
-| Antigravity | Under `~/.gemini/antigravity-cli`: the session’s files in `conversations` and `presence`, and its folder in `brain` |
+| Antigravity | Under `~/.gemini/antigravity-cli`: the session’s files in `conversations` and `presence`, and the two folders it keeps for itself, `.system_generated` and `.user_uploaded`, in the session’s folder in `brain` |
 | Kiro | Nothing yet. What it keeps of one session hasn’t been worked out |
 
 - **Only by the session’s own id,** which Postbox saved as the harness gave it. Anything that isn’t shaped like one deletes nothing, and neither does one another agent has too. No link is followed.
 - **Never for an agent you keep,** also when you delete it: that history is yours.
-- **Where the agent ran:** a host’s daemon does it there (`place`, `do: 'forget'`). One that can’t be reached for several minutes keeps it, and so does one with an older Postbox.
-- **Nothing waits for it.** It comes after the result is sent, and what can’t be deleted stays, with a line in the log. So does the record of an agent whose session started over, from before it did, and one left as Postbox stopped.
+- **Where the agent ran:** a host’s daemon does it there (`place`, `do: 'forget'`). One that doesn’t answer keeps it, and so does one with an older Postbox.
+- **What the agent wrote itself stays.** Antigravity lets an agent write documents and scratch files in its session’s folder without asking. If there are any, they stay, and its parent’s result says where. So this comes before the result is sent.
+- **It keeps no one in the room.** What can’t be deleted stays, with a line in the log, and a host gets 15 seconds. The record of an agent whose session started over stays, from before it did, and so does one left as Postbox stopped.
 
 ## Files in blobs/
 

@@ -40,6 +40,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', left: { ...left, files: Array(51).fill('a') } }, /placed\.left\.files/],
         [{ id: 'p1', left: { ...left, more: -1 } }, /placed\.left\.more/],
         [{ id: 'p1', left: 'none' }, /placed\.left must be an object/],
+        [{ id: 'p1', kept: 'brain/x' }, /placed\.kept/],
         [{ id: 'p1', why: '' }, /placed\.why/],
       ],
     },

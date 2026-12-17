@@ -100,7 +100,8 @@ export async function closeChild(rt, se, persona, how, why = '') {
     if (!(await settledWithin(exits, EXIT_MS))) console.error(`@${se.handle}’s process hadn’t ended after ${EXIT_MS / 1000} s, so it leaves its room anyway.`);
     rt.remote.dropJobs([se.id]);
     const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
-    const work = workText(left, child.place) + (await leaveStartFolder(child.startIn));
+    const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
+    const work = workText(left, child.place) + (await leaveStartFolder(child.startIn)) + own;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const said = lastWords(rt, se, child);
@@ -119,9 +120,7 @@ export async function closeChild(rt, se, persona, how, why = '') {
     if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, line);
     const by = rt.store.pending.session(child.by)?.handle ?? '';
     rt.threads.patch(conv, (/** @type {any} */ t) => ({ closed: { ...t.closed, [se.handle]: { ...t.closed?.[se.handle], by } } }));
-    const records = recordsOf(rt, rt.store.pending.session(se.id), persona);
     rt.deletePersona(persona.id);
-    void dropRecords(rt, persona, records);
     settleChild(rt, child.by); // its parent may be a child that only waited for it
   } catch (e) {
     // It’s still there, so the next Stop, Remove or stop_agent tries again.

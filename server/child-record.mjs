@@ -1,5 +1,6 @@
 // A temporary agent has left: its harness’s record of its session goes too (#2426). Postbox keeps its own, the thread its
-// work was in. Nothing waits for this, and what can’t be deleted stays, with a line in the log.
+// work was in, and any file the agent wrote there itself, which its parent is told of. So it comes before the result. What
+// can’t be deleted stays, with a line in the log, and keeps no one in the room.
 
 import { homedir } from 'node:os';
 import { agentEnv } from '../shared/agent-env.mjs';
@@ -33,15 +34,28 @@ function envOf(rt) {
   return agentEnv(process.env);
 }
 
-/** @param {any} rt @param {any} persona @param {{ harness: string, session: string }[]} records @returns {Promise<void>} */
+/** How long a host gets to do it. It just ran the agent’s turn, and the agent’s parent waits for its result. */
+const HOST_MS = 15_000;
+
+/**
+ * Deletes them, and gives what the agent’s parent is told: where the files of its own that stay are, or nothing.
+ * @param {any} rt @param {any} persona @param {{ harness: string, session: string }[]} records @returns {Promise<string>}
+ */
 export async function dropRecords(rt, persona, records) {
   const hostId = hostOf(persona);
+  /** @type {string[]} */
+  const own = [];
   for (const r of records) {
     try {
-      if (hostId) await askPlace(rt.remote.hosts, hostId, { do: 'forget', ...r });
-      else await dropRecord({ ...r, home: rt.home, env: envOf(rt), codex: findCodex() });
+      const kept = hostId
+        ? (await askPlace(rt.remote.hosts, hostId, { do: 'forget', ...r }, { waitMs: HOST_MS })).kept
+        : await dropRecord({ ...r, home: rt.home, env: envOf(rt), codex: findCodex() });
+      if (kept) own.push(kept);
     } catch (e) {
       console.error(`Postbox couldn’t delete what ${r.harness} keeps of @${persona.handle}’s session, so it stays: ${/** @type {Error} */ (e).message}`);
     }
   }
+  return own
+    .map((dir) => `\n\nIt left files of its own in its harness’s folder for that session, which Postbox keeps: ${dir}. Copy what you want from there.`)
+    .join('');
 }

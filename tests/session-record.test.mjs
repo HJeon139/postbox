@@ -2,7 +2,7 @@
 // and no others, in a home folder made for the test.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { recordsOf } from '../server/child-record.mjs';
@@ -30,7 +30,13 @@ const CLAUDE = (/** @type {string} */ id) => [
   `.claude/file-history/${id}/a@v1`,
 ];
 const AGY = (/** @type {string} */ id) =>
-  [`conversations/${id}.db`, `conversations/${id}.db-wal`, `brain/${id}/task.md`, `presence/${id}.lock`].map((f) => `.gemini/antigravity-cli/${f}`);
+  [
+    `conversations/${id}.db`,
+    `conversations/${id}.db-wal`,
+    `brain/${id}/.system_generated/steps/1.txt`,
+    `brain/${id}/.user_uploaded/a.png`,
+    `presence/${id}.lock`,
+  ].map((f) => `.gemini/antigravity-cli/${f}`);
 
 for (const [harness, files] of /** @type {const} */ ([
   ['claude-code', CLAUDE],
@@ -44,6 +50,19 @@ for (const [harness, files] of /** @type {const} */ ([
     assert.deepEqual(there(home, kept), kept);
     await dropRecord({ harness, session: ID, home, env: {} }); // already gone
   });
+
+test('Antigravity: what the agent wrote itself stays, and is named; an empty folder of its own goes', async () => {
+  for (const own of ['scratch/report.md', 'scratch/a/b.py', 'walkthrough.md']) {
+    const brain = `.gemini/antigravity-cli/brain/${ID}`;
+    const home = homeWith([...AGY(ID), `${brain}/${own}`]);
+    const o = { harness: 'antigravity-cli', session: ID, home, env: {} };
+    assert.equal(await dropRecord(o), join(home, brain));
+    assert.deepEqual(there(home, [...AGY(ID), `${brain}/${own}`]), [`${brain}/${own}`]);
+    rmSync(join(home, brain, own));
+    assert.equal(await dropRecord(o), null);
+    assert.ok(!existsSync(join(home, brain)), 'scratch, empty, goes with it');
+  }
+});
 
 test('Claude Code’s folder can be another, and a link in it isn’t followed', async () => {
   const home = homeWith([`mine/${ID}.jsonl`, `set/projects/-work/${ID}.jsonl`, ...CLAUDE(ID)]);
