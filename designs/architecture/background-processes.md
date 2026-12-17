@@ -268,6 +268,39 @@ Run on 15 December 2026 on an EC2 host (Ubuntu 24.04, Linux 7.0, Claude Code 2.1
 
 If either fails, this section isn’t built as written, and this document says what was seen.
 
+## What an Antigravity command leaves running
+
+Antigravity says nothing of a process one of its commands puts in the background (`nohup yes > /dev/null 2>&1 &`). On macOS it went on after the turn, and after its agent was deleted, and Postbox had no record of it ([#1606](https://github.com/HJeon139/postbox/issues/1606), tried with a real agent on 17 December 2026). The owner, that day: “We've had issues in the past where zombie processes used cpu by holding `y` or looping forever.”
+
+**How it’s found.** agy runs each command in a process group of its own, led by the command’s shell. The shell is gone in under a quarter of a second, and what it left has process 1 as its parent, so following parents finds nothing. But a process keeps its group’s number for as long as it runs. So Postbox’s `PreToolUse` hook, once a call is allowed, adds a line to the command that writes the shell’s number down (`server/remote/host/agy-group.mjs`). As the command ends, Postbox looks at what’s in that group (`server/adapters/agy-leftovers.mjs`).
+
+```mermaid
+sequenceDiagram
+  participant A as agy
+  participant H as Postbox’s hook
+  participant S as The command’s shell
+  participant P as Postbox
+  A->>H: run_command, allowed as any other
+  H-->>A: the same command, after a line that writes its group down
+  A->>S: runs it, in a group of its own
+  S->>S: writes its number, starts a loop, exits
+  A->>P: step DONE
+  P->>P: who is still in that group? The loop: a job it keeps
+```
+
+**What happens to it.** It’s a job Postbox keeps, as after a Stop that keeps one:
+- **After a turn it stays,** since it may be a dev server. Its row is in view with a Stop, and the agent’s next turn says it’s running, and how to end it.
+- **When its agent is deleted, it ends.** A temporary agent’s ends as it leaves, before its worktree goes, or it could still write there.
+- **Never another’s.** Only what was in the command’s own group as it ended counts. If the group’s number has gone to another process since, its leader isn’t the one it was, and it’s left alone.
+
+**What isn’t found:**
+- **A process that leaves its group,** as `setsid` does. Nothing leads back from it to the agent.
+- **Run everything with nothing turned off,** which runs without Postbox’s hook.
+- **On a host.** A Linux host’s two loops were gone when checked, for a reason not known, so nothing is recorded there.
+- **A shell with other words,** such as fish, where the command runs as it was written.
+
+**What it costs:** agy tells the agent “A pre-tool hook changed the arguments of this tool call before it ran”, about 25 tokens a command, and Postbox lists the computer’s processes once as each command ends.
+
 ## When a turn still waits
 
 A wait that costs the agent its messages needs a real risk, and says what it protects against. With live input none is left after a reply. On a backend that ends the turn at the reply, these are the only ones left:

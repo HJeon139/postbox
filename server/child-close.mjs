@@ -10,6 +10,7 @@ import { leaveStartFolder } from './child-start-folder.mjs';
 import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
+import { endLeft } from './kept-jobs.mjs';
 import { processJobs, STOP_WATCHDOG_MS } from './live-stop.mjs';
 import { settledWithin } from './store-retry.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -99,6 +100,7 @@ export async function closeChild(rt, se, persona, how, why = '') {
     const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
     if (!(await settledWithin(exits, EXIT_MS))) console.error(`@${se.handle}’s process hadn’t ended after ${EXIT_MS / 1000} s, so it leaves its room anyway.`);
     rt.remote.dropJobs([se.id]);
+    await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
     const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
     const work = workText(left, child.place) + (await leaveStartFolder(child.startIn));
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
