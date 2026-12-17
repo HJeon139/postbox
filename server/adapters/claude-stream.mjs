@@ -64,6 +64,7 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     effort,
     result: null,
     endTurn: false,
+    stopReason: null,
     quota: null, // the quota a rejected rate limit said the turn ran out of (#442)
     streamed: new Set(), // message ids whose text arrived as deltas
     thoughtMessages: new Set(), // message ids whose thinking arrived as deltas
@@ -96,6 +97,9 @@ export function createStreamMapper(ctx, { contextWindow = 200_000, now = Date.no
     /** What the adapter saves when the turn ends: the window, the model, and the session’s totals (claude-usage.mjs). */
     get endState() {
       return { contextWindow: st.contextWindow, model: st.model ?? undefined, contextWindows: st.windows, ...(st.spent ? { spent: st.spent } : {}) };
+    },
+    get stopReason() {
+      return st.stopReason;
     },
     get result() {
       return st.result;
@@ -198,6 +202,7 @@ const refusalOf = (d) => ({
 function streamEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {any} */ ev) {
   const block = `${st.current}:${ev.index}`;
   if (ev.type === 'message_start') {
+    st.stopReason = null;
     st.endTurn = false;
     st.blocks.clear();
     st.lastUsage = ev.message?.usage ?? st.lastUsage;
@@ -221,7 +226,10 @@ function streamEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @t
       emit({ kind: 'thinking', text: d.thinking, block });
     } else if (d.type === 'input_json_delta' && blk) blk.json += d.partial_json ?? '';
   } else if (ev.type === 'content_block_stop') blockStop(emit, st.blocks.get(ev.index), block);
-  else if (ev.type === 'message_delta' && ev.delta?.stop_reason) st.endTurn = ev.delta.stop_reason === 'end_turn';
+  else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
+    st.stopReason = ev.delta.stop_reason;
+    st.endTurn = st.stopReason === 'end_turn';
+  }
 }
 
 /** A block ended: a thought is whole, and a call’s input is known. @param {Function} emit @param {any} blk @param {string} block */
@@ -248,6 +256,8 @@ function assistantEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /*
   // Claude Code’s own API-error line, before its result, isn’t the agent’s reply: the result says the same as the turn’s
   // error (resultError), and as a reply part it read as the turn reaching its agent (#1904, takenBack).
   const isApiError = e.is_api_error_message === true;
+  // That line carries a refusal’s stop reason, by the CLI’s own account of its events (2.1.339; not recorded).
+  if (m.stop_reason && (!isApiError || m.stop_reason === 'refusal')) st.stopReason = m.stop_reason;
   st.endTurn = !isApiError && m.stop_reason === 'end_turn';
   const blocks = isApiError ? [] : contentBlocks(m.content);
   blocks.forEach((b, i) => {

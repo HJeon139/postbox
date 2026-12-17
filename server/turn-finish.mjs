@@ -6,6 +6,7 @@
 import { emptyReply, endedWithoutReply } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
 import { liveEnd } from './live-buffer.mjs';
+import { modelStopMessage } from './model-stop-message.mjs';
 import { keepCut } from './quota-again.mjs';
 import { neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
@@ -146,7 +147,7 @@ function endFailed(rt, se, turn, err) {
   const transient = transientRetry(rt, se, turn, failure);
   // A wake’s own retry, re-armed as the turn settled: nobody is alarmed while it goes again (wake-retry.mjs).
   const wake = wakeRetry(rt, turn, failure);
-  const message = err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.';
+  const message = modelStopMessage(err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.', failure);
   const target =
     turn.segment ??
     turn.first ??

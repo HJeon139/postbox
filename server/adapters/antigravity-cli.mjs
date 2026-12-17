@@ -426,7 +426,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
             );
             return;
           }
-          st.error = `Antigravity couldn’t run the turn: ${why}`;
+          st.error = st.stuck ? `The model stopped this turn: ${why}` : `Antigravity couldn’t run the turn: ${why}`;
           // Out of quota on its model (#396): agy says so in its status, and counts down to the reset in its error.
           if (r.status === 'RESOURCE_EXHAUSTED') st.quota = { until: resetIn(r.error, now()) };
           return;
