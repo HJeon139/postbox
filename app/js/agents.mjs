@@ -20,7 +20,7 @@ import { everyMinute, hostBadge } from './agent-host.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
-import { childOf, childStop, nested, openChild, paintChild } from './child-agents.mjs';
+import { childOf, childStop, nested, paintChild } from './child-agents.mjs';
 import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
 import { paintMark } from './harness-mark.mjs';
@@ -101,13 +101,11 @@ export function inThreadLine(threadId) {
  * name that opens its persona sheet, always, and its open asks under it.
  */
 function agentRow(se, depth) {
-  const child = childOf(se);
   const button = h('button.agent-btn', {
     type: 'button',
     id: `agent-row-${se.id}`,
-    // A temporary agent has no settings of its own: its name opens what it’s doing.
-    ...(child ? {} : { 'aria-haspopup': 'dialog' }),
-    onclick: () => (child ? openChild(se) : openSettings('personas', se.personaId)),
+    'aria-haspopup': 'dialog',
+    onclick: () => openSettings('personas', se.personaId),
   });
   // Its ring is made once and kept, so its animation keeps running; the words beside it repaint.
   const ring = ringFor(se, 'mark');
@@ -159,7 +157,7 @@ function paintRow(n, se, depth, fresh = false) {
     // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614), or “mock” for a scripted one. Its state is its ring, and in
     // words for a screen reader and on hover, with its harness and effort. A second line is only for what there is to
     // read, such as that its last turn ran on others than it’s set to (#60).
-    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), h('span.agent-model', ` · ${model}`)),
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), h('span.agent-model', childOf(se) ? model : ` · ${model}`)),
     h('span.agent-state.sr-only', ` · ${state}`),
     harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
     differs ? h('span.sub', runs) : null,

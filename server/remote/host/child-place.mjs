@@ -14,10 +14,11 @@ import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 /**
- * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[] }} Place
+ * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[], without?: string[] }} Place
  *   folder: where the child works, in its worktree; dir: the worktree’s top; repo: the repository’s, of the parent;
  *   base: the snapshot’s commit, which its branch started at; repos: the repository’s top as git says it, and as the
- *   parent’s folder is written, which a link in its path makes another
+ *   parent’s folder is written, which a link in its path makes another; without: the repositories nested in the parent’s
+ *   folder that its copy doesn’t have, the first NAMED_FILES of them
  */
 
 /** git as Postbox runs it (git-run.mjs). @type {Git} */
@@ -42,17 +43,26 @@ async function must(git, cwd, args, o) {
 }
 
 /**
- * A commit of everything in a folder’s repository as it is now: committed, staged, changed and new, not what git
- * ignores. It’s built on a copy of the index, so the folder, its index and its stash don’t change.
- * @param {Git} git @param {string} repo @returns {Promise<string>}
+ * The new folders in a repository that are repositories of their own, such as a clone in a scratch folder. Git lists each as
+ * a folder, and every other new file by its name. @param {Git} git @param {string} repo @returns {Promise<string[]>}
  */
-async function snapshot(git, repo) {
+const nestedIn = async (git, repo) =>
+  (await must(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter((path) => path.endsWith('/'));
+
+/**
+ * A commit of everything in a folder’s repository as it is now: committed, staged, changed and new, not what git
+ * ignores, nor the repositories nested in it: git can’t add one that has no commit, and adds only a pointer to any other
+ * (#2405). It’s built on a copy of the index, so the folder, its index and its stash don’t change.
+ * @param {Git} git @param {string} repo @param {string[]} nested @returns {Promise<string>}
+ */
+async function snapshot(git, repo, nested) {
   const dir = await mkdtemp(join(tmpdir(), 'postbox-child-'));
   try {
     const index = join(dir, 'index');
     const own = resolve(repo, await must(git, repo, ['rev-parse', '--git-path', 'index']));
     if (!(await copyIndex(own, index))) throw new Error('its index isn’t a file Postbox can copy');
-    await must(git, repo, ['add', '-A'], { index });
+    const kept = nested.map((path) => `:(top,exclude,literal)${path}`);
+    await must(git, repo, ['add', '-A', '--', ':(top)', ...kept], { index });
     const tree = await must(git, repo, ['write-tree'], { index });
     return await must(git, repo, ['commit-tree', tree, '-p', 'HEAD', '-m', 'What its parent’s folder held'], { env: IDENTITY });
   } finally {
@@ -71,7 +81,8 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
   if (top.code !== 0 || (await git(folder, ['rev-parse', '--verify', '--quiet', 'HEAD'])).code !== 0) return null;
   const [first = '', prefix = ''] = top.stdout.split('\n');
   const repo = first.trim();
-  const base = await snapshot(git, repo);
+  const nested = await nestedIn(git, repo);
+  const base = await snapshot(git, repo, nested);
   await mkdir(dirname(dir), { recursive: true });
   const added = await git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]);
   const written = resolve(
@@ -81,7 +92,15 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
       .filter((x) => x.trim())
       .map(() => '..'),
   );
-  const place = { folder: join(dir, prefix.trim()), dir, repo, branch, base, repos: [...new Set([repo, written])] };
+  const place = {
+    folder: join(dir, prefix.trim()),
+    dir,
+    repo,
+    branch,
+    base,
+    repos: [...new Set([repo, written])],
+    ...(nested.length ? { without: nested.slice(0, NAMED_FILES) } : {}),
+  };
   if (added.code !== 0) {
     await dropPlace(place, { git });
     throw new Error(gitsReason(added));
@@ -124,6 +143,9 @@ export async function closePlace(place, { message, git = defaultGit }) {
       const changed = kept.code === 0 ? await changedSince(git, repo, base, kept.stdout.trim()) : [];
       return changed.length ? leftOn(branch, changed) : { ...leftOn(branch, []), why: 'its worktree was already gone' };
     }
+    // A branch holds no repository nested in it, so the worktree stays rather than lose the child’s.
+    const [own] = await nestedIn(git, dir);
+    if (own) throw new Error(`it holds a repository of its own, ${own}`);
     await must(git, dir, ['add', '-A']);
     if ((await git(dir, ['diff', '--cached', '--quiet'])).code !== 0) await must(git, dir, ['commit', '--no-verify', '-m', message], { env: IDENTITY });
     // Wherever the child left HEAD: what it committed on another branch, or on none, is its work too.

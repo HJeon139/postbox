@@ -158,6 +158,9 @@ export function adapterOf(rt, backend) {
 }
 
 export class AdapterRegistry {
+  /** What each harness lists as its models, here and on hosts, once Postbox starts. @type {import('../model-lists.mjs').ModelLists | null} */
+  models = null;
+
   constructor() {
     this.adapters = new Map();
     /** The backends registered to run only on a host: their CLI isn’t on this computer (#120). */

@@ -33,6 +33,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
       bad: [
         [{ place }, /id/],
         [{ id: 'p1', place: { ...place, branch: 'main' } }, /placed\.place\.branch/],
+        [{ id: 'p1', place: { ...place, without: [''] } }, /placed\.place\.without\[0\]/],
         [{ id: 'p1', left: { ...left, files: Array(51).fill('a') } }, /placed\.left\.files/],
         [{ id: 'p1', left: { ...left, more: -1 } }, /placed\.left\.more/],
         [{ id: 'p1', left: 'none' }, /placed\.left must be an object/],

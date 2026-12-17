@@ -86,7 +86,7 @@ test('it shows under the agent that started it while it works, in the thread of 
   await expect(thread.getByText('It retries three times.')).toBeVisible();
 });
 
-test('its name opens its thread, where its work is, and its Stop ends it', async ({ page }) => {
+test('its Stop ends it, and its thread keeps how', async ({ page }) => {
   const name = await started(page);
   await page
     .locator('.agents-sec')
@@ -95,12 +95,112 @@ test('its name opens its thread, where its work is, and its Stop ends it', async
   await expect(rowOf(page, name)).toHaveCount(0);
   await page.locator('a.replies').last().click();
   await expect(page.locator('aside.sidepanel .sys-line', { hasText: 'stopped' }).filter({ hasText: name })).toBeVisible();
+});
 
-  finish.clear();
-  const next = await started(page);
-  await rowOf(page, next).locator('.agent-btn').click();
-  await expect(page).toHaveURL(new RegExp(app.store.state.personas[arrange.agentIn(app.rt, room.id, next).personaId].child.topicId));
-  await expect(page.getByText(`indexer and ${next} are in this thread.`)).toBeVisible();
+test('its name opens its settings, as any agent’s does: its model changes there, and Remove ends it', async ({ page }) => {
+  const name = await started(page);
+  arrange.withAdapter(app.rt, { name: 'claude-code', capabilities: { models: ['claude-haiku-5-5'] } }); // a stand-in: CI has no CLI
+  const { personaId } = arrange.agentIn(app.rt, room.id, name);
+  app.store.emit('persona', { ...app.store.state.personas[personaId], backend: 'claude-code', model: 'gpt-6.2-astra' });
+  await expect(rowOf(page, name)).toContainText('gpt-6.2-astra');
+  await rowOf(page, name).locator('.agent-btn').click();
+  const sheet = page.getByRole('dialog', { name: 'Settings' });
+  await expect(sheet.getByText(name, { exact: true })).toBeVisible();
+  await sheet.getByLabel('Model', { exact: true }).fill('claude-haiku-5-5');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => app.store.state.personas[personaId].model).toBe('claude-haiku-5-5');
+  await page.keyboard.press('Escape');
+  await expect(rowOf(page, name)).toContainText('Haiku 5.5');
+
+  await rowOf(page, name).locator('.agent-btn').click();
+  await expect(sheet.getByRole('button', { name: 'Retire' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Remove…' }).click();
+  const ask = page.getByRole('alertdialog', { name: `Remove ${name} from Index planning?` });
+  await expect(ask).toContainText('The agent that started it is told');
+  await ask.getByRole('button', { name: `Remove ${name}` }).click();
+  await expect(rowOf(page, name)).toHaveCount(0);
+  expect(children()).toEqual([]);
+});
+
+test('its row shows its whole model, under its name', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const name = await started(page);
+  const { personaId } = arrange.agentIn(app.rt, room.id, name);
+  const model = rowOf(page, name).locator('.agent-model');
+  for (const id of ['claude-haiku-5-5', 'gemini-4-hydrogen-xhigh']) {
+    app.store.emit('persona', { ...app.store.state.personas[personaId], backend: 'antigravity-cli', model: id });
+    await expect(model).toContainText(/Haiku 5\.5|gemini-4-hydrogen-xhigh/);
+    const cut = await rowOf(page, name).evaluate((row) =>
+      [...row.querySelectorAll('.name > span:first-child, .agent-model')].some((el) => el.scrollWidth > el.clientWidth),
+    );
+    expect(cut, `${id} cut off`).toBe(false);
+    const [text, stop] = await Promise.all([model.boundingBox(), rowOf(page, name).locator('.child-stop').boundingBox()]);
+    expect(/** @type {any} */ (text).x + /** @type {any} */ (text).width).toBeLessThanOrEqual(/** @type {any} */ (stop).x);
+  }
+});
+
+test('its room’s Members list has it, and − removes it', async ({ page }) => {
+  const name = await started(page);
+  await expect(rowOf(page, name)).toBeVisible(); // the page has it, with its events late too
+  await page
+    .locator('.agents-sec')
+    .getByRole('button', { name: /Manage/ })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Settings' });
+  const member = sheet.getByRole('option', { name: new RegExp(`@${name}`) });
+  await expect(member).toContainText('temporary agent');
+  await member.click();
+  await sheet.getByRole('button', { name: `Remove @${name} from Index planning…` }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: `Remove ${name}` })
+    .click();
+  await expect(member).toHaveCount(0);
+  await expect.poll(() => children().length).toBe(0);
+});
+
+test('#2406 one that comes and goes leaves the thread you have open, your draft there and the sidebar you showed as they are', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const post = arrange.post(app.rt, room.id, { kind: 'user', text: 'Keep this open.' });
+  const { threadId } = app.rt.startTopic(room.id, post.id);
+  await page.goto(`${app.origin}/#/t/${room.id}/side/${threadId}`);
+  await synced(page, app);
+  const rail = page.locator('.app > .rail');
+  await expect(rail).toBeHidden(); // the pane took its room
+  await page.getByRole('button', { name: 'Show the sidebar' }).click();
+  await expect(rail).toBeVisible();
+  const draft = page.locator('#side-input');
+  await draft.fill('Half a thought');
+  await page.locator('aside.sidepanel').evaluate((el) => Object.assign(el, { mark: true }));
+  const same = () => page.locator('aside.sidepanel').evaluate((el) => /** @type {any} */ (el).mark === true);
+
+  app.rt.turnService.run(arrange.agentIn(app.rt, room.id, 'indexer').id, { kind: 'user', text: 'Go' });
+  await expect.poll(() => finish.size).toBe(1);
+  const [name] = finish.keys();
+  await expect(rowOf(page, name)).toBeVisible();
+  expect(await same(), 'the same panel as it came').toBe(true);
+  finish.get(name)?.('Done.');
+  await expect(rowOf(page, name)).toHaveCount(0);
+  expect(await same(), 'and as it left').toBe(true);
+  await expect(rail).toBeVisible();
+  await expect(draft).toHaveValue('Half a thought');
+});
+
+test('#2406 an agent that joins leaves the sidebar you showed beside a thread', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const post = arrange.post(app.rt, room.id, { kind: 'user', text: 'Keep this open too.' });
+  const { threadId } = app.rt.startTopic(room.id, post.id);
+  await page.goto(`${app.origin}/#/t/${room.id}/side/${threadId}`);
+  await synced(page, app);
+  await page.getByRole('button', { name: 'Show the sidebar' }).click();
+  const joined = app.rt.createPersona({ handle: 'late-joiner', backend: 'mock' });
+  app.rt.ensureSession(room.id, joined.id);
+  await expect(page.locator('.rail .agent-row', { hasText: 'late-joiner' })).toBeVisible();
+  await expect(page.locator('aside.sidepanel')).toBeVisible();
+  arrange.agentIn(app.rt, room.id, 'late-joiner');
+  app.rt.deletePersona(joined.id);
+  await expect(page.locator('.rail .agent-row', { hasText: 'late-joiner' })).toHaveCount(0);
+  await expect(page.locator('.app > .rail')).toBeVisible();
 });
 
 test('a child’s own child is one step further in', async ({ page }) => {
