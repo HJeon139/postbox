@@ -58,6 +58,8 @@ export const SIZE_LIMIT_START_TEXT =
  * trailing result event finishes the reply and succeeds (#2098).
  */
 export function exitFailure(mapper, code, stderr) {
+  const refused = mapper.stopReason === 'refusal' && mapper.result;
+  if (refused && mapper.result.subtype === 'success' && !mapper.result.is_error) return new Error('The model stopped this turn: it refused the request.');
   const failure = resultError(mapper.result);
   if (!failure) return null;
   if (!mapper.result && code === 0 && mapper.endTurn()) {
@@ -70,7 +72,7 @@ export function exitFailure(mapper, code, stderr) {
   if (!mapper.result) {
     if (code === 0) message = why ? `${failure} ${why}` : failure;
     else message = `Claude Code exited with code ${code}${why ? `: ${why}` : ''}.`;
-  }
+  } else if (refused && mapper.result.api_error !== 'connection_failed') message = `The model stopped this turn: ${failure}`;
   const error = withQuota(new Error(message), mapper.quota);
   // A provider error that passes, such as 529 Overloaded, by the result’s HTTP status (#1713); an API Claude
   // Code couldn’t reach, by the result’s own word for it, so a scheduled wake retries (#466).

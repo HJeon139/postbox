@@ -14,7 +14,19 @@ export const codexEffortOf = (persona) => (effortOf(persona) === 'max' ? 'xhigh'
 export const errorText = (x) => String(x?.error?.message ?? x?.message ?? 'Codex app-server failed.');
 
 /** Wraps a Codex turn error with its structured quota and network marks (#442, #1924). */
-export const codexError = (text, result) => withNetwork(withQuota(new Error(text), result?.quota), Boolean(result?.network));
+export const codexError = (text, result) =>
+  withNetwork(withQuota(new Error(result?.modelStop ? `The model stopped this turn: ${text}` : text), result?.quota), Boolean(result?.network));
+
+// Values from CodexErrorInfo in the app-server schema: policy or provider stops, not tool or transport failures.
+const MODEL_STOPS = new Set([
+  'cyberPolicy',
+  'bioPolicy',
+  'misalignmentPolicyViolation',
+  'serverOverloaded',
+  'rateLimitExceeded',
+  'policyCapacityUnavailable',
+  'flexUnavailable',
+]);
 
 /**
  * Whether a CodexErrorInfo object names a transport/network failure with no HTTP status (#1924):
@@ -79,26 +91,31 @@ function messageStream(emit) {
  */
 function failureMarks() {
   let retryNetwork = false;
+  let lastModelStop = false;
   let lastQuota = /** @type {{ until: null } | null} */ (null);
   return {
     progress() {
       retryNetwork = false;
+      lastModelStop = false;
     },
     /** @param {unknown} info @param {boolean} willRetry */
     onError(info, willRetry) {
+      const modelStop = typeof info === 'string' && MODEL_STOPS.has(info);
+      if (modelStop || (info && info !== 'other')) lastModelStop = modelStop;
       const quota = info === 'usageLimitExceeded' ? { until: null } : null;
       if (quota) lastQuota = quota;
       const directNetwork = isCodexNetworkError(info);
       if (directNetwork) retryNetwork = true;
       else if (!willRetry && info && info !== 'other') retryNetwork = false;
       const network = directNetwork || (!willRetry && retryNetwork && (!info || info === 'other'));
-      return { ...(quota ? { quota } : {}), ...(network ? { network: true } : {}) };
+      return { ...(quota ? { quota } : {}), ...(network ? { network: true } : {}), ...(modelStop ? { modelStop: true } : {}) };
     },
     /** @param {unknown} info */
     onCompleted(info) {
+      const modelStop = (typeof info === 'string' && MODEL_STOPS.has(info)) || (lastModelStop && (!info || info === 'other'));
       const quota = info === 'usageLimitExceeded' ? { until: null } : lastQuota;
       const network = isCodexNetworkError(info) || (retryNetwork && (!info || info === 'other'));
-      return { ...(quota ? { quota } : {}), ...(network ? { network: true } : {}) };
+      return { ...(quota ? { quota } : {}), ...(network ? { network: true } : {}), ...(modelStop ? { modelStop: true } : {}) };
     },
   };
 }

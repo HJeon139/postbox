@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.57.0 (2026-12-17)
+
+### Features
+
+- **tools:** add --window off option to key-frame benchmark
+
+## 5.56.1 (2026-12-17)
+
+### Fixes
+
+- **tests:** synchronize model-try timeout on CLI launch
+- **tests:** stabilize model-try timeout and isolate uat-github-guard personEnv
+
 ## 5.56.0 (2026-12-17)
 
 ### Features

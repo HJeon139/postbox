@@ -215,10 +215,10 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
           markup.letGo();
           endThought();
           st.finished = d;
-          emit({ kind: 'turn_end', isError: d.status !== 'success' });
-          if (d.status !== 'success')
+          emit({ kind: 'turn_end', isError: d.status !== 'success' || d.stopReason === 'refusal' });
+          if (d.stopReason === 'refusal') st.error = 'The model stopped this turn: it refused the request.';
+          else if (d.status !== 'success')
             st.error = `Kiro ended the turn with ${clip(d.status ?? 'no status', 40)}${d.stopReason ? ` (${clip(d.stopReason, 40)})` : ''}.`;
-          else if (d.stopReason === 'refusal') st.error = 'The model refused to continue this turn.';
           else if (d.stopReason === 'max_tokens') st.error = 'The reply hit the model’s output limit before it finished.';
           return;
         case 'runError':

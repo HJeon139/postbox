@@ -63,9 +63,13 @@ export function options(argv) {
       warmup: { type: 'string', default: '20' },
       runs: { type: 'string', default: '3' },
       interval: { type: 'string', default: '50' },
+      window: { type: 'string', default: 'on' },
       out: { type: 'string', default: 'designs/508/key-frame-report.md' },
     },
   });
+  if (values.window !== 'on' && values.window !== 'off') {
+    throw new Error(`--window takes “on” or “off”, not “${values.window}”.`);
+  }
   const sizes = values.sizes.split(',').map((s) => count('sizes', s.trim()));
   return {
     sizes,
@@ -73,6 +77,7 @@ export function options(argv) {
     warmup: count('warmup', values.warmup),
     runs: count('runs', values.runs),
     intervalMs: count('interval', values.interval),
+    window: /** @type {'on' | 'off'} */ (values.window),
     out: resolve(values.out),
   };
 }
@@ -84,6 +89,7 @@ export function options(argv) {
  */
 export function commandLine(o, root) {
   const args = [`--sizes ${o.sizes.join(',')}`, `--keys ${o.keys}`, `--warmup ${o.warmup}`, `--runs ${o.runs}`, `--interval ${o.intervalMs}`];
+  if (o.window === 'off') args.push('--window off');
   return ['node tools/bench-key-frame.mjs', ...args, `--out ${shownPath(o.out, root)}`].join(' ');
 }
 
@@ -113,6 +119,10 @@ export async function measureSize(page, items, o, log, { start = startPostbox, p
         await seedRoomFolder(data, items);
       },
     });
+    if (o.window === 'off') {
+      await page.goto(postbox.origin);
+      await page.evaluate(`localStorage.setItem('pb-window', 'off')`);
+    }
     for (let run = 1; run <= o.runs; run++) {
       await openFresh(page, `${postbox.origin}/#/t/${THREAD}`);
       const r = await measureKeys(page, { keys: o.keys, warmup: o.warmup, intervalMs: o.intervalMs });
