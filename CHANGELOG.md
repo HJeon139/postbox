@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.59.1 (2026-12-17)
+
+### Fixes
+
+- **app:** keep the harness’s mark in the middle of its ring, and a child’s name on one line
+- **remote:** remove the folder an Antigravity agent started in on a host
+
 ## 5.59.0 (2026-12-17)
 
 ### Features

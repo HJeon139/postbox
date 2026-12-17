@@ -11,6 +11,7 @@ import { stillArriving } from './arriving-uploads.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
 import { rereviewMessage } from './review-rereview.mjs';
+import { sinceReview } from './review-since.mjs';
 import { standsText } from './review-stands.mjs';
 import { toEveryAgent } from './room-mentions.mjs';
 import { threadRefs } from './send-message.mjs';
@@ -67,11 +68,16 @@ export function retryMarks(entries) {
   return retried.length ? { retry: true, woken: [...new Set(retried.flatMap((e) => e.woken))] } : {};
 }
 
+/** What a review’s turn says around its comments, at most. */
+const REVIEW_WORDS = 800;
+
 /**
  * The characters an entry takes of a turn’s budget, with the line that it went to every agent (Delivery’s sizeOf).
+ * A review’s is given twice, as its values and as a line a comment, with what to do about it: this is the most that takes.
  * @param {import('./store.mjs').Store} store @returns {(e: any) => number}
  */
 export const entrySize = (store) => (e) => {
+  if (e.source === 'review' && e.message?.event) return 2 * JSON.stringify(e.message.event.values ?? {}).length + REVIEW_WORDS;
   const item = e.itemId ? store.pending.item(e.threadId, e.itemId) : null;
   return entryLine({ ...e, toAll: toEveryAgent(item) }, () => item?.text ?? null).length;
 };
@@ -102,7 +108,6 @@ export function inputOf(rt, se, { entries, as }, where) {
   // tail after it doesn’t also name that thread as one with something new.
   const inThread = where !== se.threadId ? rt.memory.threadTail(se, where, exclude) : { lines: [], root: null };
   const room = rt.memory.turnTail(se, exclude);
-  const elsewhere = waiting.filter((/** @type {any} */ e) => e.threadId !== threadId && e.source !== 'notice').length;
   const thread = rt.store.pending.thread(threadId) ?? { id: threadId };
   const tail = [...room.tail, ...inThread.lines];
   const root = inThread.root ?? room.root;
@@ -117,7 +122,7 @@ export function inputOf(rt, se, { entries, as }, where) {
   const reacted = reactedOnlyFrom(entries, (e) => itemOf(e)?.reactedOnly, se.handle);
   const wroteOnly = wroteOnlyTo(rt, se, where);
   const given = entries.map((e) => ({ ...e, toAll: toEveryAgent(itemOf(e)) }));
-  const text = turnInput({ entries: given, thread, read, person, tail, notes, root, waitingElsewhere: elsewhere, wroteOnly, reacted, about });
+  const text = turnInput({ entries: given, thread, read, person, tail, notes, root, wroteOnly, reacted, about });
   const attachments = entries.flatMap((e) => itemOf(e)?.attachments ?? []);
   // The threads the person’s messages link to, each with how to read it (threadRefs, #121), ride with it.
   const links = entries.flatMap((e) => (e.source === 'person' && e.itemId ? threadRefs(rt, e.threadId, read(e.itemId) ?? '') : []));
@@ -205,7 +210,7 @@ export function messageOf(rt, e) {
     return rereviewMessage(rt.store.pending.item(e.threadId, e.itemId), rt.store.pending.session(e.sessionId)?.handle, e.message);
   if (e.source === 'review' && e.message?.event) {
     const it = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
-    return { ...e.message, event: { ...e.message.event, ...blockNow(rt.store, it) } };
+    return { ...e.message, event: { ...e.message.event, ...blockNow(rt.store, it), ...sinceReview(it, e.message.event) } };
   }
   // The person’s answer to a review that names its reviewers says where it stands too (#2221).
   if (e.source === 'answer' && e.message?.event && e.itemId) {
