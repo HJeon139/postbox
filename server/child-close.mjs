@@ -104,12 +104,17 @@ export async function closeChild(rt, se, persona, how, why = '') {
     await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
     const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
-    const work = workText(left, child.place) + (await leaveStartFolder(child.startIn)) + own;
+    const files = (await leaveStartFolder(child.startIn)) + own;
+    const work = workText(left, child.place) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const said = lastWords(rt, se, child);
     turnAway(rt, se, child);
-    if (how !== 'quiet' && rt.store.pending.session(child.by) && !answered(rt, se, child, { how, said, branch: left?.branch })) {
+    if (
+      how !== 'quiet' &&
+      rt.store.pending.session(child.by) &&
+      !answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files })
+    ) {
       const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
       const text = `${HOW[how](se.handle, why)}${words}${work}${stillOwed(rt, child)}`;
       rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}` });

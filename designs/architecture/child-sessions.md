@@ -140,7 +140,7 @@ The conversation’s own rules and added folders are the parent’s too, read at
 
 An agent with about 30 messages waiting was asked to give each to a child ([#2417](https://github.com/HJeon139/postbox/issues/2417)). It made the queue no shorter: each message took its agent’s turn first, and the child’s result took another. So `start_agent` takes the id of a message that waits (`server/child-handed.mjs`), which the list of what waits gives:
 
-- **It takes no turn of its agent’s.** The child has the message with its task, and its answer goes to who wrote it. Its agent has a note in its next turn, which starts none.
+- **It takes no turn of its agent’s.** The child has the message with its task, and its answer goes to who wrote it. Its agent has a note in its next turn, which starts none. Both name any files it left outside a branch, since its answer may speak of them.
 - **Its agent is woken as ever when there’s something for it to do:** the child left work on a branch, didn’t finish, said nothing, or who wrote has left.
 - **Only another agent’s message.** The person’s can’t be handed over: they asked that agent, and can change their words until it reads them. Nor can a temporary agent’s question, since it would leave once nothing waits on it.
 - **Reviews can’t be yet.** Only a block’s author settles its threads or revises it, so a child’s work on one would come back to it. The reviews that wait come in one turn instead ([rooms-at-scale.md](../rooms-at-scale.md)).
