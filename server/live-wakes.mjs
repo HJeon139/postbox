@@ -119,7 +119,11 @@ export function wakeForUncommittedWork(rt, turn, refused, branch) {
   const se = rt.store.pending.session(turn.sessionId);
   if (!se || se.retiredFork || !refused.length) return null;
   const asked = turn.asked?.message;
-  if (asked?.uncommittedWork || asked?.entries?.some((/** @type {any} */ e) => e.message?.uncommittedWork)) return null;
+  const hadWake =
+    asked?.uncommittedWork ||
+    asked?.messages?.some((/** @type {any} */ m) => m?.uncommittedWork) ||
+    asked?.entries?.some((/** @type {any} */ e) => e?.message?.uncommittedWork);
+  if (hadWake) return null;
   if (rt.delivery.inbox(turn.sessionId).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.uncommittedWork)) return null;
   const list = refused.map((r) => `- ${r.where}: ${r.why}`).join('\n');
   const text = [

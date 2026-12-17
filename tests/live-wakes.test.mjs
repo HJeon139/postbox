@@ -132,4 +132,20 @@ test('wakeForUncommittedWork wakes the agent once with the reason and branch, an
     asked: { message: { kind: 'notice', text: '...', uncommittedWork: true } },
   };
   assert.equal(wakeForUncommittedWork(rt, secondTurn, refused, 'postbox/pr_1-gem-pe_a'), null, 'no wake loop on its own wake');
+  const batchedTurn = {
+    sessionId: se.id,
+    threadId: t.id,
+    abort: new AbortController(),
+    asked: {
+      message: {
+        kind: 'user',
+        text: '...',
+        messages: [
+          { kind: 'user', text: 'hi' },
+          { kind: 'notice', text: '...', uncommittedWork: true },
+        ],
+      },
+    },
+  };
+  assert.equal(wakeForUncommittedWork(rt, batchedTurn, refused, 'postbox/pr_1-gem-pe_a'), null, 'no wake loop when batched via combineMessages');
 });
