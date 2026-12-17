@@ -13,8 +13,8 @@ async function ran(late) {
   r.play.child.push(
     async (/** @type {any} */ c) => {
       c.text('The check is still running.');
-      c.lateCommand(late);
-      c.lateCommand(late); // read again after a restart
+      c.lateCommands.ended(late);
+      c.lateCommands.ended(late); // read again after a restart
     },
     async (/** @type {any} */ c) => c.text('It exited with 1: two tests failed.'),
   );
@@ -35,14 +35,14 @@ test('#2412 it stays for its command’s end, and its parent hears once, with th
 
 test('#2412 one whose command never ended is told it was stopped', async () => {
   const { given } = await ran({ ...C, stopped: true });
-  assert.match(given, /still running 15 minutes after your turn ended, so Postbox stopped it/);
+  assert.match(given, /still running 2 hours after your turn ended, so Postbox stopped it/);
 });
 
 test('#2412 an agent the person keeps has no such wait', async () => {
   const r = setup();
   let has = true;
   r.play.planner.push(async (/** @type {any} */ c) => {
-    has = 'lateCommand' in c;
+    has = 'lateCommands' in c;
   });
   r.rt.sendMessage(r.t.id, { text: '@planner go' });
   await until(() => !has, 'its turn');

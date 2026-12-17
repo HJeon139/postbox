@@ -3,7 +3,8 @@
 // header says why in.jsonl is what says Codex got an answer.
 
 import { promises as fsp } from 'node:fs';
-import { isSubagentTurn, LATE_COMMAND_MS, runningCommands } from '../../../shared/codex-turns.mjs';
+import { isSubagentTurn, runningCommands } from '../../../shared/codex-turns.mjs';
+import { QUIET } from '../../../shared/limits.mjs';
 import { REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { sendExpiry, waitMax } from './broker-prompts.mjs';
 import { ended, note, startOf } from './broker-records.mjs';
@@ -108,12 +109,12 @@ async function readOn(path, at, onLine) {
 
 /**
  * Stops the app-server of a turn that’s over, unless a command it started still runs: its agent may wait for that (#2412),
- * for LATE_COMMAND_MS. Postbox stops one whose agent doesn’t, as it does any turn’s, so this is for a Postbox that can’t.
+ * for as long as Postbox waits for it. Postbox stops one whose agent doesn’t, as it does any turn’s, so this is for a Postbox that can’t.
  * @param {Broker} b @param {CodexWatch} w
  */
 function stopOver(b, w) {
   if (!w.completed || w.stopped) return;
-  if (w.commands.of(w.completed.id).length && b.now() - w.completed.at < LATE_COMMAND_MS) return;
+  if (w.commands.of(w.completed.id).length && b.now() - w.completed.at < QUIET.backgroundMax) return;
   w.stopped = true;
   b.codexCompleted(w.turn);
 }

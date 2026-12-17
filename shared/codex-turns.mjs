@@ -10,12 +10,6 @@
 export const isSubagentTurn = (params) => typeof params?.turn?.rootTurnId === 'string' && params.turn.rootTurnId !== params.turn.id;
 
 /**
- * How long a command may run on after the turn that started it, where its agent waits for it (#2412): long enough for a
- * project’s whole check, and short enough that one which never ends, such as a server, holds no one for good.
- */
-export const LATE_COMMAND_MS = 15 * 60_000;
-
-/**
  * The commands running in an app-server, by the turn that started each. Codex can end a turn with a command still running:
  * it goes on with the thread, and its end comes when it has one, with no turn running (recorded:
  * tests/fixtures/codex-app-server/late-command.jsonl, codex-cli 0.174.0).

@@ -7,7 +7,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { mock, test } from 'node:test';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
-import { LATE_COMMAND_MS } from '../shared/codex-turns.mjs';
+import { checkStalls } from '../server/remote/turns-stalls.mjs';
+import { QUIET } from '../shared/limits.mjs';
 import { TURN_FILES } from '../shared/remote-protocol.mjs';
 import { CODEX_ROOT, fakeAppServer } from './codex-fixture.mjs';
 import { fakeClock, makeBroker, makeHome } from './remote-broker-fixtures.mjs';
@@ -34,7 +35,7 @@ function turn({ waits }) {
         for (const l of TURN) child.stdout.write(`${l}\n`);
       },
     }));
-  const got = { late: /** @type {any[]} */ ([]), steps: new Map(), over: false, text: '', step: '' };
+  const got = { late: /** @type {any[]} */ ([]), steps: new Map(), over: false, text: '', step: '', waits: false };
   const stop = new AbortController();
   const ctx = {
     persona: { handle: 'gpt', model: 'auto', permissionMode: 'auto' },
@@ -49,7 +50,7 @@ function turn({ waits }) {
     saveState: () => {},
     checkpoint: () => {},
     pathOf: () => null,
-    ...(waits ? { lateCommand: (/** @type {any} */ c) => got.late.push(c) } : {}),
+    ...(waits ? { lateCommands: { waits: () => (got.waits = true), ended: (/** @type {any} */ c) => got.late.push(c) } } : {}),
   };
   const run = new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl, kill: () => true, listProcesses: async () => [] })
     .deliver({}, { kind: 'user', text: 'Run it' }, ctx)
@@ -63,6 +64,7 @@ test('#2412 a turn that waits ends once its command has, and hands over its exit
   assert.equal(t.got.over, false, 'it waits');
   assert.equal(t.got.steps.get('exec-1').state, 'running', 'and the command still shows as running');
   assert.equal(t.got.step, 'Waiting for its command to end');
+  assert.equal(t.got.waits, true, 'and the runtime knows');
   t.send(AFTER);
   await t.run;
   assert.deepEqual(t.got.late, [{ id: 'exec-1', command: 'sleep 40; echo MARK-END; exit 3', exitCode: 3, output: 'MARK-END\n' }]);
@@ -89,7 +91,7 @@ test('#2412 a command that never ends is let go after a while, and its agent is 
   try {
     const t = turn({ waits: true });
     await held(t);
-    mock.timers.tick(LATE_COMMAND_MS);
+    mock.timers.tick(QUIET.backgroundMax);
     assert.deepEqual(t.got.late, [{ id: 'exec-1', command: 'sleep 40; echo MARK-END; exit 3', stopped: true }]);
     mock.timers.reset();
     await t.run;
@@ -115,10 +117,28 @@ test('#2412 a host’s daemon leaves Codex running until the command has ended, 
       if (ends) {
         await appendFile(out, `${AFTER.join('\n')}\n`);
         await clock.tick(1000);
-      } else for (let i = 0; i <= LATE_COMMAND_MS / 60_000 + 1; i++) await clock.tick(60_000);
+      } else for (let i = 0; i <= QUIET.backgroundMax / 60_000 + 1; i++) await clock.tick(60_000);
       assert.deepEqual(completed, ['cx']);
     } finally {
       await h.done();
     }
+  }
+});
+
+test('#2412 a host turn held open for a silent command isn’t stopped as hung, and any other quiet one still is', () => {
+  for (const waitsForCommand of [true, false]) {
+    const stopped = /** @type {any[]} */ ([]);
+    const live = {
+      rt: { waitsForCommand, steps: [] },
+      current: 'cx',
+      link: { connected: true },
+      hostId: 'h',
+      sessionId: 's1',
+      lastEvent: 0,
+      work: 'model-checks',
+    };
+    const rt = { s: { hosts: {} }, permissionWaits: new Map(), stop: (/** @type {string} */ id) => stopped.push(id) };
+    checkStalls(/** @type {any} */ ({ now: () => 60 * 60_000, live: new Map([['s1', live]]), rt }));
+    assert.deepEqual(stopped, waitsForCommand ? [] : ['s1']);
   }
 });
