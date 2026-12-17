@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { wakeAfterCrash } from '../server/live-wakes.mjs';
+import { wakeAfterCrash, wakeForUncommittedWork } from '../server/live-wakes.mjs';
 import { settleInterrupted, stopStreaming } from '../server/restart-sweep.mjs';
 import { stopTurns } from '../server/turn-stop.mjs';
 import * as arrange from './arrange.mjs';
@@ -112,4 +112,24 @@ test('#1975 a retired fork with jobs running gets no wake, and the sweep goes on
   arrange.setSession(rt, se.id, { retiredFork: true });
   assert.doesNotThrow(() => wakeAfterCrash(rt));
   assert.equal(wakes(rt, se.id).length, 0);
+});
+
+test('wakeForUncommittedWork wakes the agent once with the reason and branch, and never loops on its own wake', async () => {
+  const { rt, se, t, spawned } = room(['block']);
+  const turn = { sessionId: se.id, threadId: t.id, abort: new AbortController(), asked: { message: { kind: 'user', text: 'go' } } };
+  const refused = [{ where: '/tmp/worktree', why: 'it isn’t on its own branch' }];
+  const first = wakeForUncommittedWork(rt, turn, refused, 'postbox/pr_1-gem-pe_a');
+  assert.ok(first, 'sent a wake');
+  await until(() => spawned.length === 1, 'the wake started a turn');
+  assert.match(spawned[0].stdin, /postbox\/pr_1-gem-pe_a/);
+  assert.match(spawned[0].stdin, /it isn’t on its own branch/);
+  assert.match(spawned[0].stdin, /don’t discard them or use `git stash`/);
+  await until(() => !rt.running.busy(se.id), 'the woken turn ended');
+  const secondTurn = {
+    sessionId: se.id,
+    threadId: t.id,
+    abort: new AbortController(),
+    asked: { message: { kind: 'notice', text: '...', uncommittedWork: true } },
+  };
+  assert.equal(wakeForUncommittedWork(rt, secondTurn, refused, 'postbox/pr_1-gem-pe_a'), null, 'no wake loop on its own wake');
 });

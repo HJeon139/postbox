@@ -10,7 +10,7 @@ import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
-import { wakeForLostWork } from './live-wakes.mjs';
+import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
 import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
@@ -137,6 +137,8 @@ function turnHooks(rt, turn, live) {
     },
     /** Its CLI closed by itself with background work in it: the agent is woken and told (live-wakes.mjs). @param {{ names: string[], jobs: boolean }} lost */
     workLost: (lost) => wakeForLostWork(rt, turn, lost),
+    /** Its worktree couldn’t be committed at the turn’s end: the agent is woken and told (live-wakes.mjs). */
+    uncommittedWork: (refused, { branch }) => wakeForUncommittedWork(rt, turn, refused, branch),
     /** The background jobs this turn started that run under its CLI now: [{ id, command }]. */
     runningJobs: () => runningJobs(rt, turn.sessionId, turn.id).map((j) => ({ id: j.id, command: j.command })),
     /** The backend refused a tool call without asking: { toolUseId, tool, input, label, reason, reasonType, who }. */

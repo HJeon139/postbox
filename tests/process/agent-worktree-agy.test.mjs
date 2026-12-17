@@ -13,20 +13,12 @@ import { PLUGIN_DIR } from '../../server/adapters/agy-plugin.mjs';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 
-/**
- * An Antigravity adapter over a fake agy, as 1.5.18 with its hook confirmed, in the project’s data folder, and a turn
- * that returns the rules file agy found in its folder. @param {{ folder: string }} p @param {string} workRoot @param {string} name
- */
-function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '', child = /** @type {any} */ (undefined) } = {}) {
-  /** @type {string[]} */
-  let rules = [];
-  /** @type {string[][]} */
-  let reads = [];
-  const spawnImpl = (/** @type {string} */ _bin, /** @type {string[]} */ _args, /** @type {any} */ opts) => {
+/** A fake agy spawn that records the rules file and read list, and writes `writes` if set. */
+function fakeAgySpawn({ rules, reads, writes }) {
+  return (/** @type {string} */ _bin, /** @type {string[]} */ _args, /** @type {any} */ opts) => {
     const file = join(opts.cwd, PLUGIN_DIR, 'rules', 'AGENTS.md');
     rules.push(existsSync(file) ? readFileSync(file, 'utf8') : '');
     reads.push(JSON.parse(opts.env?.POSTBOX_AGY_READS ?? '[]'));
-    // As the agent writing a file with its file tools: no git of its own.
     if (writes) writeFileSync(join(opts.cwd, writes), 'the agent’s work\n');
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
     setImmediate(() => {
@@ -36,6 +28,18 @@ function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '', ch
     });
     return child;
   };
+}
+
+/**
+ * An Antigravity adapter over a fake agy, as 1.5.18 with its hook confirmed, in the project’s data folder, and a turn
+ * that returns the rules file agy found in its folder. @param {{ folder: string }} p @param {string} workRoot @param {string} name
+ */
+function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '', child = /** @type {any} */ (undefined) } = {}) {
+  /** @type {string[]} */
+  const rules = [];
+  /** @type {string[][]} */
+  const reads = [];
+  const spawnImpl = fakeAgySpawn({ rules, reads, writes });
   const settingsFile = join(home, name, 'settings.json');
   const adapter = new AntigravityCliAdapter({
     workRoot,
@@ -56,15 +60,26 @@ function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '', ch
     child,
   };
   const ctx = { signal: new AbortController().signal, mcpUrl: 'http://127.0.0.1:1/mcp?session=se_1', persona, project: p, handles: ['gem'], state: {} };
-  const quiet = { saveState() {}, pathOf: () => null, text() {}, activity() {}, status() {}, reported() {} };
+  /** @type {any[]} */
+  const activities = [];
+  /** @type {any[]} */
+  const uncommitted = [];
+  const quiet = {
+    saveState() {},
+    pathOf: () => null,
+    text() {},
+    status() {},
+    reported() {},
+    activity: (/** @type {any} */ s) => activities.push(s),
+    uncommittedWork: (/** @type {any} */ refused, /** @type {any} */ o) => uncommitted.push({ refused, ...o }),
+  };
   /** The rules file agy read for one turn. @param {string} text */
   const turn = async (text) => {
-    rules = [];
-    reads = [];
+    rules.length = reads.length = activities.length = uncommitted.length = 0;
     await adapter.deliver({}, { kind: 'user', text }, { ...ctx, ...quiet }).catch(() => {});
     return rules.find(Boolean) ?? '';
   };
-  return { adapter, turn, folder: () => adapter.folderFor(persona, p), reads: () => reads };
+  return { adapter, turn, folder: () => adapter.folderFor(persona, p), reads: () => reads, activities: () => activities, uncommitted: () => uncommitted };
 }
 
 test('#1709 an Antigravity turn in an agent’s worktree is told its branch and that the person merges, in agy’s rules file', async () => {
@@ -204,4 +219,33 @@ test('#1709 a conflict that leaves no marker file, as a stash pop does, isn’t 
   assert.equal(await commitTurn(dir, { id: 'pe_a', handle: 'gem' }, p, workRoot, { log: (l) => logs.push(l) }), false);
   assert.equal(git(dir, ['rev-parse', 'HEAD']), head, 'nothing committed');
   assert.match(logs[0] ?? '', /a conflict is in progress there/);
+});
+
+test('when commitTurn leaves work uncommitted, the person and the agent are both told and the file stays on disk', async () => {
+  const { project: p, workRoot } = await project('uncommitted-report');
+  const agy = agyOver(p, workRoot, 'uncommitted-report', { writes: 'notes.md' });
+  const dir = await agy.folder();
+  git(dir, ['checkout', '-q', '-b', 'gem-own-branch']);
+  await agy.turn('Write your notes.');
+  assert.equal(readFileSync(join(dir, 'notes.md'), 'utf8'), 'the agent’s work\n', 'the uncommitted file stays safe on disk');
+  const step = agy.activities().find((s) => s.id === 'postbox-uncommitted-work');
+  assert.equal(step?.state, 'failed');
+  assert.match(step?.detail ?? '', /it isn’t on its own branch/);
+  assert.match(step?.detail ?? '', /postbox\/pr_uncommitted-report-gem-pe_a/);
+  assert.equal(agy.uncommitted().length, 1);
+  assert.deepEqual(agy.uncommitted()[0].refused, [{ where: dir, why: 'it isn’t on its own branch' }]);
+  assert.equal(agy.uncommitted()[0].branch, 'postbox/pr_uncommitted-report-gem-pe_a');
+});
+
+test('a clean worktree on another branch leaves nothing uncommitted and tells no one', async () => {
+  const { project: p, workRoot } = await project('clean-other-branch');
+  const agy = agyOver(p, workRoot, 'clean-other-branch');
+  const dir = await agy.folder();
+  git(dir, ['checkout', '-q', '-b', 'gem-own-branch']);
+  await agy.turn('Just look.');
+  assert.equal(
+    agy.activities().some((s) => s.id === 'postbox-uncommitted-work'),
+    false,
+  );
+  assert.equal(agy.uncommitted().length, 0);
 });

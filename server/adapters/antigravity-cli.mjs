@@ -65,7 +65,7 @@ import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from '
 import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
-import { commitTurn } from './agent-worktree-commit.mjs';
+import { commitTurnAndReport } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff, agyHookWanted } from './agy-args.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
@@ -577,7 +577,7 @@ export class AntigravityCliAdapter {
       } finally {
         if (written) await removeAgyPlugin(plugin, this.workRoot);
         // What the turn left, in its own worktree (#1709). A temporary agent’s is committed as it leaves (child-worktree.mjs).
-        if (!persona.child) await commitTurn(cwd, persona, ctx.project, this.workRoot);
+        if (!persona.child) await commitTurnAndReport(cwd, ctx, this.workRoot, { git: this.git });
       }
     });
     await (this.usage ? this.usage.reportAfter(ctx, asked, ran) : ran);

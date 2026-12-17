@@ -108,3 +108,28 @@ export function wakeAfterCrash(rt) {
     wakeForStoppedJobs(rt, se.id, processJobs(rt, se.id), 'crash', { wake: false, held: ranOn ? { unknown: true } : null });
   }
 }
+
+/**
+ * Leaves the agent one entry waking it when commitTurn couldn’t commit its worktree at the end of a turn, so it knows
+ * its branch doesn’t hold the work and keeps the uncommitted changes safe. Never wakes a turn that was itself such a
+ * wake, or one that already has one waiting, so an agent that leaves work uncommitted doesn’t loop.
+ * @param {any} rt @param {any} turn @param {{ where: string, why: string }[]} refused @param {string} branch
+ */
+export function wakeForUncommittedWork(rt, turn, refused, branch) {
+  const se = rt.store.pending.session(turn.sessionId);
+  if (!se || se.retiredFork || !refused.length) return null;
+  const asked = turn.asked?.message;
+  if (asked?.uncommittedWork || asked?.entries?.some((/** @type {any} */ e) => e.message?.uncommittedWork)) return null;
+  if (rt.delivery.inbox(turn.sessionId).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.uncommittedWork)) return null;
+  const list = refused.map((r) => `- ${r.where}: ${r.why}`).join('\n');
+  const text = [
+    `Postbox didn’t commit your work at the end of your turn, so it stays uncommitted on disk and isn’t on branch ${branch}:`,
+    list,
+    `Keep your uncommitted changes safe (don’t discard them or use \`git stash\`). Commit them or move them onto ${branch} safely, and update your team if you told them the work was already on your branch.`,
+  ].join('\n');
+  const message = { kind: 'notice', text, uncommittedWork: true };
+  return rt.delivery.send(
+    { sessionId: turn.sessionId, threadId: turn.threadId, source: 'check', text: 'Uncommitted work left behind', message },
+    { wake: !turn.abort.signal.aborted },
+  );
+}
