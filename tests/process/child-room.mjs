@@ -96,7 +96,7 @@ export const turnsOf = (/** @type {any} */ r, /** @type {string} */ who) => r.tu
 export async function waits(/** @type {any} */ r) {
   await until(() => turnsOf(r, 'child').length && r.child() && !r.rt.turns.has(childSession(r).id), 'its turn to end');
   await sleep(60);
-  assert.ok(r.child(), 'it is still here');
+  assert.ok(r.child() && !r.rt.delivery.leaving.has(childSession(r).id), 'it is still here, and not leaving');
 }
 export const parentIdle = (/** @type {any} */ r) => until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its parent’s turn to end');
 /** What its parent was told of its waiting, in its inbox. */

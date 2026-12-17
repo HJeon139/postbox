@@ -12,9 +12,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ownFolderFor } from '../server/adapters/agent-own-folder.mjs';
-import { agentPlace, agentWorktree, branchFor, gitTimeoutFor, sharedFolder, worktreesRootFor } from '../server/adapters/agent-worktree.mjs';
+import { agentPlace, agentWorktree, branchFor, sharedFolder, worktreesRootFor } from '../server/adapters/agent-worktree.mjs';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { FolderQueue } from '../server/adapters/folder-queue.mjs';
+import { gitTimeoutFor } from '../server/remote/host/git-run.mjs';
 
 /** Where an agent’s turn starts. @param {Parameters<typeof agentPlace>} args */
 const startOf = async (...args) => (await agentPlace(...args)).folder;

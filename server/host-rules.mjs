@@ -14,13 +14,20 @@ export const MAX_HOST_RULES = 200;
 const listOf = (persona) =>
   Array.isArray(persona?.hostRules) ? persona.hostRules.filter((x) => typeof x?.hostId === 'string' && typeof x?.rule === 'string') : [];
 
+/** Whose rules an agent’s are: its own, or for a temporary one, those of the agent the person added (#1614). @param {any} rt @param {string} personaId @returns {any} */
+function ownerOf(rt, personaId) {
+  let p = rt.persona(personaId);
+  while (p?.child) p = rt.persona(p.child.parent);
+  return p;
+}
+
 /**
  * The allow rules the person saved for this persona on this host, in the order saved: what its next host turn there
  * sends in --settings. The persona as stored, not a session’s snapshot of it, so a rule saved mid-turn reaches the next.
  * @param {any} rt @param {string} personaId @param {string} hostId
  */
 export function hostRulesOf(rt, personaId, hostId) {
-  return listOf(rt.persona(personaId))
+  return listOf(ownerOf(rt, personaId))
     .filter((x) => x.hostId === hostId)
     .map((x) => x.rule);
 }

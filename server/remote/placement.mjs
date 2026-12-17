@@ -163,6 +163,8 @@ export class Placement {
     if (patch.remote !== undefined || (patch.backend !== undefined && p.remote)) {
       const remote = this.placement(patch.remote === undefined ? p.remote : patch.remote, patch.backend ?? p.backend);
       if ((remote?.hostId ?? null) !== (p.remote?.hostId ?? null)) {
+        // Its files are where it started, and their paths mean something else on another computer.
+        if (p.child) throw httpError(409, `${p.handle} is a temporary agent, so it stays where it was started.`);
         const sessions = /** @type {any[]} */ (Object.values(this.store.state.sessions));
         const busy = sessions.some((se) => se.personaId === id && this.midTurn(se.id));
         if (busy) throw httpError(409, `@${p.handle} is in the middle of a turn. Stop it or let it finish, then move it.`);

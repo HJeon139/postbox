@@ -13,13 +13,13 @@ import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { lstat, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { runGit } from '../ledger-git.mjs';
 import { gitPointer } from '../remote/host/agy-git-dir.mjs';
+import { runGit, WHOLE_TIMEOUT_MS } from '../remote/host/git-run.mjs';
+import { exists, gitsReason } from '../remote/host/worktree-state.mjs';
 import { folderName } from './agent-own-folder.mjs';
-import { WHOLE_TIMEOUT_MS, worktreesRootFor } from './agent-worktree.mjs';
+import { worktreesRootFor } from './agent-worktree.mjs';
 import { inProgress } from './agent-worktree-commit.mjs';
 import { isOurPlugin, PLUGIN_DIR } from './agy-plugin-record.mjs';
-import { exists, gitsReason } from './worktree-state.mjs';
 
 /** @typedef {(args: string[], at?: { cwd: string, env?: Record<string, string> }) => Promise<{ code: number, stdout: string, stderr: string }>} Run */
 

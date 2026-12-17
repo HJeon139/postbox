@@ -3,6 +3,7 @@
 // parent’s are, and the conversation’s rules are read from its parent at each turn.
 
 import { copiesOf } from './child-worktree.mjs';
+import { hostOf } from './remote/placement.mjs';
 
 /** The persona fields that say what an agent may do. Its folder is its own worktree, and its model its own choice. */
 export const GRANTS = Object.freeze(['permissionMode', 'tools', 'canPublish', 'usesHostSetup', 'allowRequested', 'mcpOff', 'skillsOff']);
@@ -22,8 +23,11 @@ export function childrenOf(rt, personaId) {
   return own.flatMap((c) => [c, ...childrenOf(rt, c.persona.id)]);
 }
 
-/** The worktrees of the children here now. @param {any} rt @returns {import('./child-worktree.mjs').Place[]} */
-export const placesOf = (rt) => children(rt).flatMap(({ persona }) => persona.child.place ?? []);
+/** A child’s worktree on this computer. One on a host has paths that mean nothing here, or something else. @param {any} persona @returns {import('./child-worktree.mjs').Place | null} */
+const placeHere = (persona) => (hostOf(persona) ? null : (persona?.child?.place ?? null));
+
+/** The worktrees on this computer of the children here now. @param {any} rt @returns {import('./child-worktree.mjs').Place[]} */
+export const placesOf = (rt) => children(rt).flatMap(({ persona }) => placeHere(persona) ?? []);
 
 /** The children a session started, and theirs. @param {any} rt @param {string} sessionId @returns {any[]}  their sessions */
 export function under(rt, sessionId) {
@@ -66,9 +70,10 @@ export function addDirsOf(rt, se, saved) {
 
 /** The folders the person let an agent read, the same way, and for a child the one its copy was made from. @param {any} rt @param {any} se @returns {string[]} */
 export function readDirsOf(rt, se) {
-  const up = rt.persona(se.personaId)?.child;
+  const persona = rt.persona(se.personaId);
+  const up = persona?.child;
   const above = up && rt.store.pending.session(up.by);
-  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...(up?.place?.repos ?? []), ...(se?.readDirs ?? [])])];
+  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...(placeHere(persona)?.repos ?? []), ...(se?.readDirs ?? [])])];
 }
 
 /**

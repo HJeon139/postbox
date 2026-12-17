@@ -4,9 +4,10 @@
 
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
+import { closeAt } from './child-places.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
-import { applyCommand, closePlace, dropCommand } from './child-worktree.mjs';
+import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -17,6 +18,8 @@ import { whenWritable } from './store-wait.mjs';
 function working(rt, se) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return true;
   if (children(rt).some((c) => c.persona.child.by === se.id)) return true;
+  // What its turn on a host left running, whose end wakes it (remote/turns-jobs.mjs).
+  if (se.jobs?.some((/** @type {any} */ j) => j.host && !j.stopping)) return true;
   const held = rt.running.executionOf(se.id)?.control.holding?.();
   return Boolean(held && (held.subagents || held.looping || held.owed || processJobs(rt, se.id).length));
 }
@@ -82,7 +85,8 @@ export async function closeChild(rt, se, persona, how, why = '') {
     await stopChildren(rt, se.id);
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
     await Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
-    const left = child.place ? await closePlace(child.place, { message: `What @${se.handle} left` }) : null;
+    rt.remote.dropJobs([se.id]);
+    const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
     const work = workText(left, child.place) + (await leaveStartFolder(child.startIn));
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
@@ -218,7 +222,11 @@ export function listenChildren(rt) {
   rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => {
     const se = rt.store.pending.session(turn.sessionId);
     const persona = se && rt.store.pending.persona(se.personaId);
-    if (persona?.child && turn.stopReason !== 'send-now' && !turn.narrowed && !rt.closing) void closeChild(rt, se, persona, 'stopped');
+    if (!persona?.child || turn.stopReason === 'send-now' || turn.narrowed || rt.closing) return;
+    // One Postbox stopped on its host, which heard nothing more from it, isn’t the person’s Stop.
+    const { state, rtTurn, message } = se.remoteTurn ?? {};
+    if (state === 'hung' && rtTurn === turn.id) void closeChild(rt, se, persona, 'failed', message);
+    else void closeChild(rt, se, persona, 'stopped');
   });
   // Its parent goes: nobody is left to hear it.
   rt.bus.on('session.removing', (/** @type {any} */ { id }) => void stopChildren(rt, id));

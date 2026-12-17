@@ -14,7 +14,7 @@
 
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
-import { gitsReason, removeWorktree, stateOf } from './worktree-state.mjs';
+import { gitsReason, removeWorktree, stateOf } from '../remote/host/worktree-state.mjs';
 
 /** @typedef {import('./agent-worktree.mjs').Git} Git */
 

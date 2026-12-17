@@ -4,7 +4,6 @@
 // are read to go with the start (prepare).
 
 import { randomUUID } from 'node:crypto';
-import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
 import { offersBring } from '../bring.mjs';
 import { hostRulesOf } from '../host-rules.mjs';
@@ -13,6 +12,7 @@ import { backTo } from '../reply-back.mjs';
 import { noteScheduledTurn, retryHostWake } from '../scheduled-wakes.mjs';
 import { wokeOf } from '../turn-marks.mjs';
 import { carryAttachments } from './attachments.mjs';
+import { hostFolder } from './host-folder.mjs';
 import { listen, needHost, releaseHost } from './turns-need.mjs';
 import { continueAs, keepOrigin } from './turns-origin.mjs';
 import { claimShown, endOrphanCards } from './turns-prompts.mjs';
@@ -21,16 +21,6 @@ import { abortError, keptReplies, OFFSET_SAVE_MS, remoteOf, updateRemote, whyLin
 import { warnSignIn } from './turns-signin.mjs';
 import { sendSnapshot } from './turns-snapshot.mjs';
 import { askStop } from './turns-stops.mjs';
-
-/**
- * An agent’s working folder on a host whose project names none: `~/postbox-work/agent.<persona id>`, the id named as
- * its memory folder is, so a new agent given a deleted one’s handle starts in a folder of its own, not in the old one’s
- * with its leftover instructions (#1921). Folders named by handle from before are left as they are on the host. The
- * dot keeps the two apart: no handle has one (HANDLE), so a folder named by id is never one named by a handle, even
- * a handle that reads as another persona’s id, nor inside one, where the harness would load its instructions too.
- * @param {string} home  the daemon’s home folder, from its welcome @param {{ id: string }} persona
- */
-export const defaultHostFolder = (home, persona) => `${home === '/' ? '' : home}/postbox-work/agent.${memoryFolderName(persona.id)}`;
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Live} Live */
@@ -99,7 +89,7 @@ export async function prepare(rts, turn, ctx, message) {
   live.link = trackAcks(rts, live, listen(rts, live.hostId) ?? link);
   if (!attach) await warnSignIn(rts, turn, ctx, se, host);
   const project = rt.s.projects[rt.s.threads[se.threadId]?.projectId] ?? null;
-  const folder = project?.hostFolders?.[live.hostId] ?? defaultHostFolder(welcome.home, persona);
+  const folder = hostFolder(persona, project, live.hostId, welcome.home);
   // As written: the resume ended wrote, maybe still held behind a commit, makes this turn a resume (#623).
   const prior = remoteOf(rts, turn.sessionId)?.remoteTurn ?? null;
   const resume = !attach && prior?.resume ? prior.resume : null;

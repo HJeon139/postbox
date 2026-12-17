@@ -70,6 +70,7 @@ export function createDaemon(opts) {
     checks: Promise.resolve(),
     checking: new Set(),
     signIns: new Map(),
+    placed: new Map(),
     cleanup: /** @type {any} */ (null),
     brk: /** @type {any} */ (null),
     shimSeam: undefined,

@@ -6,7 +6,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyCommand, closePlace, dropCommand, dropPlace, inPlace, keepOut, openPlace } from '../../server/child-worktree.mjs';
+import { applyCommand, dropCommand, inPlace, keepOut } from '../../server/child-worktree.mjs';
+import { closePlace, dropPlace, openPlace } from '../../server/remote/host/child-place.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>

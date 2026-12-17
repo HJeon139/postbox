@@ -7,9 +7,10 @@ import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { addSubmodules } from '../../server/adapters/agent-submodules.mjs';
-import { agentWorktree, branchFor, gitTimeoutFor } from '../../server/adapters/agent-worktree.mjs';
+import { agentWorktree, branchFor } from '../../server/adapters/agent-worktree.mjs';
 import { commitTurn } from '../../server/adapters/agent-worktree-commit.mjs';
 import { runGit } from '../../server/ledger-git.mjs';
+import { gitTimeoutFor } from '../../server/remote/host/git-run.mjs';
 import { git, home, withSubmodule } from './agent-worktree-fixture.mjs';
 
 const agent = { id: 'pe_a', handle: 'gem' };

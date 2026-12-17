@@ -1,0 +1,73 @@
+// The messages that make and close a temporary agent’s copy of its parent’s folder on a host (#1614;
+// designs/architecture/child-sessions.md, “On a host”): `place` asks, and `placed` answers the one with its id.
+// - `place { id, do: 'open', folder, name, branch }` makes a git worktree named `name` under ~/postbox-work/children from
+//   what `folder` holds now. `placed { id, place }` says where it is, or null where there’s none to make.
+// - `place { id, do: 'close', place, message }` commits what’s left there and takes the worktree away: `placed { id, left }`.
+// - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
+// - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
+//   the same answer and does it once.
+// New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry.
+
+import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
+import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
+
+/** The folder under the host’s home where those worktrees are. */
+export const CHILD_PLACES = 'postbox-work/children';
+
+/** How many of the files an agent changed its result names. */
+export const NAMED_FILES = 50;
+
+const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/;
+const BRANCH_RE = /^postbox\/[a-z0-9][a-z0-9-]{0,99}$/;
+const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+const name = (/** @type {unknown} */ v, /** @type {string} */ at) => (typeof v === 'string' && NAME_RE.test(v) ? '' : `${at} must be a folder’s name.`);
+const branch = (/** @type {unknown} */ v, /** @type {string} */ at) =>
+  typeof v === 'string' && BRANCH_RE.test(v) ? '' : `${at} must be a branch Postbox named.`;
+
+/** Where a copy is. @param {any} p @param {string} at */
+const checkPlace = (p, at) =>
+  fields(p, at, ['folder', 'dir', 'repo', 'branch', 'base', 'repos']) ||
+  hostPath(p.folder, `${at}.folder`) ||
+  hostPath(p.dir, `${at}.dir`) ||
+  hostPath(p.repo, `${at}.repo`) ||
+  branch(p.branch, `${at}.branch`) ||
+  (typeof p.base === 'string' && COMMIT_RE.test(p.base) ? '' : `${at}.base must be a commit.`) ||
+  list(p.repos, `${at}.repos`, 2, (v, i) => hostPath(v, `${at}.repos[${i}]`));
+
+/** @param {any} m */
+export function checkPlaceAsked(m) {
+  if (m.do === 'open')
+    return (
+      fields(m, 'place', ['id', 'do', 'folder', 'name', 'branch']) ||
+      id(m.id, 'place.id') ||
+      hostPath(m.folder, 'place.folder') ||
+      name(m.name, 'place.name') ||
+      branch(m.branch, 'place.branch')
+    );
+  return (
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop']) ||
+    fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])]) ||
+    id(m.id, 'place.id') ||
+    checkPlace(m.place, 'place.place') ||
+    (m.do === 'close' ? str(m.message, 'place.message', 200, 1) : '')
+  );
+}
+
+/** What an agent left, as closePlace gives it. @param {any} v */
+const checkLeft = (v) =>
+  isObj(v)
+    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why']) ||
+      (v.branch === null ? '' : branch(v.branch, 'placed.left.branch')) ||
+      list(v.files, 'placed.left.files', NAMED_FILES, (f, i) => str(f, `placed.left.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
+      int(v.more, 'placed.left.more', 0, Number.MAX_SAFE_INTEGER) ||
+      opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1))
+    : 'placed.left must be an object.';
+
+/** @param {any} m */
+export const checkPlaced = (m) =>
+  fields(m, 'placed', ['id'], ['place', 'left', 'why']) ||
+  id(m.id, 'placed.id') ||
+  opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
+  opt(m.left, checkLeft) ||
+  opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));

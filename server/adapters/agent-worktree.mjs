@@ -14,7 +14,7 @@
 // such as node_modules, .env and build output, aren’t in it; the project’s submodules are (agent-submodules.mjs). An
 // agent that ran in the project’s folder before starts its agy conversation over once, since agy keeps a conversation
 // per folder. Every git command runs with an argument array and with the repository’s hooks and filters off
-// (ledger-git.mjs’s runGit), so making a worktree runs nothing the repository’s config names.
+// (git-run.mjs’s runGit), so making a worktree runs nothing the repository’s config names.
 //
 // Where there’s nothing to make a worktree from (a project folder not in a git repository, or one with no commit
 // yet), and where git refuses one (a branch checked out elsewhere), the agent starts in a folder of its own beside
@@ -28,12 +28,12 @@ import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { storedFolder } from '../folder-path.mjs';
-import { runGit } from '../ledger-git.mjs';
 import { gitPointer } from '../remote/host/agy-git-dir.mjs';
+import { gitTimeoutFor, runGit } from '../remote/host/git-run.mjs';
+import { exists, gitsOwnLock, gitsReason, removeWorktree, stateOf } from '../remote/host/worktree-state.mjs';
 import { folderName, ownFolderFor, ownFoldersRootFor } from './agent-own-folder.mjs';
 import { addSubmodules } from './agent-submodules.mjs';
 import { agentFolder } from './folder.mjs';
-import { exists, gitsOwnLock, gitsReason, removeWorktree, stateOf } from './worktree-state.mjs';
 
 /**
  * git as Postbox runs it; index names an index file of Postbox’s own in place of the repository’s (#1844), and env sets
@@ -53,11 +53,7 @@ export const worktreesRootFor = (workRoot) => join(dirname(workRoot), 'worktrees
 export const branchFor = (persona, project) =>
   `postbox/${folderName(project.id ?? 'project')}-${persona.handle}${persona.id ? `-${folderName(persona.id)}` : ''}`;
 
-/** How long git may take over a whole worktree: it writes, deletes or reads every file, which a large repository needs time for. */
-export const WHOLE_TIMEOUT_MS = 5 * 60_000;
-/** How long git may take for these arguments: adding or removing a worktree gets WHOLE_TIMEOUT_MS, anything else runGit’s own. @param {string[]} args */
-export const gitTimeoutFor = (args) => (args.includes('worktree') && (args.includes('add') || args.includes('remove')) ? { timeoutMs: WHOLE_TIMEOUT_MS } : {});
-/** git as Postbox runs it (ledger-git.mjs): an argument array, the repository’s hooks and filters off. @type {Git} */
+/** git as Postbox runs it (git-run.mjs): an argument array, the repository’s hooks and filters off. @type {Git} */
 const defaultGit = (cwd, args) => runGit(cwd, args, gitTimeoutFor(args));
 
 /** Worktrees being made now, by folder, so two turns starting at once make one. @type {Map<string, ReturnType<typeof whole>>} */

@@ -101,6 +101,7 @@ function answering(rt, se, persona) {
 export function waitsFor(rt, se, persona) {
   if (se.quota?.until > Date.now()) return { what: `its quota, ${stoppedBy(se)}`, tell: true };
   if (se.needs && se.needs.kind !== 'failed') return { what: `the person: ${clip(String(se.needs.text ?? 'an answer'), 160)}`, tell: true };
+  if (se.remoteTurn?.resume) return { what: 'its host, to go on with its turn there', tell: true };
   if (se.autoRetry || se.wakeRetry) return { what: 'its provider, to try again', tell: false };
   const wakes = Object.values(rt.store.pending.schedules());
   if (wakes.some((/** @type {any} */ sc) => sc.sessionId === se.id)) return { what: 'a wake it set', tell: true };

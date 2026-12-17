@@ -69,7 +69,7 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
-    !jobsWake && !persona.child && !persona.remote && !off.includes('shell') && STARTS.has(persona.backend) ? LONG_WITH_HELP : '',
+    !jobsWake && !persona.child && !off.includes('shell') && STARTS.has(persona.backend) ? LONG_WITH_HELP : '',
     offText(off),
     askedText(asked),
   ]
@@ -83,7 +83,7 @@ const STARTS = new Set(['codex', 'kiro-cli', 'antigravity-cli']);
 /**
  * What such an agent does with a long command (#1614). Nothing wakes it when one it left running ends, so it waited in its
  * turn, and every message to it waited too. A temporary agent waits in its place. In each turn’s message: Antigravity’s
- * rules file has no room for it. A Claude Code agent here needs none, as its own background work wakes it (LONG_COMMANDS).
+ * rules file has no room for it. A Claude Code agent needs none, as its own background work wakes it (LONG_COMMANDS).
  */
 const LONG_WITH_HELP = `## Long commands
 

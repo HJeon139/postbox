@@ -3,13 +3,13 @@
 
 import { access, readFile, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { cutText } from '../../shared/text-parts.mjs';
-import { gitPointer } from '../remote/host/agy-git-dir.mjs';
+import { cutText } from '../../../shared/text-parts.mjs';
+import { gitPointer } from './agy-git-dir.mjs';
 
 /**
  * Whether git’s record of the worktree at dir holds git’s own marker for one it’s still making (stateOf), read from
  * `worktree list`, which names each by its real path.
- * @param {import('./agent-worktree.mjs').Git} git @param {string} repo @param {string} dir
+ * @param {import('../../adapters/agent-worktree.mjs').Git} git @param {string} repo @param {string} dir
  */
 export async function gitsOwnLock(git, repo, dir) {
   const real = await realpath(dirname(dir)).then(
@@ -55,7 +55,7 @@ export async function stateOf(dir) {
 /**
  * Removes a worktree Postbox made, through git and then from disk. Git removes a worktree it locked while making it
  * only when told to force twice.
- * @param {import('./agent-worktree.mjs').Git} git @param {string} repo @param {string} dir
+ * @param {import('../../adapters/agent-worktree.mjs').Git} git @param {string} repo @param {string} dir
  */
 export async function removeWorktree(git, repo, dir) {
   await git(repo, ['worktree', 'remove', '--force', '--force', dir]);

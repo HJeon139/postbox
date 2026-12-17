@@ -138,6 +138,7 @@ export const READ_CHUNK = 64 * 1024;
  *   stoppedFirst: Set<string>, starting: Map<string, Promise<void>>, problems: Map<string, string>, idleTimer: any, lastActive: number,
  *   closed: boolean, removing: boolean, sweepTimer: any, checks: Promise<void>, checking: Set<any>,
  *   signIns: Map<string, { at: number, answer: Promise<import('./harness-signin.mjs').SignIn> }>,
+ *   placed: Map<string, Promise<Record<string, unknown>>>,
  *   cleanup: ReturnType<typeof import('./cleanup.mjs').createCleanup>, brk: Broker, shimSeam: ShimSeam | undefined,
  *   relays: Set<import('./relay.mjs').Relay>, relayed: Map<string, import('./relay.mjs').Relay> }} Daemon
  */

@@ -27,6 +27,8 @@
 //   heartbeats meanwhile, so a test can drop the connection, restart the daemon or Postbox, stop the turn or kill it.
 // - deny: tests/fixtures/claude-code/permission-deny.jsonl (claude 2.1.296: a Bash call the person refused), asking
 //   permission_prompt for its call and writing the rest once answered.
+// - child: calls start_agent with the task “standin:edit”, then replies as with none of these; here: the same, with here: true.
+// - edit: a temporary agent’s: changes a.txt and adds b.txt where it was started, then replies as with none of these.
 // - none of these (a turn Postbox resumed on its own, say): tests/fixtures/claude-code/model-effort.jsonl whole
 //   (claude 2.1.296), with no tool calls.
 //
@@ -74,7 +76,10 @@ const out = (line) => {
 };
 
 const message = readFileSync(0, 'utf8');
-const scenario = /\bstandin:(allow|gate|deny)\b/.exec(message)?.[1] ?? 'plain';
+// A temporary agent’s message holds what the person said too, so its own scenario is looked for first; and its parent starts
+// it once, not again at its result.
+const named = /\bstandin:(edit)\b/.exec(message) ?? /\bstandin:(allow|gate|deny|child|here)\b/.exec(message);
+const scenario = !named || message.includes('the task you gave it') ? 'plain' : named[1];
 const at = argv.indexOf('--mcp-config');
 const server = at === -1 ? null : JSON.parse(argv[at + 1]).mcpServers?.postbox;
 trace('start', { pid: process.pid, ppid: process.ppid, argv, scenario, resumeInterrupted: process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN ?? null, server });
@@ -170,10 +175,24 @@ if (mcp !== null) {
   trace('mcp', { protocolVersion: init.protocolVersion, name: init.serverInfo?.name, tools: list.tools.map((/** @type {any} */ t) => t.name) });
 }
 
-const lines = recorded(scenario === 'plain' ? 'model-effort' : scenario === 'deny' ? 'permission-deny' : 'permission-allow');
+if (mcp !== null && (scenario === 'child' || scenario === 'here')) {
+  const r = await mcp.request('tools/call', {
+    name: 'start_agent',
+    arguments: { task: 'Change the files. standin:edit', ...(scenario === 'here' ? { here: true } : {}) },
+  });
+  trace('started', { text: r.content?.[0]?.text ?? null, isError: r.isError === true });
+}
+if (scenario === 'edit') {
+  trace('edit', { cwd: process.cwd(), had: readFileSync('a.txt', 'utf8'), message });
+  appendFileSync('a.txt', 'three\n');
+  appendFileSync('b.txt', 'new\n');
+}
+const plain = ['plain', 'child', 'here', 'edit'].includes(scenario);
+const RECORDING = { deny: 'permission-deny', allow: 'permission-allow', gate: 'permission-allow' };
+const lines = recorded(RECORDING[scenario] ?? 'model-effort');
 const events = lines.map((l) => JSON.parse(l));
 sessionId = events.find((e) => e.session_id)?.session_id ?? '';
-if (scenario === 'plain' || !mcp) {
+if (plain || !mcp) {
   for (const l of lines) out(l);
 } else {
   // The Bash call the recorded turn asked about, and where its message ends: the prompt comes there.
