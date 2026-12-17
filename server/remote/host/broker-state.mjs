@@ -42,7 +42,8 @@ export const key = (turn, id) => `${turn} ${id}`;
  * @typedef {{ rpcId: unknown, method: string, id: string | null, seen: number }} CodexRequest
  * @typedef {{ turn: string, out: LogPos, in: LogPos, requests: Map<string, CodexRequest>, pending: Map<string, CodexRequest>,
  *   answering: Map<string, 'write' | 'decline'>, settled: Set<string>, declined: Set<string>, tried: Set<string>,
- *   timer: any, busy: boolean, completed: boolean }} CodexWatch
+ *   timer: any, busy: boolean, completed: { id: string | undefined, at: number } | null, stopped: boolean,
+ *   commands: ReturnType<typeof import('../../../shared/codex-turns.mjs').runningCommands> }} CodexWatch
  *   by JSON-RPC ID as JSON: requests, every approval request seen; pending, those still unanswered; answering, a
  *   Postbox write or the daemon’s decline on its way to the held stdin; settled, answered in in.jsonl or by a line
  *   that went; declined, by the daemon; tried, those Postbox wrote (or tried to) through this daemon

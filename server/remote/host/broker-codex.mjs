@@ -3,7 +3,8 @@
 // header says why in.jsonl is what says Codex got an answer.
 
 import { promises as fsp } from 'node:fs';
-import { isSubagentTurn } from '../../../shared/codex-turns.mjs';
+import { isSubagentTurn, runningCommands } from '../../../shared/codex-turns.mjs';
+import { QUIET } from '../../../shared/limits.mjs';
 import { REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { sendExpiry, waitMax } from './broker-prompts.mjs';
 import { ended, note, startOf } from './broker-records.mjs';
@@ -60,7 +61,9 @@ export async function watchCodex(b, turn) {
     tried: new Set(),
     timer: null,
     busy: false,
-    completed: false,
+    completed: null,
+    stopped: false,
+    commands: runningCommands(),
   };
   b.watches.set(turn, w);
   await pollCodex(b, w);
@@ -104,6 +107,18 @@ async function readOn(path, at, onLine) {
   }
 }
 
+/**
+ * Stops the app-server of a turn that’s over, unless a command it started still runs: its agent may wait for that (#2412),
+ * for as long as Postbox waits for it. Postbox stops one whose agent doesn’t, as it does any turn’s, so this is for a Postbox that can’t.
+ * @param {Broker} b @param {CodexWatch} w
+ */
+function stopOver(b, w) {
+  if (!w.completed || w.stopped) return;
+  if (w.commands.of(w.completed.id).length && b.now() - w.completed.at < QUIET.backgroundMax) return;
+  w.stopped = true;
+  b.codexCompleted(w.turn);
+}
+
 /** @param {Broker} b @param {CodexWatch} w */
 async function pollCodex(b, w) {
   w.timer = null;
@@ -117,6 +132,7 @@ async function pollCodex(b, w) {
       b.watches.delete(w.turn);
       return;
     }
+    stopOver(b, w);
     const limit = waitMax(b);
     for (const [k, req] of [...w.pending]) if (b.now() - req.seen >= limit) await decline(b, w, k, req, limit);
   } catch (e) {
@@ -140,6 +156,7 @@ function fromCodex(b, w, l) {
   if (!l.includes('method')) return;
   const msg = parse(l);
   if (!msg || typeof msg.method !== 'string') return;
+  w.commands.read(msg);
   if (msg.id != null && Object.hasOwn(CODEX_DECLINE, msg.method)) {
     const k = JSON.stringify(msg.id);
     if (w.requests.has(k) || w.settled.has(k)) return;
@@ -159,10 +176,7 @@ function fromCodex(b, w, l) {
   // Requests a turn left unanswered end with it: the app-server no longer waits on them.
   if (msg.method === 'turn/completed' && !isSubagentTurn(msg.params)) {
     w.pending.clear();
-    if (!w.completed) {
-      w.completed = true;
-      b.codexCompleted(w.turn);
-    }
+    w.completed ??= { id: msg.params?.turn?.id, at: b.now() };
   } else if (msg.method === 'serverRequest/resolved' && msg.params?.requestId != null) w.pending.delete(JSON.stringify(msg.params.requestId));
 }
 /**

@@ -12,6 +12,7 @@ import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexStartMessage, codexTurnMapper } from './codex-browser-guide.mjs';
 import { codexInput } from './codex-input.mjs';
+import { lateCommands } from './codex-late.mjs';
 import { codexEffortOf, codexError, errorText } from './codex-mapper.mjs';
 import { codexMcpApprovalConfig, postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
@@ -31,6 +32,15 @@ export { createCodexMapper } from './codex-mapper.mjs';
 export { codexModels, codexVersion, findCodex } from './codex-models.mjs';
 export { CODEX_CAPABILITIES, codexRemoteConfigArgs, createCodexRebuild } from './codex-remote.mjs';
 export { codexApproval };
+
+/** A line of the app-server’s, or null when it isn’t JSON. @param {string} line */
+function parsed(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
 
 /** A local folder’s real path, or the folder as given if it can’t be resolved: Codex refuses a writable root with a symlink in its path. */
 const realFolder = (dir) => realpath(dir).catch(() => dir);
@@ -291,13 +301,21 @@ export class CodexAdapter {
       pending.clear();
     };
     const answer = (msg) => answerRequest(ctx, host, send, msg);
-    const onLine = async (line) => {
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        return;
+    const late = lateCommands(ctx, (msg) => {
+      const result = mapper.push(msg);
+      if (result?.completed) {
+        const err =
+          result.status === 'completed' ? undefined : codexError(why(`Codex turn ${result.status ?? 'did not complete'}`, reported ?? result.reason), result);
+        if (err) fail(err);
+        finish(err);
+      } else if (result?.error) {
+        reported = result.error;
+        fail(codexError(cleanSaid(result.error, SAID_MAX), result));
       }
+    });
+    const onLine = async (line) => {
+      const msg = parsed(line);
+      if (!msg) return;
       record(line);
       if (host?.rebuilding) host.rebuild?.out(msg);
       if (msg.id != null && pending.has(msg.id)) {
@@ -313,16 +331,7 @@ export class CodexAdapter {
       }
       if (host?.rebuilding && msg.id != null) return; // a response to the Postbox before the restart
       if (msg.method === 'turn/started' && !isSubagentTurn(msg.params)) activeTurnId = msg.params?.turn?.id ?? activeTurnId;
-      const result = mapper.push(msg);
-      if (result?.completed) {
-        const err =
-          result.status === 'completed' ? undefined : codexError(why(`Codex turn ${result.status ?? 'did not complete'}`, reported ?? result.reason), result);
-        if (err) fail(err);
-        finish(err);
-      } else if (result?.error) {
-        reported = result.error;
-        fail(codexError(cleanSaid(result.error, SAID_MAX), result));
-      }
+      late.read(msg);
     };
     rl.on('line', (line) => {
       if (host?.rebuilding) host.replay(line, onLine, fail);
@@ -384,6 +393,7 @@ export class CodexAdapter {
       await ended;
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);
+      late.close();
       // The turn ends once the app-server's whole group has exited: SIGINT, then SIGKILL. Until then the session reads
       // stopping, so the next turn can't resume this Codex thread beside a process that's still running it (#126).
       await mapper.close(exited ? undefined : () => stopTurn(child, { exited: exitedP, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
