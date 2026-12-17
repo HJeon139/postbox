@@ -21,7 +21,14 @@ test('the report’s command shows --out relative to the repo, or as just its na
 
 test('the numeric options take positive whole numbers', () => {
   const o = options(['--sizes', '200, 800', '--keys', '40', '--warmup', '5', '--runs', '2', '--interval', '25']);
-  assert.deepEqual([o.sizes, o.keys, o.warmup, o.runs, o.intervalMs], [[200, 800], 40, 5, 2, 25]);
+  assert.deepEqual([o.sizes, o.keys, o.warmup, o.runs, o.intervalMs, o.window], [[200, 800], 40, 5, 2, 25, 'on']);
+});
+
+test('--window takes on or off, and appears in the report command when off', () => {
+  const off = options(['--window', 'off', '--out', `${ROOT}/designs/508/key-frame.md`]);
+  assert.equal(off.window, 'off');
+  assert.match(commandLine(off, ROOT), / --window off --out designs\/508\/key-frame\.md$/);
+  assert.throws(() => options(['--window', 'maybe']), /^Error: --window takes “on” or “off”, not “maybe”\.$/);
 });
 
 test('a numeric option that isn’t a positive whole number is refused, naming the option and the value', () => {
