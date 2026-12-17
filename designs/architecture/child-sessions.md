@@ -118,7 +118,7 @@ The conversation’s own rules and added folders are the parent’s too, read at
 - **It reads its parent’s folder,** and what the person let its parent read.
 - **“Always allow”** on a record of a refused call of its is saved in its parent’s folder. It was saved in the child’s copy, which goes with it.
 
-**What this gives up.** Each of these is so for any agent on that harness, and a child lets an agent on another one reach it:
+**What this gives up.** The owner accepted the first three on 16 December 2026, with that harness’s auto mode deciding there. Each of these is so for any agent on that harness, and a child lets an agent on another one reach it:
 - A rule written for Claude Code doesn’t bind a child on another harness. A Claude Code agent denied `git push` could start a Codex child that pushes, if Codex’s reviewer lets it.
 - An agent that can’t publish outside Postbox, the default, could start a Codex child that has the person’s own Codex connectors, those that post and send included. Only Codex’s reviewer decides.
 - An agent without `agents.outside` could start a child on another harness that messages, schedules or starts agents outside Postbox, with what that harness has for it. The guide asks it not to.
