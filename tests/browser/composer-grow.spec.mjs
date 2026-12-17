@@ -55,10 +55,13 @@ test('#422: scrolled up, a growing draft moves nothing you’re reading', async 
   await open(app, page, t, 1280);
   await page.mouse.move(640, 400);
   await page.mouse.wheel(0, -600);
+  await expect.poll(() => clearance(page), 'the wheel has scrolled the newest message out of view').toBeLessThan(0);
   await settled(page);
+  // The first message that ends below a third of the window: that line itself can fall in the space between two.
   const reading = () =>
     page.evaluate(() => {
-      const n = /** @type {HTMLElement | undefined} */ (document.elementFromPoint(640, innerHeight / 3)?.closest('.item'));
+      const items = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#main .item')]);
+      const n = items.find((x) => x.getBoundingClientRect().bottom > innerHeight / 3);
       return n ? { key: n.dataset.key ?? '', top: Math.round(n.getBoundingClientRect().top) } : null;
     });
   const before = await reading();
