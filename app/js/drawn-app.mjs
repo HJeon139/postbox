@@ -1,9 +1,19 @@
 // The app an item’s node draws, and what of that app the node was drawn from, so the transcript can tell when a
 // change to the app means drawing the item again.
 
-/** What of an app its item’s node shows: its version, its check, and whether it’s retired. @param {any} app */
-export const appSig = (app) =>
-  JSON.stringify([app.current, app.versions?.length, app.check?.status, app.check?.problems?.length ?? 0, app.retired?.at ?? null]);
+import { viewing } from './app-viewing.mjs';
+
+/** What of an app its item’s node shows. @param {any} app @param {any} [item] */
+export const appSig = (app, item) => {
+  const older = item?.block?.type === 'app' && viewing.has(app.id) && viewing.get(app.id) !== app.current;
+  return JSON.stringify([
+    app.current,
+    app.versions?.length,
+    older ? null : app.check?.status,
+    older ? null : (app.check?.problems?.length ?? 0),
+    app.retired?.at ?? null,
+  ]);
+};
 
 /** The id of the app a block draws: an app’s own, or an app review’s (#857). @param {import('/shared/stored-types.mjs').Item} it */
 export const drawnApp = (it) => {

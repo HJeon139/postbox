@@ -52,7 +52,7 @@ export function keepable(el, nodes, list, at) {
 function drawnSame(/** @type {HTMLElement} */ node, /** @type {any} */ was, /** @type {any} */ it) {
   if (JSON.stringify(was) !== JSON.stringify(it)) return false;
   const app = S().apps[String(drawnApp(it))];
-  return (node.dataset.appSig ?? null) === (app ? appSig(app) : null);
+  return (node.dataset.appSig ?? null) === (app ? appSig(app, it) : null);
 }
 
 /** Empties the transcript but for the nodes it keeps, which stay where they are. @param {HTMLElement} el @param {Map<string, HTMLElement>} keep */

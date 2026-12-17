@@ -10,6 +10,7 @@ import { live, nearBodies, relookSoon, setAppFrameTest } from './app-pointer.mjs
 import { publishLater } from './app-publish.mjs';
 import { sendFromApp } from './app-send.mjs';
 import { saveState } from './app-state-save.mjs';
+import { viewing } from './app-viewing.mjs';
 import { checkNote, fixingNote, fixingPlaceholder } from './apps-check-status.mjs';
 import { api, placeIn, S } from './client.mjs';
 import { refreshDiagramThemes } from './diagram-theme.mjs';
@@ -50,7 +51,6 @@ const madeFrames = new WeakSet(); // every iframe frame() made, for isAppFrame
 const bodies = new Set(); // every .app-body mountApp made, until releaseApps finds it gone from the page
 const crashes = new Map(); // `${appId}:${v}` → message (a script error after the app was shown)
 const reloaded = new Set(); // `${appId}:${v}` you chose Reload for after its check crashed: run it, don’t show the crash again
-const viewing = new Map(); // appId → an older version you’re looking at, read-only
 // App bodies unloaded while off screen, by the body, not its app: an app’s own item and a review of it share the app’s
 // id, and an open review isn’t watched for nearness, so it must come back from a check while the item stays unloaded
 // (#1726).
