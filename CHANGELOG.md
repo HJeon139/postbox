@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.53.0 (2026-12-17)
+
+### Features
+
+- **agents:** an agent on a host starts a temporary one there
+
+### Fixes
+
+- **agents:** use a host’s paths only on that host, and check its answer
+- **hosts:** name a temporary agent’s branch when its folder was closed but the answer was lost
+
 ## 5.52.1 (2026-12-17)
 
 ### Fixes
