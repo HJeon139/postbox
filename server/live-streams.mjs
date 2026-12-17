@@ -14,6 +14,7 @@
 // out as a cursor with its seq. The control frames’ names are shared/state.mjs’s STREAM, which no event type may take.
 
 import { EVENTS, STREAM } from '../shared/state.mjs';
+import { eventMadeAt } from './lag-log.mjs';
 import { liveSnapshots } from './live-buffer.mjs';
 import { liveSent } from './live-sent.mjs';
 import { publicFrame, publicHeaderFrame, publicLive, publicLiveFrame } from './public-state.mjs';
@@ -72,7 +73,7 @@ function bindStoreSignals(store, streams, deliver, headers) {
  * @param {import('./store.mjs').Store} store
  * @param {typeof EVENTS | undefined} table  the event table (EVENTS when undefined), which a spec replaces to show a
  *   private type
- * @param {{ now?: () => number, running: { all: () => any[] } }} options  the running turns, whose live state a stream
+ * @param {{ now?: () => number, running: { all: () => any[] }, lagLog?: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} options  the running turns, whose live state a stream
  *   is sent when it connects; and the clock UNREAD_MS is measured on, which a test sets
  * @returns {{
  *   streams: Set<import('node:http').ServerResponse>,
@@ -81,7 +82,7 @@ function bindStoreSignals(store, streams, deliver, headers) {
  *   headers: ReturnType<typeof threadHeaders>,
  * }}
  */
-export function liveStreams(store, table, { now = Date.now, running }) {
+export function liveStreams(store, table, { now = Date.now, running, lagLog = null }) {
   const events = table ?? EVENTS;
   /** @type {Set<import('node:http').ServerResponse>} */
   const streams = new LiveStreamSet(store);
@@ -92,9 +93,9 @@ export function liveStreams(store, table, { now = Date.now, running }) {
   const openOf = new WeakMap();
   // What each page was sent live, so a stored event of it isn’t sent to that page again.
   const sent = liveSent();
-  store.subscribe(eventSender({ store, streams, deliver, headers, events, openOf, sent }));
+  store.subscribe(eventSender({ store, streams, deliver, headers, events, openOf, sent, now, lagLog }));
   // A running turn’s live frames (designs/architecture/live-progress.md), in order with the events (server/store-live.mjs).
-  onLive(store, liveSender({ store, streams, deliver, events, openOf, sent }));
+  onLive(store, liveSender({ store, streams, deliver, events, openOf, sent, now, lagLog }));
   bindStoreSignals(store, streams, deliver, headers);
   const keepAlive = setInterval(() => {
     for (const res of streams) deliver(res, ': keep-alive\n\n');
@@ -144,13 +145,14 @@ function held(streams, lag) {
  * then the header frames it changed.
  * @param {{ store: any, streams: Set<import('node:http').ServerResponse>, deliver: (res: any, frame: string) => void,
  *   headers: ReturnType<typeof threadHeaders>, events: typeof EVENTS, openOf: WeakMap<object, Set<string>>,
- *   sent: ReturnType<typeof liveSent> }} o
+ *   sent: ReturnType<typeof liveSent>, now: () => number, lagLog: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} o
  */
-function eventSender({ store, streams, deliver, headers, events, openOf, sent }) {
+function eventSender({ store, streams, deliver, headers, events, openOf, sent, now, lagLog }) {
   // POSTBOX_STREAM_LAG holds every event back that many milliseconds, as a busy computer can. The browser specs run
   // with it in CI to show they wait for the page to hear a change, not for a fixed time.
   const lag = Number(process.env.POSTBOX_STREAM_LAG) || 0;
   return (/** @type {any} */ ev) => {
+    const createdAt = store.eventMadeAt?.get(ev) ?? eventMadeAt.get(ev) ?? now();
     // A rejected event may have changed the state unseen: the headers are counted again, and the page loads them anew.
     if (ev.type === REJECTED) headers.clear();
     const changed = ev.type === REJECTED ? [] : headers.note(ev);
@@ -169,6 +171,7 @@ function eventSender({ store, streams, deliver, headers, events, openOf, sent })
     const to = held(streams, lag);
     const send = () => {
       if (store.epoch !== epoch) return;
+      lagLog?.recordLiveEvent({ delayMs: now() - createdAt, type: ev.type });
       for (const res of to()) {
         const open = openOf.get(res);
         // Asked of every page, so each forgets the step once it’s stored, open or not.
@@ -190,15 +193,18 @@ function eventSender({ store, streams, deliver, headers, events, openOf, sent })
  * (publicLiveFrame: an item’s only with its conversation open, a session’s on every stream), through the same lag as
  * the events, so a page hears them in the order they were made.
  * @param {{ store: any, streams: Set<import('node:http').ServerResponse>, deliver: (res: any, frame: string) => void,
- *   events: typeof EVENTS, openOf: WeakMap<object, Set<string>>, sent: ReturnType<typeof liveSent> }} o
+ *   events: typeof EVENTS, openOf: WeakMap<object, Set<string>>, sent: ReturnType<typeof liveSent>,
+ *   now: () => number, lagLog: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} o
  */
-function liveSender({ store, streams, deliver, events, openOf, sent }) {
+function liveSender({ store, streams, deliver, events, openOf, sent, now, lagLog }) {
   const lag = Number(process.env.POSTBOX_STREAM_LAG) || 0;
   return (/** @type {any} */ frame) => {
+    const createdAt = eventMadeAt.get(frame) ?? now();
     const epoch = store.epoch;
     const to = held(streams, lag);
     const send = () => {
       if (store.epoch !== epoch) return;
+      lagLog?.recordLiveEvent({ delayMs: now() - createdAt, type: frame.kind });
       // A reply’s turn ended (server/live-buffer.mjs): nothing goes to the pages, and each stream forgets its steps.
       if (frame.kind === 'end') {
         for (const res of streams) sent.forget(res, frame.itemId);

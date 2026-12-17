@@ -28,6 +28,7 @@ import { hostsRoute } from './hosts-routes.mjs';
 import { closeServer, httpServer } from './http-server.mjs';
 import { whoIs } from './identity/session.mjs';
 import { itemsRoute } from './items-routes.mjs';
+import { createLagLog } from './lag-log.mjs';
 import { listen as listenServer } from './listen.mjs';
 import { liveStreams } from './live-streams.mjs';
 import { handleMcp } from './mcp.mjs';
@@ -204,30 +205,39 @@ export async function start({
   const who = whoIs({ store, account, signIn });
 
   // The pages’ live updates: the store’s events over server-sent events (server/live-streams.mjs).
-  const { streams, stop: stopStreams, stream, headers } = liveStreams(store, undefined, { running: rt.running });
+  let lagLog;
+  const {
+    streams,
+    stop: stopStreams,
+    stream,
+    headers,
+  } = liveStreams(store, undefined, { running: rt.running, lagLog: { recordLiveEvent: (e) => lagLog?.recordLiveEvent(e) } });
+  lagLog = createLagLog({ dataDir, store, streams, ...(quiet ? { log: () => {} } : {}) });
   const search = searchOf(store);
   let offlineUntil = 0;
 
   /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res */
-  const handle = async (req, res) => {
-    try {
-      await route(req, res);
-    } catch (e) {
-      const status = e.status ?? 500;
-      // With the route, its query left out, so a programming error’s log says which request hit it. The method and path
-      // are arguments, not part of the format string, so a %s in a path can’t take the error’s place.
-      if (status === 500) console.error('Postbox couldn’t answer %s %s:', req.method, String(req.url).split('?')[0], e);
-      if (!res.headersSent)
-        send(res, status, {
-          error: e.userMessage ?? (status === 500 ? 'Something went wrong on the server. Try again; if it keeps happening, check the server log.' : e.message),
-          fieldErrors: e.fieldErrors,
-          code: e.code,
-          // What to do about a host’s failure (#120): the page shows it under the error.
-          next: e.status ? e.next : undefined,
-        });
-      else res.end();
-    }
-  };
+  const handle = (req, res) =>
+    lagLog.trackRequest(req, res, async () => {
+      try {
+        await route(req, res);
+      } catch (e) {
+        const status = e.status ?? 500;
+        // With the route, its query left out, so a programming error’s log says which request hit it. The method and path
+        // are arguments, not part of the format string, so a %s in a path can’t take the error’s place.
+        if (status === 500) console.error('Postbox couldn’t answer %s %s:', req.method, String(req.url).split('?')[0], e);
+        if (!res.headersSent)
+          send(res, status, {
+            error:
+              e.userMessage ?? (status === 500 ? 'Something went wrong on the server. Try again; if it keeps happening, check the server log.' : e.message),
+            fieldErrors: e.fieldErrors,
+            code: e.code,
+            // What to do about a host’s failure (#120): the page shows it under the error.
+            next: e.status ? e.next : undefined,
+          });
+        else res.end();
+      }
+    });
   const server = httpServer(gate.overTls(handle));
 
   async function route(req, res) {
@@ -477,6 +487,7 @@ export async function start({
     await viewOf(rt).close();
     if (server.listening) await closeServer(server);
     await rt.apps.reviews.settled(); // none writes to a folder another Postbox has
+    await lagLog.stop();
     await store.close(); // flushes, and releases the data folder’s lock for the next Postbox
   }
   if (listen) await listenServer(server, port, host, close, () => listening(rt)); // drain (#228), then archive (#305)
