@@ -2,9 +2,9 @@
 // task is done, or fails, or is stopped: its parent gets one entry that says which, its work stays on its branch, and it
 // leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
 
-import { rm } from 'node:fs/promises';
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
+import { leaveStartFolder } from './child-start-folder.mjs';
 import { goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, closePlace, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
@@ -83,22 +83,19 @@ export async function closeChild(rt, se, persona, how, why = '') {
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
     await Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
     const left = child.place ? await closePlace(child.place, { message: `What @${se.handle} left` }) : null;
-    if (child.startIn) await rm(child.startIn, { recursive: true, force: true }).catch(() => {}); // Postbox’s own, with nothing of the task’s in it
+    const work = workText(left, child.place) + (await leaveStartFolder(child.startIn));
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const said = lastWords(rt, se, child);
     turnAway(rt, se, child);
     if (how !== 'quiet' && rt.store.pending.session(child.by)) {
       const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
-      const text = `${HOW[how](se.handle, why)}${words}${workText(left, child.place)}`;
+      const text = `${HOW[how](se.handle, why)}${words}${work}`;
       rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}` });
     }
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
     if (how === 'quiet' && rt.store.pending.session(child.by) && !leaving.has(child.by))
-      rt.sessions.tell(
-        child.by,
-        `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${workText(left, child.place)}`,
-      );
+      rt.sessions.tell(child.by, `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${work}`);
     const conv = rt.threads.conversationToWrite(se.threadId);
     const line = { state: how === 'quiet' || how === 'ended' ? 'stopped' : how, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
     // Its line is in its thread, or, for one started before 16 December 2026, in the conversation.

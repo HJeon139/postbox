@@ -6,13 +6,14 @@
 // shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation.
 
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { grantsOf } from './child-grants.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { childName } from './child-names.mjs';
+import { startFolder } from './child-start-folder.mjs';
 import { dropPlace, inPlace, keepOut, openPlace } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
@@ -103,8 +104,7 @@ function threadFor(rt, turn, se, conv, task) {
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
 function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place, here }) {
-  // Antigravity runs one turn at a time in the folder it starts in, so one in its parent’s would keep its parent waiting.
-  const startIn = !place && folder && backend === 'antigravity-cli' ? join(dirname(rt.config.workRoot), 'child-folders', `${conv.id}-${name}`) : null;
+  const startIn = !place && folder && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
   const persona = rt.personas.create({
     ...grantsOf(parent),
     handle: name,

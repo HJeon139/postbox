@@ -2,7 +2,7 @@
 // parent stays free. And the low-cost model an agent asks for as `small` (the owner, 16 December 2026).
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
@@ -41,16 +41,35 @@ for (const own of Object.keys(REAL))
       assert.notEqual(persona.folder, r.folder);
       assert.deepEqual(c.addDirs, [r.folder]);
       assert.match(brief, /Your commands start in another folder/);
-      mkdirSync(persona.folder, { recursive: true }); // as its adapter makes it
+      mkdirSync(join(persona.folder, '.agents', 'plugins'), { recursive: true }); // as its adapter makes it
     } else assert.equal(persona.folder, r.folder);
     assert.ok(brief.includes(`You work in planner’s own folder, ${r.folder}, beside it`), brief);
     finish();
     await r.gone();
     await until(() => r.results().length === 1, 'the result');
     assert.doesNotMatch(r.results()[0], /branch/);
+    assert.doesNotMatch(r.results()[0], /left files/);
     if (own === 'antigravity-cli') assert.equal(existsSync(persona.folder), false, 'the folder Postbox made for it goes');
     assert.ok(existsSync(join(r.folder, 'a.txt')), 'and its parent’s stays');
   });
+
+test('a file an Antigravity child leaves where it started is kept, and its parent is told where, also when it’s stopped', async () => {
+  for (const stop of [false, true]) {
+    const r = roomOn('antigravity-cli');
+    let finish = () => {};
+    r.play.child.push(() => new Promise((done) => void (finish = () => done(undefined))));
+    start(r, 'Write the report in report.md', { here: true });
+    const { persona } = (await until(() => turnsOf(r, 'child')[0], 'its turn')).c;
+    mkdirSync(join(persona.folder, 'out', 'empty'), { recursive: true });
+    writeFileSync(join(persona.folder, 'out', 'report.md'), 'the report\n');
+    if (stop) r.rt.stop(childSession(r).id, { by: 'you' });
+    finish();
+    await r.gone();
+    await until(() => r.results().length === 1, 'the result');
+    assert.ok(r.results()[0].includes(`which Postbox keeps: ${persona.folder}.`), r.results()[0]);
+    assert.equal(readFileSync(join(persona.folder, 'out', 'report.md'), 'utf8'), 'the report\n');
+  }
+});
 
 test('small is each harness’s low-cost model, at low effort; another name is passed on, and none is as before', async () => {
   for (const [harness, small] of /** @type {const} */ ([

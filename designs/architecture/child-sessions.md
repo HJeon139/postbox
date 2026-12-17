@@ -203,7 +203,7 @@ Agents are steered to children that end. The guide and the tool’s text say: on
 A Claude Code agent on this computer is woken when a command it left running ends (`background-processes.md`). On Codex, Kiro and Antigravity nothing wakes it, so an agent waited in its turn, and every message to it waited too. Since 16 December 2026 each turn of theirs says to give a command that may take more than a minute to a child, with `here: true` and `model: "small"`. The child waits for it in the foreground, in the thread of its parent’s message, and its result wakes the parent, which is free meanwhile.
 
 - **In its parent’s folder,** since a test run or a build needs the installed packages, which a worktree lacks.
-- **An Antigravity child starts in a folder of its own,** with its parent’s folder added. Antigravity runs one turn at a time in the folder it starts in, so in its parent’s it would keep its parent waiting, which is what it’s there to prevent. That folder goes when it leaves.
+- **An Antigravity child starts in a folder of its own,** with its parent’s folder added. Antigravity runs one turn at a time in the folder it starts in, so in its parent’s it would keep its parent waiting, which is what it’s there to prevent. That folder goes when it leaves, unless it holds a file: the child’s commands start there, so one it meant for its parent’s folder can land in it. Then the folder stays, and the result names it.
 - **Claude Code agents keep their background commands.** A child costs a first turn of its own, about 41,000 tokens, most of them cached.
 - **Not told:** a child, which is the one that waits, an agent on a host, which can’t start one yet, and an agent whose shell is off.
 
