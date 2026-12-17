@@ -5,6 +5,7 @@
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { closeAt } from './child-places.mjs';
+import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
@@ -118,7 +119,9 @@ export async function closeChild(rt, se, persona, how, why = '') {
     if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, line);
     const by = rt.store.pending.session(child.by)?.handle ?? '';
     rt.threads.patch(conv, (/** @type {any} */ t) => ({ closed: { ...t.closed, [se.handle]: { ...t.closed?.[se.handle], by } } }));
+    const records = recordsOf(rt, rt.store.pending.session(se.id), persona);
     rt.deletePersona(persona.id);
+    void dropRecords(rt, persona, records);
     settleChild(rt, child.by); // its parent may be a child that only waited for it
   } catch (e) {
     // It’s still there, so the next Stop, Remove or stop_agent tries again.

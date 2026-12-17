@@ -13,6 +13,7 @@ export const CHILD_PENDING = {
     'closeChild',
     'closeChild',
     'closeChild',
+    'closeChild', // its sessions’ ids, for what its harness keeps of them
     'turnAway',
     'stopWaiting',
     'removeChild',

@@ -12,7 +12,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
     place: {
       ok: open,
       bad: [
-        [{ ...open, do: 'move' }, /place\.do must be one of open, close, drop/],
+        [{ ...open, do: 'move' }, /place\.do must be one of open, close, drop, forget/],
         [{ ...open, folder: 'app' }, /place\.folder/],
         [{ ...open, name: '../x' }, /place\.name must be a folder’s name/],
         [{ ...open, name: '-x' }, /place\.name must be a folder’s name/],
@@ -24,6 +24,9 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ ...close, place: { ...place, base: '--all' } }, /place\.place\.base must be a commit/],
         [{ ...close, place: { ...place, repos: ['app'] } }, /place\.place\.repos\[0\]/],
         [{ id: 'p1', do: 'drop' }, /place/],
+        [{ id: 'p1', do: 'forget', harness: 'kiro-cli', session: 'a' }, /place\.harness/],
+        [{ id: 'p1', do: 'forget', harness: 'codex', session: '../x' }, /place\.session must be a session’s id/],
+        [{ id: 'p1', do: 'forget', harness: 'codex' }, /place/],
       ],
     },
   },

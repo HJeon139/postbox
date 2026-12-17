@@ -56,6 +56,11 @@ test('#1614 an agent on a host starts a temporary one there, in a copy of its fo
     assert.equal(edit.had, 'one\ntwo\n', 'its parent’s uncommitted work is in its copy');
     const line = await left();
     assert.equal(line.state, 'done');
+    // What its harness keeps of its session there goes with it (#2426), and its parent’s stays.
+    const kept = join(m.home, '.claude', 'projects', '-standin');
+    const said = () => readdirSync(kept).map((f) => readFileSync(join(kept, f), 'utf8'));
+    await until(() => said().length === 1, 'its transcript to go');
+    assert.deepEqual(said(), ['child\n']);
     const { text } = await result();
     assert.ok(text.includes(`committed on the branch ${line.branch}: a.txt, b.txt`), text);
     assert.equal(git(folder, 'show', `${line.branch}:a.txt`), 'one\ntwo\nthree\n');

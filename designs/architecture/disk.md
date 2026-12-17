@@ -7,6 +7,7 @@ Part of [the architecture](../architecture.md). Agents’ worktrees and the file
 | An agent’s worktree | Its agent or project was deleted, and nothing in it would be lost | `server/adapters/worktree-sweep.mjs` |
 | A file in `blobs/` | A conversation that named it was deleted, and nothing else names it | `server/file-orphans.mjs` |
 | A room’s assets | [assets.md](assets.md), “Assets” | `server/asset-orphans.mjs` |
+| What a harness keeps of a temporary agent’s session | That agent left its room | `server/child-record.mjs` |
 | A review’s files | [review-media.md](review-media.md), “Where files live” | `server/review-folders.mjs` |
 
 The warning as the disk fills that #2230 also asks for, and any count of what worktrees hold, isn’t built here.
@@ -41,6 +42,22 @@ flowchart TD
 - **A removal cut off partway is finished later.** Git gets 5 minutes, then it’s stopped, as it is when Postbox closes. A half-deleted folder would read as changes nobody committed, for good. So before git starts, Postbox writes where the repository keeps its record of the worktree to `<worktree>.removing`. The next start that finds that file makes every check again, where a missing file is no change, and deletes the rest. What git can’t delete, such as a folder it may not write, stays, and the log says what’s in the way.
 
 **What can still be lost:** hand edits among installed packages, and an ignored file that a process the agent started, and left running, writes between the last check and git’s removal.
+
+## A temporary agent’s transcript
+
+Each harness keeps its own record of every session, in its own folder. A temporary agent has one task and doesn’t come back, so nothing opens its record again. It goes as the agent leaves (the owner, 17 December 2026, knowing that it can’t be undone: [#2426](https://github.com/HJeon139/postbox/issues/2426)). Postbox keeps its own record, the thread the work was in.
+
+| Harness | What goes |
+|---|---|
+| Claude Code | Under `~/.claude`, or `CLAUDE_CONFIG_DIR`: the session’s transcript and the folder beside it, in whichever project has them, and its folders in `session-env` and `file-history` |
+| Codex | What `codex delete` deletes |
+| Antigravity | Under `~/.gemini/antigravity-cli`: the session’s files in `conversations` and `presence`, and its folder in `brain` |
+| Kiro | Nothing yet. What it keeps of one session hasn’t been worked out |
+
+- **Only by the session’s own id,** which Postbox saved as the harness gave it. Anything that isn’t shaped like one deletes nothing, and neither does one another agent has too. No link is followed.
+- **Never for an agent you keep,** also when you delete it: that history is yours.
+- **Where the agent ran:** a host’s daemon does it there (`place`, `do: 'forget'`). One that can’t be reached for several minutes keeps it, and so does one with an older Postbox.
+- **Nothing waits for it.** It comes after the result is sent, and what can’t be deleted stays, with a line in the log. So does the record of an agent whose session started over, from before it did, and one left as Postbox stopped.
 
 ## Files in blobs/
 
@@ -77,7 +94,7 @@ sequenceDiagram
 - What conversations deleted before this version left, and uploads never sent. Nothing recorded says they’re unneeded, and absence isn’t evidence, as for assets.
 - What an app deleted on its own, a finished host turn and narration stored.
 - The same bytes uploaded again after they were deleted once, when a page still names the first upload: they stay, which costs space alone.
-- Agents’ own folders, a host’s memory folders and the CLIs’ own history aren’t read. A path to an attachment they kept stops working once its conversation is deleted.
+- Agents’ own folders, a host’s memory folders and the CLIs’ own history aren’t read, but for a temporary agent’s session as it leaves (above). A path to an attachment they kept stops working once its conversation is deleted.
 
 **A backup** needs the event log and `blobs/` from the same moment. An older log put back beside a newer `blobs/` can name files deleted since. So can a log with a segment moved aside, as Postbox advises for one it can’t read: what only that segment named is no longer counted.
 

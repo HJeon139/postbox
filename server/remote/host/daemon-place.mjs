@@ -10,6 +10,7 @@ import { closePlace, dropPlace, openPlace } from './child-place.mjs';
 import { turnEnv } from './daemon-login.mjs';
 import { send } from './daemon-reply.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
+import { dropRecord } from './session-record.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
 
@@ -36,6 +37,11 @@ async function run(d, m) {
   /** @type {import('./child-place.mjs').Git} */
   const git = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o, env: { ...env, ...o?.env } });
   if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
+  if (m.do === 'forget') {
+    const codex = d.programs?.harnesses.find((h) => h.name === 'codex')?.path;
+    await dropRecord({ harness: m.harness, session: m.session, home: d.home, env, codex });
+    return {};
+  }
   // Closing one deletes its folder, so only one this daemon makes.
   if (dirname(m.place.dir) !== root || normalize(m.place.dir) !== m.place.dir)
     throw new Error(`${m.place.dir} isn’t a folder Postbox made for a temporary agent`);
