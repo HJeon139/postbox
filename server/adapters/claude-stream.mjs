@@ -256,7 +256,8 @@ function assistantEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /*
   // Claude Code’s own API-error line, before its result, isn’t the agent’s reply: the result says the same as the turn’s
   // error (resultError), and as a reply part it read as the turn reaching its agent (#1904, takenBack).
   const isApiError = e.is_api_error_message === true;
-  if (!isApiError && m.stop_reason) st.stopReason = m.stop_reason;
+  // That line carries a refusal’s stop reason, by the CLI’s own account of its events (2.1.339; not recorded).
+  if (m.stop_reason && (!isApiError || m.stop_reason === 'refusal')) st.stopReason = m.stop_reason;
   st.endTurn = !isApiError && m.stop_reason === 'end_turn';
   const blocks = isApiError ? [] : contentBlocks(m.content);
   blocks.forEach((b, i) => {
