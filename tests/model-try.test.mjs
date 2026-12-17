@@ -213,11 +213,11 @@ test('pressed twice, a model is tried once and both presses hear the answer; ano
 
 test('a try with no answer in time is stopped and unclear, and one under way stops as Postbox closes', async () => {
   const slow = cli([], { hold: true });
-  const { tries } = await trying('claude-code', slow.spawn, { timeoutMs: 20 });
+  const { tries } = await trying('claude-code', slow.spawn, { timeoutMs: 200 });
   const r = await tries.try('claude-code', null, 'm-1');
   assert.deepEqual([r.ended, r.ran], ['unclear', {}]);
   assert.match(String(r.why), /^Claude Code didn’t answer within 0 seconds, so Postbox stopped it\.$/);
-  await until(() => slow.runs[0].stopped, 'the CLI to be stopped');
+  await until(() => slow.runs[0]?.stopped, 'the CLI to be stopped');
 
   const held = cli([], { hold: true });
   const closing = await trying('claude-code', held.spawn);

@@ -24,9 +24,11 @@ function signedIn() {
   writeFileSync(join(dir, 'hosts.yml'), `github.com:\n    oauth_token: ${TOKEN}\n    user: person\n    git_protocol: https\n`);
   return dir;
 }
+const GUARD_VARS =
+  /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GIT_ALLOW_PROTOCOL|GIT_ASKPASS|SSH_ASKPASS|GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS|GIT_CONFIG_GLOBAL|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_LFS_.*)$/;
 /** This computer as the person left it: signed in to gh, with nothing of the test runner’s own GitHub variables. */
 function personEnv() {
-  const { GH_TOKEN: _a, GITHUB_TOKEN: _b, GH_ENTERPRISE_TOKEN: _c, GITHUB_ENTERPRISE_TOKEN: _d, ...rest } = process.env;
+  const rest = Object.fromEntries(Object.entries(process.env).filter(([k]) => !GUARD_VARS.test(k)));
   return { ...rest, HOME: home, SHELL: '/bin/sh', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GH_CONFIG_DIR: signedIn() };
 }
 /** The environment a run’s Postbox and its agents get, over the person’s. */
