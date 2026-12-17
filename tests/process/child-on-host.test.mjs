@@ -119,23 +119,34 @@ function manager(/** @type {any[]} */ answers) {
   };
   return { hosts, sent, needs };
 }
+/** The ask’s own timers don’t keep a process alive, as the server does: without this the test’s would end before them. */
+async function kept(/** @type {() => Promise<unknown>} */ run) {
+  const alive = setInterval(() => {}, 1000);
+  try {
+    await run();
+  } finally {
+    clearInterval(alive);
+  }
+}
 const drop = { do: 'drop', place: { folder: '/h/c', dir: '/h/c', repo: '/h/p', branch: 'postbox/a-b', base: 'a'.repeat(40), repos: ['/h/p'] } };
 
-test('a connection lost while its host works is asked again with the same id, so nothing is done twice', async () => {
-  const { hosts, sent, needs } = manager([null, null, { type: 'placed' }]);
-  await askPlace(hosts, 'h1', drop, { againMs: 1 });
-  assert.equal(sent.length, 3);
-  assert.equal(new Set(sent.map((m) => m.id)).size, 1);
-  assert.equal(needs.size, 0, 'and its host is let go of after');
-});
+test('a connection lost while its host works is asked again with the same id, so nothing is done twice', () =>
+  kept(async () => {
+    const { hosts, sent, needs } = manager([null, null, { type: 'placed' }]);
+    await askPlace(hosts, 'h1', drop, { againMs: 1 });
+    assert.equal(sent.length, 3);
+    assert.equal(new Set(sent.map((m) => m.id)).size, 1);
+    assert.equal(needs.size, 0, 'and its host is let go of after');
+  }));
 
-test('a host that can’t do it says why at once, and one that never answers does in time', async () => {
-  const why = manager([{ type: 'placed', why: 'fatal: no space left' }]);
-  await assert.rejects(askPlace(why.hosts, 'h1', drop, { againMs: 1 }), /no space left/);
-  assert.equal(why.sent.length, 1);
-  const old = manager([{ type: 'error', code: 'bad-message', message: '“place” isn’t a message on this channel; send start.', id: undefined }]);
-  await assert.rejects(askPlace(old.hosts, 'h1', drop, { againMs: 1 }), /an older version: update it on the host/);
-  const gone = manager(Array(500).fill(null));
-  await assert.rejects(askPlace(gone.hosts, 'h1', drop, { waitMs: 30, againMs: 5 }), /didn’t answer in time/);
-  assert.equal(gone.needs.size, 0);
-});
+test('a host that can’t do it says why at once, and one that never answers does in time', () =>
+  kept(async () => {
+    const why = manager([{ type: 'placed', why: 'fatal: no space left' }]);
+    await assert.rejects(askPlace(why.hosts, 'h1', drop, { againMs: 1 }), /no space left/);
+    assert.equal(why.sent.length, 1);
+    const old = manager([{ type: 'error', code: 'bad-message', message: '“place” isn’t a message on this channel; send start.', id: undefined }]);
+    await assert.rejects(askPlace(old.hosts, 'h1', drop, { againMs: 1 }), /an older version: update it on the host/);
+    const gone = manager(Array(500).fill(null));
+    await assert.rejects(askPlace(gone.hosts, 'h1', drop, { waitMs: 30, againMs: 5 }), /didn’t answer in time/);
+    assert.equal(gone.needs.size, 0);
+  }));
