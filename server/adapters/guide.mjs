@@ -91,7 +91,7 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
  */
 const handOff = ({ command }) => `## Work over a minute
 
-Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and you may be held until it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
+Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
   command ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task.' : ''
 } Never report a result you haven’t read.`;
 

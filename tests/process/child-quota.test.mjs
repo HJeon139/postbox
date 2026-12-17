@@ -51,7 +51,8 @@ test('a harness at 90% of its 5 hours starts nothing at first: the agent hears t
     /^No agent started\. Codex has used 98% of its 5 hours, back at \d\d:\d\d\. Antigravity CLI has used 52% of its 5 hours\. Call again to start it on Codex anyway\.$/,
   );
   assert.equal(again.ok, true, 'the same task again');
-  assert.equal((await asked(r, [{ task: 'Another, later' }]))[0].ok, true, 'it was told');
+  const [later] = await asked(r, [{ task: 'Another, later' }]);
+  assert.equal(later.ok, true, `it was told: ${later.message}`);
 });
 
 test('the week counts too, with the day it’s back', async () => {

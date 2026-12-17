@@ -19,7 +19,7 @@ Postbox has you set to Claude Code · claude-opus-5-5 · medium effort, and hasn
 
 ## Work over a minute
 
-Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and you may be held until it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself. Never report a result you haven’t read.
+Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself. Never report a result you haven’t read.
 
 ## Turned off for you
 
