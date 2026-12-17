@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.54.2 (2026-12-17)
+
+### Fixes
+
+- **antigravity:** tell an agent once when git names Postbox’s temporary folder
+- **antigravity:** send changed uncommitted-work refusals during wakes
+- **antigravity:** report each uncommitted-work refusal once and mark it postbox
+- **antigravity:** guard batched uncommitted-work wakes from looping
+- **antigravity:** report uncommitted worktree changes to person and agent
+- **adapters:** keep recording settings out of agent commands
+
 ## 5.54.1 (2026-12-17)
 
 ### Fixes
