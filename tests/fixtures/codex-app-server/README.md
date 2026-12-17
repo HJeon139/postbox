@@ -2,6 +2,14 @@
 
 Where a recording here was made, and what was taken out of it. The rules every fixture follows are in `tests/fixtures/README.md`.
 
+## `late-command.jsonl`
+
+A command that ends after the turn that started it, for #2412: one `codex app-server` session, recorded on 16 December 2026 in a fresh temp folder with gpt-6-luna at low effort, a workspace-write sandbox and approvals set to `never`. `tests/codex-late.test.mjs` replays it.
+
+A small Node script asked Codex to run `sleep 40; echo MARK-END; exit 3` once, and to end its turn as soon as the tool said it was still running. The turn completed at 8 s. The command’s `item/completed` came at 46 s, with its exit code and output, and no turn running. Asked then for the exit code in a new turn, Codex couldn’t say: the end reaches the client, not the model.
+
+The file keeps the turn’s start and end, its messages and the command, 8 lines. Thread, turn, item and process ids are replaced, and the temp folder with `/work`.
+
 ## `compact-continue.jsonl`
 
 One `codex app-server` session, codex-cli 0.167.0, recorded on 27 November 2026 for #425, in a fresh temp folder with a read-only sandbox and approvals set to `never`. `tests/codex-compact.test.mjs` replays it to show that a Codex thread goes on after `/compact`.

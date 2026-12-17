@@ -5,6 +5,7 @@
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
+import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
 import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
@@ -33,6 +34,7 @@ export function adapterContext(rt, se0, turn) {
     ...replyWords(rt, se0, turn, live),
     ...stepCallback(rt, se0, turn, live),
     ...reportCallbacks(rt, turn, live),
+    ...lateCommandHook(rt, turn),
     // What the turn sends its agent, only in UAT recording mode (server/turn-prompt.mjs).
     ...promptHook(rt, turn),
     // With run clocks on: Stop gave up on the CLI’s group, which outlived SIGKILL (server/adapters/process-group.mjs),
