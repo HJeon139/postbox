@@ -86,7 +86,7 @@ test('it shows under the agent that started it while it works, in the thread of 
   await expect(thread.getByText('It retries three times.')).toBeVisible();
 });
 
-test('its name opens its thread, where its work is, and its Stop ends it', async ({ page }) => {
+test('its Stop ends it, and its thread keeps how', async ({ page }) => {
   const name = await started(page);
   await page
     .locator('.agents-sec')
@@ -95,12 +95,50 @@ test('its name opens its thread, where its work is, and its Stop ends it', async
   await expect(rowOf(page, name)).toHaveCount(0);
   await page.locator('a.replies').last().click();
   await expect(page.locator('aside.sidepanel .sys-line', { hasText: 'stopped' }).filter({ hasText: name })).toBeVisible();
+});
 
-  finish.clear();
-  const next = await started(page);
-  await rowOf(page, next).locator('.agent-btn').click();
-  await expect(page).toHaveURL(new RegExp(app.store.state.personas[arrange.agentIn(app.rt, room.id, next).personaId].child.topicId));
-  await expect(page.getByText(`indexer and ${next} are in this thread.`)).toBeVisible();
+test('its name opens its settings, as any agent’s does: its model changes there, and Remove ends it', async ({ page }) => {
+  const name = await started(page);
+  arrange.withAdapter(app.rt, { name: 'claude-code', capabilities: { models: ['claude-haiku-5-5'] } }); // a stand-in: CI has no CLI
+  const { personaId } = arrange.agentIn(app.rt, room.id, name);
+  app.store.emit('persona', { ...app.store.state.personas[personaId], backend: 'claude-code', model: 'gpt-6.2-astra' });
+  await expect(rowOf(page, name)).toContainText('gpt-6.2-astra');
+  await rowOf(page, name).locator('.agent-btn').click();
+  const sheet = page.getByRole('dialog', { name: 'Settings' });
+  await expect(sheet.getByText(name, { exact: true })).toBeVisible();
+  await sheet.getByLabel('Model', { exact: true }).fill('claude-haiku-5-5');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => app.store.state.personas[personaId].model).toBe('claude-haiku-5-5');
+  await page.keyboard.press('Escape');
+  await expect(rowOf(page, name)).toContainText('Haiku 5.5');
+
+  await rowOf(page, name).locator('.agent-btn').click();
+  await expect(sheet.getByRole('button', { name: 'Retire' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Remove…' }).click();
+  const ask = page.getByRole('alertdialog', { name: `Remove ${name} from Index planning?` });
+  await expect(ask).toContainText('The agent that started it is told');
+  await ask.getByRole('button', { name: `Remove ${name}` }).click();
+  await expect(rowOf(page, name)).toHaveCount(0);
+  expect(children()).toEqual([]);
+});
+
+test('its room’s Members list has it, and − removes it', async ({ page }) => {
+  const name = await started(page);
+  await page
+    .locator('.agents-sec')
+    .getByRole('button', { name: /Manage/ })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Settings' });
+  const member = sheet.getByRole('option', { name: new RegExp(`@${name}`) });
+  await expect(member).toContainText('temporary agent');
+  await member.click();
+  await sheet.getByRole('button', { name: `Remove @${name} from Index planning…` }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: `Remove ${name}` })
+    .click();
+  await expect(member).toHaveCount(0);
+  await expect.poll(() => children().length).toBe(0);
 });
 
 test('a child’s own child is one step further in', async ({ page }) => {

@@ -15,6 +15,8 @@ export const CHILD_PENDING = {
     'closeChild',
     'turnAway',
     'stopWaiting',
+    'removeChild',
+    'removeChild',
     'mentionsGone',
     'listenChildren',
     'listenChildren',

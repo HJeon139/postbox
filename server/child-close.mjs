@@ -149,6 +149,18 @@ export function stopWaiting(rt, se) {
   return true;
 }
 
+/**
+ * The person removes a child from its room: it closes as its Stop closes it, so its parent hears and its work stays.
+ * Returns it, or null when the agent isn’t a child. @param {any} rt @param {string} sessionId @returns {{ handle: string } | null}
+ */
+export function removeChild(rt, sessionId) {
+  const se = rt.store.pending.session(sessionId);
+  const persona = se && rt.store.pending.persona(se.personaId);
+  if (!persona?.child) return null;
+  void closeChild(rt, se, persona, 'stopped');
+  return { handle: se.handle };
+}
+
 /** @typedef {[string, { by: string, told?: string[] }]} Gone  a child that has left: its name, its parent, and the agents told so */
 
 /** @param {Gone} gone */

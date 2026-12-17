@@ -30,13 +30,13 @@ export function nextSpeaker(threadId) {
   return se ? { handle: se.handle, agent: se, last: se === last } : null;
 }
 
-/** The agents @all names in a thread: those of its conversation, not retired (agentsHere, server/room-mentions.mjs). @param {string} threadId */
+/** The agents @all names in a thread: those of its conversation, not retired and not temporary (agentsHere, server/room-mentions.mjs). @param {string} threadId */
 export function agentsHere(threadId) {
   const t = S().threads[threadId];
   const here = sessionsOf(t?.kind === 'topic' || t?.kind === 'side' ? t.parentId : threadId).filter((x) => !x.retiredFork);
   return here
     .map((x) => S().personas[x.personaId])
-    .filter((p) => p && !p.retired)
+    .filter((p) => p && !p.retired && !p.child)
     .map((p) => p.handle);
 }
 
