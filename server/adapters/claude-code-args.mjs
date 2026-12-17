@@ -1,6 +1,7 @@
 // The claude CLI’s arguments for one turn (server/adapters/claude-code.mjs runs it; the header there lists them).
 
 import { dirname } from 'node:path';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { terminalToolsEnv } from '../../shared/terminal-tools.mjs';
 import { withAllowRules, withAskRules } from '../permission-rules.mjs';
 import { memoryRootFor } from './folder.mjs';
@@ -25,7 +26,7 @@ import { checkoutSteering, withSteering } from './steering.mjs';
  * Claude Code lets a turn end quietly, kept with any the person set (#1712, shared/terminal-tools.mjs).
  * @param {Record<string, string | undefined>} env
  */
-export const claudeEnv = (env) => terminalToolsEnv(env, POSTBOX_REACT_TOOL);
+export const claudeEnv = (env) => terminalToolsEnv(agentEnv(env), POSTBOX_REACT_TOOL);
 
 // Every mode is passed explicitly: left out, Claude Code would take permissions.defaultMode from your own
 // settings, or auto, and an agent you set to ask could end up not asking. (manual is the CLI’s name for default.)

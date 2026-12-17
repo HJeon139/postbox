@@ -253,11 +253,13 @@ test('an Isolated turn: its own Kiro home, the agent file written for the turn a
     workRoot: join(root, 'work'),
     isolatedHome: join(root, 'home'),
     spawnImpl: /** @type {any} */ (fakeSpawn([{ lines: fixture('first'), code: 0 }], seen)),
-    env: {},
+    env: { POSTBOX_UAT_RECORD: '1', KEEP: 'yes' },
   });
   const ctx = fakeCtx();
   await adapter.deliver({}, { kind: 'user', text: 'Remember heron.' }, ctx);
   assert.equal(seen.length, 1);
+  assert.equal(seen[0].env.POSTBOX_UAT_RECORD, undefined);
+  assert.equal(seen[0].env.KEEP, 'yes');
   assert.equal(seen[0].env.KIRO_HOME, join(root, 'home'));
   assert.equal(seen[0].cwd, join(root, 'work', 'agent.kiro'));
   assert.equal(seen[0].agentFile.mcpServers.postbox.url, ctx.mcpUrl);

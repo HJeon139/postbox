@@ -1,9 +1,11 @@
 // OpenAI Codex app-server backend. Each Postbox session owns a persistent app-server thread; the local
 // `codex` installation supplies sign-in, configuration, sandboxing and the model catalog.
+
 import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
@@ -248,7 +250,7 @@ export class CodexAdapter {
     /** @type {any} */
     const child = remote
       ? spawnRemoteCodex(remote, attach, cwd, this.bin, ctx.persona)
-      : this.spawn(this.bin, appServerArgs(ctx, cwd, this.workRoot), { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: process.env, detached: true });
+      : this.spawn(this.bin, appServerArgs(ctx, cwd, this.workRoot), { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(process.env), detached: true });
     const exitedP = new Promise((r) => {
       child.once('exit', r);
       child.once('close', r);
