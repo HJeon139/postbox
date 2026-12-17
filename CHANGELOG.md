@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.55.1 (2026-12-17)
+
+### Fixes
+
+- **codex:** wait two hours for a helper’s command, also on a host that says nothing
+- **codex:** a temporary agent stays until the command it started has ended
+
 ## 5.55.0 (2026-12-17)
 
 ### Features
