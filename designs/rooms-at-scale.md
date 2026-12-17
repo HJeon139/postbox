@@ -253,7 +253,7 @@ A turn with two entries in a topic thread reads like this:
 [Postbox] Also since your last turn, not addressed to you (the last 12 of 31 items; read_conversation has the rest in order, and search_conversation finds one by its words):
 [it_870] @developer: a line, cut at 2,000 characters
 
-[Postbox] 1 more message waits for you, and gets its turn after this one, so don’t answer it here. read_message reads one by its id.
+[Postbox] 1 more message waits for you, and gets its turn after this one, so don’t answer it here. read_message reads one by its id, and start_agent with it as message gives one from another agent to a temporary agent, which answers it for you.
 - critic, in the conversation: “the start of it” [it_893]
 ```
 

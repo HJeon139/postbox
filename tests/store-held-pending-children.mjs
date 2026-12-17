@@ -25,6 +25,8 @@ export const CHILD_PENDING = {
   ],
   // whether the agent whose turn starts is one, made maybe behind a held commit
   'child-command.mjs': ['lateCommandHook', 'lateCommandHook'],
+  // a message that waits, whoever wrote it and the agents it’s between, each maybe made or removed behind a held commit
+  'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'answered'],
   // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit
   'child-waits.mjs': ['questions', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],

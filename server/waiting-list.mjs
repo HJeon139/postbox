@@ -60,5 +60,5 @@ export function waitingText(rt, se) {
   const lines = groups.slice(0, LINES).map(([e, ...more]) => `- ${whoOf(e)}, ${whereOf(rt, se, e, waiting)}: ${aboutOf(rt, e, more.length + 1)}`);
   if (groups.length > LINES) lines.push(`- and ${groups.slice(LINES).reduce((n, g) => n + g.length, 0)} more`);
   const n = waiting.length;
-  return `[Postbox] ${n} more ${n === 1 ? 'message waits' : 'messages wait'} for you, and ${n === 1 ? 'gets' : 'each gets'} its turn after this one, so don’t answer ${n === 1 ? 'it' : 'them'} here. read_message reads one by its id.\n${lines.join('\n')}`;
+  return `[Postbox] ${n} more ${n === 1 ? 'message waits' : 'messages wait'} for you, and ${n === 1 ? 'gets' : 'each gets'} its turn after this one, so don’t answer ${n === 1 ? 'it' : 'them'} here. read_message reads one by its id, and start_agent with it as message gives one from another agent to a temporary agent, which answers it for you.\n${lines.join('\n')}`;
 }

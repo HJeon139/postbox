@@ -136,6 +136,15 @@ The conversation’s own rules and added folders are the parent’s too, read at
 
 **What bounds it.** Each start counts toward the room’s loop guard, as a wake does, and the count holds while a child is in the room, since its result wakes its parent. So agents that start agents without end are stopped by the same guard, one after another too. Besides that there are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
 
+## A message handed over
+
+An agent with about 30 messages waiting was asked to give each to a child ([#2417](https://github.com/HJeon139/postbox/issues/2417)). It made the queue no shorter: each message took its agent’s turn first, and the child’s result took another. So `start_agent` takes the id of a message that waits (`server/child-handed.mjs`), which the list of what waits gives:
+
+- **It takes no turn of its agent’s.** The child has the message with its task, and its answer goes to who wrote it. Its agent has a note in its next turn, which starts none.
+- **Its agent is woken as ever when there’s something for it to do:** the child left work on a branch, didn’t finish, said nothing, or who wrote has left.
+- **Only another agent’s message.** The person’s can’t be handed over: they asked that agent, and can change their words until it reads them. Nor can a temporary agent’s question, since it would leave once nothing waits on it.
+- **Reviews can’t be yet.** Only a block’s author settles its threads or revises it, so a child’s work on one would come back to it. The reviews that wait come in one turn instead ([rooms-at-scale.md](../rooms-at-scale.md)).
+
 ## Its files
 
 A child’s worktree starts from **a snapshot of its parent’s folder**: what’s committed, staged, changed and new. Without it, a child asked to review uncommitted work would see none. Postbox makes it through a copy of the index (`git add -A`, `write-tree`, `commit-tree` with `GIT_INDEX_FILE`), so the parent’s files, index and stash don’t change. Tried on 15 December 2026 with a staged change, a later one to the same file and a new file: the worktree had all three, and the parent’s status and diffs were the same before and after.
