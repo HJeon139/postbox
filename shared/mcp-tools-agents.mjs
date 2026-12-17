@@ -17,7 +17,7 @@ export const AGENT_TOOL_DEFS = [
         },
         model: {
           type: 'string',
-          description: 'small for a simple job: a run, a search, a small edit. Left out: yours, or another harness’s own.',
+          description: 'small only to run or find something, not to work it out. Left out: yours, or another harness’s own.',
         },
       },
       required: ['task'],

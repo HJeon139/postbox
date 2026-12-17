@@ -7,7 +7,7 @@ import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
 /**
- * Each harness’s low-cost model, which an agent names as `small` for a simple job (the owner, 16 December 2026: “for simple
+ * Each harness’s low-cost model, which an agent names as `small` to run or find something (the owner, 16 December 2026: “for simple
  * jobs, it should prefer low cost models like haiku, luna, or hydrogen”). Agents don’t know the ids, and one that guesses
  * wrong starts a child that fails.
  */
