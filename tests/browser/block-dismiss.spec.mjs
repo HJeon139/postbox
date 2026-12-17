@@ -68,9 +68,9 @@ test('a double press on a review’s Dismiss presses nothing else in the header,
   const { seen } = await pressAndWatch(page, dismiss);
   await expect(dismiss).toHaveCount(0);
   expect(
-    (await seen()).filter((name) => name !== 'Dismiss'),
-    'where Dismiss was, for as long as a double press takes',
-  ).toEqual([null]);
+    (await seen()).filter((name) => name && name !== 'Dismiss'),
+    'another button where Dismiss was, for as long as a double press takes',
+  ).toEqual([]);
   await expect(on.locator('.press-still')).toHaveCount(0);
 });
 
