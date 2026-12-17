@@ -65,7 +65,7 @@ function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '', ch
   /** @type {any[]} */
   const uncommitted = [];
   const quiet = {
-    saveState() {},
+    saveState: (/** @type {Record<string, any>} */ patch) => Object.assign(ctx.state, patch),
     pathOf: () => null,
     text() {},
     status() {},
@@ -230,11 +230,39 @@ test('when commitTurn leaves work uncommitted, the person and the agent are both
   assert.equal(readFileSync(join(dir, 'notes.md'), 'utf8'), 'the agent’s work\n', 'the uncommitted file stays safe on disk');
   const step = agy.activities().find((s) => s.id === 'postbox-uncommitted-work');
   assert.equal(step?.state, 'failed');
+  assert.equal(step?.postbox, true, 'marked postbox: true so it does not count as the agent’s own work');
   assert.match(step?.detail ?? '', /it isn’t on its own branch/);
   assert.match(step?.detail ?? '', /postbox\/pr_uncommitted-report-gem-pe_a/);
   assert.equal(agy.uncommitted().length, 1);
   assert.deepEqual(agy.uncommitted()[0].refused, [{ where: dir, why: 'it isn’t on its own branch' }]);
   assert.equal(agy.uncommitted()[0].branch, 'postbox/pr_uncommitted-report-gem-pe_a');
+  // A second turn with the same refusal says nothing again.
+  await agy.turn('Thanks, noted.');
+  assert.equal(
+    agy.activities().some((s) => s.id === 'postbox-uncommitted-work'),
+    false,
+  );
+  assert.equal(agy.uncommitted().length, 0);
+  // Once the reason changes (for example, a bisect starts on its own branch), it reports again.
+  git(dir, ['checkout', '-q', 'postbox/pr_uncommitted-report-gem-pe_a']);
+  git(dir, ['bisect', 'start']);
+  await agy.turn('Still here.');
+  const changed = agy.activities().find((s) => s.id === 'postbox-uncommitted-work');
+  assert.match(changed?.detail ?? '', /a bisect is in progress/);
+  assert.equal(agy.uncommitted().length, 1);
+  // Once committed in between, a later refusal reports again.
+  git(dir, ['bisect', 'reset']);
+  git(dir, ['checkout', '-q', 'postbox/pr_uncommitted-report-gem-pe_a']);
+  await agy.turn('Commit it.');
+  assert.equal(git(dir, ['status', '--porcelain']), '', 'committed on its own branch');
+  git(dir, ['checkout', '-q', '-b', 'gem-second-branch']);
+  writeFileSync(join(dir, 'more.md'), 'more work\n');
+  await agy.turn('Write again.');
+  assert.equal(
+    agy.activities().some((s) => s.id === 'postbox-uncommitted-work'),
+    true,
+  );
+  assert.equal(agy.uncommitted().length, 1);
 });
 
 test('a clean worktree on another branch leaves nothing uncommitted and tells no one', async () => {

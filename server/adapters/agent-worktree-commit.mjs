@@ -88,25 +88,38 @@ export async function commitTurn(cwd, persona, project, workRoot, { git = defaul
 /**
  * Runs commitTurn and, when anything stayed uncommitted because Postbox couldn’t commit it, tells both the person (a
  * failed step in the room) and the agent (a notice that wakes it, so it doesn’t assume its branch holds the work).
- * @param {string} cwd @param {{ persona: { id?: string, handle: string }, project?: { id?: string, folder?: string|null } | null, activity?: (step: any) => void, uncommittedWork?: (refused: { where: string, why: string }[], o: { branch: string }) => void }} ctx
+ * Tells each once for the same refusal, and again only when the folder or reason changes, or once nothing is refused in
+ * between (committed or cleaned up). Marks the step `postbox: true` so it doesn’t count as the agent’s own work (#1591).
+ * @param {string} cwd
+ * @param {{ persona: { id?: string, handle: string }, project?: { id?: string, folder?: string|null } | null, state?: Record<string, any>, saveState?: (patch: Record<string, any>) => void, activity?: (step: any) => void, uncommittedWork?: (refused: { where: string, why: string }[], o: { branch: string }) => void }} ctx
  * @param {string} workRoot @param {{ git?: Git, log?: (line: string) => void }} [o]
  */
 export async function commitTurnAndReport(cwd, ctx, workRoot, o = {}) {
   /** @type {{ where: string, why: string }[]} */
   const refused = [];
   const committed = await commitTurn(cwd, ctx.persona, ctx.project, workRoot, { ...o, onRefuse: (r) => refused.push(r) });
-  if (refused.length) {
-    const branch = branchFor(ctx.persona, ctx.project ?? {});
-    const reasons = refused.map((r) => `${r.where}: ${r.why}`).join('; ');
-    ctx.activity?.({
-      id: 'postbox-uncommitted-work',
-      label: 'Postbox didn’t commit this turn’s work',
-      state: 'failed',
-      ms: 0,
-      detail: `Postbox didn’t commit @${ctx.persona.handle}’s work (${reasons}), so it stays uncommitted on disk and isn’t on branch ${branch}.`,
-    });
-    ctx.uncommittedWork?.(refused, { branch });
+  if (!refused.length) {
+    if (ctx.state?.uncommittedRefused) {
+      ctx.saveState?.({ uncommittedRefused: null });
+      ctx.state.uncommittedRefused = null;
+    }
+    return committed;
   }
+  const key = JSON.stringify(refused.map((r) => [r.where, r.why]));
+  if (key === ctx.state?.uncommittedRefused) return committed;
+  ctx.saveState?.({ uncommittedRefused: key });
+  if (ctx.state) ctx.state.uncommittedRefused = key;
+  const branch = branchFor(ctx.persona, ctx.project ?? {});
+  const reasons = refused.map((r) => `${r.where}: ${r.why}`).join('; ');
+  ctx.activity?.({
+    id: 'postbox-uncommitted-work',
+    label: 'Postbox didn’t commit this turn’s work',
+    state: 'failed',
+    ms: 0,
+    postbox: true,
+    detail: `Postbox didn’t commit @${ctx.persona.handle}’s work (${reasons}), so it stays uncommitted on disk and isn’t on branch ${branch}.`,
+  });
+  ctx.uncommittedWork?.(refused, { branch });
   return committed;
 }
 
