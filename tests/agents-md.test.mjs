@@ -9,7 +9,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKIP = new Set(['node_modules', '.git', '.claude', 'uat-runs', 'data', 'test-results', 'check-logs', 'screenshots']);
+// .agents: where Postbox writes an Antigravity agent’s rules, in the folder it works in, such as its worktree of this repo.
+const SKIP = new Set(['node_modules', '.git', '.claude', '.agents', 'uat-runs', 'data', 'test-results', 'check-logs', 'screenshots']);
 
 /** Every AGENTS.md in the repo, as a path from its root. */
 function steeringFiles(dir = ROOT) {
