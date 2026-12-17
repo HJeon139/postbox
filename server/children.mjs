@@ -14,6 +14,7 @@ import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
+import { quotaFirst } from './child-quota.mjs';
 import { startFolder } from './child-start-folder.mjs';
 import { inPlace, keepOut } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
@@ -58,6 +59,8 @@ export async function startAgent(rt, sessionId, turn, args = {}) {
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
   // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
   if (atCap(conv)) return stopChain(rt, conv);
+  const low = quotaFirst(rt, backend, parent, { sessionId, turnId: turn.id, task: text });
+  if (low) return refused(low);
   const name = childName((n) => Boolean(rt.personas.byHandle(n) || conv.closed?.[n] || starting.has(n)));
   starting.add(name);
   try {
