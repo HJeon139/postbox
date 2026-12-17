@@ -9,6 +9,7 @@ import { listenTasksOver } from './child-close.mjs';
 import { outlivesTurn } from './prompt-asker.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';
 import { postSummary } from './share-back.mjs';
+import { listenSubagents } from './subagent-note.mjs';
 import { failedHow } from './turn-checks.mjs';
 import { endedAs } from './turn-end-work.mjs';
 import { needsAfter } from './turn-needs.mjs';
@@ -53,6 +54,8 @@ export function listenTurnEnd(rt) {
   bus.on('turn.ended', ({ turn, se }) => {
     if (turn.threadId !== se.threadId) rt.summaries.settleThread(turn.threadId);
   });
+  // An agent that used a subagent of its own hears to use a temporary agent (#2413).
+  listenSubagents(rt);
   // Last, and before the inbox hears the turn ended: a temporary agent whose task that was starts nothing more.
   listenTasksOver(rt);
 }

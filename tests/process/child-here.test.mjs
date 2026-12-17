@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
 import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
-import { turnFacts } from '../../server/adapters/guide.mjs';
 import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
 import { childSession, setup, start, turnsOf, until } from './child-room.mjs';
 
@@ -90,16 +89,4 @@ test('small is each harness’s low-cost model, at low effort; another name is p
       assert.deepEqual([persona.model, persona.effort], [want[0] ?? r.store.state.personas[r.planner.id].model, want[1]], `${harness} ${model}`);
       await r.gone();
     }
-});
-
-test('an agent nothing wakes when a command ends is told to give a long one to a temporary agent, on a small model', () => {
-  const facts = (/** @type {any} */ persona, /** @type {any} */ more = {}) =>
-    turnFacts({ persona: { handle: 'dev', tools: ['shell', 'web.fetch'], ...persona }, handles: ['dev'], ...more });
-  for (const backend of ['codex', 'kiro-cli', 'antigravity-cli']) {
-    assert.match(facts({ backend }), /call start_agent with here: true, model: "small"/, backend);
-    assert.doesNotMatch(facts({ backend, child: {} }), /start_agent/, 'not the one that waits');
-    assert.match(facts({ backend, remote: { hostId: 'h' } }), /start_agent/, 'one on a host is, as its temporary one runs there');
-    assert.doesNotMatch(facts({ backend, tools: [] }, { toolRules: { shell: [] } }), /start_agent/, 'nor one that runs no commands');
-  }
-  assert.doesNotMatch(facts({ backend: 'claude-code' }, { jobsWake: true }), /start_agent/, 'its own background work wakes it');
 });

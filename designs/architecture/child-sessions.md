@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (16 December 2026): step 1 is built, and the part of step 3 that isn’t the redirect: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** step 2, the redirect, and then the other three harnesses’.
+**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** the rest of step 2, a nudge to an agent busy for over 2 minutes ([#2413](https://github.com/HJeon139/postbox/issues/2413)).
 
 ## Why
 
@@ -22,7 +22,7 @@ If Postbox runs the subagent as a session, each of these goes: the parent’s tu
 
 By the owner, 15 December 2026:
 
-1. **Subagent use becomes child sessions.** An agent that reaches for its harness’s subagent tool gets a child session.
+1. **Child sessions are preferred over subagents,** by steering and not by force (16 December 2026: “I would prefer child sessions over subagents purely because it simplifies work to one work per session and unblocks agents to avoid messages from piling up”). Work over about a minute goes to a child, and short reads and edits stay with the agent. An agent that uses a subagent of its own is told to use a child next time ([#2413](https://github.com/HJeon139/postbox/issues/2413)). On 15 December every subagent was to become a child; subagents now stay available.
 2. **A child is a temporary teammate.** Anyone in the room can @-mention it. It has a temporary name, an adjective and a noun, such as `@brisk-otter`. A later mention tells its author that it’s gone, and to ask its parent.
 3. **A child can run on any harness the person is signed in to,** with no card.
 4. **A child always works in a git worktree of its own.** Since 16 December 2026, one that only runs something and reports can work in its parent’s folder (“A long command”).
@@ -150,9 +150,26 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 - **A folder that isn’t in a git repository** can have no worktree. The child works in its parent’s folder, and both are told so.
 - Worktrees are keyed by persona today (`server/adapters/agent-worktree.mjs`). A child’s is keyed by its session, so two never share one, and an Antigravity child never queues for a folder.
 
-## Catching the harness’s own subagent tool
+## Steering an agent to a child, not a subagent
 
-The tool alone isn’t enough. In a test with Claude Code’s `Agent` tool denied, the agent called it anyway, was refused, and did the work itself. So each harness needs its own tool turned into a child, or taken away:
+**Why it matters on each harness,** from one run each on 16 December 2026:
+- Antigravity’s own subagent holds its agent’s turn. Told to end its turn at once, the agent said it had, and the turn stayed open for another 100 seconds.
+- A Codex agent called Codex’s `wait` for its subagent, inside its turn.
+- Claude Code’s moves to the background when a message waits (#2373), so a question was answered in 3 seconds.
+- The longest waits, 54 and 182 seconds, were for agents that did a long search themselves. So the line is the time a piece of work takes, not only which helper does it.
+
+**What an agent is told:**
+- each turn’s message says to give work over a minute to a temporary agent, and to use one wherever it would use a subagent (`handOff`, `server/adapters/guide.mjs`);
+- `start_agent` says the same;
+- after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`).
+
+A child isn’t told any of this: the work was given to it.
+
+### Not built: catching the harness’s own subagent tool
+
+The owner decided for steering on 16 December 2026. This is what was found for a redirect, should steering not be enough.
+
+In a test with Claude Code’s `Agent` tool denied, the agent called it anyway, was refused, and did the work itself. So each harness needs its own tool turned into a child, or taken away:
 
 | Harness | How | Checked |
 |---|---|---|
@@ -161,9 +178,9 @@ The tool alone isn’t enough. In a test with Claude Code’s `Agent` tool denie
 | Kiro | Its subagent tool left out of the agent file Postbox writes | Not checked |
 | Antigravity | Its `PreToolUse` hook refuses the subagent tool and names `start_agent` | Not checked |
 
-**Every subagent is redirected,** small searches too, if a measurement says they can be (below). A child costs about what a subagent does. Measured on 15 December 2026 with Haiku 5.5, from the sessions’ own usage: the first request of 7 children carried 41,000 to 42,500 tokens, and that of 19 subagents Claude Code ran itself 29,000 to 44,000. A child’s first turn began about 2 s after its parent’s call.
+A child costs about what a subagent does. Measured on 15 December 2026 with Haiku 5.5, from the sessions’ own usage: the first request of 7 children carried 41,000 to 42,500 tokens, and that of 19 subagents Claude Code ran itself 29,000 to 44,000. A child’s first turn began about 2 s after its parent’s call.
 
-**What decides it, before step 2:** the same small search, run through a child and through a subagent of Claude Code’s own, three times each. Counted for the whole exchange, with the turn the child’s result starts in its parent: new tokens and cached ones apart, and seconds. If the child’s median is over 1.5 times the tokens, or twice the time, small searches stay in the harness. A median between 1.25 and 2 times takes more runs before it decides. [#2346](https://github.com/HJeon139/postbox/issues/2346) is why: agents already use up the person’s quota. These are paid runs, so they wait for the owner’s go-ahead.
+**What would decide it:** the same small search, run through a child and through a subagent of Claude Code’s own, three times each. Counted for the whole exchange, with the turn the child’s result starts in its parent: new tokens and cached ones apart, and seconds. If the child’s median is over 1.5 times the tokens, or twice the time, small searches stay in the harness. A median between 1.25 and 2 times takes more runs before it decides. [#2346](https://github.com/HJeon139/postbox/issues/2346) is why: agents already use up the person’s quota. These are paid runs, so they wait for the owner’s go-ahead.
 
 Without the redirect, an agent asked to “use a subagent” used its own, with `start_agent` in its tools (one run). That subagent worked in the person’s folder: it undid their uncommitted change and left the folder on another branch.
 
@@ -256,9 +273,9 @@ The guide’s “only the person adds agents” changes with them (`server/adapt
 Each step is a change of its own that leaves every agent working.
 
 1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built.**
-2. **The redirect for Claude Code.** After it, moving a subagent to the background (#2373) has nothing left to move, and goes.
-3. **Any harness:** a parent on each of the four, a child on each of the four, and the other three redirects, each checked against its real CLI first.
-4. **Hosts.** A child runs where its parent does (“On a host”). **Built,** but for the redirects there.
+2. **Steering to a child** (“Steering an agent to a child, not a subagent”). **Built,** but for the nudge to an agent busy for over 2 minutes. It took the place of a redirect.
+3. **Any harness:** a parent on each of the four, a child on each of the four, each checked against its real CLI first. **Built.**
+4. **Hosts.** A child runs where its parent does (“On a host”). **Built.**
 
 **Done when,** for each harness as a parent:
 - a message to an agent whose child is working starts a turn at once;

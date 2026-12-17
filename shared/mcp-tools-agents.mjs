@@ -4,7 +4,7 @@ export const AGENT_TOOL_DEFS = [
   {
     name: 'start_agent',
     description:
-      'Start a temporary agent for one task: in place of a subagent, or one for each part of work that can run at once. It works in its own git worktree of your folder as it is now, with what you may do, and sees only the task. Its result is a message that wakes you and names the branch its changes are on, so don’t wait or check: go on, or end your turn.',
+      'Start a temporary agent for one task. Use it, not a subagent, for work over a minute, one for each part. It works in its own git worktree of your folder as it is now, with what you may do, and sees only the task. Its result is a message that wakes you and names the branch its changes are on, so don’t wait or check: go on, or end your turn.',
     inputSchema: {
       type: 'object',
       properties: {
