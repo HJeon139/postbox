@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.54.1 (2026-12-17)
+
+### Fixes
+
+- **app:** keep older version draft during checks
+
 ## 5.54.0 (2026-12-17)
 
 ### Features
