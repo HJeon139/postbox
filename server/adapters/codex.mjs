@@ -33,6 +33,13 @@ export { codexModels, codexVersion, findCodex } from './codex-models.mjs';
 export { CODEX_CAPABILITIES, codexRemoteConfigArgs, createCodexRebuild } from './codex-remote.mjs';
 export { codexApproval };
 
+/**
+ * Says something to the turn that runs (#2413, server/busy-nudge.mjs). One that has ended meanwhile refuses it, which is fine.
+ * @param {(method: string, params: any) => Promise<any>} request @param {any} ctx @param {string | null} turnId @param {string} text
+ */
+const steer = (request, ctx, turnId, text) =>
+  void request('turn/steer', { threadId: ctx.state.codexThreadId, expectedTurnId: turnId, input: [{ type: 'text', text }] }).catch(() => {});
+
 /** A line of the app-server’s, or null when it isn’t JSON. @param {string} line */
 function parsed(line) {
   try {
@@ -386,6 +393,7 @@ export class CodexAdapter {
       }
       const { started, model } = await startTurn(ctx, request, send, cwd, session, message, this.platform);
       activeTurnId = started?.turn?.id ?? activeTurnId;
+      ctx.busy?.((text) => steer(request, ctx, activeTurnId, text));
       ctx.reported?.({
         ...(started?.turn?.model || model ? { model: started?.turn?.model ?? model } : {}),
         effort: started?.turn?.effort ?? codexEffortOf(ctx.persona),

@@ -5,6 +5,7 @@
 // and wakes whom its replies mentioned, as its last step. Functions take the Runtime first, as waiting code does until
 // Turns is a service.
 
+import { listenBusy } from './busy-nudge.mjs';
 import { listenChildren } from './child-close.mjs';
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
@@ -82,6 +83,8 @@ export function listenInbox(rt) {
 function lastOfAll(rt) {
   turnsOver(rt);
   listenChildren(rt);
+  // An agent that has worked for long hears that someone waits for it (#2413).
+  listenBusy(rt);
 }
 
 /**
