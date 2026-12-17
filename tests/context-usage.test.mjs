@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 import { createCodexMapper } from '../server/adapters/codex.mjs';
-import { agyContextPercent, agyWindowFor, codexContextPercent } from '../server/adapters/context-usage.mjs';
+import { agyContextPercent, agyWindowFor, codexContextPercent, windowFor } from '../server/adapters/context-usage.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
 test('new sessions initialize with ctx: null instead of 2%', () => {
@@ -12,17 +12,21 @@ test('new sessions initialize with ctx: null instead of 2%', () => {
   assert.equal(beta.ctx, null);
 });
 
-test('Antigravity resolves cited context windows and calculates active context percentage with cache', () => {
-  assert.equal(agyWindowFor('gemini-4-argon'), 1_000_000);
-  assert.equal(agyWindowFor('gemini-4-argon-medium'), 1_000_000);
-  assert.equal(agyWindowFor('gemini-3.8-flash'), 1_048_576);
-  assert.equal(agyWindowFor('gemini-3.8-flash-low'), 1_048_576);
-  assert.equal(agyWindowFor('gemini-3.8-flash-medium'), 1_048_576);
-  assert.equal(agyWindowFor('gemini-3.8-flash-high'), 1_048_576);
-  assert.equal(agyWindowFor('gemini-1.5-pro'), null);
-  assert.equal(agyWindowFor('gemini-2.0-flash'), null);
-  assert.equal(agyWindowFor('unknown-model'), null);
+test('a model’s window is assumed by its family, so one not out yet has it from its first turn', () => {
+  // No version is named here or in the code: a name below that no one has released is the point.
+  for (const model of ['gemini-4-hydrogen-medium', 'gemini-pro-orchestrator', 'gemini-9-new']) assert.equal(agyWindowFor(model), 1_000_000, model);
+  // What agy gives another provider’s model is its own choice, and it doesn’t say.
+  for (const model of ['claude-opus-5-5-high', 'my-gemini-copy', 'unknown-model', null]) assert.equal(agyWindowFor(model), null, String(model));
+  for (const model of ['claude-opus-5-5', 'claude-haiku-5-5', 'claude-novel-7']) assert.equal(windowFor(model), 1_000_000, model);
+  assert.equal(windowFor('unknown-model'), 200_000, 'the smaller one, where nothing is known');
+});
 
+test('no model’s version decides its window: the code names families only', () => {
+  const code = readFileSync(new URL('../server/adapters/context-usage.mjs', import.meta.url), 'utf8');
+  assert.deepEqual(code.match(/(?:gemini|claude|gpt)-[a-z-]*\d[\w.-]*/g), null);
+});
+
+test('Antigravity’s context share counts cached reads', () => {
   // Uncached prompt only
   assert.equal(agyContextPercent({ input_tokens: 10_000, cache_read_tokens: 0 }, 1_000_000), 1);
   assert.equal(agyContextPercent(null, 1_000_000), null);

@@ -68,7 +68,11 @@ export function bind(v, scrolled, resized, pointed) {
   // composer is beside its transcript too, in the foot at the scroll box’s end (#1500).
   const parent = v.el.parentElement;
   const around = parent ? [...parent.children].filter((n) => n !== v.el) : [];
-  if (parent) v.sizes.observe(parent);
+  // The page’s own box grows with the transcript, whose margin follow() sets, so observing it there reports follow()’s own
+  // change in the same delivery: WebKit then raises “ResizeObserver loop completed with undelivered notifications”
+  // (#2339). In the page, the transcript and what’s beside it are observed already; only a panel’s box is sized by
+  // something else.
+  if (parent && v.inPanel) v.sizes.observe(parent);
   for (const n of around) {
     v.sizes.observe(n);
     v.changes.observe(n, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
