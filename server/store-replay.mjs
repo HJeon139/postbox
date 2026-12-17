@@ -122,3 +122,13 @@ function noteGap(store, from, to, seg, n) {
   store.state.incomplete = true; // a snapshot keeps it, when the log no longer shows the gap (#2230)
   console.warn(`The event log lost events ${from} to ${to} (${count}) before line ${n + 1} of ${seg.name}. Postbox starts without them.`);
 }
+
+/** Events after `seq`, or null when they’re no longer kept and the client must refetch the state. */
+export function sinceSeq(store, seq) {
+  if (seq >= store.state.seq) return [];
+  // A page from before a rejected event loads the state again: a handler that broke its contract may have changed it.
+  if (store.lastRejected > seq) return null;
+  const first = store.events[0]?.seq ?? store.state.seq + 1;
+  if (seq + 1 < first) return null;
+  return store.events.filter((e) => e.seq > seq).map((e) => JSON.parse(e.line));
+}

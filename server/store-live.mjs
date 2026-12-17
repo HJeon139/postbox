@@ -6,12 +6,15 @@
 // stored write can’t overtake it. A reload drops the waiting frames with the queue (store-recover.mjs): the pages
 // load the state again.
 
+import { eventMadeAt } from './lag-log.mjs';
+
 /**
  * Sends a live frame to the store’s live listeners: now, or in its turn behind what the store holds.
  * @param {any} store  a Store @param {any} frame
  */
 export function sendLive(store, frame) {
   if (store.retiring) return;
+  if (frame && typeof frame === 'object') eventMadeAt.set(frame, Date.now());
   const holding = store.waitingCommits || store.held || store.heldLive;
   if (holding && (store.writable || store.reconciling)) {
     store.heldLive = (store.heldLive ?? 0) + 1;
