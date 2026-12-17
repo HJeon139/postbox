@@ -33,8 +33,15 @@ export function settleChild(rt, sessionId) {
   const waits = waitsFor(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
   const failed = se.state === 'failed';
-  void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? se.currentStep : '');
+  void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
+
+/**
+ * Why its last turn failed, in its harness’s words, so its parent can act on it: a model it can’t run, or a sign-in.
+ * @param {any} rt @param {any} se @param {any} child @returns {string}
+ */
+const whyFailed = (rt, se, child) =>
+  rt.store.pending.items(child.topicId).findLast((/** @type {any} */ i) => i.sessionId === se.id && i.status === 'failed')?.error ?? '';
 
 /**
  * What the child said last in its own thread: its result. After a turn that only wrote, which may be its result or no more

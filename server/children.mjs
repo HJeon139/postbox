@@ -6,9 +6,11 @@
 // shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation.
 
+import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { grantsOf } from './child-grants.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
+import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
 import { startFolder } from './child-start-folder.mjs';
@@ -49,7 +51,7 @@ export async function startAgent(rt, sessionId, turn, { task, model, harness, he
   const long = tooLongToSend('A task', text);
   if (long) return long;
   const backend = String(harness || parent.backend);
-  const cant = cantRunOn(rt, backend, parent);
+  const cant = cantRunOn(rt, backend, parent) ?? (await cantUse(rt, backend, parent, model));
   if (cant) return refused(`No agent started. ${cant}`);
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
   // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
@@ -141,6 +143,6 @@ function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder,
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it${backend === parent.backend ? '' : `, on ${harnessName(backend)}`}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
+    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
   };
 }

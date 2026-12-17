@@ -247,5 +247,6 @@ export function modelListsIn(dataDir, adapters, hosts, rt, reasons = true) {
     tries: (runs) => new ModelTries({ adapters, runs, dataDir, hosts, hostName: (id) => rt().s.hosts?.[id]?.name ?? 'the host' }),
   });
   models.seed();
+  adapters.models = models; // which of them an agent may name for a temporary one (child-model.mjs)
   return models;
 }
