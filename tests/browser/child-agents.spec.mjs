@@ -124,6 +124,7 @@ test('its name opens its settings, as any agent’s does: its model changes ther
 
 test('its room’s Members list has it, and − removes it', async ({ page }) => {
   const name = await started(page);
+  await expect(rowOf(page, name)).toBeVisible(); // the page has it, with its events late too
   await page
     .locator('.agents-sec')
     .getByRole('button', { name: /Manage/ })
@@ -139,6 +140,50 @@ test('its room’s Members list has it, and − removes it', async ({ page }) =>
     .click();
   await expect(member).toHaveCount(0);
   await expect.poll(() => children().length).toBe(0);
+});
+
+test('#2406 one that comes and goes leaves the thread you have open, your draft there and the sidebar you showed as they are', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const post = arrange.post(app.rt, room.id, { kind: 'user', text: 'Keep this open.' });
+  const { threadId } = app.rt.startTopic(room.id, post.id);
+  await page.goto(`${app.origin}/#/t/${room.id}/side/${threadId}`);
+  await synced(page, app);
+  const rail = page.locator('.app > .rail');
+  await expect(rail).toBeHidden(); // the pane took its room
+  await page.getByRole('button', { name: 'Show the sidebar' }).click();
+  await expect(rail).toBeVisible();
+  const draft = page.locator('#side-input');
+  await draft.fill('Half a thought');
+  await page.locator('aside.sidepanel').evaluate((el) => Object.assign(el, { mark: true }));
+  const same = () => page.locator('aside.sidepanel').evaluate((el) => /** @type {any} */ (el).mark === true);
+
+  app.rt.turnService.run(arrange.agentIn(app.rt, room.id, 'indexer').id, { kind: 'user', text: 'Go' });
+  await expect.poll(() => finish.size).toBe(1);
+  const [name] = finish.keys();
+  await expect(rowOf(page, name)).toBeVisible();
+  expect(await same(), 'the same panel as it came').toBe(true);
+  finish.get(name)?.('Done.');
+  await expect(rowOf(page, name)).toHaveCount(0);
+  expect(await same(), 'and as it left').toBe(true);
+  await expect(rail).toBeVisible();
+  await expect(draft).toHaveValue('Half a thought');
+});
+
+test('#2406 an agent that joins leaves the sidebar you showed beside a thread', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const post = arrange.post(app.rt, room.id, { kind: 'user', text: 'Keep this open too.' });
+  const { threadId } = app.rt.startTopic(room.id, post.id);
+  await page.goto(`${app.origin}/#/t/${room.id}/side/${threadId}`);
+  await synced(page, app);
+  await page.getByRole('button', { name: 'Show the sidebar' }).click();
+  const joined = app.rt.createPersona({ handle: 'late-joiner', backend: 'mock' });
+  app.rt.ensureSession(room.id, joined.id);
+  await expect(page.locator('.rail .agent-row', { hasText: 'late-joiner' })).toBeVisible();
+  await expect(page.locator('aside.sidepanel')).toBeVisible();
+  arrange.agentIn(app.rt, room.id, 'late-joiner');
+  app.rt.deletePersona(joined.id);
+  await expect(page.locator('.rail .agent-row', { hasText: 'late-joiner' })).toHaveCount(0);
+  await expect(page.locator('.app > .rail')).toBeVisible();
 });
 
 test('a child’s own child is one step further in', async ({ page }) => {

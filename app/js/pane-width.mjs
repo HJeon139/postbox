@@ -132,6 +132,12 @@ function asideToasts(width) {
 }
 
 /**
+ * Whether the person showed the rail while the pane had hidden it: it stays until they hide it or the pane closes. Kept
+ * here, not in one pane: the view is drawn again as agents join and leave, and the rail hid itself each time (#2406).
+ */
+let keep = false;
+
+/**
  * Keeps the pane’s width to the rule as the window and the rail change. onCramped runs when the pane starts or stops
  * having to open full screen.
  * @param {HTMLElement} el  the pane
@@ -141,7 +147,6 @@ export function mountWidth(el, onCramped) {
   let chosen = chosenWidth();
   const want = () => chosen ?? startWidth();
   let cramped = false;
-  let keep = false;
   let last = fit(roomW(), want());
   const handle = mountHandle({
     now: () => last,
