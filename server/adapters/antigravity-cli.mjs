@@ -53,6 +53,7 @@ import { spawn } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS, modelDefault } from '../../shared/agent-facts.mjs';
 import { TOOL_DEFS } from '../../shared/mcp-tools.mjs';
 import { cleanSaid } from '../../shared/text-parts.mjs';
@@ -65,7 +66,7 @@ import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from '
 import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
-import { commitTurn } from './agent-worktree-commit.mjs';
+import { commitTurnAndReport } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff, agyHookWanted } from './agy-args.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
@@ -577,7 +578,7 @@ export class AntigravityCliAdapter {
       } finally {
         if (written) await removeAgyPlugin(plugin, this.workRoot);
         // What the turn left, in its own worktree (#1709). A temporary agent’s is committed as it leaves (child-worktree.mjs).
-        if (!persona.child) await commitTurn(cwd, persona, ctx.project, this.workRoot);
+        if (!persona.child) await commitTurnAndReport(cwd, ctx, this.workRoot, { git: this.git });
       }
     });
     await (this.usage ? this.usage.reportAfter(ctx, asked, ran) : ran);
@@ -596,7 +597,7 @@ export class AntigravityCliAdapter {
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
     const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
-    const env = hookConfirmed ? { ...this.env, ...hookVars } : this.env;
+    const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars } : this.env);
     return new Promise((resolve, reject) => {
       let child;
       try {
