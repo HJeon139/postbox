@@ -23,6 +23,8 @@ export const CHILD_PENDING = {
     'listenTasksOver',
     'sweepChildren',
   ],
+  // whether the agent whose turn starts is one, made maybe behind a held commit
+  'child-command.mjs': ['lateCommandHook', 'lateCommandHook'],
   // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit
   'child-waits.mjs': ['questions', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],

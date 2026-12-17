@@ -19,6 +19,8 @@ export function checkStalls(rts) {
     // Waiting on you isn’t hung, and neither is an open tool call for an adapter that prints nothing while one runs.
     if ([...rts.rt.permissionWaits.values()].some((w) => w.sessionId === live.sessionId)) continue;
     if (live.work === 'open-tool-call' && live.rt.steps.some((/** @type {any} */ s) => s.state === 'running')) continue;
+    // Nor is a turn held open for its own command, whose adapter ends the wait (#2412, adapters/codex-late.mjs).
+    if (live.rt.waitsForCommand) continue;
     // Nor is a reply given with a background task still open, up to its ceiling (#847).
     if (waitingOnBackground(live, now)) continue;
     const background = backgroundStopText(live);

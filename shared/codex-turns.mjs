@@ -8,3 +8,24 @@
  * @param {any} params
  */
 export const isSubagentTurn = (params) => typeof params?.turn?.rootTurnId === 'string' && params.turn.rootTurnId !== params.turn.id;
+
+/**
+ * The commands running in an app-server, by the turn that started each. Codex can end a turn with a command still running:
+ * it goes on with the thread, and its end comes when it has one, with no turn running (recorded:
+ * tests/fixtures/codex-app-server/late-command.jsonl, codex-cli 0.174.0).
+ */
+export function runningCommands() {
+  /** @type {Map<string, { turnId: string | undefined, item: any }>} */
+  const open = new Map();
+  return {
+    /** Reads a notification. @param {any} msg */
+    read(msg) {
+      const { item, turnId } = msg?.params ?? {};
+      if (item?.type !== 'commandExecution' || !item.id) return;
+      if (msg.method === 'item/started') open.set(item.id, { turnId, item });
+      else if (msg.method === 'item/completed') open.delete(item.id);
+    },
+    /** Those a turn started that still run. @param {string | undefined} turnId @returns {any[]} */
+    of: (turnId) => [...open.values()].flatMap((c) => (c.turnId === turnId ? [c.item] : [])),
+  };
+}

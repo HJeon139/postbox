@@ -895,6 +895,10 @@
     "9": "OK"
   },
   "codex-app-server/fail-before-output.jsonl": {},
+  "codex-app-server/late-command.jsonl": {
+    "2": "I’ll run the command once and stop as soon as the tool reports it’s still running.",
+    "5": "\n\nstill running"
+  },
   "codex-app-server/ledger-edits.jsonl": {
     "4": "I",
     "5": "’ll",
