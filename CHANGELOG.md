@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.50.0 (2026-12-17)
+
+### Features
+
+- **agents:** ask an agent that reacts to another whether it means to wake it
+- **agents:** a mock agent’s row reads as the others do
+- **agents:** a temporary agent works in the thread of the message it was started from
+
+### Fixes
+
+- **agents:** say a temporary agent’s task once in its thread
+- **agents:** put an edit made in the second of a commit in a temporary agent’s copy
+- **agents:** name a child’s thread after its parent’s words, stored or not
+
 ## 5.49.0 (2026-12-16)
 
 ### Features
