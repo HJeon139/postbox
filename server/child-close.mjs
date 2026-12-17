@@ -9,10 +9,14 @@ import { leaveStartFolder } from './child-start-folder.mjs';
 import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
-import { processJobs } from './live-stop.mjs';
+import { processJobs, STOP_WATCHDOG_MS } from './live-stop.mjs';
+import { settledWithin } from './store-retry.mjs';
 import { whenWritable } from './store-wait.mjs';
 
 /** @typedef {'done' | 'failed' | 'stopped' | 'ended' | 'quiet'} How  ended: its parent ended it; quiet: its parent was stopped or is gone, so nobody is told */
+
+/** How long a close waits for a child’s process to exit: past the Stop’s own bound, so it only ever ends a wait that nothing else would (#2407). */
+const EXIT_MS = STOP_WATCHDOG_MS * 2;
 
 /** Whether a child is at work: a turn, what one left running, or a child of its own. @param {any} rt @param {any} se */
 function working(rt, se) {
@@ -91,7 +95,8 @@ export async function closeChild(rt, se, persona, how, why = '') {
     const { child } = persona;
     await stopChildren(rt, se.id);
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
-    await Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
+    const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
+    if (!(await settledWithin(exits, EXIT_MS))) console.error(`@${se.handle}’s process hadn’t ended after ${EXIT_MS / 1000} s, so it leaves its room anyway.`);
     rt.remote.dropJobs([se.id]);
     const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
     const work = workText(left, child.place) + (await leaveStartFolder(child.startIn));
@@ -115,6 +120,9 @@ export async function closeChild(rt, se, persona, how, why = '') {
     rt.threads.patch(conv, (/** @type {any} */ t) => ({ closed: { ...t.closed, [se.handle]: { ...t.closed?.[se.handle], by } } }));
     rt.deletePersona(persona.id);
     settleChild(rt, child.by); // its parent may be a child that only waited for it
+  } catch (e) {
+    // It’s still there, so the next Stop, Remove or stop_agent tries again.
+    console.error(`Postbox couldn’t close @${se.handle}: ${/** @type {Error} */ (e)?.message ?? e}`);
   } finally {
     leaving.delete(se.id);
   }
@@ -213,6 +221,7 @@ export function stopAgent(rt, sessionId, { name } = {}) {
     .toLowerCase();
   const c = children(rt).find((x) => x.se.handle === handle && x.persona.child.by === sessionId);
   if (!c) return { ok: false, message: `You have no agent called ${handle || 'that'} at work. It may have finished: its result comes to you as a message.` };
+  if (rt.delivery.leaving.has(c.se.id)) return { ok: true, message: `${handle} is already ending. What it did so far comes to you as a message.` };
   void closeChild(rt, c.se, c.persona, 'ended');
   return { ok: true, message: `Ending ${handle}. What it did so far comes to you as a message.` };
 }

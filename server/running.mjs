@@ -154,11 +154,15 @@ export class Running {
   }
 
   /**
-   * The session’s live process has exited: its record goes, if it’s still this one.
+   * The session’s live process has exited, or Postbox waits for it no longer: its record goes, if it’s still this one, and
+   * whoever waits for its exit (processExit) goes on. One that ended with its first turn told no one, so a temporary agent
+   * ended in that turn never left its room (#2407).
    * @param {string} sessionId @param {Execution | undefined} execution  as openExecution gave it
    */
   closeExecution(sessionId, execution) {
-    if (execution && this.executions.get(sessionId) === execution) this.executions.delete(sessionId);
+    if (!execution) return;
+    if (this.executions.get(sessionId) === execution) this.executions.delete(sessionId);
+    execution.exit();
   }
 
   /** The session’s live turn leaves. @param {string} sessionId */

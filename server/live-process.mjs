@@ -129,7 +129,6 @@ export function waitingOnProcess(rt, sessionId, execution) {
 export function processGone(rt, sessionId, execution, threadId = null) {
   const live = rt.running.executionOf(sessionId) === execution;
   rt.running.closeExecution(sessionId, execution);
-  execution.exit();
   // The cards its subagents waited on (outlivesTurn): nobody reads the answer now.
   rt.turnService.asks.expirePermissions(sessionId, undefined, {}, (/** @type {any} */ w) => w.process !== execution);
   // A record the watchdog dropped, or one replaced since: what still waited on it goes on, not lost (releaseHeld).
