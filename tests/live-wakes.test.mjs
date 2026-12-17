@@ -114,7 +114,7 @@ test('#1975 a retired fork with jobs running gets no wake, and the sweep goes on
   assert.equal(wakes(rt, se.id).length, 0);
 });
 
-test('wakeForUncommittedWork wakes the agent once with the reason and branch, and never loops on its own wake', async () => {
+test('wakeForUncommittedWork wakes the agent with the reason and branch, deduplicates identical waiting notices, and sends changed refusals', async () => {
   const { rt, se, t, spawned } = room(['block']);
   const turn = { sessionId: se.id, threadId: t.id, abort: new AbortController(), asked: { message: { kind: 'user', text: 'go' } } };
   const refused = [{ where: '/tmp/worktree', why: 'it isn’t on its own branch' }];
@@ -125,27 +125,22 @@ test('wakeForUncommittedWork wakes the agent once with the reason and branch, an
   assert.match(spawned[0].stdin, /it isn’t on its own branch/);
   assert.match(spawned[0].stdin, /don’t discard them or use `git stash`/);
   await until(() => !rt.running.busy(se.id), 'the woken turn ended');
-  const secondTurn = {
+  // A changed refusal during the wake turn is still sent.
+  const wakeTurn = {
     sessionId: se.id,
     threadId: t.id,
     abort: new AbortController(),
     asked: { message: { kind: 'notice', text: '...', uncommittedWork: true } },
   };
-  assert.equal(wakeForUncommittedWork(rt, secondTurn, refused, 'postbox/pr_1-gem-pe_a'), null, 'no wake loop on its own wake');
-  const batchedTurn = {
-    sessionId: se.id,
-    threadId: t.id,
-    abort: new AbortController(),
-    asked: {
-      message: {
-        kind: 'user',
-        text: '...',
-        messages: [
-          { kind: 'user', text: 'hi' },
-          { kind: 'notice', text: '...', uncommittedWork: true },
-        ],
-      },
-    },
-  };
-  assert.equal(wakeForUncommittedWork(rt, batchedTurn, refused, 'postbox/pr_1-gem-pe_a'), null, 'no wake loop when batched via combineMessages');
+  const changed = [{ where: '/tmp/worktree', why: 'a bisect is in progress there' }];
+  assert.ok(wakeForUncommittedWork(rt, wakeTurn, changed, 'postbox/pr_1-gem-pe_a'), 'changed refusal during wake is sent');
+  await until(() => spawned.length === 2, 'the changed refusal started a turn');
+  await until(() => !rt.running.busy(se.id), 'the second woken turn ended');
+  // A changed refusal while an earlier notice is waiting (e.g. aborted turn) is still sent; an identical waiting one is not.
+  const aborted = new AbortController();
+  aborted.abort();
+  const abortedTurn = { sessionId: se.id, threadId: t.id, abort: aborted, asked: { message: { kind: 'user', text: 'go' } } };
+  assert.ok(wakeForUncommittedWork(rt, abortedTurn, refused, 'postbox/pr_1-gem-pe_a'), 'queued without waking');
+  assert.equal(wakeForUncommittedWork(rt, abortedTurn, refused, 'postbox/pr_1-gem-pe_a'), null, 'identical waiting notice deduplicated');
+  assert.ok(wakeForUncommittedWork(rt, abortedTurn, changed, 'postbox/pr_1-gem-pe_a'), 'changed refusal while earlier notice waits is sent');
 });
