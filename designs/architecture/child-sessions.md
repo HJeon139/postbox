@@ -110,12 +110,20 @@ The conversation’s own rules and added folders are the parent’s too, read at
 
 **It has its parent’s permissions, and its harness’s auto mode decides each call** (the owner, 16 December 2026: “spawn any child session with same or similar permissions and avoid edge cases where additional permissions are needed … while not changing hard boundaries like agents.outside”). Postbox adds no judge of its own. A version with one, and with checks of each harness against each limit, was built that day and taken out: it was three times the code for calls that hardly come.
 - **`harness` starts it on another one,** with that one’s own default model and effort. One that isn’t on this computer is refused, with those that are.
-- **The hard boundaries are the Tools checklist and “can publish outside Postbox”.** They’re copied, so each holds as it does for its parent on that harness. Codex can’t turn the shell off, or the web in Run everything, so a parent without one can’t start a child there. Outside Claude Code, `agents.outside` is only asked for in the guide, for any agent.
+- **The hard boundaries are the Tools checklist and “can publish outside Postbox”.** They’re copied, and each holds as far as the child’s harness can hold it, as for any agent there:
+  - the shell, and the web in Run everything, can’t be turned off on Codex, so a parent without one can’t start a child there;
+  - “can publish outside Postbox” isn’t held on Codex, which has no such setting;
+  - `agents.outside` is held on Claude Code alone. Elsewhere the guide only asks for it.
 - **Nobody is asked for it.** What its harness leaves open, little in auto mode, is refused, and goes back to its parent, which can do it under its own rules. So does a tool its parent doesn’t have, and an agent that isn’t in the room.
 - **It reads its parent’s folder,** and what the person let its parent read.
 - **“Always allow”** on a record of a refused call of its is saved in its parent’s folder. It was saved in the child’s copy, which goes with it.
 
-**What this gives up.** A rule written for Claude Code doesn’t bind a child on another harness, as it doesn’t bind any other agent there: a Claude Code agent denied `git push` could start a Codex child that pushes, if Codex’s reviewer lets it. An Isolated agent’s child on Codex or Antigravity loads the person’s own setup, as those always do. A tool unticked while a Codex child works stays on for it until it ends.
+**What this gives up.** The owner accepted the first three on 16 December 2026, with that harness’s auto mode deciding there. Each of these is so for any agent on that harness, and a child lets an agent on another one reach it:
+- A rule written for Claude Code doesn’t bind a child on another harness. A Claude Code agent denied `git push` could start a Codex child that pushes, if Codex’s reviewer lets it.
+- An agent that can’t publish outside Postbox, the default, could start a Codex child that has the person’s own Codex connectors, those that post and send included. Only Codex’s reviewer decides.
+- An agent without `agents.outside` could start a child on another harness that messages, schedules or starts agents outside Postbox, with what that harness has for it. The guide asks it not to.
+- An Isolated agent’s child on Codex or Antigravity loads the person’s own setup, as those always do.
+- A tool unticked while a Codex child works stays on for it until it ends.
 
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 

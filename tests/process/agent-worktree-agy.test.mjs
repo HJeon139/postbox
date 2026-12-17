@@ -17,7 +17,7 @@ import { git, home, project } from './agent-worktree-fixture.mjs';
  * An Antigravity adapter over a fake agy, as 1.5.18 with its hook confirmed, in the project’s data folder, and a turn
  * that returns the rules file agy found in its folder. @param {{ folder: string }} p @param {string} workRoot @param {string} name
  */
-function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '' } = {}) {
+function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '', child = /** @type {any} */ (undefined) } = {}) {
   /** @type {string[]} */
   let rules = [];
   /** @type {string[][]} */
@@ -45,7 +45,16 @@ function agyOver(p, workRoot, name, { mode = 'ask', hook = true, writes = '' } =
     version: '1.5.18',
     hookProbe: async () => hook,
   });
-  const persona = { id: 'pe_a', handle: 'gem', model: 'gemini-3.8-flash-high', permissionMode: mode, tools: ['web.fetch'], description: '', instructions: '' };
+  const persona = {
+    id: 'pe_a',
+    handle: 'gem',
+    model: 'gemini-3.8-flash-high',
+    permissionMode: mode,
+    tools: ['web.fetch'],
+    description: '',
+    instructions: '',
+    child,
+  };
   const ctx = { signal: new AbortController().signal, mcpUrl: 'http://127.0.0.1:1/mcp?session=se_1', persona, project: p, handles: ['gem'], state: {} };
   const quiet = { saveState() {}, pathOf: () => null, text() {}, activity() {}, status() {}, reported() {} };
   /** The rules file agy read for one turn. @param {string} text */
@@ -101,6 +110,16 @@ test('#1709 Run everything, where agy refuses nothing, gets the note', async () 
   const rules = await agy.turn('Go.');
   assert.match(rules, /## Where you work/);
   assert.match(rules, /which the person merges/);
+});
+
+test('#1614 what a temporary agent’s turn leaves isn’t committed at its end: it’s committed once, as the agent leaves', async () => {
+  const { project: p, workRoot } = await project('child');
+  const agy = agyOver(p, workRoot, 'child', { writes: 'notes.md', child: { parent: 'pe_b', level: 1 } });
+  const dir = await agy.folder();
+  const before = git(dir, ['rev-parse', 'HEAD']);
+  await agy.turn('Go.');
+  assert.equal(git(dir, ['rev-parse', 'HEAD']), before);
+  assert.match(git(dir, ['status', '--short']), /\?\? notes\.md/);
 });
 
 test('#1709 what a turn leaves in an agent’s worktree is committed on its branch, by the agent, with no card and no Shell', async () => {
