@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../../server/adapters/guide.mjs';
 import { waitingText } from '../../server/waiting-list.mjs';
+import { TURN_INPUT } from '../../shared/limits.mjs';
 import * as arrange from '../arrange.mjs';
 import { draft } from '../review-answer-fixture.mjs';
 import { reviewIn } from '../review-item.mjs';
@@ -111,13 +112,32 @@ test('#2417 the person’s words aren’t in the list: until it’s read, they c
   const text = waitingText(s.rt, s.rt.store.pending.session(s.mine.id));
   assert.match(text, /- the person, in the conversation: a message$/m);
   assert.doesNotMatch(text, /secret|it_/);
+  // A thread is named after its first message.
+  const it = s.rt.store.pending.items(s.t.id).find((/** @type {any} */ i) => /secret/.test(i.text ?? ''));
+  const { threadId } = s.rt.startTopic(s.t.id, it.id);
+  s.rt.sendMessage(threadId, { text: '@planner more' });
+  const both = waitingText(s.rt, s.rt.store.pending.session(s.mine.id));
+  assert.match(both, new RegExp(`- the person, in the thread ${threadId}: a message$`, 'm'));
+  assert.doesNotMatch(both, /secret/);
   await s.release();
+});
+
+test('#2417 reviews that don’t fit in one turn take as many as they need, in order, with at least one in each', async () => {
+  const s = await room();
+  const comments = (/** @type {number} */ n, /** @type {number} */ size) =>
+    Array.from({ length: 5 }, (_v, i) => ({ line: 1, text: `r${n}c${i} ${'x'.repeat(size)}` }));
+  for (let n = 0; n < 8; n++) await review(s, { comments: comments(n, 1000) });
+  const turns = (await s.release()).filter((t) => /reviewed your block/.test(t)).map((t) => t.split('\n\n[Postbox] What’s current')[0]);
+  assert.ok(turns.length > 1 && turns.length < 8, `${turns.length} turns for 8`);
+  for (const t of turns) assert.ok(t.split('[Postbox] Background')[0].length <= TURN_INPUT.entries, `${t.length} characters`);
+  const order = [...turns.join('\n').matchAll(/^- line 1: r(\d)c0/gm)].map((m) => m[1]);
+  assert.deepEqual(order, ['0', '1', '2', '3', '4', '5', '6', '7']);
 });
 
 test('#2417 reviews of one block that wait are one line in the list', async () => {
   const s = await room();
   for (const text of ['One', 'Two', 'Three']) await review(s, { comments: [{ line: 1, text }] });
   const text = waitingText(s.rt, s.rt.store.pending.session(s.mine.id));
-  assert.match(text, /- critic, in the conversation: 3 reviews of “plan”, which come together/);
+  assert.match(text, /- critic, in the conversation: 3 reviews of “plan”, read together/);
   await s.release();
 });

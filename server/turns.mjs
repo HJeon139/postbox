@@ -68,11 +68,16 @@ export function retryMarks(entries) {
   return retried.length ? { retry: true, woken: [...new Set(retried.flatMap((e) => e.woken))] } : {};
 }
 
+/** What a review’s turn says around its comments, at most. */
+const REVIEW_WORDS = 800;
+
 /**
  * The characters an entry takes of a turn’s budget, with the line that it went to every agent (Delivery’s sizeOf).
+ * A review’s is given twice, as its values and as a line a comment, with what to do about it: this is the most that takes.
  * @param {import('./store.mjs').Store} store @returns {(e: any) => number}
  */
 export const entrySize = (store) => (e) => {
+  if (e.source === 'review' && e.message?.event) return 2 * JSON.stringify(e.message.event.values ?? {}).length + REVIEW_WORDS;
   const item = e.itemId ? store.pending.item(e.threadId, e.itemId) : null;
   return entryLine({ ...e, toAll: toEveryAgent(item) }, () => item?.text ?? null).length;
 };

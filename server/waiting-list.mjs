@@ -16,21 +16,27 @@ const bare = (s) => String(s ?? '').replaceAll('@', '');
 /** One line of what was said. @param {unknown} s */
 const oneLine = (s) => cutText(bare(s).replace(/\s+/g, ' ').trim(), SAID);
 
-/** @param {any} rt @param {any} se @param {any} e */
-function whereOf(rt, se, e) {
-  if (e.threadId === se.threadId) return 'in the conversation';
-  return `in the thread “${oneLine(rt.store.pending.thread(e.threadId)?.title)}”`;
-}
-
 /** @param {any} e */
 const byPerson = (e) => e.from === 'you' || e.source === 'person' || e.source === 'command';
+
+/**
+ * A thread is named after its first message, so one the person wrote that still waits leaves its thread’s name out too.
+ * @param {any} rt @param {any} se @param {any} e @param {any[]} waiting
+ */
+function whereOf(rt, se, e, waiting) {
+  if (e.threadId === se.threadId) return 'in the conversation';
+  const thread = rt.store.pending.thread(e.threadId);
+  const unread = waiting.some((w) => byPerson(w) && w.itemId === thread?.rootItemId);
+  return unread || !thread?.title ? `in the thread ${e.threadId}` : `in the thread “${oneLine(thread.title)}”`;
+}
+
 /** @param {any} e */
 const whoOf = (e) => (byPerson(e) ? 'the person' : bare(e.from) || 'Postbox');
 
 /** What an entry is about. @param {any} rt @param {any} e @param {number} n  how many of its block come with it */
 function aboutOf(rt, e, n) {
   const event = e.message?.event;
-  if (e.source === 'review' && event) return n > 1 ? `${n} reviews of “${event.blockId}”, which come together` : `a review of “${event.blockId}”`;
+  if (e.source === 'review' && event) return n > 1 ? `${n} reviews of “${event.blockId}”, read together` : `a review of “${event.blockId}”`;
   if (event?.blockId) return `${e.source === 'rereview' ? 'a re-review of' : 'on'} “${event.blockId}”${n > 1 ? `, ${n} that come together` : ''}`;
   if (byPerson(e)) return 'a message';
   const said = oneLine(e.itemId ? rt.store.pending.item(e.threadId, e.itemId)?.text : e.text);
@@ -51,7 +57,7 @@ export function waitingText(rt, se) {
     if (group) group.push(e);
     else groups.push([e]);
   }
-  const lines = groups.slice(0, LINES).map(([e, ...more]) => `- ${whoOf(e)}, ${whereOf(rt, se, e)}: ${aboutOf(rt, e, more.length + 1)}`);
+  const lines = groups.slice(0, LINES).map(([e, ...more]) => `- ${whoOf(e)}, ${whereOf(rt, se, e, waiting)}: ${aboutOf(rt, e, more.length + 1)}`);
   if (groups.length > LINES) lines.push(`- and ${groups.slice(LINES).reduce((n, g) => n + g.length, 0)} more`);
   const n = waiting.length;
   return `[Postbox] ${n} more ${n === 1 ? 'message waits' : 'messages wait'} for you, and ${n === 1 ? 'gets' : 'each gets'} its turn after this one, so don’t answer ${n === 1 ? 'it' : 'them'} here. read_message reads one by its id.\n${lines.join('\n')}`;
