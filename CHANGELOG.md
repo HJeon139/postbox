@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.56.0 (2026-12-17)
+
+### Features
+
+- **agents:** steer long work to a temporary agent rather than a subagent
+
 ## 5.55.1 (2026-12-17)
 
 ### Fixes
