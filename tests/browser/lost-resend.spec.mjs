@@ -3,7 +3,7 @@
 // the person has nothing to act on. The resend’s reply follows it. At 375 and 1280 px; the lagged run sets
 // POSTBOX_STREAM_LAG. And #442: a turn out of quota needs nobody either. Every agent on the backend shows out of
 // quota in its row and its ring, and nothing says needs you or raises an alert; its ring isn’t a button to what it
-// needs. Its one info notice is a badge, not a toast.
+// needs. Its one info notice is a badge, not a toast. At the reset, what it cut off goes again by itself (#2344).
 
 import { expect, test } from '@playwright/test';
 import { withQuota } from '../../server/harness-failure.mjs';
@@ -51,6 +51,30 @@ for (const width of [375, 1280])
       await expect(page.locator('#main .turn').last()).toContainText('Done.');
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
+  });
+
+for (const width of [375, 1280])
+  test(`#2344 a reply the quota cut off goes again by itself at the reset, and shows as retried below (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { rt, store } = app;
+    const researcher = Object.values(store.state.personas).find((p) => p.handle === 'researcher');
+    const t = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: `Reset ${width}`, personaIds: [researcher.id] });
+    const [se] = arrange.sessionsIn(rt, t.id);
+    await page.goto(`${app.origin}/#/t/${t.id}`);
+    await synced(page, app);
+    held.scripts.set(se.id, async (/** @type {any} */ ctx) => {
+      ctx.text('Counting the shelves');
+      throw withQuota(new Error('You’ve hit your usage limit.'), { until: Date.now() + 2500 });
+    });
+    rt.sendMessage(t.id, { text: '@researcher count the shelves' });
+    const cut = page.locator('#main .turn').filter({ hasText: 'Counting the shelves' });
+    await expect(cut).toContainText('You’ve hit your usage limit.');
+    // Nobody presses anything.
+    await expect(cut).toContainText('Retried below', { timeout: 15_000 });
+    await expect(cut.locator('.callout')).toHaveCount(0);
+    held.release(se.id);
+    await expect(page.locator('#main .turn').last()).toContainText('Done.');
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
 test('#442 a turn out of quota marks every agent on its backend in its row, and needs nobody', async ({ page }) => {

@@ -118,6 +118,28 @@ test('one with a card open for the person waits for them, and closes when the ca
   await r.gone();
 });
 
+test('one whose quota’s reset has just passed isn’t taken for done before its task goes again', async () => {
+  const r = setup();
+  r.play.child.push(
+    async () => {
+      await parentIdle(r);
+      throw withQuota(new Error('Out of quota.'), { until: Date.now() + 60_000 });
+    },
+    async (c) => c.text('Finished it.'),
+  );
+  start(r);
+  await waits(r);
+  const { id } = childSession(r);
+  r.rt.sessions.update(id, { quota: { until: Date.now() - 1 } });
+  r.rt.bus.emit('schedule.ended', {});
+  await sleep(40);
+  assert.ok(r.child() && !r.rt.delivery.leaving.has(id));
+  await r.rt.turnService.quotaAgain(id);
+  await r.gone();
+  await until(() => r.results().length === 1, 'the result');
+  assert.match(r.results()[0], /Finished it/);
+});
+
 test('one out of quota goes on at the reset; with no reset time, it failed', async () => {
   const r = setup();
   r.play.child.push(

@@ -244,12 +244,17 @@ export const PENDING = {
   'turn-needs.mjs': ['needsAfter', 'needsAfter', 'needsAfter'],
   // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
   // behind a commit (#442).
-  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'quotaName', 'quotaMoved'],
+  // outOfQuota: the refused session’s own mark until now, which decides how long the next try waits (#2344).
+  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'quotaName', 'outOfQuota', 'quotaMoved'],
+  // Which refused replies still wait to go again, one retried or dismissed behind a held commit left alone, and the session
+  // as it is at each step of sending them: gone, out of quota again, or with another refused meanwhile (#2344).
+  // And the words of what waits behind the first turn, as written (newerLeft), and whether one still waits as it’s sent.
+  'quota-again.mjs': ['cutOffOf', 'newerLeft', 'newerLeft', 'sendAgain', 'goAgain', 'goAgain', 'goAgain'],
   // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
   // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
   // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind
   // a commit (#1713).
-  'turn-transient.mjs': ['forgetWait', 'forgetWait', 'transientRetry', 'armRetry', 'retryRefused', 'retryRefused'],
+  'turn-transient.mjs': ['forgetWait', 'forgetWait', 'transientRetry', 'armRetry', 'retryRefused', 'retryRefused', 'retryNeedsPerson'],
   // Whether a wake the network took was re-armed, which decides whether its failure needs the person; and whether the
   // session still waits for that schedule, which its fire or end clears: each maybe held behind a commit (#466).
   'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],

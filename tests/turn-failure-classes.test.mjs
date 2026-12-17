@@ -88,7 +88,11 @@ test('#442 every agent on the backend is out of quota, so an agent’s wake does
   assert.equal(rt.delivery.ready(alpha.id), false, 'a mention waits for the reset');
   rt.sendMessage(t.id, { text: '@alpha try now' });
   await settle(rt);
-  assert.equal(adapter.calls.at(-1).sessionId, alpha.id, 'the person’s own message tries again');
+  assert.deepEqual(
+    adapter.calls.map((c) => c.handle),
+    ['beta', 'alpha', 'beta'],
+    'the person’s own message tries again, and then what the quota cut off goes (#2344)',
+  );
 });
 
 test('#442 with no reset time, the notice says Postbox doesn’t know when, and that a message tries again', async () => {

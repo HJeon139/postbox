@@ -173,7 +173,7 @@ export class Delivery {
 
   /** Whether an entry waiting for the agent would start a turn if none ran. @param {string} sessionId */
   wantsTurn(sessionId) {
-    if (this.running.closing || this.leaving.has(sessionId)) return false;
+    if (this.running.closing || this.leaving.has(sessionId) || this.after.gathering.has(sessionId)) return false;
     const se = this.store.pending.session(sessionId);
     if (!se || se.retiredFork || this.clockHeld?.(sessionId)) return false;
     return this.waiting(sessionId).some((e) => this.canStart(e, se));

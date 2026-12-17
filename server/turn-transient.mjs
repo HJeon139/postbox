@@ -26,7 +26,7 @@ const didWhat = (status) => `${STATUS_WORDS[/** @type {429|529} */ (status)] ?? 
  * make no step: open_topic posts and wakes again, schedule_wake sets a second wake, a second react takes the first
  * back. Those that only read aren’t named, as in a scheduled wake’s recovery.
  */
-const startedLabels = (/** @type {any} */ turn) => {
+export const startedLabels = (/** @type {any} */ turn) => {
   const own = (turn.steps ?? [])
     .filter((/** @type {any} */ s) => !s.who && s.kind !== 'thought' && s.kind !== 'said' && !turn.postboxSteps?.has(s.id))
     .map((/** @type {any} */ s) => cutText(String(s.label ?? s.tool ?? 'a tool'), 80));
@@ -147,10 +147,17 @@ function retryRefused(rt, sessionId, threadId, itemId, e) {
   const se = rt.store.pending.session(sessionId);
   if (se?.autoRetry?.itemId !== itemId) return;
   if (rt.store.pending.item(threadId, itemId)?.status !== 'failed' || se.retiredFork) return forgetWait(rt, sessionId, { currentStep: 'Failed' });
+  forgetWait(rt, sessionId);
+  retryNeedsPerson(rt, sessionId, threadId, itemId, e);
+}
+
+/** Postbox couldn’t send a failed turn again, so nothing starts it but the person. @param {any} rt @param {string} sessionId @param {string} threadId @param {string} itemId @param {any} e */
+export function retryNeedsPerson(rt, sessionId, threadId, itemId, e) {
+  const se = rt.store.pending.session(sessionId);
   console.warn(`Postbox couldn’t retry @${se.handle}’s turn: ${e?.message ?? e}`);
   const text = `Postbox couldn’t try this turn again: ${e?.message ?? e}`;
   const needs = { kind: 'failed', itemId, text, ...rt.sessions.awayFrom(se, threadId) };
-  forgetWait(rt, sessionId, { currentStep: 'Failed', needs });
+  rt.sessions.update(sessionId, { currentStep: 'Failed', needs });
   rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, text, threadId);
 }
 

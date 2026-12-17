@@ -6,7 +6,7 @@ import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { closeAt } from './child-places.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
-import { goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
+import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -204,9 +204,6 @@ export function listenChildren(rt) {
   const later = (/** @type {string} */ id) => queueMicrotask(() => settleChild(rt, id)); // once the turn’s end has settled
   rt.bus.on('item.final', (/** @type {any} */ final) => mentionsGone(rt, final));
   rt.bus.on('turn.failed', (/** @type {any} */ { se, resends }) => {
-    const now = rt.store.pending.session(se.id);
-    const child = now && rt.store.pending.persona(now.personaId)?.child;
-    if (child && now.quota?.until > Date.now()) goOnAtReset(rt, now, child);
     if (!resends) later(se.id);
   });
   // What a child waited for may be over with no turn of its own: a teammate it asked ended its turn, or left; a wake it set
