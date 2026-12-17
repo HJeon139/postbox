@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.52.1 (2026-12-17)
+
+### Fixes
+
+- **adapters:** a model’s context window comes from its harness, else its family, never its version
+- **view:** don’t observe the page’s box, which follow() resizes itself
+
 ## 5.52.0 (2026-12-17)
 
 ### Features
