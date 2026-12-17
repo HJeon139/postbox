@@ -237,10 +237,14 @@ Between the entries and the tail, when the person has written a profile ([#558](
 
 A person’s entry is from “The person” while Postbox knows one person. With more than one it names the sender, “The person Robin”, by the name they saved, else their user name ([#1742](https://github.com/HJeon139/postbox/issues/1742); [architecture/people.md](architecture/people.md)).
 
+**What else waits** comes last, in any turn but a command’s, when something does ([#2417](https://github.com/HJeon139/postbox/issues/2417); `server/waiting-list.mjs`): who wrote, where, and the start of what they said, with its id, in eight lines at most and the rest counted. An agent with about 30 messages waiting saw one at a time and a count, so it couldn’t plan for them. The lines have no @, so a copy of one wakes no one. The person’s words aren’t in it: until an agent reads a message of theirs, they can still change it or take it back. A thread is named after its first message, so while that one of theirs waits, the thread is given by its id.
+
+**Reviews of one block that wait go in one turn,** whatever came between them, in the order sent, up to a turn’s budget and always at least one (`server/entry-groups.mjs`). Each says when it was written of an earlier revision, and marks a comment that has been settled or addressed since. Each still starts a turn of its own when it finds its author free. Before, each of 30 took a turn, most to find that a later revision had already dealt with it.
+
 A turn with two entries in a topic thread reads like this:
 
 ```text
-[Postbox] 2 messages for you in the thread “Search index” (th_12). Your reply posts there. 1 more waits in the conversation, and starts your next turn.
+[Postbox] 2 messages for you in the thread “Search index” (th_12). Your reply posts there.
 
 [it_881] @critic, 14:02 UTC: the whole message
 
@@ -248,6 +252,9 @@ A turn with two entries in a topic thread reads like this:
 
 [Postbox] Also since your last turn, not addressed to you (the last 12 of 31 items; read_conversation has the rest in order, and search_conversation finds one by its words):
 [it_870] @developer: a line, cut at 2,000 characters
+
+[Postbox] 1 more message waits for you, and gets its turn after this one, so don’t answer it here. read_message reads one by its id, and start_agent with it as message gives one from another agent to a temporary agent, which answers it for you.
+- critic, in the conversation: “the start of it” [it_893]
 ```
 
 What stays from today’s catch-up, as lines of the tail: one line for each topic or side thread with something new, the person’s new reactions to the agent’s items (#251), and the message a topic thread is about on the agent’s first turn there. The lines for messages held on a wake card go with the cards (“Asks: needs you as an interface”).
