@@ -137,11 +137,33 @@ test('pressed twice, a model is tried once and both presses hear the answer; ano
 
 test('a try with no answer in time is stopped and unclear, and one under way stops as Postbox closes', async () => {
   const slow = cli([], { hold: true });
-  const { tries } = await trying('claude-code', slow.spawn, { timeoutMs: 200 });
-  const r = await tries.try('claude-code', null, 'm-1');
-  assert.deepEqual([r.ended, r.ran], ['unclear', {}]);
-  assert.match(String(r.why), /^Claude Code didn’t answer within 0 seconds, so Postbox stopped it\.$/);
-  await until(() => slow.runs[0]?.stopped, 'the CLI to be stopped');
+  /** @type {(() => void) | null} */
+  let fireTimeout = null;
+  const realSetTimeout = globalThis.setTimeout;
+  const spawn = (/** @type {string} */ bin, /** @type {string[]} */ args, /** @type {any} */ options) => {
+    const child = slow.spawn(bin, args, options);
+    fireTimeout?.();
+    return child;
+  };
+  globalThis.setTimeout = /** @type {any} */ (
+    (/** @type {(...a: any[]) => void} */ fn, /** @type {number} */ ms, /** @type {any[]} */ ...rest) => {
+      if (ms === 20 && !fireTimeout) {
+        fireTimeout = () => realSetTimeout(fn, 0, ...rest);
+        if (slow.runs.length) fireTimeout();
+        return /** @type {any} */ ({ unref() {} });
+      }
+      return realSetTimeout(fn, ms, ...rest);
+    }
+  );
+  try {
+    const { tries } = await trying('claude-code', spawn, { timeoutMs: 20 });
+    const r = await tries.try('claude-code', null, 'm-1');
+    assert.deepEqual([r.ended, r.ran], ['unclear', {}]);
+    assert.match(String(r.why), /^Claude Code didn’t answer within 0 seconds, so Postbox stopped it\.$/);
+    await until(() => slow.runs[0]?.stopped, 'the CLI to be stopped');
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
 
   const held = cli([], { hold: true });
   const closing = await trying('claude-code', held.spawn);
