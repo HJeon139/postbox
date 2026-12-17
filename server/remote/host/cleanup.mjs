@@ -39,7 +39,7 @@
 import { promises as fsp } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { ACK_FILE, AGENT_RECORD, emptySwept, INSTALLED, lstat, readAck, readJson, serial, sha256, turnDir, unlink, writeAtomic } from './cleanup-files.mjs';
-import { writeAgentPlugin } from './cleanup-plugin.mjs';
+import { dropEmptyStarts, writeAgentPlugin } from './cleanup-plugin.mjs';
 import { daemonHolds, retire, rootProblem } from './cleanup-root.mjs';
 import { dropOutside, tidy } from './cleanup-turn.mjs';
 
@@ -141,7 +141,7 @@ async function writeAgentFile(cl, turn, { dir, name, text }) {
   }
 }
 
-/** Every turn, then old versions. @param {Cleanup} cl @returns {Promise<Swept>} */
+/** Every turn, then the empty folders agy started in, then old versions. @param {Cleanup} cl @returns {Promise<Swept>} */
 async function sweep(cl) {
   const done = emptySwept();
   const bad = await rootProblem(cl);
@@ -158,6 +158,7 @@ async function sweep(cl) {
     });
     if (st?.state === 'running' && st.version) running.set(st.version, (running.get(st.version) ?? 0) + 1);
   }
+  await dropEmptyStarts(cl.home);
   await retire(cl, running, done).catch((e) => cl.log(`Retiring old versions failed: ${e.message}`));
   return done;
 }
