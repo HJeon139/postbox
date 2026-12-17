@@ -8,6 +8,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { amendMessage } from './amend-message.mjs';
 import { readApp } from './app-publish.mjs';
 import { bringToConversation } from './bring.mjs';
+import { isChild, noCard } from './child-asks.mjs';
 import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
@@ -116,6 +117,7 @@ function defineTerm(rt, { turn, se, threadId }, { term, definition, key, source 
  * @param {{ turn: any, se: () => any, threadId: () => string, endSegment: () => void }} at @param {any} args
  */
 function proposeAgent(rt, sessionId, { turn, se, threadId, endSegment }, { handle, description, instructions, tools = [], model = 'mock', backend = 'mock' }) {
+  if (isChild(rt, sessionId)) return noCard('A temporary agent proposes no teammate.');
   const mine = new Set(rt.persona(se().personaId)?.tools ?? []);
   // Agents send JSON: anything that isn’t a string here is coerced, so it can only ever show as text.
   const str = (v, max) => cutText(String(v ?? ''), max);

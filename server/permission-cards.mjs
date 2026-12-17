@@ -7,6 +7,8 @@ import { subagentOf, UNNAMED } from '../shared/subagent-words.mjs';
 import { cleanSaid, cutText } from '../shared/text-parts.mjs';
 import { adapterOf } from './adapters/adapter.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
+import { isChild, noCard } from './child-asks.mjs';
+import { ruleFolders } from './child-grants.mjs';
 import { ON_HOST } from './denial-answer.mjs';
 import { answeredAlready, httpError } from './helpers.mjs';
 import { changeHostRule } from './host-rules.mjs';
@@ -51,6 +53,7 @@ export async function requestPermission(rt, sessionId, req) {
   if (settled) return settled;
   // A read in a folder the conversation saved as readable, earlier in this turn too (#338).
   if (inReadFolder(rt, sessionId, req)) return { allow: true };
+  if (isChild(rt, sessionId)) return noCard('This call needs more than you have.');
   return rt.askPerson(sessionId, req);
 }
 
@@ -224,11 +227,13 @@ export async function allowAlways(rt, threadId, it, asked) {
     if (!rt.permissionWaits.has(it.id)) throw httpError(409, ended);
     if (it.remote) changeHostRule(rt, { personaId: persona.id, hostId: it.remote.hostId, rule: it.always.saves });
     else {
-      const { file, added, claim } = await addAllowRule(await adapter.folderFor(persona, rt.s.projects[rt.s.threads[threadId]?.projectId]), it.always.saves);
+      const [folder, ...copies] = await ruleFolders(rt, persona, rt.s.projects[rt.s.threads[threadId]?.projectId], adapter);
+      const { file, added, claim } = await addAllowRule(folder, it.always.saves);
       if (!rt.permissionWaits.has(it.id)) {
         if (added) await takeBackRule(file, it.always.saves, claim);
         throw httpError(409, ended);
       }
+      for (const copy of copies) await addAllowRule(copy, it.always.saves);
     }
   } else if (it.remote) throw httpError(409, ON_HOST);
   rt.threads.addItem(threadId, { kind: 'voice', text: `Always allowed (${it.always.lines.map((l) => l.rule ?? l.text).join(', ')}): ${asked}` });

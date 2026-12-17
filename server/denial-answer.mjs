@@ -3,6 +3,7 @@
 // change.
 
 import { releaseNeed } from './card-needs.mjs';
+import { ruleFolders } from './child-grants.mjs';
 import { answeredAlready, httpError } from './helpers.mjs';
 import { addAllowRule, takeBackRule } from './permission-rules.mjs';
 
@@ -67,7 +68,7 @@ async function answerDenial(rt, threadId, itemId, action) {
     const persona = se && rt.personas.forSession(se);
     const adapter = persona && rt.placement.requestAdapter(se.handle, persona);
     if (!adapter?.folderFor || !rt.readsRules(persona.backend)) throw httpError(409, 'Only Claude Code agents read permission rules.');
-    const folder = await adapter.folderFor(persona, rt.s.projects[rt.s.threads[threadId]?.projectId]);
+    const [folder, ...copies] = await ruleFolders(rt, persona, rt.s.projects[rt.s.threads[threadId]?.projectId], adapter);
     const { file, added, claim } = await addAllowRule(folder, it.rules.always);
     // Another writer may have closed the card during the settings write (a sweep, since resolveDenial’s claim refuses a
     // second answer to this card): this answer loses, and takes back the rule it added, as allowAlways does (#2003).
@@ -75,6 +76,7 @@ async function answerDenial(rt, threadId, itemId, action) {
       if (added) await takeBackRule(file, it.rules.always, claim);
       throw answeredAlready('That refusal was already answered.');
     }
+    for (const copy of copies) await addAllowRule(copy, it.rules.always);
     // Without the settings file’s path: the note is an inbox entry, which reaches the page, and the path is this computer’s.
     note = `[Postbox] The person now always allows \`${it.rules.always}\` (saved in your project’s permission rules). The step ${asked} tried, ${it.summary}, was refused before: try it again, then carry on.`;
   } else if (action === 'once') {

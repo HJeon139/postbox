@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (15 December 2026): step 1 is built: a Claude Code agent on this computer can start one. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** step 2, the redirect.
+**Where it stands** (16 December 2026): step 1 is built, and the part of step 3 that isn’t the redirect: an agent on any of the four harnesses on this computer can start one, on its own harness or another. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** step 2, the redirect, and then the other three harnesses’.
 
 ## Why
 
@@ -97,7 +97,7 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 - **No timer ends a wait.** Each ends by itself or is in view. The child’s row is under its parent the whole time, with its own Stop, which the copies [#228](https://github.com/HJeon139/postbox/issues/228) removed never had.
 - **Its parent is told once of each reason, and isn’t woken,** since the only thing it can do is end the child with `stop_agent`. It reads this in its next turn. A parent that’s idle may have none for a while, which is fine: what waits on the person is in “needs you”.
 - **A question is an @-mention from a turn that did work, or the first one to that teammate.** What a child says after an answer is most often “thanks, nothing more”. In a run with real agents on three harnesses each thanks counted as a question, so a child whose task was done stayed, and answered thanks for three minutes until the person stopped it. A second question to the same teammate, in a turn that only wrote, is lost: the child’s result has it.
-- **What it says to its parent wakes no one, and comes with its result.** In that run a mention woke the parent seven seconds before the result did, with the worktree already gone, and it told the person it couldn’t confirm the work. A parent that asks its child something still gets the reply.
+- **An @ before its parent’s name wakes it at once, as any mention does** (the owner, 16 December 2026: “hidden behavior on @mention will be highly confusing. We should be fixing agent behavior, not the mention behavior”). In that run such a mention woke the parent seven seconds before the result did, with the worktree already gone, so the child is told as it starts: what it says last reaches its parent by itself, and to write the name without an @.
 - **A mention of its parent is its result, not a question.** In real runs children ended with “@planner, done”, and a child that waited for an answer to that would stay and chat. So a question for its parent goes in its result, after what it could do without the answer. The child is told so as it starts, and the result tells its parent to start another agent with the answer.
 
 ## Who it is, and what it may do
@@ -106,9 +106,24 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 - **What it may do is a copy of its parent’s grants,** changed whenever the parent’s are (`server/child-grants.mjs`). The person narrowing the parent narrows its children, and a running process is asked about as the parent’s is (`server/narrow-save.mjs`).
 - **It doesn’t have its parent’s instructions,** as a harness’s subagent doesn’t. The task says what it needs.
 
-The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). Confirmed, that work stops, and the child goes on with its task, told why. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on. **If the child’s harness can’t hold a rule that denies something, the child isn’t started,** and the parent is told which rule and can pick another harness. Rules are written for Claude Code today, and some adapters read none (`capabilities.permissions`, `server/adapters/adapter.mjs`).
+The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). Confirmed, that work stops, and the child goes on with its task, told why. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on.
 
-**Its cards are the person’s as any agent’s are.** They name it and its parent.
+**It has its parent’s permissions, and its harness’s auto mode decides each call** (the owner, 16 December 2026: “spawn any child session with same or similar permissions and avoid edge cases where additional permissions are needed … while not changing hard boundaries like agents.outside”). Postbox adds no judge of its own. A version with one, and with checks of each harness against each limit, was built that day and taken out: it was three times the code for calls that hardly come.
+- **`harness` starts it on another one,** with that one’s own default model and effort. One that isn’t on this computer is refused, with those that are.
+- **The hard boundaries are the Tools checklist and “can publish outside Postbox”.** They’re copied, and each holds as far as the child’s harness can hold it, as for any agent there:
+  - the shell, and the web in Run everything, can’t be turned off on Codex, so a parent without one can’t start a child there;
+  - “can publish outside Postbox” isn’t held on Codex, which has no such setting;
+  - `agents.outside` is held on Claude Code alone. Elsewhere the guide only asks for it.
+- **Nobody is asked for it.** What its harness leaves open, little in auto mode, is refused, and goes back to its parent, which can do it under its own rules. So does a tool its parent doesn’t have, and an agent that isn’t in the room.
+- **It reads its parent’s folder,** and what the person let its parent read.
+- **“Always allow”** on a record of a refused call of its is saved in its parent’s folder. It was saved in the child’s copy, which goes with it.
+
+**What this gives up.** The owner accepted the first three on 16 December 2026, with that harness’s auto mode deciding there. Each of these is so for any agent on that harness, and a child lets an agent on another one reach it:
+- A rule written for Claude Code doesn’t bind a child on another harness. A Claude Code agent denied `git push` could start a Codex child that pushes, if Codex’s reviewer lets it.
+- An agent that can’t publish outside Postbox, the default, could start a Codex child that has the person’s own Codex connectors, those that post and send included. Only Codex’s reviewer decides.
+- An agent without `agents.outside` could start a child on another harness that messages, schedules or starts agents outside Postbox, with what that harness has for it. The guide asks it not to.
+- An Isolated agent’s child on Codex or Antigravity loads the person’s own setup, as those always do.
+- A tool unticked while a Codex child works stays on for it until it ends.
 
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 

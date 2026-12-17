@@ -94,16 +94,6 @@ function answering(rt, se, persona) {
 }
 
 /**
- * Whether what an agent says to another goes in its result alone: it’s a child, and the other its parent. Its result brings
- * what it said last and wakes its parent once, so a mention would wake it twice, or for news it can’t act on. A reply to
- * what its parent asked goes back to it as any reply does (reply-back.mjs). @param {any} rt @param {any} se  who speaks @param {string} handle
- */
-export function inResultOnly(rt, se, handle) {
-  const child = rt.store.pending.persona(se.personaId)?.child;
-  return Boolean(child) && rt.store.pending.session(child.by)?.handle.toLowerCase() === handle.toLowerCase();
-}
-
-/**
  * What a child that isn’t at work waits for, or null: its task is done.
  * @param {any} rt @param {any} se  as written @param {any} persona  its record
  * @returns {Waits | null}
