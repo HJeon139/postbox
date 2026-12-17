@@ -58,6 +58,8 @@ export class StartsAfter {
     this.running = running;
     /** @type {Map<string, { sessionId: string, turn: { sessionId: string, id: string } }>} by the entry’s id: whose it is, and the turn */
     this.held = new Map();
+    /** @type {Set<string>} agents whose cut-off work is being put back, which start nothing until all of it is (quota-again.mjs, #2344) */
+    this.gathering = new Set();
   }
 
   /** @param {{ id: string, sessionId: string }} e @param {{ sessionId: string, id: string }} turn */

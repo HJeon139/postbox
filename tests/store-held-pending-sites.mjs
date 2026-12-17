@@ -248,7 +248,8 @@ export const PENDING = {
   'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'quotaName', 'outOfQuota', 'quotaMoved'],
   // Which refused replies still wait to go again, one retried or dismissed behind a held commit left alone, and the session
   // as it is at each step of sending them: gone, out of quota again, or with another refused meanwhile (#2344).
-  'quota-again.mjs': ['cutOffOf', 'goAgain', 'goAgain', 'goAgain'],
+  // And the words of what waits behind the first turn, as written (newerLeft), and whether one still waits as it’s sent.
+  'quota-again.mjs': ['cutOffOf', 'newerLeft', 'newerLeft', 'sendAgain', 'goAgain', 'goAgain', 'goAgain'],
   // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
   // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
   // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind

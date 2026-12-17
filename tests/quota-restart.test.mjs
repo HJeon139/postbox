@@ -9,6 +9,7 @@ import { keepCut } from '../server/quota-again.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { stopTimers } from '../server/runtime-close.mjs';
 import { agentState } from '../shared/agent-state.mjs';
+import { TURN_INPUT } from '../shared/limits.mjs';
 import { ScriptedAdapter, settle, setup, sleep } from './side-threads-fixture.mjs';
 
 const refused = (/** @type {number | null} */ until) => async () => {
@@ -70,18 +71,55 @@ test('#2344 its agent is told it was cut off, and what it had started', async ()
   assert.match(said(f.adapter.calls[1]), /quota ran out before you finished.*Ran git push.*before you repeat/s);
 });
 
-test('#2344 two messages refused, one after the other, both go again, the older first', async () => {
+test('#2344 a message that calls off the one before it reaches the agent with it, in one turn, however many there are', async () => {
   const f = setup();
-  const at = Date.now() + 400;
-  await cutOff(f, at, '@beta first job');
-  await cutOff(f, at, '@beta second job');
-  for (let i = 0; i < 2; i++) f.adapter.next.push(async (/** @type {any} */ c) => c.text('Done.'));
-  await until(() => f.adapter.calls.slice(2).some((c) => /second job/.test(said(c))), 'both to go again');
+  const at = Date.now() + 60_000;
+  await cutOff(f, at, '@beta deploy to production');
+  for (let i = 0; i < 24; i++) await cutOff(f, at, `@beta and note ${i}.`);
+  await cutOff(f, at, '@beta do NOT deploy');
+  past(f);
+  const calls = f.adapter.calls.length;
+  f.adapter.next.push(async (/** @type {any} */ c) => c.text('I won’t.'));
+  await f.rt.turnService.quotaAgain(f.beta.id);
   await settle(f.rt);
-  const again = f.adapter.calls.slice(2).map(said).join('\n');
-  assert.ok(again.indexOf('first job') >= 0 && again.indexOf('first job') < again.indexOf('second job'), again);
+  assert.equal(f.adapter.calls.length, calls + 1, 'one turn');
+  const given = said(f.adapter.calls[calls]);
+  assert.ok(given.indexOf('deploy to production') < given.indexOf('note 0.') && given.indexOf('note 23.') < given.indexOf('do NOT deploy'), given);
+  assert.match(given, /later one changes an earlier one, follow the later/);
   assert.ok(replies(f).every((i) => i.status !== 'failed'));
 });
+
+for (const who of ['the person', 'another agent'])
+  test(`#2344 a request of ${who} the person calls off in another thread is told of it, in their words, before it starts`, async () => {
+    const f = setup();
+    const at = Date.now() + 60_000;
+    if (who === 'the person') await cutOff(f, at, '@beta deploy to production');
+    else {
+      f.rt.sendMessage(f.t.id, { text: '@alpha hello' });
+      await settle(f.rt);
+      f.adapter.next.push(refused(at));
+      f.rt.agentWake(f.alpha.id, 'beta', 'deploy to production');
+      await until(() => se(f).quotaCut, 'the refusal');
+      await settle(f.rt);
+    }
+    const root = f.store.items(f.t.id).find((i) => i.kind === 'user');
+    const topic = f.rt.startTopic(f.t.id, root.id);
+    f.adapter.next.push(refused(at));
+    f.rt.sendMessage(topic.threadId, { text: '@beta do NOT deploy' });
+    await until(() => (se(f).quotaCut ?? []).length === 2, 'the second refusal');
+    await settle(f.rt);
+    past(f);
+    const mine = () => f.adapter.calls.filter((/** @type {any} */ c) => c.handle === 'beta');
+    const calls = mine().length;
+    for (let i = 0; i < 2; i++) f.adapter.next.push(async (/** @type {any} */ c) => c.text('I won’t.'));
+    await f.rt.turnService.quotaAgain(f.beta.id);
+    await until(() => mine().length >= calls + 2 && !f.rt.turns.size, 'both to go');
+    const [first, second] = mine().slice(calls).map(said);
+    assert.match(first, /deploy to production/);
+    assert.match(first, /newer messages.*before you act.*do NOT deploy/is);
+    assert.match(second, /do NOT deploy/);
+    assert.doesNotMatch(second, /newer messages/i);
+  });
 
 test('#2344 a reset nobody knows: it goes again when a turn on that quota ends well', async () => {
   const f = setup();
@@ -207,4 +245,40 @@ test('#2344 while Postbox can’t save, nothing goes, and it goes once it can', 
   f.store.writable = true;
   for (const go of f.rt.storeWait.splice(0)) go();
   await until(() => f.adapter.calls.length === 2, 'the work to go again');
+});
+
+test('#2344 a newer message that doesn’t fit in the turn is quoted there, and one never given before isn’t', async () => {
+  const f = setup();
+  const at = Date.now() + 60_000;
+  await cutOff(f, at, '@beta deploy to production');
+  for (let i = 0; i < 6; i++) await cutOff(f, at, `@beta log ${i}: ${'x'.repeat(TURN_INPUT.entries / 4)}`);
+  await cutOff(f, at, '@beta do NOT deploy');
+  const { threadId } = f.rt.startTopic(f.t.id, f.store.items(f.t.id)[0].id);
+  f.rt.delivery.send({ sessionId: f.beta.id, threadId, source: 'mention', text: 'a secret plan', from: 'you' }, { wake: false });
+  past(f);
+  const calls = f.adapter.calls.length;
+  await f.rt.turnService.quotaAgain(f.beta.id);
+  await until(() => f.adapter.calls.length > calls, 'the first to go');
+  const first = said(f.adapter.calls[calls]);
+  // In that quote, not only among what the person said here, which every turn lists.
+  assert.match(first, /before you act:[^#]*do NOT deploy/);
+  assert.doesNotMatch(first, /a secret plan/, 'its sender may still take it back');
+  await settle(f.rt);
+});
+
+test('#2344 a request that came with no entry of its own goes again too, after the rest', async () => {
+  const f = setup();
+  const at = Date.now() + 60_000;
+  f.adapter.next.push(refused(at));
+  f.rt.turnService.run(f.beta.id, { kind: 'user', text: 'the old way' });
+  await until(() => se(f).quotaCut, 'the refusal');
+  await settle(f.rt);
+  await cutOff(f, at, '@beta the new way');
+  past(f);
+  const calls = f.adapter.calls.length;
+  await f.rt.turnService.quotaAgain(f.beta.id);
+  await until(() => f.adapter.calls.length === calls + 2 && !f.rt.turns.size, 'both to go');
+  const [first, second] = f.adapter.calls.slice(calls).map(said);
+  assert.match(first, /the new way/);
+  assert.match(second, /the old way/);
 });
