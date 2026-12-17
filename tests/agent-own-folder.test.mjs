@@ -14,7 +14,7 @@ import { besideNote, noWorktreeStep, ownFolderFor } from '../server/adapters/age
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from '../server/adapters/agent-worktree.mjs';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { FolderQueue } from '../server/adapters/folder-queue.mjs';
-import { gitsReason } from '../server/adapters/worktree-state.mjs';
+import { gitsReason } from '../server/remote/host/worktree-state.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const A = { id: 'pe_Aaaa1111', handle: 'a' };

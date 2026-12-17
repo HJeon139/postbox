@@ -1,0 +1,88 @@
+// How Postbox runs git, here and on a host (the daemon’s bundle holds this folder): without git’s optional locks, and with
+// every command a repository’s config could have it run set off. The work ledger reads with it (server/ledger-git.mjs,
+// #132), and agents’ worktrees are made with it (agent-worktree.mjs, #1709; child-place.mjs, #1614).
+
+import { execFile } from 'node:child_process';
+
+/** How long git may take over a whole worktree: it writes, deletes or reads every file, which a large repository needs time for. */
+export const WHOLE_TIMEOUT_MS = 5 * 60_000;
+/** How long git may take for these arguments: adding or removing a worktree gets WHOLE_TIMEOUT_MS, anything else runGit’s own. @param {string[]} args */
+export const gitTimeoutFor = (args) => (args.includes('worktree') && (args.includes('add') || args.includes('remove')) ? { timeoutMs: WHOLE_TIMEOUT_MS } : {});
+
+// Settings that make git run a command, set off for every read here: a repository’s own config can name one, and an
+// agent that may only edit files can write that config (#351). Pagers and editors need a terminal, which execFile
+// doesn’t give.
+const NO_COMMANDS = [
+  ['core.fsmonitor', 'false'],
+  ['core.hooksPath', '/dev/null'],
+  ['diff.external', ''],
+  ['log.showSignature', 'false'],
+  // No git started inside a repository nested in the folder, whose own config the folder’s writer controls.
+  ['diff.ignoreSubmodules', 'all'],
+];
+/** The subcommands that can run a diff driver or a textconv, which these flags turn off. */
+const DIFFS = new Set(['show', 'log', 'diff']);
+/**
+ * The subcommands that read a nested repository’s state by starting git inside it. The flag, unlike the config above,
+ * wins over a `submodule.<name>.ignore` in the folder’s own .gitmodules.
+ */
+const SUBMODULE_READS = new Set(['status', 'diff']);
+/** Pure ref and object-id reads that never inspect blobs or run content filters (#2115). */
+const REF_ONLY = new Set(['rev-parse', 'symbolic-ref', 'for-each-ref', 'branch', 'rev-list']);
+
+/** One git process, as execFile runs it; tests pass a fake. */
+function gitOnce(exec, cwd, args, env, timeoutMs) {
+  return new Promise((done) => {
+    try {
+      exec('git', args, { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, env }, (err, stdout, stderr) => {
+        const code = err ? (typeof (/** @type {any} */ (err).code) === 'number' ? /** @type {any} */ (err).code : 1) : 0;
+        done({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
+      });
+    } catch (e) {
+      done({ code: 127, stdout: '', stderr: e.message });
+    }
+  });
+}
+
+/**
+ * Runs git with an argument array, never through a shell. GIT_OPTIONAL_LOCKS=0 keeps `git status` from taking the
+ * index lock, so an agent committing at the same moment doesn’t fail on Postbox’s account. Every command a
+ * repository’s config could have git run is set off (NO_COMMANDS), through git’s environment config, which wins over
+ * the repository’s and takes any key as it is; that includes each content filter the repository names, so a read
+ * that hashes a file doesn’t run one. index, when given, is the index file git reads and writes (GIT_INDEX_FILE), in
+ * place of the repository’s own (#1844). env sets git’s environment over Postbox’s own, such as the identity of a commit
+ * Postbox makes, which nothing in the repository’s config or Postbox’s environment then outranks (#1932); it can’t
+ * override the keys set here.
+ * @param {string} cwd @param {string[]} args
+ * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string> }} [opts]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ */
+export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {} } = {}) {
+  // env over Postbox’s own environment, but under the keys that keep git safe, which no caller turns off.
+  const base = { ...process.env, ...env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...(index ? { GIT_INDEX_FILE: index } : {}) };
+  const withConfig = (pairs) => ({
+    ...base,
+    GIT_CONFIG_COUNT: String(pairs.length),
+    ...Object.fromEntries(
+      pairs.flatMap(([k, v], i) => [
+        [`GIT_CONFIG_KEY_${i}`, k],
+        [`GIT_CONFIG_VALUE_${i}`, v],
+      ]),
+    ),
+  });
+  const [sub, ...rest] = args;
+  let off = [];
+  if (!REF_ONLY.has(sub)) {
+    const named = await gitOnce(exec, cwd, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], withConfig(NO_COMMANDS), timeoutMs);
+    // A key is filter.<name>.<setting>; the name may hold dots.
+    const filters = new Set(
+      named.stdout.split('\0').flatMap((k) => (k.startsWith('filter.') && k.lastIndexOf('.') > 6 ? [k.slice(7, k.lastIndexOf('.'))] : [])),
+    );
+    off = [...filters]
+      .flatMap((f) => ['clean', 'smudge', 'process'].map((k) => [`filter.${f}.${k}`, '']))
+      .concat([...filters].map((f) => [`filter.${f}.required`, 'false']));
+  }
+  const flags = [...(DIFFS.has(sub) ? ['--no-ext-diff', '--no-textconv'] : []), ...(SUBMODULE_READS.has(sub) ? ['--ignore-submodules=all'] : [])];
+  const argv = flags.length ? [sub, ...flags, ...rest] : args;
+  return gitOnce(exec, cwd, argv, withConfig([...NO_COMMANDS, ...off]), timeoutMs);
+}

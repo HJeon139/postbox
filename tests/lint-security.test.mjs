@@ -45,7 +45,7 @@ test('lint-security git: git runs only through runGit() (#351)', () => {
   assert.deepEqual(lines("const c = spawn('git', args, { cwd });"), [1]);
   assert.deepEqual(lines("spawn('claude', args);"), []);
   assert.deepEqual(
-    checkJs("exec('git', args, opts, done);\nexecFile('git', args);", 'server/ledger-git.mjs').map((f) => f.line),
+    checkJs("exec('git', args, opts, done);\nexecFile('git', args);", 'server/remote/host/git-run.mjs').map((f) => f.line),
     [],
   );
 });

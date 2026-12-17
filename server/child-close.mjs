@@ -6,9 +6,10 @@ import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { goOnAtReset, noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
-import { applyCommand, closePlace, dropCommand } from './child-worktree.mjs';
+import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
+import { closePlace } from './remote/host/child-place.mjs';
 import { whenWritable } from './store-wait.mjs';
 
 /** @typedef {'done' | 'failed' | 'stopped' | 'ended' | 'quiet'} How  ended: its parent ended it; quiet: its parent was stopped or is gone, so nobody is told */

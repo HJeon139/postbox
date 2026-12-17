@@ -5,14 +5,14 @@
 import { access, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
-import { runGit } from '../ledger-git.mjs';
-import { withIndexCopy } from './agent-index-copy.mjs';
+import { withIndexCopy } from '../remote/host/agent-index-copy.mjs';
+import { gitTimeoutFor, runGit } from '../remote/host/git-run.mjs';
 import { gitlinksAt } from './agent-submodules.mjs';
-import { branchFor, gitTimeoutFor, sharedFolder, worktreesRootFor } from './agent-worktree.mjs';
+import { branchFor, sharedFolder, worktreesRootFor } from './agent-worktree.mjs';
 
 /** @typedef {import('./agent-worktree.mjs').Git} Git */
 
-/** git as Postbox runs it (ledger-git.mjs): an argument array, the repository’s hooks and filters off. @type {Git} */
+/** git as Postbox runs it (git-run.mjs): an argument array, the repository’s hooks and filters off. @type {Git} */
 const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });
 
 /** Whether a path is there. @param {string} path */
@@ -188,7 +188,7 @@ async function stage(g, links, turned) {
  * one only, so a commit the agent made meanwhile is never overwritten.
  * @param {(args: string[], env?: Record<string, string>) => ReturnType<Git>} g  git pinned to the worktree
  * @param {string} handle @param {string} branch
- * @returns {Promise<import('./agent-index-copy.mjs').Made>}
+ * @returns {Promise<import('../remote/host/agent-index-copy.mjs').Made>}
  */
 async function record(g, handle, branch) {
   // The agent as author and Postbox as committer, through git’s environment, which outranks the repository’s config and

@@ -9,9 +9,10 @@ import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, s
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { agentWorktree, gitTimeoutFor } from '../../server/adapters/agent-worktree.mjs';
+import { agentWorktree } from '../../server/adapters/agent-worktree.mjs';
 import { commitTurn } from '../../server/adapters/agent-worktree-commit.mjs';
 import { runGit } from '../../server/ledger-git.mjs';
+import { gitTimeoutFor } from '../../server/remote/host/git-run.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 
 const agent = { id: 'pe_a', handle: 'gem' };

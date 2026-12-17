@@ -6,7 +6,7 @@
 //   - page-code (#343): a value spliced into code a browser check runs goes through js() (tools/browser.mjs), not
 //     JSON.stringify, which leaves <, >, U+2028 and U+2029 as they are.
 //   - token (#351): a token is compared only in constant time, through sameToken() (server/helpers.mjs).
-//   - git (#351): git runs only through runGit() (server/ledger-git.mjs), which sets the read-only safeguards.
+//   - git (#351): git runs only through runGit() (server/remote/host/git-run.mjs), which sets the read-only safeguards.
 //   - group-kill (#2036): a process group is signaled only through signalGroupId() (shared/signal-group.mjs), which
 //     refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1). Checked in server/,
 //     shared/, bin/, tools/ and tests/: on 28 Nov 2026 a test’s kill(-1, SIGKILL) stopped every app on the Mac.
@@ -33,7 +33,7 @@ const MESSAGES = {
     'A regular expression built at run time. Pass outside text through escapeRegExp() from shared/regex.mjs, or say why every part is a constant with “lint-allow regex: <reason>” (#344).',
   tags: 'Strips tags with one pass of a regular expression. Use stripTags() from shared/markdown-inline.mjs (#345).',
   token: 'A token compared with === or !==, which takes longer the more of it matches. Use sameToken() from server/helpers.mjs.',
-  git: 'Runs git directly. Run it through runGit() in server/ledger-git.mjs, which sets the read-only safeguards.',
+  git: 'Runs git directly. Run it through runGit() in server/remote/host/git-run.mjs, which sets the read-only safeguards.',
   'page-code': 'A value spliced into page code with JSON.stringify. Use js() from tools/browser.mjs, which escapes <, >, U+2028 and U+2029 too (#343).',
   'group-kill':
     'Signals a process group with a bare negative pid or 0. Send it through signalGroupId() from shared/signal-group.mjs, which refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1) (#2036).',
@@ -66,7 +66,7 @@ function tokenRule({ code }, flag) {
 
 /** execFile, spawn and their sync forms with 'git', anywhere but runGit’s own file. */
 function gitRule({ code, at }, flag, file) {
-  if (file.endsWith('server/ledger-git.mjs')) return;
+  if (file.endsWith('server/remote/host/git-run.mjs')) return;
   for (const m of code.matchAll(/\b(?:execFile|execFileSync|spawn|spawnSync)\(\s*['"]/g))
     if (at.get(m.index + m[0].length)?.text === 'git') flag(m.index, 'git');
 }
