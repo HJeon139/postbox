@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** the rest of step 2, a nudge to an agent busy for over 2 minutes ([#2413](https://github.com/HJeon139/postbox/issues/2413)).
+**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** letting a child take a message that waits for its parent ([#2417](https://github.com/HJeon139/postbox/issues/2417)).
 
 ## Why
 
@@ -164,6 +164,14 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 - `start_agent` says the same;
 - after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`).
 
+- once its turn has run for two minutes and someone waits for it, a word in the running turn says who, and to hand off what’s left (`server/busy-nudge.mjs`). Only Claude Code on this computer and Codex take one: Antigravity and Kiro take no input while they run.
+
+**What the word in the running turn showed,** with one real agent each, on 17 December 2026, the two minutes cut to 25 seconds, and ten files to read one at a time:
+- Said with no one waiting, a Codex agent passed it over, and a question sent later waited 90 seconds.
+- Said when a question waited, a Claude agent gave the rest to a child with what it had read, and answered 40 seconds after the question came. A Codex agent’s answer took 31 seconds.
+- That Codex agent gave the rest to a subagent of its own, though, and its turn’s end stopped it, so the work was lost. So the words name Postbox’s tool, and say why not a subagent.
+- On Claude Code it’s written only while a call runs. As a turn ends, it would start another.
+
 A child isn’t told any of this: the work was given to it.
 
 ### Not built: catching the harness’s own subagent tool
@@ -274,7 +282,7 @@ The guide’s “only the person adds agents” changes with them (`server/adapt
 Each step is a change of its own that leaves every agent working.
 
 1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built.**
-2. **Steering to a child** (“Steering an agent to a child, not a subagent”). **Built,** but for the nudge to an agent busy for over 2 minutes. It took the place of a redirect.
+2. **Steering to a child** (“Steering an agent to a child, not a subagent”). **Built.** It took the place of a redirect.
 3. **Any harness:** a parent on each of the four, a child on each of the four, each checked against its real CLI first. **Built.**
 4. **Hosts.** A child runs where its parent does (“On a host”). **Built.**
 
