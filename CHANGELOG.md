@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.57.1 (2026-12-17)
+
+### Fixes
+
+- **claude:** name a refusal that ends in an API error
+- **turn:** identify model-side stops
+
 ## 5.57.0 (2026-12-17)
 
 ### Features
