@@ -4,20 +4,32 @@
 import { api, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
+import { confirmRemove } from './remove-from-room.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
 /**
- * The sheet’s last two buttons: Retire (or Bring back), and Delete, which asks first.
+ * The sheet’s last two buttons: Retire (or Bring back), and Delete, which asks first. A temporary agent (#1614) is in one
+ * room for one task, so it has Remove alone, as that room’s Members list has.
  * @param {any} p  the persona @param {() => void} back  what the sheet does after Save
  */
-export const lifeButtons = (p, back) => [
-  h(
-    'button.btn',
-    { type: 'button', onclick: () => api(`/api/personas/${p.id}`, { retired: !p.retired }, 'PATCH').then(back) },
-    p.retired ? 'Bring back' : 'Retire',
-  ),
-  h('button.btn.danger', { type: 'button', onclick: () => confirmDeletePersona(p, back) }, 'Delete…'),
-];
+export function lifeButtons(p, back) {
+  if (p.child) {
+    const remove = () => {
+      const se = Object.values(S().sessions).find((x) => x.personaId === p.id);
+      if (se) confirmRemove(se, { removed: back });
+      else back(); // it has left
+    };
+    return [h('button.btn.danger', { type: 'button', onclick: remove }, 'Remove…')];
+  }
+  return [
+    h(
+      'button.btn',
+      { type: 'button', onclick: () => api(`/api/personas/${p.id}`, { retired: !p.retired }, 'PATCH').then(back) },
+      p.retired ? 'Bring back' : 'Retire',
+    ),
+    h('button.btn.danger', { type: 'button', onclick: () => confirmDeletePersona(p, back) }, 'Delete…'),
+  ];
+}
 
 /** @param {any} p  the persona @param {() => void} back  what the sheet does after, as Save and Retire do */
 export function confirmDeletePersona(p, back) {

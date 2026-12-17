@@ -3,6 +3,7 @@
 // ends, so if it’s added back it starts a new one and reads the room again. The confirm says that, in words that can’t be
 // mistaken for deleting the agent (persona-delete.mjs), which takes it from every room.
 
+import { childOf } from './child-agents.mjs';
 import { api, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { openDialog, say, toast } from './ui.mjs';
@@ -15,6 +16,7 @@ import { openDialog, say, toast } from './ui.mjs';
 export function confirmRemove(se, { removed } = {}) {
   const t = S().threads[se.threadId];
   const room = t?.title ?? 'this room';
+  const child = childOf(se);
   const apps = Object.values(S().apps).filter((a) => a.sessionId === se.id).length;
   const li = (ok, text) =>
     h('li', h(`span.i.i-${ok ? 'check' : 'x'}.i-sm`, { style: { color: ok ? 'var(--good)' : 'var(--alert-ink)' }, 'aria-hidden': 'true' }), h('span', text));
@@ -28,8 +30,8 @@ export function confirmRemove(se, { removed } = {}) {
         h('span.label', 'This ends'),
         h(
           'ul.what-goes',
-          li(false, `${se.handle}’s part in this room, from now on`),
-          li(false, 'Its session here. Added back, it starts a new one and reads the room again'),
+          child ? li(false, 'Its task, and what it’s running. The agent that started it is told') : li(false, `${se.handle}’s part in this room, from now on`),
+          child ? null : li(false, 'Its session here. Added back, it starts a new one and reads the room again'),
         ),
       ),
       h(
@@ -39,7 +41,8 @@ export function confirmRemove(se, { removed } = {}) {
           'ul.what-goes',
           li(true, 'Its messages here, as they were said'),
           apps ? li(true, `The ${plural(apps, 'app')} it wrote here`) : null,
-          li(true, `${se.handle} itself, its settings and its other rooms`),
+          child ? null : li(true, `${se.handle} itself, its settings and its other rooms`),
+          child?.place ? li(true, 'What it changed, on a branch') : null,
           li(true, `Files in ${S().projects[t?.projectId]?.folder ?? 'the project folder'}`),
         ),
       ),

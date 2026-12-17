@@ -27,13 +27,14 @@ const branch = (/** @type {unknown} */ v, /** @type {string} */ at) =>
 
 /** Where a copy is. @param {any} p @param {string} at */
 const checkPlace = (p, at) =>
-  fields(p, at, ['folder', 'dir', 'repo', 'branch', 'base', 'repos']) ||
+  fields(p, at, ['folder', 'dir', 'repo', 'branch', 'base', 'repos'], ['without']) ||
   hostPath(p.folder, `${at}.folder`) ||
   hostPath(p.dir, `${at}.dir`) ||
   hostPath(p.repo, `${at}.repo`) ||
   branch(p.branch, `${at}.branch`) ||
   (typeof p.base === 'string' && COMMIT_RE.test(p.base) ? '' : `${at}.base must be a commit.`) ||
-  list(p.repos, `${at}.repos`, 2, (v, i) => hostPath(v, `${at}.repos[${i}]`));
+  list(p.repos, `${at}.repos`, 2, (v, i) => hostPath(v, `${at}.repos[${i}]`)) ||
+  opt(p.without, (w) => list(w, `${at}.without`, NAMED_FILES, (v, i) => str(v, `${at}.without[${i}]`, REMOTE_LIMITS.pathBytes, 1)));
 
 /** @param {any} m */
 export function checkPlaceAsked(m) {

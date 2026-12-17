@@ -201,3 +201,30 @@ test('an edit made in the same second as the last commit, that leaves a file as 
   const place = /** @type {any} */ (await openPlace({ folder: top, ...at('early-tulip') }));
   assert.equal(readFileSync(join(place.dir, 'app', 'a.txt'), 'utf8'), 'COMMITTED\nstaged\nchanged\n');
 });
+
+test('a repository nested in its parent’s folder, with a commit or without, is left out of its copy, and named (#2405)', async () => {
+  const { top, state } = repo();
+  mkdirSync(join(top, 'scratch'));
+  writeFileSync(join(top, 'scratch', 'notes.txt'), 'kept\n');
+  for (const name of ['empty', 'cloned']) run(top, 'init', '-q', join('scratch', name));
+  writeFileSync(join(top, 'scratch', 'empty', 'b.txt'), 'b\n');
+  run(join(top, 'scratch', 'cloned'), 'commit', '-q', '--allow-empty', '-m', 'its own');
+  const before = state();
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('calm-finch') }));
+  assert.deepEqual(place.without, ['scratch/cloned/', 'scratch/empty/']);
+  assert.equal(readFileSync(join(place.dir, 'scratch', 'notes.txt'), 'utf8'), 'kept\n');
+  assert.deepEqual([existsSync(join(place.dir, 'scratch', 'empty')), existsSync(join(place.dir, 'scratch', 'cloned'))], [false, false]);
+  assert.deepEqual(state(), before);
+  assert.deepEqual(await closePlace(place, { message: 'x' }), { branch: null, files: [], more: 0 });
+});
+
+test('a child that made a repository in its copy keeps its worktree, since a branch can’t hold it', async () => {
+  const { top } = repo();
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('calm-finch') }));
+  assert.equal(place.without, undefined);
+  run(place.dir, 'init', '-q', 'made');
+  run(join(place.dir, 'made'), 'commit', '-q', '--allow-empty', '-m', 'its own');
+  const left = await closePlace(place, { message: 'x' });
+  assert.match(left.why ?? '', /holds a repository of its own, made\//);
+  assert.ok(existsSync(join(place.dir, 'made')));
+});

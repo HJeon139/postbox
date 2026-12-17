@@ -1678,6 +1678,9 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 /* A temporary agent, under the one that started it (#1614): one step in for each level. */
 .agent-row.child { padding-left: calc(var(--depth) * 18px); }
 .agent-line > .child-stop { flex: none; }
+/* Its model is under its name, whole: beside its Stop there was room for neither. */
+.agent-row.child .agent-btn .name > span:first-child { white-space: normal; }
+.agent-row.child .agent-btn .agent-model { display: block; overflow-wrap: anywhere; }
 .agent-asks { padding-left: 38px; }
 .agent-asks > [hidden] { display: none; }
 /* The agent tree (#121): its turn in a side thread, and its forks there, nested under its row. */

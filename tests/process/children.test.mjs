@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sweepChildren } from '../../server/child-close.mjs';
+import { sessionRoute } from '../../server/session-routes.mjs';
 import { git, setup, sleep, start, until } from './child-room.mjs';
 
 test('a child works from what its parent’s folder holds, in a worktree of its own, and its result wakes its parent once', async () => {
@@ -232,3 +233,25 @@ test('a child whose task ended as Postbox stopped closes at the next start, and 
   assert.deepEqual(o.people(), ['critic']);
   assert.equal(git(o.folder, 'worktree', 'list').trim().split('\n').length, 1);
 });
+
+for (const [path, method] of [
+  ['/remove', 'POST'],
+  ['', 'DELETE'],
+])
+  test(`the person removes a child with ${method} ${path || 'its session'}: its parent hears, and its work stays on its branch`, async () => {
+    const r = setup();
+    r.play.child.push(async (c) => {
+      writeFileSync(join(c.persona.folder, 'a.txt'), 'half done\n');
+      await new Promise((_, stop) => c.signal.addEventListener('abort', () => stop(c.signal.reason)));
+    });
+    start(r);
+    const name = (await until(r.child, 'the child')).handle;
+    const se = /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ x) => x.handle === name));
+    await until(() => r.turns.some((x) => x.who === 'child'), 'its turn');
+    await sleep(20);
+    assert.deepEqual((await sessionRoute(r.rt, `/api/sessions/${se.id}${path}`, method, {}))?.body, { handle: name });
+    await r.gone();
+    assert.equal(r.line().state, 'stopped');
+    await until(() => r.results().length === 1, 'the result');
+    assert.equal(git(r.folder, 'show', `postbox/${name}:a.txt`), 'half done\n');
+  });
