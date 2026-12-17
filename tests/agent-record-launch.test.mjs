@@ -21,7 +21,7 @@ for (const harness of ['claude', 'codex', 'antigravity']) {
     for (const key of recording) process.env[key] = 'record';
     process.env.POSTBOX_TEST_KEEP = env.POSTBOX_TEST_KEEP;
     try {
-      const options = { workRoot: root, spawnImpl };
+      const options = { workRoot: join(root, 'worktrees'), spawnImpl };
       let adapter;
       if (harness === 'claude') adapter = new ClaudeCodeAdapter(options);
       else if (harness === 'codex') adapter = new CodexAdapter(options);
