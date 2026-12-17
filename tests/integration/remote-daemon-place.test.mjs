@@ -65,6 +65,18 @@ test('#1614 a copy asked for twice with one id is made once, and closed once, wi
   assert.equal(git(folder, 'branch', '--list', 'postbox/calm-heron'), '');
 });
 
+test('#1614 a copy closed by a daemon that restarted before it could say so still has its branch named', async (t) => {
+  const { folder, ask } = await daemon(t);
+  const { place } = await ask({ id: 'o1', do: 'open', folder, name: 'n', branch: 'postbox/n-n' });
+  writeFileSync(join(place.dir, 'a.txt'), 'two\n');
+  const { left } = await ask({ id: 'c1', do: 'close', place, message: 'x' });
+  // Another id, as to a daemon that remembers no answer.
+  assert.deepEqual((await ask({ id: 'c2', do: 'close', place, message: 'x' })).left, left);
+  const other = (await ask({ id: 'o2', do: 'open', folder, name: 'm', branch: 'postbox/m-m' })).place;
+  await rm(other.dir, { recursive: true });
+  assert.match((await ask({ id: 'c3', do: 'close', place: other, message: 'x' })).left.why, /already gone/, 'one whose folder somebody deleted says that');
+});
+
 test('#1614 a folder with no repository has no copy, and a git that refuses says why', async (t) => {
   const { home, folder, ask } = await daemon(t);
   const open = { do: 'open', name: 'n', branch: 'postbox/n-n' };

@@ -98,6 +98,16 @@ async function copySettings(from, to) {
   await copyFile(join(from, LOCAL_SETTINGS), join(to, LOCAL_SETTINGS));
 }
 
+/** The files that differ between the snapshot and what a child left. @param {Git} git @param {string} at @param {string} base @param {string} head */
+const changedSince = async (git, at, base, head) => (await must(git, at, ['diff', '--name-only', '-z', base, head])).split('\0').filter(Boolean);
+
+/** @param {string} branch @param {string[]} changed */
+const leftOn = (branch, changed) => ({
+  branch: changed.length ? branch : null,
+  files: changed.slice(0, NAMED_FILES),
+  more: Math.max(0, changed.length - NAMED_FILES),
+});
+
 /**
  * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it
  * differs from the snapshot. If what it left can’t be committed, the worktree stays, and `why` says so: its work is there.
@@ -107,17 +117,22 @@ async function copySettings(from, to) {
  */
 export async function closePlace(place, { message, git = defaultGit }) {
   const { dir, repo, branch, base } = place;
-  if (!(await exists(dir))) return { branch: null, files: [], more: 0, why: 'its worktree was already gone' };
   try {
+    // Closed before, and the answer was lost, as when a daemon restarts: its branch, if it has one, still holds its work.
+    if (!(await exists(dir))) {
+      const kept = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      const changed = kept.code === 0 ? await changedSince(git, repo, base, kept.stdout.trim()) : [];
+      return changed.length ? leftOn(branch, changed) : { ...leftOn(branch, []), why: 'its worktree was already gone' };
+    }
     await must(git, dir, ['add', '-A']);
     if ((await git(dir, ['diff', '--cached', '--quiet'])).code !== 0) await must(git, dir, ['commit', '--no-verify', '-m', message], { env: IDENTITY });
     // Wherever the child left HEAD: what it committed on another branch, or on none, is its work too.
     const head = await must(git, dir, ['rev-parse', 'HEAD']);
-    const changed = (await must(git, dir, ['diff', '--name-only', '-z', base, head])).split('\0').filter(Boolean);
+    const changed = await changedSince(git, dir, base, head);
     await removeWorktree(git, repo, dir);
     await must(git, repo, ['branch', '--force', branch, head]);
     if (!changed.length) await git(repo, ['branch', '-D', branch]);
-    return { branch: changed.length ? branch : null, files: changed.slice(0, NAMED_FILES), more: Math.max(0, changed.length - NAMED_FILES) };
+    return leftOn(branch, changed);
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
   }
