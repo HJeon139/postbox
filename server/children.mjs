@@ -6,9 +6,12 @@
 // shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation.
 
+import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
+import { wrongArgs } from './child-args.mjs';
 import { grantsOf } from './child-grants.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
+import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
 import { startFolder } from './child-start-folder.mjs';
@@ -39,17 +42,18 @@ function whyNot(persona, turn) {
  * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string, harness?: string, here?: boolean }} args  here: in its parent’s folder
  *   itself, where what git ignores is too, such as installed packages
  */
-export async function startAgent(rt, sessionId, turn, { task, model, harness, here } = {}) {
+export async function startAgent(rt, sessionId, turn, args = {}) {
+  const { task, model, harness, here } = args;
   const se = rt.store.pending.session(sessionId);
   const parent = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
-  const no = whyNot(parent, turn);
+  const no = whyNot(parent, turn) ?? wrongArgs(args);
   if (no) return refused(no);
   const text = String(task ?? '').trim();
   if (!text) return refused('Say what the agent should do, in `task`. It sees only that, not this conversation.');
   const long = tooLongToSend('A task', text);
   if (long) return long;
   const backend = String(harness || parent.backend);
-  const cant = cantRunOn(rt, backend, parent);
+  const cant = cantRunOn(rt, backend, parent) ?? (await cantUse(rt, backend, parent, model));
   if (cant) return refused(`No agent started. ${cant}`);
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
   // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
@@ -137,10 +141,10 @@ function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder,
   });
   rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
   const where = place
-    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.`
+    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it${backend === parent.backend ? '' : `, on ${harnessName(backend)}`}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
+    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} Its result comes to you as a message and wakes you, so don’t wait or check: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.`,
   };
 }

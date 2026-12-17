@@ -84,7 +84,7 @@ const effortWord = (e) => (Object.hasOwn(EFFORT_WORDS, e) ? EFFORT_WORDS[e] : St
 
 const BEDROCK_PREFIX = /^(?:[a-z0-9-]+\.)?anthropic\./;
 /** Strips a trailing context suffix (`[1m]`), and for Bedrock IDs an `<region>.anthropic.` or `anthropic.` prefix and `-v1:0` version. */
-const bareModel = (id) => {
+export const bareModel = (id) => {
   const s = String(id ?? '')
     .trim()
     .toLowerCase()

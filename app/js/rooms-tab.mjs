@@ -24,7 +24,7 @@ const openProject = () => {
   const r = /** @type {any} */ (route());
   return S().threads[r?.threadId]?.projectId ?? r?.projectId ?? Object.keys(S().projects)[0];
 };
-const agentsIn = (/** @type {string} */ id) => sessionsOf(id).filter((/** @type {any} */ se) => !se.retiredFork && !childOf(se)); // a temporary agent comes and goes by itself
+const agentsIn = (/** @type {string} */ id) => sessionsOf(id).filter((/** @type {any} */ se) => !se.retiredFork);
 
 /**
  * @param {() => void} paint @param {(...actions: any[]) => null} setFoot @param {Record<string, any>} at  the room being edited, and the picks
@@ -178,7 +178,8 @@ function membersList(/** @type {any} */ t, /** @type {() => void} */ paint, /** 
   const whyNot = (/** @type {any} */ r) => {
     if (!r) return 'Pick a member first.';
     if (r.key.startsWith('pn_')) return 'A person of this Postbox is in every room. Only an agent is added to a room or removed from it.';
-    return here.length < 2 ? 'A room keeps at least one agent. Add another first, or delete the room.' : '';
+    if (childOf(S().sessions[r.key])) return '';
+    return here.filter((/** @type {any} */ se) => !childOf(se)).length < 2 ? 'A room keeps at least one agent. Add another first, or delete the room.' : '';
   };
   return pickList({
     label: `Members of ${t.title}`,
@@ -189,7 +190,7 @@ function membersList(/** @type {any} */ t, /** @type {() => void} */ paint, /** 
       ...here.map((/** @type {any} */ se) => ({
         key: se.id,
         name: `@${se.handle}`,
-        marks: [mockMarker(se), h('span.small.dim', 'agent')],
+        marks: [mockMarker(se), h('span.small.dim', childOf(se) ? 'temporary agent' : 'agent')],
         facts: [S().personas[se.personaId]?.description, liveFacts(se.id)],
       })),
       ...everyone.map((/** @type {any} */ p) => ({

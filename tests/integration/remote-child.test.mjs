@@ -50,7 +50,7 @@ test('#1614 an agent on a host starts a temporary one there, in a copy of its fo
     p.rt.sendMessage(p.t.id, { text: 'Hand it on. standin:child' });
     const started = await ran('started');
     assert.equal(started.isError, false, started.text);
-    assert.match(started.text, /^Started [a-z-]+ on it\. It works in its own copy of your folder/);
+    assert.match(started.text, /^Started [a-z-]+ on it, on [A-Za-z ]+ with [^ ]+( [^ ]+)?\. It works in its own copy of your folder/);
     const edit = await ran('edit');
     assert.ok(edit.cwd.includes('/postbox-work/children/'), edit.cwd);
     assert.equal(edit.had, 'one\ntwo\n', 'its parent’s uncommitted work is in its copy');

@@ -63,7 +63,6 @@ function watchIdleStop(rt, sessionId, execution) {
       `@${rt.s.sessions[sessionId]?.handle ?? sessionId}’s stopped background process hadn’t ended after ${STOP_WATCHDOG_MS / 1000} s, so Postbox stopped waiting for it.`,
     );
     rt.running.closeExecution(sessionId, execution);
-    execution.exit();
     endLiveProcess(rt, sessionId);
     const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
     if (se?.state === 'stopping' && !rt.turns.has(sessionId)) rt.sessions.update(sessionId, { state: 'idle', currentStep: '' });

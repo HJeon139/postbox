@@ -53,6 +53,3 @@ export function paintChild(row, se, depth) {
   stop.hidden = !childOf(se);
   stop.setAttribute('aria-label', `Stop ${se.handle}`);
 }
-
-/** Opens a child’s thread, where its work is. @param {any} se */
-export const openChild = (se) => navigate(hrefOf(childOf(se).topicId));

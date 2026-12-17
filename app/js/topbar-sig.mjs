@@ -4,13 +4,16 @@
 // goes stale (tests/browser/topbar-cost.spec.mjs changes each part in turn). It covers only what the bar draws: the
 // bar’s handlers read the state when they run (the places menu, the conversation’s menu, the rail toggle).
 
+import { childOf } from './child-agents.mjs';
 import { needsYou, S } from './client.mjs';
 
 /**
  * A conversation’s agents that are here: in the state, and not a retired fork (#228). A stored conversation with no
  * list of members has none, as sessionsOf reads it: the top bar’s read of it stopped the page from loading (#2094).
+ * A temporary agent (#1614) isn’t counted: the view is drawn again when these change, and one that came or went took
+ * the thread you had open with it, though only the Agents section shows it.
  */
-export const liveMembers = (t) => (t.members ?? []).filter((id) => S().sessions[id] && !S().sessions[id].retiredFork).join(',');
+export const liveMembers = (t) => (t.members ?? []).filter((id) => S().sessions[id] && !S().sessions[id].retiredFork && !childOf(S().sessions[id])).join(',');
 
 /**
  * What the top bar shows for the view it’s drawn for, as one string.

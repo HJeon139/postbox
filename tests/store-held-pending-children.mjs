@@ -6,6 +6,7 @@ export const CHILD_PENDING = {
   'child-close.mjs': [
     'settleChild',
     'settleChild',
+    'whyFailed',
     'lastWords',
     'closeChild',
     'closeChild',
@@ -14,6 +15,8 @@ export const CHILD_PENDING = {
     'closeChild',
     'turnAway',
     'stopWaiting',
+    'removeChild',
+    'removeChild',
     'mentionsGone',
     'listenChildren',
     'listenChildren',
