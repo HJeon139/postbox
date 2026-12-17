@@ -91,7 +91,7 @@ const PLACED = {
   'review-moves.mjs': 1, // a yield between batches of threads a revision places (#2217): no store; the change is refused after it while closed
   'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
-  'turn-quota.mjs': 1, // a wake at a quota’s reset (#442): the turn it may start is held while the store is closed
+  'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
   'turn-stop.mjs': 2, // the stop watchdog (turnExited defers); the shutdown’s Stop grace wait for turns
   'turn-work.mjs': 1, // a permission prompt’s wait for its call’s line (#353): memory only, no store

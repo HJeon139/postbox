@@ -5,10 +5,12 @@
 // (designs/architecture/remote-hosts.md; the `backend@host` key of designs/architecture/adapters.md), so every agent
 // of that backend there is marked out of quota: none is woken into a turn that would fail the same way. Only the
 // person’s own message tries again before the reset (Delivery’s canStart). A turn on that quota that ends well
-// clears the mark on all of them, and lets the next run-out notify again; a turn that only starts clears nothing.
+// clears the mark on all of them, and lets the next run-out notify again; a turn that only starts clears nothing. Once
+// it’s back, what it cut off goes again by itself (quota-again.mjs, #2344).
 
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { quotaKeyOf } from '../shared/quota-key.mjs';
+import { goAgain } from './quota-again.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** Whose quota a persona’s turns use (shared/quota-key.mjs). */
@@ -45,6 +47,24 @@ function resetOf(rt, key) {
   return full.length && full.every((/** @type {any} */ w) => w.resetsAt) ? Math.max(...full.map((/** @type {any} */ w) => w.resetsAt)) : null;
 }
 
+/** The shortest wait before a quota that was refused again after its reset is tried, doubled at each try, and the longest. */
+const AGAIN_MS = 60_000;
+const AGAIN_MAX_MS = 60 * 60_000;
+
+/**
+ * When to try next: at the reset, as the harness or its usage says. One refused again once its reset had passed was told
+ * a wrong time, by a clock that differs or an old report, so it waits longer at each try: not at once, over and over, and
+ * never not at all (#2344). @param {any} was  the session’s mark until now @param {number | null} until
+ * @param {number} now @returns {{ until: number | null, tries?: number }}
+ */
+function nextTry(was, until, now) {
+  const passed = Boolean(was?.until) && was.until <= now;
+  const tries = passed ? (was.tries ?? 0) + 1 : (was?.tries ?? 0);
+  if (!tries && (until === null || until > now)) return { until };
+  const least = now + Math.min(AGAIN_MAX_MS, AGAIN_MS * 2 ** Math.max(0, tries - 1));
+  return { until: Math.max(until ?? 0, least), tries };
+}
+
 /**
  * The session ran out of quota: every agent on that quota is out of it, the notice for the quota, once, and a
  * wake at the reset. Returns the session’s `quota`, which its own failure records. @param {any} rt @param {any} se
@@ -52,19 +72,20 @@ function resetOf(rt, key) {
  */
 export function outOfQuota(rt, se, said, threadId) {
   const key = quotaKey(rt, se);
-  const until = said ?? resetOf(rt, key);
-  for (const other of sessionsOn(rt, key)) if (other.id !== se.id) rt.sessions.update(other.id, { quota: { until } });
+  const quota = nextTry(rt.store.pending.session(se.id)?.quota, said ?? resetOf(rt, key), Date.now());
+  const { until } = quota;
+  for (const other of sessionsOn(rt, key)) if (other.id !== se.id) rt.sessions.update(other.id, { quota });
   const noticed = rt.turnService.quotaNoticed;
   if (!noticed.has(key)) {
     noticed.add(key);
     const name = quotaName(rt, se);
     const text = until
-      ? `Its agents can work again at ${new Date(until).toLocaleString('en-US', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}, or when you send them a message.`
-      : `${name} didn’t say when it resets, so Postbox doesn’t know when. Its agents try again when you send them a message.`;
+      ? `Its agents go on by themselves at ${new Date(until).toLocaleString('en-US', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}, or when you send them a message.`
+      : `${name} didn’t say when it resets, so Postbox doesn’t know when. Its agents go on once one of them can work again, or try when you send them a message.`;
     rt.threads.notify('info', se, `${name} is out of quota`, text, threadId);
   }
   armReset(rt, key, until);
-  return { until };
+  return quota;
 }
 
 /**
@@ -85,7 +106,7 @@ function armReset(rt, key, until, now = Date.now()) {
       // millisecond ticking between two reads can’t drop it.
       const at = Date.now();
       if (at < until) return armReset(rt, key, until, at);
-      for (const se of sessionsOn(rt, key)) rt.delivery.wake(se.id);
+      for (const se of sessionsOn(rt, key)) void goAgain(rt, se.id);
     },
     Math.min(until - now, 2 ** 31 - 1),
   );
@@ -93,12 +114,13 @@ function armReset(rt, key, until, now = Date.now()) {
   rt.watchdogs.add(timer);
 }
 
-/** After a restart: a wake at each reset the sessions still wait for. @param {any} rt */
+/** After a restart: a wake at each reset the sessions still wait for, and now for one that passed meanwhile. @param {any} rt */
 export function armQuotaResets(rt) {
   const resets = new Map();
   for (const se of Object.values(rt.s.sessions)) {
     const until = se.quota?.until;
     if (until && until > Date.now()) resets.set(`${quotaKey(rt, se)} ${until}`, [quotaKey(rt, se), until]);
+    else if (se.quotaCut?.length) void goAgain(rt, se.id);
   }
   for (const [key, until] of resets.values()) armReset(rt, key, until);
 }
@@ -113,7 +135,8 @@ export function quotaBack(rt, se) {
   for (const other of sessionsOn(rt, key))
     if (other.quota) {
       rt.sessions.update(other.id, { quota: null });
-      rt.delivery.wake(other.id);
+      // Once the turn that showed it has settled: it may be this agent’s own.
+      queueMicrotask(() => void goAgain(rt, other.id));
     }
 }
 
@@ -130,6 +153,6 @@ export function quotaMoved(rt, persona, was) {
   for (const se of Object.values(rt.store.pending.sessions()))
     if (mine(se) && !se.retiredFork && (se.quota || there)) {
       rt.sessions.update(se.id, { quota: there });
-      if (!there) rt.delivery.wake(se.id);
+      if (!there) void goAgain(rt, se.id);
     }
 }

@@ -73,6 +73,19 @@ So Kiro gets no bar. Antigravity’s adapter asks `/usage` as a turn starts, at 
 
 **Revisit when** Kiro reports a limit or what remains, Antigravity puts its usage in its turn stream (then the extra `/usage` run can go), a harness reports a quota per model that the person needs to see apart, or the first real Claude events show `utilization` on another scale.
 
+## Quota back: what it cut off goes again
+
+**Decision** (the owner, 16 December 2026, for [#2344](https://github.com/HJeon139/postbox/issues/2344)). A turn refused for quota goes again by itself once the quota is back, so a room left to run doesn’t stop until the person returns. Before, only messages that came later started then, and the work that was cut off stayed with its failed reply.
+
+- **When:** at the reset, as the harness gave it or its usage last said, or as soon as a turn on that quota ends well. With no reset known, only the second.
+- **What:** every refused reply, oldest first, through the person’s own Retry ([`server/quota-again.mjs`](../../server/quota-again.mjs)). They’re kept on the session, so a restart loses none. All are kept, unlike a provider’s failure below, since a message the person sends while the quota is out is refused too.
+- **What the agent is told:** that it was cut off, not to repeat what it has finished since, and the calls it had started, to check first.
+- **What stops it:** Dismiss on the reply, or the person’s own Retry.
+- **A reset that was wrong,** as by a clock that differs, is tried again after 1 minute, then 2, 4 and so on, up to an hour.
+- **Not a turn Claude Code started itself,** which was asked nothing. A scheduled wake’s turn goes again too.
+
+**Revisit when** a room shows agents repeating work they had finished.
+
 ## A provider’s passing failure: the turn goes again on its own
 
 **Decision** (23 November 2026, for [#1713](https://github.com/HJeon139/postbox/issues/1713)). When a harness reports that its provider failed in a way that passes, such as 529 Overloaded or 429, the turn goes again on its own after 30 s, 2 min and 8 min ([`shared/limits.mjs`](../../shared/limits.mjs), `TRANSIENT_RETRY`). The adapter marks the error from the harness’s own status field (Claude Code’s `api_error_status`), never from its words ([`server/harness-failure.mjs`](../../server/harness-failure.mjs), `withTransient`). While it waits, the agent’s row says when it retries, its reply says so without an alert, and nothing asks the person, who could do no more than Retry (#1218’s rule). A turn that had started a tool goes again too, told first to check what those calls changed or sent. A scheduled wake’s turn isn’t retried this way. Once three tries in a row fail, Postbox stops: the agent needs the person, with the usual alert and notice, as nothing else would start it again (the owner’s decision), and the agents whose messages it took hear so in the room.

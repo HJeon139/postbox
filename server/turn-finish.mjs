@@ -6,6 +6,7 @@
 import { emptyReply, endedWithoutReply } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
 import { liveEnd } from './live-buffer.mjs';
+import { keepCut } from './quota-again.mjs';
 import { neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
 import { askedOf, replyMarks } from './turn-marks.mjs';
@@ -116,8 +117,10 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
     finishedAt: Date.now(),
     stopAsk: null,
   });
-  if (quota) rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
-  else if (transient) afterTransient(rt, se, turn, transient, target);
+  if (quota) {
+    rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
+    keepCut(rt, turn, target);
+  } else if (transient) afterTransient(rt, se, turn, transient, target);
   if (!quota && !waits && !wake && !cli) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
 }
 

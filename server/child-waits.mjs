@@ -4,6 +4,7 @@
 
 import { stoppedBy } from './entry-starts.mjs';
 import { clip } from './helpers.mjs';
+import { cutOffOf } from './quota-again.mjs';
 import { didNoWork } from './reply-back.mjs';
 
 /** @typedef {{ what: string, tell: boolean }} Waits  in words for its parent, and whether its parent should hear */
@@ -100,6 +101,8 @@ function answering(rt, se, persona) {
  */
 export function waitsFor(rt, se, persona) {
   if (se.quota?.until > Date.now()) return { what: `its quota, ${stoppedBy(se)}`, tell: true };
+  // Its quota is back, and its task goes again now (quota-again.mjs). With no reset known, nothing says when: it failed.
+  if (se.quota?.until && cutOffOf(rt, se).length) return { what: 'its next turn', tell: false };
   if (se.needs && se.needs.kind !== 'failed') return { what: `the person: ${clip(String(se.needs.text ?? 'an answer'), 160)}`, tell: true };
   if (se.remoteTurn?.resume) return { what: 'its host, to go on with its turn there', tell: true };
   if (se.autoRetry || se.wakeRetry) return { what: 'its provider, to try again', tell: false };
@@ -107,13 +110,6 @@ export function waitsFor(rt, se, persona) {
   if (wakes.some((/** @type {any} */ sc) => sc.sessionId === se.id)) return { what: 'a wake it set', tell: true };
   if (rt.delivery.waiting(se.id).some((/** @type {any} */ e) => !UNASKED.has(e.source))) return { what: 'its next turn', tell: false };
   return answering(rt, se, persona);
-}
-
-/** A child out of quota goes on with its task at the reset: this waits in its inbox until then. @param {any} rt @param {any} se @param {any} child */
-export function goOnAtReset(rt, se, child) {
-  const text = 'Your quota is back. Go on with your task from where you stopped.';
-  const retryId = `quota:${se.quota.until}`;
-  rt.delivery.send({ sessionId: se.id, threadId: child.topicId, source: 'check', text, message: { kind: 'notice', text }, retryId });
 }
 
 /**

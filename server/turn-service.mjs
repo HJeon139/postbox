@@ -7,6 +7,7 @@
 // what a turn reads is a service.
 
 import { sendEntryAlone } from './entry-queue.mjs';
+import { goAgain } from './quota-again.mjs';
 import { deliver, retry, takeQueued } from './turn-run.mjs';
 import { startFromEntries } from './turns.mjs';
 
@@ -71,6 +72,11 @@ export class Turns {
    */
   retry(threadId, itemId, onSend) {
     return retry(this.rt, threadId, itemId, onSend);
+  }
+
+  /** An agent’s quota may be back: what it cut off goes again (quota-again.mjs, #2344). @param {string} sessionId */
+  quotaAgain(sessionId) {
+    return goAgain(this.rt, sessionId);
   }
 
   /**

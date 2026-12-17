@@ -28,9 +28,11 @@ async function waitingForQuota(until) {
   return s;
 }
 
-/** The ask, then the mention, each started with nobody pressing anything. @param {any} s */
+/** What the quota cut off (#2344), the ask, then the mention, each started with nobody pressing anything. @param {any} s */
 async function bothStart(s, heard = s.heard, before = 2) {
-  const given = () => began(heard, 'perf').slice(before);
+  const given = () => began(heard, 'perf').slice(before + 1);
+  assert.match(JSON.stringify(began(heard, 'perf')[before]), /@perf go on/, 'the turn it cut off goes first');
+  await s.end('perf');
   assert.equal(given()[0]?.event?.action, 'rereview', 'the ask starts');
   await s.end('perf');
   assert.match(JSON.stringify(given().slice(1)), /Is the build green/, 'and so does what waited behind it');
@@ -65,10 +67,13 @@ test('3a.24a started again after the reset has passed, Postbox starts what waite
   const again = heldTurns(s.store);
   again.rt.drainAll();
   await s.settle();
-  assert.equal(began(again.heard, 'perf')[0]?.event?.action, 'rereview');
+  assert.match(JSON.stringify(began(again.heard, 'perf')[0]), /@perf go on/);
   again.open.get('perf')?.();
   await s.settle();
-  assert.match(JSON.stringify(began(again.heard, 'perf').slice(1)), /Is the build green/);
+  assert.equal(began(again.heard, 'perf')[1]?.event?.action, 'rereview');
+  again.open.get('perf')?.();
+  await s.settle();
+  assert.match(JSON.stringify(began(again.heard, 'perf').slice(2)), /Is the build green/);
   for (const end of again.open.values()) end();
   await s.settle();
 });

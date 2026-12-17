@@ -17,8 +17,6 @@ export const CHILD_PENDING = {
     'mentionsGone',
     'listenChildren',
     'listenChildren',
-    'listenChildren',
-    'listenChildren',
     'listenTasksOver',
     'sweepChildren',
   ],
