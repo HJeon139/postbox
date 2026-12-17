@@ -177,7 +177,7 @@ Without the redirect, an agent asked to “use a subagent” used its own, with 
 | | Before | Now |
 |---|---|---|
 | An agent’s row | 47 px | 32 px |
-| First line | Name and state | Name and the model it’s set to. The ring shows the state, and it’s in words on hover and for a screen reader |
+| First line | Name and state | Name and the model it’s set to, which a child has under its name, whole, since its Stop leaves no room. The ring shows the state, and it’s in words on hover and for a screen reader |
 | Second line | Always: the model and effort | Only when there’s something to read: what it needs from the person, when its quota comes back, its host, or that its last turn ran on another model or effort than it’s set to (#60) |
 | The ring | Its context and state | The same, larger, with the harness’s mark in the middle |
 | The effort | On the row | On hover, in the row’s name for a screen reader, and on the Personas page |

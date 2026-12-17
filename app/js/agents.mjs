@@ -157,7 +157,7 @@ function paintRow(n, se, depth, fresh = false) {
     // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614), or “mock” for a scripted one. Its state is its ring, and in
     // words for a screen reader and on hover, with its harness and effort. A second line is only for what there is to
     // read, such as that its last turn ran on others than it’s set to (#60).
-    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), h('span.agent-model', ` · ${model}`)),
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), h('span.agent-model', childOf(se) ? model : ` · ${model}`)),
     h('span.agent-state.sr-only', ` · ${state}`),
     harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
     differs ? h('span.sub', runs) : null,

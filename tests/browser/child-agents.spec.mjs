@@ -122,6 +122,23 @@ test('its name opens its settings, as any agent’s does: its model changes ther
   expect(children()).toEqual([]);
 });
 
+test('its row shows its whole model, under its name', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const name = await started(page);
+  const { personaId } = arrange.agentIn(app.rt, room.id, name);
+  const model = rowOf(page, name).locator('.agent-model');
+  for (const id of ['claude-haiku-5-5', 'gemini-4-hydrogen-xhigh']) {
+    app.store.emit('persona', { ...app.store.state.personas[personaId], backend: 'antigravity-cli', model: id });
+    await expect(model).toContainText(/Haiku 5\.5|gemini-4-hydrogen-xhigh/);
+    const cut = await rowOf(page, name).evaluate((row) =>
+      [...row.querySelectorAll('.name > span:first-child, .agent-model')].some((el) => el.scrollWidth > el.clientWidth),
+    );
+    expect(cut, `${id} cut off`).toBe(false);
+    const [text, stop] = await Promise.all([model.boundingBox(), rowOf(page, name).locator('.child-stop').boundingBox()]);
+    expect(/** @type {any} */ (text).x + /** @type {any} */ (text).width).toBeLessThanOrEqual(/** @type {any} */ (stop).x);
+  }
+});
+
 test('its room’s Members list has it, and − removes it', async ({ page }) => {
   const name = await started(page);
   await expect(rowOf(page, name)).toBeVisible(); // the page has it, with its events late too
