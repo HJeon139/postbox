@@ -4,6 +4,7 @@
 import { appendFile, chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { lagActionOf, lagMethodOf, lagRoutePattern } from './lag-names.mjs';
 
 export const LAG_THRESHOLD_MS = 500;
 const DEFAULT_MAX_BYTES = 1024 * 1024;
@@ -11,57 +12,6 @@ const DEFAULT_TICK_MS = 200;
 
 /** Maps a store event object delivered to listeners to the timestamp when store.emit() created it. @type {WeakMap<object, number>} */
 export const eventMadeAt = new WeakMap();
-
-export const LAG_ACTIONS = new Set(['switch-project', 'open-conversation', 'open-thread', 'close-thread', 'send', 'type', 'page-transcript', 'answer-block']);
-
-export const LAG_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS', 'PATCH']);
-
-/** Keep only allowed action names; anything else becomes 'other' so no caller text reaches the log. @param {unknown} v */
-export function lagActionOf(v) {
-  return typeof v === 'string' && LAG_ACTIONS.has(v) ? v : 'other';
-}
-
-/** Keep only standard HTTP method names; anything else becomes 'OTHER' so no caller text reaches the log. @param {unknown} v */
-export function lagMethodOf(v) {
-  const m = typeof v === 'string' ? v.toUpperCase() : '';
-  return LAG_METHODS.has(m) ? m : 'OTHER';
-}
-
-/** @type {readonly [RegExp, string][]} */
-const ROUTE_PATTERNS = [
-  [/^\/$/, '/'],
-  [/^\/index\.html$/, '/index.html'],
-  [/^\/health$/, '/health'],
-  [/^\/mcp$/, '/mcp'],
-  [/^\/favicon\.svg$/, '/favicon.svg'],
-  [/^\/media\/.+$/, '/media/:file'],
-  [/^\/sandbox\/app\/[^/]+\/[^/]+$/, '/sandbox/app/:id/:version'],
-  [/^\/sandbox\/diagram\/[^/]+$/, '/sandbox/diagram/:id'],
-  [/^\/api\/state$/, '/api/state'],
-  [/^\/api\/stream$/, '/api/stream'],
-  [/^\/api\/permissions$/, '/api/permissions'],
-  [/^\/api\/store\/retry$/, '/api/store/retry'],
-  [/^\/api\/threads\/[^/]+\/work\/git$/, '/api/threads/:id/work/git'],
-  [/^\/api\/threads\/[^/]+\/work\/files\/[^/]+\/diff$/, '/api/threads/:id/work/files/:file/diff'],
-  [/^\/api\/threads\/[^/]+\/work\/commands\/[^/]+\/output$/, '/api/threads/:id/work/commands/:id/output'],
-  [/^\/api\/threads\/[^/]+\/(.+)$/, '/api/threads/:id/:rest'],
-  [/^\/api\/threads\/[^/]+$/, '/api/threads/:id'],
-  [/^\/api\/conversations\/[^/]+$/, '/api/conversations/:id'],
-  [/^\/api\/sessions\/[^/]+$/, '/api/sessions/:id'],
-  [/^\/api\/projects\/[^/]+$/, '/api/projects/:id'],
-  [/^\/api\/personas\/[^/]+$/, '/api/personas/:id'],
-  [/^\/api\/assets\/[^/]+$/, '/api/assets/:id'],
-  [/^\/api\/apps\/[^/]+$/, '/api/apps/:id'],
-  [/^\/api\/[^/]+$/, '/api/:route'],
-];
-
-/** Normalizes a URL pathname to a fixed route pattern so no query strings or ids reach the log. @param {string} path */
-export function lagRoutePattern(path) {
-  const clean = String(path || '/').split('?')[0];
-  for (const [re, pattern] of ROUTE_PATTERNS) if (re.test(clean)) return pattern;
-  if (clean.startsWith('/app/')) return '/app/:asset';
-  return '/other';
-}
 
 /** Drops oldest lines until the newline-joined UTF-8 byte length fits `maxBytes` (keeping at least the newest line). */
 function trimLines(lines, maxBytes) {
@@ -129,11 +79,14 @@ function countResponseBytes(res, add) {
   }
 }
 
+/** Requests that stay open by design: the live stream, and an agent’s tool call, which may wait for the person’s answer. */
+const WAITS = new Set(['/api/stream', '/mcp']);
+
 /** Builds the request tracker for createLagLog. */
 function makeRequestTracker({ active, now, thresholdMs, write, isOff }) {
   return (/** @type {any} */ req, /** @type {any} */ res, /** @type {() => Promise<void>} */ fn) => {
     const route = lagRoutePattern(String(req.url ?? '/'));
-    if (isOff() || route === '/api/stream') return fn();
+    if (isOff() || WAITS.has(route)) return fn();
     const entry = {
       route,
       action: lagActionOf(req.headers?.['x-postbox-action']),
@@ -179,8 +132,10 @@ function makeStallChecker({ loop, active, store, streams, now, thresholdMs, writ
     if (isOff() || !loop) return;
     try {
       const ms = Number(loop.max) / 1e6;
-      loop.reset?.();
+      // Cleared only once a stall is written: cleared at each check, it missed one that starts before its next sample, as
+      // work from a timer that goes off with this one does.
       if (!Number.isFinite(ms) || ms < thresholdMs) return;
+      loop.reset?.();
       const current = [...active].at(-1) ?? null;
       write({
         kind: 'stall',
