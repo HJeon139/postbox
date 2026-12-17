@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sessionOf, setup, turnsOf, until } from './child-room.mjs';
+import { git, sessionOf, setup, turnsOf, until } from './child-room.mjs';
 
 /** @critic writes to @planner while it works, and @planner then hands the message over. @param {(c: any) => any} child @param {{ stop?: boolean }} [o] */
 async function handed(child) {
@@ -61,12 +61,13 @@ test('#2417 one that changes files, or fails, wakes its agent as any does, and w
     const { r, read } = await handed(child);
     await r.gone();
     await until(() => r.results().length === 1, 'its agent to hear');
+    assert.match(r.results()[0], /critic hasn’t heard this, and still waits for an answer to the message you handed over \[it_[^\]]+\]/);
     assert.ok(!read('critic').some((m) => /answered for planner/.test(m)));
   }
 });
 
-test('#2417 the person’s message, one that doesn’t wait, and a temporary agent’s question can’t be handed over', async () => {
-  const r = setup();
+/** What each start answers, as @planner hands over what waits for it. @param {any} r @param {(r: any) => Promise<any>} write @param {(ids: string[]) => string[]} which */
+async function starts(r, write, which) {
   /** @type {any[]} */
   const said = [];
   let go = () => {};
@@ -76,17 +77,66 @@ test('#2417 the person’s message, one that doesn’t wait, and a temporary age
     await new Promise((done) => {
       go = () => done(undefined);
     });
-    const [e] = r.rt.delivery.waiting(sessionOf(r, 'planner').id);
-    for (const message of [e.itemId, 'it_none']) said.push(await c.tools.start_agent({ task: 'Answer it.', message }));
-    c.text('No.');
+    const waiting = r.rt.delivery.waiting(sessionOf(r, 'planner').id).map((/** @type {any} */ e) => e.itemId);
+    said.push(...(await Promise.all(which(waiting).map((message) => c.tools.start_agent({ task: 'Answer it.', message })))));
+    c.text('So.');
   });
   r.rt.sendMessage(r.t.id, { text: '@planner go' });
   await until(() => began, 'its turn');
-  r.rt.sendMessage(r.t.id, { text: '@planner and this' });
+  await write(r);
+  await until(() => r.rt.delivery.waiting(sessionOf(r, 'planner').id).length, 'it to wait');
   go();
-  await until(() => said.length === 2, 'the answers');
+  await until(() => said.length, 'the answers');
+  return said;
+}
+
+test('#2417 the person’s message, and one that doesn’t wait, can’t be handed over', async () => {
+  const r = setup();
+  const said = await starts(
+    r,
+    async () => r.rt.sendMessage(r.t.id, { text: '@planner and this' }),
+    ([id]) => [id, 'it_none'],
+  );
   assert.match(said[0].message, /The person wrote that to you, so answer it yourself/);
   assert.match(said[1].message, /No message it_none waits for you/);
   assert.equal(r.child(), undefined);
   assert.equal(r.rt.delivery.inbox(sessionOf(r, 'planner').id).at(-1).source, 'person');
+});
+
+test('#2417 nor can a temporary agent’s question: it would leave before the answer', async () => {
+  const r = setup();
+  let asked = false;
+  r.play.critic.push(async (/** @type {any} */ c) => {
+    await c.tools.start_agent({ task: 'Ask planner.' });
+    c.text('On it.');
+  });
+  r.play.child.push(async (/** @type {any} */ c) => {
+    asked = true;
+    c.text('@planner which index?');
+  });
+  const said = await starts(
+    r,
+    async () => {
+      r.rt.sendMessage(r.t.id, { text: '@critic start one' });
+      await until(() => asked, 'its question');
+    },
+    ([id]) => [id],
+  );
+  assert.equal(said[0].ok, false);
+  assert.match(said[0].message, /is a temporary agent that waits for your own answer/);
+});
+
+test('#2417 a message handed over twice at once starts one agent, and the other is told why not', async () => {
+  const r = setup();
+  r.play.critic.push(async (/** @type {any} */ c) => c.text('@planner which index?'));
+  const said = await starts(
+    r,
+    async () => r.rt.sendMessage(r.t.id, { text: '@critic ask' }),
+    ([id]) => [id, id],
+  );
+  assert.deepEqual(said.map((x) => x.ok).sort(), [false, true]);
+  assert.match(said.find((x) => !x.ok).message, /No message it_[^ ]+ waits for you/);
+  await r.gone();
+  assert.equal(turnsOf(r, 'child').length, 1);
+  assert.equal(git(r.folder, 'worktree', 'list').trim().split('\n').length, 1, 'and its folder went');
 });

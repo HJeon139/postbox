@@ -30,10 +30,16 @@ export function taskWith(rt, task, entry) {
   return `${task}\n\nThe message, which ${entry.from} wrote to the agent that started you, and which your result answers:\n\n${failedNote(it)}${String(it?.text ?? '')}`;
 }
 
-/** The message is the child’s now, so it starts no turn of its agent’s. What the child keeps of it. @param {any} rt @param {any} entry */
-export function handOver(rt, entry) {
-  rt.delivery.deliveredNow([entry]);
-  return { from: entry.from, threadId: entry.threadId, itemId: entry.itemId };
+/** What a child keeps of the message it answers. @param {any} entry */
+export const handedOf = (entry) => ({ from: entry.from, threadId: entry.threadId, itemId: entry.itemId });
+
+/**
+ * What its agent hears besides, when the child’s answer didn’t go to who wrote, or '': the message has left its queue, so
+ * nothing else would say that they still wait. @param {any} rt @param {any} child @returns {string}
+ */
+export function stillOwed(rt, { handed, by }) {
+  if (!handed || !rt.store.pending.session(by) || !senderOf(rt, by, handed.from)) return '';
+  return `\n\n${handed.from} hasn’t heard this, and still waits for an answer to the message you handed over [${handed.itemId}]. Answer it with an @-mention.`;
 }
 
 /**

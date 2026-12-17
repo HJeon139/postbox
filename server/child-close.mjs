@@ -4,7 +4,7 @@
 
 import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
-import { answered } from './child-handed.mjs';
+import { answered, stillOwed } from './child-handed.mjs';
 import { closeAt } from './child-places.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
@@ -107,7 +107,7 @@ export async function closeChild(rt, se, persona, how, why = '') {
     turnAway(rt, se, child);
     if (how !== 'quiet' && rt.store.pending.session(child.by) && !answered(rt, se, child, { how, said, branch: left?.branch })) {
       const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
-      const text = `${HOW[how](se.handle, why)}${words}${work}`;
+      const text = `${HOW[how](se.handle, why)}${words}${work}${stillOwed(rt, child)}`;
       rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}` });
     }
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.

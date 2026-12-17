@@ -10,7 +10,7 @@ import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { children, grantsOf } from './child-grants.mjs';
-import { handOver, taskWith, toHand } from './child-handed.mjs';
+import { handedOf, taskWith, toHand } from './child-handed.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
@@ -69,11 +69,13 @@ export async function startAgent(rt, sessionId, turn, args = {}) {
     const folder = await folderAt(rt, parent, project);
     const place = folder && here !== true ? await openAt(rt, parent, { folder, name: `${conv.id}-${name}`, branch: `postbox/${name}` }) : null;
     // The worktree took a moment: the turn may have been stopped, or the agent removed, meanwhile.
-    if (turn.closed || rt.closing || !rt.store.pending.session(sessionId)) {
+    const over = turn.closed || rt.closing || !rt.store.pending.session(sessionId);
+    // Read again: the message may have been handed to another meanwhile, or taken back.
+    const { entry, no: gone } = over ? { no: 'Your turn was stopped before the agent started, so it didn’t.' } : toHand(rt, sessionId, message);
+    if (gone) {
       if (place) await dropAt(rt, parent, place);
-      return refused('Your turn was stopped before the agent started, so it didn’t.');
+      return refused(gone);
     }
-    const { entry } = toHand(rt, sessionId, message); // read again: whoever wrote it may have taken it back meanwhile
     return begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here: here === true });
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
@@ -136,7 +138,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
       replyTo: turn.threadId,
       place,
       startIn,
-      ...(entry ? { handed: handOver(rt, entry) } : {}),
+      ...(entry ? { handed: handedOf(entry) } : {}),
     },
   });
   const threadId = threadFor(rt, turn, se, conv.id, text);
@@ -166,6 +168,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
     fromTurnId: turn.id,
   });
   rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
+  if (entry) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
