@@ -38,7 +38,7 @@ export function combineMessages(messages) {
 }
 
 /**
- * The person’s answers on one block, taken by one turn (#2215, delivery.mjs), as one event message: the newest, with the
+ * The person’s answers on one block, or agents’ reviews of it, taken by one turn (#2215, #2417, delivery.mjs), as one event message: the newest, with the
  * ones before it in `earlier`, in the order sent. null for anything else, which combineMessages batches.
  * @param {any[]} messages
  */
@@ -47,6 +47,8 @@ export function blockEvents(messages) {
   const last = /** @type {any} */ (messages.at(-1));
   // Each re-review is read from the block as it is now (review-rereview.mjs), so the newest says all of them (#2216).
   if (messages.every((m) => m.event?.action === 'rereview' && m.event.blockId === last.event.blockId)) return last;
+  // Agents’ reviews of it, each with where the block stands now (turns.mjs, reviewNow).
+  if (messages.every((m) => m.event?.from && m.event.blockId === last.event.blockId)) return { ...last, earlier: messages.slice(0, -1).map((m) => m.event) };
   if (!messages.every((m) => m.blockItemId && m.blockItemId === last.blockItemId)) return null;
   return { ...last, earlier: messages.slice(0, -1).map((m) => m.event) };
 }

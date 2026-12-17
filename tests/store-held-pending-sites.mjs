@@ -46,7 +46,7 @@ export const PENDING = {
   'claude-mirror.mjs': ['attachClaudeSession', 'attachClaudeSession', 'mirror', 'pollMirror', 'pollMirror'],
   // The session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796); a Retry
   // held behind a commit, before and after a kept message is read, so a second is refused (#2003).
-  'turn-run.mjs': ['deliver', 'deliver', 'waitsBehind', 'turnMessage', 'retry', 'retry'], // waitsBehind: the session a message is offered to a live process for, maybe made behind a held commit (live-admit.mjs)
+  'turn-run.mjs': ['deliver', 'deliver', 'waitsBehind', 'turnMessage', 'turnMessage', 'retry', 'retry'], // turnMessage: the session whose queue is listed, as the inbox reads it (#2417); waitsBehind: the session a message is offered to a live process for, maybe made behind a held commit (live-admit.mjs)
   'restart-sweep.mjs': ['settleInterrupted', 'settleFixing', 'settleDeadNeeds', 'cardOf'], // settleInterrupted: a session that waited on a process past its turn, which no restart keeps (#1975). The rest: an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need has nothing to act on, settled
   'app-check-wait.mjs': ['waitForCheck'], // whether a version’s check already settled before the reply’s wait started (#337)
   'archive-runtime.mjs': ['running'], // a job kept behind a held commit, whose turn the archive pass must not move (#623)
@@ -273,6 +273,7 @@ export const PENDING = {
   // one topic per message, the item's thread and I6's check, each maybe held behind a commit (#637); and who answers in
   // a new topic, read as the conversation was written (#1292); conversationOf’s topics, maybe opened behind a held commit (#623)
   'topic-open.mjs': ['startTopic', 'startTopic', 'startTopic', 'conversationOf', 'conversationOf', 'repeatOf'],
+  'waiting-list.mjs': ['whereOf', 'aboutOf'], // a waiting entry’s thread and message, either maybe made behind a held commit (#2417)
   'wake-cards.mjs': ['lastAddAnswer', 'openCard', 'resolveHop'], // a declined add, so a mention asks no more (#693), and its lift by the person’s add (#789); another wake’s held hop card, so a second isn’t made; an answer held behind a commit, so a second is refused (#2003)
   'asset-tools.mjs': ['assetTools'], // the room write_asset files into, through a topic maybe opened behind a held commit (#623)
   // bring_to_conversation: the thread it’s called in and its conversation, where the post lands, maybe opened behind a held commit (#623)

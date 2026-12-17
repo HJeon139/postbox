@@ -230,7 +230,7 @@ export class Delivery {
     if (alone(lead)) {
       // A turn that already has its message (threadId) takes none: this one waits for a turn of its own.
       if (threadId !== undefined) return [];
-      const taken = takenWithAlone(lead, waiting);
+      const taken = takenWithAlone(lead, waiting, { budget, sizeOf: this.sizeOf });
       for (const e of taken) this.patch(e, { state: 'taken', takenBy: turnId });
       return taken.map((e) => asTaken(this.store, e, turnId));
     }
