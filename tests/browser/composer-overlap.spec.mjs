@@ -15,8 +15,7 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-test('#2145: sending a six-line draft follows the newest of two overlapping replies', async ({ page, browserName }) => {
-  test.fixme(browserName === 'webkit', 'Fails on WebKit: #2339');
+test('#2145: sending a six-line draft follows the newest of two overlapping replies', async ({ page }) => {
   const { rt, store } = app;
   const release = Promise.withResolvers();
   arrange.withAdapter(rt, {
