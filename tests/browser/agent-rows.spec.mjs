@@ -139,3 +139,24 @@ test('what a card asks of the person is the row’s second line, and goes with t
   arrange.setSession(app.rt, se.id, { state: 'idle', needs: null });
   await expect(row(page, 0).locator('.need-line')).toHaveCount(0);
 });
+
+test('#2423 a temporary agent’s name and model are a line each, with subagents of its own at work too, and its name is whole on hover', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const [parent, se] = arrange.sessionsIn(app.rt, room.id);
+  const persona = app.store.state.personas[se.personaId];
+  const child = { by: parent.id, parent: parent.personaId, level: 1, topicId: room.id };
+  app.store.emit('persona', { ...persona, backend: 'claude-code', model: 'claude-opus-5-5', child });
+  const it = row(page, 1);
+  await expect(it.locator('.agent-model')).toHaveText('Opus 5.5');
+  const height = () => it.locator('.name').evaluate((el) => el.getBoundingClientRect().height);
+  const alone = await height();
+  const subagents = [1, 2, 3].map((i) => ({ id: `s${i}`, name: `part ${i}`, state: 'tool', ctx: 30, tokens: 1000 }));
+  arrange.setSession(app.rt, se.id, { state: 'tool', subagents });
+  await expect(it.getByRole('button', { name: `Show ${se.handle}’s 3 subagents` })).toBeVisible();
+  expect(await height()).toBe(alone);
+  await expect(it.locator('.name > span').first()).toHaveAttribute('title', new RegExp(`^${se.handle} · `));
+  arrange.setSession(app.rt, se.id, { state: 'idle', subagents: [] });
+  app.store.emit('persona', persona);
+});
