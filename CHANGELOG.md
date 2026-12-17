@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.63.0 (2026-12-17)
+
+### Features
+
+- **agents:** delete a temporary agent’s transcript as it leaves
+
+### Fixes
+
+- **agents:** name the files a temporary agent left to whoever it answered
+- **agents:** keep the files a temporary agent wrote in its harness’s folder
+
 ## 5.62.0 (2026-12-17)
 
 ### Features
