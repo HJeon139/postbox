@@ -7,6 +7,7 @@ import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { escapeRegExp } from '../shared/regex.mjs';
+import { copyIndex } from './adapters/agent-index-copy.mjs';
 import { gitTimeoutFor } from './adapters/agent-worktree.mjs';
 import { exists, gitsReason, removeWorktree } from './adapters/worktree-state.mjs';
 import { runGit } from './ledger-git.mjs';
@@ -53,7 +54,7 @@ async function snapshot(git, repo) {
   try {
     const index = join(dir, 'index');
     const own = resolve(repo, await must(git, repo, ['rev-parse', '--git-path', 'index']));
-    if (await exists(own)) await copyFile(own, index);
+    if (!(await copyIndex(own, index))) throw new Error('its index isn’t a file Postbox can copy');
     await must(git, repo, ['add', '-A'], { index });
     const tree = await must(git, repo, ['write-tree'], { index });
     return await must(git, repo, ['commit-tree', tree, '-p', 'HEAD', '-m', 'What its parent’s folder held'], { env: IDENTITY });

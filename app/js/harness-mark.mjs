@@ -7,7 +7,7 @@ import { h } from './dom.mjs';
 
 /**
  * Puts the mark of the harness an agent runs on now in its ring’s slot. The stylesheet says which file it is
- * (workbench.css, .harness-mark); a backend with none, such as the mock, shows no mark. @param {HTMLElement} slot @param {string} backend
+ * (workbench.css, .harness-mark); a mock agent’s is Postbox’s own, and a backend with none shows no mark. @param {HTMLElement} slot @param {string} backend
  */
 export function paintMark(slot, backend) {
   if (slot.dataset.harness !== backend) slot.dataset.harness = backend;

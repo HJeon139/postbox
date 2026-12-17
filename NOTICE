@@ -3,8 +3,8 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Marks of other companies
 
-The images in app/marks/ are the marks of Claude Code (Anthropic), Codex (OpenAI), Kiro (Amazon Web Services) and
-Antigravity (Google). They belong to their owners. Postbox shows them only to say which of these tools an agent runs on.
+The images in app/marks/, except Postbox’s own mock.svg, are the marks of Claude Code (Anthropic), Codex (OpenAI), Kiro
+(Amazon Web Services) and Antigravity (Google). They belong to their owners. Postbox shows them only to say which of these tools an agent runs on.
 
 Postbox isn’t affiliated with these companies, and they don’t sponsor or endorse it. The marks aren’t covered by
 Postbox’s license, which gives no right to use them.

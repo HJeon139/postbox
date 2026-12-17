@@ -9,6 +9,9 @@ inputs:
   only-shell:
     description: Install only the headless shell, as the process tests need.
     default: 'false'
+  browser:
+    description: The Playwright browser to install, where it isn’t Chromium (the nightly Firefox and WebKit run, #670).
+    default: chromium
 runs:
   using: composite
   steps:
@@ -32,7 +35,7 @@ runs:
         path: ${{ steps.apt.outputs.dir }}
         # A new runner image or Playwright version can want other packages, so either starts a new cache, from the newest
         # one for the same image OS: apt fetches only what that one lacks.
-        key: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-${{ steps.apt.outputs.image }}-playwright-${{ steps.apt.outputs.playwright }}-${{ inputs.only-shell }}
+        key: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-${{ steps.apt.outputs.image }}-playwright-${{ steps.apt.outputs.playwright }}-${{ inputs.only-shell }}-${{ inputs.browser }}
         restore-keys: apt-${{ runner.os }}-${{ steps.apt.outputs.os }}-
     # The image also ships Microsoft’s apt source, which Postbox installs nothing from. On 11 Dec 2026 it answered 403,
     # and every `apt-get update` here and in Playwright’s install exited 100 before a spec ran (#2239). So it goes before
@@ -93,9 +96,10 @@ runs:
       shell: bash
       env:
         ONLY_SHELL: ${{ inputs.only-shell }}
+        BROWSER: ${{ inputs.browser }}
       run: |
         if [ "$ONLY_SHELL" = true ]; then npx playwright install --with-deps --only-shell chromium
-        else npx playwright install --with-deps chromium; fi
+        else npx playwright install --with-deps "$BROWSER"; fi
     # apt wrote the folder as root, its lock file too: the runner’s cache step saves it as the runner’s user. Versions
     # the mirror no longer offers go first, so a cache carried from an older image doesn’t keep growing.
     - name: Let the cache read the packages apt kept

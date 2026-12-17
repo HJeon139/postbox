@@ -11,6 +11,7 @@ export const CHILD_PENDING = {
     'closeChild',
     'closeChild',
     'closeChild',
+    'closeChild',
     'turnAway',
     'stopWaiting',
     'mentionsGone',
@@ -24,7 +25,8 @@ export const CHILD_PENDING = {
   // whose turn asked a teammate, the wakes it set, and whose child it is, each maybe written behind a held commit
   'child-waits.mjs': ['questions', 'inResultOnly', 'inResultOnly', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf'],
-  'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent'],
+  // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item
+  'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'threadFor', 'threadFor', 'begin'],
   'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   'mention-entries.mjs': ['mentionEntries'], // the session whose final reply makes entries, maybe made behind a held commit
   'side-threads.mjs': [

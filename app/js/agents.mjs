@@ -15,7 +15,7 @@
 import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
-import { factsOf, mockMarker } from './agent-facts.mjs';
+import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
@@ -82,14 +82,16 @@ export function stateWords(st) {
 export function inThreadLine(threadId) {
   const el = h('p.small.dim');
   const paint = () => {
-    const names = [...new Set([S().threads[threadId]?.woke, ...headerOf(threadId).speakers].filter(Boolean))];
+    // A temporary agent at work there is in it before it has said a word (#1614).
+    const children = Object.values(S().sessions).flatMap((x) => (childOf(x)?.topicId === threadId ? [x.handle] : []));
+    const names = [...new Set([S().threads[threadId]?.woke, ...headerOf(threadId).speakers, ...children].filter(Boolean))];
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     const text = list ? `${list} ${names.length > 1 ? 'are' : 'is'} in this thread.` : 'No agent is in this thread yet. @-mention one to bring it in.';
     if (el.textContent !== text) el.textContent = text;
   };
   paint();
   const off = client.on((ch) => {
-    if (['header', 'thread', 'load'].includes(ch.type)) paint();
+    if (['header', 'thread', 'load', 'session', 'persona'].includes(ch.type)) paint();
   });
   return { el, destroy: off };
 }
@@ -142,7 +144,7 @@ function paintRow(n, se, depth, fresh = false) {
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
-  const model = f.mock ? '' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
+  const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // The ring shows the state; when a quota comes back is a time no ring can.
@@ -154,10 +156,10 @@ function paintRow(n, se, depth, fresh = false) {
   n.dataset.sig = sig;
   fill(
     n.querySelector('.agent-btn .name'),
-    // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614). Its state is its ring, and in
+    // One line: its name and the model it’s set to (the owner, 15 December 2026, #1614), or “mock” for a scripted one. Its state is its ring, and in
     // words for a screen reader and on hover, with its harness and effort. A second line is only for what there is to
     // read, such as that its last turn ran on others than it’s set to (#60).
-    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), mockMarker(se), model && h('span.agent-model', ` · ${model}`)),
+    h('span', { title: [state, harness, runs].filter(Boolean).join(' · ') }, h('b', se.handle), h('span.agent-model', ` · ${model}`)),
     h('span.agent-state.sr-only', ` · ${state}`),
     harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
     differs ? h('span.sub', runs) : null,
