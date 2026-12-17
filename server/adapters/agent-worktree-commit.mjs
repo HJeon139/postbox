@@ -155,7 +155,9 @@ async function commitIn(git, place, turn) {
   const dir = await mkdtemp(join(tmpdir(), 'postbox-commit-')).catch(() => null);
   if (!dir) return { why: 'Postbox couldn’t make a folder for its copy of the index' };
   try {
-    return await withIndexCopy(place.admin, dir, (index) => commitFrom(git, place, index, turn));
+    const r = await withIndexCopy(place.admin, dir, (index) => commitFrom(git, place, index, turn));
+    // This folder is new each turn: naming it would make the same refusal look like a new one, told again every turn.
+    return 'why' in r ? { why: r.why.replaceAll(dir, 'Postbox’s temporary folder') } : r;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
