@@ -21,7 +21,6 @@ import { agyHookWanted } from './agy-args.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { agyPlugin, agySkillFiles } from './agy-plugin.mjs';
 import { AGY_SERVER } from './agy-settings.mjs';
-import { agyWindowFor } from './context-usage.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { attachmentPaths, hostShim, startAttachments } from './remote-turn.mjs';
@@ -82,7 +81,6 @@ export async function deliverOnHost(adapter, session, message, ctx, agyRules) {
     const pathOf = attachmentPaths(ctx, turn);
     const host = {
       spawn: await hostSpawn(ctx, { name, cwd, turn, hook, rules, attach: Boolean(attach) }),
-      windowOf: agyWindowFor,
       // Its message, once agy is there to read it; a turn read again after a restart has had it.
       send: (/** @type {any} */ child, /** @type {string} */ prompt) =>
         attach ? undefined : child.stdin.on('error', () => {}).end(stdinLine(prompt), recordOnceWritten(ctx, child, { guide: rules, text: prompt })),

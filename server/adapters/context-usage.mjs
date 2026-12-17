@@ -1,21 +1,24 @@
 // Context window resolution and active context usage percentage calculation across backends.
 
 /**
- * Context window sizes for models offered by agy (see `agy models`):
- * - Gemini 4 Argon: 1,000,000 tokens (https://ai.google.dev/gemini-api/docs/models)
- * - Gemini 3.8 Flash: 1,048,576 tokens (https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-8-flash)
- * Models not listed here return null so context percentage is never guessed.
+ * What a model’s context window is taken for until its harness reports it, by family and never by version, so a new
+ * model works from its first turn with nothing added here. A harness’s own report always wins: Codex’s comes with each
+ * count and Claude Code’s with each result, and Kiro reports the share itself. Antigravity reports no window, so there
+ * the assumption stays.
  */
-const CITED_AGY_WINDOWS = /** @type {[RegExp, number][]} */ ([
-  [/^gemini-4-argon(?:-low|-medium|-high)?/, 1_000_000],
-  [/^gemini-3\.8-flash(?:-low|-medium|-high)?/, 1_048_576],
-]);
+const MILLION = /^(?:gemini|claude)-/;
+
+/** The window a model is assumed to have, by its family, or null for one of no known family. @param {unknown} model @returns {number|null} */
+export const assumedWindow = (model) => (MILLION.test(String(model ?? '')) ? 1_000_000 : null);
+
+/**
+ * The same for a model agy runs: Gemini’s alone. What agy gives another provider’s model is its own choice, and it never
+ * says, so that stays unknown. @param {unknown} model
+ */
+export const agyWindowFor = (model) => (String(model ?? '').startsWith('gemini-') ? assumedWindow(model) : null);
 
 /** Whether a token count a backend sent is usable: a finite number, not negative. JSON can carry 1e400, which is Infinity. */
 const isCount = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
-
-/** The cited context window for a Gemini model, or null if unlisted. */
-export const agyWindowFor = (model) => CITED_AGY_WINDOWS.find(([re]) => re.test(String(model ?? '')))?.[1] ?? null;
 
 /**
  * The active context percentage for an Antigravity step.
@@ -46,11 +49,8 @@ export function codexContextPercent(inputTokens, window) {
   return Math.min(100, Math.round((inputTokens / window) * 100));
 }
 
-// Default context windows until a turn’s result reports the real one.
-const WINDOWS = /** @type {[RegExp, number][]} */ ([[/^claude-(?:opus|sonnet|fable)-5/, 1_000_000]]);
-/** A Claude model’s window as Postbox knows it, or null. @param {unknown} model @returns {number|null} */
-export const knownWindow = (model) => WINDOWS.find(([re]) => re.test(String(model ?? '')))?.[1] ?? null;
-export const windowFor = (/** @type {unknown} */ model, fallback = 200_000) => knownWindow(model) ?? fallback;
+/** A Claude turn’s window until its result reports the real one. */
+export const windowFor = (/** @type {unknown} */ model, fallback = 200_000) => assumedWindow(model) ?? fallback;
 
 /** The tokens of context a Claude request carried, cached ones included. @param {any} usage */
 export const contextTokens = (usage) => (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);

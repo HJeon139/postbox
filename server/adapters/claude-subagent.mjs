@@ -2,13 +2,13 @@
 // claude-stream.mjs, which is at its size ceiling (designs/architecture/code-size.md, “Module and function size”).
 
 import { contentBlocks, isToolBlock } from './claude-content.mjs';
-import { contextTokens, knownWindow } from './context-usage.mjs';
+import { assumedWindow, contextTokens } from './context-usage.mjs';
 
 /**
  * A subagent’s context window: its own model’s, which can differ from its agent’s. The last result’s say comes first
  * (modelUsage), then what Postbox knows of the model; null when neither says. @param {any} st @param {string|undefined} model
  */
-const windowOf = (st, model) => (model ? (st.windows[model] ?? knownWindow(model)) : null);
+const windowOf = (st, model) => (model ? (st.windows[model] ?? assumedWindow(model)) : null);
 
 /** Events from inside a subagent carry the call that started it; its calls, words and thoughts are its own (#73). */
 export function subagentEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @type {string} */ parent, /** @type {any} */ e) {
