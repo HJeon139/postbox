@@ -59,12 +59,13 @@ const pin =
  * project’s commit goes on without it. Returns whether it committed in the project’s repository.
  * @param {string} cwd @param {{ id?: string, handle: string }} persona
  * @param {{ id?: string, folder?: string|null } | null | undefined} project @param {string} workRoot
- * @param {{ git?: Git, log?: (line: string) => void }} [o]
+ * @param {{ git?: Git, log?: (line: string) => void, onRefuse?: (r: { where: string, why: string }) => void }} [o]
  */
-export async function commitTurn(cwd, persona, project, workRoot, { git = defaultGit, log = (l) => console.error(l) } = {}) {
+export async function commitTurn(cwd, persona, project, workRoot, { git = defaultGit, log = (l) => console.error(l), onRefuse } = {}) {
   if (!project?.folder || sharedFolder(cwd, project, workRoot)) return false;
   const refuse = (/** @type {string} */ why, where = cwd) => {
     log(`Postbox didn’t commit @${persona.handle}’s work in ${where}: ${why}, so it stays uncommitted.`);
+    onRefuse?.({ where, why });
     return false;
   };
   const place = await recordOf(git, cwd, project.folder, workRoot);
@@ -82,6 +83,44 @@ export async function commitTurn(cwd, persona, project, workRoot, { git = defaul
   }
   const done = await commitIn(git, place, { ...turn, theirs: repo, subs });
   return 'why' in done ? refuse(done.why) : done.committed;
+}
+
+/**
+ * Runs commitTurn and, when anything stayed uncommitted because Postbox couldn’t commit it, tells both the person (a
+ * failed step in the room) and the agent (a notice that wakes it, so it doesn’t assume its branch holds the work).
+ * Tells each once for the same refusal, and again only when the folder or reason changes, or once nothing is refused in
+ * between (committed or cleaned up). Marks the step `postbox: true` so it doesn’t count as the agent’s own work (#1591).
+ * @param {string} cwd
+ * @param {{ persona: { id?: string, handle: string }, project?: { id?: string, folder?: string|null } | null, state?: Record<string, any>, saveState?: (patch: Record<string, any>) => void, activity?: (step: any) => void, uncommittedWork?: (refused: { where: string, why: string }[], o: { branch: string }) => void }} ctx
+ * @param {string} workRoot @param {{ git?: Git, log?: (line: string) => void }} [o]
+ */
+export async function commitTurnAndReport(cwd, ctx, workRoot, o = {}) {
+  /** @type {{ where: string, why: string }[]} */
+  const refused = [];
+  const committed = await commitTurn(cwd, ctx.persona, ctx.project, workRoot, { ...o, onRefuse: (r) => refused.push(r) });
+  if (!refused.length) {
+    if (ctx.state?.uncommittedRefused) {
+      ctx.saveState?.({ uncommittedRefused: null });
+      ctx.state.uncommittedRefused = null;
+    }
+    return committed;
+  }
+  const key = JSON.stringify(refused.map((r) => [r.where, r.why]));
+  if (key === ctx.state?.uncommittedRefused) return committed;
+  ctx.saveState?.({ uncommittedRefused: key });
+  if (ctx.state) ctx.state.uncommittedRefused = key;
+  const branch = branchFor(ctx.persona, ctx.project ?? {});
+  const reasons = refused.map((r) => `${r.where}: ${r.why}`).join('; ');
+  ctx.activity?.({
+    id: 'postbox-uncommitted-work',
+    label: 'Postbox didn’t commit this turn’s work',
+    state: 'failed',
+    ms: 0,
+    postbox: true,
+    detail: `Postbox didn’t commit @${ctx.persona.handle}’s work (${reasons}), so it stays uncommitted on disk and isn’t on branch ${branch}.`,
+  });
+  ctx.uncommittedWork?.(refused, { branch });
+  return committed;
 }
 
 /**
@@ -116,7 +155,9 @@ async function commitIn(git, place, turn) {
   const dir = await mkdtemp(join(tmpdir(), 'postbox-commit-')).catch(() => null);
   if (!dir) return { why: 'Postbox couldn’t make a folder for its copy of the index' };
   try {
-    return await withIndexCopy(place.admin, dir, (index) => commitFrom(git, place, index, turn));
+    const r = await withIndexCopy(place.admin, dir, (index) => commitFrom(git, place, index, turn));
+    // This folder is new each turn: naming it would make the same refusal look like a new one, told again every turn.
+    return 'why' in r ? { why: r.why.replaceAll(dir, 'Postbox’s temporary folder') } : r;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -130,8 +171,6 @@ async function commitIn(git, place, turn) {
 async function commitFrom(git, place, index, { branch, handle, theirs, subs = new Map(), nested = false }) {
   const g = pin(git, place, index);
   if (await namesAnotherFolder(g, nested)) return { why: 'its worktree’s record names another folder to work in' };
-  const head = await g(['symbolic-ref', '-q', 'HEAD']);
-  if (head.stdout.trim() !== `refs/heads/${branch}`) return { why: 'it isn’t on its own branch' };
   // Every untracked file, whatever status.showUntrackedFiles says, or a turn that only made files commits nothing.
   // Unquoted (-z), so a new nested repository shows as a folder whatever its name. A repository nested in the worktree
   // that the index holds (a gitlink) is read by starting git inside it, under the config the agent wrote; the flag
@@ -146,6 +185,8 @@ async function commitFrom(git, place, index, { branch, handle, theirs, subs = ne
   const links = await gitlinks(g);
   const turned = (links ?? []).filter((l) => subs.get(l.path) && subs.get(l.path) !== l.sha);
   if (entries.length === 0 && turned.length === 0) return { committed: false };
+  const head = await g(['symbolic-ref', '-q', 'HEAD']);
+  if (head.stdout.trim() !== `refs/heads/${branch}`) return { why: 'it isn’t on its own branch' };
   // A conflict, or a merge, rebase or cherry-pick the agent left half done, would be committed as resolved, markers
   // and all. A conflict shows in the status itself, whatever left it (a stash pop leaves no file to see it by).
   const conflicted = entries.some((l) => /^(?:DD|AU|UD|UA|DU|AA|UU) /.test(l));
