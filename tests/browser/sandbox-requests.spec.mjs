@@ -31,14 +31,13 @@ const CODE = `<main style="padding:12px">
 </script>
 </main>`;
 
-test('#1272 an app and a diagram draw with no cross-origin read of /kit/, the stylesheet or /media/', async ({ page, browserName }) => {
-  test.fixme(browserName === 'firefox', 'Fails on Firefox: #2337');
+test('#1272 an app and a diagram draw with no cross-origin read of /kit/, the stylesheet or /media/', async ({ page }) => {
   /** @type {{ url: string, type: string }[]} */
   const fromSandbox = [];
   page.on('request', (r) => {
-    const frame = r.frame();
-    if (frame !== page.mainFrame() && new URL(frame.url() || 'about:blank', app.origin).pathname.startsWith('/sandbox/'))
-      fromSandbox.push({ url: new URL(r.url()).pathname, type: r.resourceType() });
+    // Only the app and the diagram use child frames here. A request can come before its frame has a URL, in every engine, so
+    // a check of frame.url() missed most of them (#2337).
+    if (r.frame() !== page.mainFrame()) fromSandbox.push({ url: new URL(r.url()).pathname, type: r.resourceType() });
   });
   const { rt } = app;
   const thread = rt.createThread({ projectId: 'pr_req', title: 'Requests', personaIds: [drawer.id] });
