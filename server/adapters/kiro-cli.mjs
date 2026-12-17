@@ -44,6 +44,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
 import { clip } from '../harness-tools.mjs';
 import { kiroMemoryOff } from '../remote/host/kiro-memory.mjs';
@@ -339,7 +340,7 @@ export class KiroCliAdapter {
         JSON.stringify(kiroAgent({ name: agent, persona, mcpUrl: ctx.mcpUrl, guide, folders, reads: ctx.readFiles ?? [], kiroHome: home }), null, 2),
         this.workRoot,
       );
-      env = { ...this.env, ...(setupOf(persona).usesHostSetup ? {} : { KIRO_HOME: home }) };
+      env = agentEnv({ ...this.env, ...(setupOf(persona).usesHostSetup ? {} : { KIRO_HOME: home }) });
     }
     const mapper = createKiroMapper(ctx, { effort: effortOf(persona) });
     try {

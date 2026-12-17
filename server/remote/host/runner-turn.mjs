@@ -17,6 +17,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
+import { agentEnv } from '../../../shared/agent-env.mjs';
 import {
   DIR_MODE,
   FILE_MODE,
@@ -180,7 +181,7 @@ function openStdin(s, file) {
 function startHarness(s, stdin, outFd, errFd) {
   const child = childProcess.spawn(s.program, s.argv, {
     cwd: s.cwd ?? s.folder,
-    env: { ...process.env, ...s.env },
+    env: agentEnv({ ...process.env, ...s.env }),
     detached: false,
     stdio: [stdin, outFd, errFd],
   });

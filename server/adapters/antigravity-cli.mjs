@@ -53,6 +53,7 @@ import { spawn } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS, modelDefault } from '../../shared/agent-facts.mjs';
 import { TOOL_DEFS } from '../../shared/mcp-tools.mjs';
 import { cleanSaid } from '../../shared/text-parts.mjs';
@@ -596,7 +597,7 @@ export class AntigravityCliAdapter {
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
     const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
-    const env = hookConfirmed ? { ...this.env, ...hookVars } : this.env;
+    const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars } : this.env);
     return new Promise((resolve, reject) => {
       let child;
       try {
