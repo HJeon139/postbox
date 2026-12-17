@@ -121,7 +121,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     messageActions(node, it, ctx);
     node.dataset.key = it.id;
     const drawn = S().apps[String(drawnApp(it))];
-    if (drawn) node.dataset.appSig = appSig(drawn);
+    if (drawn) node.dataset.appSig = appSig(drawn, it);
     if (it.kind === 'agent') markRemote(node, it);
     noteDrawn(node, it, prev);
     node.classList.add('item');
@@ -341,9 +341,9 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       // the check’s result, or retiring (#193). A review shown while its app was being checked draws the result (#857),
       // and keeps its draft, which lives outside the node. Saved state never re-renders: the running app already has it,
       // and reloading would make it save again.
-      const sig = appSig(d);
       // Over the mounted items only (#866, W3): an item off the page draws from the state when it mounts.
       for (const it of shown()) {
+        const sig = appSig(d, it);
         if (drawnApp(it) !== d.id || nodes.get(it.id)?.dataset.appSig === sig) continue;
         rerender(it.id);
         const fresh = nodes.get(it.id);

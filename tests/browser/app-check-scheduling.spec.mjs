@@ -240,3 +240,35 @@ test('a failed app-check save is tried again without rerunning the check', async
   await expect.poll(() => rt.store.state.apps['retry-save'].check.status, { timeout: 30_000 }).toBe('passed');
   expect(saves).toBe(2);
 });
+
+test('a check finishing keeps a draft in the older version being viewed', async ({ page }) => {
+  const { rt, thread, session } = room('Older version draft');
+  const tools = rt.toolsFor(session.id);
+  tools.show_app({ id: 'older-draft', title: 'Older draft', code: '<label>Draft <input id="draft"></label>' });
+  await page.goto(`${app.origin}/#/t/${thread.id}`);
+  await synced(page, app);
+  await expect.poll(() => rt.store.state.apps['older-draft'].check.status, { timeout: 30_000 }).toMatch(/^(passed|note)$/);
+  await page.evaluate(() => {
+    navigator.locks.request(
+      'postbox-app-check',
+      () =>
+        new Promise((resolve) => {
+          window.__releaseOlderLock = resolve;
+        }),
+    );
+  });
+  await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held.some((lock) => lock.name === 'postbox-app-check'))).toBe(true);
+  tools.update_app({ id: 'older-draft', code: PLAIN });
+  await synced(page, app);
+  const item = page.locator(`[data-key="${rt.store.state.apps['older-draft'].itemId}"]`);
+  await item.locator('[aria-haspopup="menu"]').click();
+  await page.getByRole('menuitem', { name: /^v1\b/ }).click();
+  const frame = item.locator('iframe.app-iframe');
+  await expect(frame).toHaveAttribute('data-sized', '1');
+  await item.locator('.app-body').hover();
+  await frame.contentFrame().locator('#draft').fill('keep the draft');
+  rt.appCheck('older-draft', { version: 2, problems: [] });
+  await synced(page, app);
+  await expect(frame.contentFrame().locator('#draft')).toHaveValue('keep the draft');
+  await page.evaluate(() => window.__releaseOlderLock());
+});
