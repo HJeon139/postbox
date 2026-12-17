@@ -28,6 +28,8 @@ export const CHILD_PENDING = {
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
   // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'threadFor', 'threadFor', 'begin'],
+  // whether the agent is one, and the note it may hold from a turn before, behind a held commit
+  'subagent-note.mjs': ['listenSubagents', 'listenSubagents'],
   'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   'mention-entries.mjs': ['mentionEntries'], // the session whose final reply makes entries, maybe made behind a held commit
   'side-threads.mjs': [

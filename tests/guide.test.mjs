@@ -229,6 +229,28 @@ test('#1614 an agent woken by its background work is told so, to start it plainl
   assert.doesNotMatch(turnFacts(who), /run_in_background/);
 });
 
+test('#2413 each turn says to give work over a minute to a temporary agent, not a subagent, and a command to a small one where nothing wakes it', () => {
+  const facts = (/** @type {any} */ persona, /** @type {any} */ more = {}) =>
+    turnFacts({ persona: { handle: 'dev', tools: ['shell'], ...persona }, handles: ['dev'], ...more });
+  const COMMAND = /here: true and model: "small"/;
+  for (const backend of ['codex', 'kiro-cli', 'antigravity-cli', 'claude-code']) {
+    const text = facts({ backend });
+    assert.match(text, /## Work over a minute\n\nMessages to you wait while you work\./, backend);
+    assert.match(text, /Use it wherever you’d use a subagent of your own/);
+    assert.match(text, /Do short reads and edits yourself\./);
+    assert.match(text, COMMAND);
+    assert.equal(facts({ backend, remote: { hostId: 'h' } }), text, 'one on a host too, as its temporary one runs there');
+  }
+  // Its own background work wakes a Claude Code agent here, so it runs a long command itself, and hands off the rest.
+  const woken = facts({ backend: 'claude-code' }, { jobsWake: true });
+  assert.match(woken, /## Work over a minute/);
+  assert.doesNotMatch(woken, COMMAND);
+  assert.doesNotMatch(facts({ backend: 'codex', tools: ['web.fetch'] }), COMMAND, 'nor one with no shell');
+  // A temporary agent is what the work was given to, and the mock can’t start one.
+  assert.doesNotMatch(facts({ backend: 'codex', child: { by: 'se_1' } }), /Work over a minute/);
+  assert.doesNotMatch(facts({ backend: 'mock' }), /Work over a minute/);
+});
+
 test('#838 the guide shows an option’s shape for a choice and a form’s select, description and all', () => {
   const g = guideText();
   assert.match(g, /- choice: options \[\{ id, label, description\? \(up to 200 characters, shown under the label\) \}\] \(1–\d+\)/);
