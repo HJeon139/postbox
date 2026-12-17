@@ -224,7 +224,7 @@ test('agy’s ERROR when the retries ran out, with nothing after the last failed
   m.push({ event: 'step_update', step_update: { conversation_id: 'c', step_index: 2, state: 'DONE', step_type: 'error_message' } });
   m.push({ event: 'step_update', step_update: { conversation_id: 'c', step_index: 3, state: 'DONE', step_type: 'error_message' } });
   m.push({ event: 'result', result: { status: 'ERROR', error: 'API error (attempt 2)', response: 'Half a' } });
-  assert.match(m.error, /couldn’t run the turn: API error/);
+  assert.match(m.error, /The model stopped this turn: API error/);
 });
 
 test('a model agy refuses: the turn’s error says why', () => {

@@ -58,6 +58,8 @@ export const SIZE_LIMIT_START_TEXT =
  * trailing result event finishes the reply and succeeds (#2098).
  */
 export function exitFailure(mapper, code, stderr) {
+  if (mapper.stopReason === 'refusal' && mapper.result?.subtype === 'success' && !mapper.result.is_error)
+    return new Error('The model stopped this turn: it refused the request.');
   const failure = resultError(mapper.result);
   if (!failure) return null;
   if (!mapper.result && code === 0 && mapper.endTurn()) {

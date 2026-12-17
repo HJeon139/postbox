@@ -233,3 +233,12 @@ test('#442 an agent moved to another computer leaves its old quota’s mark, and
   movePersona(f, f.beta, { hostId: 'h1' });
   assert.deepEqual(f.store.state.sessions[f.beta.id].quota, { until }, 'h1 is out of quota, so it is too');
 });
+
+test('#118 the room identifies a quota stop and keeps the provider’s reason', async () => {
+  const { rt, store, t, adapter } = setup();
+  adapter.next.push(outOfQuota(null));
+  rt.sendMessage(t.id, { text: '@beta go' });
+  await settle(rt);
+  const failed = store.items(t.id).find((item) => item.status === 'failed');
+  assert.equal(failed?.error, 'The model stopped this turn: You’ve hit your usage limit.');
+});

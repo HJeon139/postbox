@@ -133,3 +133,11 @@ test('#442 a usageLimitExceeded error notification keeps its quota mark when tur
   );
   assert.deepEqual(failureClass(err), { kind: 'quota', until: null });
 });
+
+test('#118 a structured Codex policy stop is identified and preserves the provider reason', async () => {
+  const error = { message: 'The request was declined.', codexErrorInfo: 'cyberPolicy' };
+  const adapter = new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl: () => fakeAppServer([], { hold: true, beforeStarted: failsWith(error) }) });
+  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'Hi' }, context()), {
+    message: 'The model stopped this turn: Codex turn failed: The request was declined.',
+  });
+});
