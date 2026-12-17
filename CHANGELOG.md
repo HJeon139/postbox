@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.54.0 (2026-12-17)
+
+### Features
+
+- **quota:** what a quota cut off goes again by itself when it’s back
+
+### Fixes
+
+- **quota:** give an agent all a quota cut off at once, so a later message can call off another
+
 ## 5.53.0 (2026-12-17)
 
 ### Features
