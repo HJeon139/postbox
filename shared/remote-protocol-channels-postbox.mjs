@@ -39,6 +39,7 @@ import {
   checkRequest,
   checkSettings,
 } from './remote-protocol-parts.mjs';
+import { checkPlaceAsked, checkPlaced } from './remote-protocol-place.mjs';
 import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
 
 export const POSTBOX_CHANNELS = {
@@ -140,6 +141,8 @@ export const POSTBOX_CHANNELS = {
     signins: (m) => fields(m, 'signins', []),
     /** { persona }: remove a deleted persona’s memory folder, ~/.postbox-remote/memory/<persona>, answered by `forgotten` (#491). */
     forget: (m) => fields(m, 'forget', ['persona']) || id(m.persona, 'forget.persona'),
+    /** Make or close a temporary agent’s copy of its parent’s folder, answered by `placed` (#1614). */
+    place: checkPlaceAsked,
   },
 
   /** daemon → Postbox, over the SSH channel’s stdout. */
@@ -285,6 +288,7 @@ export const POSTBOX_CHANNELS = {
         'signed.harnesses',
         'harness',
       ),
+    placed: checkPlaced,
     error: (m) => checkError(m),
   },
 };

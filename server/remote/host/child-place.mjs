@@ -7,6 +7,7 @@
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
@@ -32,9 +33,6 @@ const IDENTITY = Object.freeze({
 
 /** The rules saved for a folder, which git usually ignores: a child without them would be denied less than its parent. */
 const LOCAL_SETTINGS = join('.claude', 'settings.local.json');
-
-/** How many of the files a child changed its result names. */
-const NAMED_FILES = 50;
 
 /** Runs git, and throws with git’s reason when it refuses. @param {Git} git @param {string} cwd @param {string[]} args @param {object} [o] */
 async function must(git, cwd, args, o) {

@@ -98,7 +98,7 @@ test('an agent nothing wakes when a command ends is told to give a long one to a
   for (const backend of ['codex', 'kiro-cli', 'antigravity-cli']) {
     assert.match(facts({ backend }), /call start_agent with here: true, model: "small"/, backend);
     assert.doesNotMatch(facts({ backend, child: {} }), /start_agent/, 'not the one that waits');
-    assert.doesNotMatch(facts({ backend, remote: { hostId: 'h' } }), /start_agent/, 'nor one on a host, which can’t start one');
+    assert.match(facts({ backend, remote: { hostId: 'h' } }), /start_agent/, 'one on a host is, as its temporary one runs there');
     assert.doesNotMatch(facts({ backend, tools: [] }, { toolRules: { shell: [] } }), /start_agent/, 'nor one that runs no commands');
   }
   assert.doesNotMatch(facts({ backend: 'claude-code' }, { jobsWake: true }), /start_agent/, 'its own background work wakes it');

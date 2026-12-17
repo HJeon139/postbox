@@ -6,19 +6,15 @@
 // shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation.
 
-import { join } from 'node:path';
-import { worktreesRootFor } from './adapters/agent-worktree.mjs';
-import { workFolder } from './adapters/folder.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { grantsOf } from './child-grants.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { childName } from './child-names.mjs';
+import { dropAt, folderAt, openAt } from './child-places.mjs';
 import { startFolder } from './child-start-folder.mjs';
 import { inPlace, keepOut } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
-import { dropPlace, openPlace } from './remote/host/child-place.mjs';
-import { hostOf } from './remote/placement.mjs';
 import { replySegment } from './reply-segment.mjs';
 import { startTopic } from './topic-open.mjs';
 
@@ -34,7 +30,6 @@ function whyNot(persona, turn) {
   if (turn.summarizeTo) return 'A summary for the conversation starts no agent: finish it, and the person decides the rest.';
   if ((persona.child?.level ?? 0) >= CHILD_LEVELS)
     return `You’re ${CHILD_LEVELS} levels down, as deep as agents go. Do this yourself, or say in your result what’s left.`;
-  if (hostOf(persona)) return 'An agent on a host can’t start one yet. Use your own subagent tool, or do it yourself.';
   return null;
 }
 
@@ -63,19 +58,16 @@ export async function startAgent(rt, sessionId, turn, { task, model, harness, he
   starting.add(name);
   try {
     const project = rt.s.projects[conv.projectId] ?? null;
-    const folder = await workFolder(rt.adapters.get(parent.backend), parent, project);
-    const place =
-      folder && here !== true
-        ? await openPlace({ folder, dir: join(worktreesRootFor(rt.config.workRoot), 'children', `${conv.id}-${name}`), branch: `postbox/${name}` })
-        : null;
+    const folder = await folderAt(rt, parent, project);
+    const place = folder && here !== true ? await openAt(rt, parent, { folder, name: `${conv.id}-${name}`, branch: `postbox/${name}` }) : null;
     // The worktree took a moment: the turn may have been stopped, or the agent removed, meanwhile.
     if (turn.closed || rt.closing || !rt.store.pending.session(sessionId)) {
-      if (place) await dropPlace(place);
+      if (place) await dropAt(rt, parent, place);
       return refused('Your turn was stopped before the agent started, so it didn’t.');
     }
     return begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place, here: here === true });
   } catch (e) {
-    return refused(`Postbox couldn’t make a worktree for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
+    return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
   } finally {
     starting.delete(name);
   }
@@ -105,7 +97,7 @@ function threadFor(rt, turn, se, conv, task) {
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
 function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder, place, here }) {
-  const startIn = !place && folder && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
+  const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
   const persona = rt.personas.create({
     ...grantsOf(parent),
     handle: name,
@@ -113,6 +105,7 @@ function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder,
     backend,
     ...runsOn(backend, parent, model),
     folder: place?.folder ?? startIn ?? folder ?? '',
+    remote: parent.remote ?? null,
     createdBy: se.handle,
     child: { parent: parent.id, by: se.id, level: (parent.child?.level ?? 0) + 1, replyTo: turn.threadId, place, startIn },
   });

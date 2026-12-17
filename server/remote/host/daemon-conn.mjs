@@ -7,6 +7,7 @@ import { forget } from './daemon-forget.mjs';
 import { hello } from './daemon-hello.mjs';
 import { jobs, stopJob } from './daemon-jobs.mjs';
 import { models } from './daemon-models.mjs';
+import { place } from './daemon-place.mjs';
 import { ack, read } from './daemon-read.mjs';
 import { remove } from './daemon-remove.mjs';
 import { fail, send } from './daemon-reply.mjs';
@@ -99,6 +100,7 @@ const handlers = {
   models: (d, c, m) => models(d, c, m),
   signins: (d, c) => signins(d, c),
   forget: (d, c, m) => forget(d, c, m),
+  place: (d, c, m) => place(d, c, m),
 };
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */

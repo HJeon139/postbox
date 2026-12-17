@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (16 December 2026): step 1 is built, and the part of step 3 that isn’t the redirect: an agent on any of the four harnesses on this computer can start one, on its own harness or another. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** step 2, the redirect, and then the other three harnesses’.
+**Where it stands** (16 December 2026): step 1 is built, and the part of step 3 that isn’t the redirect: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** step 2, the redirect, and then the other three harnesses’.
 
 ## Why
 
@@ -109,7 +109,7 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). Confirmed, that work stops, and the child goes on with its task, told why. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on.
 
 **It has its parent’s permissions, and its harness’s auto mode decides each call** (the owner, 16 December 2026: “spawn any child session with same or similar permissions and avoid edge cases where additional permissions are needed … while not changing hard boundaries like agents.outside”). Postbox adds no judge of its own. A version with one, and with checks of each harness against each limit, was built that day and taken out: it was three times the code for calls that hardly come.
-- **`harness` starts it on another one,** with that one’s own default model and effort. One that isn’t on this computer is refused, with those that are.
+- **`harness` starts it on another one,** with that one’s own default model and effort. One that isn’t where its parent runs is refused, with those that are.
 - **The hard boundaries are the Tools checklist and “can publish outside Postbox”.** They’re copied, and each holds as far as the child’s harness can hold it, as for any agent there:
   - the shell, and the web in Run everything, can’t be turned off on Codex, so a parent without one can’t start a child there;
   - “can publish outside Postbox” isn’t held on Codex, which has no such setting;
@@ -198,6 +198,18 @@ A hidden manager would also read the whole room each time it’s woken, and act 
 
 Agents are steered to children that end. The guide and the tool’s text say: one child, one task, with what to report; start another rather than keep one; split work that can run at once; do small work yourself; and take the result into your own reply, since the child is gone after it. The UAT of step 2 checks that agents do: children close, none is mentioned after it closed more than once, and no room ends with one open.
 
+### On a host
+
+A child of an agent on a host runs on that host, so what its parent starts there goes on there, and an agent on a host is free while a child waits for a long command, as one here is.
+
+- **Its worktree is made and closed by the host’s daemon,** with the code that does it here (`server/remote/host/child-place.mjs`), under `~/postbox-work/children`. Postbox asks with `place` and hears `placed` (`shared/remote-protocol-place.mjs`). The daemon closes no other folder.
+- **A lost connection costs nothing.** Postbox asks again with the same id, and the daemon does it once and gives the same answer. A host that stays away for 10 minutes leaves the worktree where it is, and the result says where.
+- **Its harness is one its host has,** and its own CLI there is signed in as its parent’s would be.
+- **It has its parent’s rules for that host,** those saved with “Always allow” included (`server/host-rules.mjs`).
+- **It stays while its task is still under way there,** though no turn of its runs: a background job its turn left running, or a turn cut off with its host, which goes on when the host is back. Its parent hears of the second.
+- **One Postbox stopped because its host went silent has failed.** The person didn’t stop it, and its parent isn’t told they did.
+- **An Antigravity child needs no folder of its own to start in:** on a host each of its conversations has one already.
+
 ### A long command
 
 A Claude Code agent on this computer is woken when a command it left running ends (`background-processes.md`). On Codex, Kiro and Antigravity nothing wakes it, so an agent waited in its turn, and every message to it waited too. Since 16 December 2026 each turn of theirs says to give a command that may take more than a minute to a child, with `here: true` and `model: "small"`. The child waits for it in the foreground, in the thread of its parent’s message, and its result wakes the parent, which is free meanwhile.
@@ -205,7 +217,7 @@ A Claude Code agent on this computer is woken when a command it left running end
 - **In its parent’s folder,** since a test run or a build needs the installed packages, which a worktree lacks.
 - **An Antigravity child starts in a folder of its own,** with its parent’s folder added. Antigravity runs one turn at a time in the folder it starts in, so in its parent’s it would keep its parent waiting, which is what it’s there to prevent. That folder goes when it leaves, unless it holds a file: the child’s commands start there, so one it meant for its parent’s folder can land in it. Then the folder stays, and the result names it.
 - **Claude Code agents keep their background commands.** A child costs a first turn of its own, about 41,000 tokens, most of them cached.
-- **Not told:** a child, which is the one that waits, an agent on a host, which can’t start one yet, and an agent whose shell is off.
+- **Not told:** a child, which is the one that waits, and an agent whose shell is off.
 
 Whether agents do it is their choice, so only a run with real agents shows it: the `longcheck` scenario, on each harness.
 
@@ -237,7 +249,7 @@ Each step is a change of its own that leaves every agent working.
 1. **A child on this computer, same harness,** for Claude Code: the tool, the name, the worktree from a snapshot, the result, closing, the levels, Stop, the compact rows and the intent.md changes. Agents can use it, and nothing is redirected. **Built.**
 2. **The redirect for Claude Code.** After it, moving a subagent to the background (#2373) has nothing left to move, and goes.
 3. **Any harness:** a parent on each of the four, a child on each of the four, and the other three redirects, each checked against its real CLI first.
-4. **Hosts.** A child runs where its parent does.
+4. **Hosts.** A child runs where its parent does (“On a host”). **Built,** but for the redirects there.
 
 **Done when,** for each harness as a parent:
 - a message to an agent whose child is working starts a turn at once;

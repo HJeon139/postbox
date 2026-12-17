@@ -1,0 +1,45 @@
+// Postbox’s `place` (shared/remote-protocol-place.mjs, #1614): a temporary agent’s copy of its parent’s folder, a git
+// worktree under ~/postbox-work/children, is made as it starts and closed as it leaves, by the code that does it on the
+// laptop (child-place.mjs). It runs beside the daemon’s other work, since a large repository takes a while.
+
+import { dirname, normalize } from 'node:path';
+import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { CHILD_PLACES } from '../../../shared/remote-protocol-place.mjs';
+import { cutText } from '../../../shared/text-parts.mjs';
+import { closePlace, dropPlace, openPlace } from './child-place.mjs';
+import { turnEnv } from './daemon-login.mjs';
+import { send } from './daemon-reply.mjs';
+import { gitTimeoutFor, runGit } from './git-run.mjs';
+
+/** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
+
+/** How many answers are kept for a Postbox that asks again because its connection was lost. */
+const KEPT = 200;
+
+/** @param {Daemon} d @param {Conn} c @param {any} m */
+export function place(d, c, m) {
+  let answer = d.placed.get(m.id);
+  if (!answer) {
+    answer = run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
+    d.placed.set(m.id, answer);
+    const oldest = d.placed.keys().next().value;
+    if (d.placed.size > KEPT && oldest !== undefined) d.placed.delete(oldest);
+  }
+  void answer.then((a) => send(c, 'placed', { id: m.id, ...a }));
+}
+
+/** @param {Daemon} d @param {any} m @returns {Promise<Record<string, unknown>>} */
+async function run(d, m) {
+  const root = `${d.home === '/' ? '' : d.home}/${CHILD_PLACES}`;
+  // git as a turn’s own shell finds it: the login shell’s PATH.
+  const env = turnEnv(d, {});
+  /** @type {import('./child-place.mjs').Git} */
+  const git = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o, env: { ...env, ...o?.env } });
+  if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
+  // Closing one deletes its folder, so only one this daemon makes.
+  if (dirname(m.place.dir) !== root || normalize(m.place.dir) !== m.place.dir)
+    throw new Error(`${m.place.dir} isn’t a folder Postbox made for a temporary agent`);
+  if (m.do === 'close') return { left: await closePlace(m.place, { message: m.message, git }) };
+  await dropPlace(m.place, { git });
+  return {};
+}

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newId } from '../server/ids.mjs';
-import { defaultHostFolder } from '../server/remote/turns-start.mjs';
+import { defaultHostFolder } from '../server/remote/host-folder.mjs';
 import { HANDLE } from '../shared/limits.mjs';
 
 test('#1921 two personas with the same handle get folders of their own on a host, named by id', () => {

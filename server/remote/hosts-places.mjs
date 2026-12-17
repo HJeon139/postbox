@@ -1,0 +1,67 @@
+// Asking a host to make a temporary agent’s copy of its parent’s folder, or to close it (#1614): `place`, answered by
+// `placed` (shared/remote-protocol-place.mjs). It uses only the host manager’s own methods (hosts.mjs), and keeps the host
+// connected while it waits. A connection lost meanwhile is asked again with the same id, which the daemon answers once
+// more without doing it twice, so an agent’s work isn’t lost to a moment without a link.
+
+import { randomUUID } from 'node:crypto';
+import { message, refusesType } from '../../shared/remote-protocol.mjs';
+import { WHOLE_TIMEOUT_MS } from './host/git-run.mjs';
+
+/** How long Postbox waits for a host in all: git’s own limit for a whole worktree, and as long again for a lost link. */
+export const PLACE_WAIT_MS = 2 * WHOLE_TIMEOUT_MS;
+/** How long it waits before it asks a host it couldn’t reach again. */
+const AGAIN_MS = 2000;
+
+/** One ask over the link there is now: the answer, or null when the link was lost first. */
+function askOnce(/** @type {any} */ l, /** @type {any} */ body, /** @type {number} */ ms) {
+  return new Promise((resolve, reject) => {
+    /** @param {(v: any) => void} fn @param {any} v */
+    const done = (fn, v) => {
+      clearTimeout(timer);
+      l.off('message', onMessage);
+      l.off('state', onState);
+      fn(v);
+    };
+    const onMessage = (/** @type {any} */ msg) => {
+      if (msg.type === 'placed' && msg.id === body.id) done(resolve, msg);
+      else if (refusesType(msg, 'place')) done(reject, new Error('Postbox there is an older version: update it on the host, then try again'));
+      else if (msg.type === 'error' && msg.re === 'place') done(reject, new Error(msg.message));
+    };
+    const onState = () => !l.connected && done(resolve, null);
+    const timer = setTimeout(() => done(resolve, null), ms);
+    timer.unref();
+    l.on('message', onMessage);
+    l.on('state', onState);
+    if (!l.send(message('postbox-to-daemon', 'place', body))) done(resolve, null);
+  });
+}
+
+/**
+ * Throws with the reason when the host couldn’t do it or be reached in time.
+ * @param {any} hosts  the host manager @param {string} hostId @param {Record<string, unknown>} what  place’s fields but its id
+ * @param {{ waitMs?: number, againMs?: number }} [o] @returns {Promise<any>}  the `placed`
+ */
+export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS } = {}) {
+  const body = { id: randomUUID(), ...what };
+  const until = Date.now() + waitMs;
+  const why = Symbol('a temporary agent’s folder');
+  hosts.need(hostId, why);
+  try {
+    for (let lost = 'the host didn’t answer in time'; ; ) {
+      try {
+        await hosts.ensureWelcome(hostId);
+        const answer = await askOnce(hosts.link(hostId), body, Math.max(1, until - Date.now()));
+        if (answer?.why) throw Object.assign(new Error(answer.why), { final: true });
+        if (answer) return answer;
+      } catch (e) {
+        const err = /** @type {any} */ (e);
+        if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
+        lost = err.message;
+      }
+      if (Date.now() + againMs >= until) throw new Error(lost);
+      await new Promise((ok) => setTimeout(ok, againMs).unref());
+    }
+  } finally {
+    hosts.release(hostId, why);
+  }
+}
