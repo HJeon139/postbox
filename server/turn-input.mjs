@@ -145,14 +145,10 @@ function reactedLine(reacted) {
   return ` ${handles(reacted)} reacted to your reply and did no work. If nothing is asked of you, react with end: true.`;
 }
 
-/** The first part: the entries, with where the reply posts and goes, who only reacted, and what waits elsewhere. */
-function entriesPart({ entries, thread, read, person, waitingElsewhere, wroteOnly, reacted }) {
+/** The first part: the entries, with where the reply posts and goes, and who only reacted. */
+function entriesPart({ entries, thread, read, person, wroteOnly, reacted }) {
   const n = entries.length;
-  const one = waitingElsewhere === 1;
-  const more = waitingElsewhere
-    ? ` ${count(waitingElsewhere)} more ${one ? 'waits in another thread, and starts' : 'wait in other threads, and start'} your next turn.`
-    : '';
-  const head = `[Postbox] ${count(n)} ${n === 1 ? 'message' : 'messages'} for you ${place(thread)}. Your reply posts there${replyGoes(entries, wroteOnly)}${reactedLine(reacted)}${more}`;
+  const head = `[Postbox] ${count(n)} ${n === 1 ? 'message' : 'messages'} for you ${place(thread)}. Your reply posts there${replyGoes(entries, wroteOnly)}${reactedLine(reacted)}`;
   return [head, ...entries.map((/** @type {Entry} */ e) => entryLine(e, read, person))].join('\n\n');
 }
 
@@ -185,38 +181,18 @@ function tailPart({ tail, notes, thread }) {
  * @param {string[]} [input.tail]  the items since the agent’s last turn that aren’t its entries, oldest first, one line each
  * @param {string[]} [input.notes]  the tail’s newest lines: threads with something new, the person’s reactions
  * @param {string | null} [input.root]  the message a topic thread is about, on the agent’s first turn there
- * @param {number} [input.waitingElsewhere]  entries waiting in other threads
  * @param {string[]} [input.stopped]  ids of entries the person’s Stop kept from starting a turn
  * @param {string[]} [input.wroteOnly]  whom the agent’s last replies in the thread, which only wrote, were for (reply-back.mjs)
  * @param {string[]} [input.reacted]  who woke it only from turns that reacted to its reply and did no work (reply-back.mjs)
  * @param {(e: Entry) => string} [input.person]  who a person’s entry is from; “The person” with none given
  * @param {string | null} [input.about]  who the people say they are, as shared/profile.mjs’s aboutPeople words it; none while no one has saved a profile
  */
-export function turnInput({
-  entries,
-  thread,
-  read,
-  person,
-  tail = [],
-  notes = [],
-  root = null,
-  waitingElsewhere = 0,
-  stopped = [],
-  wroteOnly = [],
-  reacted = [],
-  about = null,
-}) {
+export function turnInput({ entries, thread, read, person, tail = [], notes = [], root = null, stopped = [], wroteOnly = [], reacted = [], about = null }) {
   const halted = stopped.length
     ? `[Postbox] The person stopped you before a turn started from ${stopped.map((id) => `[${id}]`).join(', ')}. read_message reads one.`
     : null;
   // Who the person says they are (#558), after what the turn is for and apart from the room’s tail, which is cut to its newest.
-  return [
-    root && `[Postbox] ${root}`,
-    entriesPart({ entries, thread, read, person, waitingElsewhere, wroteOnly, reacted }),
-    halted,
-    about,
-    tailPart({ tail, notes, thread }),
-  ]
+  return [root && `[Postbox] ${root}`, entriesPart({ entries, thread, read, person, wroteOnly, reacted }), halted, about, tailPart({ tail, notes, thread })]
     .filter(Boolean)
     .join('\n\n');
 }
