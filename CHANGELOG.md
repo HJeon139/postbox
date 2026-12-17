@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.62.0 (2026-12-17)
+
+### Features
+
+- **server:** log event-loop stalls, slow requests and late live events
+
+### Fixes
+
+- **server:** record a stall that starts right after a check
+
 ## 5.61.0 (2026-12-17)
 
 ### Features
