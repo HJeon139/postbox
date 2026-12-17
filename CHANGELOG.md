@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.51.0 (2026-12-17)
+
+### Features
+
+- **agents:** an agent on any harness can start a temporary one, on any harness
+
+### Fixes
+
+- **agents:** say what start_agent does in fewer words
+- **agents:** an @ before its parent’s name in a temporary agent’s words wakes it
+- **antigravity:** leave a temporary agent’s work for Postbox to commit as it leaves
+- **kiro:** start on Kiro’s own model until it has listed any
+
 ## 5.50.0 (2026-12-17)
 
 ### Features
