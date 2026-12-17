@@ -2,6 +2,23 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.55.0 (2026-12-17)
+
+### Features
+
+- **agents:** an agent hears a quota is nearly used up before it starts another
+
+### Fixes
+
+- **app:** a child’s row shows its whole model
+- **agents:** a child that’s ended always leaves its room
+- **agents:** refuse a harness under another name, or an option of the wrong type
+- **app:** keep the sidebar and the open thread as agents come and go
+- **app:** a temporary agent has the settings and Remove that any agent has
+- **agents:** start a child in a folder that holds another repository
+- **agents:** the guide says start_agent takes any harness
+- **agents:** refuse a model its harness doesn’t have, and say what a child runs on
+
 ## 5.54.2 (2026-12-17)
 
 ### Fixes
