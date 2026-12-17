@@ -139,7 +139,7 @@ function begin(rt, { se, parent, conv, turn, name, text, model, backend, folder,
   });
   rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
   const where = place
-    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.`
+    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
