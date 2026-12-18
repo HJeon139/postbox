@@ -58,14 +58,21 @@ test('in Ask, an edit of its own notes the person allows goes through, and one m
   assert.equal((await run(join(home, '.gemini', 'antigravity-cli', 'settings.json'))).decision, 'deny');
 });
 
-test('a notes folder that leads out of agy’s brain folder is no notes of its own', () => {
+test('a notes folder that leads anywhere but itself is no notes of its own', () => {
   const { home, ws } = aHome();
   const agy = join(home, '.gemini', 'antigravity-cli');
-  mkdirSync(join(agy, 'brain'), { recursive: true });
-  symlinkSync(agy, join(agy, 'brain', 'conv-3'));
-  const edit = decideAgyTool(
-    { conversationId: 'conv-3', toolCall: { name: 'write_file', args: { TargetFile: join(agy, 'brain', 'conv-3', 'settings.json') } } },
-    { mode: 'auto', folders: [ws], cwd: ws, home, tools: [] },
-  );
-  assert.equal(edit.decision, 'deny');
+  const brain = join(agy, 'brain');
+  mkdirSync(join(brain, 'conv-other', '.system_generated'), { recursive: true });
+  symlinkSync(agy, join(brain, 'conv-3'));
+  symlinkSync(brain, join(brain, 'conv-4'));
+  symlinkSync(join(brain, 'conv-other'), join(brain, 'conv-5'));
+  const edit = (/** @type {string} */ conversationId, /** @type {string} */ path) =>
+    decideAgyTool(
+      { conversationId, toolCall: { name: 'write_file', args: { TargetFile: join(brain, conversationId, path) } } },
+      { mode: 'auto', folders: [ws], cwd: ws, home, tools: [] },
+    ).decision;
+  assert.equal(edit('conv-3', 'settings.json'), 'deny', 'a link to agy’s folder');
+  assert.equal(edit('conv-4', join('conv-other', '.system_generated', 'x')), 'deny', 'a link to the brain folder');
+  assert.equal(edit('conv-4', join('conv-other', 'n.md')), 'deny', 'a link to the brain folder, to another’s notes');
+  assert.equal(edit('conv-5', 'n.md'), 'deny', 'a link to another conversation’s folder');
 });
