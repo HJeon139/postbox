@@ -4,12 +4,12 @@ export const AGENT_TOOL_DEFS = [
   {
     name: 'start_agent',
     description:
-      'Start a temporary agent. Use it, not a subagent, for work over a minute, one per part. It works in a git worktree of your folder as it is now, with your permissions, and sees only its task. Its result wakes you and names its branch: don’t wait or check; go on, or end your turn.',
+      'Start a temporary agent. Use it, not a subagent, for work over a minute. Several parts go in one call as `tasks`: one agent each, one result for all. Each works in a git worktree of your folder as it is now, with your permissions, and sees only its task. Its result wakes you and names its branch: don’t wait or check; go on, or end your turn.',
     inputSchema: {
       type: 'object',
       properties: {
         task: { type: 'string', description: 'All it needs to know, and what to report.' },
-        tasks: { type: 'array', items: { type: 'string' }, description: 'Or several: one agent each, one result for all.' },
+        tasks: { type: 'array', items: { type: 'string' } },
         message: { type: 'string', description: 'Id of one waiting for you, to answer it.' },
         here: { type: 'boolean', description: 'In your folder: only to run something and report.' },
         harness: {
