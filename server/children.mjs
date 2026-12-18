@@ -16,6 +16,7 @@ import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
 import { quotaFirst } from './child-quota.mjs';
+import { smallModel } from './child-small.mjs';
 import { startFolder } from './child-start-folder.mjs';
 import { inPlace, keepOut } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
@@ -60,6 +61,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
   const backend = String(harness || parent.backend);
   const cant = cantRunOn(rt, backend, parent) ?? (await cantUse(rt, backend, parent, model));
   if (cant) return refused(`No agent started. ${cant}`);
+  const small = model === 'small' ? await smallModel(rt, backend, parent) : null;
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
   // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
   if (atCap(conv)) return stopChain(rt, conv);
@@ -79,7 +81,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
       if (place) await dropAt(rt, parent, place);
       return refused(gone);
     }
-    return begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here: here === true });
+    return begin(rt, { entry, se, parent, conv, turn, name, text, model, small, backend, folder, place, here: here === true });
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
   } finally {
@@ -122,7 +124,7 @@ function alsoAtWork(rt, by, started) {
 }
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
-function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here }) {
+function begin(rt, { entry, se, parent, conv, turn, name, text, model, small, backend, folder, place, here }) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
   const persona = rt.personas.create({
@@ -130,7 +132,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
     handle: name,
     description: `Working for @${se.handle}: ${clip(text, 120)}`,
     backend,
-    ...runsOn(backend, parent, model),
+    ...runsOn(backend, parent, model, small),
     folder: place?.folder ?? startIn ?? folder ?? '',
     remote: parent.remote ?? null,
     createdBy: se.handle,
