@@ -17,7 +17,9 @@ export const CHILD_LINES = Object.freeze({
     const together = it.batch?.of > 1 ? `${it.batch.ended ?? 0} of ${it.batch.of} ended` : '';
     const how = [STATE[it.state] ?? it.state, together, it.topicId ? clip(it.text, 120) : it.branch].filter(Boolean).join(' · ');
     // One sentence, so it wraps as words do, and not in a column beside the names.
-    return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, h('span.dim', ` · ${how}`)));
+    // A copy of a room agent says whose (server/child-copy.mjs).
+    const copy = it.copyOf ? `, a copy of ${it.copyOf}` : '';
+    return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, copy, h('span.dim', ` · ${how}`)));
   },
   // Someone wrote to one that had left (server/child-close.mjs).
   'child-gone': (it) => h('div.col.sys-line', icon('agent', 'i-sm'), it.text),

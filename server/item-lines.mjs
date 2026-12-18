@@ -332,4 +332,4 @@ const CHILD_STATE = /** @type {Record<string, string>} */ ({
 
 /** The line that a child agent started (children.mjs), with how it stands. @param {any} i @param {(t: string) => string} text */
 const childLine = (i, text) =>
-  `@${i.by} started @${i.handle} for one task${i.batch?.of > 1 ? `, one of ${i.batch.of} together` : ''}, and it ${CHILD_STATE[i.state] ?? 'left'}${i.branch ? `, with its changes on ${i.branch}` : ''}: “${text(i.text)}”`;
+  `@${i.by} started @${i.handle}${i.copyOf ? `, a copy of @${i.copyOf},` : ''} for one task${i.batch?.of > 1 ? `, one of ${i.batch.of} together` : ''}, and it ${CHILD_STATE[i.state] ?? 'left'}${i.branch ? `, with its changes on ${i.branch}` : ''}: “${text(i.text)}”`;
