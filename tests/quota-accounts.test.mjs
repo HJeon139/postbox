@@ -4,10 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { checkAccount, learnAccount, REFRESH_MS } from '../server/quota-accounts.mjs';
 import { recordQuota } from '../server/quota-usage.mjs';
+import { Runtime } from '../server/runtime.mjs';
+import { Store } from '../server/store.mjs';
 import { outOfQuota } from '../server/turn-quota.mjs';
-import { quotaKeyOf } from '../shared/quota-key.mjs';
+import { placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
 const MINE = 'a'.repeat(64);
@@ -123,4 +126,57 @@ test('#2484 on this computer only a real adapter reads its account: a fake one n
   await checkAccount(rt, HERE, { now: 2 * REFRESH_MS });
   assert.equal(reads, 1);
   assert.equal(rt.s.quota['claude-code@h1'].as, 'claude-code');
+});
+
+test('#2484 places that name no account never share one: signed out, an API key or a cloud provider each keep their own', () => {
+  const { rt } = fakeRt();
+  for (const key of ['claude-code', 'claude-code@h1', 'claude-code@h2']) {
+    rt.s.quota[key] = { id: key, ...placeOfKey(key), status: 'ok', windows: report(0.1).windows, seenAt: 1 };
+    learnAccount(rt, key, null);
+  }
+  for (const key of ['claude-code', 'claude-code@h1', 'claude-code@h2']) assert.equal(rt.s.quota[key].as, undefined, key);
+});
+
+test('#2484 a place not heard keeps sharing; one that names no account leaves', async () => {
+  const { rt } = fakeRt({ there: HOST });
+  learnAccount(rt, 'claude-code', MINE);
+  learnAccount(rt, 'claude-code@h1', MINE);
+  assert.equal(rt.s.quota['claude-code@h1'].as, 'claude-code');
+  await checkAccount(rt, HOST, { now: 10 * REFRESH_MS, read: async () => undefined });
+  assert.equal(rt.s.quota['claude-code@h1'].as, 'claude-code', 'not heard');
+  await checkAccount(rt, HOST, { now: 20 * REFRESH_MS, read: async () => null });
+  assert.equal(rt.s.quota['claude-code@h1'], undefined, 'no account');
+});
+
+test('#2484 a turn’s quota report reads its place’s account, through its adapter, and shares the key by it', async () => {
+  const store = new Store(null);
+  let reads = 0;
+  const rt = new Runtime({
+    store,
+    adapters: new AdapterRegistry().register({
+      name: 'claude-code',
+      async folderFor() {
+        return null;
+      },
+      async readAccount() {
+        reads++;
+        return MINE;
+      },
+      async deliver(_session, _message, ctx) {
+        ctx.quota(report(0.3));
+        ctx.text('Done.');
+      },
+    }),
+    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
+  });
+  store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
+  store.emit('quota', { id: 'claude-code@h1', backend: 'claude-code', host: 'h1', status: 'ok', windows: report(0.3).windows, seenAt: 1 });
+  learnAccount(rt, 'claude-code@h1', MINE);
+  const a = rt.createPersona({ handle: 'reporter', backend: 'claude-code' });
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id] });
+  rt.sendMessage(t.id, { text: '@reporter go' });
+  for (let i = 0; i < 200 && !store.state.quota['claude-code@h1']?.as; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(reads, 1);
+  assert.equal(store.state.quota['claude-code@h1']?.as, 'claude-code');
+  rt.close?.();
 });

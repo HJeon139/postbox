@@ -65,6 +65,9 @@ test('#2484 Claude Code’s account is a fingerprint of its email and organizati
   assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, orgName: 'Renamed' })), fp, 'only the email and organization id count');
   assert.equal(claudeAccount(recorded('claude-signed-out').stdout), null);
   assert.equal(claudeAccount('Unknown command: auth'), null);
+  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, loggedIn: false })), null, 'signed out names no account, whatever it says');
+  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, email: '' })), null, 'no email, no account');
+  assert.equal(claudeAccount(JSON.stringify({ loggedIn: true, authMethod: 'api_key' })), null, 'an API key names none');
 });
 
 test('#2484 Codex’s account is a fingerprint of its ChatGPT email and workspace; an API key names none', () => {
@@ -143,7 +146,9 @@ test('#2484 Postbox reads a host that refuses accounts, as a daemon from before 
   };
   const needs = [];
   const hosts = { link: () => link, need: (/** @type {any} */ ...a) => needs.push(a), release: (/** @type {any} */ ...a) => needs.push(a) };
-  const got = await askAccounts(hosts, 'h1');
+  // A short wait, so a refusal missed fails here rather than passing once the wait runs out.
+  const got = await askAccounts(hosts, 'h1', 50);
+  assert.equal(link.sent.length, 1);
   assert.equal(got.get('claude-code'), undefined, 'not heard, rather than no account');
   assert.equal(link.sent[0].type, 'accounts');
   assert.equal(needs.length, 2, 'kept connected while it waits, and let go after');
