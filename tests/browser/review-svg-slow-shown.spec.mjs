@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { drawn, keptFromScreen, NS, noNaturalSize, room, said, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
+import { drawn, keptFromScreen, NS, noNaturalSize, openHeld, room, said, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -45,9 +45,7 @@ test('#2219 a picture that took too long and is now gone says it can’t be show
   const r = await room(m, 'Gone since', 'slow-plan.svg');
   const first = await context.newPage();
   await slowPictures(first, 60_000);
-  const holding = first.waitForRequest('**/holding');
-  await r.open(first);
-  await holding;
+  await openHeld(first, m.app.origin, r.t.id);
   await first.close();
 
   const page = await context.newPage();

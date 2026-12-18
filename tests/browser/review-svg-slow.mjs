@@ -90,6 +90,18 @@ export async function busyPage(page, ms) {
 }
 
 /**
+ * Opens a conversation whose slow picture will hold the page, and waits until it does. It doesn’t wait for the page to
+ * hear the server, as a room’s open() does: a page whose frame is held can’t answer, and in the plain pass its picture
+ * can be shown before it’s asked (#2503). @param {import('@playwright/test').Page} page @param {string} origin @param {string} threadId
+ */
+export async function openHeld(page, origin, threadId) {
+  const holding = page.waitForRequest('**/holding');
+  await page.goto('about:blank');
+  await page.goto(`${origin}/#/t/${threadId}`, { waitUntil: 'commit' });
+  await holding;
+}
+
+/**
  * A room whose review shows this file, and the draft’s words after it.
  * @param {Awaited<ReturnType<typeof mediaRoom>>} m @param {string} title @param {string} name
  */

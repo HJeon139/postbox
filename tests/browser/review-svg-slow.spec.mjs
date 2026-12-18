@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 import { failOnPageErrors } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { drawn, PICTURE, room, SAID, said, slowPictures } from './review-svg-slow.mjs';
+import { drawn, openHeld, PICTURE, room, SAID, said, slowPictures } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -31,9 +31,7 @@ test('#2219 a picture whose page was closed while it held the page says so at th
   );
   const first = await context.newPage();
   await slowPictures(first, 60_000);
-  const holding = first.waitForRequest('**/holding');
-  await r.open(first);
-  await holding;
+  await openHeld(first, m.app.origin, r.t.id);
   await first.close();
 
   const page = await context.newPage();

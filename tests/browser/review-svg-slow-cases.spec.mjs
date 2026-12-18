@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, synced } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { busyPage, drawn, keptFromScreen, NS, noNaturalSize, PICTURE, PNG, room, said, shown, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
+import { busyPage, drawn, keptFromScreen, NS, noNaturalSize, openHeld, PICTURE, PNG, room, said, shown, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -191,9 +191,7 @@ test('#2219 an image block’s SVG whose page was closed while it held the page 
   expect(shown.ok, shown.message).toBe(true);
   const first = await context.newPage();
   await slowPictures(first, 60_000);
-  const holding = first.waitForRequest('**/holding');
-  await opened(first, r.t.id);
-  await holding;
+  await openHeld(first, m.app.origin, r.t.id);
   await first.close();
 
   const page = await context.newPage();
