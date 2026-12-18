@@ -9,7 +9,7 @@ import { h, icon, timeOf } from './dom.mjs';
 import { barText } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
 import { settles, submitOff, verdictOff, watchDraft } from './review-offers.mjs';
-import { resumes, sendInParts } from './review-parts.mjs';
+import { resumes, sendInParts, verdictOf } from './review-parts.mjs';
 import { waitingButton } from './review-waiting.mjs';
 
 /**
@@ -42,19 +42,20 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, waitin
     d.error = m;
     d.refresh();
   };
-  const go = () => {
+  /** @param {boolean} [resumed]  the send under way goes on by itself, as the review was opened again */
+  const go = (resumed = false) => {
     if (submitOff(item, d)) return;
     // One send at a time: a second press before the first lands would send its comments twice (#2003, #2215).
     d.sending = true;
     // A comment open for editing goes as last typed, and one typed but not yet added goes too.
     saveEdit(d);
     addComposing(d, b.format === 'app');
-    // A send that stopped partway goes on with the verdict it was sent with.
-    d.sentAs = d.unfinished?.verdict ?? d.verdict;
+    // The verdict chosen now; a send that goes on by itself, the one it began with.
+    d.sentAs = verdictOf(d, resumed);
     d.verdict = 'comment';
     d.refresh();
-    // moved and gone are only for the person: the agent gets each comment where it is now.
-    const values = { verdict: d.sentAs, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c), settles: settles(item, threads) };
+    // moved, gone and the send it’s in are only the page’s: the agent gets each comment where it is now.
+    const values = { verdict: d.sentAs, comments: d.comments.map(({ moved: _m, gone: _g, inSend: _s, ...c }) => c), settles: settles(item, threads) };
     const one = (/** @type {any} */ part, /** @type {any} */ said, /** @type {Set<any> | undefined} */ only) => submit(item, ctx, 'submit', part, said, only);
     void sendInParts(d, values, one, setError, item.revision ?? 1).finally(() => {
       d.sending = false;
@@ -62,9 +63,9 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, waitin
       d.refresh();
     });
   };
-  const send = h('button.btn.send', { type: 'button', onclick: go }, 'Submit review');
+  const send = h('button.btn.send', { type: 'button', onclick: () => go() }, 'Submit review');
   // Opened again with a send that stopped partway: it goes on by itself (the owner, 17 December 2026).
-  if (!d.sending && resumes(d, item.revision ?? 1)) queueMicrotask(go);
+  if (!d.sending && resumes(d, item.revision ?? 1)) queueMicrotask(() => go(true));
   const verdicts = verdictChoice(item, d, rerender);
   const note = h('span.rv-also');
   watchDraft({ submit: send, verdicts, err, note }, item, d, { threads, errLine });

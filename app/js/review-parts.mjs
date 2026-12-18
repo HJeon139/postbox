@@ -19,7 +19,7 @@ const sendId = () => `s${Date.now().toString(36)}${Math.random().toString(36).sl
  * @param {(m: string | null) => void} setError @param {number} revision  the one it answers
  */
 export async function sendInParts(d, values, sendOne, setError, revision) {
-  const going = d.unfinished?.revision === revision ? d.unfinished : null;
+  const going = underWay(d)?.revision === revision ? d.unfinished : null;
   if (values.comments.length <= SEND_PART && !going) return sendOne(values, setError);
   const left = Math.max(1, Math.ceil(values.comments.length / SEND_PART));
   // Numbered on from those that landed; one whose count no longer fits is a send of its own.
@@ -27,6 +27,8 @@ export async function sendInParts(d, values, sendOne, setError, revision) {
   const { send, of } = on ?? { send: sendId(), of: left };
   d.unfinished = { send, of, verdict: values.verdict, revision };
   const drafted = [...d.comments];
+  // Each comment knows the send it goes in, kept with the draft, so a reload knows whether any of it is left.
+  for (const c of drafted) c.inSend = send;
   for (let k = 0; k < left; k++) {
     const n = of - left + 1 + k;
     const [from, to] = [k * SEND_PART, (k + 1) * SEND_PART];
@@ -59,6 +61,21 @@ export async function sendInParts(d, values, sendOne, setError, revision) {
 export function resumes(d, revision) {
   if (!d.resume) return false;
   d.resume = false;
-  if (d.unfinished?.revision !== revision) d.unfinished = null;
-  return Boolean(d.unfinished && d.comments.length);
+  if (underWay(d)?.revision !== revision) d.unfinished = null;
+  return Boolean(d.unfinished);
 }
+
+/**
+ * The send under way, if the draft still holds any of its comments; one all of whose parts landed, though the page
+ * didn’t learn it, is over, and goes. @param {any} d @returns {{ send: string, of: number, verdict: string, revision: number } | null}
+ */
+function underWay(d) {
+  if (d.unfinished && !d.comments.some((/** @type {any} */ c) => c.inSend === d.unfinished.send)) d.unfinished = null;
+  return d.unfinished ?? null;
+}
+
+/**
+ * The verdict a send goes with: the one the person chose now when they press Submit, and the one the send began with
+ * when it goes on by itself. @param {any} d @param {boolean} resumed
+ */
+export const verdictOf = (d, resumed) => (resumed ? (d.unfinished?.verdict ?? d.verdict) : d.verdict);

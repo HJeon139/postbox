@@ -17,7 +17,7 @@ const INDEX_KEY = 'pb-review-drafts';
 const last = new Map();
 
 /** A comment as it’s sent, without the page’s own marks. @param {any} c */
-const sendable = ({ moved: _m, gone: _g, ...c }) => c;
+const sendable = ({ moved: _m, gone: _g, inSend: _s, ...c }) => c;
 /** Whether a kept comment is one the review could send. @param {any} c */
 const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c), 'c').length === 0;
 
