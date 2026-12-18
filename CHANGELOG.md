@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.64.1 (2026-12-18)
+
+### Fixes
+
+- **review:** an app review's hint keeps its line, so the app's late answer moves nothing
+- **agents:** count a busy agent’s own helper started as it reads the note
+- **agents:** wake an agent that left work said to be under way with nothing on it
+- **agents:** tell an agent that started no helper after the note so
+- **agents:** a busy agent's helper says it can't act on a request for it
+- **agents:** show Postbox as the one answering for a busy agent
+
 ## 5.64.0 (2026-12-18)
 
 ### Features
