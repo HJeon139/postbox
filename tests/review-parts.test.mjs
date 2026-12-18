@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import { reviewItem } from './review-item.mjs';
-import { setup } from './review-rereview-fixture.mjs';
+import { base, setup } from './review-rereview-fixture.mjs';
 
 const note = (/** @type {number} */ i) => ({ line: 1 + (i % 5), text: `Point ${i}.` });
 /** Part n of a send of `of`, each of 60 comments: parts may be smaller than a request takes. */
@@ -80,4 +80,31 @@ test('9.7 a part is checked: its send’s id and place, and only the last carrie
     buildEvent(b, 'submit', { verdict: 'comment', comments: [note(1)], part: { send: 'a', n: 1, of: 2 } }).voice,
     /^Sending a review, part 1 of 2 · 1 comment$/,
   );
+});
+
+test('9.6 while a send in parts isn’t all in, its author’s update, outcome and withdrawal change nothing and give no part', async () => {
+  const s = setup();
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 3));
+  const author = s.rt.toolsFor(s.author.id);
+  const update = await author.update_block({ block: { ...base, content: `${s.item().block.content}\nMore.` } });
+  assert.equal(update.ok, false);
+  assert.match(update.message, /still sending their review of plan in parts/);
+  assert.doesNotMatch(update.message, /Point 0\./, 'no part is given');
+  for (const block of [
+    { id: 'plan', withdraw: 'Done.' },
+    { id: 'plan', outcome: 'Filed.' },
+  ]) {
+    const r = await author.update_block({ block });
+    assert.equal(r.ok, false, JSON.stringify(block));
+    assert.match(r.message, /still sending their review of plan in parts/);
+  }
+  assert.equal(s.rt.store.item(s.t.id, id).closed, undefined);
+  assert.equal(s.rt.store.item(s.t.id, id).revision ?? 1, 1, 'no revision while it’s sent');
+  assert.equal(s.rt.store.item(s.t.id, id).answer.read, false);
+  await s.rt.act(s.t.id, id, 'submit', partOf(2, 3));
+  await s.rt.act(s.t.id, id, 'submit', partOf(3, 3, 'request_changes'));
+  await s.settle();
+  const [turn] = sends(s);
+  assert.equal([...(turn.message.earlier ?? []), turn.message.event].length, 3, 'the whole send, once');
 });
