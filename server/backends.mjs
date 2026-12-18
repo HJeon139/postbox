@@ -1,6 +1,8 @@
 // The real backends Postbox registers as it starts (server/index.mjs): how it looks for each one’s CLI on this
 // computer, registering them, and asking agy for its quota once Postbox has started.
 
+import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { quotaKeyOf } from '../shared/quota-key.mjs';
 import { sweepAgyPlugins } from './adapters/agy-plugin-record.mjs';
@@ -15,6 +17,7 @@ import { sweepKiroAgents } from './adapters/kiro-agent-files.mjs';
 import { findKiro, KiroCliAdapter, kiroVersion } from './adapters/kiro-cli.mjs';
 import { tryKiro } from './adapters/kiro-try.mjs';
 import { recordQuotaOf, reportedAt } from './quota-usage.mjs';
+import { readAccount } from './remote/host/harness-account.mjs';
 
 /**
  * How Postbox looks for each real backend’s CLI on this computer: its version, or null when it isn’t here. Tests pass
@@ -37,6 +40,17 @@ const withTry = (adapter, tries) =>
   Object.assign(/** @type {any} */ (adapter), { tryModel: (/** @type {string} */ model, /** @type {any} */ on) => tries(adapter, model, on) });
 
 /**
+ * A real adapter whose harness names its account, with how to read which one it’s signed in to on this computer, so
+ * places on one account share a quota bar (#2484, server/quota-accounts.mjs). Only the real ones read: a fake in a
+ * check or test never runs the person’s CLI.
+ * @template A @param {A} adapter @param {() => string} find  the program
+ */
+const withAccount = (adapter, find) =>
+  Object.assign(/** @type {any} */ (adapter), {
+    readAccount: () => readAccount(/** @type {any} */ (adapter).name, find(), { spawn, env: process.env, cwd: homedir(), setTimeout, clearTimeout }),
+  });
+
+/**
  * Registers the real backends with the adapters, moved from server/index.mjs’s start, which passes what it read.
  * Returns whether Postbox looked for them (real), the version of each CLI it found here, and agy’s usage probe.
  * @param {import('./adapters/adapter.mjs').AdapterRegistry} adapters
@@ -53,7 +67,7 @@ export async function registerBackends(adapters, { dataDir, demo, probes }) {
   // An Antigravity turn’s plugin that a killed Postbox left in an agent’s folder goes first, before any turn (#314).
   if (real) await sweepAgyPlugins(workRoot);
   const claude = real ? await look.claude() : null;
-  if (real) adapters.register(withTry(new ClaudeCodeAdapter({ workRoot }), tryClaude), { here: !!claude });
+  if (real) adapters.register(withAccount(withTry(new ClaudeCodeAdapter({ workRoot }), tryClaude), findClaude), { here: !!claude });
   // An Isolated Kiro persona runs with a Kiro home of Postbox’s own (#117), next to the workspaces.
   const kiro = real ? await look.kiro() : null;
   if (real) adapters.register(withTry(new KiroCliAdapter({ workRoot, isolatedHome: join(dataDir, 'kiro-home') }), tryKiro), { here: !!kiro });
@@ -63,7 +77,7 @@ export async function registerBackends(adapters, { dataDir, demo, probes }) {
   const usage = usageProbe((signal) => agyUsage(findAgy(), { signal }));
   if (real) adapters.register(withTry(new AntigravityCliAdapter({ workRoot, version: agy, usage }), tryAgy), { here: !!agy });
   const codex = real ? await look.codex() : null;
-  if (real) adapters.register(withTry(new CodexAdapter({ workRoot }), tryCodex), { here: !!codex });
+  if (real) adapters.register(withAccount(withTry(new CodexAdapter({ workRoot }), tryCodex), findCodex), { here: !!codex });
   return { real, claude, kiro, agy, codex, usage };
 }
 

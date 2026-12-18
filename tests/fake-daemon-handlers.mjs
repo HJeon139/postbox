@@ -121,6 +121,11 @@ export const HANDLERS = {
     if (how === 'refuse') return fail(d, c, BEFORE_SIGNINS.code, BEFORE_SIGNINS.message);
     send(d, c, 'signed', { harnesses: d.harnesses.map((name) => ({ name, state: 'signed-in', ...how[name] })) });
   },
+  // As daemon-accounts.mjs answers (#2484): each harness there that names its account, here signed in to none.
+  accounts(d, c) {
+    const reads = d.harnesses.filter((name) => name === 'claude-code' || name === 'codex');
+    send(d, c, 'accounted', { harnesses: reads.map((name) => ({ name, account: null })) });
+  },
   // As daemon-forget.mjs answers a persona whose memory folder it removed (#491); the fake keeps no folders.
   forget(d, c, m) {
     send(d, c, 'forgotten', { persona: m.persona });

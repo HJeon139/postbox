@@ -1,26 +1,25 @@
 // A turn its backend refused for quota (the owner’s decision on #442): the session stays failed and records `quota`,
 // with the reset time when the harness gave one, which the agents area shows (shared/agent-state.mjs). It doesn’t need
 // the person, who can’t act on it before the reset, so no needs-you; one info notice says the quota ran out, never one
-// per agent. A quota is a backend’s on the computer that runs it, since a host’s harness signs in to its own account
-// (designs/architecture/remote-hosts.md; the `backend@host` key of designs/architecture/adapters.md), so every agent
-// of that backend there is marked out of quota: none is woken into a turn that would fail the same way. Only the
+// per agent. A quota is a backend’s account: the one on the computer that runs it, or the one it shares with another
+// place signed in to the same account (shared/quota-key.mjs, #2484), so every agent on that account, here or on a host,
+// is marked out of quota: none is woken into a turn that would fail the same way. Only the
 // person’s own message tries again before the reset (Delivery’s canStart). A turn on that quota that ends well
 // clears the mark on all of them, and lets the next run-out notify again; a turn that only starts clears nothing. Once
 // it’s back, what it cut off goes again by itself (quota-again.mjs, #2344).
 
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
-import { quotaKeyOf } from '../shared/quota-key.mjs';
+import { placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { goAgain } from './quota-again.mjs';
-import { hostOf } from './remote/placement.mjs';
 
-/** Whose quota a persona’s turns use (shared/quota-key.mjs). */
-const keyOf = quotaKeyOf;
+/** Whose quota a persona’s turns use (shared/quota-key.mjs), as the quotas say now. @param {any} rt @param {any} persona */
+const keyOf = (rt, persona) => quotaKeyOf(persona, rt.s.quota);
 
 /**
  * Whose quota a session’s turns use (keyOf), from its persona as written: a move held behind a commit counts at once.
  * @param {any} rt @param {any} se @returns {string}
  */
-const quotaKey = (rt, se) => keyOf(rt.store.pending.persona(se.personaId));
+const quotaKey = (rt, se) => keyOf(rt, rt.store.pending.persona(se.personaId));
 
 /**
  * The sessions whose turns use one quota, as written, behind a held commit too, since their marks decide writes.
@@ -28,12 +27,10 @@ const quotaKey = (rt, se) => keyOf(rt.store.pending.persona(se.personaId));
  */
 const sessionsOn = (rt, key) => Object.values(rt.store.pending.sessions()).filter((se) => !se.retiredFork && quotaKey(rt, se) === key);
 
-/** What the notice calls a quota: its backend, and its host by name. @param {any} rt @param {any} se */
+/** What the notice calls a quota: its backend, and its host by name, as its bar does. @param {any} rt @param {any} se */
 function quotaName(rt, se) {
-  const persona = rt.store.pending.persona(se.personaId);
-  const backend = persona?.backend ?? 'mock';
+  const { backend, host } = placeOfKey(quotaKey(rt, se));
   const name = BACKEND_NAMES[backend] ?? backend;
-  const host = hostOf(persona);
   return host ? `${name} on ${rt.s.hosts[host]?.name ?? 'its host'}` : name;
 }
 
@@ -146,8 +143,8 @@ export function quotaBack(rt, se) {
  * @param {any} rt @param {any} persona  as written @param {any} was  before the change
  */
 export function quotaMoved(rt, persona, was) {
-  const key = keyOf(persona);
-  if (key === keyOf(was)) return;
+  const key = keyOf(rt, persona);
+  if (key === keyOf(rt, was)) return;
   const mine = (/** @type {any} */ se) => se.personaId === persona.id;
   const there = sessionsOn(rt, key).find((se) => !mine(se) && se.quota)?.quota ?? null;
   for (const se of Object.values(rt.store.pending.sessions()))
