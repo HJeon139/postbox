@@ -4,24 +4,31 @@
 // and only Element Timing says when the picture was on it. Where there’s no Element Timing (WebKit, Firefox), the
 // page’s own thread draws, and the frame after the one that drew it says when.
 
-import { anyway, begun, mine, note, took } from './md-slow-notes.mjs';
+import { anyway, begun, mine, note, TOO_LONG_MS, took } from './md-slow-notes.mjs';
 
 const TIMED = PerformanceObserver.supportedEntryTypes?.includes('element') ?? false;
 
 /**
- * frameAt: when the frame that draws it began here, and hidesAt the count of hides then. shared: other new pictures
- * were drawn in that frame. alone: a suspect, drawn in a frame of its own. focus: it takes focus once it’s shown.
- * @typedef {{ url: string, inView?: boolean, frameAt?: number, hidesAt?: number, shared?: boolean, alone?: boolean,
- * entry?: { renderTime: number }, focus?: boolean }} Watch
+ * seenAt: when it was first in view. frameAt: when the frame that draws it began here, and hidesAt the count of hides
+ * then. shared: other new pictures were drawn in that frame. alone: a suspect, drawn in a frame of its own. focus: it
+ * takes focus once it’s shown.
+ * @typedef {{ url: string, inView?: boolean, seenAt?: number, frameAt?: number, hidesAt?: number, shared?: boolean,
+ * alone?: boolean, entry?: { renderTime: number }, focus?: boolean }} Watch
  */
 /** @type {WeakMap<HTMLImageElement, Watch>} */
 export const watched = new WeakMap();
 
 /** The pictures whose load event came: a browser can give an SVG with only a viewBox no natural size. @type {WeakSet<HTMLImageElement>} */
 const arrived = new WeakSet();
-/** Listens for a guarded picture’s load from the start, as one put back by Draw it anyway may load while it’s out. @param {HTMLImageElement} img */
+/** The pictures whose error event came. @type {WeakSet<HTMLImageElement>} */
+const broke = new WeakSet();
+/**
+ * Listens for a guarded picture’s load or failure from the start, even one already complete from the cache: one put
+ * back by Draw it anyway may load, or fail, while it’s out of the page. @param {HTMLImageElement} img
+ */
 export function listen(img) {
-  if (!img.complete) img.addEventListener('load', () => arrived.add(img), { once: true });
+  img.addEventListener('load', () => arrived.add(img), { once: true });
+  img.addEventListener('error', () => broke.add(img), { once: true });
 }
 /** Loaded, not merely complete: a picture that failed is complete too, and is never shown here (failed). @param {HTMLImageElement} img */
 const loaded = (img) => arrived.has(img) || (img.complete && img.naturalWidth > 0);
@@ -32,6 +39,8 @@ const loaded = (img) => arrived.has(img) || (img.complete && img.naturalWidth > 
  */
 export function watch(img, url, alone = false) {
   watched.set(img, { url, alone });
+  // One that failed while it was out of the page says so now, as md-images.mjs and an image block do.
+  if (broke.has(img)) return img.dispatchEvent(new Event('error'));
   img.setAttribute('elementtiming', 'pb-picture');
   img.dataset.held = '';
   img.addEventListener('load', () => check(img), { once: true });
@@ -55,9 +64,24 @@ const inView = new IntersectionObserver((entries) => {
     const w = watched.get(img);
     if (!w) continue;
     w.inView = e.isIntersecting;
+    if (w.inView && w.seenAt === undefined) {
+      w.seenAt = performance.now();
+      setTimeout(() => overdue(img), TOO_LONG_MS);
+    }
     check(img);
   }
 });
+
+/**
+ * No picture stays out of sight, whatever kept it there: TOO_LONG_MS after it was first in view, one still held is
+ * shown as it is, untimed and with nothing noted, and one still drawing in a suspect’s turn gives the turn up.
+ * @param {HTMLImageElement} img
+ */
+function overdue(img) {
+  if (!watched.has(img)) return;
+  if (img.dataset.held !== undefined) failed(img);
+  else nextTurn(img);
+}
 
 /**
  * Shows a held picture once it’s loaded and in view, noted first, so the note is in storage before any frame can draw

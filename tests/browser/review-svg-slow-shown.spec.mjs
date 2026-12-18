@@ -1,0 +1,77 @@
+// No picture stays out of sight (designs/review-media-cases.md, “SVG and AVIF”, 3.28–3.31): whatever keeps a held
+// picture from being shown, it’s shown 2 s after it was first in view, untimed and with nothing noted, and a
+// suspect’s turn is given up.
+
+import { expect, test } from '@playwright/test';
+import { failOnPageErrors } from './postbox.mjs';
+import { mediaRoom } from './review-media.mjs';
+import { drawn, keptFromScreen, NS, room, said, slowPictures } from './review-svg-slow.mjs';
+
+/** @type {Awaited<ReturnType<typeof mediaRoom>>} */
+let m;
+test.beforeAll(async () => {
+  m = await mediaRoom('review-svg-slow-shown');
+});
+test.afterAll(async () => {
+  await m?.app.stop();
+});
+failOnPageErrors(test);
+test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
+
+/** A picture small enough that several fit in view. */
+const SMALL = `<svg ${NS} width="200" height="150"><rect width="200" height="150" fill="rgb(0,0,255)"/></svg>`;
+/** Not held: shown, though perhaps never timed. @param {import('@playwright/test').Locator} img */
+const shownAgain = (img) => expect(img).not.toHaveAttribute('data-held', '', { timeout: 6_000 });
+
+test('#2219 a picture nothing will show is shown 2 s after it was first in view, and nothing is noted', async ({ context }) => {
+  const r = await room(m, 'Never comes', 'plan.svg');
+  const first = await context.newPage();
+  // Its file never comes: no load, no error, nothing that would show it.
+  await first.route('**/files/plan.svg*', () => {});
+  const block = await r.open(first);
+  const img = block.locator('img.md-img');
+  await expect(img).toHaveAttribute('data-held', '');
+  await shownAgain(img);
+  await expect(img, 'shown untimed').not.toHaveAttribute('data-drawn', '');
+  await first.close();
+
+  const page = await context.newPage();
+  const again = await r.open(page);
+  await drawn(again);
+  await expect(said(again)).toHaveCount(0);
+});
+
+test('#2219 a picture that took too long and is now gone says it can’t be shown when Draw it anyway is pressed', async ({ context }) => {
+  const r = await room(m, 'Gone since', 'slow-plan.svg');
+  const first = await context.newPage();
+  await slowPictures(first, 60_000);
+  const holding = first.waitForRequest('**/holding');
+  await r.open(first);
+  await holding;
+  await first.close();
+
+  const page = await context.newPage();
+  // Postbox no longer has it: the picture fails while its place says it takes too long.
+  await page.route('**/files/slow-plan.svg*', (route) => route.fulfill({ status: 404 }));
+  const block = await r.open(page);
+  await said(block).getByRole('button', { name: 'Draw it anyway The plan' }).click();
+  await expect(block.locator('.img-failed', { hasText: '“The plan” can’t be shown: Postbox no longer has the file.' })).toBeVisible();
+  await expect(block.locator('img.md-img'), 'no picture left out of sight').toHaveCount(0);
+});
+
+test('#2219 a suspect that never reaches the screen gives up its turn, and the next is shown', async ({ page }) => {
+  await slowPictures(page, 2500);
+  const r = m.room('Turns');
+  await m.put('first.svg', SMALL);
+  await m.put('slow-second.svg', SMALL);
+  await r.send('show_block', '![The first plan](first.svg) ![The second plan](slow-second.svg)\n\nAfter it.', ['first.svg', 'slow-second.svg']);
+  const block = await r.open(page);
+  for (const name of ['The first plan', 'The second plan'])
+    await expect(block.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+
+  // Both are suspects now. The one whose turn comes first is kept from the screen, so it’s never timed.
+  const next = await page.context().newPage();
+  await keptFromScreen(next);
+  const again = await r.open(next);
+  for (const name of ['The first plan', 'The second plan']) await shownAgain(again.getByRole('img', { name, includeHidden: true }));
+});

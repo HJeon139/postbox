@@ -230,16 +230,16 @@ test('#2219 a fast picture drawn in one slow frame with a slow one is drawn by t
   await r.send('show_block', '![The plan](plan.svg) ![The slow plan](slow-plan.svg)\n\nAfter it.', ['plan.svg', 'slow-plan.svg']);
   const slowOne = (/** @type {import('@playwright/test').Locator} */ block) =>
     block.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' });
-  const both = async () => {
-    const block = await r.open(page);
-    await drawn(block);
-    await expect(block.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
-    return block;
-  };
-  await both();
+  const first = await r.open(page);
+  await drawn(first);
+  await expect(first.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
   await page.reload();
-  // Either could be the slow one, so each is drawn in a frame of its own.
-  await both();
+  // Either could be the slow one, so each is drawn in a frame of its own. Neither is said; one that waits its turn
+  // behind the slow one past 2 s is shown untimed, and timed at the next opening.
+  const second = await r.open(page);
+  await expect(second.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+  await expect(second.getByRole('img', { name: 'The plan' })).not.toHaveAttribute('data-held', '', { timeout: 6_000 });
+  await expect(second.locator('.img-failed')).toHaveCount(0);
   await page.reload();
   const third = await r.open(page);
   await drawn(third);
