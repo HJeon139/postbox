@@ -6,12 +6,12 @@ import * as fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { moveReviews } from '../server/review-pass.mjs';
-import { wholeReview } from '../server/review-whole.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { reviewItem } from './review-item.mjs';
 import { madeReview } from './review-made.mjs';
 import { random } from './review-true-lines.mjs';
+import { wholeReview } from './review-whole-read.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const said = (/** @type {string[]} */ log) => (/** @type {string} */ line) => void log.push(line);
