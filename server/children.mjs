@@ -79,7 +79,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
       if (place) await dropAt(rt, parent, place);
       return refused(gone);
     }
-    return begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here: here === true });
+    return begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here: here === true, byPostbox });
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
   } finally {
@@ -121,8 +121,37 @@ function alsoAtWork(rt, by, started) {
   return others.length ? ` Also at work for you: ${others.join(', ')}. End one whose work is out of date with stop_agent.` : '';
 }
 
+/**
+ * The line that says who started the child: Postbox, when it answers for an agent that went on working, whose name it
+ * mustn’t put to what it didn’t say. @param {{ se: any, name: string, text: string, entry: any, byPostbox?: boolean }} o
+ */
+function lineOf({ se, name, text, entry, byPostbox }) {
+  const line = { kind: 'system', variant: 'child', handle: name, state: 'working' };
+  if (!byPostbox) return { ...line, by: se.handle, text };
+  const who = entry && fromPerson(entry) ? 'the person' : (entry?.from ?? 'a teammate');
+  return { ...line, by: 'Postbox', text: `Answering ${who} for ${se.handle}, while it works` };
+}
+
+/**
+ * The child’s task: its parent’s message in the thread, or, when Postbox started it, given to the child alone, since its
+ * parent never wrote it and the message it answers is already there. @param {any} rt @param {any} o
+ */
+function giveTask(rt, { se, parent, turn, child, threadId, task, byPostbox }) {
+  if (byPostbox) return void rt.delivery.send({ sessionId: child.id, threadId, source: 'task', text: task, from: 'Postbox' });
+  const ask = rt.threads.addItem(threadId, {
+    kind: 'agent',
+    sessionId: se.id,
+    personaId: parent.id,
+    handle: se.handle,
+    text: task,
+    status: 'done',
+    fromTurnId: turn.id,
+  });
+  rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
+}
+
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
-function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here }) {
+function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, folder, place, here, byPostbox }) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
   const persona = rt.personas.create({
@@ -145,7 +174,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
     },
   });
   const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text); // the person’s, where they wrote
-  const line = rt.threads.addItem(threadId, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
+  const line = rt.threads.addItem(threadId, lineOf({ se, name, text, entry, byPostbox }));
   const inTheirs = folder
     ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
     : '';
@@ -161,16 +190,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
     ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}),
   });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
-  const ask = rt.threads.addItem(threadId, {
-    kind: 'agent',
-    sessionId: se.id,
-    personaId: parent.id,
-    handle: se.handle,
-    text: place ? inPlace(task, place) : task,
-    status: 'done',
-    fromTurnId: turn.id,
-  });
-  rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
+  giveTask(rt, { se, parent, turn, child, threadId, task: place ? inPlace(task, place) : task, byPostbox });
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`

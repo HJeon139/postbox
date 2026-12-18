@@ -46,10 +46,21 @@ test('the person’s question to an agent that went on working is answered for i
   assert.match(read('child')[0], /planner is busy.*the person wrote.*which index does the search use\?/);
   const shown = r.store.items(r.t.id).filter((/** @type {any} */ i) => /BM25/.test(String(i.text ?? '')));
   assert.equal(shown.length, 1, 'the person sees the answer where they asked');
+  // Nothing in the room says planner wrote the brief, which it never did, mid-turn, and the person’s words show once.
+  const inItsName = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.handle === 'planner');
+  assert.deepEqual(
+    inItsName.map((/** @type {any} */ i) => i.text),
+    [],
+    'no message in planner’s name',
+  );
+  const theirs = r.store.items(r.t.id).filter((/** @type {any} */ i) => String(i.text ?? '').includes('which index does the search use?'));
+  assert.equal(theirs.length, 1, 'the person’s words, once: their own message');
   go();
   await until(() => read('planner').length === 2, 'its next turn');
   assert.match(read('planner')[1], /which index does the search use\?/, 'the person’s words reach it');
   assert.match(read('planner')[1], /answered the person for you.*BM25/);
+  assert.match(read('planner')[1], /They have its answer\. Answer them again only to correct it or add what only you know/);
+  assert.doesNotMatch(read('planner')[1], /still yours to read and act on/);
 });
 
 test('a teammate’s question to an agent that went on working is handed over: the answer goes to who wrote it', async () => {
