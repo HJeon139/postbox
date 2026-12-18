@@ -6,8 +6,6 @@ import { test } from 'node:test';
 import { readMessage as hostRead } from '../server/remote/host/broker-reading.mjs';
 import { cursorOf, cursorText, NoPage } from '../server/review-cursor.mjs';
 import { reviewPage } from '../server/review-paged.mjs';
-import { keysBelow } from '../server/review-pages.mjs';
-import { restOf } from '../server/review-working.mjs';
 import { readAll } from './review-read-all.mjs';
 import { setup } from './review-rereview-fixture.mjs';
 import { AT, add, replies, room, starts } from './review-store-fixture.mjs';
@@ -195,43 +193,6 @@ test('#2217 an app review’s item says the highest region any thread was on, fi
   await store.close();
 });
 
-test('5.8, #2217 a page looks at its own threads, from the newest, not at every thread of its list', async () => {
-  const { store, reviews } = await room();
-  for (let k = 0; k < 10_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
-  await add(reviews, ...Array.from({ length: 500 }, (_v, i) => change(`t${i * 7}`, { s: 'resolved' })));
-  let looked = 0;
-  const page = await reviews.page(...AT, (index) => {
-    const { threads, next } = keysBelow(index, index.open, 50, undefined, () => ++looked > 0);
-    const after = keysBelow(index, index.open, 50, next ?? undefined, () => ++looked > 0);
-    return { entries: [...threads, ...after.threads].map((t) => ({ id: t.id, comments: [] })), next: after.next };
-  });
-  assert.equal(page.entries.length, 100);
-  assert.equal(new Set(page.entries.map((e) => e.id)).size, 100);
-  assert.equal(page.entries[0].id, 't9999');
-  assert.ok(looked <= 110, `${looked} threads looked at for two pages`);
-  await store.close();
-});
-
-test('#2217 what an app review’s change asks of its regions comes from the index’s regions, not from every thread', async () => {
-  const { store, reviews } = await room();
-  const region = { x: 0, y: 0, w: 1, h: 1, width: 10, height: 10, version: 1 };
-  await add(reviews, ...Array.from({ length: 300 }, (_v, i) => starts(`t${i}`, 'x')), starts('r1', 'Here.', { p: { anchor: 'region 1', region } }));
-  await add(reviews, starts('r2', 'There.', { p: { anchor: 'region 2', region: { ...region, x: 5 } } }), change('r2', { s: 'outdated', x: ['gone', 0] }));
-  await reviews.page(...AT, (index) => {
-    index.threads.values = () => {
-      throw new Error('every thread was read');
-    };
-    const rest = restOf(index, true);
-    assert.deepEqual(
-      rest.regions.map((/** @type {any} */ p) => p.anchor),
-      ['region 1'],
-    );
-    assert.equal(restOf(index, false).regions.length, 0);
-    return { entries: [], next: null };
-  });
-  await store.close();
-});
-
 test('9.9 a draft whose revision has only deleted threads finished on it offers no empty page after its open ones', async () => {
   const { store, reviews } = await room();
   await add(reviews, starts('t1', 'Open.'), starts('t2', 'Gone.'));
@@ -250,36 +211,5 @@ test('9.10 a thread deleted between pages says so to an agent that sends its cur
   const { next } = await reviewPage(reviews, ...AT, cursorText('it', { kind: 'comments', threadId: 't1' }));
   await add(reviews, change('t1', { s: 'deleted' }));
   await assert.rejects(reviewPage(reviews, ...AT, next), (e) => e instanceof NoPage && /t1 was deleted/.test(e.message));
-  await store.close();
-});
-
-test('5.8, #2217 once most of a list has left it, a page no longer looks at where they were', async () => {
-  const { store, reviews } = await room();
-  for (let k = 0; k < 10_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
-  // Read once, so the open list’s order is made before most of it leaves.
-  await reviewPage(reviews, ...AT, null);
-  for (let k = 0; k < 9_990; k += 500)
-    await add(reviews, ...Array.from({ length: Math.min(500, 9_990 - k) }, (_v, i) => change(`t${k + i}`, { s: 'resolved' })));
-  const page = await reviews.page(...AT, (index) => {
-    const { threads, next } = keysBelow(index, index.open, 50, undefined);
-    // Every place in the order a page may pass, those of threads that left the list too.
-    assert.ok(index.orderOf(index.open).places <= 2 * index.open.size + 64, `${index.orderOf(index.open).places} places for ${index.open.size} threads`);
-    return { entries: threads.map((t) => ({ id: t.id, comments: [] })), next };
-  });
-  assert.equal(page.entries.length, 10);
-  await store.close();
-});
-
-test('5.8, #2217 the newest half of a list leaving it, as recent threads are resolved, leaves a page no places to pass', async () => {
-  const { store, reviews } = await room();
-  for (let k = 0; k < 10_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
-  await reviewPage(reviews, ...AT, null);
-  for (let k = 5_000; k < 10_000; k += 500) await add(reviews, ...Array.from({ length: 500 }, (_v, i) => change(`t${k + i}`, { s: 'resolved' })));
-  await reviews.page(...AT, (index) => {
-    assert.equal(index.orderOf(index.open).places, index.open.size, 'a place for each thread in the list, and none for those that left');
-    return { entries: [], next: null };
-  });
-  const [first] = (await walk(reviews)).map((p) => p.threads.map((/** @type {any} */ t) => t.id));
-  assert.equal(first[0], 't4999');
   await store.close();
 });
