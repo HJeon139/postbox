@@ -11,12 +11,29 @@ export function armStall(rt, sessionId, at = Date.now()) {
   const timer = setTimeout(
     () => {
       rt.watchdogs.delete(timer);
-      if (!rt.closing) rt.delivery.wake(sessionId);
+      if (rt.closing) return;
+      // A part's own time can be a moment after this one's, so the timer can come early. Then the send isn't stalled yet,
+      // and a wake would find it still held and arm nothing: it waits for when it is.
+      const due = dueAt(rt, sessionId, stall);
+      if (due !== null && due > Date.now()) return armStall(rt, sessionId, due - stall);
+      rt.delivery.wake(sessionId);
     },
     Math.max(0, at + stall - Date.now()),
   );
   timer.unref?.();
   rt.watchdogs.add(timer); // cleared as Postbox closes (runtime-close.mjs)
+}
+
+/**
+ * When the first of an inbox's held sends stalls: its newest part's time plus the stall, as `stalled` in
+ * shared/review-parts.mjs counts it. Null with no part waiting. @param {any} rt @param {string} sessionId @param {number} stall
+ */
+function dueAt(rt, sessionId, stall) {
+  /** @type {Map<string, number>} */
+  const newest = new Map();
+  for (const e of rt.delivery.waiting(sessionId))
+    if (e.source === 'answer' && isEarlyPart(e.message?.event?.values)) newest.set(e.itemId, Math.max(newest.get(e.itemId) ?? 0, e.at ?? 0));
+  return newest.size ? Math.min(...newest.values()) + stall : null;
 }
 
 /** Arms a wake for every part that waits in an inbox, as Postbox starts. @param {any} rt */
