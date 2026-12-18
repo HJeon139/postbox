@@ -42,6 +42,11 @@ test.beforeAll(async () => {
   }); // biome-ignore format: one record per line
   store.emit('work.add', { convId: conv.id, entry: commit('wk_old', shas[0], 'old commit', Date.now() - 3 * DAY) });
   store.emit('work.add', { convId: conv.id, entry: commit('wk_new', shas[1], 'new commit', Date.now()) });
+  // A commit in a folder git can’t read: its push state is unknown, however old it is.
+  store.emit('work.add', {
+    convId: conv.id,
+    entry: { ...commit('wk_gone', shas[1], 'gone commit', Date.now() - 3 * DAY), cwd: join(repo, 'no-such-folder'), branch: 'elsewhere' },
+  });
 });
 test.afterAll(async () => {
   await app?.stop();
@@ -63,5 +68,6 @@ for (const size of SIZES) {
     await expect(recent.locator('.status-tag')).toHaveText('Not pushed');
     await expect(recent).toContainText('on feat (newest recorded)');
     await expect(old).not.toContainText('(newest recorded)');
+    await expect(vcs.locator('li', { hasText: 'gone commit' }).locator('.status-tag')).toHaveText('Push state unknown');
   });
 }

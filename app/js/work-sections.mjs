@@ -102,6 +102,7 @@ function commitRow(c, git) {
 function pushStatus(c, pushed, git) {
   if (!git) return h('span.status-tag.ws-committed', '…');
   if (pushed) return h('span.status-tag.ws-pushed', 'Pushed');
+  if (pushed === null) return h('span.status-tag.ws-committed', 'Push state unknown');
   if (c.localOnly) return h('span.status-tag.ws-failed', 'Not pushed, over a day old');
   return h('span.status-tag.ws-committed', 'Not pushed');
 }
