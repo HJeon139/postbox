@@ -62,15 +62,20 @@ test('#483 a verdict that cites the notice and the queued wake is recorded with 
   );
 });
 
+test('#483 a short line can decide a verdict', async () => {
+  const { findings } = await review([{ cites: [{ file: 'streams/1-researcher.jsonl', line: 1, quote: 'Woke' }] }]);
+  assert.equal(findings[0].note, 'Why. (Cites streams/1-researcher.jsonl:1.)');
+});
+
 test('#483 a verdict that cites nothing in the run’s records isn’t recorded, so a recheck asks again', async () => {
   const quote = 'it’s busy, so it answers when its current turn ends';
   const { findings, logged } = await review([
     {},
     { cites: [] },
-    // A paraphrase of the notice, the right words on the wrong line, a quote too short to pick out an event, and no file.
+    // A paraphrase of the notice, the right words on the wrong line, an empty quote, and no file.
     { cites: [{ file: 'data/events-1.jsonl', line: 2, quote: 'refused: a request was already waiting' }] },
     { cites: [{ file: 'data/events-1.jsonl', line: 1, quote: 'wasn’t sent: another request' }] },
-    { cites: [{ file: 'streams/1-researcher.jsonl', line: 1, quote: 'Woke' }] },
+    { cites: [{ file: 'streams/1-researcher.jsonl', line: 1, quote: ' ' }] },
     { cites: [{ file: 'streams/2-critic.jsonl', line: 1, quote }] },
     // The report’s own claim is no record of what happened, however the path is spelled.
     { cites: [{ file: 'findings.json', line: 1, quote: 'Refused wake reported as success' }] },

@@ -23,7 +23,7 @@ export const VERIFY_SCHEMA = {
               properties: {
                 file: { type: 'string', description: 'Its path in the run’s folder, such as data/events-1.jsonl or shots/01.png.' },
                 line: { type: 'integer', description: 'The line holding the quote; 0 for a screenshot.' },
-                quote: { type: 'string', description: 'Words copied exactly from that line, 12 characters or more; empty for a screenshot.' },
+                quote: { type: 'string', description: 'Words copied exactly from that line; empty for a screenshot.' },
               },
               required: ['file', 'line', 'quote'],
             },

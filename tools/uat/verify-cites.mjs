@@ -8,8 +8,6 @@ import { join, posix } from 'node:path';
 /** What a run recorded. Not findings.json or report.md, which hold the claims being judged. */
 const RECORDS = /^(data\/|streams\/|transcripts\/|run\.log$|events\.jsonl$)/;
 const SHOTS = /^shots\//;
-/** The shortest quote that picks out an event: a handle or a word such as “Woke” is on many lines. */
-const QUOTE_MIN = 12;
 
 /** A line or a quote with JSON’s escapes undone and its spaces evened, so a quote of the decoded text matches. */
 const plain = (/** @type {string} */ s) =>
@@ -24,7 +22,7 @@ function placeOf(dir, { file, line, quote }) {
   const full = join(dir, path);
   if (SHOTS.test(path)) return existsSync(full) ? path : null;
   const words = plain(String(quote ?? ''));
-  if (!RECORDS.test(path) || words.length < QUOTE_MIN || !existsSync(full)) return null;
+  if (!RECORDS.test(path) || !words || !existsSync(full)) return null;
   const text = readFileSync(full, 'utf8').split('\n')[line - 1];
   return text !== undefined && plain(text).includes(words) ? `${path}:${line}` : null;
 }
