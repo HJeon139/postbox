@@ -5,6 +5,7 @@
 // modules do until the services they reach take its place.
 
 import { endFixes } from './apps.mjs';
+import { listenDropped } from './busy-handover.mjs';
 import { listenTasksOver } from './child-close.mjs';
 import { outlivesTurn } from './prompt-asker.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';
@@ -56,6 +57,8 @@ export function listenTurnEnd(rt) {
   });
   // An agent that used a subagent of its own hears to use a temporary agent (#2413).
   listenSubagents(rt);
+  // An agent told it was keeping someone waiting that started no helper hears so (busy-handover.mjs).
+  listenDropped(rt);
   // Last, and before the inbox hears the turn ended: a temporary agent whose task that was starts nothing more.
   listenTasksOver(rt);
 }
