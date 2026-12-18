@@ -8,6 +8,7 @@ import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { ASK_MAX } from './adapters/try-run.mjs';
 import { runsWhere } from './child-harness.mjs';
 import { quotaFirst } from './child-quota.mjs';
+import { familyModel } from './child-small.mjs';
 import { tooLongToSend } from './helpers.mjs';
 
 /** The harnesses the advisor runs on, in the order it picks one of another vendor’s. */
@@ -17,31 +18,7 @@ const ADVISORS = ['codex', 'claude-code', 'antigravity-cli'];
  * The strongest families, best first, as a model’s id names them (the owner, 17 December 2026: GPT’s Astra and Claude’s
  * Fable). Never a fixed id: models come and go (the owner, that day: “you must not hard code these model ids”).
  */
-const STRONG = ['fable', 'opus', 'astra'];
-
-/** @param {string} id */
-const numbers = (id) => (id.match(/\d+/g) ?? []).map(Number);
-
-/** Newest first, by the numbers in the id read in order; of two alike, one that names high effort, then the shorter. @param {string} a @param {string} b */
-function newestFirst(a, b) {
-  const [x, y] = [numbers(a), numbers(b)];
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (y[i] ?? -1) - (x[i] ?? -1);
-  return Number(/-x?high$/.test(b)) - Number(/-x?high$/.test(a)) || a.length - b.length;
-}
-
-/**
- * The newest model of the best strong family a harness lists now, or null for its own: it lists none, or can’t list.
- * @param {any} rt @param {string} backend @param {any} persona  the asking agent’s, for its host @returns {Promise<string | null>}
- */
-async function strongModel(rt, backend, persona) {
-  const listed = await rt.adapters.models?.list?.(backend, persona.remote?.hostId ?? null).catch(() => null);
-  const models = /** @type {string[]} */ (Array.isArray(listed?.models) ? listed.models : []);
-  for (const family of STRONG) {
-    const fit = models.filter((m) => m.toLowerCase().includes(family));
-    if (fit.length) return fit.sort(newestFirst)[0];
-  }
-  return null;
-}
+const STRONG = [['fable'], ['opus'], ['astra']];
 
 /** Whose models each harness runs: the advisor is another vendor’s (the owner: “e.g. gpt for claude”). */
 const VENDOR = /** @type {Record<string, string>} */ ({ 'claude-code': 'Anthropic', 'kiro-cli': 'Anthropic', codex: 'OpenAI', 'antigravity-cli': 'Google' });
@@ -93,7 +70,7 @@ export async function askAdvisor(rt, sessionId, turn, { question, context } = {}
   if (!tries) return answer(false, 'Postbox can’t run an advisor here. Go on without one.');
   const low = quotaFirst(rt, on.backend, persona, { sessionId, turnId: turn.id, task: ask });
   if (low) return answer(false, low.replace('No agent started.', 'Not asked.').replace('start it', 'ask'));
-  const model = await strongModel(rt, on.backend, persona);
+  const model = await familyModel(rt, on.backend, persona, STRONG, 'high');
   const late = AbortSignal.timeout(ADVISOR_MS);
   const stop = AbortSignal.any([turn.abort.signal, late]);
   const { text, why } = await tries.ask(on.backend, persona.remote?.hostId ?? null, model, { prompt: promptOf(ask, given), effort: 'high' }, stop);
