@@ -23,7 +23,7 @@ import {
   unique,
   VERSION_RE,
 } from './remote-protocol-checks.mjs';
-import { HARNESSES, MESSAGE_FILE, REMOTE_LIMITS, SIGN_IN_STATES, STDIN_KINDS, TOOL_ROUTES } from './remote-protocol-constants.mjs';
+import { HARNESSES, MESSAGE_FILE, REMOTE_LIMITS, STDIN_KINDS, TOOL_ROUTES } from './remote-protocol-constants.mjs';
 import { checkJobStates, checkKeep } from './remote-protocol-jobs.mjs';
 import {
   checkAgentFile,
@@ -41,6 +41,7 @@ import {
 } from './remote-protocol-parts.mjs';
 import { checkPlaceAsked, checkPlaced } from './remote-protocol-place.mjs';
 import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
+import { checkSigned } from './remote-protocol-signins.mjs';
 
 export const POSTBOX_CHANNELS = {
   /** Postbox → daemon, over the SSH channel’s stdin. */
@@ -269,25 +270,7 @@ export const POSTBOX_CHANNELS = {
       oneOf(m.harness, 'listed.harness', HARNESSES) ||
       list(m.models, 'listed.models', MAX_MODELS, (v, i) => (isModelId(v) ? '' : `listed.models[${i}] must be a model ID; got “${clip(v)}”.`)) ||
       unique(m.models, 'listed.models', 'model'),
-    /** { harnesses: [{ name, state, method?, expiresAt? }] }: each found harness’s sign-in, as its status command said (#1608). */
-    signed: (m) =>
-      fields(m, 'signed', ['harnesses']) ||
-      list(m.harnesses, 'signed.harnesses', HARNESSES.length, (h, i) => {
-        const at = `signed.harnesses[${i}]`;
-        return (
-          fields(h, at, ['name', 'state'], ['method', 'expiresAt']) ||
-          oneOf(h.name, `${at}.name`, HARNESSES) ||
-          oneOf(h.state, `${at}.state`, SIGN_IN_STATES) ||
-          // A method is a short name such as claude.ai or BuilderId: the ID shape keeps an email or a path out.
-          opt(h.method, (v) => id(v, `${at}.method`)) ||
-          opt(h.expiresAt, (v) => (v === null ? '' : int(v, `${at}.expiresAt`, 0, Number.MAX_SAFE_INTEGER)))
-        );
-      }) ||
-      unique(
-        m.harnesses.map((h) => h.name),
-        'signed.harnesses',
-        'harness',
-      ),
+    signed: checkSigned,
     placed: checkPlaced,
     error: (m) => checkError(m),
   },
