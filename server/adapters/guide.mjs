@@ -480,6 +480,9 @@ function formatBody(message, pathOf) {
       // A temporary agent’s task: an @ in its last reply would wake its parent before the result does (#1614).
       if (message.task)
         return `[Postbox] ${message.from} gave you this task. What you say last is your result, and reaches ${message.from} by itself: don’t address them or @-mention them.\n\n${message.text}`;
+      // Its parent wrote again, as when a mention woke it while it waited for a place: the same holds.
+      if (message.parent)
+        return `[Postbox] ${message.from}, who gave you your task, wrote to you. What you say last is your result, and reaches ${message.from} by itself: don’t address them or @-mention them.\n\n${message.text}${message.toAll ?? ''}`;
       return `[Postbox] ${message.from} wrote to you. Your reply posts here. This turn has other messages too, so your reply reaches ${message.from} only if you @-mention them.\n\n${message.text}${message.toAll ?? ''}`;
     case 'wake':
       return `[Postbox] A wake-up you scheduled is due. Your note: ${message.note || '(none)'}`;
