@@ -1,18 +1,21 @@
 // A review’s threads on the page (#2217, designs/architecture/review-move.md, “The page”). Its item has the first page of
-// them and the counts; the page keeps what it has of the rest here, in step by the threads each event names, and asks for
-// the review whole once the person looks at something that isn’t here. An inline review has them all in its item.
+// them and the counts; the page keeps what it has of the rest here, in step by the threads each event names, and adds the
+// pages it asks for as the person looks at what isn’t here (review-asks.mjs). An inline review has them all in its item.
 
 import { PERSON } from '/shared/review-comments.mjs';
-import { isPartial, over } from '/shared/review-wire.mjs';
+import { MISSING, over } from '/shared/review-wire.mjs';
 import { client } from './client.mjs';
-import { h } from './dom.mjs';
 
 /**
- * What the page has of one review. size: how much of its journal that’s as of. whole: whether it’s all here. behind: a
- * thread here is on an older revision’s text. heard: events’ threads, until it’s drawn. said: the threads the person said
- * something in since they were last asked for; writing: those they write in. next: an answer newer than the item.
- * @typedef {{ size: number, epoch: string, revision: number, whole: boolean, behind: boolean, threads: Map<string, any>, heard: any[],
- *   lost: number, said: Set<string>, writing: Set<string>, asking: boolean, failed: string, next: any, page: any, inline: any, drawn: any }} Hand
+ * What the page has of one review. size: how much of its journal that’s as of. whole: the draft has every thread here.
+ * stale: threads the person writes in that finished on an older revision, whose place on the text now only the server
+ * says. heard: events’ threads, until they’re drawn. said: the threads the person said something in since they were
+ * last asked for; writing: those they write in. lists: each list of pages asked for, by its name (review-asks.mjs).
+ * arrived: pages’ answers, until the item is as new as each. since: the size it last lost track at; an answer from before
+ * that may be older than what’s here, so it’s asked again.
+ * @typedef {{ next: string | null | undefined, asking: boolean, failed: string, first: Record<string, string | number>, once: boolean }} List  first: what asks for its first page; once: it’s all that’s asked for
+ * @typedef {{ size: number, epoch: string, revision: number, whole: boolean, stale: Set<string>, threads: Map<string, any>, heard: any[],
+ *   lost: number, said: Set<string>, writing: Set<string>, lists: Map<string, List>, arrived: any[], since: number, page: any, inline: any, drawn: any }} Hand
  */
 /** @type {Map<string, Hand>} */
 const hands = new Map();
@@ -23,14 +26,14 @@ const empty = (item) => ({
   epoch: client.epoch,
   revision: item.revision ?? 1,
   whole: false,
-  behind: false,
+  stale: new Set(),
   threads: new Map(),
   heard: [],
   said: new Set(),
   writing: new Set(),
-  asking: false,
-  failed: '',
-  next: null,
+  lists: new Map(),
+  arrived: [],
+  since: -1,
   page: null,
   inline: null,
   drawn: null,
@@ -94,27 +97,64 @@ function composed(item) {
 function caughtUp(hand, item) {
   const { review } = item;
   const revision = item.revision ?? 1;
-  if (hand.inline) Object.assign(hand, { ...fromInline(hand.inline), inline: null, size: 0, page: null, drawn: null });
+  if (hand.inline) Object.assign(hand, { ...fromInline(hand.inline), inline: null, size: 0, since: 0, page: null, drawn: null });
   if (hand.epoch !== client.epoch) otherHistory(hand, review);
-  if (hand.next && hand.next.size <= review.size) Object.assign(hand, { ...hand.next, next: null, whole: true, behind: false, page: null, drawn: null });
-  // Kept while the whole review is asked for, and taken again over an older answer.
   for (const heard of hand.heard) {
     if ((heard.from ?? 0) !== hand.size || heard.size > review.size) continue;
     for (const t of heard.threads) hand.threads.set(t.id, over(hand.threads.get(t.id), t));
     Object.assign(hand, { size: heard.size, drawn: null });
   }
-  hand.heard = hand.heard.filter(({ size }) => hand.asking || size > hand.size);
+  hand.heard = hand.heard.filter(({ size }) => size > hand.size);
   if (hand.size !== review.size) lostTrack(hand, review);
   if (hand.revision !== revision) {
     // No revision moves a finished thread, so where one the person writes in is now, only the server says.
-    const finished = [...hand.writing].some((id) => ['resolved', 'outdated'].includes(hand.threads.get(id)?.status));
-    Object.assign(hand, { revision, behind: hand.behind || finished });
+    for (const id of hand.writing) if (['resolved', 'outdated'].includes(hand.threads.get(id)?.status)) hand.stale.add(id);
+    hand.revision = revision;
   }
+  tookPages(hand);
   if (hand.page === review) return;
   for (const t of review.first) hand.threads.set(t.id, over(hand.threads.get(t.id), t));
-  const { open, addressed, resolved, outdated } = review.counts;
-  const all = hand.threads.size === open + addressed + resolved + outdated && ![...hand.threads.values()].some(isPartial);
-  Object.assign(hand, { page: review, whole: hand.whole || all, drawn: null });
+  Object.assign(hand, { page: review, whole: hand.whole || inDraft(hand, revision) >= review.counts.draft, drawn: null });
+}
+
+/** How many of the draft’s threads are here. @param {Hand} hand @param {number} revision */
+function inDraft(hand, revision) {
+  let n = 0;
+  for (const t of hand.threads.values()) if (['open', 'addressed'].includes(t.status) || (t.started === revision && t.status !== 'deleted')) n++;
+  return n;
+}
+
+/**
+ * Adds the pages that came, once the item is as new as each: a thread that isn’t here, and the words of comments that
+ * aren’t. One that’s here is as new as the events heard since, which name every thread they change, so its state stays;
+ * a thread as it is now (`thread`) gives its place on the text now too. @param {Hand} hand
+ */
+function tookPages(hand) {
+  hand.arrived = hand.arrived.filter((got) => got.epoch === hand.epoch && got.size >= hand.since && hand.lists.get(got.name) === got.asked);
+  const ready = hand.arrived.filter((got) => got.size <= hand.size);
+  if (!ready.length) return;
+  hand.arrived = hand.arrived.filter((got) => got.size > hand.size);
+  for (const got of ready) {
+    hand.lost = Math.max(hand.lost, got.lost);
+    for (const t of got.threads) {
+      const held = hand.threads.get(t.id);
+      const now = got.list.kind === 'thread' && got.size === hand.size;
+      hand.threads.set(t.id, !held || now ? over(held, t) : withWords(held, t.said));
+      // Where it is, read before a change heard since, is asked for again (review-asks.mjs, restNote).
+      if (got.list.kind === 'thread' && (now || !held)) hand.stale.delete(t.id);
+      else if (got.list.kind === 'thread') hand.stale.add(t.id);
+    }
+    if (got.list.kind === 'draft' && got.next === null) hand.whole = true;
+  }
+  hand.drawn = null;
+}
+
+/** A thread with the words of comments it had only places for. @param {any} held @param {[number, any][]} said */
+function withWords(held, said) {
+  if (!said.some(([i]) => held.comments[i] === MISSING)) return held;
+  const comments = [...held.comments];
+  for (const [i, c] of said) if (comments[i] === MISSING) comments[i] = c;
+  return { ...held, comments };
 }
 
 /**
@@ -125,17 +165,18 @@ function caughtUp(hand, item) {
 function otherHistory(hand, review) {
   const known = new Set(review.first.map((/** @type {any} */ t) => t.id));
   const threads = new Map([...hand.threads].filter(([id]) => hand.writing.has(id) && !known.has(id)));
-  Object.assign(hand, { epoch: client.epoch, size: -1, lost: 0, next: null, heard: [], threads });
+  Object.assign(hand, { epoch: client.epoch, size: -1, lost: 0, heard: [], arrived: [], lists: new Map(), threads });
 }
 
 /**
  * The page missed something: the first page is what’s so, with the words already here of its threads, and the threads the
- * person is writing in stay. @param {Hand} hand @param {any} review
+ * person is writing in stay. Every page is asked for again. @param {Hand} hand @param {any} review
  */
 function lostTrack(hand, review) {
   const known = new Set(review.first.map((/** @type {any} */ t) => t.id));
   const threads = new Map([...hand.threads].filter(([id]) => known.has(id) || hand.writing.has(id)));
-  Object.assign(hand, { threads, size: review.size, whole: false, failed: '', page: null, drawn: null });
+  for (const id of hand.writing) if (!known.has(id)) hand.stale.add(id);
+  Object.assign(hand, { threads, size: review.size, since: review.size, whole: false, lists: new Map(), page: null, drawn: null });
 }
 
 /** An inline review’s threads, as its first change moves them. @param {{ block: any, past?: any[] }} was */
@@ -152,10 +193,13 @@ function fromInline({ block, past = [] }) {
 
 // ── What isn’t here ──
 
-/** @param {any} item */
-const handOf = (item) => (item.review ? hands.get(item.id) : undefined);
-/** Whether some of a review isn’t on the page. @param {any} item */
-export const isMissing = (item) => Boolean(handOf(item) && !handOf(item)?.whole);
+/** @param {any} item @returns {Hand | undefined} */
+export const handOf = (item) => (item.review ? hands.get(item.id) : undefined);
+/** Whether some of a review’s draft isn’t on the page: a thread of it, or one the person writes in. @param {any} item */
+export function isMissing(item) {
+  const hand = handOf(item);
+  return Boolean(hand && (!hand.whole || hand.stale.size || [...hand.writing].some((id) => !hand.threads.has(id))));
+}
 /** The threads the person has said something in since this was last asked, or null for an inline review. @param {any} item @returns {string[] | null} */
 export function saidSince(item) {
   const hand = handOf(item);
@@ -168,70 +212,6 @@ export function saidSince(item) {
 export function writesIn(item, ids) {
   const hand = handOf(item);
   if (hand) hand.writing = ids;
-}
-
-/**
- * What a drawn review says of comments that aren’t here: nothing when it shows none of them, or that they’re loading, which
- * asks for them, or that they didn’t load. @param {any} item @param {{ threads: any[], past: boolean, isApp: boolean, threadId: string }} drawn
- *   threads: those the draft shows; past: an older revision is on screen; isApp: whose next region needs every one’s number
- */
-export function restNote(item, { threads, past, isApp, threadId }) {
-  const hand = handOf(item);
-  if (!hand || (hand.whole && !hand.behind)) return null;
-  if (hand.failed) return failedNote(item, threadId, hand.failed);
-  const inDraft = threads.filter((t) => ['open', 'addressed'].includes(t.status) || t.started === (item.revision ?? 1)).length;
-  // One that came back to the draft may have only what was just said in it.
-  const begun = threads.every((t) => !t.comments[0]?.missing);
-  const lacks = hand.behind || !begun || past || isApp || item.review.counts.draft > inDraft || [...hand.writing].some((id) => !hand.threads.has(id));
-  if (!lacks) return null;
-  queueMicrotask(() => askWhole(item, threadId));
-  return h('p.small.dim.rv-rest', { role: 'status' }, 'Loading comments');
-}
-
-/** @param {any} item @param {string} threadId @param {string} why */
-const failedNote = (item, threadId, why) =>
-  h(
-    'div.rv-rest',
-    { role: 'alert' },
-    h('span.small', `The rest of the comments didn’t load. ${why}`),
-    h('button.btn.sm', { type: 'button', 'data-part': 'rest', onclick: () => askWhole(item, threadId, true) }, 'Try again'),
-  );
-
-/** What stands in a thread for the comments that aren’t here: why they didn’t load is under the draft. @param {any} item */
-export const standIn = (item) => (handOf(item)?.failed ? 'These comments didn’t load' : 'Loading comments');
-
-/** What a review’s journal lost, or nothing. @param {any} item */
-export function lostNote(item) {
-  const n = Math.max(item.review?.lost ?? 0, handOf(item)?.lost ?? 0);
-  if (!n) return null;
-  return h(
-    'p.small.dim.rv-rest',
-    `Postbox couldn’t read ${n} ${n === 1 ? 'entry' : 'entries'} of this review’s comments: their file was damaged or cut short. The rest is here.`,
-  );
-}
-
-/** Draws a review again, as a change of its item does. @param {any} item @param {string} threadId */
-const redraw = (item, threadId) => client.emit({ type: 'item.patch', data: { threadId, id: item.id, patch: {} } });
-
-/** Asks for the whole review, once at a time; after it failed, only as the person tries again. @param {any} item @param {string} threadId @param {boolean} [again] */
-export async function askWhole(item, threadId, again = false) {
-  const hand = handOf(item);
-  if (!hand || (hand.whole && !hand.behind) || hand.asking || hand.next || (hand.failed && !again)) return;
-  Object.assign(hand, { asking: true, failed: '' });
-  if (again) redraw(item, threadId);
-  const { epoch } = client;
-  try {
-    const r = await fetch(`/api/threads/${threadId}/items/${item.id}/review`, { cache: 'no-store' });
-    const got = await r.json().catch(() => null);
-    if (!r.ok) throw new Error(got?.error ?? 'Postbox didn’t answer.');
-    // Older than what was heard since: those events are still here. Newer than the item: it waits for that event.
-    if (got.epoch === epoch)
-      hand.next = { size: got.size, lost: got.lost, revision: got.revision, threads: new Map(got.threads.map((/** @type {any} */ t) => [t.id, t])) };
-  } catch (e) {
-    hand.failed = e instanceof TypeError ? 'Postbox didn’t answer.' : /** @type {Error} */ (e).message;
-  }
-  hand.asking = false;
-  redraw(item, threadId);
 }
 
 /** The controls’ counts while some of it isn’t here, from the review’s own. @param {any} item @returns {{ open: number, mine: number } | null} */

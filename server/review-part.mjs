@@ -3,6 +3,7 @@
 // thread as it goes out, with only some of its comments (shared/review-wire.mjs puts those in their places).
 
 import { isOpen } from './review-index.mjs';
+import { keysBelow } from './review-pages.mjs';
 import { withoutRegion } from './review-working.mjs';
 
 /**
@@ -20,10 +21,11 @@ export const commentOf = ({ a, x, e, i }) => ({ author: a, text: x, ...(e ? { ed
  * A thread but for its comments: where it is now, or was while its text is gone; where it was started; and how many
  * comments it has. @param {Thread} t
  */
-export const wireThread = ({ id, n, status, place, gone, old, on, started, at, comments }) => ({
+export const wireThread = ({ id, n, status, place, gone, old, on, started, at, comments, person }) => ({
   id,
   n,
   status,
+  ...(person ? { person } : {}),
   ...(gone ? withoutRegion(place) : place),
   ...(gone && old ? { outdated: { revision: on, excerpt: old[0], row: old[1] } } : {}),
   started,
@@ -33,10 +35,20 @@ export const wireThread = ({ id, n, status, place, gone, old, on, started, at, c
 /** With some of its comments, each with its number. @param {Thread} t @param {[number, any][]} said */
 const withSome = (t, said) => ({ ...wireThread(t), said });
 
-/** The newest threads the draft shows: the open and addressed ones, and those that finished but were started on this revision. @param {ReviewIndex} index @param {number} revision */
+/**
+ * The newest threads the draft shows, in the order they were started: of the open and addressed ones and those that
+ * finished but were started on this revision, the FIRST that opened or finished last. Read from each list’s newest end
+ * (KeyOrder), since it’s made at every change, so it costs the same however many the draft has.
+ * @param {ReviewIndex} index @param {number} revision
+ */
 function firstOf(index, revision) {
-  const shown = [...index.open.values(), ...(index.finished.get(revision)?.values() ?? [])].filter((t) => t.status !== 'deleted');
-  return shown.sort((a, b) => a.n - b.n).slice(-FIRST);
+  const shown = (/** @type {Thread} */ t) => t.status !== 'deleted';
+  const lists = [index.open, index.finished.get(revision) ?? new Map()];
+  const newest = lists.flatMap((list) => keysBelow(index, list, FIRST, undefined, shown).threads);
+  return newest
+    .sort((a, b) => b.key - a.key)
+    .slice(0, FIRST)
+    .sort((a, b) => a.n - b.n);
 }
 
 /** Of a thread’s comments, its first and its newest two. @param {Thread} t */
@@ -70,6 +82,8 @@ export async function partOf(index, revision, words) {
       draft: index.open.size + resolved + outdated,
     },
     finished: Object.fromEntries([...index.settled].filter(([, [r, o]]) => r || o)),
+    // An app review’s next region is past this, though the page hasn’t every thread (#2217).
+    regions: index.regions,
     waits: waitsOf(index),
     first: first.map(({ t, short }) =>
       withSome(

@@ -1,6 +1,7 @@
 // update_block’s refusal over an answer the agent hasn’t read (unreadAnswer, #123), and how much of it the refusal
 // gives whole (CATCH_UP_CHARS, which a catch-up keeps to as well). Moved out of server/block-update.mjs.
 
+import { heldBack } from './entry-held.mjs';
 import { clipText } from './helpers.mjs';
 
 export const CATCH_UP_CHARS = 16000;
@@ -14,6 +15,13 @@ export const CATCH_UP_CHARS = 16000;
  * @param {boolean} [outcome]  the update set outcome: it reports on an answer the agent can’t know yet
  */
 export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
+  // A long send of the person’s review that isn’t all in yet (#2217): no part of it is given before the last, and the
+  // review stays as it is, so the rest isn’t answering a revision the page never drew.
+  if (sending(apps, sessionId, it))
+    return {
+      ok: false,
+      message: `${outcome ? 'The outcome wasn’t recorded' : 'Nothing was changed'}: the person is still sending their review of ${it.block.id} in parts. It reaches you whole once the last part is in, or when they send or dismiss it again; then act on it.`,
+    };
   const a = it.answer;
   const at = new Date(a.at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
   // A review takes more than one send (#2215): the refusal gives every one still waiting, in the order sent.
@@ -76,8 +84,13 @@ function unreadSends(apps, sessionId, it) {
 const carriesAnswer = (it) => (/** @type {any} */ m) => m?.blockItemId === it.id && answer(m);
 /** Whether an entry is the answer to this block. @param {any} it  the answered block item */
 const answersTo = (it) => (/** @type {any} */ e) => e.source === 'answer' && e.itemId === it.id && answer(e.message);
-/** Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”). */
-const waitingEntries = (apps, sessionId, it) => apps.delivery.waiting(sessionId).filter(answersTo(it));
+/**
+ * Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”), but for the parts of
+ * a long send whose last isn’t in (heldBack): no turn and no refusal gives those.
+ */
+const waitingEntries = (apps, sessionId, it) => apps.delivery.waiting(sessionId).filter((e) => answersTo(it)(e) && !heldBack(apps.delivery, e));
+/** Whether the person’s long send on a review is under way: a part of it waits for its last. @param {any} apps @param {string} sessionId @param {any} it */
+const sending = (apps, sessionId, it) => apps.delivery.waiting(sessionId).some((e) => answersTo(it)(e) && heldBack(apps.delivery, e));
 
 /**
  * Whether a message held behind the live turn carries the answer with something the refusal doesn’t give (a

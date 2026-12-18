@@ -7,12 +7,12 @@ import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
 import { isPartial } from '/shared/review-wire.mjs';
 import { enhanceMarkdown } from './apps.mjs';
 import { h, icon, trusted } from './dom.mjs';
+import { askComments, showMore, standIn } from './review-asks.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, markOf, parkComment, saveEdit, stopComment } from './review-draft.mjs';
 import { foldedIn, isOpen, setOpen, threadLine, unfold } from './review-one-line.mjs';
 import { threadActions, threadPlace } from './review-thread-actions.mjs';
-import { askWhole, standIn } from './review-whole.mjs';
 import { jumpBack } from './view-jump.mjs';
 
 /** Whether a thread or a comment is on key: an app’s part, or a line. */
@@ -131,13 +131,12 @@ function commentsOf(t, env, { correcting, unfoldIn }) {
   const mine = lastMine(t);
   const folded = foldedIn(env.itemId, t);
   const more = folded
-    ? h(
-        'div.rv-more',
-        h('button.btn.sm', { type: 'button', 'data-part': `more:${t.id}`, onclick: unfoldIn }, `Show ${folded} more ${folded === 1 ? 'reply' : 'replies'}`),
-      )
+    ? h('div.rv-more', h('button.btn.sm', { type: 'button', 'data-part': `more:${t.id}`, onclick: unfoldIn }, showMore(folded, 'reply', 'replies')))
     : null;
   const partial = isPartial(t);
-  if (partial) queueMicrotask(() => askWhole(env.item, env.ctx.threadId));
+  // The words of comments it shows that aren’t here: the 50 below the newest of them.
+  const lacks = t.comments.findLastIndex((/** @type {any} */ c, /** @type {number} */ i) => c.missing && (i === 0 || i > folded));
+  if (lacks >= 0) queueMicrotask(() => askComments(env.item, env.ctx.threadId, t, lacks + 1));
   // The first reply’s place has the focus as the folded ones are shown, and again once its words are in (block-focus.mjs).
   const part = (/** @type {number} */ i) => ({ tabindex: '-1', 'data-said': `${t.id}:${i}`, 'data-part': i === 1 ? `said:${t.id}` : null });
   // One line for all of a run of them.

@@ -33,27 +33,28 @@ export async function again(r, page, app) {
 }
 
 /**
- * The page’s requests for whole reviews: how many it made, and what becomes of them. hold() keeps them until let go;
- * fail(why) answers each as the server would one it can’t read. @param {import('@playwright/test').Page} page
+ * The page’s requests for pages of a review: how many it made, and what becomes of them. hold() keeps them until let go,
+ * then answers them, or fails them as hold(why) says; fail(why) answers each as the server would one it can’t read. @param {import('@playwright/test').Page} page
  */
-export async function wholeReviews(page) {
+export async function reviewPages(page) {
   let asked = 0;
   /** @type {((route: import('@playwright/test').Route) => Promise<any>) | null} */
   let answer = null;
-  await page.route('**/api/threads/*/items/*/review', async (route) => {
+  await page.route(/\/api\/threads\/[^/]+\/items\/[^/]+\/review(\?|$)/, async (route) => {
     asked++;
     await (answer ?? ((/** @type {any} */ r) => r.continue()))(route);
   });
   return {
     asked: () => asked,
-    hold() {
+    /** @param {string} [failing]  what the held ones fail with once let go, rather than their answer */
+    hold(failing) {
       let open = () => {};
       const opened = new Promise((ok) => (open = () => ok(undefined)));
       answer = async (route) => {
         // Read as it’s asked for, so what lands meanwhile isn’t in it.
         const got = await route.fetch();
         await opened;
-        await route.fulfill({ response: got });
+        await route.fulfill(failing === undefined ? { response: got } : { status: 503, json: { error: failing } });
       };
       return () => {
         answer = null;

@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
-import * as limits from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
 import { settle, setup, turn } from './blocks-fixture.mjs';
 import { reviewItem } from './review-item.mjs';
@@ -12,8 +11,8 @@ const DRAFT = ['# Plan', '', 'We: the quoted text, then more.', 'Last line.'].jo
 const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: DRAFT };
 const ranged = { line: 3, col: 5, endLine: 3, endCol: 19, quote: 'the quoted text', text: 'Say which text.' };
 const onLast = { line: 4, text: 'Cut it.' };
-/** The bound on a review’s comment text, as shared/limits.mjs names it (a test below checks they agree). */
-const REVIEW_THREADS_BYTES = 2 * 1024 * 1024;
+/** What a review’s comment text was bounded at before #2217: past it, comments are taken now. */
+const TWO_MB = 2 * 1024 * 1024;
 
 /** @critic shows the draft (or `block`); returns the item as it is now, and the session. */
 async function shown(block = draft) {
@@ -121,16 +120,16 @@ test('#1143: a second answer after a revision makes threads whose ids don’t co
 const resolvedOwn = (n) =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i}`, status: 'resolved', line: 1, comments: [{ author: '@critic', text: 'Done.' }] }));
 
-test('#1143: only open threads count toward 200, so a review with 200 resolved and one open can still be revised', async () => {
+test('9.5: only open threads ever counted toward 200, and the 201st open thread of an update is taken', async () => {
   const open = { id: 'o1', status: 'open', line: 1, comments: [{ author: '@critic', text: 'Still open.' }] };
   const { update, item } = await shown({ ...draft, threads: [...resolvedOwn(200), open] });
   const r = await update({ ...draft, revision: 2, content: `${DRAFT}\nMore.`, threads: [...resolvedOwn(200), open] });
   assert.equal(r.ok, true, r.message);
   assert.equal(item().revision, 2);
   const many = Array.from({ length: 201 }, (_, i) => ({ ...open, id: `o${i}` }));
-  const over = await update({ ...draft, revision: 3, threads: many });
-  assert.match(over.message, /o200 was left out: a review has up to 200 open threads/);
-  assert.equal(item().block.threads.filter((/** @type {any} */ t) => t.status === 'open').length, 200);
+  const more = await update({ ...draft, revision: 3, threads: many });
+  assert.doesNotMatch(more.message, /left out/);
+  assert.equal(item().block.threads.filter((/** @type {any} */ t) => t.status === 'open').length, 201);
 });
 
 /** Own threads holding exactly `bytes` of comment text in UTF-8, the last comment in two-byte letters. */
@@ -151,35 +150,15 @@ function weighing(bytes) {
   return threads;
 }
 
-test('#1143: shared/limits.mjs bounds a review’s threads at 1,000 and their comment text at 2 MB', () => {
-  assert.equal(limits.REVIEW_THREADS_BYTES, REVIEW_THREADS_BYTES);
-  assert.equal(limits.REVIEW_THREADS_MAX, 1000);
-});
-
-test('#1143: a comment past 2 MB of comment text is left out, saying to show a new review; one that reaches 2 MB is taken', async () => {
-  const { update, item } = await shown();
-  const at = await update({ ...draft, revision: 2, threads: weighing(REVIEW_THREADS_BYTES) });
+test('9.5: past 2 MB of comment text, an update’s comment and the person’s submit are both taken', async () => {
+  const { rt, t, update, item } = await shown();
+  const at = await update({ ...draft, revision: 2, threads: weighing(TWO_MB) });
   assert.equal(at.ok, true, at.message);
-  const held = JSON.stringify(item().block.threads);
-  assert.equal(
-    item()
-      .block.threads.flatMap((/** @type {any} */ t) => t.comments)
-      .reduce((/** @type {number} */ n, /** @type {any} */ c) => n + Buffer.byteLength(c.text), 0),
-    REVIEW_THREADS_BYTES,
-  );
-  const over = await update({ ...draft, revision: 3, threads: [{ id: 'one-more', line: 1, comments: [{ text: 'x' }] }] });
-  assert.match(over.message, /one-more was left out: a review’s threads hold up to 2 MB of comment text: show a new review block/);
-  assert.equal(JSON.stringify(item().block.threads), held, 'and nothing was written');
-});
-
-test('#1143: a submit that would take the threads past 2 MB is refused, telling the person, and leaves the review waiting', async () => {
-  const { rt, t, item } = await shown({ ...draft, threads: weighing(REVIEW_THREADS_BYTES - 4) });
-  await assert.rejects(
-    async () => rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 1, text: 'Hello.' }] }, 1),
-    (e) => e.status === 422 && /new review block/.test(e.message),
-  );
-  assert.equal(item().answered, false);
-  assert.equal(item().block.threads.length, weighing(REVIEW_THREADS_BYTES - 4).length);
+  const more = await update({ ...draft, revision: 3, threads: [{ id: 'one-more', line: 1, comments: [{ text: 'x' }] }] });
+  assert.doesNotMatch(more.message, /left out/);
+  assert.ok(item().block.threads.some((/** @type {any} */ t) => t.id === 'one-more'));
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 1, text: 'Hello.' }] }, item().revision ?? 1);
+  assert.ok(item().block.threads.some((/** @type {any} */ t) => t.comments[0].text === 'Hello.'));
 });
 
 test('#1143: an answered review from before threads gets its answer’s comments as threads on its first update', async () => {
@@ -247,14 +226,11 @@ test('#1143: only the person’s review event carries their resolve line; anothe
 });
 
 // #2215: the person can resolve a thread now, so they’re told to resolve the handled ones, or ask for a new block.
-test('#1143: a submit past 200 open threads tells the person to resolve the handled ones, or ask the agent for a new block', async () => {
+test('9.5: the person’s submit that makes the 201st open thread is taken', async () => {
   const open = Array.from({ length: 200 }, (_, i) => ({ id: `o${i}`, status: 'open', line: 1, comments: [{ author: '@critic', text: 'Open.' }] }));
   const { rt, t, item } = await shown({ ...draft, threads: open });
-  await assert.rejects(
-    async () => rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 1, text: 'Hello.' }] }, 1),
-    (e) => e.status === 422 && /200 open threads: resolve the ones that are handled, or ask @critic to show a new review block/.test(e.message),
-  );
-  assert.equal(item().answered, false);
+  await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 1, text: 'Hello.' }] }, 1);
+  assert.equal(item().block.threads.filter((/** @type {any} */ x) => x.status === 'open').length, 201);
 });
 
 test('#1143: the person’s new thread skips an id the agent already gave one of its own', async () => {

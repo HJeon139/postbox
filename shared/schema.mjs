@@ -72,7 +72,7 @@ export const scalar = () =>
   );
 /** @type {(of: Rule, opts?: { min?: number, max?: number, unique?: string }) => Rule} */
 export const list = (of, { min = 0, max = 100, unique } = {}) =>
-  described(listRule(of, { min, max, unique }), { type: 'array', items: jsonOf(of), ...(min > 0 ? { minItems: min } : {}), maxItems: max });
+  described(listRule(of, { min, max, unique }), { type: 'array', items: jsonOf(of), ...(min > 0 ? { minItems: min } : {}), ...bound('maxItems', max) });
 /** list’s check. @param {Rule} of @param {{ min: number, max: number, unique?: string }} opts @returns {Rule} */
 const listRule =
   (of, { min, max, unique }) =>

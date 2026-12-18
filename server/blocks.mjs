@@ -4,6 +4,7 @@
 import { ASKING } from '../shared/catalog.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import { PERSON, VERDICTS } from '../shared/review-comments.mjs';
+import { isEarlyPart } from '../shared/review-parts.mjs';
 import { sendOf } from '../shared/review-send.mjs';
 import { standing } from '../shared/review-states.mjs';
 import { appCodeOf } from './apps.mjs';
@@ -14,6 +15,8 @@ import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
 import { changeByPerson } from './review-change.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
+import { partStored, storedPart } from './review-send-parts.mjs';
+import { armStall } from './review-stall.mjs';
 import { STATUS, setThreadStatus, settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
@@ -177,19 +180,32 @@ function submitReview(rt, threadId, itemId, answer) {
     itemId,
     comments.map((/** @type {any} */ c) => c?.threadId),
     (it, rest) => {
+      // A part it has already, sent again as by a second tab resuming the same send: taken, and nothing added; numbered as
+      // one it has but with other comments, refused, so no word is dropped as sent (#2217).
+      const stored = partStored(it, values ?? {});
+      if (stored === 'same') return { says: { ok: true, voice: 'That part of the review was in already.' } };
+      if (stored === 'other')
+        throw Object.assign(httpError(409, 'Nothing was added: this part of the review was sent before with other comments. Send what’s left as a new send.'), {
+          code: 'part-other',
+        });
       const { event: said, voice, patch } = answered(rt, threadId, it, answer);
-      const theirs = rt.apps.personAnswer(it, said, it.revision ?? 1, { rest, personId: sender?.id, settles: values?.settles });
+      // A part before a send’s last is stored and told to no one: the last asks whoever is next, for the whole send (#2217).
+      const early = isEarlyPart(said.values);
+      const theirs = rt.apps.personAnswer(it, said, it.revision ?? 1, { rest, personId: sender?.id, settles: early ? undefined : values?.settles });
       const { event } = theirs;
       const whole = { ...patch, answer: { ...patch.answer, values: event.values }, ...theirs.patch };
       return {
         threads: whole.block?.threads ?? it.block.threads ?? [],
+        person: sender?.id ?? null,
         write(put) {
           // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
           sender?.keep();
-          const next = nextTurn(rt.apps, threadId, { ...it, ...whole });
-          put({ ...whole, ...next.patch });
+          const next = early ? null : nextTurn(rt.apps, threadId, { ...it, ...whole });
+          put({ ...whole, ...next?.patch, ...storedPart(it, values ?? {}) });
           settlePast(rt, { ...it, ...whole });
-          return told(rt, threadId, it, { event, voice, action: 'submit', ask: next.ask });
+          const said = told(rt, threadId, it, { event, voice, action: 'submit', ask: next?.ask });
+          if (early) armStall(rt, it.sessionId);
+          return said;
         },
       };
     },
@@ -203,13 +219,13 @@ function submitReview(rt, threadId, itemId, answer) {
  */
 function told(rt, threadId, it, { event: ev, voice, action, ask }) {
   // Named as the block is written: a title its agent changed in place, held behind a commit, names it (#2214).
-  rt.threads.addItem(threadId, answerItem(rt.store.pending.item(threadId, it.id) ?? it, voice, ev.values));
+  const line = rt.threads.addItem(threadId, answerItem(rt.store.pending.item(threadId, it.id) ?? it, voice, ev.values));
   ask?.();
   const se = rt.s.sessions[it.sessionId];
   releaseNeed(rt, se, it.id);
   const dismissed = action === 'dismiss' && ASKING.has(it.block.type);
   // A question whose call has gone gets its answer as an event, with its question and labels in words (#521).
-  const event = it.question ? { ...ev, question: lateAnswer(it.block, ev.values, dismissed) } : ev;
+  const event = it.question ? { ...ev, question: lateAnswer(it.block, ev.values, dismissed) } : withLine(it, ev, line);
   if (waitingQuestion(rt, it.id)) answerQuestion(rt, it.id, dismissed ? null : ev.values);
   // The answer is an entry in the block’s agent’s inbox, pointing at the block; its event, which the page already has as
   // the person’s voice line, is what its turn is given until Turns builds input from entries (designs/rooms-at-scale.md,
@@ -218,6 +234,12 @@ function told(rt, threadId, it, { event: ev, voice, action, ask }) {
     rt.delivery.send({ sessionId: se.id, threadId, source: 'answer', itemId: it.id, from: 'you', message: { kind: 'event', event, blockItemId: it.id } });
   return { ok: true, voice };
 }
+
+/**
+ * A review’s send, naming its line, where an agent given only some of its comments reads the rest (#2217).
+ * @param {any} it @param {any} ev @param {{ id: string }} line
+ */
+const withLine = (it, ev, line) => (it.block.type === 'review' ? { ...ev, line: line.id } : ev);
 
 /**
  * The person’s answer as a line of the conversation, in their voice. It says which block it answered and keeps this

@@ -4,12 +4,14 @@
 import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { holdsGit } from '../../shared/git-repository.mjs';
-import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
+import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
+import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
+import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
@@ -409,30 +411,31 @@ const BACKGROUND = '[Postbox] Background for this turn: what waited for it and w
 
 /**
  * One event as its agent reads it: what the person did in a block, or another agent’s review of it. last: whether it’s
- * the newest of a turn’s, which alone carries what to do next. @param {any} event @param {boolean} [last]
+ * the newest of a turn’s, which alone carries what to do next. left: how many review comments the turn still gives in
+ * full, which this takes from. @param {any} event @param {boolean} [last] @param {{ n: number, chars: number }} [left]
  */
-function eventBody(event, last = true) {
+function eventBody(event, last = true, left = turnBudget()) {
   // A revision over the reviewer’s threads (#2216): what waits on it, read from the block as it is now.
   if (event.action === 'rereview') return rereviewText(event);
   if (event.from && (event.action === 'no_review' || event.action === 'left')) return noVerdictText(event);
+  const said = isReview(event) ? givenOf(event, left) : null;
+  const values = said ? valuesOf(event.values, said.given) : event.values;
   return [
-    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
     event.question ? lateQuestion(event.question) : '',
     // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
-    isReview(event)
-      ? event.values.comments
-          .filter((c) => c && typeof c === 'object')
-          .map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`)
-          .join('\n')
+    said
+      ? said.given.map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`).join('\n')
       : '',
+    said?.more ? moreOf(event, said.more) : '',
     // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
     // One that waited may be of text since replaced (#2417).
     event.now ? `This was written of revision ${event.revision}, and the block is at revision ${event.now} now.` : '',
     last && event.from ? reviewedNote(event) : '',
     // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
     last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
-      ? `Each comment is on the block now, by its threadId. ${answerWith(event)} Up to ${REVIEW_THREADS_OPEN} can be open at once.`
+      ? `Each comment is on the block now, by its threadId. ${answerWith(event)}`
       : '',
     // Where a review that names its reviewers stands after the person’s (#2221).
     last && !event.from ? (event.stands ?? '') : '',
@@ -457,10 +460,20 @@ function formatBody(message, pathOf) {
         '(The person sent an empty message.)'
       );
     }
-    case 'event':
-      // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
+    case 'event': // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
       // The instructions that follow a send come once, after the newest.
-      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event)].join('\n\n');
+      {
+        const left = turnBudget();
+        const all = [...(message.earlier ?? []), message.event];
+        // Past what the turn gives, a send’s parts are one line, but the newest, which says what to do next (#2217).
+        const shown = [];
+        const past = [];
+        for (const e of all.slice(0, -1)) {
+          if (isReview(e) && e.values?.part && spent(left)) past.push(e);
+          else shown.push(eventBody(e, false, left));
+        }
+        return [...shown, ...(past.length ? [partsLine(past)] : []), eventBody(message.event, true, left), ...partsNote(all)].join('\n\n');
+      }
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).

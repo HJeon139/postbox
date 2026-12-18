@@ -91,6 +91,7 @@ const PLACED = {
   'shell.mjs': 1, // SIGKILL after a Stop’s grace: Stop is allowed while closed
   'store-run.mjs': 1, // a microtask starts the writer at the end of the run of code that emitted: the writer doesn’t start while closed
   'review-moves.mjs': 1, // a yield between batches of threads a revision places (#2217): no store; the change is refused after it while closed
+  'review-stall.mjs': 1, // 10 minutes after a part of a review send waits (#2217): it wakes the agent, as any new entry does, and writes nothing to the store
   'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
   'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)

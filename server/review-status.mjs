@@ -3,11 +3,10 @@
 // a notice that wakes no one, and until it has, its updates keep the person’s status (unreadOn;
 // designs/review-experience.md, “The person takes part like any reviewer”, decision 7).
 
-import { boundsErrors, OUTDATED, PERSON, personNext } from '../shared/review-comments.mjs';
+import { OUTDATED, PERSON } from '../shared/review-comments.mjs';
 import { httpError, refuseRetired } from './helpers.mjs';
 import { changeByPerson } from './review-change.mjs';
 import { reopened } from './review-reopen.mjs';
-import { tallyAfter } from './review-working.mjs';
 
 /** The act a resolve or reopen is, as the page sends it: like a correction’s, it can’t be a block’s own action id. */
 export const STATUS = '@status';
@@ -22,11 +21,11 @@ const ACTIONS = { resolved: 'resolve', open: 'reopen' };
 export async function setThreadStatus(rt, threadId, itemId, values) {
   const found = rt.store.pending.item(threadId, itemId);
   if (found?.kind !== 'block' || !found.valid || found.block.type !== 'review') throw httpError(409, 'Only a thread on a review can be resolved or reopened.');
-  return changeByPerson(rt.apps, threadId, itemId, [values?.threadId], (it, rest) => settled(rt, threadId, { it, rest }, values));
+  return changeByPerson(rt.apps, threadId, itemId, [values?.threadId], (it) => settled(rt, threadId, { it }, values));
 }
 
-/** @param {any} rt @param {string} threadId @param {{ it: any, rest: import('./review-working.mjs').Rest }} of @param {any} values @returns {import('./review-change.mjs').Did} */
-function settled(rt, threadId, { it, rest }, values) {
+/** @param {any} rt @param {string} threadId @param {{ it: any }} of @param {any} values @returns {import('./review-change.mjs').Did} */
+function settled(rt, threadId, { it }, values) {
   if (it.closed) throw httpError(409, 'This review is closed, so its threads stay as they are.');
   const status = values?.status;
   if (!Object.hasOwn(ACTIONS, status)) throw httpError(422, 'A thread’s status is “resolved” or “open”.');
@@ -39,9 +38,6 @@ function settled(rt, threadId, { it, rest }, values) {
   // Resolved with its text gone, it opens as a reply opens it: back on its quote, or with its old text.
   const set = status === 'open' ? reopened(thread, it.block.content) : { ...thread, status };
   const next = threads.map((t) => (t === thread ? set : t));
-  // A reopen past the open threads a review holds would refuse its agent’s every update.
-  const full = boundsErrors(tallyAfter(rest, threads, next), personNext(it.handle));
-  if (full.length) throw httpError(422, `That thread wasn’t reopened. ${full.join(' ')}`);
   // It wakes no one: it rides the author’s next turn, whatever starts it, as a notice delivered then, never dropped or
   // merged into anything else (the owner’s ruling of 11 December 2026; designs/rooms-at-scale.md, “What an entry is”).
   const text = `[Postbox] The person ${status === 'resolved' ? 'resolved' : 'reopened'} ${thread.id} on your review “${it.block.id}” (revision ${it.revision ?? 1}).`;

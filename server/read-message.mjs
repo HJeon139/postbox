@@ -15,9 +15,9 @@ const count = (n) => n.toLocaleString('en-US');
  * a block’s id, from any thread of this conversation: read_conversation { thread } reads its side and topic threads,
  * a fork’s among them (#110), so the ids it gives must work here too. Its own thread and the conversation it
  * branched from come first. Long text comes in parts (#109), and an app's code in parts of a version (readApp).
- * @param {import('./memory-service.mjs').Memory} memory @param {any} se @param {{ id?: string, from?: number, version?: number }} [args]
+ * @param {import('./memory-service.mjs').Memory} memory @param {any} se @param {{ id?: string, from?: number, version?: number, cursor?: unknown }} [args]  cursor: a page of a review (review-read.mjs)
  */
-export function readMessage(memory, se, { id, from = 0, version } = {}) {
+export function readMessage(memory, se, { id, from = 0, version, cursor } = {}) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: read_message { id }, with an id from your history or read_conversation.' };
   const threads = memory.threads.conversationThreads(se.threadId);
@@ -38,11 +38,19 @@ export function readMessage(memory, se, { id, from = 0, version } = {}) {
     };
   const app = memory.apps.appOf(it);
   if (app) return readApp(memory, se, it, app, { from, version });
-  return it.review ? memory.wholeReview(it, threads).then((whole) => inFull(memory, se, whole, from), unread) : inFull(memory, se, it, from);
+  return it.review ? memory.reviewRead(se, it, threads, cursor).then((full) => inParts(it, full, from, cursor), unread) : inFull(memory, se, it, from);
 }
 
-/** A review whose journal can’t be read. @param {Error} e */
+/** A review whose journal can’t be read, or a cursor that isn’t one of its pages. @param {Error} e */
 const unread = (e) => ({ ok: false, message: e.message });
+
+/** A review’s page, in parts as long text is. @param {any} it @param {string} full @param {number} from @param {unknown} cursor */
+function inParts(it, full, from, cursor) {
+  const page = typeof cursor === 'string' && cursor ? `, cursor: "${cursor}"` : '';
+  const p = partOf(full, from, { next: (end) => `read_message { id: "${it.id}"${page}, from: ${end} }` });
+  if (!p) return { ok: true, message: `Nothing after character ${count(full.length)}: that’s the end of this page of ${it.id}.` };
+  return { ok: true, message: p.whole ? p.part : `${p.part}\n\n${p.footer}` };
+}
 
 /** @param {import('./memory-service.mjs').Memory} memory @param {any} se @param {any} it @param {number} from */
 function inFull(memory, se, it, from) {
