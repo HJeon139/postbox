@@ -44,6 +44,11 @@ test('the person’s question to an agent that went on working is answered for i
   await until(() => children(r).length, 'a helper');
   await r.gone();
   assert.match(read('child')[0], /planner is busy.*the person wrote.*which index does the search use\?/);
+  // A request, such as to stop, is the busy agent’s to act on: the helper says so, and claims nothing was done.
+  assert.match(
+    read('child')[0],
+    /If it asks for something to be done.*you can’t do it for planner.*planner will read it when its current turn ends.*don’t say it’s done/,
+  );
   const shown = r.store.items(r.t.id).filter((/** @type {any} */ i) => /BM25/.test(String(i.text ?? '')));
   assert.equal(shown.length, 1, 'the person sees the answer where they asked');
   // Nothing in the room says planner wrote the brief, which it never did, mid-turn, and the person’s words show once.
@@ -59,8 +64,10 @@ test('the person’s question to an agent that went on working is answered for i
   await until(() => read('planner').length === 2, 'its next turn');
   assert.match(read('planner')[1], /which index does the search use\?/, 'the person’s words reach it');
   assert.match(read('planner')[1], /answered the person for you.*BM25/);
-  assert.match(read('planner')[1], /They have its answer\. Answer them again only to correct it or add what only you know/);
+  assert.match(read('planner')[1], /They have its answer\..*Answer them again only to correct it or add what only you know/);
   assert.doesNotMatch(read('planner')[1], /still yours to read and act on/);
+  // A stop that came mid-turn wasn’t heard in it: the agent is told so, and to check what it did before it says what it did.
+  assert.match(read('planner')[1], /They wrote it while your last turn ran, and that turn went on to its end without it.*check what you did/);
 });
 
 test('a teammate’s question to an agent that went on working is handed over: the answer goes to who wrote it', async () => {

@@ -77,7 +77,7 @@ export function answered(rt, se, child, { how, said, branch, files = '' }) {
  */
 function answeredPerson(rt, se, { handed, by, replyTo }, said) {
   if (!rt.store.pending.session(by)) return false;
-  const note = `${se.handle} answered the person for you while you worked, on what they wrote to you [${handed.itemId}], and has left the room. They have its answer. Answer them again only to correct it or add what only you know, and do what their message asks of you. It said:\n\n${said}`;
+  const note = `${se.handle} answered the person for you while you worked, on what they wrote to you [${handed.itemId}], and has left the room. They have its answer. They wrote it while your last turn ran, and that turn went on to its end without it, so anything it asked of that turn didn’t happen there: check what you did against it before you say what you did. Answer them again only to correct it or add what only you know, and do what their message asks of you now. It said:\n\n${said}`;
   rt.delivery.send({ sessionId: by, threadId: replyTo, source: 'notice', text: note, retryId: `child:${se.id}` });
   return true;
 }

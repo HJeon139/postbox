@@ -14,7 +14,7 @@ export const IGNORED_MS = 60_000;
 
 /** @param {string} handle */
 const task = (handle) =>
-  `${handle} is busy with a long task and can’t answer until it ends, so Postbox started you to answer the message below for it. Answer from the project and what you can find, and change no files. If only ${handle} can answer, say what you can, and that ${handle} will answer once its work ends.`;
+  `${handle} is busy with a long task and can’t answer until it ends, so Postbox started you to answer the message below for it. Answer from the project and what you can find, and change no files. If only ${handle} can answer, say what you can, and that ${handle} will answer once its work ends. If it asks for something to be done, such as to stop, change course or wait, you can’t do it for ${handle}: say so plainly, and that ${handle} will read it when its current turn ends, and don’t say it’s done.`;
 
 /**
  * Once the note is said: a minute on, if the same turn still runs, its agent started no helper meanwhile, and messages
