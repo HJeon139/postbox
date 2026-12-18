@@ -4,11 +4,12 @@
 
 import { authorName } from '/shared/review-comments.mjs';
 import { h, icon } from './dom.mjs';
+import { standIn } from './review-asks.mjs';
 import { isMine, mineAddressed } from './review-offers.mjs';
 import { firstWords, setOpen } from './review-one-line.mjs';
 import { backToThread } from './review-revisions.mjs';
 import { whereOf } from './review-threads.mjs';
-import { countsOf, standIn } from './review-whole.mjs';
+import { countsOf } from './review-whole.mjs';
 import { openMenu } from './ui.mjs';
 
 /** Goes to a thread in the draft: opened, in view, with focus on its line. @param {any} item @param {any} ctx @param {string} id */

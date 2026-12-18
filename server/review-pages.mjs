@@ -38,6 +38,16 @@ export const finishedThreads = (index, revision, { before } = {}) => threadsBelo
 
 /** @param {Map<string, Thread>} list  in key order @param {number} size @param {number | undefined} before @param {(t: Thread) => boolean} fits @returns {Found} */
 function threadsBelow(list, size, before, fits) {
+  const { threads, next } = keysBelow(list, size, before, fits);
+  return { entries: threads.map(shown), next };
+}
+
+/**
+ * The threads of a list below a key, newest first, and the key of the page after them, or null on the last.
+ * @param {Map<string, Thread>} list  in key order @param {number} size @param {number | undefined} before @param {(t: Thread) => boolean} [fits]
+ * @returns {{ threads: Thread[], next: number | null }}
+ */
+export function keysBelow(list, size, before, fits = () => true) {
   const below = cursor(before, Number.POSITIVE_INFINITY);
   /** @type {Thread[]} */
   const found = [];
@@ -46,7 +56,7 @@ function threadsBelow(list, size, before, fits) {
     if (fits(thread)) found.push(thread);
   }
   const page = found.slice(-size).reverse();
-  return { entries: page.map(shown), next: found.length > size ? /** @type {Thread} */ (page.at(-1)).key : null };
+  return { threads: page, next: found.length > size ? /** @type {Thread} */ (page.at(-1)).key : null };
 }
 
 /** A thread as a page has it: its first comment and its newest two, and none of a deleted one. @param {Thread} thread */

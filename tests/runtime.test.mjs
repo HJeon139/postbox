@@ -1830,7 +1830,7 @@ test('#153 a long draft is cut with its id, and read_message gives the whole blo
     assert.equal(r.ok, true, id);
     assert.ok(
       r.message.includes(
-        `${draft}\n\nComments on line 1 (open, thread th1):\n- @alpha: Which flag?\n\nComments on line 3 (open, thread you-1-1):\n- The person: Name the flag.\n\nThe person’s review: Request changes · 1 comment\n- line 3: Name the flag.`,
+        `${draft}\n\nThe person’s review: Request changes · 1 comment\n- line 3: Name the flag.\n\nComments on line 1 (open, thread th1):\n- @alpha: Which flag?\n\nComments on line 3 (open, thread you-1-1):\n- The person: Name the flag.`,
       ),
       r.message,
     );

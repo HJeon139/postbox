@@ -1,5 +1,5 @@
 // The page’s own copy of a review (#2217, app/js/review-whole.mjs), through random rooms: events in order, events missed,
-// a state loaded again, another history, and whole reviews that arrive late. Whatever it has is what the server had then.
+// a state loaded again, another history, and pages of it that arrive late. Whatever it has is what the server had then.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,16 +15,16 @@ import { tempDir } from './temp-dirs.mjs';
 async function page() {
   const dir = tempDir('pb-review-page-');
   const shared = pathToFileURL(join(import.meta.dirname, '../shared/')).href;
-  const source = readFileSync(new URL('../app/js/review-whole.mjs', import.meta.url), 'utf8').replaceAll("'/shared/", `'${shared}`);
-  writeFileSync(join(dir, 'review-whole.mjs'), source);
-  writeFileSync(join(dir, 'dom.mjs'), 'export const h = (tag, ...rest) => ({ tag, rest });\n');
+  for (const name of ['review-whole.mjs', 'review-asks.mjs'])
+    writeFileSync(join(dir, name), readFileSync(new URL(`../app/js/${name}`, import.meta.url), 'utf8').replaceAll("'/shared/", `'${shared}`));
+  writeFileSync(join(dir, 'dom.mjs'), "export const h = (tag, ...rest) => ({ tag, rest });\nexport const plural = (n, one) => n + ' ' + one + 's';\n");
   writeFileSync(
     join(dir, 'client.mjs'),
     `const listeners = new Set();
 export const client = { epoch: 'one', on: (fn) => listeners.add(fn), emit: (change) => { for (const fn of listeners) fn(change); } };\n`,
   );
   const at = (/** @type {string} */ name) => import(pathToFileURL(join(dir, name)).href);
-  return { ...(await at('review-whole.mjs')), client: (await at('client.mjs')).client };
+  return { ...(await at('review-whole.mjs')), ...(await at('review-asks.mjs')), client: (await at('client.mjs')).client };
 }
 const mod = await page();
 
@@ -69,8 +69,8 @@ class Tab {
     /** Whole reviews on their way, each as it was when it was asked for. @type {(() => void)[]} */
     this.arriving = [];
     globalThis.fetch = /** @type {any} */ (
-      async () => {
-        const got = structuredClone(await servedReview(s.rt, s.t.id, this.id));
+      async (/** @type {string} */ url) => {
+        const got = structuredClone(await servedReview(s.rt, s.t.id, this.id, new URL(url, 'http://p').searchParams));
         got.epoch = mod.client.epoch;
         await new Promise((ok) => this.arriving.push(() => ok(undefined)));
         return { ok: true, json: async () => got };
@@ -112,7 +112,10 @@ class Tab {
       first.every((/** @type {any} */ t) => has.has(t.id)),
       `${when}: its first page is there`,
     );
-    if (!this.item.review || !mod.isMissing(this.view)) assert.deepEqual([...has.keys()], [...is.keys()], `${when}: all of it, in order`);
+    if (!this.item.review) assert.deepEqual([...has.keys()], [...is.keys()], `${when}: all of it, in order`);
+    // Its draft whole: every open thread is here. Those that finished on older revisions are asked for as they’re opened.
+    else if (!mod.isMissing(this.view))
+      for (const [id, t] of is) if (['open', 'addressed'].includes(t.status)) assert.ok(has.has(id), `${when}: ${id}, open, is here`);
   }
 }
 
@@ -132,7 +135,7 @@ for (let seed = 1; seed <= 25; seed++)
         tab.holds(`step ${step}, loaded again`);
       }
       if (r(4) === 0 && !tab.arriving.length && mod.isMissing(tab.view)) {
-        void mod.askWhole(tab.view, s.t.id);
+        void mod.askPage(tab.view, s.t.id, 'draft', {});
         tab.unbroken = true;
       }
       await turns();
@@ -144,7 +147,7 @@ for (let seed = 1; seed <= 25; seed++)
         if (tab.unbroken) {
           tab.hear(`step ${step}, once it’s in`);
           void tab.view.block; // drawn
-          if (tab.unbroken) assert.equal(mod.isMissing(tab.view), false, `step ${step}: all of it is here`);
+          if (tab.unbroken) tab.holds(`step ${step}: a page in`);
         }
       }
       if (!tab.missed) tab.holds(`step ${step}, after it settled`);
@@ -154,8 +157,9 @@ for (let seed = 1; seed <= 25; seed++)
     await s.settle();
   });
 
-test('those rooms had what they’re for: reviews in part, and whole ones that came late', () => {
-  assert.ok(tally.moved > 600 && tally.inPart > 100 && tally.late > 25, JSON.stringify(tally));
+test('those rooms had what they’re for: reviews in part, and pages that came late', () => {
+  // The draft comes 50 threads a page, so fewer rooms are ever in part than when it came whole.
+  assert.ok(tally.moved > 600 && tally.inPart > 50 && tally.late > 15, JSON.stringify(tally));
 });
 
 test('Postbox read its data again, and another comment took the place of one it hadn’t saved: the page doesn’t keep the old one’s words', () => {
@@ -186,7 +190,6 @@ test('Postbox read its data again, and another comment took the place of one it 
     mod.whole(now).block.threads[0].comments.map((/** @type {any} */ c) => c.missing ?? c.text),
     ['a', true, true, 'd', 'e'],
   );
-  assert.equal(mod.isMissing(mod.whole(now)), true);
 });
 
 test('an old review on screen, whose comments only its answer had, moves: the page knows it doesn’t have them all', async () => {
@@ -203,14 +206,14 @@ test('an old review on screen, whose comments only its answer had, moves: the pa
   await s.settle();
 });
 
-test('the person’s own words open their thread though the whole review arrives before the event that carries them', async () => {
+test('the person’s own words open their thread though a page of the review arrives before the event that carries them', async () => {
   const s = setup();
   await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: Array.from({ length: 25 }, () => ({ line: 1, text: 'One.' })) });
   const tab = /** @type {any} */ (new Tab(s, () => 1));
   void tab.view.block;
   mod.saidSince(tab.view);
   await s.rt.act(s.t.id, tab.id, 'submit', { verdict: 'comment', comments: [{ threadId: 'critic-3', text: 'Mine.' }] });
-  void mod.askWhole(tab.view, s.t.id);
+  void mod.askPage(tab.view, s.t.id, 'draft', {});
   await turns();
   tab.arriving.shift()?.();
   await turns();

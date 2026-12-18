@@ -80,6 +80,11 @@ export class ReviewIndex {
   isNew = true;
   #key = 0;
 
+  /** The highest key given yet: no page’s cursor is past it (server/review-cursor.mjs). */
+  get keys() {
+    return this.#key;
+  }
+
   /** How many lines a cut, missing or damaged journal lost. */
   get lost() {
     return this.lines - this.read;

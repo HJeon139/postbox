@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { fail, reload } from '../../server/store-retry.mjs';
 import { allowPageError, allowServerLog, failOnPageErrors, settled, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
-import { again, lineOf, lines, many, say, threadOf, wholeReviews } from './review-moved.mjs';
+import { again, lineOf, lines, many, reviewPages, say, threadOf } from './review-moved.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 import { pointAt } from './review-wheel.mjs';
 
@@ -31,7 +31,7 @@ test('7.26 finished comments elsewhere and few in the draft ask for nothing, and
   await many(r, 6);
   await say(r, { resolve: ['critic-1', 'critic-2'] });
   await r.reviseTo(`${lines(40)}\nMore.`, lines(40));
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   await again(r, page, room.app);
   await expect(ones(r)).toHaveCount(4);
   await r.block.locator('.rv-revision').click();
@@ -45,7 +45,7 @@ test('7.26 finished comments elsewhere and few in the draft ask for nothing, and
 test('7.13, 7.27 thirty open: twenty at once, the counts right while the rest load and when they don’t, and Try again', async ({ page }) => {
   const r = await room.open(page, 'Thirty open', { content: lines(40) });
   await many(r, 30);
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const letGo = rest.hold();
   await again(r, page, room.app);
   await expect(ones(r)).toHaveCount(20);
@@ -81,7 +81,7 @@ test('7.28, 7.45, 7.48 a long thread opened before its comments are in: counted 
   const r = await room.open(page, 'A long thread', { content: lines(5) });
   await many(r, 1);
   for (let i = 1; i < 40; i++) await say(r, { comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] });
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const letGo = rest.hold();
   await again(r, page, room.app);
   await expect(lineOf(r, 'critic-1')).toContainText('39 replies');
@@ -107,7 +107,7 @@ test('7.13 a long thread whose replies don’t load says so in its place and und
   const r = await room.open(page, 'A long thread, unread', { content: lines(5) });
   await many(r, 1);
   for (let i = 1; i < 10; i++) await say(r, { comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] });
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const works = rest.fail(UNREAD);
   allowPageError(page, /status of 503/, { times: 2 });
   await again(r, page, room.app);
@@ -129,7 +129,7 @@ test('7.39 in a review that isn’t all here, a comment the person resolves stay
   await many(r, 4);
   for (let i = 1; i < 6; i++) await say(r, { comments: [{ threadId: 'critic-1', text: `Reply ${i}.` }] });
   await r.reviseTo(`${lines(40)}\nMore.`, lines(40));
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const letGo = rest.hold();
   await again(r, page, room.app);
   await lineOf(r, 'critic-2').click();
@@ -164,7 +164,7 @@ test('7.29 a revision that landed while the conversation was closed: no comment 
   await synced(page, room.app);
   await viewRadio(r.block, 'Lines').click();
   await expect(ones(r)).toHaveCount(30);
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   rest.fail(UNREAD);
   allowPageError(page, /status of 503/, { times: 3 });
   const { hash } = new URL(page.url());
@@ -185,7 +185,7 @@ test('7.29 a revision that landed while the conversation was closed: no comment 
 test('7.47 they follow the end as the rest comes in: it still follows, and their next turn of the wheel moves the view by its own amount', async ({ page }) => {
   const r = await room.open(page, 'Following as it loads', { content: lines(40) });
   await many(r, 30);
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const box = page.locator('.transcript').first();
   // The page is what scrolls in a conversation, and it says in .transcript whether it follows the end.
   const at = () => box.evaluate((el) => ({ top: scrollY, mode: /** @type {HTMLElement} */ (el).dataset.viewMode }));
@@ -218,7 +218,7 @@ test('the person’s own comments open no thread as the rest comes in, and anoth
     { line: 3, text: 'Mine too.' },
   ];
   await room.app.rt.act(r.thread.id, r.itemOf().id, 'submit', { verdict: 'comment', comments }, 1);
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const letGo = rest.hold();
   await again(r, page, room.app);
   letGo();
@@ -243,7 +243,7 @@ test('7.51 a finished comment from an older revision is opened again by a reply:
   await many(r, 21);
   await say(r, { resolve: ['critic-1'] });
   await r.reviseTo(`${lines(40)}\nMore.`, lines(40));
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const letGo = rest.hold();
   await again(r, page, room.app);
   await expect(ones(r)).toHaveCount(20);
@@ -276,7 +276,7 @@ test('7.52 Retry while an Edit box is open on a comment that’s no longer here:
   await box.fill('Mine, and why.');
   for (const text of ['One.', 'Two.', 'Three.']) await say(r, { comments: [{ threadId: id, text }] });
   await synced(page, room.app);
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const works = rest.fail(UNREAD);
   allowPageError(page, /status of 503/, { times: 1 });
   allowServerLog(/can’t write its event log \(EIO\)/);
