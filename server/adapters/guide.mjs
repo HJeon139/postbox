@@ -1,9 +1,9 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
+import { holdsGit } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
@@ -476,8 +476,11 @@ function formatBody(message, pathOf) {
   }
 }
 
-/** Whether folder, or a folder above it, holds a `.git` (a directory, or the file a linked worktree has). @param {string} [folder] */
+/**
+ * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
+ * passing over a marker as git does (shared/git-repository.mjs). @param {string} [folder]
+ */
 function inGitRepository(folder) {
-  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (existsSync(join(dir, '.git'))) return true;
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
   return false;
 }

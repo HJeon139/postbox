@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { publicFetch, words } from '../server/remote/host/agy-auto.mjs';
 import { decideAgyTool, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { modeHelp, PERMISSIONS } from '../shared/agent-facts.mjs';
+import { gitRepositoryAt } from './git-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 function workspace() {
@@ -16,7 +17,7 @@ function workspace() {
   const ws = join(root, 'ws');
   const home = join(root, 'home');
   mkdirSync(join(ws, 'src'), { recursive: true });
-  mkdirSync(join(ws, '.git', 'hooks'), { recursive: true });
+  gitRepositoryAt(ws);
   mkdirSync(join(ws, '.agents', 'plugins', 'postbox'), { recursive: true });
   mkdirSync(join(root, 'outside'));
   mkdirSync(home);

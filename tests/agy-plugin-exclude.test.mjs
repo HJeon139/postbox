@@ -7,11 +7,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { excludeFile, excludePlugin } from '../server/adapters/agy-plugin.mjs';
+import { gitRepositoryAt } from './git-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 test('in a git repository, the plugin folder is excluded, once; elsewhere nothing is written', async () => {
   const repo = tempDir('pb-agy-git-');
-  mkdirSync(join(repo, '.git', 'info'), { recursive: true });
+  gitRepositoryAt(repo);
   writeFileSync(join(repo, '.git', 'info', 'exclude'), '# git ls-files --others --exclude-from=.git/info/exclude');
   mkdirSync(join(repo, 'src', 'agent'), { recursive: true });
   // From a folder inside the repository, twice.
