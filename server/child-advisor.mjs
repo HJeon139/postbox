@@ -35,6 +35,11 @@ const vendorOf = (id) => {
   return low.includes('gemini') ? 'Google' : '';
 };
 
+/**
+ * Whose model the asking agent runs: its model’s vendor, as Antigravity runs Claude’s too, else its harness’s. @param {any} persona
+ */
+const askerVendor = (persona) => vendorOf(String(persona.model ?? '')) || VENDOR[persona.backend];
+
 /** @param {boolean} ok @param {string} message */
 const answer = (ok, message) => ({ ok, message });
 
@@ -46,7 +51,8 @@ const nameOf = (b) => /** @type {Record<string, string>} */ (BACKEND_NAMES)[b] ?
  * @param {any} rt @param {any} persona  the asking agent’s @returns {{ backend: string } | string}
  */
 function advisorFor(rt, persona) {
-  const backend = ADVISORS.find((b) => VENDOR[b] !== VENDOR[persona.backend] && runsWhere(rt, b, persona));
+  const own = askerVendor(persona);
+  const backend = ADVISORS.find((b) => VENDOR[b] !== own && runsWhere(rt, b, persona));
   return backend ? { backend } : 'No other vendor’s harness runs where you do, so there’s no advisor. Go on without one.';
 }
 
@@ -80,7 +86,7 @@ export async function askAdvisor(rt, sessionId, turn, { question, context } = {}
   if (!tries) return answer(false, 'Postbox can’t run an advisor here. Go on without one.');
   const low = quotaFirst(rt, on.backend, persona, { sessionId, turnId: turn.id, task: ask });
   if (low) return answer(false, low.replace(/^No agent started([.,])/, 'Not asked$1').replace('start it', 'ask'));
-  const own = VENDOR[persona.backend];
+  const own = askerVendor(persona);
   const model = await familyModel(rt, on.backend, persona, STRONG, 'high', (id) => vendorOf(id) !== own);
   const late = AbortSignal.timeout(ADVISOR_MS);
   const stop = AbortSignal.any([turn.abort.signal, late]);

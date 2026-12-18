@@ -9,6 +9,7 @@ import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remo
 import { codexConfigArgs } from '../../server/adapters/codex.mjs';
 import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
 import { ADVISOR_MS, ASK_MAX } from '../../server/adapters/try-run.mjs';
+import { askAdvisor } from '../../server/child-advisor.mjs';
 import { SENDING } from '../../shared/limits.mjs';
 import { sessionOf, setup, until } from './child-room.mjs';
 
@@ -142,6 +143,8 @@ test('a Codex agent asks Claude’s strongest family first, not the newest numbe
       ask: recordTo(asks),
     },
   };
+  // On a model of its own harness’s, as a real Codex agent is: the test room’s default is a Claude one.
+  r.rt.updatePersona(r.planner.id, { model: 'gpt-9.1-sol' });
   await asked(r, { question: 'Q' });
   assert.deepEqual(asks, [{ backend: 'claude-code', model: 'claude-fable-8-2' }]);
 });
@@ -184,4 +187,26 @@ test('an Antigravity agent asks Claude first, the strongest family', async () =>
   };
   await asked(r, { question: 'Q' });
   assert.deepEqual(asks, [{ backend: 'claude-code', model: 'claude-fable-8-2' }]);
+});
+
+test('the asker’s vendor is its model’s, then its harness’s: an Antigravity agent on Claude asks GPT', async () => {
+  // Antigravity runs Claude’s models too, and an agent on one asking Claude Code would ask its own vendor (the
+  // Integrator’s review of #2459).
+  const r = setup({ harnesses: { 'antigravity-cli': AGY_CAPABILITIES, 'claude-code': CLAUDE_CODE_CAPABILITIES, codex: CODEX_CAPABILITIES } });
+  /** @type {any[]} */
+  const asks = [];
+  /** @type {any} */ (r.rt).adapters.models = {
+    list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    tries: { ask: recordTo(asks) },
+  };
+  r.rt.updatePersona(r.planner.id, { model: 'claude-opus-9-0' });
+  await asked(r, { question: 'Q' });
+  assert.deepEqual(asks, [{ backend: 'codex', model: 'gpt-9.1-astra' }]);
+});
+
+test('between turns nothing is asked: there’d be no turn to stop it with', async () => {
+  const r = room(async () => ({ text: 'x' }));
+  const said = await askAdvisor(r.rt, sessionOf(r, 'planner').id, null, { question: 'Q' });
+  assert.deepEqual(said, { ok: false, message: 'Ask the advisor from your turn.' });
+  assert.equal(r.asks.length, 0);
 });
