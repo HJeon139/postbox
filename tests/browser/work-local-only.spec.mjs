@@ -71,3 +71,16 @@ for (const size of SIZES) {
     await expect(vcs.locator('li', { hasText: 'gone commit' }).locator('.status-tag')).toHaveText('Push state unknown');
   });
 }
+
+test('#718 a commit git’s answer doesn’t hold yet says its push state is unknown', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${conv.id}`);
+  await synced(page, app);
+  const tag = await page.evaluate(async () => {
+    const { vcsSection } = await import('/app/js/work-sections.mjs');
+    // A cached answer read before the commit was recorded, so the row carries no `pushed`.
+    const commit = { kind: 'commit', id: 'wk_later', sha: 'f'.repeat(40), handle: 'builder', at: Date.now(), message: 'later commit', files: [] };
+    const s = { pages: { vcs: { total: 1 } }, window: () => ({ items: [commit], above: null, below: null }) };
+    return vcsSection(s, { commits: {} }).querySelector('.status-tag')?.textContent;
+  });
+  expect(tag).toBe('Push state unknown');
+});
