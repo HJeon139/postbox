@@ -9,19 +9,29 @@
 export const TOO_LONG_MS = 2000;
 
 const KEY = 'pb-drawing:';
+/** A note’s value for a picture drawn in a slow frame with others: any of them may be the slow one. */
+const SUSPECT = 'suspect';
+
 // Storage can be full, refused or missing: then no note is kept, and pictures are drawn as before.
-/** @param {string} url */
+/**
+ * Whether a page noted a picture and didn’t see it reach the screen in time (held), or saw it in a slow frame it drew
+ * with others (suspect). @param {string} url @returns {'held' | 'suspect' | null}
+ */
 export function noted(url) {
   try {
-    return localStorage.getItem(KEY + url) !== null;
+    const value = localStorage.getItem(KEY + url);
+    if (value === null) return null;
+    return value === SUSPECT ? 'suspect' : 'held';
   } catch {
-    return false;
+    return null;
   }
 }
-/** @param {string} url */
-export function note(url) {
+/** Before it can be drawn. @param {string} url */
+export const note = (url) => write(url, new Date().toISOString());
+/** @param {string} url @param {string} value */
+function write(url, value) {
   try {
-    localStorage.setItem(KEY + url, new Date().toISOString());
+    localStorage.setItem(KEY + url, value);
   } catch {
     // Not kept: it’s drawn as before.
   }
@@ -44,13 +54,18 @@ export const settled = new Set();
 /** Addresses the person drew anyway in this page: their note is another page’s, and stays if they’re slow again. @type {Set<string>} */
 export const anyway = new Set();
 
-/** What a picture took to reach the screen decides its note. @param {string} url @param {number} ms */
-export function took(url, ms) {
+/**
+ * What a picture took to reach the screen decides its note. In a slow frame it drew with others, it’s a suspect: the
+ * next page draws it in a frame of its own to see. Slow alone, its note stays as it was written before it was drawn,
+ * unless this page left it for the back-forward cache and came back: then it holds once more at most.
+ * @param {string} url @param {number} ms @param {boolean} [shared]  drawn in its frame with other new pictures
+ */
+export function took(url, ms, shared = false) {
   settled.add(url);
   mine.delete(url);
   begun.delete(url);
-  // Slow, its note stays: it was written before it was drawn.
   if (ms < TOO_LONG_MS) unnote(url);
+  else if (shared) write(url, SUSPECT);
 }
 
 // The page leaves: a picture not yet loaded and in view for TOO_LONG_MS held nothing yet, as a page left at once does.

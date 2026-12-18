@@ -236,3 +236,28 @@ test('#2219 a picture drawn beside a heavy diagram isn’t held for the diagram�
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
 });
+
+test('#2219 a fast picture drawn in one slow frame with a slow one is drawn by the second opening, and the slow one is held', async ({ page }) => {
+  await slowPictures(page, 2500);
+  const r = m.room('Together');
+  await m.put('plan.svg', PICTURE);
+  await m.put('slow-plan.svg', PICTURE);
+  await r.send('show_block', '![The plan](plan.svg) ![The slow plan](slow-plan.svg)\n\nAfter it.', ['plan.svg', 'slow-plan.svg']);
+  const slowOne = (/** @type {import('@playwright/test').Locator} */ block) =>
+    block.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' });
+  const both = async () => {
+    const block = await r.open(page);
+    await drawn(block);
+    await expect(block.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+    return block;
+  };
+  await both();
+  await page.reload();
+  // Either could be the slow one, so each is drawn in a frame of its own.
+  await both();
+  await page.reload();
+  const third = await r.open(page);
+  await drawn(third);
+  await expect(slowOne(third)).toBeVisible();
+  await expect(said(third)).toHaveCount(0);
+});

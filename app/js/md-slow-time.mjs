@@ -9,8 +9,9 @@ import { anyway, begun, mine, note, took, unnote } from './md-slow-notes.mjs';
 const TIMED = PerformanceObserver.supportedEntryTypes?.includes('element') ?? false;
 
 /**
- * frameAt: when the frame that draws it began here, and hidesAt the count of hides then. focus: it takes focus once
- * it’s shown. @typedef {{ url: string, inView?: boolean, frameAt?: number, hidesAt?: number,
+ * frameAt: when the frame that draws it began here, and hidesAt the count of hides then. shared: other new pictures
+ * were drawn in that frame. alone: a suspect, drawn in a frame of its own. focus: it takes focus once it’s shown.
+ * @typedef {{ url: string, inView?: boolean, frameAt?: number, hidesAt?: number, shared?: boolean, alone?: boolean,
  * entry?: { renderTime: number }, focus?: boolean }} Watch
  */
 /** @type {WeakMap<HTMLImageElement, Watch>} */
@@ -22,9 +23,10 @@ const loaded = (img) => img.complete;
 /**
  * Out of sight until it’s loaded and in view, even one this page is drawing already or the person drew anyway: then
  * the frame it’s timed from is the one that draws it. @param {HTMLImageElement} img @param {string} url
+ * @param {boolean} [alone]  a suspect: drawn in a frame of its own, after any other suspect this page shows
  */
-export function watch(img, url) {
-  watched.set(img, { url });
+export function watch(img, url, alone = false) {
+  watched.set(img, { url, alone });
   img.setAttribute('elementtiming', 'pb-picture');
   img.dataset.held = '';
   img.addEventListener('load', () => check(img), { once: true });
@@ -62,7 +64,7 @@ const inView = new IntersectionObserver((entries) => {
  */
 function check(img) {
   const w = watched.get(img);
-  if (!w?.inView || !loaded(img)) return;
+  if (!w?.inView || !loaded(img) || waiting(img, w)) return;
   if (img.dataset.held !== undefined) {
     // Drawn anyway, its note is another page’s, and stays if it’s slow again.
     if (!anyway.has(w.url)) {
@@ -78,12 +80,50 @@ function check(img) {
   if (mine.has(w.url) && !begun.has(w.url)) begun.set(w.url, performance.now());
   if (w.hidesAt === undefined) {
     w.hidesAt = hides;
-    // Now, not the frame’s own time: that’s when it was due, which a busy page passes.
-    requestAnimationFrame(() => {
-      w.frameAt = performance.now();
-      if (TIMED) decide(img, w);
-      else byFrames(img, w);
-    });
+    batch.push([img, w]);
+    if (batch.length === 1) requestAnimationFrame(drawing);
+  }
+}
+
+/** The pictures shown since the last frame began, which the next one draws together. @type {[HTMLImageElement, Watch][]} */
+let batch = [];
+/** The frame that draws a batch begins. Now, not the frame’s own time: that’s when it was due, which a busy page passes. */
+function drawing() {
+  const at = performance.now();
+  const these = batch;
+  batch = [];
+  for (const [img, w] of these) {
+    w.frameAt = at;
+    w.shared = these.length > 1 && !w.alone;
+    if (TIMED) decide(img, w);
+    else byFrames(img, w);
+  }
+}
+
+/** The suspect being drawn now, and the ones waiting their turn. @type {HTMLImageElement | null} */
+let alone = null;
+/** @type {Set<HTMLImageElement>} */
+const turns = new Set();
+/** Whether a suspect waits for the one being drawn. One taken out of the page gives up its turn. @param {HTMLImageElement} img @param {Watch} w */
+function waiting(img, w) {
+  if (!w.alone || alone === img) return false;
+  if (alone?.isConnected) {
+    turns.add(img);
+    return true;
+  }
+  alone = img;
+  turns.delete(img);
+  return false;
+}
+/** The next suspect’s turn, once one is timed. @param {HTMLImageElement} img */
+function nextTurn(img) {
+  if (alone !== img) return;
+  alone = null;
+  for (const next of turns) {
+    turns.delete(next);
+    if (!next.isConnected) continue;
+    check(next);
+    if (alone) return;
   }
 }
 
@@ -105,7 +145,7 @@ function again(img, w) {
   const copy = /** @type {HTMLImageElement} */ (img.cloneNode());
   done(img);
   img.replaceWith(copy);
-  watch(copy, w.url);
+  watch(copy, w.url, w.alone);
   const next = /** @type {Watch} */ (watched.get(copy));
   next.focus = document.activeElement === img || w.focus;
 }
@@ -146,11 +186,12 @@ function byFrames(img, w) {
 function done(img) {
   watched.delete(img);
   inView.unobserve(img);
+  nextTurn(img);
 }
 
 /** @param {HTMLImageElement} img @param {Watch} w @param {number} ms */
 function timed(img, w, ms) {
   done(img);
   img.dataset.drawn = '';
-  took(w.url, ms);
+  took(w.url, ms, w.shared);
 }

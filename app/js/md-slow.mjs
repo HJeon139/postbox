@@ -35,8 +35,9 @@ export function guardPicture(img, redo = () => {}) {
   if (watched.has(img) || !isSvg(img)) return;
   const url = img.getAttribute('src') ?? '';
   if (settled.has(url)) return;
-  if (!mine.has(url) && !anyway.has(url) && noted(url)) sayTooLong(img, url, redo);
-  else watch(img, url);
+  const state = mine.has(url) || anyway.has(url) ? null : noted(url);
+  if (state === 'held') sayTooLong(img, url, redo);
+  else watch(img, url, state === 'suspect');
 }
 
 /**
