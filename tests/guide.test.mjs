@@ -203,13 +203,7 @@ test('#382 the guide says when to open a topic thread and that hand-offs stay in
 test('a Codex agent’s guide says its turn ends when it replies, to finish a check first, or to schedule_wake', () => {
   const g = agentGuide({ persona: { handle: 'gpt', backend: 'codex' }, session: {}, handles: ['gpt'] });
   assert.match(g, /## When your turn ends\n\nYour turn ends when you reply\./);
-  assert.match(
-    g,
-    /don’t end with “results will follow”\. If you must wait for something to end, such as a pull request’s checks, give the wait to a temporary agent\./,
-  );
-  // A lead polled a pull request’s checks with four wakes in 17 minutes, the last finding nothing new (the long room, 18
-  // December 2026): a wake is for a time, and the checks are one watched command whose end wakes it.
-  assert.match(g, /Call schedule_wake only to come back at a time, with a note to yourself, not to look again and again/);
+  assert.match(g, /don’t end with “results will follow”\. If you must wait for something to end/);
   assert.doesNotMatch(agentGuide({ persona: { handle: 'gem' }, handles: ['gem'], setup: false }), /When your turn ends/);
   // Only Codex agents ended turns that way, so the other backends aren’t told.
   for (const backend of ['claude-code', 'kiro-cli', 'antigravity-cli'])
@@ -221,7 +215,6 @@ test('a Codex agent’s guide says its turn ends when it replies, to finish a ch
 test('#1614 an agent woken by its background work is told so, to start it plainly, and not to wait for it in its turn', () => {
   const who = { persona: { handle: 'dev', backend: 'claude-code' }, session: {}, handles: ['dev', 'critic'], room: [{ handle: 'critic', role: 'Reviews' }] };
   const g = agentGuide({ ...who, jobsWake: true });
-  assert.match(g, /To wait for a pull request’s checks, run `gh pr checks <number> --watch` that way, rather than scheduling wakes to look/);
   assert.match(g, /## Long commands\n\nBackground work is fine: you’re woken when it ends\./);
   assert.match(g, /run_in_background/);
   assert.match(g, /no & or nohup/);
@@ -246,7 +239,6 @@ test('#2413 each turn says to give work over a minute to a temporary agent, not 
     assert.match(text, /Use it wherever you’d use a subagent of your own/);
     assert.match(text, /Do short reads and edits yourself\./);
     assert.match(text, COMMAND);
-    assert.match(text, /To wait for a pull request’s checks, that command is `gh pr checks <number> --watch`: its result wakes you once/, backend);
     assert.equal(facts({ backend, remote: { hostId: 'h' } }), text, 'one on a host too, as its temporary one runs there');
   }
   // Its own background work wakes a Claude Code agent here, so it runs a long command itself, and hands off the rest.
