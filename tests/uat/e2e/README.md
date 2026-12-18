@@ -456,9 +456,11 @@ Postbox connects to a host when a turn there needs it, and an installed host not
 
 **The runner’s ssh** (`tools/uat/hosts-ssh.mjs`) is an argument list in BatchMode whose remote command is always `sh -s`. Each script is a constant fed on its standard input, so the login shell parses nothing else. A script’s only values are the run’s stamp and the launcher’s two paths, checked as plain absolute paths. Nothing the person types reaches a shell. A script that measures (what runs, what listens, a turn’s processes) ends with a marker only when every program it measured with ran, so a missing `pgrep` or `ss`, or a failed ssh, reads as a measurement that couldn’t be made, which is a finding, never as nothing there.
 
-**What host mode adds.** The checks are listed in the table above. Four of the existing ones change on a remote turn:
-- `settings-leak`, `mcp-servers-missing` and `mcp-side-channel` read the person’s setup here, or Postbox’s HTTP route, which a turn on a host never has. They judge only the turns here. At the end, each says how many remote turns it couldn’t judge, as a measurement finding (“settings-leak: not applicable to 12 remote turns”), so it never passes silently.
+**What host mode adds.** The checks are listed in the table above. Two of the existing ones change on a remote turn:
+- `mcp-servers-missing` compares a turn’s MCP servers with the ones set up on this computer, and the run doesn’t record which are set up on a host. It judges only the turns here. At the end, it says how many remote turns it couldn’t judge, as a measurement finding (“mcp-servers-missing: not applicable to 12 remote turns”), so it never passes silently.
 - `work-files-match-stream` expects a file changed on a host as an edit step there, with no diff, by design. It flags one shown as a file of this computer’s, or missing.
+
+`settings-leak` and `mcp-side-channel` judge a host turn from its recorded stream, as they do a turn here. `settings-leak` also reads transcripts, which stay on the host, so there it judges the output style and tools the turn’s init lists.
 
 The triggers, for `remotehosts` and for P0’s Stop phase on a host:
 
