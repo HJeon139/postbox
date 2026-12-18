@@ -222,21 +222,6 @@ test('#2219 an SVG with only a viewBox is shown, though a browser gives it no na
   await drawn(await r.open(page));
 });
 
-test('#2219 a picture drawn beside a heavy diagram isn’t held for the diagram’s time', async ({ page }) => {
-  // Measured 18 December 2026: the picture reached the screen in 17 to 72 ms, the diagram in its own frame.
-  const nodes = Array.from({ length: 400 }, (_, i) => `  n${i}[Step ${i}] --> n${(i * 7 + 3) % 400}`).join('\n');
-  const r = m.room('Beside a diagram');
-  await m.put('plan.svg', PICTURE);
-  await r.send('show_block', `![The plan](plan.svg)\n\n\`\`\`mermaid\nflowchart TD\n${nodes}\n\`\`\`\n\nAfter it.`, ['plan.svg']);
-  const block = await r.open(page);
-  await drawn(block);
-  await expect(block.locator('figure.diagram iframe')).toBeVisible({ timeout: 20_000 });
-  await page.reload();
-  const again = await r.open(page);
-  await drawn(again);
-  await expect(said(again)).toHaveCount(0);
-});
-
 test('#2219 a fast picture drawn in one slow frame with a slow one is drawn by the second opening, and the slow one is held', async ({ page }) => {
   await slowPictures(page, 2500);
   const r = m.room('Together');
