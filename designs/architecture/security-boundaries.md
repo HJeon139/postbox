@@ -120,9 +120,13 @@ A live sprint or CI board from the team’s own files is the second case.
 ## What a host can tell this computer
 
 **Decision** ([#2484](https://github.com/HJeon139/postbox/issues/2484)). A host says which account each of its harnesses uses, so a host on this computer’s account shares its quota bar ([adapters.md](adapters.md), “One account, one bar”). Postbox takes that at its word, within these bounds:
-- **What it can change:** the figures on the shared bar, which its reports then feed, and so the reset time this computer’s marks fall back on when this computer’s own harness doesn’t give one.
-- **What it can’t:** stop this computer’s agents. A refusal on a host marks only that host’s agents (`speaksFor` in `server/turn-quota.mjs`); a refusal here marks every place on the account. The person’s own message always tries a turn.
-- **What it learns:** a fingerprint keyed by a salt Postbox makes for each run, never one it could match outside that run.
+- **What it can change:**
+  - The figures on the shared bar, which its reports feed.
+  - So the reset time this computer’s marks fall back on when this computer’s own harness gives none, and when the wake at that reset wakes them (`armReset`).
+  - The “nearly used up” figures an agent hears before it starts a temporary agent (`server/child-quota.mjs`).
+  - A good turn there clears every mark on the account (`quotaBack`), so this computer’s spent agents each try one turn that fails, and are marked again.
+- **What it can’t:** stop this computer’s agents. A mark records the place whose refusal made it (`from`), and holds only for that place, or for every place when it’s this computer’s (`holdsFor` in `server/turn-quota.mjs`): a refusal on a host marks only that host’s agents, and an agent that moves onto the account takes only a mark that holds for its place. The notice names the refused place, and is kept per place. The person’s own message always tries a turn.
+- **What each side learns:** the host learns this run’s salt, and this computer learns the host’s fingerprint under it. Neither can match a value outside this run.
 
 **Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
 

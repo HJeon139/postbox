@@ -9,7 +9,7 @@ import { checkAccount, learnAccount, REFRESH_MS } from '../server/quota-accounts
 import { recordQuota } from '../server/quota-usage.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
-import { outOfQuota } from '../server/turn-quota.mjs';
+import { outOfQuota, quotaMoved } from '../server/turn-quota.mjs';
 import { placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
@@ -197,4 +197,84 @@ test('#2484 a refusal on a host marks only that host’s agents: a host’s word
   f.rt.sessions.update(beta.id, { state: 'failed', quota: outOfQuota(f.rt, beta, Date.now() + 3_600_000, f.t.id) });
   assert.equal(f.store.pending.session(f.alpha.id).quota ?? null, null, 'alpha, on this computer, tries its own turn');
   await f.store.flush();
+});
+
+/** Puts the setup’s agents on the given places, as written. @param {any} f @param {[any, string, any][]} places */
+function placeAgents(f, places) {
+  for (const [p, backend, remote] of places) {
+    const persona = f.store.state.personas[p.id];
+    const { remote: _was, ...rest } = persona;
+    f.store.emit('persona', { ...rest, backend, ...(remote ? { remote } : {}), version: (persona.version ?? 1) + 1 });
+  }
+}
+
+test('#2484 an agent that moves onto the account takes a host’s mark only on that host', async () => {
+  const f = setup();
+  placeAgents(f, [
+    [f.a, 'mock', null],
+    [f.b, 'claude-code', { hostId: 'h1' }],
+  ]);
+  learnAccount(f.rt, 'claude-code', MINE);
+  learnAccount(f.rt, 'claude-code@h1', MINE);
+  await f.store.flush();
+  const beta = f.store.pending.session(f.beta.id);
+  f.rt.sessions.update(beta.id, { state: 'failed', quota: outOfQuota(f.rt, beta, Date.now() + 3_600_000, f.t.id) });
+  const move = (/** @type {string} */ backend, /** @type {any} */ remote) => {
+    const was = f.store.pending.persona(f.a.id);
+    placeAgents(f, [[f.a, backend, remote]]);
+    quotaMoved(f.rt, f.store.pending.persona(f.a.id), was);
+  };
+  move('claude-code', null);
+  assert.equal(f.store.pending.session(f.alpha.id).quota ?? null, null, 'moved here, it doesn’t stop on the host’s word');
+  move('mock', null);
+  move('claude-code', { hostId: 'h1' });
+  assert.equal(f.store.pending.session(f.alpha.id).quota?.from, 'claude-code@h1', 'moved to that host, it takes its mark');
+  await f.store.flush();
+});
+
+test('#2484 a host’s run-out is noticed by the host’s name, and this computer’s own, right after, is noticed too', async () => {
+  const f = setup();
+  placeAgents(f, [
+    [f.a, 'claude-code', null],
+    [f.b, 'claude-code', { hostId: 'h1' }],
+  ]);
+  learnAccount(f.rt, 'claude-code', MINE);
+  learnAccount(f.rt, 'claude-code@h1', MINE);
+  await f.store.flush();
+  /** @type {string[]} */
+  const titles = [];
+  const notify = f.rt.threads.notify.bind(f.rt.threads);
+  f.rt.threads.notify = (/** @type {any[]} */ ...a) => {
+    titles.push(a[2]);
+    return notify(...a);
+  };
+  for (const id of [f.beta.id, f.alpha.id]) {
+    const se = f.store.pending.session(id);
+    f.rt.sessions.update(id, { state: 'failed', quota: outOfQuota(f.rt, se, Date.now() + 3_600_000, f.t.id) });
+  }
+  assert.deepEqual(titles, ['Claude Code on its host is out of quota', 'Claude Code is out of quota']);
+  await f.store.flush();
+});
+
+test('#2484 each runtime reads with a salt of its own, random, and gives it to the local read', async () => {
+  /** @type {string[]} */
+  const salts = [];
+  const runtime = () => {
+    const { rt } = fakeRt({ here: HERE });
+    const readAccount = async (/** @type {string} */ salt) => {
+      salts.push(salt);
+      return MINE;
+    };
+    const adapter = { name: 'claude-code', readAccount };
+    /** @type {any} */ (rt).adapters = { names: () => ['claude-code'], get: () => adapter };
+    return rt;
+  };
+  const one = runtime();
+  await checkAccount(one, HERE, { now: 0 });
+  await checkAccount(one, HERE, { now: 2 * REFRESH_MS });
+  await checkAccount(runtime(), HERE, { now: 0 });
+  assert.equal(salts.length, 3);
+  for (const salt of salts) assert.match(salt, /^[0-9a-f]{64}$/);
+  assert.equal(salts[0], salts[1], 'one runtime keeps its salt');
+  assert.notEqual(salts[0], salts[2], 'another runtime makes its own');
 });
