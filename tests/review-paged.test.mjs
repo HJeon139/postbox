@@ -269,3 +269,17 @@ test('5.8, #2217 once most of a list has left it, a page no longer looks at wher
   assert.equal(page.entries.length, 10);
   await store.close();
 });
+
+test('5.8, #2217 the newest half of a list leaving it, as recent threads are resolved, leaves a page no places to pass', async () => {
+  const { store, reviews } = await room();
+  for (let k = 0; k < 10_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
+  await reviewPage(reviews, ...AT, null);
+  for (let k = 5_000; k < 10_000; k += 500) await add(reviews, ...Array.from({ length: 500 }, (_v, i) => change(`t${k + i}`, { s: 'resolved' })));
+  await reviews.page(...AT, (index) => {
+    assert.equal(index.orderOf(index.open).places, index.open.size, 'a place for each thread in the list, and none for those that left');
+    return { entries: [], next: null };
+  });
+  const [first] = (await walk(reviews)).map((p) => p.threads.map((/** @type {any} */ t) => t.id));
+  assert.equal(first[0], 't4999');
+  await store.close();
+});

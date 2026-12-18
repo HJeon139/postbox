@@ -15,7 +15,12 @@ import { threadNow } from './review-working.mjs';
  */
 
 const NONE = new Map();
-const shown = (/** @type {Thread} */ t) => t.status !== 'deleted';
+/**
+ * What a page gives of the threads in its list: all but deleted ones, the only threads its filter passes over. Nothing
+ * deletes a thread until sheet 8 of designs/review-cases.md, which gives deleted threads a list of their own, so no page
+ * passes a run of them (#2217). @param {Thread} t
+ */
+const shown = (t) => t.status !== 'deleted';
 /** Of a thread’s comments, the numbers of its first and its newest two. @param {Thread} t */
 const shortOf = ({ comments }) => [...comments.keys()].filter((i) => i === 0 || i >= comments.length - 2);
 /** The numbers from one up to another. @param {number} from @param {number} to */
