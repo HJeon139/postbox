@@ -27,13 +27,15 @@ function runFolder() {
 }
 
 /** Runs the new-findings pass with a verifier that answers these results, one per finding. */
-async function review(results) {
+async function review(results, files = {}) {
   const findings = results.map((_, i) => ({ source: 'tester', title: `Finding ${i}`, evidence: 'E', step: i + 1 }));
   const logged = [];
+  const dir = runFolder();
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   await reviewFindings({
     root: '.',
     testerModel: 'm',
-    dir: runFolder(),
+    dir,
     scenario: { title: 'Host wakes' },
     findings,
     timeline: [],
@@ -65,6 +67,27 @@ test('#483 a verdict that cites the notice and the queued wake is recorded with 
 test('#483 a short line can decide a verdict', async () => {
   const { findings } = await review([{ cites: [{ file: 'streams/1-researcher.jsonl', line: 1, quote: 'Woke' }] }]);
   assert.equal(findings[0].note, 'Why. (Cites streams/1-researcher.jsonl:1.)');
+});
+
+test('#483 a folder, or punctuation alone, is no cite, and the other verdicts are still recorded', async () => {
+  const { findings } = await review([
+    { cites: [{ file: 'data/', line: 1, quote: 'wasn’t sent' }] },
+    { cites: [{ file: 'shots/', line: 0, quote: '' }] },
+    { cites: [{ file: 'data/events-1.jsonl', line: 1, quote: '{' }] },
+    { cites: [{ file: 'data/events-1.jsonl', line: 2, quote: 'wasn’t sent: another request' }] },
+  ]);
+  assert.deepEqual(
+    findings.map((f) => f.verdict),
+    [undefined, undefined, undefined, 'not-reproduced'],
+  );
+});
+
+test('#483 a quote of the decoded text matches a line whose JSON escapes it', async () => {
+  const line = JSON.stringify({ content: 'sent to a/b\r\nthen queued' }).replace('a/b', 'a\\/b');
+  const { findings } = await review([{ cites: [{ file: 'streams/2-escapes.jsonl', line: 1, quote: 'sent to a/b then queued' }] }], {
+    'streams/2-escapes.jsonl': `${line}\n`,
+  });
+  assert.equal(findings[0].verdict, 'not-reproduced');
 });
 
 test('#483 a verdict that cites nothing in the run’s records isn’t recorded, so a recheck asks again', async () => {

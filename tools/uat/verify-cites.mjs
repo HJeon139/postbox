@@ -2,17 +2,23 @@
 // screenshot. A verdict with none isn’t recorded (tools/uat/review.mjs), so a finding is never judged on the tester’s
 // claim or an agent’s paraphrase alone. This holds that the words are there, not that they prove the verdict.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
 /** What a run recorded. Not findings.json or report.md, which hold the claims being judged. */
 const RECORDS = /^(data\/|streams\/|transcripts\/|run\.log$|events\.jsonl$)/;
 const SHOTS = /^shots\//;
 
+/** One JSON escape as the text it stands for, with a line break or tab as a space. */
+function unescaped(/** @type {string} */ _, /** @type {string|undefined} */ hex, /** @type {string} */ c) {
+  if (hex) return String.fromCharCode(Number.parseInt(hex, 16));
+  return 'nrt'.includes(c) ? ' ' : c;
+}
+
 /** A line or a quote with JSON’s escapes undone and its spaces evened, so a quote of the decoded text matches. */
 const plain = (/** @type {string} */ s) =>
   s
-    .replace(/\\(["\\nt])/g, (_, c) => (c === 'n' || c === 't' ? ' ' : c))
+    .replace(/\\u([0-9a-fA-F]{4})|\\(["\\/nrt])/g, unescaped)
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -20,9 +26,11 @@ const plain = (/** @type {string} */ s) =>
 function placeOf(dir, { file, line, quote }) {
   const path = posix.normalize(String(file ?? ''));
   const full = join(dir, path);
-  if (SHOTS.test(path)) return existsSync(full) ? path : null;
+  // A folder is no record, and reading one would throw.
+  if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return null;
+  if (SHOTS.test(path)) return path;
   const words = plain(String(quote ?? ''));
-  if (!RECORDS.test(path) || !words || !existsSync(full)) return null;
+  if (!RECORDS.test(path) || !/[\p{L}\p{N}]/u.test(words)) return null;
   const text = readFileSync(full, 'utf8').split('\n')[line - 1];
   return text !== undefined && plain(text).includes(words) ? `${path}:${line}` : null;
 }
