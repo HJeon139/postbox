@@ -66,6 +66,7 @@ test('the person’s question to an agent that went on working is answered for i
   assert.match(read('planner')[1], /answered the person for you.*BM25/);
   assert.match(read('planner')[1], /They have its answer\..*Answer them again only to correct it or add what only you know/);
   assert.doesNotMatch(read('planner')[1], /still yours to read and act on/);
+  assert.doesNotMatch(read('planner')[1], /started no temporary agent/, 'it went on working, so nothing was dropped');
   // A stop that came mid-turn wasn’t heard in it: the agent is told so, and to check what it did before it says what it did.
   assert.match(read('planner')[1], /They wrote it while your last turn ran, and that turn went on to its end without it.*check what you did/);
 });
@@ -109,4 +110,26 @@ test('a turn that ends within the minute gets no helper, and its agent answers',
   await until(() => read('planner').length === 2, 'its next turn');
   await sleep(100);
   assert.equal(children(r).length, 0);
+});
+
+// Told, a Codex agent said it was handing the rest off, ended its turn with “files 7–20 are underway”, and called nothing:
+// the work was dropped, and nothing said so (a UAT run, 17 December 2026).
+test('an agent that ends its turn after the note having started nothing hears so in its next turn', async () => {
+  const { r, said, go, read } = await atWork();
+  r.rt.sendMessage(r.t.id, { text: '@planner which index?' });
+  await until(() => said.length, 'the note');
+  go();
+  await until(() => read('planner').length === 2, 'its next turn');
+  assert.match(read('planner')[1], /started no temporary agent after Postbox’s note.*nothing is doing it/);
+});
+
+test('one that started a helper after the note hears nothing of it', async () => {
+  const { r, said, go, read } = await atWork(async (c) => c.tools.start_agent({ task: 'Read files 8 to 20.' }));
+  r.play.child.push(async (/** @type {any} */ c) => c.text('Read them.'));
+  r.rt.sendMessage(r.t.id, { text: '@planner which index?' });
+  await until(() => said.length, 'the note');
+  await sleep(50);
+  go();
+  await until(() => read('planner').length >= 2, 'its next turn');
+  assert.doesNotMatch(read('planner').slice(1).join('\n'), /started no temporary agent/);
 });

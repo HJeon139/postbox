@@ -22,6 +22,7 @@ const task = (handle) =>
  */
 export function afterNote(rt, sessionId, turn) {
   const told = Date.now();
+  turn.toldBusy = told; // for its end (listenDropped)
   const timer = setTimeout(() => {
     rt.watchdogs.delete(timer);
     void answerFor(rt, sessionId, turn, told);
@@ -38,5 +39,22 @@ async function answerFor(rt, sessionId, turn, told) {
   const se = rt.store.pending.session(sessionId);
   const waiting = rt.delivery.waiting(sessionId).filter((/** @type {any} */ e) => e.source === 'mention' || e.source === 'person');
   // One at a time: each start reads the queue again, and one taken meanwhile is refused, not answered twice.
+  turn.answeredFor = true; // it went on working, so its work wasn’t dropped (listenDropped)
   for (const e of waiting) await startAgent(rt, sessionId, turn, { task: task(se.handle), message: e.itemId, here: true }, { byPostbox: true });
 }
+
+/**
+ * A turn that ended after the note having started nothing: its agent hears so in its next turn. A Codex agent told with
+ * 14 files left said it was handing them off, ended its turn with “files 7–20 are underway”, and called nothing; the turn
+ * ended within the minute, so no helper of Postbox’s started either, and the work was dropped (a UAT run, 17 December
+ * 2026). It may have finished the work itself, so the note says what to do only if some is left. @param {any} rt
+ */
+export function listenDropped(rt) {
+  rt.bus.on('turn.ended', (/** @type {any} */ { turn, se }) => {
+    if (!turn.toldBusy || turn.answeredFor || (turn.childStarted ?? 0) >= turn.toldBusy) return;
+    rt.sessions.tell(se.id, DROPPED);
+  });
+}
+
+const DROPPED =
+  'You started no temporary agent after Postbox’s note in your last turn. If you said work was handed off or under way, nothing is doing it: finish it yourself, or start one with start_agent now, and correct what you said.';
