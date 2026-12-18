@@ -102,7 +102,7 @@ const PLACED = {
   'busy-handover.mjs': 1, // a minute after the note: it starts a helper only for a turn still running, and is cleared as Postbox closes
   'busy-nudge.mjs': 1, // two minutes into a turn (#2413): it writes nothing to the store
   'child-advisor.mjs': 1, // ends an advisor’s answer that took too long, and the agent goes on: no store
-  'child-close.mjs': 1, // a temporary agent closes once its turn’s end has settled (#1614): while writes are closed it waits for them (whenWritable)
+  'child-close.mjs': 2, // a temporary agent closes once its turn’s end has settled (#1614): while writes are closed it waits for them (whenWritable); and a child waiting for a place starts then (child-queue.mjs), which waits for them too
   'worktree-cleanup.mjs': 1, // the pass after a persona or project delete, unref’d: it writes nothing to the store, and removes nothing once the store is closed (#2230)
   'work-archive.mjs': 1, // a yield between archived turns, so held emits drain (#305): no store; the pass checks canWrite before each file
 };

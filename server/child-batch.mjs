@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { SENDING } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { CHILDREN_AT_ONCE } from './child-queue.mjs';
 
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
@@ -18,7 +19,7 @@ const starting = new Set();
 /**
  * start_agent with `tasks`: one child for each, in order, with the rest of the call’s options.
  * @param {any} rt @param {string} sessionId @param {any} turn @param {Record<string, any>} args
- * @param {(args: Record<string, any>, batch: { id: string, index: number, tasks: number }) => Promise<{ ok: boolean, message: string, name?: string, on?: string, topicId?: string }>} startOne
+ * @param {(args: Record<string, any>, batch: { id: string, index: number, tasks: number }) => Promise<{ ok: boolean, message: string, name?: string, on?: string, topicId?: string, waits?: boolean }>} startOne
  */
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
@@ -33,6 +34,7 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   const no = [];
   let on = '';
   let topicId = '';
+  let waits = 0;
   try {
     for (const [index, task] of list.entries()) {
       const one = await startOne({ ...rest, task }, { id, index, tasks: list.length });
@@ -40,6 +42,7 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
         names.push(one.name);
         on ||= one.on ?? '';
         topicId ||= one.topicId ?? '';
+        if (one.waits) waits++;
       } else no.push(`Task ${index + 1} didn’t start: ${one.message}`);
       if (!one.ok && !names.length && index === 0) return one; // a turn that was stopped, a quota, a loop: the rest would be refused too
     }
@@ -49,9 +52,13 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   // All may have ended while the last was being started.
   if (topicId) settleBatch(rt, { topicId, id }, sessionId, turn.threadId);
   if (!names.length) return refused(no.join(' '));
+  // Past the cap on its computer, a child waits for a place (child-queue.mjs): its parent knows the batch takes longer.
+  const wait = waits
+    ? ` ${waits} of them wait for a place, as ${CHILDREN_AT_ONCE} temporary agents at once are the most on that computer, and start as places free.`
+    : '';
   return {
     ok: true,
-    message: `Started ${names.join(', ')}, one for each task in order${on}. ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names.join(', ')}, one for each task in order${on}.${wait} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
 

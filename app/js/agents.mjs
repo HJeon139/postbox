@@ -145,9 +145,11 @@ function paintRow(n, se, depth, fresh = false) {
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
+  // A temporary agent whose first turn waits for a place on its computer (server/child-queue.mjs).
+  const waits = childOf(se)?.queued ? 'Waits for a place' : null;
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs]);
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits]);
   paintTree(n, se, fresh);
   paintMark(n.querySelector('.ring-slot'), backend);
   if (!fresh && n.dataset.sig === sig) return;
@@ -168,6 +170,7 @@ function paintRow(n, se, depth, fresh = false) {
     differs ? h('span.sub', runs) : null,
     back ? h('span.sub', { 'aria-hidden': 'true' }, back) : null,
     needs ? h('span.sub.need-line', needs) : null,
+    waits ? h('span.sub', waits) : null,
     hostBadge(se),
     there ? h('span.sub.host-turn', there) : null,
     joined ? h('span.sub', joined) : null,

@@ -7,6 +7,9 @@ export const CHILD_PENDING = {
   'child-batch.mjs': ['linesOf', 'settleBatch'],
   // The asking agent, and its harness, decide where its advisor runs (child-advisor.mjs).
   'child-advisor.mjs': ['askAdvisor', 'askAdvisor'],
+  // Which children wait for a place, and their lines, decide which starts (child-queue.mjs); a mention of one that waits
+  // starts it, whose session and record may be new behind a held commit.
+  'child-queue.mjs': ['showWaiting', 'startOne', 'listenWokenWaiting', 'listenWokenWaiting'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',
@@ -26,6 +29,7 @@ export const CHILD_PENDING = {
     'listenChildren',
     'listenChildren',
     'listenTasksOver',
+    'sweepChildren',
     'sweepChildren',
   ],
   // the agent a minute after its note, maybe removed behind a held commit, whose name the helper’s task gives
