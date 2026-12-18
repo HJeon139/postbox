@@ -24,11 +24,13 @@ export const CHILD_PENDING = {
     'listenTasksOver',
     'sweepChildren',
   ],
+  // the agent a minute after its note, maybe removed behind a held commit, whose name the helper’s task gives
+  'busy-handover.mjs': ['answerFor'],
   // whether the agent whose turn starts is one, made maybe behind a held commit
   'busy-nudge.mjs': ['busyHook'],
   'child-command.mjs': ['lateCommandHook', 'lateCommandHook'],
   // a message that waits, whoever wrote it and the agents it’s between, each maybe made or removed behind a held commit
-  'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered'],
+  'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered', 'answeredPerson'],
   // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit
   'child-waits.mjs': ['questions', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
