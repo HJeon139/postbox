@@ -40,7 +40,12 @@ test('9.6 a send in three parts is stored as each arrives, and wakes its author 
   const text = formatMessage(turn.message);
   assert.equal(text.match(/^- line \d+: Point \d+\./gm)?.length, 50, 'the first 50 comments in full');
   assert.equal(text.match(/^10 more comments of this send: read_message \{ id: "it_\w+" \} has them\.$/gm)?.length, 1);
-  assert.equal(text.match(/^60 more comments of this send: read_message \{ id: "it_\w+" \} has them\.$/gm)?.length, 2);
+  assert.match(text, /^\[Postbox\] 1 more part of this send, with 60 comments, aren’t given here: read_message \{ id: "it_\w+" \} has the first/m);
+  assert.equal(
+    text.match(/^60 more comments of this send: read_message \{ id: "it_\w+" \} has them\.$/gm)?.length,
+    1,
+    'the newest part’s, which says what to do next',
+  );
 });
 
 test('9.6 the verdict counts once, with the last part', async () => {
