@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, synced } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { busyPage, drawn, keptFromScreen, NS, PICTURE, PNG, room, said, shown, slowPictures } from './review-svg-slow.mjs';
+import { busyPage, drawn, keptFromScreen, NS, noNaturalSize, PICTURE, PNG, room, said, shown, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -206,18 +206,9 @@ test('#2219 an image block’s SVG whose page was closed while it held the page 
 
 test('#2219 an SVG with only a viewBox is shown, though a browser gives it no natural size', async ({ page }) => {
   // Chromium and WebKit give one 300 × 150; a browser that gives none must still show it.
-  await page.addInitScript(() => {
-    for (const side of ['naturalWidth', 'naturalHeight']) {
-      const own = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, side));
-      Object.defineProperty(HTMLImageElement.prototype, side, {
-        get() {
-          return this.src.includes('viewbox-') ? 0 : own.get?.call(this);
-        },
-      });
-    }
-  });
+  await noNaturalSize(page);
   const r = m.room('Only a viewBox');
-  await m.put('viewbox-plan.svg', `<svg ${NS} viewBox="0 0 40 20"><rect width="40" height="20" fill="rgb(0,0,255)"/></svg>`);
+  await m.put('viewbox-plan.svg', VIEWBOX);
   await r.send('show_block', '![The plan](viewbox-plan.svg)\n\nAfter it.', ['viewbox-plan.svg']);
   await drawn(await r.open(page));
 });

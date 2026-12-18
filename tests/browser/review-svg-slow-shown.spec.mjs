@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { drawn, keptFromScreen, NS, room, said, slowPictures } from './review-svg-slow.mjs';
+import { drawn, keptFromScreen, NS, noNaturalSize, room, said, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -99,4 +99,18 @@ test('#2219 a suspect is drawn in a frame of no other picture’s, so a slow new
   await expect(third.getByRole('img', { name: 'The fast plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
   await expect(third.locator('.img-failed', { hasText: '“The fast plan”' })).toHaveCount(0);
   await expect(third.locator('.img-failed', { hasText: '“The old plan” takes too long to draw.' })).toBeVisible();
+});
+
+test('#2219 a picture with no natural size, drawn again from the cache while this page still draws it, is timed', async ({ page }) => {
+  await noNaturalSize(page);
+  // The first one shown never reaches the screen, so the page is still drawing it when its block is drawn again.
+  await keptFromScreen(page, true);
+  const r = m.room('From the cache');
+  await m.put('viewbox-plan.svg', VIEWBOX);
+  await r.send('show_block', '![The plan](viewbox-plan.svg)\n\nAfter it.', ['viewbox-plan.svg']);
+  const block = await r.open(page);
+  await expect(block.locator('img.md-img')).not.toHaveAttribute('data-held', '');
+  r.comment(1);
+  await expect(block.getByText('Is this the final run?')).toBeVisible();
+  await expect(block.getByRole('img', { name: 'The plan' }), 'timed, not shown at the deadline').toHaveAttribute('data-drawn', '', { timeout: 10_000 });
 });

@@ -111,20 +111,39 @@ export const said = (block) => block.locator('.img-failed', { hasText: SAID });
 
 /**
  * Keeps each picture from the screen once it’s shown, so it’s never timed: as one still drawing. The page’s shownAt
- * says when. @param {import('@playwright/test').Page} page
+ * says when. first: only the first one shown. @param {import('@playwright/test').Page} page
  */
-export async function keptFromScreen(page) {
-  await page.addInitScript(() => {
+export async function keptFromScreen(page, first = false) {
+  await page.addInitScript((first) => {
+    let kept = 0;
     new MutationObserver((records) => {
       for (const { target } of records) {
         const img = /** @type {HTMLImageElement} */ (target);
-        if (img.dataset.held !== undefined) continue;
+        if (img.dataset.held !== undefined || (first && kept)) continue;
+        kept++;
         img.style.display = 'none';
         /** @type {any} */ (window).shownAt = performance.now();
       }
     }).observe(document, { subtree: true, attributeFilter: ['data-held'] });
+  }, first);
+}
+
+/** Gives pictures named viewbox-* no natural size, as a browser may for an SVG with only a viewBox. @param {import('@playwright/test').Page} page */
+export async function noNaturalSize(page) {
+  await page.addInitScript(() => {
+    for (const side of ['naturalWidth', 'naturalHeight']) {
+      const own = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, side));
+      Object.defineProperty(HTMLImageElement.prototype, side, {
+        get() {
+          return this.src.includes('viewbox-') ? 0 : own.get?.call(this);
+        },
+      });
+    }
   });
 }
+
+/** An SVG with only a viewBox. */
+export const VIEWBOX = `<svg ${NS} viewBox="0 0 40 20"><rect width="40" height="20" fill="rgb(0,0,255)"/></svg>`;
 
 /** Once the page has shown a picture it keeps from the screen, and ms later. @param {import('@playwright/test').Page} page */
 export async function shown(page, ms = 0) {
