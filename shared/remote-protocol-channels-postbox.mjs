@@ -2,6 +2,7 @@
 // maps a message type to its validator, which returns an error to show or ''. Field types are in each validator.
 
 import { isModelId, MAX_MODELS } from './model-ids.mjs';
+import { checkAccounted, checkAccountsAsked } from './remote-protocol-accounts.mjs';
 import {
   bool,
   clip,
@@ -140,6 +141,8 @@ export const POSTBOX_CHANNELS = {
     models: (m) => fields(m, 'models', ['harness']) || oneOf(m.harness, 'models.harness', HARNESSES),
     /** {}: say whether each harness the welcome found is signed in, answered by `signed` (#1608). */
     signins: (m) => fields(m, 'signins', []),
+    /** {}: say which account each harness there is signed in to, answered by `accounted` (remote-protocol-accounts.mjs). */
+    accounts: checkAccountsAsked,
     /** { persona }: remove a deleted persona’s memory folder, ~/.postbox-remote/memory/<persona>, answered by `forgotten` (#491). */
     forget: (m) => fields(m, 'forget', ['persona']) || id(m.persona, 'forget.persona'),
     /** Make or close a temporary agent’s copy of its parent’s folder, answered by `placed` (#1614). */
@@ -271,6 +274,7 @@ export const POSTBOX_CHANNELS = {
       list(m.models, 'listed.models', MAX_MODELS, (v, i) => (isModelId(v) ? '' : `listed.models[${i}] must be a model ID; got “${clip(v)}”.`)) ||
       unique(m.models, 'listed.models', 'model'),
     signed: checkSigned,
+    accounted: checkAccounted,
     placed: checkPlaced,
     error: (m) => checkError(m),
   },

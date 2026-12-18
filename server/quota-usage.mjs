@@ -3,7 +3,7 @@
 // the composer’s quota line. It only shows: whether agents are out of quota is the session’s `quota`, which a refused
 // turn sets and a turn that ends well clears (turn-quota.mjs), never this record’s status.
 
-import { quotaKeyOf } from '../shared/quota-key.mjs';
+import { placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 
 /** A report the same as the last one is written again only once the last is this old, so its age stays true. */
@@ -74,9 +74,9 @@ function merged(last, next, now) {
  * @param {any} rt @param {any} se  the session whose turn reported @param {any} report @param {number} [now]
  */
 export function recordQuota(rt, se, report, now = Date.now()) {
-  const persona = rt.s.personas[se.personaId];
-  const owner = { id: quotaKeyOf(persona), backend: persona?.backend ?? 'mock', host: persona?.remote?.hostId ?? null };
-  recordQuotaOf(rt, owner, report, now);
+  // Under the key its place shares an account with, if it does (quota-accounts.mjs, #2484).
+  const id = quotaKeyOf(rt.s.personas[se.personaId], rt.s.quota);
+  recordQuotaOf(rt, { id, ...placeOfKey(id) }, report, now);
 }
 
 /**
@@ -87,7 +87,9 @@ export function recordQuota(rt, se, report, now = Date.now()) {
 export function recordQuotaOf(rt, { id, backend, host }, report, now = Date.now()) {
   const given = quotaReport(report);
   if (!given) return;
-  const last = rt.s.quota?.[id];
+  // A record with no figures, one that shares another place’s account (quota-accounts.mjs), has none to merge.
+  const kept = rt.s.quota?.[id];
+  const last = Array.isArray(kept?.windows) ? kept : undefined;
   // A report older than the record keeps the record’s status and time: it can only fill in a window the record lacks.
   const older = !!last && now < last.seenAt;
   const r = { status: older ? last.status : given.status, windows: merged(last?.windows ?? [], given.windows, now) };

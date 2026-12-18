@@ -1,11 +1,18 @@
 // The protocol tests’ cases for asking a host’s harnesses about their sign-in (#1608): `signins` and its answer,
-// `signed`, as remote-protocol-cases.mjs gives every other type’s. tests/remote-protocol.test.mjs merges the two.
+// `signed`, and which account each uses (#2484): `accounts` and `accounted`, as remote-protocol-cases.mjs gives every
+// other type’s. tests/remote-protocol.test.mjs merges the two.
+
+const FP = 'a'.repeat(64);
 
 export const SIGNIN_CASES = {
   'postbox-to-daemon': {
     signins: {
       ok: {},
       bad: [[{ harness: 'claude-code' }, /“harness” isn’t a field of signins/]],
+    },
+    accounts: {
+      ok: {},
+      bad: [[{ harness: 'codex' }, /“harness” isn’t a field of accounts/]],
     },
   },
   'daemon-to-postbox': {
@@ -34,6 +41,30 @@ export const SIGNIN_CASES = {
           /twice/,
         ],
         [{ harnesses: [{}, {}, {}, {}, {}] }, /signed\.harnesses has 5 entries; the limit is 4/],
+      ],
+    },
+    accounted: {
+      ok: {
+        harnesses: [
+          { name: 'claude-code', account: FP },
+          { name: 'codex', account: null },
+        ],
+      },
+      bad: [
+        // Only a fingerprint crosses: never the email or organization the harness gave.
+        [{ harnesses: [{ name: 'claude-code', account: 'robin@example.com' }] }, /accounted\.harnesses\[0\]\.account must be a fingerprint or null/],
+        [{ harnesses: [{ name: 'claude-code', account: FP, email: 'robin@example.com' }] }, /“email” isn’t a field of accounted\.harnesses\[0\]/],
+        [{ harnesses: [{ name: 'codex' }] }, /accounted\.harnesses\[0\] needs “account”/],
+        [{ harnesses: [{ name: 'mock', account: null }] }, /accounted\.harnesses\[0\]\.name must be one of/],
+        [
+          {
+            harnesses: [
+              { name: 'codex', account: null },
+              { name: 'codex', account: FP },
+            ],
+          },
+          /twice/,
+        ],
       ],
     },
   },

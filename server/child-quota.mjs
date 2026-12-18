@@ -32,12 +32,13 @@ const holding = (quota, now) =>
 
 /**
  * The most-used window of a harness’s quota where an agent runs, or null. The same sign-in on this computer and on a host
- * has a record for each, and nothing says they’re one, except that a window of theirs resets at the same minute.
+ * shares one record once Postbox has read their accounts (quota-accounts.mjs, #2484); until then, a window of theirs
+ * that resets at the same minute says they’re one.
  * @param {any} rt @param {string} backend @param {any} parent @param {number} now @returns {Window | null}
  */
 function mostUsed(rt, backend, parent, now) {
   const quotas = rt.s.quota ?? {};
-  const key = quotaKeyOf({ backend, remote: parent.remote });
+  const key = quotaKeyOf({ backend, remote: parent.remote }, rt.s.quota);
   const own = holding(quotas[key], now);
   const others = Object.values(quotas).flatMap((/** @type {any} */ q) => (q.backend === backend && q.id !== key ? holding(q, now) : []));
   // Read whatever the age of its own figures: its reset is the same however much has been used since.
@@ -71,7 +72,7 @@ const figure = (backend, w, now) => {
 export function quotaFirst(rt, backend, parent, { sessionId, turnId, task }, now = Date.now()) {
   const top = mostUsed(rt, backend, parent, now);
   if (!top || top.used < NEARLY) return null;
-  const key = quotaKeyOf({ backend, remote: parent.remote });
+  const key = quotaKeyOf({ backend, remote: parent.remote }, rt.s.quota);
   const all = told.get(rt) ?? new Map();
   told.set(rt, all);
   /** @type {Told[]} those whose quota isn’t back yet */

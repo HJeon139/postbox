@@ -107,6 +107,8 @@
 //   entry per harness found: its name, its state (SIGN_IN_STATES) and, when signed in, the sign-in’s method and when it
 //   runs out (epoch ms, or null), never the command’s own output, which names the account. Also new without a version
 //   number: a daemon from before it refuses it as `models`’ do, and Postbox reads that as unknown (#1608).
+// - `accounts {}` asks which account each harness there is signed in to, answered by `accounted { harnesses }` with
+//   a SHA-256 fingerprint each, or null (#2484): remote-protocol-accounts.mjs has both.
 // - `place` makes or closes a temporary agent’s copy of its parent’s folder, answered by `placed` (#1614):
 //   remote-protocol-place.mjs has both.
 //

@@ -62,6 +62,7 @@ const PLACED = {
   'run-clock.mjs': 2, // a run clock’s expiry, and its timers’ type: stops the turn, which is allowed while closed; its record waits through whenWritable, and Retry re-arms it
   'remote/host-admin.mjs': 1, // a wait: no store
   'remote/host-status.mjs': 1, // a microtask after a host event publishes host status: an emit, memory-only while closed like stream text (I1)
+  'remote/hosts-accounts.mjs': 1, // the wait for a host’s accounts (#2484): a connection; quota-accounts.mjs learns nothing while writes are closed
   'remote/hosts-models.mjs': 3, // the wait for a host’s model list: a connection, no store
   'remote/hosts-places.mjs': 2, // the wait for a host to make or close a temporary agent’s folder (#1614), and to ask it again: a connection, no store
   'remote/hosts-signins.mjs': 2, // a microtask after a welcome, and the wait for the host’s sign-ins (#1608): a connection; the answer is a host status emit
@@ -97,6 +98,7 @@ const PLACED = {
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
   'turn-stop.mjs': 2, // the stop watchdog (turnExited defers); the shutdown’s Stop grace wait for turns
   'turn-work.mjs': 1, // a permission prompt’s wait for its call’s line (#353): memory only, no store
+  'backends.mjs': 1, // stops a harness’s account read (#2484): no store; quota-accounts.mjs learns nothing while writes are closed
   'archive-runtime.mjs': 2, // a yield between conversations, and the shutdown's ARCHIVE_STOP_MS bound on the passes (#305): no store
   'erased-files.mjs': 1, // a yield between parts of a deleted conversation, so its reading holds no one up (#2230): it stops once the store is closed
   'busy-handover.mjs': 1, // a minute after the note: it starts a helper only for a turn still running, and is cleared as Postbox closes

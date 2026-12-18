@@ -13,6 +13,7 @@ import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
+import { checkAccount } from './quota-accounts.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
 import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
@@ -307,9 +308,15 @@ function reportCallbacks(rt, turn, live) {
      * - model, the model that answered, as se.lastModel, and effort, the effort the turn was started with, as
      *   se.lastEffort (#60): the header shows them, marked when they differ from the persona’s setting.
      */
-    /** The backend’s quota usage, kept for the composer’s quota line (quota-usage.mjs). */
+    /**
+     * The backend’s quota usage, kept for the composer’s quota line (quota-usage.mjs), and which account it’s of, so a
+     * place signed in to another’s account shares its bar (quota-accounts.mjs, #2484).
+     */
     quota(report) {
-      if (live()) recordQuota(rt, rt.s.sessions[turn.sessionId], report, reportedAt(report));
+      if (!live()) return;
+      const se = rt.s.sessions[turn.sessionId];
+      recordQuota(rt, se, report, reportedAt(report));
+      void checkAccount(rt, rt.s.personas[se?.personaId]);
     },
     reported(r) {
       if (!live() || !r) return;
