@@ -180,8 +180,12 @@ function submitReview(rt, threadId, itemId, answer) {
     itemId,
     comments.map((/** @type {any} */ c) => c?.threadId),
     (it, rest) => {
-      // A part it has already, sent again as by a second tab resuming the same send: taken, and nothing added (#2217).
-      if (partStored(it, values?.part)) return { says: { ok: true, voice: 'That part of the review was in already.' } };
+      // A part it has already, sent again as by a second tab resuming the same send: taken, and nothing added; numbered as
+      // one it has but with other comments, refused, so no word is dropped as sent (#2217).
+      const stored = partStored(it, values ?? {});
+      if (stored === 'same') return { says: { ok: true, voice: 'That part of the review was in already.' } };
+      if (stored === 'other')
+        throw httpError(409, 'Nothing was added: this part of your review was sent before with other comments. Reload the page, and send your review again.');
       const { event: said, voice, patch } = answered(rt, threadId, it, answer);
       // A part before a send’s last is stored and told to no one: the last asks whoever is next, for the whole send (#2217).
       const early = isEarlyPart(said.values);
@@ -195,7 +199,7 @@ function submitReview(rt, threadId, itemId, answer) {
           // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
           sender?.keep();
           const next = early ? null : nextTurn(rt.apps, threadId, { ...it, ...whole });
-          put({ ...whole, ...next?.patch, ...storedPart(it, values?.part) });
+          put({ ...whole, ...next?.patch, ...storedPart(it, values ?? {}) });
           settlePast(rt, { ...it, ...whole });
           const said = told(rt, threadId, it, { event, voice, action: 'submit', ask: next?.ask });
           if (early) armStall(rt, it.sessionId);

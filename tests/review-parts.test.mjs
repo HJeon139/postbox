@@ -250,3 +250,13 @@ test('9.7 a part already stored, as two tabs resuming one send each send it, is 
   assert.equal(sends(s).length, 1, 'one turn, for the whole send');
   assert.equal([...(sends(s)[0].message.earlier ?? []), sends(s)[0].message.event].length, 2);
 });
+
+test('9.7 a part numbered as one the review has, with other comments, is refused, never taken as in already', async () => {
+  const s = setup();
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 2));
+  const other = { ...partOf(1, 2), comments: [note(900)] };
+  await assert.rejects(async () => s.rt.act(s.t.id, id, 'submit', other), /sent before with other comments/);
+  assert.equal(reviewItem(s.rt, s.t.id, s.rt.store.item(s.t.id, id)).block.threads.length, 60, 'nothing added, and nothing said to be');
+  assert.equal((await s.rt.act(s.t.id, id, 'submit', partOf(1, 2))).ok, true, 'the same part again is taken');
+});
