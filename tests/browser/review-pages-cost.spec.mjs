@@ -22,8 +22,9 @@ failOnPageErrors(test);
 const PAGE_ROUTE = /\/api\/threads\/[^/]+\/items\/[^/]+\/review(\?|$)/;
 
 /**
- * A review at revision 2 whose first revision has `finished` resolved comments, a third of them the person’s, and an open
- * thread of 50 comments. At most 150 are open at once while it’s made, as a review before pages took.
+ * A review at revision 2 whose first revision has `finished` resolved comments, a third of them the person’s, an open
+ * thread of 50 comments, and 60 open comments more, so its draft is more than its item’s first page. At most 150 are
+ * open at once while it’s made, as a review before pages took.
  * @param {import('@playwright/test').Page} page @param {string} title @param {number} finished
  */
 async function longReview(page, title, finished) {
@@ -45,6 +46,7 @@ async function longReview(page, title, finished) {
     await rt.act(r.thread.id, id, 'submit', { verdict: 'comment', comments }, r.itemOf().revision ?? 1);
     for (let i = 1; i <= n; i++) await rt.act(r.thread.id, id, '@status', { threadId: `you-1-${k + i}`, status: 'resolved' });
   }
+  await many(r, 60, theirs + 1);
   await r.reviseTo(`${lines(40)}\nMore.`, lines(40));
   return r;
 }
@@ -62,7 +64,11 @@ async function costs(page, r) {
   });
   const bytes = async () => (await Promise.all(pages.splice(0))).reduce((a, b) => a + b, 0);
   await again(r, page, room.app);
+  await expect(r.block.locator('.rv-rest')).toHaveCount(0);
   const opened = { drawn: await r.block.locator('.rv-one').count(), asked: pages.length };
+  // More than the item’s first page: the rest of the draft is asked for, so the counts below aren’t two zeros.
+  expect(opened.drawn).toBe(61);
+  expect(opened.asked).toBeGreaterThan(0);
   await lineOf(r, 'critic-1').click();
   await threadOf(r, 'critic-1').getByRole('button', { name: 'Show 47 more replies' }).click();
   await expect(threadOf(r, 'critic-1').locator('.c')).toHaveCount(50);
