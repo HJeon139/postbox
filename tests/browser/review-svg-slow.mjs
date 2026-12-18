@@ -101,6 +101,29 @@ export async function openHeld(page, origin, threadId) {
   await holding;
 }
 
+/** A picture small enough that several fit in view, side by side. */
+export const SMALL = `<svg ${NS} width="200" height="150"><rect width="200" height="150" fill="rgb(0,0,255)"/></svg>`;
+/** Lines that keep what’s between them out of view, wherever the conversation opens: at its start or its end. */
+export const FAR = 'A line.\n\n'.repeat(60);
+
+/**
+ * Brings pictures into view together once each has loaded out of sight, so the page shows them in one frame, however
+ * the page and their files were timed: the plain pass draws a review at once, and its pictures can load a frame apart
+ * (#2509). They sit between FAR lines; each is loaded where it is, then the first is scrolled to.
+ * @param {import('@playwright/test').Locator} block @param {string[]} names
+ */
+export async function inViewTogether(block, names) {
+  const pictures = names.map((name) => block.getByRole('img', { name, includeHidden: true }));
+  for (const img of pictures) {
+    await expect(img, 'out of sight until it’s in view').toHaveAttribute('data-held', '');
+    await img.evaluate((/** @type {HTMLImageElement} */ i) => {
+      i.loading = 'eager';
+    });
+    await expect.poll(() => img.evaluate((/** @type {HTMLImageElement} */ i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  }
+  await pictures[0].evaluate((i) => i.scrollIntoView({ block: 'center' }));
+}
+
 /**
  * A room whose review shows this file, and the draft’s words after it.
  * @param {Awaited<ReturnType<typeof mediaRoom>>} m @param {string} title @param {string} name
