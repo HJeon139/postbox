@@ -4,24 +4,24 @@ export const AGENT_TOOL_DEFS = [
   {
     name: 'start_agent',
     description:
-      'Start a temporary agent for one task. Use it, not a subagent, for work over a minute, one for each part. It works in its own git worktree of your folder as it is now, with what you may do, and sees only the task. Its result is a message that wakes you and names the branch its changes are on, so don’t wait or check: go on, or end your turn.',
+      'Start a temporary agent. Use it, not a subagent, for work over a minute, one per part. It works in a git worktree of your folder as it is now, with your permissions, and sees only its task. Its result wakes you and names its branch: don’t wait or check; go on, or end your turn.',
     inputSchema: {
       type: 'object',
       properties: {
         task: { type: 'string', description: 'All it needs to know, and what to report.' },
+        tasks: { type: 'array', items: { type: 'string' }, description: 'Or several: one agent each, one result for all.' },
         message: { type: 'string', description: 'Id of one waiting for you, to answer it.' },
-        here: { type: 'boolean', description: 'In your folder itself: only to run something and report.' },
+        here: { type: 'boolean', description: 'In your folder: only to run something and report.' },
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
-          description: 'Yours when left out.',
+          description: 'Default: yours.',
         },
         model: {
           type: 'string',
-          description: 'small only to run or find something, not to work it out. Left out: yours, or another harness’s own.',
+          description: 'small only to run or find, not to reason. Default: yours, or the harness’s own.',
         },
       },
-      required: ['task'],
     },
   },
   {

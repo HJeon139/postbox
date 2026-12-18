@@ -3,6 +3,7 @@
 // leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
 
 import { parseMentions } from '../shared/text.mjs';
+import { batchEnd } from './child-batch.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
 import { closeAt } from './child-places.mjs';
@@ -110,20 +111,21 @@ export async function closeChild(rt, se, persona, how, why = '') {
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const said = lastWords(rt, se, child);
     turnAway(rt, se, child);
-    if (
-      how !== 'quiet' &&
-      rt.store.pending.session(child.by) &&
-      !answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files })
-    ) {
-      const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
-      const text = `${HOW[how](se.handle, why)}${words}${work}${stillOwed(rt, child)}`;
-      rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}` });
-    }
+    const state = how === 'quiet' || how === 'ended' ? 'stopped' : how;
+    const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
+    const result = () => `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${words}${work}${stillOwed(rt, child)}`;
+    // One of several its parent started together is told of with the rest, once the last has ended (child-batch.mjs).
+    const told =
+      batchEnd(rt, child, { how, why, state, text: how === 'quiet' ? '' : result() }) ||
+      how === 'quiet' ||
+      !rt.store.pending.session(child.by) ||
+      answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files });
+    if (!told) rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text: result(), from: se.handle, retryId: `child:${se.id}` });
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
     if (how === 'quiet' && rt.store.pending.session(child.by) && !leaving.has(child.by))
       rt.sessions.tell(child.by, `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${work}`);
     const conv = rt.threads.conversationToWrite(se.threadId);
-    const line = { state: how === 'quiet' || how === 'ended' ? 'stopped' : how, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
+    const line = { state, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
     // Its line is in its thread, or, for one started before 16 December 2026, in the conversation.
     if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, line);
     const by = rt.store.pending.session(child.by)?.handle ?? '';
