@@ -171,7 +171,8 @@ export async function gitState(ledger, convId) {
       continue;
     }
     const root = c.cwd ? await ledger.rootOf(c.cwd) : null;
-    out.commits[c.id] = { pushed: root ? await ledger.pushed(root, c.sha) : false };
+    // A folder that’s gone, or isn’t a repository, can’t be asked: unknown, not “not pushed” (#718).
+    out.commits[c.id] = { pushed: root ? await ledger.pushed(root, c.sha) : null };
   }
   return out;
 }

@@ -172,3 +172,27 @@ test('#718 the version-control list marks each branch’s newest recorded commit
   const seen = (id) => [rows[id].head, rows[id].localOnly];
   assert.deepEqual([seen('a'), seen('b'), seen('c'), seen('d')], [[false, true], [true, false], [true, false], [true, false]]); // biome-ignore format: one table
 });
+
+test('#718 a turn’s view still marks only the branch’s newest recorded commit', async () => {
+  const [one, two] = [turnOf('t1'), turnOf('t2')];
+  const commit = (id, turnId, at) => ({
+    kind: 'commit',
+    id,
+    sha: id.repeat(7),
+    branch: 'feat',
+    cwd: '/w/a',
+    handle: 'builder',
+    turnId,
+    at,
+    files: [],
+    added: 0,
+    deleted: 0,
+    message: id,
+  });
+  const entries = [one, two, commit('a', 't1', 1), commit('b', 't2', 2)];
+  const answer = await workDetail(storeWith(entries), 'room', new URLSearchParams({ detail: '', turn: 't1' }), async () => null);
+  assert.deepEqual(
+    answer.pages.vcs.rows.map((r) => [r.id, r.head]),
+    [['a', false]],
+  );
+});

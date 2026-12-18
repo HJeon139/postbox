@@ -147,7 +147,7 @@ function projection(store, entries, git, turnId, handle) {
   const last = lastProjection.get(store);
   if (last?.entries === entries && last.seq === seq && last.git === git && last.turnId === turnId && last.handle === handle) return last;
   const summary = summarize(entries, { git, turnId, handle });
-  const next = { seq, entries, git, turnId, handle, summary, sections: lists(summary, git), heads: headIds(summary.commits) };
+  const next = { seq, entries, git, turnId, handle, summary, sections: lists(summary, git), heads: headIds(entries) };
   lastProjection.set(store, next);
   return next;
 }
