@@ -15,6 +15,7 @@ import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
+import { CHILDREN_AT_ONCE, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
 import { startFolder } from './child-start-folder.mjs';
@@ -136,10 +137,11 @@ function lineOf({ se, name, text, entry, byPostbox }) {
 
 /**
  * The child’s task: its parent’s message in the thread, or, when Postbox started it, given to the child alone, since its
- * parent never wrote it and the message it answers is already there. @param {any} rt @param {any} o
+ * parent never wrote it and the message it answers is already there. Returns the entry to send (child-queue.mjs).
+ * @param {any} rt @param {any} o
  */
-function giveTask(rt, { se, parent, turn, child, threadId, task, byPostbox }) {
-  if (byPostbox) return void rt.delivery.send({ sessionId: child.id, threadId, source: 'task', text: task, from: 'Postbox' });
+function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
+  if (byPostbox) return { threadId, text: task, from: 'Postbox' };
   const ask = rt.threads.addItem(threadId, {
     kind: 'agent',
     sessionId: se.id,
@@ -149,8 +151,14 @@ function giveTask(rt, { se, parent, turn, child, threadId, task, byPostbox }) {
     status: 'done',
     fromTurnId: turn.id,
   });
-  rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
+  return { threadId, itemId: ask.id, from: se.handle };
 }
+
+/** That a child waits for a place, and behind how many (child-queue.mjs), or ''. @param {number | null} ahead */
+const waitsText = (ahead) =>
+  ahead === null
+    ? ''
+    : ` It starts once a place frees: ${CHILDREN_AT_ONCE} temporary agents are at work on that computer, the most at once${ahead ? `, and ${ahead} more wait before it` : ''}.`;
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
 function begin(rt, { entry, se, parent, conv, turn, name, text, model, small, backend, folder, place, here, byPostbox }) {
@@ -192,13 +200,13 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, small, ba
     ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}),
   });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
-  giveTask(rt, { se, parent, turn, child, threadId, task: place ? inPlace(task, place) : task, byPostbox });
+  const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }));
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${alsoAtWork(rt, se.id, child.id)}`,
+    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead)}${alsoAtWork(rt, se.id, child.id)}`,
   };
 }
