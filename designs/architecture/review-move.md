@@ -48,7 +48,9 @@ review: {
 
 ## Who said what
 
-`reviews` keeps its shape, and `shared/review-states.mjs` stays the only file that reads inside it. With each change `folded` leaves out what no function there reads any more: a plain comment its reviewer has said something after, and each of an agent’s threads that’s finished. Every verdict stays, since the revision menu shows them, and so do the ids of all a person’s threads: another person’s approval leaves those of one whose request stands, and one that finished may be opened again. So the list is as long as the verdicts given, one comment for each reviewer, and an id for each comment people started. `tests/review-folded.test.mjs` holds every answer equal, folded and not, over 400 random reviews.
+`reviews` keeps its shape, and `shared/review-states.mjs` stays the only file that reads inside it. With each change `folded` leaves out what no function there reads any more: a plain comment its reviewer has said something after, each thread that’s finished, and what an entry on an older revision awaits, since only the revision on screen has a turn. Every verdict stays, since the revision menu shows them. So the list is as long as the verdicts given and one comment for each reviewer, with the ids of the threads still open.
+
+Until pull request 9 a person’s finished threads stayed, so that another person’s approval would leave one opened again whose starter’s request stands (row 3a.36a), and every event of a long review carried an id for each comment people ever started: 3.7 KB of a 4.4 KB event with 300 of them, in `tests/browser/review-pages-cost.spec.mjs`. Now the journal says who started a thread, on its first line (`w`), and `othersThreads` reads it from the threads a rule works on. What this accepts: a thread another person only replied in, which finished and opened again since, is no longer theirs to clear. `tests/review-folded.test.mjs` holds every answer equal, folded and not, over 400 random reviews, and another person’s threads never more than unfolded.
 
 ## A change
 

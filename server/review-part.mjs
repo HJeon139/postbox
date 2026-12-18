@@ -20,10 +20,11 @@ export const commentOf = ({ a, x, e, i }) => ({ author: a, text: x, ...(e ? { ed
  * A thread but for its comments: where it is now, or was while its text is gone; where it was started; and how many
  * comments it has. @param {Thread} t
  */
-export const wireThread = ({ id, n, status, place, gone, old, on, started, at, comments }) => ({
+export const wireThread = ({ id, n, status, place, gone, old, on, started, at, comments, person }) => ({
   id,
   n,
   status,
+  ...(person ? { person } : {}),
   ...(gone ? withoutRegion(place) : place),
   ...(gone && old ? { outdated: { revision: on, excerpt: old[0], row: old[1] } } : {}),
   started,

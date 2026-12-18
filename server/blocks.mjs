@@ -186,6 +186,7 @@ function submitReview(rt, threadId, itemId, answer) {
       const whole = { ...patch, answer: { ...patch.answer, values: event.values }, ...theirs.patch };
       return {
         threads: whole.block?.threads ?? it.block.threads ?? [],
+        person: sender?.id ?? null,
         write(put) {
           // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
           sender?.keep();

@@ -16,7 +16,9 @@ import { REGION_ANCHOR } from '../shared/review-regions.mjs';
 /**
  * A comment: its thread, author, words, whether it’s the person’s correction, and the id the page gave the person’s. A
  * thread’s first also has its place, and the revision that’s on.
- * @typedef {{ k: 'c', t: string, a: string, x: string, e?: boolean, i?: string, p?: Place, on?: number }} CommentLine
+ * A thread’s first, by a person Postbox knows by name, says who in w (#2217): which person started it, once `reviews`
+ * no longer lists it.
+ * @typedef {{ k: 'c', t: string, a: string, x: string, e?: boolean, i?: string, p?: Place, on?: number, w?: string }} CommentLine
  * @typedef {{ k: 's', r: number, ch: [threadId: string, change: Change][] }} ChangeLine  up to 500 threads changed on revision r
  * @typedef {{ k: 'r', r: number, kept: Run[] }} RevisionLine  a revision, and which lines it kept of the one before
  * @typedef {CommentLine | ChangeLine | RevisionLine} Line
@@ -25,7 +27,8 @@ import { REGION_ANCHOR } from '../shared/review-regions.mjs';
 /**
  * n: how many were started before it. started: the revision it was started on, and at, its place there. on: the revision its place is on. old: its old text, while it isn’t on its
  * own. gone: its text went, so it isn’t on it; a resolved one keeps old either way. key: goes up each time a thread opens, finishes or is deleted, so a list in key order is in that order.
- * @typedef {{ id: string, n: number, by: string, started: number, at: Place, status: Status, place: Place, on: number, old: OldText | null, gone: boolean, key: number, comments: Span[] }} Thread
+ * person: which person started it, where Postbox knows.
+ * @typedef {{ id: string, n: number, by: string, person?: string, started: number, at: Place, status: Status, place: Place, on: number, old: OldText | null, gone: boolean, key: number, comments: Span[] }} Thread
  */
 
 /** A thread with a change made: what of it changes. @param {Thread} thread @param {Change} change */
@@ -127,13 +130,14 @@ export class ReviewIndex {
   }
 
   /** @param {CommentLine} line @returns {Thread | null} */
-  #started({ t, a, p, on }) {
+  #started({ t, a, p, on, w }) {
     if (!p || !on) return null;
     /** @type {Thread} */
     const thread = {
       id: t,
       n: this.threads.size,
       by: a,
+      ...(typeof w === 'string' ? { person: w } : {}),
       started: on,
       at: p,
       status: 'open',

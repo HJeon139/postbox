@@ -31,6 +31,8 @@ test('7.12 every answer about a review is the same with its list folded at each 
     });
     let kept = whole;
     let [decided, unnamed] = [0, 0];
+    /** @type {Map<string, string>} */
+    const starter = new Map();
     for (let i = 0; i < 25; i++) {
       if (r(6) === 0) whole = { ...whole, revision: Math.min(3, whole.revision + 1) };
       // One finishes, or is opened again, by whoever.
@@ -45,15 +47,30 @@ test('7.12 every answer about a review is the same with its list folded at each 
       const entry = { ...by, verdict, revision: whole.revision, threads: [...open].filter(() => r(3) === 0), ...(r(8) ? {} : { unheard: true }) };
       if (verdict !== 'comment') decided++;
       const resolved = r(4) ? [] : [`t${r(6)}`];
-      kept = { ...whole, reviews: folded(withEntry({ ...whole, reviews: kept.reviews }, entry, resolved), (id) => open.has(id)) };
+      // Who started each thread, as the journal keeps it: the first person named who spoke in it.
+      for (const t of entry.threads) if (by.person && named && !starter.has(t)) starter.set(t, who);
+      kept = { ...whole, reviews: folded(withEntry({ ...whole, reviews: kept.reviews }, entry, resolved), (id) => open.has(id), whole.revision) };
       whole = { ...whole, reviews: withEntry(whole, entry, resolved) };
       assert.deepEqual(answers(kept), answers(whole), `seed ${seed}, entry ${i}`);
-      for (const id of PEOPLE) assert.deepEqual([...othersThreads(kept, id)].sort(), [...othersThreads(whole, id)].sort(), `seed ${seed}, entry ${i}`);
+      // The threads a rule works on are the open ones, each with who started it: an approval settles only those. Folded,
+      // another’s are the open ones they spoke in, and those they started, finished and opened again or not; one they
+      // only replied in, finished and opened again since, is no longer theirs (accepted, #2217). Never more than unfolded.
+      const working = [...open].map((id) => ({ id, ...(starter.has(id) ? { person: starter.get(id) } : {}) }));
+      const others = (/** @type {any} */ item, /** @type {string} */ id) =>
+        [...othersThreads({ ...item, block: { threads: working } }, id)].filter((t) => open.has(t));
+      for (const id of PEOPLE) {
+        const all = new Set(others(whole, id));
+        assert.ok(
+          others(kept, id).every((t) => all.has(t)),
+          `seed ${seed}, entry ${i}`,
+        );
+      }
       assert.ok(kept.reviews.length <= decided + unnamed + 5, 'its verdicts, one comment of each reviewer’s, and who spoke after one that names no one');
-      // An agent’s finished threads go. A person’s stay, as one opened again is still theirs to clear (row 3a.36a).
+      // Every finished thread goes, a person’s too: the journal keeps who started it, so one opened again is still theirs
+      // to clear (row 3a.36a).
       const was = new Set(open);
       assert.ok(
-        folded(kept.reviews, (id) => was.has(id)).every((/** @type {any} */ e) => e.person || e.threads.every((/** @type {string} */ t) => was.has(t))),
+        folded(kept.reviews, (id) => was.has(id)).every((/** @type {any} */ e) => !e.awaits || e.threads.every((/** @type {string} */ t) => was.has(t))),
       );
     }
   }

@@ -32,7 +32,7 @@ flowchart LR
 
 | Line | Fields |
 |---|---|
-| **A comment** | `k: "c"`, `t` thread id, `a` author (`you` or `@handle`), `x` words, `e` if it’s the person’s correction, `i` the person’s comment’s own id, made by the page with its draft. A thread’s first also has `p`, its place (line, columns and quote, or an app’s anchor and region, or a file’s `media`, [`review-media.md`](review-media.md)), and `on`, the revision whose text that place is on |
+| **A comment** | `k: "c"`, `t` thread id, `a` author (`you` or `@handle`), `x` words, `e` if it’s the person’s correction, `i` the person’s comment’s own id, made by the page with its draft. A thread’s first also has `p`, its place (line, columns and quote, or an app’s anchor and region, or a file’s `media`, [`review-media.md`](review-media.md)), and `on`, the revision whose text that place is on; and `w`, the person who started it, where Postbox knows them by name (since pull request 9) |
 | **A change of threads** | `k: "s"`, `r` revision, `ch`: up to 500 of `[thread id, { s: status, p: place, on: revision, x: old text }]`, with only what changed. Each that finishes a thread on the draft, resolved or outdated, carries `x`, its excerpt then and which of its lines is the thread’s own, as `excerptOf()` gives them (`shared/review-diff.mjs`) |
 | **A revision** | `k: "r"`, `r` its number, `kept`: what `keptLines()` gives (`shared/review-follow.mjs`), moved blocks included, as runs of `[old line, new line, count]`. Every revision writes one: unchanged text is one whole run, a text with no line kept is one run of no lines, and a change of format is `[]` |
 

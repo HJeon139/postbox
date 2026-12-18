@@ -2,6 +2,7 @@
 // and lines”). A rule takes the review’s item with the threads it may change and gives them back as they’d be, so it’s
 // the same rule wherever the words are. It gets the open threads and those it names; what it asks of the others is rest.
 
+import { PERSON } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { regionAnchor, sameRegion } from '../shared/review-regions.mjs';
 import { commentLines, placeOf } from './review-convert.mjs';
@@ -44,6 +45,7 @@ export async function threadNow(thread, comments, now) {
     status,
     ...(lost ? withoutRegion(place) : place),
     ...(lost && old ? { outdated: { revision: on, excerpt: old[0], row: old[1] } } : {}),
+    ...(thread.person ? { person: thread.person } : {}),
     comments,
   });
   if (gone || isOpen(status) || on === now.revision) return as(thread.place, gone);
@@ -83,14 +85,18 @@ export const regionIn = (c, rest, threads) => regionAnchor(c, [...rest.regions, 
 export const regionTaken = (c, rest) => Boolean(c.region) && rest.regions.some((t) => t.anchor === c.anchor && !sameRegion(t.region, c.region));
 
 /** The threads whose words a rule has, which are those it may have written in. @param {any[]} threads */
-export const withWords = (threads) => threads.filter((t) => t.comments.every((/** @type {any} */ c) => c.text));
+export const withWords = (threads) => threads.filter((t) => t.comments.every((/** @type {any} */ c) => c.text)).map(({ person: _p, ...t }) => t); // who started it is Postbox’s, not the block’s
+
+/** Who started a thread, on its first line: the person whose send started it in their name (#2217). @param {any} t @param {string | null} person */
+const personOf = (t, person) => (person && t.comments[0]?.author === PERSON ? { w: person } : {});
 
 /**
  * What a rule did, as journal lines: each new comment, then what changed of each thread.
  * @param {any[]} before  as the rule got them @param {any[]} after @param {{ revision: number, content: string | undefined }} now  as the change leaves the review
+ * @param {string | null} [person]  the person whose send this is, who started the threads it starts in their name
  * @returns {Line[]}
  */
-export function linesBetween(before, after, { revision, content }) {
+export function linesBetween(before, after, { revision, content }, person = null) {
   const was = new Map(before.map((t) => [t.id, t]));
   const text = splitLines(content);
   /** @type {Line[]} */
@@ -100,7 +106,7 @@ export function linesBetween(before, after, { revision, content }) {
   for (const t of after) {
     const b = was.get(t.id);
     if (b === t) continue;
-    const started = b ? null : { p: placeOf(t), on: revision };
+    const started = b ? null : { p: placeOf(t), on: revision, ...personOf(t, person) };
     lines.push(...commentLines(t, started, t.comments.slice(b?.comments.length ?? 0)));
     for (const change of changesOf(b ?? { ...t, status: 'open', outdated: undefined }, t, { revision, text })) all.push([t.id, change]);
   }
