@@ -23,6 +23,7 @@
 
 import { splitCommand } from '../../../shared/command-chains.mjs';
 import { isPublishingTool } from '../../../shared/publishing-tools.mjs';
+import { CODE_TOOLS, isWebTool } from './agy-bypass.mjs';
 import { ownGitDir } from './agy-git-dir.mjs';
 import { leadsInto, readingsOf, realReadings } from './agy-paths.mjs';
 
@@ -292,8 +293,10 @@ export function autoAllows(name, args, where) {
  * @param {string} name @param {any} args @param {string[]} tools  the persona’s Tools checklist
  */
 export function personaAllows(name, args, tools) {
-  if (name === 'run_command') return tools.includes('shell');
-  if (name === 'search_web' || name === 'read_url_content') return tools.includes('web.fetch');
+  // Each of agy’s tools that run commands or code, not only run_command: a remote agent’s `schedule` put a card in front of
+  // the person (17 December 2026). And each that reaches the web, by the words Run everything judges them by.
+  if (CODE_TOOLS.has(name)) return tools.includes('shell');
+  if (isWebTool(name)) return tools.includes('web.fetch');
   return name === 'call_mcp_tool' && typeof args?.ServerName === 'string' && typeof args?.ToolName === 'string' && args.ToolName !== '';
 }
 
