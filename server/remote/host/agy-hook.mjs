@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
-import { decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
+import { CODE_TOOLS, decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
 import { recordGroup } from './agy-group.mjs';
 import { askShim, HOOK_TIMEOUT_S, mcpPost } from './agy-hook-ask.mjs';
 import { commandFolder, isProtectedPath, leadsInto, notesOf, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
@@ -103,7 +103,7 @@ export function decideAgyTool(
   // Where a command runs: the folder its `Cwd` names, else the agent’s. One that can’t be told asks.
   const runsIn = name === 'run_command' ? commandFolder(args, cwd) : cwd;
   const amongAgy = runsIn !== null && runsIn !== cwd && (PROTECTED_CMD.test(runsIn) || isProtected(runsIn));
-  const namesAgy = amongAgy || PROTECTED_CMD.test(besidesNotes(command, event?.conversationId));
+  const namesAgy = amongAgy || namesAgyFiles(name, args, command, event?.conversationId);
   // In Auto, Postbox approves routine calls and what the persona’s tools allow (agy-auto.mjs, #416); a command naming
   // Antigravity’s files, or running among them, asks.
   if (
@@ -136,6 +136,15 @@ export function decideAgyTool(
   if (name === 'search_web') return { decision: 'ask', toolName: 'WebSearch', input: { query: String(args.query ?? args.Query ?? '') } };
   if (name === 'read_url_content') return { decision: 'ask', toolName: 'WebFetch', input: { url: String(args.Url ?? args.url ?? '') } };
   return { decision: 'ask', toolName: name, input: args };
+}
+
+/**
+ * Whether a command, or what another of agy’s tools that run code is given (`schedule`’s prompt, `sed_file`’s path), names
+ * Antigravity’s files, besides the agent’s own notes. @param {string} name @param {any} args @param {string} command @param {unknown} conversation
+ */
+function namesAgyFiles(name, args, command, conversation) {
+  if (name === 'run_command') return PROTECTED_CMD.test(besidesNotes(command, conversation));
+  return CODE_TOOLS.has(name) && PROTECTED_CMD.test(besidesNotes(JSON.stringify(args), conversation));
 }
 
 /**
