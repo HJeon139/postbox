@@ -5,12 +5,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
+import { busyHook } from '../server/busy-nudge.mjs';
 import { takeable } from '../server/entry-held.mjs';
+import { newerElsewhere } from '../server/newer-waiting.mjs';
 import { clockAction } from '../server/run-clock.mjs';
 import { waitingText } from '../server/waiting-list.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import { reviewItem } from './review-item.mjs';
-import { base, setup } from './review-rereview-fixture.mjs';
+import { base, setup, sleep } from './review-rereview-fixture.mjs';
 
 const note = (/** @type {number} */ i) => ({ line: 1 + (i % 5), text: `Point ${i}.` });
 /** Part n of a send of `of`, each of 60 comments: parts may be smaller than a request takes. */
@@ -134,4 +136,32 @@ test('9.7 a part that waits for the rest is no message that waits: no note, no n
   assert.equal(waitingText(s.rt, se), '');
   assert.deepEqual(takeable(s.rt.delivery, s.author.id), []);
   clockAction(s.rt, s.author.id, { action: 'start', budgetS: 60 });
+});
+
+test('9.7 a part that waits for the rest is no newer message from the person, in a note or a turn’s prompt', async () => {
+  const s = setup();
+  await s.rt.act(s.t.id, s.item().id, 'submit', partOf(1, 2));
+  await s.settle();
+  // A turn of the author’s in another thread, taking an older message of the person’s.
+  assert.deepEqual(newerElsewhere(s.rt, s.author.id, 'th_elsewhere', [{ from: 'you', at: 0, threadId: 'th_elsewhere' }]), []);
+});
+
+test('9.7 a part that waits for the rest doesn’t ring the busy nudge in a long turn', async () => {
+  const s = setup();
+  const turn = { sessionId: s.author.id, closed: false };
+  // At work in a long turn: what’s sent to it waits, and no other turn starts.
+  s.rt.turns.get = (/** @type {string} */ id) => (id === s.author.id ? turn : undefined);
+  s.rt.running.busy = (/** @type {string} */ id) => id === s.author.id;
+  s.rt.config.busyMs = 1;
+  /** @type {string[]} */
+  const said = [];
+  busyHook(s.rt, turn).busy?.((text) => said.push(text));
+  await sleep(20);
+  await s.rt.act(s.t.id, s.item().id, 'submit', partOf(1, 2));
+  s.rt.bus.emit('entry.held', { sessionId: s.author.id });
+  assert.deepEqual(said, []);
+  // The whole send does.
+  await s.rt.act(s.t.id, s.item().id, 'submit', partOf(2, 2));
+  s.rt.bus.emit('entry.held', { sessionId: s.author.id });
+  assert.equal(said.length, 1);
 });
