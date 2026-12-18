@@ -5,20 +5,24 @@
 
 import { openSteps, roomLine, STALL_MS } from '../shared/room-line.mjs';
 
-/** How often Postbox looks for a stalled room. */
+/** How often Postbox looks for a stalled room, and the oldest quiet gap still woken (stops upgrade/restart floods). */
 const STALL_POLL_MS = 60_000;
+const MAX_STALL_AGE = 2 * 60 * 60_000;
 
 /** What a block looked like when Postbox woke its agent for it: a wake waits for any change to its steps or title. @param {any} it */
 const stampOf = (it) => JSON.stringify([it.block.title ?? '', it.block.steps.map((/** @type {any} */ s) => [s.id, s.state])]);
 
-/** Each runtime’s look once a minute, and what it woke for: block id → stampOf. Kept here, not on the Runtime. */
+/** Each runtime’s look once a minute, when it started, and what it woke for: block id → stampOf. */
 const polls = new WeakMap();
+/** @type {WeakMap<object, number>} */
+const startedAt = new WeakMap();
 /** @type {WeakMap<object, Map<string, string>>} */
 const woken = new WeakMap();
 
 /** Looks for stalled rooms once a minute, until Postbox closes (runtime-close.mjs). @param {any} rt */
 export function watchStalls(rt) {
   if (polls.has(rt)) return;
+  startedAt.set(rt, Date.now());
   const poll = setInterval(() => checkStalls(rt), STALL_POLL_MS);
   poll.unref?.();
   polls.set(rt, poll);
@@ -55,13 +59,20 @@ function wakeFor(rt, family, now) {
   const ids = new Set(family.flatMap((x) => x.members ?? []));
   const sessions = [...ids].map((id) => rt.store.pending.session(id)).filter((/** @type {any} */ se) => se && !se.retiredFork);
   const lists = family.map((x) => ({ threadId: x.id, items: rt.store.pending.items(x.id) }));
-  // Nothing has happened for 10 minutes before any item is walked: an active room costs nothing here.
+  // Nothing has happened for 10 minutes before any item is walked: an active room, or one already stalled before
+  // startup or older than MAX_STALL_AGE, costs nothing here.
   const lastAt = Math.max(0, ...lists.map((l) => l.items.at(-1)?.at ?? 0)) || null;
+  const last = Math.max(lastAt ?? 0, ...sessions.map((/** @type {any} */ se) => se.finishedAt ?? 0));
+  const quiet = now - last;
+  const booted = startedAt.get(rt);
   const quick = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
-  if (quick.kind !== 'quiet' || now - Math.max(lastAt ?? 0, ...sessions.map((/** @type {any} */ se) => se.finishedAt ?? 0)) < STALL_MS) return null;
+  if (quick.kind !== 'quiet' || quiet < STALL_MS || quiet > MAX_STALL_AGE || (booted !== undefined && last + STALL_MS <= booted)) return null;
   // The conversation’s own blocks first, then each child thread’s, oldest first within each.
   const open = lists.flatMap((l) => l.items.filter((/** @type {any} */ it) => openSteps(it) > 0).map((it) => ({ it, threadId: l.threadId })));
-  const owner = (/** @type {any} */ it) => sessions.find((/** @type {any} */ se) => se.id === it.sessionId);
+  const owner = (/** @type {any} */ it) => {
+    const se = sessions.find((/** @type {any} */ s) => s.id === it.sessionId);
+    return se && !(se.stoppedAt && se.stoppedAt >= last) ? se : null;
+  };
   const seen = /** @type {Map<string, string>} */ (woken.get(rt));
   const found = open.find(({ it }) => owner(it) && seen.get(it.id) !== stampOf(it));
   if (!found) return null;

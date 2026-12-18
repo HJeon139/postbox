@@ -108,7 +108,8 @@ export function stop(rt, sessionId, opts) {
   // What the turn took was given to the agent, so it isn't handed over again (designs/architecture/services.md, “The
   // end of a turn”). A shutdown's isn't settled: the restart reopens it once, as a resend.
   if (by !== 'shutdown') rt.bus.emit('turn.stopping', { turn, by });
-  rt.sessions.update(sessionId, { state: 'stopping', subagents: [], currentStep: 'Stopping', finishedAt: Date.now(), stopAsk: null });
+  const now = Date.now();
+  rt.sessions.update(sessionId, { state: 'stopping', subagents: [], currentStep: 'Stopping', finishedAt: now, stopAsk: null, stoppedAt: by === 'you' && !sendNow ? now : null });
   // Progress steps running as you keep its jobs running may follow one of them: they run on with it (#129).
   if (keep.length) rt.sessions.update(sessionId, { heldSteps: { threadId: turn.threadId, keys: runningProgress(rt, turn.threadId, sessionId) } });
   // Its progress steps still running show as stalled, as at any turn’s end (#98); you stopped it, so no lint turn.
@@ -197,14 +198,16 @@ export function turnExited(rt, turn) {
   const stoppedBy = stoppedLine(turn, se, hung);
   // A stopped turn ends a wait to try a provider’s failure again, and its count (#1713).
   forgetWait(rt, se.id);
-  if (se.state === 'stopping' || se.currentStep === 'Stopping')
+  if (se.state === 'stopping' || se.currentStep === 'Stopping') {
+    const done = Date.now();
     rt.sessions.update(se.id, {
       state: se.state === 'stopping' ? settledState(rt, se) : se.state,
       currentStep: stoppedBy,
-      finishedAt: Date.now(),
+      finishedAt: done,
+      ...(turn.stoppedBy === 'you' && turn.stopReason !== 'send-now' ? { stoppedAt: done } : {}),
       sideTurn: null,
     });
-  else if (se.sideTurn) rt.sessions.update(se.id, { sideTurn: null });
+  } else if (se.sideTurn) rt.sessions.update(se.id, { sideTurn: null });
   const held = se.retiredFork ? [] : ex.held;
   // Shutting down, nothing starts a CLI: your messages wait in the agent’s inbox, which a restart keeps. One a turn took
   // from it (Send now’s) stays taken, and the restart reopens it once (Delivery’s start), so it isn’t posted again

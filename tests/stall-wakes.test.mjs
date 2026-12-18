@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkStalls } from '../server/stall-wakes.mjs';
+import { checkStalls, stopStalls, watchStalls } from '../server/stall-wakes.mjs';
 import * as arrange from './arrange.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
@@ -87,4 +87,49 @@ test('an open block in a topic thread wakes its agent there, and a topic thread�
   assert.equal(wake.threadId, topic.id, 'it wakes the agent in the thread where its block is');
   assert.match(wake.message.text, /your progress block ‘Release plan’ \(plan\) still has open steps/);
   await settle(f.rt);
+});
+
+test('a block whose agent’s last turn the person stopped wakes no one until the room has new activity', async () => {
+  const { rt, t, alpha, adapter } = setup();
+  adapter.next.push(async (c, _m, se) => {
+    await c.tools.show_block({
+      block: {
+        id: 'plan-stop',
+        type: 'progress',
+        version: 1,
+        title: 'Stop plan',
+        fallback: 'Stop plan',
+        steps: [{ id: 'a', label: 'Work', state: 'running' }],
+      },
+    });
+    const aborted = new Promise((r) => c.signal.addEventListener('abort', r, { once: true }));
+    rt.stop(se.id, { by: 'you' });
+    await aborted;
+  });
+  rt.sendMessage(t.id, { text: '@alpha start' });
+  await settle(rt);
+  for (let i = 0; i < 40 && rt.store.pending.session(alpha.id).state !== 'idle'; i++) await new Promise((r) => setTimeout(r, 10));
+  const at = Date.now();
+  assert.equal(checkStalls(rt, at + 11 * MIN).length, 0, 'the person’s Stop stays respected');
+  arrange.post(rt, t.id, { kind: 'user', text: 'Continue', at: at + 12 * MIN });
+  checkStalls(rt, at + 23 * MIN);
+  assert.equal(stallWakes(rt, alpha.id).length, 1, 'new activity in the room clears the hold');
+  await settle(rt);
+});
+
+test('an old room on upgrade or already stalled at watchStalls start wakes no one', async () => {
+  const old = setup();
+  const block = { id: 'plan-old', type: 'progress', version: 1, title: 'Old plan', fallback: 'Old plan', steps: steps('stalled') };
+  const ago = Date.now() - 30 * 24 * 60 * MIN;
+  arrange.post(old.rt, old.t.id, { kind: 'block', sessionId: old.alpha.id, handle: 'alpha', valid: true, block, at: ago });
+  assert.equal(checkStalls(old.rt, Date.now()).length, 0, 'a 30-day-old room is not woken on upgrade');
+
+  const restarted = setup();
+  const recent = Date.now() - 15 * MIN;
+  arrange.post(restarted.rt, restarted.t.id, { kind: 'block', sessionId: restarted.alpha.id, handle: 'alpha', valid: true, block, at: recent });
+  watchStalls(restarted.rt);
+  assert.equal(checkStalls(restarted.rt, Date.now()).length, 0, 'a room already stalled before restart is not woken again');
+  stopStalls(restarted.rt);
+  await settle(old.rt);
+  await settle(restarted.rt);
 });
