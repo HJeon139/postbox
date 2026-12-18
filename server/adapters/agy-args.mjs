@@ -15,9 +15,13 @@ export function agyHookWanted(persona) {
   return HOOK_REFUSES.some((limit) => !on.includes(limit));
 }
 
-/** The persona’s permission mode as agy’s flags (#370: --dangerously-skip-permissions only once the PreToolUse hook is confirmed). */
+/**
+ * The persona’s permission mode as agy’s flags. Auto is always agy’s own --mode auto, which decides each call, with the hook
+ * refusing only what Postbox owns (#2502). In the other modes, --dangerously-skip-permissions once the PreToolUse hook is
+ * confirmed, which then decides (#370).
+ */
 export function modeArgs(persona, { hookConfirmed = false } = {}) {
-  if (hookConfirmed) return ['--dangerously-skip-permissions'];
+  if (hookConfirmed && persona?.permissionMode !== 'auto') return ['--dangerously-skip-permissions'];
   switch (persona?.permissionMode) {
     case 'auto':
       return ['--mode', 'auto'];

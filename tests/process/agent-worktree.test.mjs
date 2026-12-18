@@ -11,7 +11,6 @@ import { ownFolderFor } from '../../server/adapters/agent-own-folder.mjs';
 import { agentPlace, agentWorktree, branchFor } from '../../server/adapters/agent-worktree.mjs';
 import { commitTurn } from '../../server/adapters/agent-worktree-commit.mjs';
 import { excludePlugin, PLUGIN_DIR } from '../../server/adapters/agy-plugin.mjs';
-import { decideAgyTool } from '../../server/remote/host/agy-hook.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 
 /** Where an agent’s turn starts. @param {Parameters<typeof agentPlace>} args */
@@ -139,21 +138,6 @@ test('#1709 git’s record of a worktree still being made, its folder since dele
   assert.equal(await startOf({ id: 'pe_a', handle: 'a' }, p, workRoot, quiet), ownFolderFor(workRoot, p, { id: 'pe_a', handle: 'a' }));
   assert.equal(await agentWorktree({ id: 'pe_a', handle: 'a' }, p, workRoot, quiet), dir);
   assert.equal(git(dir, ['show', 'HEAD:README.md']), 'hello\n');
-});
-
-test('#1709 in Auto, routine git runs with no card in an agent’s real worktree, as git lays it out', async () => {
-  const { project: p, workRoot } = await project('auto-git');
-  const dir = await agentWorktree({ id: 'pe_a', handle: 'a' }, p, workRoot);
-  const decide = (/** @type {string[]} */ folders) =>
-    decideAgyTool({ toolCall: { name: 'run_command', args: { CommandLine: 'git status' } } }, { mode: 'auto', folders, cwd: dir, home }).decision;
-  assert.equal(decide([dir]), 'allow');
-  // Given the project’s own folder too, the agent could have written the config git reads there.
-  assert.equal(decide([dir, p.folder]), 'ask');
-  // With the project’s folder among what it may only read, routine git still runs, and still only in its own folders.
-  const run = (/** @type {string} */ CommandLine) =>
-    decideAgyTool({ toolCall: { name: 'run_command', args: { CommandLine } } }, { mode: 'auto', folders: [dir], reads: [p.folder], cwd: dir, home }).decision;
-  assert.equal(run('git status'), 'allow');
-  assert.equal(run(`git diff ${join(p.folder, 'README.md')}`), 'ask', 'read roots are for read-only commands, not git');
 });
 
 test('#1709 an add stopped before git wrote its record’s HEAD is still removed and made again', async () => {

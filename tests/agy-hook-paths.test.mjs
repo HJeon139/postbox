@@ -48,7 +48,7 @@ test('#1074 a read naming two paths outside the folders names both on its card',
 
 test('#1074 a write naming a project file and a second path is refused or asks by the second', () => {
   const { home, ws, out } = aHome();
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
+  const opts = { mode: 'acceptEdits', folders: [ws], cwd: ws, home };
   const settings = join(home, '.gemini', 'antigravity-cli', 'settings.json');
   assert.equal(decide('write_to_file', { Path: join(ws, 'a.txt'), TargetFile: settings }, opts).decision, 'deny');
   assert.deepEqual(decide('replace_file_content', { Path: join(ws, 'a.txt'), TargetFile: join(out, 'x.txt') }, opts), {
@@ -70,9 +70,8 @@ test('#1074 a ~ path is judged as the home folder too, since whether agy expands
 
 test('#1074 a bare ~ is the home folder too, so listing it asks', () => {
   const { home, ws } = aHome();
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
+  const opts = { mode: 'acceptEdits', folders: [ws], cwd: ws, home };
   assert.deepEqual(decide('list_dir', { DirectoryPath: '~' }, opts), { decision: 'ask', toolName: 'Read', input: { file_path: '~' } });
-  assert.equal(decide('run_command', { CommandLine: 'ls ~' }, opts).decision, 'ask', 'a routine command’s ~ too');
 });
 
 test('#1074 a ~ path that leads into the folders read either way needs no card', () => {
@@ -87,7 +86,8 @@ test('#1074 agy’s own builtin skills and guide read with no card, and are stil
     assert.equal(decide('view_file', { AbsolutePath: join(guide, 'SKILL.md') }, opts).decision, 'allow', mode);
     assert.equal(
       decide('read_file', { Path: join(home, '.gemini', 'antigravity-cli', 'settings.json') }, opts).decision,
-      'ask',
+      // In Auto agy’s own Auto judges a read, its protected configuration files among them (#2502).
+      mode === 'auto' ? 'allow' : 'ask',
       `${mode}: settings still asks`,
     );
     assert.equal(decide('write_to_file', { TargetFile: join(guide, 'SKILL.md') }, opts).decision, 'deny', mode);
@@ -110,7 +110,7 @@ test('#1074 a .. after a link climbs from where the link leads, as the file syst
   const { home, ws, out, notes, ssh } = aHome();
   symlinkSync(join(ssh, 'sub'), join(notes, 'sublink'));
   symlinkSync(join(out, 'sub'), join(ws, 'sublink'));
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
+  const opts = { mode: 'acceptEdits', folders: [ws], cwd: ws, home };
   assert.equal(decide('read_file', { Path: `${notes}/sublink/../id_rsa` }, opts).decision, 'ask', 'notes/sublink/.. is ~/.ssh');
   assert.equal(decide('read_file', { Path: 'sublink/../secret.txt' }, opts).decision, 'ask', 'ws/sublink/.. is outside');
   assert.equal(decide('write_file', { Path: `${ws}/sublink/../secret.txt` }, opts).decision, 'ask');
@@ -123,7 +123,7 @@ test('#1074 a .. after a link inside the workspace asks when its plain reading l
   mkdirSync(join(ws, 'x', 'y', 'z'), { recursive: true });
   symlinkSync(join(ws, 'x', 'y', 'z'), join(ws, 'a'));
   // The file system reads ws/x/outside.txt, inside; read as text, a/../../ leaves ws. Which agy does is unproved.
-  for (const mode of ['ask', 'acceptEdits', 'auto']) {
+  for (const mode of ['ask', 'acceptEdits']) {
     const opts = { mode, folders: [ws], cwd: ws, home };
     assert.equal(decide('view_file', { AbsolutePath: `${ws}/a/../../outside.txt` }, opts).decision, 'ask', `${mode}: a read`);
     assert.equal(decide('write_to_file', { TargetFile: `${ws}/a/../../outside.txt` }, opts).decision, 'ask', `${mode}: a write`);
@@ -133,7 +133,7 @@ test('#1074 a .. after a link inside the workspace asks when its plain reading l
   assert.equal(decide('view_file', { AbsolutePath: `${ws}/a/../inside.txt` }, { mode: 'ask', folders: [ws], cwd: ws, home }).decision, 'allow');
 });
 
-test('#1074 in Auto, an edit whose plain reading is in .git asks, though a link hides it from the file system’s', () => {
+test('#1074 in Auto without Shell, an edit whose plain reading is in .git is refused, though a link hides it from the file system’s', () => {
   const { home, ws } = aHome();
   mkdirSync(join(ws, 'x', 'y', 'z'), { recursive: true });
   mkdirSync(join(ws, '.git'));
@@ -141,9 +141,7 @@ test('#1074 in Auto, an edit whose plain reading is in .git asks, though a link 
   symlinkSync(join(ws, '.git'), join(ws, 'g'));
   // Read as text, a/../g/config is g/config, which is .git/config; the file system reads x/y/g/config.
   const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
-  assert.equal(decide('write_to_file', { TargetFile: `${ws}/a/../g/config` }, opts).decision, 'ask', 'an edit');
-  assert.equal(decide('run_command', { CommandLine: 'touch a/../g/config' }, opts).decision, 'ask', 'a routine write');
-  assert.equal(decide('run_command', { CommandLine: 'cp a.txt a/../g/config' }, opts).decision, 'ask', 'a copy there');
+  assert.equal(decide('write_to_file', { TargetFile: `${ws}/a/../g/config` }, opts).decision, 'deny', 'an edit');
 });
 
 test('#1074 a write whose plain reading is agy’s own settings is refused, though a link hides it from the file system’s', () => {
@@ -154,7 +152,7 @@ test('#1074 a write whose plain reading is agy’s own settings is refused, thou
   symlinkSync(agy, join(ws, 'agy'));
   for (const mode of ['ask', 'acceptEdits', 'auto'])
     assert.equal(decide('write_to_file', { TargetFile: `${ws}/a/../agy/settings.json` }, { mode, folders: [ws], cwd: ws, home }).decision, 'deny', mode);
-  // The agent’s folder is home: the write would otherwise be inside it, and allowed in Accept edits and Auto.
+  // The agent’s folder is home: the write would otherwise be inside it, and allowed in Accept edits.
   mkdirSync(join(home, 'x', 'y'), { recursive: true });
   symlinkSync(join(home, 'x', 'y'), join(home, 'a'));
   symlinkSync(agy, join(home, 'l'));
@@ -164,15 +162,6 @@ test('#1074 a write whose plain reading is agy’s own settings is refused, thou
       'deny',
       `home, ${mode}`,
     );
-});
-
-test('#1074 in Auto, a command’s .. after a link climbs from where the link leads, so it isn’t routine', () => {
-  const { home, ws, ssh } = aHome();
-  symlinkSync(join(ssh, 'sub'), join(ws, 'sublink'));
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
-  assert.equal(decide('run_command', { CommandLine: 'cat sublink/../id_rsa' }, opts).decision, 'ask', 'ws/sublink/.. is ~/.ssh');
-  assert.equal(decide('run_command', { CommandLine: 'cp a.txt sublink/../x' }, opts).decision, 'ask', 'a write there too');
-  assert.equal(decide('run_command', { CommandLine: 'cat ../ws/a.txt' }, opts).decision, 'allow', 'a .. with no link is the folder’s own');
 });
 
 test('#1074 an edited path on a card goes back in the field the card was about', async () => {
@@ -197,16 +186,16 @@ test('#1074 an edited path on a card goes back in the field the card was about',
   assert.deepEqual(res, { decision: 'allow', overwrite: { ...args, SearchPath: join(out, 'other.txt') } });
 });
 
-test('#1074 in Auto, a ~ edit that leads into .git through a link in home asks', () => {
+test('#1074 in Auto without Shell, a ~ edit that leads into .git through a link in home is refused', () => {
   const { home, ws } = aHome();
   mkdirSync(join(ws, '.git'));
   symlinkSync(join(ws, '.git'), join(home, 'gitlink'));
-  assert.equal(decide('write_file', { Path: '~/gitlink/config' }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask');
+  assert.equal(decide('write_file', { Path: '~/gitlink/config' }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'deny');
 });
 
 test('#1074 a read naming a path that isn’t a string next to a project file asks, with nothing to show', () => {
   const { home, ws } = aHome();
-  const res = decide('grep_search', { Path: join(ws, 'a.txt'), SearchPath: 42 }, { mode: 'auto', folders: [ws], cwd: ws, home });
+  const res = decide('grep_search', { Path: join(ws, 'a.txt'), SearchPath: 42 }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home });
   assert.deepEqual(res, { decision: 'ask', toolName: 'Read', input: { file_path: '' } });
 });
 
@@ -251,22 +240,26 @@ test('#1074 an edited path on a card about a tidied path goes back in that path�
   assert.deepEqual(res, { decision: 'allow', overwrite: { ...args, SearchPath: join(out, 'other.txt') } });
 });
 
-test('#1074 a ~user path may be anyone’s home, so a file call naming one asks, as Auto’s commands do', () => {
+test('#1074 a ~user path may be anyone’s home, so a file call naming one asks', () => {
   const { home, ws } = aHome();
   mkdirSync(join(ws, '~root', '.ssh'), { recursive: true });
-  for (const mode of ['ask', 'auto', 'acceptEdits']) {
+  for (const mode of ['ask', 'acceptEdits']) {
     const opts = { mode, folders: [ws], cwd: ws, home };
     assert.deepEqual(decide('read_file', { Path: '~root/.ssh/x' }, opts), { decision: 'ask', toolName: 'Read', input: { file_path: '~root/.ssh/x' } }, mode);
     assert.equal(decide('read_file', { Path: '~notes/a.md' }, opts).decision, 'ask', `${mode}: a folder named ~notes in the project asks too`);
     assert.equal(decide('write_file', { Path: '~root/.ssh/authorized_keys' }, opts).decision, 'ask', `${mode}: a write`);
     assert.equal(decide('write_file', { Path: '~you/.gemini/antigravity-cli/settings.json' }, opts).decision, 'deny', `${mode}: it may be this home`);
   }
-  assert.equal(decide('run_command', { CommandLine: 'cat ~root/.ssh/x' }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask', 'Auto agrees');
+  assert.equal(
+    decide('write_file', { Path: '~you/.gemini/antigravity-cli/settings.json' }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision,
+    'deny',
+    'Auto',
+  );
 });
 
 test('#1074 a ~user path asks even where, read from this home, it leads into the folders', () => {
   const { home, ws } = aHome();
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
+  const opts = { mode: 'acceptEdits', folders: [ws], cwd: ws, home };
   assert.equal(decide('read_file', { Path: '~root/ws/a.txt' }, opts).decision, 'ask', 'root’s home isn’t this one');
   assert.equal(decide('write_file', { Path: '~root/ws/a.txt' }, opts).decision, 'ask');
 });

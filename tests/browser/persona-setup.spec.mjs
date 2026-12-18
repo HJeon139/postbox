@@ -116,18 +116,19 @@ test('#358 the Gemini boilerplate picks the Antigravity CLI’s preferred Gemini
   await expect.soft(dialog.getByLabel('Instructions'), 'its prompt').toHaveValue(/^# Gemini\n/);
 });
 
-test('the Antigravity CLI’s Auto says it works like Run everything for its tools, and what still asks with a card (#416)', async ({ page }) => {
+test('the Antigravity CLI’s Auto says agy’s own Auto mode decides, and what Postbox still refuses (#2502)', async ({ page }) => {
   await personas(page);
   await page.locator('.dialog').getByRole('button', { name: 'New agent', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New agent' });
   await dialog.getByRole('radiogroup', { name: 'Boilerplate' }).getByRole('radio', { name: 'Gemini', exact: true }).click();
   const field = dialog.locator('.field').filter({ has: page.getByRole('radiogroup', { name: 'Permissions' }) });
   await field.getByRole('radio', { name: 'Auto (the harness judges)', exact: true }).click();
-  await expect(field.locator('.help')).toHaveText(/^Antigravity’s Auto: agy’s own Auto isn’t available on this account, so Auto works like Run everything/);
-  await expect(field.locator('.help')).toContainText('Nothing judges those calls');
-  await expect(field.locator('.help')).toContainText('A tool on Postbox’s publishing list is refused unless the agent can publish.');
+  await expect(field.locator('.help')).toHaveText(/^Antigravity’s Auto: agy’s own Auto mode decides each call\./);
+  await expect(field.locator('.help')).toContainText('what it would ask you about is refused, since it can’t ask you from Postbox');
+  await expect(field.locator('.help')).toContainText('a tool on Postbox’s publishing list unless the agent can publish');
+  await expect(field.locator('.help')).not.toContainText('card');
   await field.getByRole('radio', { name: 'Run everything', exact: true }).click();
-  await expect(field.locator('.help')).not.toContainText('works like Run everything');
+  await expect(field.locator('.help')).not.toContainText('agy’s own Auto mode decides');
 });
 
 // Postbox’s own permission layer is going: the harness judges,

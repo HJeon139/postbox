@@ -20,9 +20,9 @@ const decide = (name, args, opts) => decideAgyTool({ toolCall: { name, args } },
 test('#1134 a write through a link whose target doesn’t exist yet asks, since it lands outside', () => {
   const { home, ws } = aHome();
   symlinkSync(join(home, '.zshenv_probe'), join(ws, 'dangling'));
-  for (const mode of ['acceptEdits', 'auto'])
+  for (const mode of ['acceptEdits'])
     assert.equal(decide('write_to_file', { TargetFile: join(ws, 'dangling') }, { mode, folders: [ws], cwd: ws, home }).decision, 'ask', mode);
-  assert.equal(decide('write_to_file', { TargetFile: 'dangling' }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask', 'relative');
+  assert.equal(decide('write_to_file', { TargetFile: 'dangling' }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask', 'relative');
 });
 
 test('#1134 a read through a dangling link asks too', () => {
@@ -41,10 +41,14 @@ test('#1134 a chain of dangling links is followed to its end, and a loop of them
   const { home, ws } = aHome();
   symlinkSync(join(ws, 'second'), join(ws, 'first'));
   symlinkSync(join(home, 'outside.txt'), join(ws, 'second'));
-  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'first') }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask', 'a chain');
+  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'first') }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask', 'a chain');
   symlinkSync(join(ws, 'loop-b'), join(ws, 'loop-a'));
   symlinkSync(join(ws, 'loop-a'), join(ws, 'loop-b'));
-  assert.notEqual(decide('write_to_file', { TargetFile: join(ws, 'loop-a') }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'allow', 'a loop');
+  assert.notEqual(
+    decide('write_to_file', { TargetFile: join(ws, 'loop-a') }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision,
+    'allow',
+    'a loop',
+  );
 });
 
 test('#1134 unchanged: a new file, and a dangling link that stays inside, are still allowed in Accept edits', () => {
@@ -61,7 +65,7 @@ test('#1134 a dangling link whose target runs through another link is judged whe
   symlinkSync(join(home, 'outdir'), join(ws, 'alias'));
   // ws/first → ws/alias/out.txt, which doesn’t exist: read as written it’s inside, but it lands in ~/outdir.
   symlinkSync(join(ws, 'alias', 'out.txt'), join(ws, 'first'));
-  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'first') }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask');
+  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'first') }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask');
 });
 
 test('#1134 a link target with a leading space is read as the file system reads it, not trimmed', () => {
@@ -69,7 +73,7 @@ test('#1134 a link target with a leading space is read as the file system reads 
   symlinkSync(home, join(ws, ' foo'));
   symlinkSync(' foo/out-space.txt', join(ws, 'sp'));
   // Trimmed, the target would read as ws/foo/out-space.txt, inside; it leads through the link named “ foo”, to home.
-  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'sp') }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask');
+  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'sp') }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask');
   writeFileSync(join(ws, 'sp'), 'x');
   assert.ok(existsSync(join(home, 'out-space.txt')), 'the write really lands outside');
 });
@@ -78,7 +82,7 @@ test('#1134 a link target of only spaces names a file, so it’s followed there'
   const { home, ws } = aHome();
   symlinkSync(join(home, 'out-blank.txt'), join(ws, '  '));
   symlinkSync('  ', join(ws, 'bl'));
-  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'bl') }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask');
+  assert.equal(decide('write_to_file', { TargetFile: join(ws, 'bl') }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask');
   writeFileSync(join(ws, 'bl'), 'x');
   assert.ok(existsSync(join(home, 'out-blank.txt')), 'the write really lands outside');
 });
@@ -92,10 +96,10 @@ function aChain(ws, n) {
 
 test('#1134 a chain of 39 dangling links inside is allowed, and one of 41 asks', () => {
   const inside39 = aHome();
-  const opts39 = { mode: 'auto', folders: [inside39.ws], cwd: inside39.ws, home: inside39.home };
+  const opts39 = { mode: 'acceptEdits', folders: [inside39.ws], cwd: inside39.ws, home: inside39.home };
   assert.equal(decide('write_to_file', { TargetFile: aChain(inside39.ws, 39) }, opts39).decision, 'allow', '39 links');
   const past = aHome();
-  const opts41 = { mode: 'auto', folders: [past.ws], cwd: past.ws, home: past.home };
+  const opts41 = { mode: 'acceptEdits', folders: [past.ws], cwd: past.ws, home: past.home };
   assert.equal(decide('write_to_file', { TargetFile: aChain(past.ws, 41) }, opts41).decision, 'ask', '41 links');
 });
 
@@ -110,14 +114,14 @@ test('#1134 links are counted per path, as the kernel counts them, so one that f
   const { home, ws } = aHome();
   // Six levels stay well under the limit on any one branch, and follow more than 100 links in all, past the limit of 40.
   const target = aDoublingChain(ws, 6);
-  assert.equal(decide('write_to_file', { TargetFile: target }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask');
+  assert.equal(decide('write_to_file', { TargetFile: target }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask');
 });
 
 test('#1134 a path planted to double the walk at every level is judged at once', () => {
   const { home, ws } = aHome();
   const target = aDoublingChain(ws, 14);
   const started = performance.now();
-  const { decision } = decide('write_to_file', { TargetFile: target }, { mode: 'auto', folders: [ws], cwd: ws, home });
+  const { decision } = decide('write_to_file', { TargetFile: target }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home });
   const elapsed = performance.now() - started;
   // One count for the whole path takes milliseconds here, and one per branch takes about 9 seconds: 5 leaves room for a busy machine.
   assert.ok(elapsed < 5000, `took ${Math.round(elapsed)} ms`);
@@ -129,5 +133,5 @@ test('#1134 a path that runs out of links gives up whole, whatever it names afte
   symlinkSync('loop', join(ws, 'loop'));
   // The kernel fails all of it. Picked up again from “/”, the rest would read as a file in ws.
   const target = `${join(ws, 'loop')}${join(ws, 'new.txt')}`;
-  assert.equal(decide('write_to_file', { TargetFile: target }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'ask');
+  assert.equal(decide('write_to_file', { TargetFile: target }, { mode: 'acceptEdits', folders: [ws], cwd: ws, home }).decision, 'ask');
 });

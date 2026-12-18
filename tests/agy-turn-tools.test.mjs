@@ -30,15 +30,18 @@ test('a tool that only touches the turn runs with no card in each mode, whatever
       for (const tools of [[], ['shell'], ['web.fetch']]) assert.equal(decide(name, args, { mode, tools }), 'allow', `${name} in ${mode}, ${tools}`);
 });
 
-test('tools that reach further are decided as before', () => {
+test('tools that reach further are decided as before, and in Auto by agy unless the persona turned their tool off', () => {
   const reaches = { run_command: { CommandLine: 'make' }, search_web: { query: 'x' }, notebook_execution: {}, run_workflow: {}, schedule: {}, sed_file: {} };
   for (const [name, args] of Object.entries(reaches)) {
-    assert.equal(decide(name, args, { mode: 'auto' }), 'ask', name);
+    assert.equal(decide(name, args, { mode: 'ask' }), 'ask', name);
     assert.equal(decide(name, args, { mode: 'bypass' }), 'deny', name);
+    assert.equal(decide(name, args, { mode: 'auto' }), 'deny', name);
+    assert.equal(decide(name, args, { mode: 'auto', tools: ['shell', 'web.fetch'] }), 'allow', name);
   }
-  // These write, delete, read another terminal or put a question to the person, so Auto still asks.
-  for (const name of ['generate_image', 'delete_knowledge', 'read_terminal', 'search_in_file', 'ask_question', 'ask_permission'])
-    assert.equal(decide(name, {}, { mode: 'auto' }), 'ask', name);
-  assert.equal(decide('a_tool_of_tomorrow', {}, { mode: 'auto' }), 'ask');
+  // These write, delete, read another terminal or put a question to the person: Ask me asks, and Auto hands them to agy.
+  for (const name of ['generate_image', 'delete_knowledge', 'read_terminal', 'search_in_file', 'ask_question', 'ask_permission', 'a_tool_of_tomorrow']) {
+    assert.equal(decide(name, {}, { mode: 'ask' }), 'ask', name);
+    assert.equal(decide(name, {}, { mode: 'auto' }), 'allow', name);
+  }
   assert.equal(decide('a_tool_of_tomorrow', {}, { mode: 'bypass' }), 'deny');
 });

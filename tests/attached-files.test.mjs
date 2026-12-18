@@ -67,7 +67,7 @@ test('#1307 Antigravity’s hook reads an attached file with no card, in every m
   writeFileSync(file, 'x');
   const vars = agyHookVars({ mcpUrl: 'http://x/mcp', persona: { permissionMode: 'ask' }, cwd: ws, addDirs: [], reads: [file] });
   const reads = JSON.parse(vars.POSTBOX_AGY_READS);
-  for (const mode of ['ask', 'acceptEdits', 'auto']) {
+  for (const mode of ['ask', 'acceptEdits']) {
     const opts = { mode, folders: [ws], reads, cwd: ws, home };
     assert.equal(decideAgyTool({ toolCall: { name: 'view_file', args: { AbsolutePath: file } } }, opts).decision, 'allow', mode);
     assert.equal(decideAgyTool({ toolCall: { name: 'write_to_file', args: { TargetFile: file } } }, opts).decision, 'ask', mode);

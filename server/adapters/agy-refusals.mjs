@@ -28,15 +28,32 @@ export const LOOKING_NOTE =
 export const HOOK_NOTE =
   '## Calls that need approval\n\nA command, a web search or fetch, a tool of another MCP server, or a file outside your folders may ask the person through a card in Postbox, and then your call waits for their answer. If they don’t allow it, the call fails with their reason: carry on without it, and don’t try it another way. To look at files in your folders, list_dir, find_by_name, grep_search and view_file need no approval. What another agent wrote or showed in a block is in your history and read_conversation, and read_message { id } gives one item in full: it isn’t on disk.';
 
+// In Auto, agy’s own auto mode decides, and headless it refuses what it would ask about (#2502,
+// https://antigravity.google/docs/cli/headless). Nobody sees a card.
+export const AUTO_NOTE =
+  '## Calls that need approval\n\nAntigravity’s own Auto mode decides each tool call: commands run in its sandbox, and it reviews one that would leave it. Postbox runs you headless, so a call Auto would ask the person about is refused instead, and the person isn’t asked. If one is refused, say which call it was, carry on without it, and don’t try it another way. What another agent wrote or showed in a block is in your history and read_conversation, and read_message { id } gives one item in full: it isn’t on disk.';
+
+/**
+ * What the rules file says about approval, by how agy runs: in Run everything, nothing is asked; in Auto with the hook,
+ * agy’s own Auto decides (AUTO_NOTE); with the hook in Ask me and Accept edits, calls ask through a card (HOOK_NOTE);
+ * without the hook (agy before 1.4.7), headless agy refuses them.
+ * @param {string | undefined} mode  the persona’s permission mode @param {boolean} hooked  the PreToolUse hook runs this turn
+ */
+export function approvalNote(mode, hooked) {
+  if (mode === 'bypass') return '';
+  if (!hooked) return `${HEADLESS_NOTE}\n\n${LOOKING_NOTE}`;
+  return mode === 'auto' ? AUTO_NOTE : HOOK_NOTE;
+}
+
 /** What Postbox tells the agent when agy ended its turn at a refused call. */
 export const refusalFollowUp = (label) =>
   `[Postbox] Antigravity refused your last call (${clip(label, 120)}) and ended your turn before you replied. Nobody was asked: Postbox runs you headless. In a sentence, tell the person which call was refused, that your permission mode in Postbox didn’t allow it, and that Run everything would, then carry on without it. Don’t try it again another way.`;
 
-// A refused step says what the mode refuses and what would allow it, when agy runs without the PreToolUse hook and an
-// account without auto mode runs Auto as Ask me (#370).
+// A refused step says what the mode refuses and what would allow it: when agy runs without the PreToolUse hook (#370),
+// and in Auto, where agy’s own auto mode decides (#2502).
 const MODE_REFUSES = {
   ask: 'In Ask me, it refuses every edit and command it would ask about.',
-  auto: 'In Auto, its safety check refused it, or your account doesn’t offer auto mode, so it ran as Ask me.',
+  auto: 'In Auto, agy’s own auto mode would have asked you about it, or your account doesn’t offer auto mode.',
   acceptEdits: 'In Accept edits, it refuses every command it would ask about.',
 };
 /** @param {string | undefined} mode the persona’s permission mode */

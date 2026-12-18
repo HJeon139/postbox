@@ -9,7 +9,7 @@ import { tempDir } from './temp-dirs.mjs';
 
 const ws = tempDir('pb-agy-names-');
 const decide = (/** @type {string} */ name, /** @type {object} */ args, o = {}) =>
-  decideAgyTool({ toolCall: { name, args } }, { mode: 'auto', folders: [ws], cwd: ws, ...o });
+  decideAgyTool({ toolCall: { name, args } }, { mode: 'auto', folders: [ws], cwd: ws, tools: ['shell', 'web.fetch'], ...o });
 
 /** Each tool’s call as agy sends it, with another spelling of a parameter it has. */
 const CALLS = /** @type {[string, object, string][]} */ ([
@@ -26,12 +26,12 @@ const CALLS = /** @type {[string, object, string][]} */ ([
 ]);
 
 test('a call that names each parameter once, as agy spells it, is decided as ever', () => {
-  for (const [name, args] of CALLS) assert.equal(decide(name, args).decision, 'allow', name);
+  for (const [name, args] of CALLS) assert.notEqual(decide(name, args).decision, 'deny', name);
 });
 
 test('a call with a parameter in two spellings is refused in every mode, with or without Shell, and told how to name it', () => {
   for (const [name, args, other] of CALLS)
-    for (const o of [{}, { tools: ['shell', 'web.fetch'] }, { mode: 'bypass', tools: ['shell'] }, { mode: 'bypass' }]) {
+    for (const o of [{}, { tools: [] }, { mode: 'ask' }, { mode: 'bypass', tools: ['shell'] }, { mode: 'bypass' }]) {
       const out = decide(name, { ...args, [other]: 'x' }, o);
       assert.equal(out.decision, 'deny', `${name} with ${other}`);
       assert.match(out.reason ?? '', /named once, spelled as the tool’s schema spells it/);
@@ -52,7 +52,7 @@ test('a parameter with no one spelling may have either, but once', () => {
 
 test('a tool the hook doesn’t decide by those names keeps its own schema’s spelling, but names each once', () => {
   // agy’s binary has a schema whose `path` is lower-case: refused, its every call would be, however it was made again.
-  assert.equal(decide('read_sandbox_file', { path: '/outputs/a.txt' }).decision, 'ask');
+  assert.equal(decide('read_sandbox_file', { path: '/outputs/a.txt' }, { mode: 'ask' }).decision, 'ask');
   assert.equal(decide('generate_image', { path: 'a.png' }, { mode: 'bypass' }).decision, 'allow');
   assert.equal(decide('generate_image', { path: 'a.png', Path: 'b.png' }, { mode: 'bypass' }).decision, 'deny');
 });

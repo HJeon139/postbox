@@ -1,6 +1,7 @@
 // Where Antigravity’s hook reads a call’s relative paths from: the call’s own `cwd`, where the agent’s commands run
-// (tests/fixtures/antigravity-cli/hook-event.json), or for a command the folder its `Cwd` names. Its folder’s files are its
-// own, and everything else asks.
+// (tests/fixtures/antigravity-cli/hook-event.json), or for a command the folder its `Cwd` names. In Accept edits its folder’s
+// files are its own, and everything else asks. In Auto agy’s own auto mode judges where a command runs, and the hook refuses
+// only one among Antigravity’s files, or whose folder can’t be told (agy-auto.mjs, #2502).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
@@ -20,16 +21,17 @@ function place() {
 }
 
 /**
- * The hook’s word on a call in Auto, and `asked` with the card when it went on to the person, who gives `answer`.
+ * The hook’s word on a call, Accept edits unless `mode` says, and `asked` with the card when it went on to the person, who
+ * gives `answer`.
  * @param {ReturnType<typeof place>} at @param {string} name @param {object} args
- * @param {{ tools?: string[], cwd?: unknown, hookFolder?: string, answer?: object }} [o]
+ * @param {{ mode?: string, tools?: string[], cwd?: unknown, hookFolder?: string, answer?: object }} [o]
  */
-async function decide(at, name, args, { tools = [], cwd = at.ws, hookFolder = at.plugin, answer } = {}) {
+async function decide(at, name, args, { mode = 'acceptEdits', tools = [], cwd = at.ws, hookFolder = at.plugin, answer } = {}) {
   let asked = false;
   const out = await runAgyHook(JSON.stringify({ conversationId: 'c1234567', stepIdx: 1, cwd, toolCall: { name, args } }), {
     cwd: hookFolder,
     env: {
-      POSTBOX_AGY_MODE: 'auto',
+      POSTBOX_AGY_MODE: mode,
       POSTBOX_AGY_FOLDERS: JSON.stringify([at.ws]),
       POSTBOX_AGY_READS: JSON.stringify([at.reads]),
       POSTBOX_AGY_TOOLS: JSON.stringify(tools),
@@ -49,74 +51,63 @@ async function decide(at, name, args, { tools = [], cwd = at.ws, hookFolder = at
 /** A command’s word, with what it names besides the command. */
 const command = (/** @type {ReturnType<typeof place>} */ at, /** @type {string} */ CommandLine, /** @type {object} */ more = {}, o = {}) =>
   decide(at, 'run_command', { CommandLine, ...more }, o);
+const AUTO = { mode: 'auto', tools: ['shell'] };
 
-/** A routine command, a read and a write of one path. */
+/** A read and a write of one path. */
 const each = (/** @type {ReturnType<typeof place>} */ at, /** @type {string} */ path) =>
-  Promise.all([command(at, `cat ${path}`), decide(at, 'read_file', { Path: path }), decide(at, 'write_to_file', { TargetFile: path })]);
+  Promise.all([decide(at, 'read_file', { Path: path }), decide(at, 'write_to_file', { TargetFile: path })]);
 
 test('a relative path in the agent’s folder needs no card', async () => {
   const at = place();
-  for (const path of ['notes.txt', 'src/notes.txt']) assert.deepEqual(await each(at, path), ['allow', 'allow', 'allow'], path);
+  for (const path of ['notes.txt', 'src/notes.txt']) assert.deepEqual(await each(at, path), ['allow', 'allow'], path);
 });
 
 test('a relative path outside the agent’s folder asks', async () => {
   const at = place();
   for (let up = 1; up <= 5; up++) {
     const path = `${'../'.repeat(up)}notes.txt`;
-    assert.deepEqual(await each(at, path), ['asked', 'asked', 'asked'], path);
+    assert.deepEqual(await each(at, path), ['asked', 'asked'], path);
   }
 });
 
-const LOOKS = ['ls', 'pwd', 'cat notes.txt', 'grep -r x .', 'find -name notes.txt', 'find -print'];
-const CHANGES = ['touch notes.txt', 'cp notes.txt b.txt', 'mkdir new'];
-
-test('a command in a folder of the agent’s needs no card, named whole or from its own folder', async () => {
+test('in Auto with Shell, a command goes on to agy’s own Auto wherever it runs, and never asks', async () => {
   const at = place();
-  for (const Cwd of [undefined, '', at.ws, join(at.ws, 'src'), 'src', './src/..'])
-    for (const c of [...LOOKS, ...CHANGES]) assert.equal(await command(at, c, { Cwd }), 'allow', `${c} in ${Cwd}`);
+  for (const Cwd of [undefined, '', at.ws, 'src', at.beside, '/etc', '../beside', 'link'])
+    for (const c of ['ls', 'cat notes.txt', 'touch notes.txt', 'git status', 'gh pr list', 'make'])
+      assert.equal(await command(at, c, { Cwd }, AUTO), 'allow', `${c} in ${Cwd}`);
+  assert.equal(await command(at, 'ls', {}, { mode: 'auto' }), 'deny', 'Shell off');
 });
 
-test('a command in any other folder asks, even one that names no path', async () => {
+test('a command whose folder can’t be told asks, and in Auto is refused', async () => {
   const at = place();
-  for (const Cwd of [at.beside, '/etc', '../beside', 'src/../../beside', 'link', join(at.ws, 'link'), '~', '~root', 'missing', ' /etc', 'file:///etc'])
-    for (const c of [...LOOKS, ...CHANGES, 'git status', 'gh pr list']) assert.equal(await command(at, c, { Cwd }), 'asked', `${c} in ${Cwd}`);
-  // Its own file by a whole path, from a folder that isn’t its own: the folder is asked about all the same.
-  for (const c of [`cat ${at.ws}/notes.txt`, `touch ${at.ws}/notes.txt`]) assert.equal(await command(at, c, { Cwd: at.beside }), 'asked', c);
-  // Where agy says the agent’s commands run is held to the same.
-  for (const c of [...LOOKS, ...CHANGES]) assert.equal(await command(at, c, {}, { cwd: at.beside }), 'asked', c);
-});
-
-test('in a folder it may only read, a command that looks runs and one that changes asks', async () => {
-  const at = place();
-  for (const c of LOOKS) assert.equal(await command(at, c, { Cwd: at.reads }), 'allow', c);
-  for (const c of CHANGES) assert.equal(await command(at, c, { Cwd: at.reads }), 'asked', c);
-});
-
-test('a command whose folder can’t be told asks', async () => {
-  const at = place();
-  for (const more of [{ Cwd: ['/etc'] }, { Cwd: 3 }, { Cwd: null }, { RequestedTerminalID: 't1' }])
+  for (const more of [{ Cwd: ['/etc'] }, { Cwd: 3 }, { Cwd: null }, { RequestedTerminalID: 't1' }]) {
     assert.equal(await command(at, 'cat notes.txt', more), 'asked', JSON.stringify(more));
+    assert.equal(await command(at, 'cat notes.txt', more, AUTO), 'deny', JSON.stringify(more));
+  }
 });
 
-test('a change in .git asks from inside it too', async () => {
+test('in Auto without Shell an edit in .git is refused, and with it agy decides', async () => {
   const at = place();
-  assert.equal(await command(at, 'touch config', { Cwd: '.git' }), 'asked');
+  for (const path of ['.git/config', '.git/hooks/pre-commit', 'src/../.GIT/config']) {
+    assert.equal(await decide(at, 'write_to_file', { TargetFile: path }, { mode: 'auto' }), 'deny', path);
+    assert.equal(await decide(at, 'write_to_file', { TargetFile: path }, AUTO), 'allow', path);
+  }
 });
 
-test('with Shell, a command asks in Antigravity’s own folders as it does when it names them, and runs anywhere else', async () => {
+test('in Auto, a command among Antigravity’s own folders is refused as one naming them is, and runs anywhere else', async () => {
   const at = place();
-  const shell = { tools: ['shell'] };
-  assert.equal(await command(at, 'rm .agents/plugins/postbox/hooks.json', {}, shell), 'asked');
-  for (const Cwd of [at.plugin, '.agents', '.agents/plugins', 'src/../.agents']) assert.equal(await command(at, 'rm hooks.json', { Cwd }, shell), 'asked', Cwd);
+  assert.equal(await command(at, 'rm .agents/plugins/postbox/hooks.json', {}, AUTO), 'deny');
+  for (const Cwd of [at.plugin, '.agents', '.agents/plugins', 'src/../.agents']) assert.equal(await command(at, 'rm hooks.json', { Cwd }, AUTO), 'deny', Cwd);
   // By a link that leads there too.
   symlinkSync(at.plugin, join(at.beside, 'in'));
-  assert.equal(await command(at, 'rm hooks.json', { Cwd: join(at.beside, 'in') }, shell), 'asked');
-  for (const Cwd of [undefined, 'src', at.beside, '/etc']) assert.equal(await command(at, 'make', { Cwd }, shell), 'allow', Cwd);
+  assert.equal(await command(at, 'rm hooks.json', { Cwd: join(at.beside, 'in') }, AUTO), 'deny');
+  for (const Cwd of [undefined, 'src', at.beside, '/etc']) assert.equal(await command(at, 'make', { Cwd }, AUTO), 'allow', Cwd);
 });
 
 test('a call whose `cwd` isn’t a whole path is read from the hook’s own folder', async () => {
   const at = place();
-  for (const cwd of [undefined, 'src', '../beside', 3]) assert.equal(await command(at, 'cat notes.txt', {}, { cwd, hookFolder: at.ws }), 'allow', String(cwd));
+  for (const cwd of [undefined, 'src', '../beside', 3])
+    assert.equal(await decide(at, 'read_file', { Path: 'notes.txt' }, { cwd, hookFolder: at.ws }), 'allow', String(cwd));
 });
 
 test('a path the person edits on the card is read from the agent’s folder too', async () => {

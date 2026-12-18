@@ -7,8 +7,10 @@
 //   before anything starts. It asks through the shim too (server/remote/host/agy-hook-ask.mjs), told its turn and what it
 //   decides by in its environment, the only variables that cross.
 // - The message goes on stdin as one stream-json line, so it isn’t in the host process’s arguments.
-// - The host’s agy settings are never written: with the hook, or in Run everything, agy asks about nothing, so Postbox’s
-//   tools need no allow rule (seen on a host with no settings.json, agy 1.5.31).
+// - The host’s agy settings are never written: in Run everything, Ask me and Accept edits agy asks about nothing, so
+//   Postbox’s tools need no allow rule (seen on a host with no settings.json, agy 1.5.31); in Auto the hook answers
+//   auto_approve for them (agy-auto.mjs). Auto needs agy’s terminal sandbox on the host (an AppArmor rule against
+//   unprivileged user namespaces can stop it); where agy says Auto isn’t available, the turn says so (agy-auto-mode.mjs).
 // - Not here: a subagent’s steps and context, which agy logs on the host, the quota, and a window agy would have to be
 //   asked for. A refused call isn’t followed up, since with the hook the agent goes on after one.
 // server/adapters/antigravity-cli.mjs runs the turn; this module holds what only a host needs.

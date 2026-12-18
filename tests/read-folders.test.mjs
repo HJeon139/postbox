@@ -73,7 +73,7 @@ test('#338 no Always allow for /, home, a dot-folder in home or inside one, a li
 test('#1074 a read in a readable folder asks Postbox, and an edit there asks too', () => {
   const { home, ws, notes } = aHome();
   const event = (name, args) => ({ toolCall: { name, args } });
-  for (const mode of ['auto', 'acceptEdits', 'ask']) {
+  for (const mode of ['acceptEdits', 'ask']) {
     const opts = { mode, folders: [ws], cwd: ws, home };
     const file_path = join(notes, 'a.md');
     assert.deepEqual(decideAgyTool(event('view_file', { AbsolutePath: file_path }), opts), { decision: 'ask', toolName: 'Read', input: { file_path } }, mode);
