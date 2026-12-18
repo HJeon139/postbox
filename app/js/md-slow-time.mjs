@@ -1,0 +1,142 @@
+// When a guarded picture is shown and how long it took to reach the screen (md-slow.mjs).
+//
+// “Reached the screen”: Chromium draws pictures off the page’s own thread, so its frames go on while the screen waits,
+// and only Element Timing says when the picture was on it. Where there’s no Element Timing (WebKit, Firefox), the
+// page’s own thread draws, and the frame after the one that drew it says when.
+
+import { anyway, begun, mine, note, took, unnote } from './md-slow-notes.mjs';
+
+const TIMED = PerformanceObserver.supportedEntryTypes?.includes('element') ?? false;
+
+/**
+ * frameAt: when the frame that draws it began here, and hidesAt the count of hides then. focus: it takes focus once
+ * it’s shown. @typedef {{ url: string, inView?: boolean, frameAt?: number, hidesAt?: number,
+ * entry?: { renderTime: number }, focus?: boolean }} Watch
+ */
+/** @type {WeakMap<HTMLImageElement, Watch>} */
+export const watched = new WeakMap();
+
+/** @param {HTMLImageElement} img */
+// Not its natural size: a browser can give an SVG with only a viewBox none. One that fails is dropped (failed).
+const loaded = (img) => img.complete;
+/**
+ * Out of sight until it’s loaded and in view, even one this page is drawing already or the person drew anyway: then
+ * the frame it’s timed from is the one that draws it. @param {HTMLImageElement} img @param {string} url
+ */
+export function watch(img, url) {
+  watched.set(img, { url });
+  img.setAttribute('elementtiming', 'pb-picture');
+  img.dataset.held = '';
+  img.addEventListener('load', () => check(img), { once: true });
+  img.addEventListener('error', () => failed(img), { once: true });
+  inView.observe(img);
+}
+
+/**
+ * One that couldn’t load wasn’t drawn, so it held nothing: what md-images.mjs says of it stands, and one it asks for
+ * again is shown as it comes, untimed. @param {HTMLImageElement} img
+ */
+function failed(img) {
+  const w = watched.get(img);
+  if (!w) return;
+  done(img);
+  delete img.dataset.held;
+  begun.delete(w.url);
+  if (mine.delete(w.url)) unnote(w.url);
+}
+
+const inView = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    const img = /** @type {HTMLImageElement} */ (e.target);
+    const w = watched.get(img);
+    if (!w) continue;
+    w.inView = e.isIntersecting;
+    check(img);
+  }
+});
+
+/**
+ * Shows a held picture once it’s loaded and in view, noted first, so the note is in storage before any frame can draw
+ * it and a picture never loaded is never noted. Then times it from the start of the frame that draws it: work the page
+ * did before that frame isn’t the picture’s. @param {HTMLImageElement} img
+ */
+function check(img) {
+  const w = watched.get(img);
+  if (!w?.inView || !loaded(img)) return;
+  if (img.dataset.held !== undefined) {
+    // Drawn anyway, its note is another page’s, and stays if it’s slow again.
+    if (!anyway.has(w.url)) {
+      note(w.url);
+      mine.add(w.url);
+    }
+    delete img.dataset.held;
+    if (w.focus) {
+      img.tabIndex = -1;
+      img.focus({ preventScroll: true });
+    }
+  }
+  if (mine.has(w.url) && !begun.has(w.url)) begun.set(w.url, performance.now());
+  if (w.hidesAt === undefined) {
+    w.hidesAt = hides;
+    // Now, not the frame’s own time: that’s when it was due, which a busy page passes.
+    requestAnimationFrame(() => {
+      w.frameAt = performance.now();
+      if (TIMED) decide(img, w);
+      else byFrames(img, w);
+    });
+  }
+}
+
+/** With Element Timing: when it reached the screen, once that’s known. @param {HTMLImageElement} img @param {Watch} w */
+function decide(img, w) {
+  const { entry, frameAt } = w;
+  // Held until it’s in view, so its first paint is on the screen.
+  if (!entry || frameAt === undefined) return;
+  // Hidden meanwhile, its time is the time away: not known, so not held against it.
+  timed(img, w, w.hidesAt === hides ? entry.renderTime - frameAt : 0);
+}
+
+if (TIMED)
+  new PerformanceObserver((list) => {
+    for (const e of /** @type {any[]} */ (list.getEntries())) {
+      const w = e.element instanceof HTMLImageElement ? watched.get(e.element) : undefined;
+      if (!w) continue;
+      // 0 for a picture from another origin that doesn’t allow it: this is after its paint.
+      w.entry = { renderTime: e.renderTime || performance.now() };
+      decide(e.element, w);
+    }
+  }).observe({ type: 'element' });
+
+let hides = 0;
+addEventListener('visibilitychange', () => hides++);
+
+/**
+ * Without Element Timing the page’s own thread draws it, in the frame that starts at frameAt; the first task after that
+ * frame runs once it’s drawn. Again from the next frame if the page was hidden meanwhile. @param {HTMLImageElement} img @param {Watch} w
+ */
+function byFrames(img, w) {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    if (w.hidesAt === hides && !document.hidden) return timed(img, w, performance.now() - (w.frameAt ?? 0));
+    w.hidesAt = hides;
+    requestAnimationFrame(() => {
+      w.frameAt = performance.now();
+      byFrames(img, w);
+    });
+  };
+  port2.postMessage(null);
+}
+
+/** @param {HTMLImageElement} img */
+function done(img) {
+  watched.delete(img);
+  inView.unobserve(img);
+}
+
+/** @param {HTMLImageElement} img @param {Watch} w @param {number} ms */
+function timed(img, w, ms) {
+  done(img);
+  img.dataset.drawn = '';
+  took(w.url, ms);
+}
