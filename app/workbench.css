@@ -1217,10 +1217,11 @@ html.store-down .sidepanel { padding-bottom: 44px; }
 
 /* Only the crumbs give way; every control keeps its size. */
 .topbar > * { flex: none; }
-.topbar > .crumbs { flex: 0 1 auto; }
+.topbar > .crumbs { flex: 1 1 0; min-width: 0; }
 /* The crumbs shorten with an ellipsis rather than run under the controls. */
 .crumbs > * { flex: none; }
-.crumbs > .crumb, .crumbs > .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crumbs > .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crumbs > .title { flex: 0 0 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .topbar[data-drop~="crumb"] .crumbs .up { display: none; }
 /* The room line (#1746): still, dim, and the first to shorten; nothing while something needs you. */
 .crumbs > .room-line { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }

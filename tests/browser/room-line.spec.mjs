@@ -35,10 +35,13 @@ test('a room with open steps reads quiet, then stalled once nothing has run for 
   await synced(page, app);
   const line = page.locator(`.topbar [data-room-line="${t.id}"]`);
   const word = page.locator(`.rail a[href="#/t/${t.id}"] .state-word`);
+  const actionsX = async () => (await page.locator('#conversation-actions').boundingBox())?.x;
+  let quietX;
 
   await test.step('just now, open steps read quiet', async () => {
     await expect(line).toHaveText('Quiet');
     await expect(word).toHaveText(' · idle');
+    quietX = await actionsX();
   });
 
   await test.step('11 minutes on, with nothing run, the room reads stalled', async () => {
@@ -47,6 +50,9 @@ test('a room with open steps reads quiet, then stalled once nothing has run for 
     arrange.setSession(rt, se.id, { finishedAt: Date.now() - 60_000 });
     await expect(line).toHaveText(/^Stalled for 1[01] min: nothing is running or scheduled, and 2 steps are open in ‘Release plan’$/);
     await expect(word).toHaveText(' · stalled');
+    expect(await actionsX(), 'Manage room button stays put when the room line changes').toBe(quietX);
+    const titleClipped = await page.locator('.crumbs > .title').evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(titleClipped, 'room line shortens before the title').toBe(false);
   });
 
   await test.step('a scheduled wake reads waiting, in the top bar, the rail and the agent’s row', async () => {
@@ -54,6 +60,7 @@ test('a room with open steps reads quiet, then stalled once nothing has run for 
     await expect(line).toHaveText(/^Waiting: planner wakes at /);
     await expect(word).toHaveText(' · waiting');
     await expect(page.locator(`#agent-row-${se.id} .wait-line`)).toHaveText(/^wakes itself at /);
+    expect(await actionsX(), 'Manage room button stays put when waiting').toBe(quietX);
   });
 });
 
