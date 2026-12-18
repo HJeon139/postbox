@@ -86,7 +86,7 @@ function commitRow(c, git) {
     h('span.mono.dim', c.sha.slice(0, 7)),
     ' ',
     h('b', c.message || '(no message)'),
-    c.branch ? h('span.small.dim', ` on ${c.branch}${c.head ? ' (its head)' : ''}`) : null,
+    c.branch ? h('span.small.dim', ` on ${c.branch}${c.head && !c.host ? ' (its head)' : ''}`) : null,
     c.left ? h('span.small.dim', ' · no longer on a branch') : null,
     c.overlap ? h('span.small.dim', ' · or a command beside it') : null,
     // Git here can’t say what a host’s commit holds or whether it was pushed (#120); its push, if the stream
