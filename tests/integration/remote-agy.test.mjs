@@ -4,7 +4,8 @@
 // agy allowing a call whose hook fails among it, so a hook that didn’t reach the person would show here as a command that ran.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
@@ -30,11 +31,36 @@ async function gemini(m, postboxes, { store = new Store(null), mode = 'auto', to
   });
 }
 
-/** The folders agy started in on the host, one a conversation, and what’s left in each. */
-const startFolders = (m) =>
-  readdirSync(join(m.home, 'postbox-work'))
+/**
+ * The folders agy started in on the host, one a conversation, and what’s left in each. The host removes such a folder
+ * once it’s empty (cleanup-plugin.mjs), which can fall between the list and the read of it: one gone is empty. It did,
+ * once in a full check on main (ENOENT, scandir). @param {any} m @param {(dir: string) => string[]} [read]
+ */
+const startFolders = (m, read = readdirSync) =>
+  read(join(m.home, 'postbox-work'))
     .filter((f) => f.startsWith('agy.'))
-    .map((f) => readdirSync(join(m.home, 'postbox-work', f)));
+    .map((f) => {
+      try {
+        return read(join(m.home, 'postbox-work', f));
+      } catch (e) {
+        if (/** @type {any} */ (e).code === 'ENOENT') return [];
+        throw e;
+      }
+    });
+
+test('a start folder the host removes between the scan’s list and its read counts as empty', () => {
+  const home = mkdtempSync(join(tmpdir(), 'pb-agy-scan-'));
+  const work = join(home, 'postbox-work');
+  mkdirSync(join(work, 'agy.pe_1.se_1'), { recursive: true });
+  // The host’s sweep, at the worst moment: just after the list.
+  const read = (/** @type {string} */ dir) => {
+    const names = readdirSync(dir);
+    if (dir === work) rmSync(join(work, 'agy.pe_1.se_1'), { recursive: true });
+    return names;
+  };
+  assert.deepEqual(startFolders({ home }, read), [[]]);
+  rmSync(home, { recursive: true });
+});
 
 const run = async (m, p, text) => {
   const s = await started(m, p, text);
