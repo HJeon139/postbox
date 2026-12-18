@@ -1,0 +1,62 @@
+// #1746 (designs/508/1746-waiting-states.md, “One wake for stalled work”): a room with open progress steps and nothing
+// run for 10 minutes wakes the agent that posted the oldest open block, once per block until the block changes.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkStalls } from '../server/stall-wakes.mjs';
+import * as arrange from './arrange.mjs';
+import { settle, setup } from './side-threads-fixture.mjs';
+
+const MIN = 60_000;
+const steps = (/** @type {string} */ second) => [
+  { id: 'a', label: 'Build', state: 'done' },
+  { id: 'b', label: 'Test', state: second },
+  { id: 'c', label: 'Ship', state: 'pending' },
+];
+/** The wakes Postbox sent an agent for stalled work. @param {any} rt @param {string} sessionId */
+const stallWakes = (rt, sessionId) => rt.delivery.inbox(sessionId).filter((/** @type {any} */ e) => e.source === 'check' && e.text === 'Stalled work');
+
+/** A room where alpha posted ‘Release plan’ with open steps, and the time it was posted. */
+function room() {
+  const f = setup();
+  const block = { id: 'plan', type: 'progress', version: 1, title: 'Release plan', fallback: 'Release plan', steps: steps('stalled') };
+  const it = arrange.post(f.rt, f.t.id, { kind: 'block', sessionId: f.alpha.id, handle: 'alpha', valid: true, block });
+  return { ...f, it, block, at: Date.now() };
+}
+
+test('a room stalled for 10 minutes wakes the open block’s agent once, naming the block', async () => {
+  const { rt, alpha, beta, at } = room();
+  assert.equal(checkStalls(rt, at + 5 * MIN).length, 0, 'not before 10 minutes');
+  checkStalls(rt, at + 11 * MIN);
+  const [wake, ...more] = stallWakes(rt, alpha.id);
+  assert.equal(more.length, 0, 'one wake');
+  assert.match(wake.message.text, /Nothing in this room has run for 10 minutes, and your progress block ‘Release plan’ \(plan\) still has open steps/);
+  assert.equal(stallWakes(rt, beta.id).length, 0, 'not the agent that didn’t post it');
+  await settle(rt);
+});
+
+test('two stalls on an unchanged block give one wake; an update to the block between them gives two', async () => {
+  const { rt, t, alpha, it, block, at } = room();
+  checkStalls(rt, at + 11 * MIN);
+  await settle(rt);
+  checkStalls(rt, at + 40 * MIN);
+  assert.equal(stallWakes(rt, alpha.id).length, 1, 'an unchanged block wakes no one again');
+  arrange.setItem(rt, t.id, it.id, { block: { ...block, steps: steps('running') } });
+  checkStalls(rt, at + 60 * MIN);
+  assert.equal(stallWakes(rt, alpha.id).length, 2, 'the updated block wakes its agent again');
+  await settle(rt);
+});
+
+test('a room waiting on a scheduled wake, or with every step closed, wakes no one', async () => {
+  const waiting = room();
+  waiting.rt.schedule(waiting.beta.id, { inMs: 3 * 3600_000, note: 'check the release' });
+  checkStalls(waiting.rt, waiting.at + 11 * MIN);
+  assert.equal(stallWakes(waiting.rt, waiting.alpha.id).length, 0, 'a scheduled wake is waiting, not stalled');
+  const done = room();
+  const closed = done.block.steps.map((s) => ({ ...s, state: 'done' }));
+  arrange.setItem(done.rt, done.t.id, done.it.id, { block: { ...done.block, steps: closed } });
+  checkStalls(done.rt, done.at + 11 * MIN);
+  assert.equal(stallWakes(done.rt, done.alpha.id).length, 0, 'no open step, no wake');
+  for (const id of waiting.rt.timers.keys()) clearTimeout(waiting.rt.timers.get(id));
+  await settle(waiting.rt);
+});
