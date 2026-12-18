@@ -53,14 +53,15 @@ const whyFailed = (rt, se, child) =>
 
 /**
  * What the child said last in its own thread: its result. After a turn that only wrote, which may be its result or no more
- * than thanks, what it said before it too. @param {any} rt @param {any} se @param {any} child @returns {string}
+ * than thanks, what it said before it too, and the id of its last.
+ * @param {any} rt @param {any} se @param {any} child @returns {{ said: string, saidId: string | null }}
  */
 function lastWords(rt, se, child) {
   const own = (/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && String(i.text ?? '').trim();
   const said = rt.store.pending.items(child.topicId).filter(own);
   const last = said.at(-1);
   const worked = said.findLast((/** @type {any} */ i) => !child.wrote?.includes(i.turnId));
-  return [...new Set([worked, last])].flatMap((i) => (i ? [i.text] : [])).join('\n\n');
+  return { said: [...new Set([worked, last])].flatMap((i) => (i ? [i.text] : [])).join('\n\n'), saidId: last?.id ?? null };
 }
 
 const HOW = Object.freeze({
@@ -109,14 +110,16 @@ export async function closeChild(rt, se, persona, how, why = '') {
     const work = workText(left, child.place) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
-    const said = lastWords(rt, se, child);
+    const { said, saidId } = lastWords(rt, se, child);
     turnAway(rt, se, child);
     const state = how === 'quiet' || how === 'ended' ? 'stopped' : how;
     const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
-    const result = () => `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${words}${work}${stillOwed(rt, child)}`;
+    const head = HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? '';
+    const rest = `${work}${stillOwed(rt, child)}`;
+    const result = () => `${head}${words}${rest}`;
     // One of several its parent started together is told of with the rest, once the last has ended (child-batch.mjs).
     const told =
-      batchEnd(rt, child, { how, why, state, text: how === 'quiet' ? '' : result() }) ||
+      batchEnd(rt, child, { how, why, state, head, said, saidId, rest }) ||
       how === 'quiet' ||
       !rt.store.pending.session(child.by) ||
       answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files });

@@ -6,6 +6,8 @@
 // wasn’t covered first. Its line and its siblings’ are in the thread of the message their parent started them from.
 
 import { randomUUID } from 'node:crypto';
+import { SENDING } from '../shared/limits.mjs';
+import { partEnd } from '../shared/text-parts.mjs';
 
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
@@ -16,7 +18,7 @@ const starting = new Set();
 /**
  * start_agent with `tasks`: one child for each, in order, with the rest of the call’s options.
  * @param {any} rt @param {string} sessionId @param {any} turn @param {Record<string, any>} args
- * @param {(args: Record<string, any>, batch: { id: string, index: number }) => Promise<{ ok: boolean, message: string, name?: string, on?: string, topicId?: string }>} startOne
+ * @param {(args: Record<string, any>, batch: { id: string, index: number, tasks: number }) => Promise<{ ok: boolean, message: string, name?: string, on?: string, topicId?: string }>} startOne
  */
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
@@ -33,7 +35,7 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   let topicId = '';
   try {
     for (const [index, task] of list.entries()) {
-      const one = await startOne({ ...rest, task }, { id, index });
+      const one = await startOne({ ...rest, task }, { id, index, tasks: list.length });
       if (one.ok && one.name) {
         names.push(one.name);
         on ||= one.on ?? '';
@@ -68,18 +70,31 @@ const WHY = (/** @type {any} */ end) =>
 /**
  * A child of a batch has ended: what its parent would have heard is kept on its line, and the last to end sends them all.
  * True when it’s one of a batch, so nothing else is sent. @param {any} rt @param {any} child  its record
- * @param {{ how: string, why?: string, text: string, state: string }} end
+ * @param {{ how: string, why?: string, state: string, head: string, said: string, saidId: string | null, rest: string }} end
+ *   head: how it ended; said: its last words, from the item saidId; rest: where its work is
  */
 export function batchEnd(rt, child, end) {
   if (!child.batch || !child.lineId) return false;
-  const { how, why, text, state } = end;
-  rt.threads.patchItem(child.topicId, child.lineId, { state, held: { how, why: why ?? '', text } });
+  const { state, why, ...held } = end;
+  rt.threads.patchItem(child.topicId, child.lineId, { state, held: { ...held, why: why ?? '' } });
   settleBatch(rt, { topicId: child.topicId, id: child.batch.id }, child.by, child.replyTo);
   return true;
 }
 
 /**
+ * One agent’s part of the result. Its words are cut to its share of one message, with where the rest is, so ten long
+ * results don’t make a prompt a harness can’t take: an argument past 128 KiB is refused on Linux.
+ * @param {any} e @param {number} share
+ */
+function partOf(e, share) {
+  const { said, saidId } = e;
+  const cut = said.length > share ? `${said.slice(0, partEnd(said, share))}… (cut${saidId ? `; read_message { id: "${saidId}" } has the rest` : ''})` : said;
+  return `${e.head}${said ? `\n\nWhat it said last:\n\n${cut}` : '\n\nIt said nothing.'}${e.rest}`;
+}
+
+/**
  * Each line says how many have ended; once all have, and none is still being started, their parent hears them in one.
+ * Its parent stopped, it hears what had ended before, without being woken; gone, nobody is told.
  * @param {any} rt @param {{ topicId: string, id: string } | null} at @param {string} [by] @param {string} [replyTo]
  */
 function settleBatch(rt, at, by, replyTo) {
@@ -89,21 +104,29 @@ function settleBatch(rt, at, by, replyTo) {
   for (const l of all) rt.threads.patchItem(at.topicId, l.id, { batch: { ...l.batch, ended: over.length, of: all.length } });
   if (over.length < all.length || starting.has(at.id) || !by) return;
   // Read before they’re cleared: an item pending its write is patched in place.
-  const ends = over.map((/** @type {any} */ l) => ({ handle: l.handle, ...l.held }));
+  const ends = over.map((/** @type {any} */ l) => ({ handle: l.handle, task: l.batch.index + 1, ...l.held }));
   for (const l of all) rt.threads.patchItem(at.topicId, l.id, { held: null });
-  // Its parent was stopped, which its next turn says, or has gone: nobody is told.
-  if (ends.some((e) => e.how === 'quiet') || !rt.store.pending.session(by)) return;
-  const missed = ends.flatMap((e, i) => (e.how === 'done' ? [] : [`task ${i + 1}, ${e.handle} (${WHY(e)})`]));
+  const told = ends.filter((e) => e.how !== 'quiet');
+  if (!told.length || !rt.store.pending.session(by)) return;
+  const tasks = all[0]?.batch.tasks ?? all.length;
+  const started = new Set(ends.map((e) => e.task));
+  const never = Array.from({ length: tasks }, (_, i) => i + 1).filter((i) => !started.has(i));
+  const missed = [
+    ...ends.flatMap((e) => (e.how === 'done' ? [] : [`task ${e.task}, ${e.handle} (${WHY(e)})`])),
+    ...never.map((i) => `task ${i} (it didn’t start)`),
+  ];
   const head = missed.length
-    ? `All ${all.length} agents you started together have ended. Not covered: ${missed.join('; ')}. Start those again, or do them yourself.`
-    : `All ${all.length} agents you started together have finished their tasks.`;
-  const each = ends.map((e, i) => `## Task ${i + 1}: ${e.handle}\n\n${e.text}`);
+    ? `All ${tasks} agents you started together have ended. Not covered: ${missed.join('; ')}. Start those again, or do them yourself.`
+    : `All ${tasks} agents you started together have finished their tasks.`;
+  const share = Math.floor(SENDING.message / told.length);
+  const each = told.map((e) => `## Task ${e.task}: ${e.handle}\n\n${partOf(e, share)}`);
   rt.delivery.send({
     sessionId: by,
     threadId: replyTo,
-    source: 'result',
+    // The person stopped its parent: it reads these at its next turn, and isn’t woken for them.
+    source: told.length < ends.length ? 'notice' : 'result',
     text: [head, ...each].join('\n\n'),
-    from: ends.at(-1)?.handle,
+    from: told.at(-1)?.handle,
     retryId: `batch:${at.id}`,
   });
 }
