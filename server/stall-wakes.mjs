@@ -3,7 +3,8 @@
 // block with open steps, with a `check` entry as #1975’s wakes use. It goes to an agent, never the person, and once per
 // block until the block changes: each wake is a paid turn while the person may be away. Functions take the Runtime first.
 
-import { openSteps, roomLine, STALL_MS } from '../shared/room-line.mjs';
+import { markedItemsOf } from '../shared/marked-items.mjs';
+import { roomLine, STALL_MS } from '../shared/room-line.mjs';
 
 /** How often Postbox looks for a stalled room, and the oldest quiet gap still woken (stops upgrade/restart floods). */
 const STALL_POLL_MS = 60_000;
@@ -42,10 +43,16 @@ export function checkStalls(rt, now = Date.now()) {
   if (!rt.store.writable) return [];
   if (!woken.has(rt)) woken.set(rt, new Map());
   const threads = Object.values(rt.store.pending.threads());
-  const sent = [];
+  const byParent = new Map();
   for (const t of threads) {
-    if (t.parentId) continue; // a side or topic thread’s work is its conversation’s, read with it below
-    const e = wakeFor(rt, [t, ...threads.filter((x) => x.parentId === t.id)], now);
+    const pid = t.parentId || '';
+    let list = byParent.get(pid);
+    if (!list) byParent.set(pid, (list = []));
+    list.push(t);
+  }
+  const sent = [];
+  for (const t of byParent.get('') ?? []) {
+    const e = wakeFor(rt, [t, ...(byParent.get(t.id) ?? [])], now);
     if (e) sent.push(e);
   }
   return sent;
@@ -67,8 +74,8 @@ function wakeFor(rt, family, now) {
   const booted = startedAt.get(rt);
   const quick = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
   if (quick.kind !== 'quiet' || quiet < STALL_MS || quiet > MAX_STALL_AGE || (booted !== undefined && last + STALL_MS <= booted)) return null;
-  // The conversation’s own blocks first, then each child thread’s, oldest first within each.
-  const open = lists.flatMap((l) => l.items.filter((/** @type {any} */ it) => openSteps(it) > 0).map((it) => ({ it, threadId: l.threadId })));
+  // The conversation’s own blocks first, then each child thread’s, oldest first within each, from the mark index.
+  const open = lists.flatMap((l) => markedItemsOf(l.items, 'progress').map((it) => ({ it, threadId: l.threadId })));
   const owner = (/** @type {any} */ it) => {
     const se = sessions.find((/** @type {any} */ s) => s.id === it.sessionId);
     return se && !(se.stoppedAt && se.stoppedAt >= last) ? se : null;
