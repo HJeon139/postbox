@@ -86,21 +86,24 @@ function commitRow(c, git) {
     h('span.mono.dim', c.sha.slice(0, 7)),
     ' ',
     h('b', c.message || '(no message)'),
-    c.branch ? h('span.small.dim', ` on ${c.branch}`) : null,
+    c.branch ? h('span.small.dim', ` on ${c.branch}${c.head ? ' (its head)' : ''}`) : null,
     c.left ? h('span.small.dim', ' · no longer on a branch') : null,
     c.overlap ? h('span.small.dim', ' · or a command beside it') : null,
     // Git here can’t say what a host’s commit holds or whether it was pushed (#120); its push, if the stream
     // reported one, is listed.
     c.host
       ? null
-      : [
-          ' · ',
-          c.files.length ? [plural(c.files.length, 'file'), ' ', signedEl(c.added, c.deleted)] : 'files unknown',
-          ' ',
-          h('span.status-tag', { class: pushed ? 'ws-pushed' : 'ws-committed' }, git ? (pushed ? 'Pushed' : 'Not pushed') : '…'),
-        ],
+      : [' · ', c.files.length ? [plural(c.files.length, 'file'), ' ', signedEl(c.added, c.deleted)] : 'files unknown', ' ', pushStatus(c, pushed, git)],
     h('span.small.dim', ` · ${who(c)} · ${timeOf(c.at)}`),
   );
+}
+
+/** Where a commit stands: pushed, only here for over a day (#718), or not pushed yet. */
+function pushStatus(c, pushed, git) {
+  if (!git) return h('span.status-tag.ws-committed', '…');
+  if (pushed) return h('span.status-tag.ws-pushed', 'Pushed');
+  if (c.localOnly) return h('span.status-tag.ws-failed', 'Only here for over a day');
+  return h('span.status-tag.ws-committed', 'Not pushed');
 }
 
 function pushRow(p) {

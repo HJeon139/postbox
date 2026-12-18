@@ -1,0 +1,67 @@
+// The Work view’s version-control list says which commits live only on this computer for over a day, and which
+// commit is a branch’s head (#718). A real repository with no remote, and a commit the ledger dates three days ago,
+// beside one it dates now. Every case runs at 1280 and at 375 px.
+
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { SIZES } from './work-pane.mjs';
+
+const DAY = 24 * 60 * 60 * 1000;
+/** @type {Awaited<ReturnType<typeof startPostbox>>} */
+let app;
+let conv;
+let repo = '';
+
+const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+
+test.beforeAll(async () => {
+  repo = mkdtempSync(join(tmpdir(), 'pb-local-only-'));
+  git('init', '-q', '-b', 'feat');
+  const shas = [];
+  for (const name of ['old', 'new']) {
+    writeFileSync(join(repo, `${name}.txt`), name);
+    git('add', '.');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', `${name} commit`);
+    shas.push(git('rev-parse', 'HEAD'));
+  }
+  app = await startPostbox('work-local-only');
+  const { rt, store } = app;
+  const project = Object.values(store.state.projects)[0];
+  const persona = rt.createPersona({ handle: 'builder' });
+  conv = rt.createThread({ projectId: project.id, title: 'Local only', personaIds: [persona.id] });
+  const se = arrange.sessionsIn(rt, conv.id).find((x) => x.personaId === persona.id);
+  const turn = { kind: 'turn', id: 'tu_local', handle: 'builder', sessionId: se.id, at: Date.now() };
+  store.emit('work.add', { convId: conv.id, entry: turn });
+  const commit = (id, sha, message, at) => ({
+    kind: 'commit', id, sha, branch: 'feat', cwd: repo, handle: 'builder', turnId: turn.id, at, message, files: [], added: 0, deleted: 0,
+  }); // biome-ignore format: one record per line
+  store.emit('work.add', { convId: conv.id, entry: commit('wk_old', shas[0], 'old commit', Date.now() - 3 * DAY) });
+  store.emit('work.add', { convId: conv.id, entry: commit('wk_new', shas[1], 'new commit', Date.now()) });
+});
+test.afterAll(async () => {
+  await app?.stop();
+  rmSync(repo, { recursive: true, force: true });
+});
+failOnPageErrors(test);
+test.use({ colorScheme: 'light' });
+
+for (const size of SIZES) {
+  test(`#718 an old unpushed commit says it’s only here, and the newest on a branch is its head, at ${size.width} px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto(`${app.origin}/#/t/${conv.id}?work`);
+    await synced(page, app);
+    await page.getByRole('complementary', { name: 'Work' }).getByRole('button', { name: 'Full screen' }).click();
+    const vcs = page.locator('.workpane.pane-full #work-vcs');
+    const old = vcs.locator('li', { hasText: 'old commit' });
+    const recent = vcs.locator('li', { hasText: 'new commit' });
+    await expect(old.locator('.status-tag')).toHaveText('Only here for over a day');
+    await expect(recent.locator('.status-tag')).toHaveText('Not pushed');
+    await expect(recent).toContainText('on feat (its head)');
+    await expect(old).not.toContainText('(its head)');
+  });
+}
