@@ -120,3 +120,20 @@ test('9.7 more comments left than a send’s parts can hold go as a send of thei
   );
   assert.equal(d.comments.length, 0);
 });
+
+test('9.7 comments written since a send stopped go in its parts left, when they hold them, so it wakes its agents once', async () => {
+  const { d, sent, one, values } = draft(450, { fails: 2 });
+  await sendInParts(d, values(), one, () => {}, 1);
+  d.comments.push({ line: 2, text: 'Written since.' });
+  await sendInParts(d, { ...values(), verdict: verdictOf(d, false) }, one, () => {}, 1);
+  assert.deepEqual(
+    sent.map((v) => [v.part.n, v.part.of, v.comments.length]),
+    [
+      [1, 3, 200],
+      [2, 3, 200],
+      [3, 3, 51],
+    ],
+  );
+  assert.equal(new Set(sent.map((v) => v.part.send)).size, 1, 'one send');
+  assert.equal(d.comments.length, 0);
+});

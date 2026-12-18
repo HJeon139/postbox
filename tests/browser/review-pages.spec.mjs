@@ -162,7 +162,7 @@ test('9.4 a draft of 120 open comments loading while others land, finish and com
   await expect(r.block.locator('[data-thread="critic-3"]')).toContainText('Resolved');
 });
 
-test('9.7 a send that stopped partway goes on by itself when the review is opened again, as the same send', async ({ page }) => {
+test('9.7 a send that stopped partway goes on by itself when the review is opened again, as the same send, with what was written since', async ({ page }) => {
   const r = await room.open(page, 'Resumed', { content: lines(40) });
   const id = r.itemOf().id;
   const comments = Array.from({ length: 450 }, (_v, i) => ({ line: 1 + (i % 40), text: `Note ${i}.` }));
@@ -185,9 +185,15 @@ test('9.7 a send that stopped partway goes on by itself when the review is opene
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect(r.block.locator('.rv-said')).toContainText('250 draft comments');
   cut = false;
+  // A comment written since, as by another tab: it goes in the send's parts left, which hold it.
+  await page.evaluate((key) => {
+    const draft = JSON.parse(localStorage.getItem(key) ?? '{}');
+    draft.comments.push({ line: 3, text: 'Written since.' });
+    localStorage.setItem(key, JSON.stringify(draft));
+  }, `pb-review-draft-${id}`);
   await again(r, page, room.app);
   await expect(r.block.locator('.rv-said')).not.toContainText('draft comment');
-  await expect.poll(() => threadsIn(r)).toBe(450);
+  await expect.poll(() => threadsIn(r)).toBe(451);
   expect(parts.map((p) => p.slice(1))).toEqual([
     [1, 3],
     [2, 3],
