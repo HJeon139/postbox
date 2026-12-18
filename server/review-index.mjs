@@ -70,6 +70,8 @@ export class ReviewIndex {
   addressed = new Map();
   /** Each starter’s that are outdated, by the revision their text went from. @type {Map<string, Map<number, number>>} */
   outdated = new Map();
+  /** Each starter’s outdated threads themselves, which a re-review reads without going through the review (#2217). @type {Map<string, Set<Thread>>} */
+  outdatedOf = new Map();
   /** How many of those started on each revision are resolved, and how many outdated. @type {Map<number, [resolved: number, outdated: number]>} */
   settled = new Map();
   /** Where each revision’s line is. @type {Map<number, Span>} */
@@ -176,7 +178,8 @@ export class ReviewIndex {
   }
 
   /** Counts a thread where it is now, or takes it back before it changes. @param {Thread} thread @param {1 | -1} by */
-  #count({ status, by: starter, on, started }, by) {
+  #count(thread, by) {
+    const { status, by: starter, on, started } = thread;
     count(this.counts, status, by);
     if (status === 'addressed') count(this.addressed, starter, by);
     if (status === 'resolved' || status === 'outdated') {
@@ -185,6 +188,10 @@ export class ReviewIndex {
       settled[status === 'resolved' ? 0 : 1] += by;
     }
     if (status !== 'outdated') return;
+    const of = this.outdatedOf.get(starter) ?? new Set();
+    this.outdatedOf.set(starter, of);
+    if (by > 0) of.add(thread);
+    else of.delete(thread);
     const went = this.outdated.get(starter) ?? new Map();
     this.outdated.set(starter, went);
     count(went, on, by);
