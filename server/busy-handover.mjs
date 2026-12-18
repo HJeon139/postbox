@@ -19,9 +19,10 @@ const task = (handle) =>
 /**
  * Once the note is said: a minute on, if the same turn still runs, its agent started no helper meanwhile, and messages
  * still wait, a helper answers each. @param {any} rt @param {string} sessionId @param {any} turn
+ * @param {number} told  when, read before it was said: an agent that starts a helper as it reads it, in the same turn of
+ *   the event loop, started it after the note, and a clock read later could put it before
  */
-export function afterNote(rt, sessionId, turn) {
-  const told = Date.now();
+export function afterNote(rt, sessionId, turn, told) {
   const timer = setTimeout(() => {
     rt.watchdogs.delete(timer);
     void answerFor(rt, sessionId, turn, told);

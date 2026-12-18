@@ -40,8 +40,10 @@ function tell(rt, sessionId) {
   const waiting = rt.delivery.waiting(sessionId).filter((/** @type {any} */ e) => e.source !== 'notice');
   if (!waiting.length) return;
   turns.delete(sessionId);
+  // Read before it’s said: an agent may start its own helper as it reads it, within the same millisecond.
+  const told = Date.now();
   b.say(words(waiting));
-  afterNote(rt, sessionId, b.turn);
+  afterNote(rt, sessionId, b.turn, told);
 }
 
 /** A message that starts to wait for an agent at work may be what there is to tell it. @param {any} rt */
