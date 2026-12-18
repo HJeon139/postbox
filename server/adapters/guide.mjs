@@ -11,6 +11,7 @@ import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
 import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
+import { givenOf, moreOf, TURN_COMMENTS } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
@@ -406,9 +407,6 @@ const lateQuestion = (q) => `It answers your AskUserQuestion “${q.text}”: ${
 
 const BACKGROUND = '[Postbox] Background for this turn: what waited for it and what happened since your last one. The request above is your task.';
 
-/** The most review comments one turn gives in full: past them, each send says where its others are read (#2217). */
-const TURN_COMMENTS = 50;
-
 /**
  * One event as its agent reads it: what the person did in a block, or another agent’s review of it. last: whether it’s
  * the newest of a turn’s, which alone carries what to do next. left: how many review comments the turn still gives in
@@ -446,21 +444,6 @@ function eventBody(event, last = true, left = { n: TURN_COMMENTS }) {
     .filter(Boolean)
     .join('\n');
 }
-
-/**
- * Of a review’s comments, those the turn gives in full, and how many it doesn’t. @param {any} event @param {{ n: number }} left
- * @returns {{ given: any[], more: number }}
- */
-function givenOf(event, left) {
-  const all = event.values.comments.filter((/** @type {any} */ c) => c && typeof c === 'object');
-  const given = all.slice(0, Math.max(0, left.n));
-  left.n -= given.length;
-  return { given, more: all.length - given.length };
-}
-
-/** Where a send’s comments the turn didn’t give are read: its line, which keeps them. @param {any} event @param {number} more */
-const moreOf = (event, more) =>
-  `${more.toLocaleString('en-US')} more ${more === 1 ? 'comment' : 'comments'} of this send: read_message { id: "${event.line ?? event.blockId}" } has ${more === 1 ? 'it' : 'them'}.`;
 
 function formatBody(message, pathOf) {
   switch (message.kind) {
