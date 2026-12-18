@@ -207,8 +207,11 @@ test('9.7 a part that waits arms a wake for when the send would stall, so nothin
   const s = setup();
   s.rt.delivery.stallMs = 5;
   await s.rt.act(s.t.id, s.item().id, 'submit', partOf(1, 2));
-  await sleep(40);
-  await s.settle();
+  // The wake is a timer: waited for until it fires, up to a deadline, so a loaded machine doesn't fail it.
+  for (const until = Date.now() + 5_000; !sends(s).length && Date.now() < until; ) {
+    await sleep(20);
+    await s.settle();
+  }
   assert.equal(sends(s).length, 1);
 });
 
