@@ -150,3 +150,11 @@ test('each agent’s words are cut to its share of one message, with where the r
   assert.match(text, /y… \(cut; read_message \{ id: "it_\w+" \} has the rest\)/);
   assert.match(text, /Short\./);
 });
+
+test('start_agent’s own description says several parts go in one call as tasks', async () => {
+  // Where a model reads first, beside “one per part”, rather than only in a property’s note. In a run on 18 December 2026 a
+  // parent made three calls for three parts, though there it held a schema from before `tasks` existed.
+  const { AGENT_TOOL_DEFS } = await import('../../shared/mcp-tools-agents.mjs');
+  const start = AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent');
+  assert.match(String(start?.description), /Several parts go in one call as `tasks`/);
+});
