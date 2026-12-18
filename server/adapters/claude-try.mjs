@@ -7,7 +7,7 @@ import { CLAUDE_CODE_CAPABILITIES } from './claude-code-remote.mjs';
 import { exitFailure, resultError } from './claude-result.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
 import { effortOf, HOST_SOURCES, modelOf } from './setup.mjs';
-import { notItsModel, runTry, TRY_PROMPT, tryContext, tryPersona } from './try-run.mjs';
+import { notItsModel, runTry, tryOf } from './try-run.mjs';
 
 /** @param {any} persona */
 export const claudeTryArgs = (persona) => [
@@ -39,13 +39,12 @@ const signedOut = (result) => Object.entries(CLAUDE_CODE_CAPABILITIES.remote.sig
  * @param {{ bin: string, spawn: any, kill: any, list: any }} adapter @param {string} model @param {import('./try-run.mjs').TryOn} on
  */
 export function tryClaude({ bin, spawn, kill, list }, model, on) {
-  const persona = tryPersona(model);
-  const ctx = tryContext(persona, on.signal);
+  const { persona, ctx, prompt } = tryOf(model, on);
   const mapper = createStreamMapper(ctx, { effort: persona.effort });
   const cli = { name: 'Claude Code', spawnImpl: on.spawnOnHost?.() ?? spawn, bin, args: claudeTryArgs(persona), kill, list };
   return runTry(cli, on, ctx, {
-    input: TRY_PROMPT,
+    input: prompt,
     read: (e) => mapper.push(e),
     end: (code, stderr) => (signedOut(mapper.result) ? notItsModel(new Error(resultError(mapper.result) ?? undefined)) : exitFailure(mapper, code, stderr)),
-  });
+  }).then(() => ctx.said);
 }

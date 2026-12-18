@@ -3,6 +3,8 @@
 export const CHILD_PENDING = {
   // Temporary agents (#1614): who is one, whose, and what it may do, all decide a start, a close or a turn’s grant, and
   // each may have been made, changed or removed behind a held commit.
+  // The asking agent, and its harness, decide where its advisor runs (child-advisor.mjs).
+  'child-advisor.mjs': ['askAdvisor', 'askAdvisor'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',

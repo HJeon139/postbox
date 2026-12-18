@@ -8,6 +8,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { amendMessage } from './amend-message.mjs';
 import { readApp } from './app-publish.mjs';
 import { bringToConversation } from './bring.mjs';
+import { askAdvisor } from './child-advisor.mjs';
 import { isChild, noCard } from './child-asks.mjs';
 import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
@@ -61,6 +62,7 @@ export function toolsFor(rt, sessionId, turn = null) {
     open_topic: (args) => openTopic(rt, sessionId, args),
     start_agent: (args) => startAgent(rt, sessionId, turn, args),
     stop_agent: (args) => stopAgent(rt, sessionId, args),
+    ask_advisor: (args) => askAdvisor(rt, sessionId, turn, args),
     bring_to_conversation: (args = {}) => bringToConversation(rt, sessionId, turn, args),
     read_conversation(args = {}) {
       try {
