@@ -15,6 +15,7 @@ import { answeredAlready, httpError, refuseRetired } from './helpers.mjs';
 import { REACT } from './reactions.mjs';
 import { changeByPerson } from './review-change.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
+import { armStall } from './review-stall.mjs';
 import { STATUS, setThreadStatus, settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
@@ -193,7 +194,9 @@ function submitReview(rt, threadId, itemId, answer) {
           const next = early ? null : nextTurn(rt.apps, threadId, { ...it, ...whole });
           put({ ...whole, ...next?.patch });
           settlePast(rt, { ...it, ...whole });
-          return told(rt, threadId, it, { event, voice, action: 'submit', ask: next?.ask });
+          const said = told(rt, threadId, it, { event, voice, action: 'submit', ask: next?.ask });
+          if (early) armStall(rt, it.sessionId);
+          return said;
         },
       };
     },

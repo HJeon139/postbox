@@ -2,6 +2,12 @@
 // stored whole as it arrives, and the review’s agents woken once, by the last, which carries the verdict
 // (server/review-parts.mjs holds the earlier ones back).
 
+/**
+ * How long a send’s parts wait for the rest of it: past this with no part coming, they go to its agents as they stand,
+ * told the rest didn’t come (the owner, 17 December 2026). The page sends the rest when the review is opened again.
+ */
+export const STALL_MS = 10 * 60_000;
+
 /** The most comments one request sends: a longer send goes in parts of this many. */
 export const SEND_PART = 200;
 /** The most parts one send has: 1,000 comments a part’s worth of times over. */

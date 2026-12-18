@@ -47,6 +47,7 @@ import { SAME_ORIGIN_ONLY } from './review-files.mjs';
 import { moveReviews } from './review-pass.mjs';
 import { servedRevision } from './review-revisions.mjs';
 import { servedReview } from './review-route.mjs';
+import { rearmStalls } from './review-stall.mjs';
 import { roomFileRoute } from './room-files.mjs';
 import { installRunClock, runClockOn } from './run-clock-install.mjs';
 import { httpError, Runtime } from './runtime.mjs';
@@ -164,6 +165,7 @@ export async function start({
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
   startupPass('setting the schedules again', () => rt.rearmSchedules());
+  startupPass('waking the agents of review sends that may stall', () => rearmStalls(rt));
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
   startupPass('expiring the permission cards', () => rt.expireStalePermissions());
   startupPass('expiring the commands', () => rt.work.expireStale());

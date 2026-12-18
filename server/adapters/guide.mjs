@@ -9,6 +9,7 @@ import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
+import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
@@ -478,7 +479,8 @@ function formatBody(message, pathOf) {
       // The instructions that follow a send come once, after the newest.
       {
         const left = { n: TURN_COMMENTS };
-        return [...(message.earlier ?? []).map((e) => eventBody(e, false, left)), eventBody(message.event, true, left)].join('\n\n');
+        const all = [...(message.earlier ?? []), message.event];
+        return [...all.slice(0, -1).map((e) => eventBody(e, false, left)), eventBody(message.event, true, left), ...partsNote(all)].join('\n\n');
       }
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given

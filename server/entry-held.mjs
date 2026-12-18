@@ -2,11 +2,17 @@
 // uploads (#2064, arriving-uploads.mjs), or a part of the person’s long review send whose last hasn’t come (#2217,
 // review-parts.mjs).
 
+import { STALL_MS } from '../shared/review-parts.mjs';
 import { waitsForFile } from './arriving-uploads.mjs';
 import { waitsForParts } from './review-parts.mjs';
 
-/** @param {{ store: any, waiting: (sessionId: string) => any[] }} delivery @param {any} e */
-export const heldBack = (delivery, e) => waitsForFile(delivery.store, e) || waitsForParts(e, delivery.waiting(e.sessionId));
+/**
+ * @param {{ store: any, waiting: (sessionId: string) => any[], now?: () => number, stallMs?: number }} delivery  now and
+ *   stallMs: a test’s clock and stall, else the wall’s and STALL_MS @param {any} e
+ */
+export const heldBack = (delivery, e) =>
+  waitsForFile(delivery.store, e) ||
+  waitsForParts(e, delivery.waiting(e.sessionId), { now: delivery.now?.() ?? Date.now(), stall: delivery.stallMs ?? STALL_MS });
 
 /**
  * What waits for an agent that a turn can take: what the notes that a message waits, the busy nudge and the run clock

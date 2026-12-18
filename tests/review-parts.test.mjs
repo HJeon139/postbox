@@ -11,6 +11,7 @@ import { newerElsewhere } from '../server/newer-waiting.mjs';
 import { clockAction } from '../server/run-clock.mjs';
 import { waitingText } from '../server/waiting-list.mjs';
 import { buildEvent } from '../shared/events.mjs';
+import { STALL_MS } from '../shared/review-parts.mjs';
 import { reviewItem } from './review-item.mjs';
 import { base, setup, sleep } from './review-rereview-fixture.mjs';
 
@@ -164,4 +165,41 @@ test('9.7 a part that waits for the rest doesn’t ring the busy nudge in a long
   await s.rt.act(s.t.id, s.item().id, 'submit', partOf(2, 2));
   s.rt.bus.emit('entry.held', { sessionId: s.author.id });
   assert.equal(said.length, 1);
+});
+
+test('9.7 a send that stops partway reaches its author as it stands after 10 minutes, told the rest didn’t come, and its updates work again', async () => {
+  const s = setup();
+  let now = Date.now();
+  s.rt.delivery.now = () => now;
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 3));
+  await s.settle();
+  const author = s.rt.toolsFor(s.author.id);
+  const revise = () => author.update_block({ block: { ...base, content: `${s.item().block.content}\nMore.` } });
+  assert.match((await revise()).message, /still sending/, 'held while the send may go on');
+  const { at } = s.rt.delivery.waiting(s.author.id)[0];
+  now = at + STALL_MS - 1;
+  s.rt.delivery.wake(s.author.id);
+  await s.settle();
+  assert.equal(sends(s).length, 0, 'not yet');
+  now = at + STALL_MS;
+  s.rt.delivery.wake(s.author.id);
+  await s.settle();
+  assert.equal(sends(s).length, 1, 'let go, once');
+  assert.match(formatMessage(sends(s)[0].message), /part 1 of 3 of the person’s send; the rest didn’t come/);
+  const r = await revise();
+  assert.equal(r.ok, true, r.message);
+  // A part that comes after is a send of its own, held for the rest of it.
+  await s.rt.act(s.t.id, id, 'submit', { ...partOf(2, 3), revision: s.item().revision }, s.item().revision);
+  await s.settle();
+  assert.equal(sends(s).length, 1);
+});
+
+test('9.7 a part that waits arms a wake for when the send would stall, so nothing has to come to let it go', async () => {
+  const s = setup();
+  s.rt.delivery.stallMs = 5;
+  await s.rt.act(s.t.id, s.item().id, 'submit', partOf(1, 2));
+  await sleep(40);
+  await s.settle();
+  assert.equal(sends(s).length, 1);
 });
