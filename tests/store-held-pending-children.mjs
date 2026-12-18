@@ -5,6 +5,8 @@ export const CHILD_PENDING = {
   // each may have been made, changed or removed behind a held commit.
   // A batch’s lines, and its parent, decide whether the last of them has ended, and what it’s told (child-batch.mjs).
   'child-batch.mjs': ['linesOf', 'settleBatch'],
+  // The asking agent, and its harness, decide where its advisor runs (child-advisor.mjs).
+  'child-advisor.mjs': ['askAdvisor', 'askAdvisor'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',

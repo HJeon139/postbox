@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CodexAdapter, codexApproval, codexConfigArgs, createCodexMapper } from '../server/adapters/codex.mjs';
+import { CODEX_MEMORY_OFF } from '../server/adapters/codex-memory.mjs';
 import { CODEX_ROOT, fakeAppServer } from './codex-fixture.mjs';
 
 test('Codex config attaches Postbox MCP through the local HTTP endpoint', () => {
@@ -13,11 +14,10 @@ test('Codex config attaches Postbox MCP through the local HTTP endpoint', () => 
     '-c',
     'mcp_servers.postbox.required=true',
     '-c',
+    'mcp_servers.postbox.tool_timeout_sec=240',
+    '-c',
     'mcp_servers.postbox.default_tools_approval_mode="approve"',
-    '-c',
-    'memories.use_memories=false',
-    '-c',
-    'memories.generate_memories=false',
+    ...CODEX_MEMORY_OFF,
   ]);
 });
 

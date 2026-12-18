@@ -8,7 +8,7 @@ import { removeKiroAgent, writeKiroAgent } from './kiro-agent-files.mjs';
 import { createKiroMapper, kiroArgs } from './kiro-cli.mjs';
 import { kiroError, kiroExitError } from './kiro-errors.mjs';
 import { kiroHomeFor } from './kiro-home.mjs';
-import { runTry, TRY_PROMPT, tryContext, tryPersona } from './try-run.mjs';
+import { runTry, tryOf } from './try-run.mjs';
 
 /** The agent file’s text. @param {string} name */
 const agentText = (name) =>
@@ -19,8 +19,7 @@ const agentText = (name) =>
  * @param {string} model @param {import('./try-run.mjs').TryOn} on
  */
 export async function tryKiro({ bin, spawn, kill, list, env, isolatedHome, workRoot }, model, on) {
-  const persona = tryPersona(model);
-  const ctx = tryContext(persona, on.signal);
+  const { persona, ctx, prompt } = tryOf(model, on);
   const agent = `postbox-${persona.handle}-${randomUUID().slice(0, 8)}`;
   const text = agentText(agent);
   const file = on.spawnOnHost ? null : join(kiroHomeFor(persona, { isolatedHome, env }), 'agents', `${agent}.json`);
@@ -28,8 +27,8 @@ export async function tryKiro({ bin, spawn, kill, list, env, isolatedHome, workR
   const mapper = createKiroMapper(ctx);
   const spawnImpl = on.spawnOnHost?.({ agentFile: { name: `${agent}.json`, text } }) ?? spawn;
   try {
-    await runTry({ name: 'The Kiro CLI', spawnImpl, bin, args: kiroArgs({ persona, agent, prompt: TRY_PROMPT, stdin: true }), env, kill, list }, on, ctx, {
-      input: TRY_PROMPT,
+    await runTry({ name: 'The Kiro CLI', spawnImpl, bin, args: kiroArgs({ persona, agent, prompt, stdin: true }), env, kill, list }, on, ctx, {
+      input: prompt,
       read: (e) => mapper.push(e),
       end(code, stderr) {
         if (mapper.error) return kiroError(mapper.error, mapper.error);
@@ -38,6 +37,7 @@ export async function tryKiro({ bin, spawn, kill, list, env, isolatedHome, workR
         return kiroError(message, `${message} ${stderr}`);
       },
     });
+    return ctx.said;
   } finally {
     if (file) await removeKiroAgent(file, workRoot);
   }
