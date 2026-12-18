@@ -154,13 +154,29 @@ export function quotaBack(rt, se) {
 }
 
 /**
+ * A persona moved to another place on the same account, from a host to this computer say: its quota is the same, but a
+ * mark a host’s refusal made holds only on that host (holdsFor), so its agents drop one that doesn’t hold where they
+ * are now, and may start what waited. A mark from before marks said where they came from was made where it was.
+ * @param {any} rt @param {any} persona  as written @param {any} was  before the change
+ */
+function keepHolding(rt, persona, was) {
+  const place = placeKeyOf(persona);
+  if (place === placeKeyOf(was)) return;
+  for (const se of Object.values(rt.store.pending.sessions()))
+    if (se.personaId === persona.id && !se.retiredFork && se.quota && !holdsFor(se.quota.from ?? placeKeyOf(was), place)) {
+      rt.sessions.update(se.id, { quota: null });
+      void goAgain(rt, se.id);
+    }
+}
+
+/**
  * A persona moved to another backend or computer: its agents’ turns use that quota now, so they leave the old one’s
  * mark and take the new one’s, if it’s out; one no longer out may start what waited. On persona.updated.
  * @param {any} rt @param {any} persona  as written @param {any} was  before the change
  */
 export function quotaMoved(rt, persona, was) {
   const key = keyOf(rt, persona);
-  if (key === keyOf(rt, was)) return;
+  if (key === keyOf(rt, was)) return keepHolding(rt, persona, was);
   const mine = (/** @type {any} */ se) => se.personaId === persona.id;
   // Only a mark that holds for this persona’s place: a host’s refusal doesn’t stop an agent that moves here (holdsFor).
   // One from before marks said where they came from was made on the place of the agent holding it.
