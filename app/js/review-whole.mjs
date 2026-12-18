@@ -140,7 +140,9 @@ function tookPages(hand) {
       const held = hand.threads.get(t.id);
       const now = got.list.kind === 'thread' && got.size === hand.size;
       hand.threads.set(t.id, !held || now ? over(held, t) : withWords(held, t.said));
-      if (got.list.kind === 'thread') hand.stale.delete(t.id);
+      // Where it is, read before a change heard since, is asked for again (review-asks.mjs, restNote).
+      if (got.list.kind === 'thread' && (now || !held)) hand.stale.delete(t.id);
+      else if (got.list.kind === 'thread') hand.stale.add(t.id);
     }
     if (got.list.kind === 'draft' && got.next === null) hand.whole = true;
   }

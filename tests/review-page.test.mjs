@@ -283,3 +283,27 @@ test('a thread the person writes in goes stale at a second revision too: the pag
   }
   await s.settle();
 });
+
+test('a thread’s place that came while another change landed is asked for again, never taken as where it is', async () => {
+  const s = setup();
+  const tab = await writtenInAcrossRevisions(s);
+  await s.update({ content: `Top.\n${s.item().block.content}`, threads: [] });
+  tab.hear('revised');
+  void tab.view.block;
+  mod.restNote(tab.view, { threadId: s.t.id, revision: null });
+  for (let i = 0; i < 50 && !tab.arriving.length; i++) await turns();
+  assert.equal(tab.arriving.length, 1, 'the server has read where it is');
+  // Another change lands, and is heard, before that answer.
+  const meanwhile = await s.rt
+    .toolsFor(s.critic.id)
+    .review_block({ blockId: 'plan', revision: s.item().revision, comments: [{ line: 1, text: 'Meanwhile.' }] });
+  assert.equal(meanwhile.ok, true, meanwhile.message);
+  tab.hear('meanwhile');
+  await arrives(tab);
+  mod.restNote(tab.view, { threadId: s.t.id, revision: null });
+  await arrives(tab);
+  const line = (/** @type {any} */ t) => t?.line;
+  assert.equal(line(tab.view.block.threads.find((/** @type {any} */ t) => t.id === 'critic-1')), 5, 'where a reply would open it on the text now');
+  assert.equal(mod.isMissing(tab.view), false);
+  await s.settle();
+});
