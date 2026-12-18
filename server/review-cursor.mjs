@@ -14,10 +14,11 @@
 /** The longest cursor taken: a thread’s id is at most 100 characters, and the rest a few numbers. */
 const LONGEST = 400;
 
-/** A refused cursor: nothing was read. */
+/** A refused cursor: nothing was read. Why, when the cursor was one Postbox gave. */
 export class NoPage extends Error {
-  constructor() {
-    super('There’s no such page of this review: send a cursor exactly as Postbox gave it, for this review.');
+  /** @param {string} [why] */
+  constructor(why = 'There’s no such page of this review: send a cursor exactly as Postbox gave it, for this review.') {
+    super(why);
     this.name = 'NoPage';
   }
 }

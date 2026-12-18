@@ -65,7 +65,8 @@ function picked(index, revision, list) {
     return { threads: threads.map((t) => [t, shortOf(t)]), next: /** @type {Cursor | null} */ (then ?? after) };
   }
   const t = index.threads.get(list.threadId);
-  if (!t || !shown(t)) throw new NoPage();
+  if (t && !shown(t)) throw new NoPage(`Thread ${t.id} was deleted since, so it has no more pages. read_message { id } reads the review as it is now.`);
+  if (!t) throw new NoPage();
   if (list.kind === 'thread') return { threads: [[t, shortOf(t)]], next: null };
   const end = list.before ?? t.comments.length;
   if (end > t.comments.length) throw new NoPage();

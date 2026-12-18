@@ -243,3 +243,12 @@ test('9.9 a draft whose revision has only deleted threads finished on it offers 
   );
   await store.close();
 });
+
+test('9.10 a thread deleted between pages says so to an agent that sends its cursor as given', async () => {
+  const { store, reviews } = await room();
+  await add(reviews, starts('t1', 'First.'), ...Array.from({ length: 60 }, (_v, i) => replies('t1', `${i}`)));
+  const { next } = await reviewPage(reviews, ...AT, cursorText('it', { kind: 'comments', threadId: 't1' }));
+  await add(reviews, change('t1', { s: 'deleted' }));
+  await assert.rejects(reviewPage(reviews, ...AT, next), (e) => e instanceof NoPage && /t1 was deleted/.test(e.message));
+  await store.close();
+});
