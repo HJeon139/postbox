@@ -8,13 +8,29 @@ import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { h, timeOf } from './dom.mjs';
 import { WeakElements } from './held-weakly.mjs';
 
+/** @type {Map<string, any[]> | null} */
+let childrenByParent = null;
+
+function childrenOf(threadId) {
+  if (!childrenByParent) {
+    childrenByParent = new Map();
+    for (const t of Object.values(S().threads)) {
+      if (!t.parentId) continue;
+      let list = childrenByParent.get(t.parentId);
+      if (!list) childrenByParent.set(t.parentId, (list = []));
+      list.push(t);
+    }
+  }
+  return childrenByParent.get(threadId) ?? [];
+}
+
 /**
  * The room’s line, from the page’s state, for the top bar and the rail row alike.
  * @param {string} threadId @param {number} [now] @returns {import('/shared/room-line.mjs').RoomLine}
  */
 export function roomLineOf(threadId, now = Date.now()) {
   // Its side and topic threads’ open blocks and replies count as the room’s, as the server’s stall wake reads them.
-  const children = Object.values(S().threads).filter((x) => x.parentId === threadId);
+  const children = childrenOf(threadId);
   const headers = [threadId, ...children.map((x) => x.id)].map(headerOf);
   return roomLine(
     {
@@ -53,6 +69,7 @@ const repaint = () => {
 };
 // What can change a line: an agent’s session, a wake, a run clock, the thread’s header, a load.
 client.on((ch) => {
+  if (ch.type === 'load' || ch.type === 'remove' || ch.type === 'thread') childrenByParent = null;
   if (['session', 'schedule', 'header', 'load', 'remove', 'thread'].includes(ch.type) || ch.type.startsWith('clock')) repaint();
 });
 setInterval(repaint, 60_000);
