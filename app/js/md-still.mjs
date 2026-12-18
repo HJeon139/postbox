@@ -2,6 +2,7 @@
 // every animation”): its first frame, with a Play button under it. The renderer marks the pictures that move (data-moves).
 
 import { h } from './dom.mjs';
+import { drawTimed } from './md-slow.mjs';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -58,7 +59,10 @@ function hold(img) {
     play(Boolean(img.hidden));
   };
   // A canvas draws a moving picture’s first frame, whichever it’s at (HTML, “Images”).
-  const draw = () => still.getContext('2d')?.drawImage(img, 0, 0, still.width, still.height);
+  const draw = () => {
+    const ctx = still.getContext('2d');
+    if (ctx) drawTimed(img, ctx, () => ctx.drawImage(img, 0, 0, still.width, still.height));
+  };
   // Hidden, a lazy picture never loads.
   img.loading = 'eager';
   if (img.complete && img.naturalWidth) draw();

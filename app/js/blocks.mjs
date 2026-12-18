@@ -17,6 +17,7 @@ import { fitChoiceOptions } from './choice-layout.mjs';
 import { codeBox, copyControls, showFilename } from './code-block.mjs';
 import { h, icon, plural, timeOf, trusted } from './dom.mjs';
 import { formField } from './form-field.mjs';
+import { guarded } from './md-slow.mjs';
 import { startProgressClock, tickProgress } from './progress-clock.mjs';
 import { renderReview } from './review.mjs';
 import { markSent, sentNow, unmarkSent } from './review-draft.mjs';
@@ -495,19 +496,21 @@ const RENDER = {
       hd,
       h(
         'div.block-body',
-        h(
-          'figure',
-          h('img', {
-            src: onPageOrigin(b.src, location.origin),
-            alt: b.alt,
-            width: b.width ?? null,
-            height: b.height ?? null,
-            loading: 'lazy',
-            referrerpolicy: 'no-referrer',
-            // A failed image says so, in place of a broken-image icon (#180). The alt text stays as the description.
-            onerror: (e) => e.target.replaceWith(h('p.err.img-failed', icon('warn'), `This image couldn’t load. It shows: ${b.alt}`)),
-          }),
-          h('figcaption', b.caption ? `${b.caption} · ` : '', `From ${new URL(b.src).host}`),
+        guarded(
+          h(
+            'figure',
+            h('img', {
+              src: onPageOrigin(b.src, location.origin),
+              alt: b.alt,
+              width: b.width ?? null,
+              height: b.height ?? null,
+              loading: 'lazy',
+              referrerpolicy: 'no-referrer',
+              // A failed image says so, in place of a broken-image icon (#180). The alt text stays as the description.
+              onerror: (e) => e.target.replaceWith(h('p.err.img-failed', icon('warn'), `This image couldn’t load. It shows: ${b.alt}`)),
+            }),
+            h('figcaption', b.caption ? `${b.caption} · ` : '', `From ${new URL(b.src).host}`),
+          ),
         ),
       ),
     );

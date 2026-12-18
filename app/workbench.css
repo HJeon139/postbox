@@ -375,6 +375,8 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .md blockquote { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); color: var(--dim); }
 /* A Markdown image (#218): no wider than its column. One that can’t load, or whose address isn’t one, says so instead. */
 .md img.md-img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
+/* An SVG out of sight, at its size, until it’s loaded, in view and noted (md-slow.mjs). */
+img[data-held] { visibility: hidden; }
 /* An SVG mostly has no background and black text, which the dark theme would hide: it’s drawn on white, in its own light colors (#2219). */
 .md img[data-svg], .md-still > canvas[data-svg] { background: var(--paper); color-scheme: light; }
 .md-img-failed, .md .img-failed { display: inline-flex; font-size: 12px; color: var(--alert-ink); }

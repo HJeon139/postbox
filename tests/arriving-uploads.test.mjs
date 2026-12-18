@@ -12,6 +12,7 @@ import { upload } from '../server/upload.mjs';
 import * as arrange from './arrange.mjs';
 import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
+import { UNTIL_MS } from './until-turns.mjs';
 
 const UP = 'up_aaaaaaaaaaaa_aaaaaaaaaaaaaaaa';
 const SHA = 'cd'.repeat(32);
@@ -21,7 +22,8 @@ const STORED = { kind: 'file', fileId: 'fi_big', name: 'big.mov', type: 'video/q
 
 /** Waits until `ok` holds, a few ms at a time, as the fixture’s settle does. @param {() => boolean} ok */
 async function waitFor(ok) {
-  for (let i = 0; i < 200 && !ok(); i++) await sleep(5);
+  const end = performance.now() + UNTIL_MS; // real time, not a count of polls a loaded runner outlasts
+  while (!ok() && performance.now() < end) await sleep(5);
   assert.ok(ok(), 'it never held');
 }
 const itemOf = (store, t, id) => store.state.items[t.id].find((i) => i.id === id);

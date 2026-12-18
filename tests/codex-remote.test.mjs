@@ -204,3 +204,15 @@ test('#120: an approval the host answered (expired) while its card was open gets
   await turn;
   host.stop();
 });
+
+test('#2081: Stop reaches the host when Codex never answers startup', async () => {
+  const d = createFakeDaemon({ autoEnd: false, lines: [] });
+  const link = linkTo(d);
+  await ready(link);
+  const { ctx, abort } = context(link);
+  const turn = new CodexAdapter().deliver({}, { kind: 'user', text: 'Work.' }, ctx);
+  await until(() => d.received.some((m) => m.type === 'write'), 'initialize');
+  abort.abort();
+  await until(() => d.received.some((m) => m.type === 'stop'), 'daemon stop');
+  await turn;
+});
