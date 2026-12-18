@@ -32,7 +32,7 @@ const SOURCE_NOTE = {
   command: ', a command',
   check: ', a check of your work',
   event: ', from an app',
-  task: ', your task (your last reply reaches it by itself: don’t address it)',
+  task: ', your task',
   result: ', the end of the task you gave it',
 };
 

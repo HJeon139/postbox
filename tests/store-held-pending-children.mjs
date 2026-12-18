@@ -31,6 +31,8 @@ export const CHILD_PENDING = {
   'child-command.mjs': ['lateCommandHook', 'lateCommandHook'],
   // a message that waits, whoever wrote it and the agents it’s between, each maybe made or removed behind a held commit
   'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered', 'answeredPerson'],
+  // Whether a message to a temporary agent is its parent’s: its session and record may be new behind a held commit.
+  'child-parent.mjs': ['fromParent', 'fromParent'],
   // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit
   'child-waits.mjs': ['questions', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
