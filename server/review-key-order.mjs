@@ -1,7 +1,7 @@
 // One list of a review’s index in key order, read from its newest end (#2217, designs/architecture/review-threads.md,
 // “Pages”): a page looks at the threads it gives, and the few that moved since, never the whole list. A thread is added
 // at the end as its key goes up; one that left the list, or moved on in it, is passed over where it was, and the array is
-// made again from the list once most of it is such.
+// made again from the list once most of it is such, as threads join or leave it.
 
 /** @typedef {import('./review-index.mjs').Thread} Thread */
 
@@ -15,9 +15,24 @@ export class KeyOrder {
     for (const t of list.values()) this.#at.push([t.key, t]);
   }
 
+  /** How many places a page may pass, those of threads that left the list or moved on in it too. */
+  get places() {
+    return this.#at.length;
+  }
+
   /** A thread just put in the list, with the newest key. @param {Thread} thread */
   put(thread) {
     this.#at.push([thread.key, thread]);
+    this.#compact();
+  }
+
+  /** A thread just left the list: its place stays until most of the order is such. */
+  left() {
+    this.#compact();
+  }
+
+  /** Made again from the list once most of its places are of threads that left or moved on, so a page passes few. */
+  #compact() {
     if (this.#at.length > 2 * this.list.size + 64) this.#at = [...this.list.values()].map((t) => [t.key, t]);
   }
 

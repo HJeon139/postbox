@@ -199,7 +199,9 @@ export class ReviewIndex {
     this.#onRegion(thread);
     this.#count(thread, 1);
     if (s === was || (isOpen(s) && isOpen(was))) return;
-    this.#listOf(thread, was).delete(thread.id);
+    const left = this.#listOf(thread, was);
+    left.delete(thread.id);
+    this.#orders.get(left)?.left();
     thread.key = ++this.#key;
     this.#put(this.#listOf(thread, s), thread);
   }

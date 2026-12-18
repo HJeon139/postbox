@@ -252,3 +252,20 @@ test('9.10 a thread deleted between pages says so to an agent that sends its cur
   await assert.rejects(reviewPage(reviews, ...AT, next), (e) => e instanceof NoPage && /t1 was deleted/.test(e.message));
   await store.close();
 });
+
+test('5.8, #2217 once most of a list has left it, a page no longer looks at where they were', async () => {
+  const { store, reviews } = await room();
+  for (let k = 0; k < 10_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
+  // Read once, so the open list’s order is made before most of it leaves.
+  await reviewPage(reviews, ...AT, null);
+  for (let k = 0; k < 9_990; k += 500)
+    await add(reviews, ...Array.from({ length: Math.min(500, 9_990 - k) }, (_v, i) => change(`t${k + i}`, { s: 'resolved' })));
+  const page = await reviews.page(...AT, (index) => {
+    const { threads, next } = keysBelow(index, index.open, 50, undefined);
+    // Every place in the order a page may pass, those of threads that left the list too.
+    assert.ok(index.orderOf(index.open).places <= 2 * index.open.size + 64, `${index.orderOf(index.open).places} places for ${index.open.size} threads`);
+    return { entries: threads.map((t) => ({ id: t.id, comments: [] })), next };
+  });
+  assert.equal(page.entries.length, 10);
+  await store.close();
+});
