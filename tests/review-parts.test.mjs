@@ -233,3 +233,17 @@ test('9.7 a send let go at 10 minutes and then resumed is held anew, wakes once 
     ['request_changes'],
   );
 });
+
+test('9.7 a part already stored, as two tabs resuming one send each send it, is taken once and adds nothing', async () => {
+  const s = setup();
+  const id = s.item().id;
+  for (const n of [1, 1]) assert.equal((await s.rt.act(s.t.id, id, 'submit', partOf(n, 2))).ok, true);
+  await s.settle();
+  assert.equal(reviewItem(s.rt, s.t.id, s.rt.store.item(s.t.id, id)).block.threads.length, 60, 'its comments once');
+  assert.equal(s.rt.delivery.waiting(s.author.id).length, 1, 'one entry');
+  for (const n of [2, 2]) assert.equal((await s.rt.act(s.t.id, id, 'submit', partOf(n, 2, 'approve'))).ok, true);
+  await s.settle();
+  assert.equal(reviewItem(s.rt, s.t.id, s.rt.store.item(s.t.id, id)).block.threads.length, 120);
+  assert.equal(sends(s).length, 1, 'one turn, for the whole send');
+  assert.equal([...(sends(s)[0].message.earlier ?? []), sends(s)[0].message.event].length, 2);
+});
