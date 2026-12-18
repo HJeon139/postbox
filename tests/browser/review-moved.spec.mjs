@@ -235,7 +235,7 @@ test('the person’s own comments open no thread as the rest comes in, and anoth
   await tab.close();
 });
 
-test('7.51 a finished comment from an older revision is opened again by a reply: its line says it’s loading, then whose it is and its words', async ({
+test('7.51 a finished comment from an older revision is opened again by a reply: its line says whose it is and its words, with nothing asked', async ({
   page,
 }) => {
   const r = await room.open(page, 'Back in the draft', { content: lines(40) });
@@ -244,21 +244,18 @@ test('7.51 a finished comment from an older revision is opened again by a reply:
   await say(r, { resolve: ['critic-1'] });
   await r.reviseTo(`${lines(40)}\nMore.`, lines(40));
   const rest = await reviewPages(page);
-  const letGo = rest.hold();
   await again(r, page, room.app);
   await expect(ones(r)).toHaveCount(20);
   expect(rest.asked()).toBe(0);
   await say(r, { reopen: ['critic-1'], comments: [{ threadId: 'critic-1', text: 'Not yet.' }] });
   await synced(page, room.app);
-  await expect(lineOf(r, 'critic-1')).toContainText('Loading comments');
-  await expect(lineOf(r, 'critic-1')).not.toContainText('Code');
-  await waiting(r).click();
-  await expect(page.getByRole('menuitem').filter({ hasText: 'Loading comments' })).toContainText('line 1');
-  await page.keyboard.press('Escape');
-  letGo();
+  // Opened again last, it’s on the item’s first page with its first comment (#2217): its words are here at once.
   await expect(lineOf(r, 'critic-1')).toContainText('critic');
   await expect(lineOf(r, 'critic-1')).toContainText('Point 0.');
-  expect(rest.asked(), 'asked for once, unprompted').toBe(1);
+  await waiting(r).click();
+  await expect(page.getByRole('menuitem').filter({ hasText: 'Point 0.' })).toContainText('line 1');
+  await page.keyboard.press('Escape');
+  expect(rest.asked(), 'nothing asked for: it came with its event').toBe(0);
 });
 
 test('7.52 Retry while an Edit box is open on a comment that’s no longer here: the review is drawn, the box has what was typed, and Try again brings the rest', async ({

@@ -297,7 +297,7 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 7.48 | “Show 47 more replies” is pressed before they’re here | focus goes to “Loading comments”, then to the first of them as they come | Design |
 | 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | New |
 | 7.50 | The first change of a review from before is a revision, and all its comments have finished | the revision is in its file too: each comment is about the text it was on, and says so once that’s gone, opened again or not | New |
-| 7.51 | A finished comment from an older revision, whose words aren’t on the page, is opened again by a reply | its line says “Loading comments”, then whose it is and its words, with nothing pressed | New |
+| 7.51 | A finished comment from an older revision, whose words aren’t on the page, is opened again by a reply | its line says whose it is and its words, with nothing pressed: opened again last, it’s on the item’s first page with its first comment (since sheet 9; before, “Loading comments” first) | New |
 | 7.52 | Retry, or a restart, while an Edit box is open on a comment that’s no longer on the page | the review is drawn, the box keeps what was typed, and “Try again” is there if the rest doesn’t load | New |
 
 **Accepted:** a short quote that appears more than once can reopen with its old text, where today it would find its words again.
