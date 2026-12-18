@@ -108,3 +108,15 @@ test('9.6 while a send in parts isn’t all in, its author’s update, outcome a
   const [turn] = sends(s);
   assert.equal([...(turn.message.earlier ?? []), turn.message.event].length, 3, 'the whole send, once');
 });
+
+test('9.7 a correction while a send isn’t all in lets none of it go: the agent hears it with the last part', async () => {
+  const s = setup();
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 2));
+  await s.rt.act(s.t.id, id, '@correct', { threadId: 'you-1-1', text: 'Point 0, better put.' });
+  await s.settle();
+  assert.equal(sends(s).length, 0, 'no turn on half a review');
+  await s.rt.act(s.t.id, id, 'submit', partOf(2, 2));
+  await s.settle();
+  assert.equal(sends(s).length, 1);
+});
