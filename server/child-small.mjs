@@ -26,11 +26,12 @@ const newestFirst = (effort) => (a, b) => {
  * list: the low-cost one here, and the advisor’s strongest (child-advisor.mjs).
  * @param {any} rt @param {string} backend @param {any} persona  the agent’s, for the host it runs on
  * @param {string[][]} families  best first, each the names a model’s id may have for it @param {string} effort  what it runs at, which an id may name
+ * @param {(id: string) => boolean} [keep]  the listed models it may pick
  * @returns {Promise<string | null>}
  */
-export async function familyModel(rt, backend, persona, families, effort) {
+export async function familyModel(rt, backend, persona, families, effort, keep = () => true) {
   const listed = await rt.adapters.models?.list?.(backend, persona.remote?.hostId ?? null).catch(() => null);
-  const models = /** @type {string[]} */ (Array.isArray(listed?.models) ? listed.models : []);
+  const models = /** @type {string[]} */ (Array.isArray(listed?.models) ? listed.models : []).filter(keep);
   for (const family of families) {
     const fit = models.filter((m) => family.some((name) => m.toLowerCase().includes(name)));
     if (fit.length) return fit.sort(newestFirst(effort))[0];

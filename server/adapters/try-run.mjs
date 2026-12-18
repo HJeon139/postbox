@@ -18,6 +18,9 @@ export const tryPersona = (model, effort = 'low') => ({ handle: 'try', model, ef
 /** The most of an answer an ask keeps (child-advisor.mjs): a try keeps only enough to see that the model said something. */
 export const ASK_MAX = 40_000;
 
+/** How long an agent’s ask_advisor call waits for the answer (child-advisor.mjs): a harness’s own limit on a tool call must be longer. */
+export const ADVISOR_MS = 3 * 60_000;
+
 /**
  * What a try runs as and asks, and the context its words go to. An ask (on.ask) is the same one turn with its own prompt
  * and effort, whose whole answer is kept: the advisor’s (child-advisor.mjs). @param {string} model @param {TryOn} on
