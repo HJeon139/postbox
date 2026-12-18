@@ -140,7 +140,7 @@ test('a refresh span joins up to a page of what arrived at its end, and answers 
   await assert.rejects(workDetail(store, 'room', span({ 'last.commands': 'gone' }), getGit), isConflict);
 });
 
-test('#718 the version-control list marks each branch’s head, and commits only here for over a day', async () => {
+test('#718 the version-control list marks each branch’s newest recorded commit, and unpushed commits over a day old', async () => {
   const DAY = 24 * 60 * 60 * 1000;
   const now = 10 * DAY;
   const turn = turnOf();

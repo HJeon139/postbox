@@ -51,7 +51,7 @@ failOnPageErrors(test);
 test.use({ colorScheme: 'light' });
 
 for (const size of SIZES) {
-  test(`#718 an old unpushed commit says it’s only here, and the newest on a branch is its head, at ${size.width} px`, async ({ page }) => {
+  test(`#718 an old unpushed commit says it’s only here, and the newest on a branch is newest recorded, at ${size.width} px`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(`${app.origin}/#/t/${conv.id}?work`);
     await synced(page, app);
@@ -59,9 +59,9 @@ for (const size of SIZES) {
     const vcs = page.locator('.workpane.pane-full #work-vcs');
     const old = vcs.locator('li', { hasText: 'old commit' });
     const recent = vcs.locator('li', { hasText: 'new commit' });
-    await expect(old.locator('.status-tag')).toHaveText('Only here for over a day');
+    await expect(old.locator('.status-tag')).toHaveText('Not pushed, over a day old');
     await expect(recent.locator('.status-tag')).toHaveText('Not pushed');
-    await expect(recent).toContainText('on feat (its head)');
-    await expect(old).not.toContainText('(its head)');
+    await expect(recent).toContainText('on feat (newest recorded)');
+    await expect(old).not.toContainText('(newest recorded)');
   });
 }
