@@ -47,7 +47,8 @@ const withTry = (adapter, tries) =>
  */
 const withAccount = (adapter, find) =>
   Object.assign(/** @type {any} */ (adapter), {
-    readAccount: () => readAccount(/** @type {any} */ (adapter).name, find(), { spawn, env: process.env, cwd: homedir(), setTimeout, clearTimeout }),
+    readAccount: (/** @type {string} */ salt) =>
+      readAccount(/** @type {any} */ (adapter).name, find(), { spawn, env: process.env, cwd: homedir(), setTimeout, clearTimeout }, salt),
   });
 
 /**

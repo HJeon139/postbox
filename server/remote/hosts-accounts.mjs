@@ -11,10 +11,10 @@ export const ACCOUNTED_WAIT_MS = 45_000;
 /**
  * Each harness’s account fingerprint, by name, as the host says now. Empty when the host isn’t connected, doesn’t
  * answer in time, or is a daemon from before `accounts`, which refuses it: that host’s bars stay its own. Never rejects.
- * @param {any} hosts  the host manager @param {string} hostId @param {number} [waitMs]
- * @returns {Promise<Map<string, string | null>>}
+ * @param {any} hosts  the host manager @param {string} hostId @param {string} salt  the run’s (quota-accounts.mjs)
+ * @param {number} [waitMs] @returns {Promise<Map<string, string | null>>}
  */
-export function askAccounts(hosts, hostId, waitMs = ACCOUNTED_WAIT_MS) {
+export function askAccounts(hosts, hostId, salt, waitMs = ACCOUNTED_WAIT_MS) {
   /** @type {any} */
   const l = hosts.link?.(hostId);
   if (!l?.connected) return Promise.resolve(new Map());
@@ -40,7 +40,7 @@ export function askAccounts(hosts, hostId, waitMs = ACCOUNTED_WAIT_MS) {
     l.on('state', onState);
     let sent = false;
     try {
-      sent = l.send(message('postbox-to-daemon', 'accounts', {}));
+      sent = l.send(message('postbox-to-daemon', 'accounts', { salt }));
     } catch (e) {
       console.error(`Postbox couldn’t ask host ${hostId} which accounts its harnesses use:`, e);
     }

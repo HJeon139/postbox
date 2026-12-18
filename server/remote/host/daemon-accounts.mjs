@@ -13,13 +13,13 @@ import { ACCOUNT_COMMANDS, readAccount } from './harness-account.mjs';
 const kept = new WeakMap();
 
 /**
- * `accounts`: reads each harness the last hello found that names its account, at once, and answers `accounted`. Not
- * awaited, so the connection’s other messages, a turn’s start among them, go on while they run.
- * @param {Daemon} d @param {Conn} c
+ * `accounts`: reads each harness the last hello found that names its account, at once, keyed by the ask’s salt, and
+ * answers `accounted`. Not awaited, so the connection’s other messages, a turn’s start among them, go on while they run.
+ * @param {Daemon} d @param {Conn} c @param {{ salt: string }} m
  */
-export function accounts(d, c) {
+export function accounts(d, c, m) {
   const found = (d.programs?.harnesses ?? []).filter((h) => h.path && Object.hasOwn(ACCOUNT_COMMANDS, h.name));
-  void Promise.all(found.map(async (h) => ({ name: h.name, account: await keptOrRead(d, h.name, /** @type {string} */ (h.path)) }))).then((harnesses) =>
+  void Promise.all(found.map(async (h) => ({ name: h.name, account: await keptOrRead(d, h.name, /** @type {string} */ (h.path), m.salt) }))).then((harnesses) =>
     send(c, 'accounted', { harnesses }),
   );
 }
@@ -27,12 +27,12 @@ export function accounts(d, c) {
 /**
  * The harness’s account, from an answer kept for this program less than ACCOUNT_KEEP_MS ago (or still under way), or
  * from a new read, run in the home folder with a turn’s environment, and stopped with the daemon (d.checking).
- * @param {Daemon} d @param {string} name @param {string} path @returns {Promise<string | null>}
+ * @param {Daemon} d @param {string} name @param {string} path @param {string} salt @returns {Promise<string | null>}
  */
-function keptOrRead(d, name, path) {
+function keptOrRead(d, name, path, salt) {
   const mine = kept.get(d) ?? new Map();
   kept.set(d, mine);
-  const key = `${name}\n${path}`;
+  const key = `${name}\n${path}\n${salt}`;
   const hit = mine.get(key);
   if (hit && d.mono() - hit.at < ACCOUNT_KEEP_MS) return hit.answer;
   const run = {
@@ -43,7 +43,7 @@ function keptOrRead(d, name, path) {
     clearTimeout: (/** @type {any} */ t) => d.timers.clearTimeout(t),
     track: d.checking,
   };
-  const answer = readAccount(name, path, run);
+  const answer = readAccount(name, path, run, salt);
   mine.set(key, { at: d.mono(), answer });
   return answer;
 }
