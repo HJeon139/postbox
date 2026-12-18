@@ -9,6 +9,7 @@ import { h, icon, timeOf } from './dom.mjs';
 import { barText } from './review-bar-summary.mjs';
 import { addComposing, saveEdit } from './review-draft.mjs';
 import { settles, submitOff, verdictOff, watchDraft } from './review-offers.mjs';
+import { sendInParts } from './review-parts.mjs';
 import { waitingButton } from './review-waiting.mjs';
 
 /**
@@ -57,7 +58,9 @@ function reviewBar(item, b, d, { ctx, submit, errLine, threads, answered, waitin
         d.refresh();
         // moved and gone are only for the person: the agent gets each comment where it is now.
         const values = { verdict: d.sentAs, comments: d.comments.map(({ moved: _m, gone: _g, ...c }) => c), settles: settles(item, threads) };
-        void Promise.resolve(submit(item, ctx, 'submit', values, setError)).finally(() => {
+        const one = (/** @type {any} */ part, /** @type {any} */ said, /** @type {Set<any> | undefined} */ only) =>
+          submit(item, ctx, 'submit', part, said, only);
+        void sendInParts(d, values, one, setError).finally(() => {
           d.sending = false;
           d.sentAs = null;
           d.refresh();

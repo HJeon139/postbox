@@ -1,0 +1,83 @@
+// The person’s long review send in parts (#2217; designs/review-cases.md, 9.6 and 9.7): each part is stored as it
+// arrives, the review’s agents are woken once, by the last, and the turn gives the first 50 comments and where the
+// rest are read. A send whose last part never comes is let go by the person’s next send there.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { formatMessage } from '../server/adapters/guide.mjs';
+import { buildEvent } from '../shared/events.mjs';
+import { reviewItem } from './review-item.mjs';
+import { setup } from './review-rereview-fixture.mjs';
+
+const note = (/** @type {number} */ i) => ({ line: 1 + (i % 5), text: `Point ${i}.` });
+/** Part n of a send of `of`, each of 60 comments: parts may be smaller than a request takes. */
+const partOf = (/** @type {number} */ n, /** @type {number} */ of, verdict = 'comment') => ({
+  verdict: n === of ? verdict : 'comment',
+  comments: Array.from({ length: 60 }, (_v, i) => note((n - 1) * 60 + i)),
+  part: { send: 'send-1', n, of },
+});
+const sends = (/** @type {any} */ s) => s.heard.filter((/** @type {any} */ h) => h.handle === 'author' && h.message.kind === 'event');
+
+test('9.6 a send in three parts is stored as each arrives, and wakes its author once, at the last, with every part', async () => {
+  const s = setup();
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 3));
+  await s.rt.act(s.t.id, id, 'submit', partOf(2, 3));
+  await s.settle();
+  assert.equal(reviewItem(s.rt, s.t.id, s.rt.store.item(s.t.id, id)).block.threads.length, 120, 'both parts are stored');
+  assert.equal(sends(s).length, 0, 'no turn on half a review');
+  await s.rt.act(s.t.id, id, 'submit', partOf(3, 3, 'request_changes'));
+  await s.settle();
+  const [turn] = sends(s);
+  assert.equal(sends(s).length, 1);
+  assert.equal([...(turn.message.earlier ?? []), turn.message.event].length, 3, 'one turn takes the three parts');
+  const text = formatMessage(turn.message);
+  assert.equal(text.match(/^- line \d+: Point \d+\./gm)?.length, 50, 'the first 50 comments in full');
+  assert.equal(text.match(/^10 more comments of this send: read_message \{ id: "it_\w+" \} has them\.$/gm)?.length, 1);
+  assert.equal(text.match(/^60 more comments of this send: read_message \{ id: "it_\w+" \} has them\.$/gm)?.length, 2);
+});
+
+test('9.6 the verdict counts once, with the last part', async () => {
+  const s = setup();
+  const id = s.item().id;
+  for (let n = 1; n <= 3; n++) await s.rt.act(s.t.id, id, 'submit', partOf(n, 3, 'request_changes'));
+  await s.settle();
+  const mine = (s.rt.store.item(s.t.id, id).reviews ?? []).filter((/** @type {any} */ r) => r.person);
+  assert.deepEqual(
+    mine.flatMap((/** @type {any} */ r) => (r.verdict ? [r.verdict] : [])),
+    ['request_changes'],
+  );
+});
+
+test('9.7 a send whose last part never came wakes no one, until the person’s next send there, which takes it along', async () => {
+  const s = setup();
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 3));
+  await s.settle();
+  assert.equal(sends(s).length, 0);
+  await s.rt.act(s.t.id, id, 'submit', { verdict: 'comment', comments: [note(999)] });
+  await s.settle();
+  const [turn] = sends(s);
+  assert.equal([...(turn?.message.earlier ?? []), turn?.message.event].length, 2);
+});
+
+test('9.7 a part is checked: its send’s id and place, and only the last carries a verdict', () => {
+  const b = { type: 'review', id: 'plan' };
+  const ok = (/** @type {any} */ v) => buildEvent(b, 'submit', { verdict: 'comment', comments: [note(1)], ...v }).ok;
+  assert.equal(ok({ part: { send: 'a', n: 1, of: 2 } }), true);
+  for (const part of [
+    { send: 'a', n: 0, of: 2 },
+    { send: 'a', n: 3, of: 2 },
+    { send: 'a', n: 1, of: 1 },
+    { send: '', n: 1, of: 2 },
+    { send: 'a b', n: 1, of: 2 },
+    'p',
+  ])
+    assert.equal(ok({ part }), false, JSON.stringify(part));
+  assert.equal(buildEvent(b, 'submit', { verdict: 'approve', comments: [note(1)], part: { send: 'a', n: 1, of: 2 } }).ok, false);
+  assert.equal(buildEvent(b, 'submit', { verdict: 'comment', comments: Array.from({ length: 201 }, (_v, i) => note(i)) }).ok, false);
+  assert.match(
+    buildEvent(b, 'submit', { verdict: 'comment', comments: [note(1)], part: { send: 'a', n: 1, of: 2 } }).voice,
+    /^Sending a review, part 1 of 2 · 1 comment$/,
+  );
+});

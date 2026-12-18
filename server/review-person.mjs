@@ -4,6 +4,7 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { ADDRESSED, boundsErrors, OUTDATED, PERSON, personNext, tallyOf } from '../shared/review-comments.mjs';
+import { isEarlyPart } from '../shared/review-parts.mjs';
 import { othersThreads, withEntry } from '../shared/review-states.mjs';
 import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
@@ -39,7 +40,13 @@ export function personReview(it, values, revision, { rest, personId }) {
   });
   return {
     block: { ...it.block, threads },
-    reviews: withEntry(it, { ...personEntry(personId), ...(values.verdict ? { verdict: values.verdict } : {}), revision, threads: [...made] }),
+    // A part before a send’s last says no verdict: the last says the send’s, once (#2217).
+    reviews: withEntry(it, {
+      ...personEntry(personId),
+      ...(values.verdict && !isEarlyPart(values) ? { verdict: values.verdict } : {}),
+      revision,
+      threads: [...made],
+    }),
     values: { ...values, comments },
   };
 }

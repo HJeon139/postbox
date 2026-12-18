@@ -6,6 +6,7 @@
 import { LIMITS, limitText } from './limits.mjs';
 import { numberRange } from './number-range.mjs';
 import { commentErrors } from './review-comments.mjs';
+import { partOf, SEND_PART } from './review-parts.mjs';
 import { cutText } from './text-parts.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
@@ -133,17 +134,26 @@ const BUILDERS = {
       if (c.line === undefined && c.anchor === undefined && c.threadId === undefined)
         return { ok: false, error: 'Each comment needs a line, an anchor or a thread.' };
     }
-    // The one comment shape (#179): a line, or a selection with its quote, an app’s part, or a thread.
-    if (comments.length > 200) return { ok: false, error: 'A review takes up to 200 comments.' };
+    // The one comment shape (#179): a line, or a selection with its quote, an app’s part, or a thread. A longer send
+    // comes in parts of this many, one request each (#2217, sendParts in app/js/review-parts.mjs).
+    if (comments.length > SEND_PART) return { ok: false, error: `A review takes up to ${SEND_PART} comments a request: send more in parts.` };
+    const part = partOf(v.part);
+    if (part === null) return { ok: false, error: 'A part of a send is { send, n, of }: its send’s id, and which of how many it is.' };
+    if (part && part.n < part.of && v.verdict !== 'comment') return { ok: false, error: 'Only a send’s last part carries its verdict.' };
     const wrong = comments.flatMap((c, i) => commentErrors(c, `Comment ${i + 1}`))[0];
     if (wrong) return { ok: false, error: wrong };
     if (b.format !== 'app' && comments.some((c) => c.region !== undefined)) return { ok: false, error: 'Only a comment on an app marks a region.' };
     if (v.verdict !== 'approve' && comments.length === 0) return { ok: false, error: 'Add a comment, or approve.' };
     const n = comments.length;
+    const said = n ? ` · ${n} comment${n === 1 ? '' : 's'}` : '';
+    // A part before the last carries no verdict of its own: the last says it, for the whole send.
+    const early = part !== undefined && part.n < part.of;
     return {
       ok: true,
-      values: { verdict: v.verdict, comments },
-      voice: `Submitted review: ${verdicts[v.verdict]}${n ? ` · ${n} comment${n === 1 ? '' : 's'}` : ''}`,
+      values: { verdict: v.verdict, comments, ...(part ? { part } : {}) },
+      voice: early
+        ? `Sending a review, part ${part.n} of ${part.of}${said}`
+        : `Submitted review: ${verdicts[v.verdict]}${said}${part ? `, part ${part.n} of ${part.of}` : ''}`,
     };
   },
 

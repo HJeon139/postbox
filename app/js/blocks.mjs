@@ -88,14 +88,14 @@ function answeredNote(item) {
 const outcomeLine = (item) => (item.answered && item.block?.outcome ? h('div.outcome', icon('check', 'i-sm'), md(item.block.outcome)) : null);
 const errLine = (msg) => (msg ? h('span.err', { role: 'alert' }, icon('warn'), msg) : null);
 
-/** @param {import('/shared/stored-types.mjs').Item} item */
-async function submit(item, ctx, action, values, setError) {
+/** @param {import('/shared/stored-types.mjs').Item} item @param {Set<any>} [only]  the draft comments a part of a review’s long send sends (#2217) */
+async function submit(item, ctx, action, values, setError, only) {
   setError(null);
   const s = seen.get(item.id);
   const asked = s?.revision ?? item.revision ?? 1;
   // Dismissing a review sends none of its draft: the words are the person’s still if its agent opens it again (#2217).
   const d = item.block?.type === 'review' && action === 'dismiss' ? null : drafts.get(item.id);
-  const sent = markSent(d, asked);
+  const sent = markSent(d, asked, only);
   // Kept as sent, so a reload while it’s on its way knows what it took (#2215).
   const keep = () => item.block?.type === 'review' && d && keepReviewDraft(item.id, asked, d);
   keep();

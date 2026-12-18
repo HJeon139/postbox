@@ -97,7 +97,7 @@ test('#179: a comment that isn’t one shape is refused, saying what to fix, and
   );
   assert.equal(
     buildEvent(b, 'submit', { verdict: 'comment', comments: Array.from({ length: 201 }, () => ({ line: 1, text: 'x' })) }).error,
-    'A review takes up to 200 comments.',
+    'A review takes up to 200 comments a request: send more in parts.',
   );
   // An app’s part, and a reply to a thread, are comments too.
   assert.equal(

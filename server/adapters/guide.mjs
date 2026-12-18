@@ -405,25 +405,29 @@ const lateQuestion = (q) => `It answers your AskUserQuestion “${q.text}”: ${
 
 const BACKGROUND = '[Postbox] Background for this turn: what waited for it and what happened since your last one. The request above is your task.';
 
+/** The most review comments one turn gives in full: past them, each send says where its others are read (#2217). */
+const TURN_COMMENTS = 50;
+
 /**
  * One event as its agent reads it: what the person did in a block, or another agent’s review of it. last: whether it’s
- * the newest of a turn’s, which alone carries what to do next. @param {any} event @param {boolean} [last]
+ * the newest of a turn’s, which alone carries what to do next. left: how many review comments the turn still gives in
+ * full, which this takes from. @param {any} event @param {boolean} [last] @param {{ n: number }} [left]
  */
-function eventBody(event, last = true) {
+function eventBody(event, last = true, left = { n: TURN_COMMENTS }) {
   // A revision over the reviewer’s threads (#2216): what waits on it, read from the block as it is now.
   if (event.action === 'rereview') return rereviewText(event);
   if (event.from && (event.action === 'no_review' || event.action === 'left')) return noVerdictText(event);
+  const said = isReview(event) ? givenOf(event, left) : null;
+  const values = said?.more ? { ...event.values, comments: said.given } : event.values;
   return [
-    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
     event.question ? lateQuestion(event.question) : '',
     // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
-    isReview(event)
-      ? event.values.comments
-          .filter((c) => c && typeof c === 'object')
-          .map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`)
-          .join('\n')
+    said
+      ? said.given.map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`).join('\n')
       : '',
+    said?.more ? moreOf(event, said.more) : '',
     // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
     // One that waited may be of text since replaced (#2417).
     event.now ? `This was written of revision ${event.revision}, and the block is at revision ${event.now} now.` : '',
@@ -442,6 +446,21 @@ function eventBody(event, last = true) {
     .join('\n');
 }
 
+/**
+ * Of a review’s comments, those the turn gives in full, and how many it doesn’t. @param {any} event @param {{ n: number }} left
+ * @returns {{ given: any[], more: number }}
+ */
+function givenOf(event, left) {
+  const all = event.values.comments.filter((/** @type {any} */ c) => c && typeof c === 'object');
+  const given = all.slice(0, Math.max(0, left.n));
+  left.n -= given.length;
+  return { given, more: all.length - given.length };
+}
+
+/** Where a send’s comments the turn didn’t give are read: its line, which keeps them. @param {any} event @param {number} more */
+const moreOf = (event, more) =>
+  `${more.toLocaleString('en-US')} more ${more === 1 ? 'comment' : 'comments'} of this send: read_message { id: "${event.line ?? event.blockId}" } has ${more === 1 ? 'it' : 'them'}.`;
+
 function formatBody(message, pathOf) {
   switch (message.kind) {
     case 'user': {
@@ -455,10 +474,12 @@ function formatBody(message, pathOf) {
         '(The person sent an empty message.)'
       );
     }
-    case 'event':
-      // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
-      // The instructions that follow a send come once, after the newest.
-      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event)].join('\n\n');
+    case 'event': // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
+    // The instructions that follow a send come once, after the newest.
+    {
+      const left = { n: TURN_COMMENTS };
+      return [...(message.earlier ?? []).map((e) => eventBody(e, false, left)), eventBody(message.event, true, left)].join('\n\n');
+    }
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).
