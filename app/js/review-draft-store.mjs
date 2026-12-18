@@ -33,7 +33,9 @@ function entryOf(revision, d) {
   // The text they were written on goes with them, so a reload follows them into a revision as an open page does.
   const on = typeof d.on === 'string' && d.on.length <= LIMITS.longText ? d.on : null;
   const sent = comments.map((/** @type {any} */ c) => Object.values(c[SENT] ?? {}));
-  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, sent, on }) : '';
+  // A send that stopped partway, which goes on as the review is opened again (review-parts.mjs).
+  const unfinished = d.unfinished ?? undefined;
+  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, sent, on, unfinished }) : '';
   return { value, whole: comments.length === d.comments.length && (on !== null || typeof d.on !== 'string') };
 }
 
@@ -115,5 +117,13 @@ export function restoreReviewDraft(itemId, d) {
   const comments = kept.comments.map((/** @type {any} */ c, /** @type {number} */ i) => marked(c, kept.sent?.[i])).filter(usable);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
-  return { ...d, verdict, comments, on };
+  const unfinished = sendOf(kept.unfinished);
+  return { ...d, verdict, comments, on, ...(unfinished ? { unfinished, resume: true } : {}) };
+}
+
+/** A kept send that stopped partway, checked, or null. @param {any} u */
+function sendOf(u) {
+  if (!u || typeof u !== 'object' || typeof u.send !== 'string' || u.send.length > 64) return null;
+  if (![u.of, u.revision].every(Number.isSafeInteger) || !VERDICTS.includes(u.verdict)) return null;
+  return { send: u.send, of: u.of, verdict: u.verdict, revision: u.revision };
 }

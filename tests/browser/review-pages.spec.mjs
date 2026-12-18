@@ -161,3 +161,43 @@ test('9.4 a draft of 120 open comments loading while others land, finish and com
   await expect(r.block.locator('[data-thread="critic-90"]')).toHaveCount(1);
   await expect(r.block.locator('[data-thread="critic-3"]')).toContainText('Resolved');
 });
+
+test('9.7 a send that stopped partway goes on by itself when the review is opened again, as the same send', async ({ page }) => {
+  const r = await room.open(page, 'Resumed', { content: lines(40) });
+  const id = r.itemOf().id;
+  const comments = Array.from({ length: 450 }, (_v, i) => ({ line: 1 + (i % 40), text: `Note ${i}.` }));
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [`pb-review-draft-${id}`, JSON.stringify({ revision: r.itemOf().revision ?? 1, verdict: 'request_changes', comments, sent: [], on: null })],
+  );
+  /** @type {any[]} */
+  const parts = [];
+  let cut = true;
+  await page.route(/\/api\/threads\/[^/]+\/items\/[^/]+\/act$/, async (route) => {
+    const part = route.request().postDataJSON()?.values?.part ?? null;
+    // The tab goes away as its second part is on its way.
+    if (part?.n === 2 && cut) return route.abort('connectionreset');
+    parts.push(part && [part.send, part.n, part.of]);
+    await route.continue();
+  });
+  allowPageError(page, /Failed to load resource|ERR_CONNECTION_RESET/, { times: 2 });
+  await again(r, page, room.app);
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(r.block.locator('.rv-said')).toContainText('250 draft comments');
+  cut = false;
+  await again(r, page, room.app);
+  await expect(r.block.locator('.rv-said')).not.toContainText('draft comment');
+  await expect.poll(() => threadsIn(r)).toBe(450);
+  expect(parts.map((p) => p.slice(1))).toEqual([
+    [1, 3],
+    [2, 3],
+    [3, 3],
+  ]);
+  expect(new Set(parts.map((p) => p[0])).size, 'one send').toBe(1);
+  expect(
+    r
+      .itemOf()
+      .reviews.filter((/** @type {any} */ e) => e.person && e.verdict)
+      .map((/** @type {any} */ e) => e.verdict),
+  ).toEqual(['request_changes']);
+});
