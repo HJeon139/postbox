@@ -20,6 +20,7 @@ import { newId } from './store.mjs';
 import { heldTurn, saveBackendState } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { notUrgent } from './subagent-end.mjs';
+import { seesTheseTools, toolsChangedNote, toolsSeen } from './tools-changed.mjs';
 import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
@@ -165,6 +166,10 @@ function turnMessage(rt, se, message, where, slash) {
     message = { ...message, context: [down, ...(message.context ?? [])], toolsDownTaken: se.backendState.postboxToolsDown };
     saveBackendState(rt, sessionId, { postboxToolsDown: null });
   }
+  // Postbox’s tools changed since the session last saw them, as after an upgrade: it loads them again (tools-changed.mjs).
+  const changed = toolsChangedNote(se, message);
+  if (changed) message = { ...message, context: [changed, ...(message.context ?? [])] };
+  if (!slash && !seesTheseTools(se)) saveBackendState(rt, sessionId, { toolsSeen: toolsSeen() });
   // Problems the checks found in its last reply, still waiting to go as a lint turn, come with this turn instead, as
   // message.lint: fixes it owes, placed with the request rather than in the background.
   if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, message);
