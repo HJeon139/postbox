@@ -36,12 +36,15 @@ test('a room with open steps reads quiet, then stalled once nothing has run for 
   const line = page.locator(`.topbar [data-room-line="${t.id}"]`);
   const word = page.locator(`.rail a[href="#/t/${t.id}"] .state-word`);
   const actionsX = async () => (await page.locator('#conversation-actions').boundingBox())?.x;
+  const titleW = () => page.locator('.crumbs > .title').evaluate((el) => el.getBoundingClientRect().width);
   let quietX;
+  let quietTitleW;
 
   await test.step('just now, open steps read quiet', async () => {
     await expect(line).toHaveText('Quiet');
     await expect(word).toHaveText(' · idle');
     quietX = await actionsX();
+    quietTitleW = await titleW();
   });
 
   await test.step('11 minutes on, with nothing run, the room reads stalled', async () => {
@@ -51,8 +54,7 @@ test('a room with open steps reads quiet, then stalled once nothing has run for 
     await expect(line).toHaveText(/^Stalled for 1[01] min: nothing is running or scheduled, and 2 steps are open in ‘Release plan’$/);
     await expect(word).toHaveText(' · stalled');
     expect(await actionsX(), 'Manage room button stays put when the room line changes').toBe(quietX);
-    const titleClipped = await page.locator('.crumbs > .title').evaluate((el) => el.scrollWidth > el.clientWidth);
-    expect(titleClipped, 'room line shortens before the title').toBe(false);
+    expect(await titleW(), 'room line shortens before the title').toBeGreaterThanOrEqual((quietTitleW ?? 0) - 1);
   });
 
   await test.step('a scheduled wake reads waiting, in the top bar, the rail and the agent’s row', async () => {
