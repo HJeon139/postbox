@@ -20,7 +20,7 @@ import { newId } from './store.mjs';
 import { heldTurn, saveBackendState } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { notUrgent } from './subagent-end.mjs';
-import { seesTheseTools, toolsChangedNote, toolsSeen } from './tools-changed.mjs';
+import { withToolsChanged } from './tools-changed.mjs';
 import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { endTurn } from './turn-finish.mjs';
@@ -65,16 +65,14 @@ export function deliver(rt, sessionId, message, { summarizeTo = null, threadId =
   // Postbox’s own marks (the turn’s chosen id, and how it takes entries) stay with Postbox, not the agent’s message.
   const { turnId, fromEntries: _taken, entriesWait: _waits, ...asSent } = message;
   // What the agent is sent, and what it took from the session, which a turn that never reaches the agent gives back
-  // (store-outage.mjs, takenBack): the tools-down note (#1171), the waiting notices and the folded lint (#1904).
-  const { toolsDownTaken, contextTaken, lintTaken, ...built } = turnMessage(rt, se, asSent, where, slash);
+  // (store-outage.mjs, takenBack): the tools-down note (#1171), the notices, the folded lint (#1904), the tools’ hash.
+  const { toolsDownTaken, contextTaken, lintTaken, toolsSeenTaken, ...built } = turnMessage(rt, se, asSent, where, slash);
   message = built;
   const persona = rt.persona(se.personaId);
   const adapter = rt.placement.registeredAdapter(persona);
   const turn = newTurn(se, { ...message, turnId }, persona, { where, slash, summarizeTo, asked });
   if (held) turn.clockStops = true;
-  turn.toolsDownTaken = toolsDownTaken ?? null;
-  turn.contextTaken = contextTaken ?? [];
-  turn.lintTaken = lintTaken ?? [];
+  tookFrom(turn, { toolsDownTaken, contextTaken, lintTaken, toolsSeenTaken });
   rt.running.begin(turn);
   // A persona on a remote host (#120): the turn is remote from here on (server/remote/turns.mjs).
   const hostId = adapter ? rt.placement.hostOf(persona) : null;
@@ -138,6 +136,18 @@ export function takeQueued(rt, sessionId, carries) {
 }
 
 /**
+ * Keeps on the turn what it took from its session, which takenBack (store-outage.mjs) gives back if it never reaches
+ * its agent.
+ * @param {any} turn @param {{ toolsDownTaken?: any, contextTaken?: any[], lintTaken?: any[], toolsSeenTaken?: any }} took
+ */
+function tookFrom(turn, took) {
+  turn.toolsDownTaken = took.toolsDownTaken ?? null;
+  turn.contextTaken = took.contextTaken ?? [];
+  turn.lintTaken = took.lintTaken ?? [];
+  turn.toolsSeenTaken = took.toolsSeenTaken ?? null;
+}
+
+/**
  * The message as the turn reads it: a pointer for a mention it already read, Postbox’s waiting notices, a note that
  * its tools didn’t load, the lint it owes, and its thread’s context.
  * @param {any} rt @param {any} se @param {any} message @param {string} where @param {boolean} slash
@@ -166,10 +176,10 @@ function turnMessage(rt, se, message, where, slash) {
     message = { ...message, context: [down, ...(message.context ?? [])], toolsDownTaken: se.backendState.postboxToolsDown };
     saveBackendState(rt, sessionId, { postboxToolsDown: null });
   }
-  // Postbox’s tools changed since the session last saw them, as after an upgrade: it loads them again (tools-changed.mjs).
-  const changed = toolsChangedNote(se, message);
-  if (changed) message = { ...message, context: [changed, ...(message.context ?? [])] };
-  if (!slash && !seesTheseTools(se)) saveBackendState(rt, sessionId, { toolsSeen: toolsSeen() });
+  // Postbox’s tools changed since the session last saw them, as after an upgrade: it loads them again, in its backend’s
+  // way (tools-changed.mjs).
+  const reload = rt.placement.registeredAdapter(rt.persona(se.personaId))?.toolsReload;
+  if (!slash) message = withToolsChanged(se, message, reload, (patch) => saveBackendState(rt, sessionId, patch));
   // Problems the checks found in its last reply, still waiting to go as a lint turn, come with this turn instead, as
   // message.lint: fixes it owes, placed with the request rather than in the background.
   if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, message);
