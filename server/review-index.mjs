@@ -3,6 +3,7 @@
 // from its start, a line at a time (server/review-journal.mjs), always gives the same one. The shapes of those lines are here.
 
 import { REGION_ANCHOR } from '../shared/review-regions.mjs';
+import { KeyOrder } from './review-key-order.mjs';
 
 /** @typedef {'open' | 'addressed' | 'resolved' | 'outdated' | 'deleted'} Status */
 /** @typedef {Record<string, any>} Place  a line, with columns and a quote for a selection, or an app’s anchor and region, or a file’s media */
@@ -89,6 +90,22 @@ export class ReviewIndex {
   /** The highest “region N” any thread was ever on: an app review’s next region is past it. */
   regions = 0;
 
+  /** Each list’s key order, made as it’s first read, and kept up as threads join it. @type {Map<Map<string, Thread>, KeyOrder>} */
+  #orders = new Map();
+
+  /** A list in key order, to read a page of it from its newest end (server/review-pages.mjs). @param {Map<string, Thread>} list */
+  orderOf(list) {
+    let order = this.#orders.get(list);
+    if (!order) this.#orders.set(list, (order = new KeyOrder(list)));
+    return order;
+  }
+
+  /** Puts a thread in a list, at its end, as its key is the newest. @param {Map<string, Thread>} list @param {Thread} thread */
+  #put(list, thread) {
+    list.set(thread.id, thread);
+    this.#orders.get(list)?.put(thread);
+  }
+
   /** The highest key given yet: no page’s cursor is past it (server/review-cursor.mjs). */
   get keys() {
     return this.#key;
@@ -151,7 +168,7 @@ export class ReviewIndex {
       comments: [],
     };
     this.threads.set(t, thread);
-    this.open.set(t, thread);
+    this.#put(this.open, thread);
     this.#named(p);
     this.#count(thread, 1);
     return thread;
@@ -174,7 +191,7 @@ export class ReviewIndex {
     if (s === was || (isOpen(s) && isOpen(was))) return;
     this.#listOf(thread, was).delete(thread.id);
     thread.key = ++this.#key;
-    this.#listOf(thread, s).set(thread.id, thread);
+    this.#put(this.#listOf(thread, s), thread);
   }
 
   /** Counts a thread where it is now, or takes it back before it changes. @param {Thread} thread @param {1 | -1} by */

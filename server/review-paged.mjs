@@ -57,7 +57,7 @@ function picked(index, revision, list) {
   if (list.kind === 'draft' || list.kind === 'revision') {
     if ((list.before ?? 0) > index.keys + 1) throw new NoPage();
     if (list.kind === 'revision' && list.revision >= revision) throw new NoPage();
-    const { threads, next } = keysBelow(listIn(index, revision, list), PAGE.finished, list.before, shown);
+    const { threads, next } = keysBelow(index, listIn(index, revision, list), PAGE.finished, list.before, shown);
     const then = next === null ? null : { ...list, before: next };
     // The draft’s open threads, then those finished on the revision now.
     const after = list.kind === 'draft' && list.phase === 'open' && index.finished.get(revision)?.size ? { kind: 'draft', phase: 'finished' } : null;

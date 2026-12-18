@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { readMessage as hostRead } from '../server/remote/host/broker-reading.mjs';
 import { cursorOf, cursorText, NoPage } from '../server/review-cursor.mjs';
 import { reviewPage } from '../server/review-paged.mjs';
+import { keysBelow } from '../server/review-pages.mjs';
 import { readAll } from './review-read-all.mjs';
 import { setup } from './review-rereview-fixture.mjs';
 import { AT, add, replies, room, starts } from './review-store-fixture.mjs';
@@ -190,5 +191,22 @@ test('#2217 an app review’s item says the highest region any thread was on, fi
   assert.equal(store.item(...AT).review.regions, 7);
   await add(reviews, change('t2', { p: { anchor: 'region 9', region } }));
   assert.equal(store.item(...AT).review.regions, 9);
+  await store.close();
+});
+
+test('5.8, #2217 a page looks at its own threads, from the newest, not at every thread of its list', async () => {
+  const { store, reviews } = await room();
+  for (let k = 0; k < 10_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
+  await add(reviews, ...Array.from({ length: 500 }, (_v, i) => change(`t${i * 7}`, { s: 'resolved' })));
+  let looked = 0;
+  const page = await reviews.page(...AT, (index) => {
+    const { threads, next } = keysBelow(index, index.open, 50, undefined, () => ++looked > 0);
+    const after = keysBelow(index, index.open, 50, next ?? undefined, () => ++looked > 0);
+    return { entries: [...threads, ...after.threads].map((t) => ({ id: t.id, comments: [] })), next: after.next };
+  });
+  assert.equal(page.entries.length, 100);
+  assert.equal(new Set(page.entries.map((e) => e.id)).size, 100);
+  assert.equal(page.entries[0].id, 't9999');
+  assert.ok(looked <= 110, `${looked} threads looked at for two pages`);
   await store.close();
 });

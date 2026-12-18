@@ -30,33 +30,32 @@ function cursor(value, first) {
  */
 export function openThreads(index, { before, lines, last = Number.POSITIVE_INFINITY, by } = {}) {
   const on = (/** @type {Thread} */ { place }) => !lines || (Math.min(place.line, last) <= lines[1] && (place.endLine ?? place.line) >= lines[0]);
-  return threadsBelow(index.open, PAGE.open, before, (t) => (by === undefined || t.by === by) && on(t));
+  return threadsBelow(index, index.open, PAGE.open, before, (t) => (by === undefined || t.by === by) && on(t));
 }
 
 /** The finished and deleted threads started on one revision, newest first. @param {ReviewIndex} index @param {number} revision @param {{ before?: number }} [which] */
-export const finishedThreads = (index, revision, { before } = {}) => threadsBelow(index.finished.get(revision) ?? new Map(), PAGE.finished, before, () => true);
+export const finishedThreads = (index, revision, { before } = {}) =>
+  threadsBelow(index, index.finished.get(revision) ?? NONE, PAGE.finished, before, () => true);
 
-/** @param {Map<string, Thread>} list  in key order @param {number} size @param {number | undefined} before @param {(t: Thread) => boolean} fits @returns {Found} */
-function threadsBelow(list, size, before, fits) {
-  const { threads, next } = keysBelow(list, size, before, fits);
+/** @param {ReviewIndex} index @param {Map<string, Thread>} list  one of its lists @param {number} size @param {number | undefined} before @param {(t: Thread) => boolean} fits @returns {Found} */
+function threadsBelow(index, list, size, before, fits) {
+  const { threads, next } = keysBelow(index, list, size, before, fits);
   return { entries: threads.map(shown), next };
 }
 
+/** A list with nothing in it, for a revision none was started on. @type {Map<string, Thread>} */
+const NONE = new Map();
+
 /**
- * The threads of a list below a key, newest first, and the key of the page after them, or null on the last.
- * @param {Map<string, Thread>} list  in key order @param {number} size @param {number | undefined} before @param {(t: Thread) => boolean} [fits]
- * @returns {{ threads: Thread[], next: number | null }}
+ * The threads of one of an index’s lists below a key, newest first, and the key of the page after them, or null on the
+ * last. It looks at the page’s threads from the list’s newest end (KeyOrder), not at the whole list.
+ * @param {ReviewIndex} index @param {Map<string, Thread>} list @param {number} size @param {number | undefined} before
+ * @param {(t: Thread) => boolean} [fits] @returns {{ threads: Thread[], next: number | null }}
  */
-export function keysBelow(list, size, before, fits = () => true) {
+export function keysBelow(index, list, size, before, fits = () => true) {
   const below = cursor(before, Number.POSITIVE_INFINITY);
-  /** @type {Thread[]} */
-  const found = [];
-  for (const thread of list.values()) {
-    if (thread.key >= below) break;
-    if (fits(thread)) found.push(thread);
-  }
-  const page = found.slice(-size).reverse();
-  return { threads: page, next: found.length > size ? /** @type {Thread} */ (page.at(-1)).key : null };
+  if (!list.size) return { threads: [], next: null };
+  return index.orderOf(list).below(below, size, fits);
 }
 
 /** A thread as a page has it: its first comment and its newest two, and none of a deleted one. @param {Thread} thread */
