@@ -83,11 +83,17 @@ test('#483 a folder, or punctuation alone, is no cite, and the other verdicts ar
 });
 
 test('#483 a quote of the decoded text matches a line whose JSON escapes it', async () => {
-  const line = JSON.stringify({ content: 'sent to a/b\r\nthen queued' }).replace('a/b', 'a\\/b');
-  const { findings } = await review([{ cites: [{ file: 'streams/2-escapes.jsonl', line: 1, quote: 'sent to a/b then queued' }] }], {
+  // Escapes only the cite check reads: \/ and \uXXXX, which JSON.stringify never writes, and each control escape.
+  const line = '{"content":"sent to a\\/b\\r\\nthen\\bwas\\f\\u0071ueued"}';
+  const { findings } = await review([{ cites: [{ file: 'streams/2-escapes.jsonl', line: 1, quote: 'sent to a/b then was queued' }] }], {
     'streams/2-escapes.jsonl': `${line}\n`,
   });
-  assert.equal(findings[0].verdict, 'not-reproduced');
+  assert.equal(findings[0].note, 'Why. (Cites streams/2-escapes.jsonl:1.)');
+});
+
+test('#483 a file under shots/ that isn’t a screenshot is no cite', async () => {
+  const { findings } = await review([{ cites: [{ file: 'shots/notes.txt', line: 0, quote: '' }] }], { 'shots/notes.txt': 'not a picture' });
+  assert.equal(findings[0].verdict, undefined);
 });
 
 test('#483 a verdict that cites nothing in the run’s records isn’t recorded, so a recheck asks again', async () => {
