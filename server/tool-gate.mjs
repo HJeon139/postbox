@@ -10,7 +10,16 @@
  * (scheduled-wakes.mjs); calling it isn’t an answer (empty-reply.mjs); and a host’s repeat of it runs it again rather
  * than being answered from a kept, cut copy (remote/turns-tools.mjs). A new read tool joins it here, and only here.
  */
-export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_conversation', 'list_assets', 'read_asset', 'search_assets', 'read_app']);
+export const READ_TOOLS = new Set([
+  'read_conversation',
+  'read_message',
+  'search_conversation',
+  'list_assets',
+  'read_asset',
+  'search_assets',
+  'read_app',
+  'ask_advisor',
+]);
 
 /**
  * Postbox’s tools that answer no one: they read, ask, or keep something for later (a wake, a term). A turn that called

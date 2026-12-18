@@ -89,6 +89,25 @@ export class ModelTries {
     return { ...(await trying), ran: this.runs.of(backend, hostId) };
   }
 
+  /**
+   * One turn of a model with no tools, its prompt given, whose whole answer comes back: the advisor’s (child-advisor.mjs).
+   * Nothing is kept of how it ended: a model that fails here may run for an agent. why: what went wrong, when it did.
+   * @param {string} backend @param {string | null} hostId @param {string | null} model  null for the harness’s own @param {{ prompt: string, effort?: string }} ask
+   * @param {AbortSignal} stop  the agent’s turn’s, or the time it has @returns {Promise<{ text?: string, why?: string }>}
+   */
+  async ask(backend, hostId, model, ask, stop) {
+    const adapter = this.adapters.get(backend);
+    const signal = AbortSignal.any([stop, this.closing.signal]);
+    try {
+      const run = /** @type {Promise<string>} */ (this.#start(adapter, hostId, /** @type {string} */ (model), signal, ask));
+      this.running.add(run);
+      run.catch(() => {}).finally(() => this.running.delete(run));
+      return { text: String((await untilStopped(run, signal)) ?? '') };
+    } catch (/** @type {any} */ e) {
+      return { why: cutText(String(e?.message ?? e), WHY_MAX) };
+    }
+  }
+
   /** @param {any} adapter @param {string} name @param {string | null} hostId @param {string} model @returns {Promise<Tried>} */
   async #run(adapter, name, hostId, model) {
     const key = hostId ? `${adapter.name}@${hostId}` : adapter.name; // as ModelRuns keeps a turn’s
@@ -115,16 +134,22 @@ export class ModelTries {
     }
   }
 
-  /** Runs it here, in an empty folder of Postbox’s own, or on the host. @param {any} adapter @param {string | null} hostId @param {string} model @param {AbortSignal} signal */
-  async #start(adapter, hostId, model, signal) {
-    if (hostId) return this.#onHost(adapter, hostId, model, signal);
+  /**
+   * Runs it here, in an empty folder of Postbox’s own, or on the host. Answers what the model said.
+   * @param {any} adapter @param {string | null} hostId @param {string} model @param {AbortSignal} signal @param {{ prompt: string, effort?: string }} [ask]
+   */
+  async #start(adapter, hostId, model, signal, ask) {
+    if (hostId) return this.#onHost(adapter, hostId, model, signal, ask);
     const cwd = join(this.dataDir, 'model-try');
     await mkdir(cwd, { recursive: true });
-    if (!signal.aborted) await adapter.tryModel(model, { cwd, signal });
+    if (!signal.aborted) return adapter.tryModel(model, { cwd, signal, ...(ask ? { ask } : {}) });
   }
 
-  /** The host stays connected while its try runs; a stop it’s owed goes at its next welcome. @param {any} adapter @param {string} hostId @param {string} model @param {AbortSignal} signal */
-  async #onHost(adapter, hostId, model, signal) {
+  /**
+   * The host stays connected while its try runs; a stop it’s owed goes at its next welcome.
+   * @param {any} adapter @param {string} hostId @param {string} model @param {AbortSignal} signal @param {{ prompt: string, effort?: string }} [ask]
+   */
+  async #onHost(adapter, hostId, model, signal, ask) {
     const why = Symbol('model try');
     this.hosts.need(hostId, why);
     try {
@@ -136,14 +161,14 @@ export class ModelTries {
       const connection = this.hosts.link(hostId);
       const spawnOnHost = (/** @type {any} */ also = {}) =>
         remoteSpawn({ connection, harness: adapter.name, folder: cwd, stdin: adapter.capabilities.remote.stdin, turn: randomUUID(), ...also });
-      await adapter.tryModel(model, { cwd, signal, spawnOnHost });
+      return await adapter.tryModel(model, { cwd, signal, spawnOnHost, ...(ask ? { ask } : {}) });
     } finally {
       this.hosts.release(hostId, why);
     }
   }
 }
 
-/** The try’s end, or its stop: the person isn’t kept waiting while the harness winds down. @param {Promise<void>} run @param {AbortSignal} signal */
+/** The try’s end, or its stop: the person isn’t kept waiting while the harness winds down. @template T @param {Promise<T>} run @param {AbortSignal} signal @returns {Promise<T>} */
 function untilStopped(run, signal) {
   return new Promise((resolve, reject) => {
     const stopped = () => reject(notItsModel(new Error('Postbox stopped the try.')));

@@ -30,4 +30,16 @@ export const AGENT_TOOL_DEFS = [
     description: 'End an agent you started before it’s done.',
     inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'Such as brisk-otter.' } }, required: ['name'] },
   },
+  {
+    name: 'ask_advisor',
+    description: 'Ask another vendor’s strongest model for advice mid-turn. It has no tools and sees only what you pass. If it fails, go on.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string' },
+        context: { type: 'string', description: 'Code, findings, options.' },
+      },
+      required: ['question'],
+    },
+  },
 ];

@@ -13,12 +13,25 @@ import { stderrTail } from './stderr-tail.mjs';
 /** What a try asks. */
 export const TRY_PROMPT = 'Reply with the word OK.';
 /** The persona a try’s CLI runs as: the model, at low effort, since the answer’s quality isn’t what’s asked. @param {string} model */
-export const tryPersona = (model) => ({ handle: 'try', model, effort: 'low' });
+export const tryPersona = (model, effort = 'low') => ({ handle: 'try', model, effort });
+
+/** The most of an answer an ask keeps (child-advisor.mjs): a try keeps only enough to see that the model said something. */
+export const ASK_MAX = 40_000;
+
+/**
+ * What a try runs as and asks, and the context its words go to. An ask (on.ask) is the same one turn with its own prompt
+ * and effort, whose whole answer is kept: the advisor’s (child-advisor.mjs). @param {string} model @param {TryOn} on
+ */
+export function tryOf(model, on) {
+  const persona = tryPersona(model, on.ask?.effort);
+  return { persona, ctx: tryContext(persona, on.signal, on.ask ? ASK_MAX : 200), prompt: on.ask?.prompt ?? TRY_PROMPT };
+}
 
 /**
  * Where a try runs. cwd: an empty folder of Postbox’s own, here or on the host. spawnOnHost: for a host, the spawn that
  * runs it there (server/remote/process.mjs), given what its start carries besides (a Kiro agent file).
- * @typedef {{ cwd: string, signal: AbortSignal, spawnOnHost?: (also?: { agentFile?: { name: string, text: string } }) => any }} TryOn
+ * ask: a prompt of its own in place of the try’s, with its effort, whose whole answer is kept (tryOf).
+ * @typedef {{ cwd: string, signal: AbortSignal, spawnOnHost?: (also?: { agentFile?: { name: string, text: string } }) => any, ask?: { prompt: string, effort?: string } }} TryOn
  */
 
 /** Marks an error as one that says nothing of the model. @template {Error} E @param {E} error @returns {E} */
@@ -26,16 +39,16 @@ export const notItsModel = (error) => Object.assign(error, { notItsModel: true }
 
 /**
  * The turn context a mapper writes to: nothing is shown or kept, but whether the model said anything.
- * @param {ReturnType<typeof tryPersona>} persona @param {AbortSignal} signal
+ * @param {ReturnType<typeof tryPersona>} persona @param {AbortSignal} signal @param {number} [max]  the most of what it said that’s kept
  */
-export function tryContext(persona, signal) {
+export function tryContext(persona, signal, max = 200) {
   const ctx = {
     persona,
     signal,
     state: {},
     said: '',
     text: (/** @type {string} */ t) => {
-      ctx.said = (ctx.said + t).slice(0, 200);
+      ctx.said = (ctx.said + t).slice(0, max);
     },
     status() {},
     activity() {},

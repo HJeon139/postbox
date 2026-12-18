@@ -8,12 +8,11 @@ import { codexEffortOf, codexError, createCodexMapper, errorText } from './codex
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexWebSearchArgs } from './codex-network.mjs';
 import { SAID_MAX } from './codex-thread.mjs';
-import { runTry, TRY_PROMPT, tryContext, tryPersona } from './try-run.mjs';
+import { runTry, tryOf } from './try-run.mjs';
 
 /** @param {{ bin: string, spawn: any, kill: any, list: any }} adapter @param {string} model @param {import('./try-run.mjs').TryOn} on */
 export function tryCodex({ bin, spawn, kill, list }, model, on) {
-  const persona = tryPersona(model);
-  const ctx = tryContext(persona, on.signal);
+  const { persona, ctx, prompt } = tryOf(model, on);
   const mapper = createCodexMapper(ctx);
   const named = codexModelOf(persona);
   const withModel = named ? { model: named } : {};
@@ -28,7 +27,7 @@ export function tryCodex({ bin, spawn, kill, list }, model, on) {
       send({ id: 2, method: 'thread/start', params: thread });
     },
     2: (result, send) => {
-      const input = [{ type: 'text', text: TRY_PROMPT }];
+      const input = [{ type: 'text', text: prompt }];
       send({ id: 3, method: 'turn/start', params: { threadId: result?.thread?.id, input, ...withModel, effort: codexEffortOf(persona), cwd } });
     },
   });
@@ -49,5 +48,5 @@ export function tryCodex({ bin, spawn, kill, list }, model, on) {
       return { error: codexError(`Codex turn ${result.status ?? 'did not complete'}${why ? `: ${said(why)}` : '.'}`, result) };
     },
     end: (code, stderr) => new Error(`Codex app-server exited with code ${code} before the turn completed${stderr.trim() ? `: ${said(stderr.trim())}` : '.'}`),
-  });
+  }).then(() => ctx.said);
 }

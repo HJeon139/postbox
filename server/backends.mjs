@@ -31,10 +31,11 @@ export const PROBES = {
 };
 
 /**
- * An adapter that can try a model with one short turn, for the Model field’s “Try it” (#1977, server/model-try.mjs).
- * Given here, since each try reads its stream with the adapter module’s own mapper.
+ * An adapter that can try a model with one short turn, for the Model field’s “Try it” (#1977, server/model-try.mjs),
+ * and the advisor’s ask (child-advisor.mjs), which resolve with what the model said. Given here, since each try reads its
+ * stream with the adapter module’s own mapper.
  * @template A @param {A} adapter
- * @param {(adapter: any, model: string, on: import('./adapters/try-run.mjs').TryOn) => Promise<void>} tries
+ * @param {(adapter: any, model: string, on: import('./adapters/try-run.mjs').TryOn) => Promise<string>} tries
  */
 const withTry = (adapter, tries) =>
   Object.assign(/** @type {any} */ (adapter), { tryModel: (/** @type {string} */ model, /** @type {any} */ on) => tries(adapter, model, on) });
