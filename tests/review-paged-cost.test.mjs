@@ -1,11 +1,12 @@
 // What a review’s page and its item’s first page cost (#2217; designs/review-cases.md, row 5.8; the scaling bound): each
 // looks at its own threads, from the newest end of its list, whatever the review’s history, and an app review’s change
-// reads the regions still marked. Moved from tests/review-paged.test.mjs.
+// reads the regions still marked.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { reviewPage } from '../server/review-paged.mjs';
 import { keysBelow } from '../server/review-pages.mjs';
+import { partOf } from '../server/review-part.mjs';
 import { restOf } from '../server/review-working.mjs';
 import { AT, add, room, starts } from './review-store-fixture.mjs';
 
@@ -75,5 +76,24 @@ test('5.8, #2217 the newest half of a list leaving it, as recent threads are res
     return { entries: [], next: null };
   });
   assert.equal((await reviewPage(reviews, ...AT, null)).threads[0].id, 't4999');
+  await store.close();
+});
+
+test('#2217 the item’s first page, made at every change, takes its 20 from the newest ends, not from every thread of the draft', async () => {
+  const { store, reviews } = await room();
+  for (let k = 0; k < 6_000; k += 1_000) await add(reviews, ...Array.from({ length: 1_000 }, (_v, i) => starts(`t${k + i}`, 'x')));
+  for (let k = 0; k < 5_000; k += 500) await add(reviews, ...Array.from({ length: 500 }, (_v, i) => change(`t${k + i}`, { s: 'resolved' })));
+  await reviews.read(...AT, async ({ index }) => {
+    // Its orders are made; from here a first page reads none of its lists whole.
+    for (const list of [index.open, index.finished.get(1)]) {
+      index.orderOf(list);
+      list.values = () => {
+        throw new Error('a whole list was read');
+      };
+    }
+    const part = await partOf(index, 1, async (spans) => spans.map(() => ({ author: '@critic', text: 'x' })));
+    assert.equal(part.first.length, 20);
+    assert.equal(part.counts.draft, 6_000);
+  });
   await store.close();
 });

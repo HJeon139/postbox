@@ -42,7 +42,7 @@ review: {
 }
 ```
 
-- **The draft shows** the open and the addressed threads, and those that finished but were started on the revision now. `first` is the newest 20 of them, each with its first comment and its newest two, by their numbers.
+- **The draft shows** the open and the addressed threads, and those that finished but were started on the revision now. `first` is the 20 of them that opened or finished last, in the order they were started, each with its first comment and its newest two. Since pull request 9 they’re read from each list’s newest end, as a page is, so making it at every change costs the same however many the draft has; before, it was the 20 with the highest numbers, found by sorting them all.
 - **`waits` answers what `standOf` asks of a reviewer’s own threads** (`waitsOf`, `shared/review-states.mjs`), in either shape. It’s read with `Object.hasOwn`.
 - The answer, its voice line and its inbox entry keep the words of their own send, as before the move: at most the 200 comments of one send.
 
