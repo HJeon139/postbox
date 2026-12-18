@@ -12,23 +12,35 @@ const numbers = (id) => (id.match(/\d+/g) ?? []).map(Number);
 
 /**
  * Newest first, by the numbers in the id read in order (claude-haiku-5-5 before claude-haiku-4-5-20251001); of two alike,
- * one that names low effort, then the shorter. @param {string} a @param {string} b
+ * one that names the effort it’s for, then the shorter. @param {string} effort  low, or high @returns {(a: string, b: string) => number}
  */
-function newestFirst(a, b) {
+const newestFirst = (effort) => (a, b) => {
   const [x, y] = [numbers(a), numbers(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (y[i] ?? -1) - (x[i] ?? -1);
-  const low = Number(/-low$/.test(b)) - Number(/-low$/.test(a));
-  return low || a.length - b.length;
+  const named = (/** @type {string} */ id) => Number(id.endsWith(`-${effort}`));
+  return named(b) - named(a) || a.length - b.length;
+};
+
+/**
+ * The newest model a harness lists now of the first of `families` it lists any of, or null when it lists none, or can’t
+ * list: the low-cost one here, and the advisor’s strongest (child-advisor.mjs).
+ * @param {any} rt @param {string} backend @param {any} persona  the agent’s, for the host it runs on
+ * @param {string[][]} families  best first, each the names a model’s id may have for it @param {string} effort  what it runs at, which an id may name
+ * @returns {Promise<string | null>}
+ */
+export async function familyModel(rt, backend, persona, families, effort) {
+  const listed = await rt.adapters.models?.list?.(backend, persona.remote?.hostId ?? null).catch(() => null);
+  const models = /** @type {string[]} */ (Array.isArray(listed?.models) ? listed.models : []);
+  for (const family of families) {
+    const fit = models.filter((m) => family.some((name) => m.toLowerCase().includes(name)));
+    if (fit.length) return fit.sort(newestFirst(effort))[0];
+  }
+  return null;
 }
 
 /**
- * The newest model of a low-cost family that the harness lists now, or null when it lists none, or can’t list.
- * @param {any} rt @param {string} backend @param {any} parent  its persona, for the host it runs on
+ * The newest model of a low-cost family that the harness lists now, or null when it lists none, or can’t list. Any of
+ * them, as the owner named them together. @param {any} rt @param {string} backend @param {any} parent  its persona
  * @returns {Promise<string | null>}
  */
-export async function smallModel(rt, backend, parent) {
-  const listed = await rt.adapters.models?.list(backend, parent.remote?.hostId ?? null).catch(() => null);
-  const models = /** @type {string[]} */ (Array.isArray(listed?.models) ? listed.models : []);
-  const fit = models.filter((m) => FAMILIES.some((f) => m.toLowerCase().includes(f)));
-  return fit.sort(newestFirst)[0] ?? null;
-}
+export const smallModel = (rt, backend, parent) => familyModel(rt, backend, parent, [FAMILIES], 'low');
