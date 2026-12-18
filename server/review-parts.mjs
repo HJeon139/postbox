@@ -45,6 +45,6 @@ export function partsNote(events) {
   const first = Math.min(...parts.filter((p) => p.send === last.send).map((p) => p.n));
   const which = first === last.n ? `part ${last.n}` : `parts ${first} to ${last.n}`;
   return [
-    `[Postbox] This is ${which} of ${last.of} of the person’s send; the rest didn’t come, and their draft still holds it. If they send it, it comes as a send of its own.`,
+    `[Postbox] This is ${which} of ${last.of} of the person’s send; the rest didn’t come. The rest stays in their draft; if it comes, it comes as a send of its own.`,
   ];
 }

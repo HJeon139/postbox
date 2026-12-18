@@ -186,7 +186,10 @@ test('9.7 a send that stops partway reaches its author as it stands after 10 min
   s.rt.delivery.wake(s.author.id);
   await s.settle();
   assert.equal(sends(s).length, 1, 'let go, once');
-  assert.match(formatMessage(sends(s)[0].message), /part 1 of 3 of the person’s send; the rest didn’t come/);
+  assert.match(
+    formatMessage(sends(s)[0].message),
+    /part 1 of 3 of the person’s send; the rest didn’t come\. The rest stays in their draft; if it comes, it comes as a send of its own\./,
+  );
   const r = await revise();
   assert.equal(r.ok, true, r.message);
   // A part that comes after is a send of its own, held for the rest of it.
