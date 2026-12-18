@@ -6,6 +6,7 @@
 import { authorName, PERSON } from '/shared/review-comments.mjs';
 import { plainText } from '/shared/text.mjs';
 import { h, icon, plural } from './dom.mjs';
+import { UNFOLD } from './review-asks.mjs';
 
 /** How many of a long thread’s newest comments show under its first. */
 const NEWEST = 2;
@@ -59,8 +60,6 @@ export function foldedIn(itemId, t) {
   state.folded ??= Math.max(0, t.comments.length - 1 - NEWEST);
   return state.folded;
 }
-/** How many folded comments one press shows (#2217): the next 50 below those shown, as a page of them is. */
-export const UNFOLD = 50;
 /** Shows the next of them, those nearest the ones shown. @param {string} itemId @param {string} id */
 export function unfold(itemId, id) {
   const state = stateOf(itemId, id);

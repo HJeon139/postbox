@@ -4,8 +4,18 @@
 // review’s copy (review-whole.mjs) once its item is as new.
 
 import { client } from './client.mjs';
-import { h, plural } from './dom.mjs';
+import { h } from './dom.mjs';
 import { handOf } from './review-whole.mjs';
+
+/** How many of a list one press shows (#2217): the next 50, as a page of them is. */
+export const UNFOLD = 50;
+
+/**
+ * What a button that shows the next of some says: how many it shows, and how many are left when that’s not all (#2217).
+ * @param {number} left @param {string} one @param {string} many
+ */
+export const showMore = (left, one, many) =>
+  left > UNFOLD ? `Show ${UNFOLD} more ${many} (${left.toLocaleString('en-US')} left)` : `Show ${left} more ${left === 1 ? one : many}`;
 
 /** Draws a review again, as a change of its item does. @param {any} item @param {string} threadId */
 const redraw = (item, threadId) => client.emit({ type: 'item.patch', data: { threadId, id: item.id, patch: {} } });
@@ -103,7 +113,7 @@ function moreOn(item, threadId, revision) {
         'aria-disabled': asking ? 'true' : null,
         onclick: () => (asking ? undefined : askPage(item, threadId, `revision:${revision}`, { revision }, { pressed: true })),
       },
-      asking ? 'Loading comments' : `Show ${plural(left, 'more comment')}`,
+      asking ? 'Loading comments' : showMore(left, 'comment', 'comments'),
     ),
   );
 }

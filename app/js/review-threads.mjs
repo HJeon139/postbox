@@ -7,7 +7,7 @@ import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';
 import { isPartial } from '/shared/review-wire.mjs';
 import { enhanceMarkdown } from './apps.mjs';
 import { h, icon, trusted } from './dom.mjs';
-import { askComments, standIn } from './review-asks.mjs';
+import { askComments, showMore, standIn } from './review-asks.mjs';
 import { commentBox, placeKey, placeOf, quoted } from './review-comment-box.mjs';
 import { correctButton, correctingIn, correctionBox, lastMine } from './review-correct.mjs';
 import { composed, markOf, parkComment, saveEdit, stopComment } from './review-draft.mjs';
@@ -131,10 +131,7 @@ function commentsOf(t, env, { correcting, unfoldIn }) {
   const mine = lastMine(t);
   const folded = foldedIn(env.itemId, t);
   const more = folded
-    ? h(
-        'div.rv-more',
-        h('button.btn.sm', { type: 'button', 'data-part': `more:${t.id}`, onclick: unfoldIn }, `Show ${folded} more ${folded === 1 ? 'reply' : 'replies'}`),
-      )
+    ? h('div.rv-more', h('button.btn.sm', { type: 'button', 'data-part': `more:${t.id}`, onclick: unfoldIn }, showMore(folded, 'reply', 'replies')))
     : null;
   const partial = isPartial(t);
   // The words of comments it shows that aren’t here: the 50 below the newest of them.

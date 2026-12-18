@@ -40,7 +40,7 @@ async function finishedOnFirst(page, title, n) {
 test('9.11, 9.2 an older revision with 120 finished comments draws 50, then 50 more and the rest as the person asks', async ({ page }) => {
   const { r, rest } = await finishedOnFirst(page, 'Long ago', 120);
   await expect(ones(r)).toHaveCount(50);
-  const more = r.block.getByRole('button', { name: 'Show 70 more comments' });
+  const more = r.block.getByRole('button', { name: 'Show 50 more comments (70 left)' });
   await expect(more).toBeVisible();
   expect(rest.asked(), 'its first page').toBe(1);
   await more.click();
@@ -80,10 +80,10 @@ test('9.2, 9.5 a thread of 121 comments takes them all, and shows the next 50 of
   await lineOf(r, 'critic-1').click();
   const thread = threadOf(r, 'critic-1');
   await expect(thread.locator('.c')).toHaveCount(3);
-  await thread.getByRole('button', { name: 'Show 118 more replies' }).click();
+  await thread.getByRole('button', { name: 'Show 50 more replies (118 left)' }).click();
   await expect(thread.locator('.c')).toHaveCount(53);
   await expect(thread.locator('.c').nth(1)).toContainText('Reply 69.');
-  await thread.getByRole('button', { name: 'Show 68 more replies' }).click();
+  await thread.getByRole('button', { name: 'Show 50 more replies (68 left)' }).click();
   await expect(thread.locator('.c')).toHaveCount(103);
   await thread.getByRole('button', { name: 'Show 18 more replies' }).click();
   await expect(thread.locator('.c')).toHaveCount(121);
