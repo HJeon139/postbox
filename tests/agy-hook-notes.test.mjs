@@ -57,3 +57,15 @@ test('in Ask, an edit of its own notes the person allows goes through, and one m
   assert.equal((await run(note)).decision, 'allow');
   assert.equal((await run(join(home, '.gemini', 'antigravity-cli', 'settings.json'))).decision, 'deny');
 });
+
+test('a notes folder that leads out of agy’s brain folder is no notes of its own', () => {
+  const { home, ws } = aHome();
+  const agy = join(home, '.gemini', 'antigravity-cli');
+  mkdirSync(join(agy, 'brain'), { recursive: true });
+  symlinkSync(agy, join(agy, 'brain', 'conv-3'));
+  const edit = decideAgyTool(
+    { conversationId: 'conv-3', toolCall: { name: 'write_file', args: { TargetFile: join(agy, 'brain', 'conv-3', 'settings.json') } } },
+    { mode: 'auto', folders: [ws], cwd: ws, home, tools: [] },
+  );
+  assert.equal(edit.decision, 'deny');
+});
