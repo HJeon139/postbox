@@ -3,6 +3,8 @@
 export const CHILD_PENDING = {
   // Temporary agents (#1614): who is one, whose, and what it may do, all decide a start, a close or a turn’s grant, and
   // each may have been made, changed or removed behind a held commit.
+  // A batch’s lines, and its parent, decide whether the last of them has ended, and what it’s told (child-batch.mjs).
+  'child-batch.mjs': ['linesOf', 'settleBatch'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',
