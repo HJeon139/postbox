@@ -243,7 +243,7 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 
 **Why.** On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer. Children running `npm run check` or browser specs can do the same, and a batch makes ten at once easy. Managed Agents caps a run at 64 threads at once and a session at 25 children.
 
-- **At most 4 children have a turn running at once on one computer** (the owner, 17 December 2026), across every room, as browser runs here keep to 4 workers. Each host has its own 4, since its children run there.
+- **At most 4 children are on their first turn at once on one computer** (the owner, 17 December 2026), across every room, as browser runs here keep to 4 workers. A first turn is where a child does its task, so it’s what’s counted. Each host has its own 4, since its children run there.
 - **A start past it still answers at once,** with the child’s name, its worktree and its line. Its first turn waits until a place frees, first come first served, and its line and row say “waiting” with how many are ahead.
 - **Only a first turn waits.** A child that’s already started keeps going: its later turns, such as an answer to its question, aren’t held, or a child could wait on one that waits for it.
 - **A waiting child is ended as any,** by Stop, Remove, `stop_agent` or its parent’s Stop, and its parent hears that it never started.
