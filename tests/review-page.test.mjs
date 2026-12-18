@@ -222,3 +222,36 @@ test('the person’s own words open their thread though a page of the review arr
   assert.deepEqual(mod.saidSince(tab.view), ['critic-3']);
   await s.settle();
 });
+
+/** A page the tab asked for comes in, and the review is drawn again. @param {any} tab */
+async function arrives(tab) {
+  await turns();
+  tab.arriving.shift()?.();
+  await turns();
+  void tab.view.block;
+}
+const isOpenThread = (/** @type {any} */ t) => ['open', 'addressed'].includes(t.status);
+
+test('a draft page asked for before the page lost track doesn’t make the draft whole: it’s asked for again from its first page', async () => {
+  const s = setup();
+  const critic = s.rt.toolsFor(s.critic.id);
+  for (let k = 0; k < 3; k++)
+    await critic.review_block({ blockId: 'plan', comments: Array.from({ length: 40 }, (_v, i) => ({ line: 1, text: `P${k * 40 + i}.` })) });
+  const tab = /** @type {any} */ (new Tab(s, () => 1));
+  void tab.view.block;
+  for (let i = 0; i < 2; i++) {
+    void mod.askPage(tab.view, s.t.id, 'draft', {});
+    await arrives(tab);
+  }
+  // A change it misses, then its last page asked for, then the state loaded again: it lost track meanwhile.
+  await critic.review_block({ blockId: 'plan', comments: [{ line: 2, text: 'Missed.' }] });
+  void mod.askPage(tab.view, s.t.id, 'draft', {});
+  await turns();
+  tab.load();
+  void tab.view.block;
+  await arrives(tab);
+  const open = s.item().block.threads.filter(isOpenThread).length;
+  const here = tab.view.block.threads.filter(isOpenThread).length;
+  assert.ok(mod.isMissing(tab.view) || here === open, `${here} of ${open} open threads here, and it says the draft is whole`);
+  await s.settle();
+});

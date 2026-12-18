@@ -33,7 +33,8 @@ export async function askPage(item, threadId, name, first, { again = false, once
     if (!r.ok) throw new Error(got?.error ?? 'Postbox didn’t answer.');
     // Another history’s is asked for again; one newer than the item waits there for its event.
     if (got.epoch === epoch) {
-      hand.arrived.push(got);
+      // With the list that asked: one asked for again since, as after a gap, has another, and this answer is dropped.
+      hand.arrived.push({ ...got, name, asked: list });
       list.next = list.once ? null : got.next;
     }
   } catch (e) {

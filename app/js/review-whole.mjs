@@ -130,7 +130,7 @@ function inDraft(hand, revision) {
  * a thread as it is now (`thread`) gives its place on the text now too. @param {Hand} hand
  */
 function tookPages(hand) {
-  hand.arrived = hand.arrived.filter((got) => got.epoch === hand.epoch && got.size >= hand.since);
+  hand.arrived = hand.arrived.filter((got) => got.epoch === hand.epoch && got.size >= hand.since && hand.lists.get(got.name) === got.asked);
   const ready = hand.arrived.filter((got) => got.size <= hand.size);
   if (!ready.length) return;
   hand.arrived = hand.arrived.filter((got) => got.size > hand.size);
