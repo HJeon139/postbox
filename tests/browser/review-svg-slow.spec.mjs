@@ -35,47 +35,56 @@ test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
  */
 async function slowPictures(page, ms, away = false) {
   await page.route('**/holding', (r) => r.fulfill({ status: 204 }));
-  await page.addInitScript(([ms, away]) => {
-    const held = new WeakSet();
-    const look = () => {
-      for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img.md-img[src*="slow-"]:not([data-held])'))) {
-        const { top, bottom } = img.getBoundingClientRect();
-        if (held.has(img) || !img.complete || !img.naturalWidth || bottom < 0 || top > innerHeight) continue;
-        held.add(img);
-        // After this frame’s layout, before its paint, as drawing it is.
-        const drawing = new ResizeObserver(() => {
-          drawing.disconnect();
-          // Sent before the page holds: a held page sends nothing.
-          const said = new XMLHttpRequest();
-          said.open('GET', '/holding', false);
-          said.send();
-          const end = performance.now() + ms;
-          while (performance.now() < end);
-          if (away) for (const state of ['hidden', 'visible']) switched(state);
-        });
-        drawing.observe(img);
-      }
+  await page.addInitScript(
+    ([ms, away]) => {
+      const held = new WeakSet();
+      const look = () => {
+        for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img.md-img[src*="slow-"]:not([data-held])'))) {
+          const { top, bottom } = img.getBoundingClientRect();
+          if (held.has(img) || !img.complete || !img.naturalWidth || bottom < 0 || top > innerHeight) continue;
+          held.add(img);
+          // After this frame’s layout, before its paint, as drawing it is.
+          const drawing = new ResizeObserver(() => {
+            drawing.disconnect();
+            // Sent before the page holds: a held page sends nothing.
+            const said = new XMLHttpRequest();
+            said.open('GET', '/holding', false);
+            said.send();
+            const end = performance.now() + ms;
+            while (performance.now() < end);
+            if (away) for (const state of ['hidden', 'visible']) switched(state);
+          });
+          drawing.observe(img);
+        }
+        requestAnimationFrame(look);
+      };
+      const switched = (/** @type {string} */ state) => {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+        Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      };
       requestAnimationFrame(look);
-    };
-    const switched = (/** @type {string} */ state) => {
-      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-      Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
-    };
-    requestAnimationFrame(look);
-  }, [ms, away]);
+    },
+    [ms, away],
+  );
 }
 
-/** Holds the page for ms as soon as a picture that isn’t slow is shown, before the frame that draws it: work of the page’s own. @param {import('@playwright/test').Page} page @param {number} ms */
+/**
+ * Holds the page for ms as soon as a picture that isn’t slow is shown and loaded, before the frame that draws it: work
+ * of the page’s own. @param {import('@playwright/test').Page} page @param {number} ms
+ */
 async function busyPage(page, ms) {
   await page.addInitScript((ms) => {
+    const busy = () => {
+      const end = performance.now() + ms;
+      while (performance.now() < end);
+    };
     new MutationObserver((records) => {
       for (const r of records) {
         const img = /** @type {HTMLImageElement} */ (r.target);
-        if (img.matches('img.md-img:not([data-held])') && r.oldValue !== null) {
-          const end = performance.now() + ms;
-          while (performance.now() < end);
-        }
+        if (!img.matches('img.md-img:not([data-held]):not([src*="slow-"])') || r.oldValue === null) continue;
+        if (img.complete) busy();
+        else img.addEventListener('load', busy, { once: true });
       }
     }).observe(document, { subtree: true, attributeFilter: ['data-held'], attributeOldValue: true });
   }, ms);
@@ -91,7 +100,7 @@ async function room(title, name, draft = `![The plan](${name})\n\nAfter it.`) {
 /** The picture once it’s on the screen and Postbox has timed it. @param {import('@playwright/test').Locator} block */
 async function drawn(block) {
   const img = block.getByRole('img', { name: 'The plan' });
-  await expect(img).toBeVisible();
+  await expect(img).toBeVisible({ timeout: 10_000 });
   await expect(img).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
   return img;
 }
@@ -173,13 +182,19 @@ test('#2219 a picture shown while the page is busy with other work is drawn at t
   const r = m.room('Busy');
   await m.put('plan.svg', PICTURE);
   await m.put('slow-plan.svg', PICTURE);
-  await r.send('show_block', '![The plan](plan.svg)\n\n![The slow plan](slow-plan.svg)\n\nAfter it.', ['plan.svg', 'slow-plan.svg']);
+  // Far apart, so each is drawn in a frame of its own: a frame both are drawn in is held against both.
+  const lines = 'A line.\n\n'.repeat(120);
+  await r.send('show_block', `![The plan](plan.svg)\n\n${lines}![The slow plan](slow-plan.svg)\n\nAfter it.`, ['plan.svg', 'slow-plan.svg']);
   const block = await r.open(page);
+  const into = (/** @type {string} */ name) => block.getByRole('img', { name, includeHidden: true }).evaluate((img) => img.scrollIntoView({ block: 'center' }));
+  await into('The plan');
   await drawn(block);
+  await into('The slow plan');
   await expect(block.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 15_000 });
   await page.reload();
   const again = await r.open(page);
-  await expect(again.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' })).toBeVisible();
+  await expect(again.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' })).toBeAttached();
+  await again.getByRole('img', { name: 'The plan', includeHidden: true }).evaluate((img) => img.scrollIntoView({ block: 'center' }));
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
 });

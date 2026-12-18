@@ -58,7 +58,7 @@ const anyway = new Set();
 /**
  * shownAt: when it was in view and could be drawn. frameAt: the start of the frame that draws it, as it began here, and hidesAt the count
  * of hides then. @typedef {{ url: string, inView?: boolean, shownAt?: number, frameAt?: number, hidesAt?: number,
- * entry?: { renderTime: number } }} Watch
+ * entry?: { renderTime: number }, focus?: boolean }} Watch
  */
 /** @type {WeakMap<HTMLImageElement, Watch>} */
 const watched = new WeakMap();
@@ -81,15 +81,18 @@ export function guardPictures(root, redo) {
     const url = img.getAttribute('src') ?? '';
     if (settled.has(url)) continue;
     if (!mine.has(url) && !anyway.has(url) && noted(url)) sayTooLong(img, url, redo);
-    else watch(img, url, !mine.has(url) && !anyway.has(url));
+    else watch(img, url);
   }
 }
 
-/** @param {HTMLImageElement} img @param {string} url @param {boolean} hold  out of sight until noted */
-function watch(img, url, hold) {
+/**
+ * Out of sight until it’s loaded and in view, even one this page is drawing already or the person drew anyway: then
+ * the frame it’s timed from is the one that draws it. @param {HTMLImageElement} img @param {string} url
+ */
+function watch(img, url) {
   watched.set(img, { url });
   img.setAttribute('elementtiming', 'pb-picture');
-  if (hold) img.dataset.held = '';
+  img.dataset.held = '';
   img.addEventListener('load', () => check(img), { once: true });
   inView.observe(img);
 }
@@ -117,10 +120,17 @@ function check(img, seen = performance.now()) {
   const w = watched.get(img);
   if (!w?.inView || !loaded(img)) return;
   if (img.dataset.held !== undefined) {
-    note(w.url);
-    mine.add(w.url);
+    // Drawn anyway, its note is another page’s, and stays if it’s slow again.
+    if (!anyway.has(w.url)) {
+      note(w.url);
+      mine.add(w.url);
+    }
     delete img.dataset.held;
     seen = performance.now();
+    if (w.focus) {
+      img.tabIndex = -1;
+      img.focus({ preventScroll: true });
+    }
   }
   w.shownAt ??= seen;
   if (mine.has(w.url) && !begun.has(w.url)) begun.set(w.url, performance.now());
@@ -236,13 +246,14 @@ function sayTooLong(img, url, redo) {
     anyway.add(url);
     for (const part of extra) part.remove();
     words.replaceWith(img);
-    watch(img, url, false);
+    watch(img, url);
     const at = /** @type {Element} */ (img.parentElement);
     redo(at);
-    // The button is gone: the next key goes on from what it drew.
-    const focus = /** @type {HTMLElement} */ (img.closest('.md-still')?.querySelector('button') ?? img);
-    if (focus === img) img.tabIndex = -1;
-    focus.focus({ preventScroll: true });
+    // The button is gone: the next key goes on from what it drew, the still’s Play, or the picture once it’s shown.
+    const play = img.closest('.md-still')?.querySelector('button');
+    const w = watched.get(img);
+    if (play) play.focus({ preventScroll: true });
+    else if (w) w.focus = true;
   };
 }
 
