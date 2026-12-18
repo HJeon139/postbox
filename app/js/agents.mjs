@@ -146,7 +146,8 @@ function paintRow(n, se, depth, fresh = false) {
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
-  const waits = waitWords(se);
+  // A temporary agent whose first turn waits for a place on its computer says so first (server/child-queue.mjs).
+  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
   const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits]);

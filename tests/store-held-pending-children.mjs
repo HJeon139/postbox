@@ -7,6 +7,8 @@ export const CHILD_PENDING = {
   'child-batch.mjs': ['linesOf', 'settleBatch'],
   // Which persona a child copies, and whether it’s in the room, decide its start (child-copy.mjs).
   'child-copy.mjs': ['copyOf', 'copyOf'],
+  // Which children wait for a place, and their lines, decide which starts (child-queue.mjs).
+  'child-queue.mjs': ['showWaiting', 'startWaiting'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',
@@ -26,6 +28,7 @@ export const CHILD_PENDING = {
     'listenChildren',
     'listenChildren',
     'listenTasksOver',
+    'sweepChildren',
     'sweepChildren',
   ],
   // the agent a minute after its note, maybe removed behind a held commit, whose name the helper’s task gives
