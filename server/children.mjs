@@ -10,7 +10,7 @@ import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { children, grantsOf } from './child-grants.mjs';
-import { handedOf, taskWith, toHand } from './child-handed.mjs';
+import { fromPerson, handedOf, taskWith, toHand } from './child-handed.mjs';
 import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
@@ -43,13 +43,16 @@ function whyNot(persona, turn) {
  * worktree; its result comes later, as an entry in the caller’s inbox (child-close.mjs).
  * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, model?: string, harness?: string, here?: boolean, message?: string }} args  here: in its parent’s folder
  *   itself, where what git ignores is too, such as installed packages; message: one that waits for its parent, to answer in its place
+ * @param {{ byPostbox?: boolean }} [by]  byPostbox: Postbox starts it for an agent that went on working (busy-handover.mjs), and
+ *   may answer the person’s message, which still reaches the agent
  */
-export async function startAgent(rt, sessionId, turn, args = {}) {
+export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = false } = {}) {
   const { task, model, harness, here, message } = args;
   const se = rt.store.pending.session(sessionId);
   const parent = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
-  const no = whyNot(parent, turn) ?? wrongArgs(args) ?? toHand(rt, sessionId, message).no;
+  const no = whyNot(parent, turn) ?? wrongArgs(args) ?? toHand(rt, sessionId, message, byPostbox).no;
   if (no) return refused(no);
+  if (!byPostbox) turn.childStarted = Date.now(); // it acted on the note (busy-handover.mjs), while the start takes its time
   const text = String(task ?? '').trim();
   if (!text) return refused('Say what the agent should do, in `task`. It sees only that, not this conversation.');
   const long = tooLongToSend('A task', text);
@@ -71,7 +74,7 @@ export async function startAgent(rt, sessionId, turn, args = {}) {
     // The worktree took a moment: the turn may have been stopped, or the agent removed, meanwhile.
     const over = turn.closed || rt.closing || !rt.store.pending.session(sessionId);
     // Read again: the message may have been handed to another meanwhile, or taken back.
-    const { entry, no: gone } = over ? { no: 'Your turn was stopped before the agent started, so it didn’t.' } : toHand(rt, sessionId, message);
+    const { entry, no: gone } = over ? { no: 'Your turn was stopped before the agent started, so it didn’t.' } : toHand(rt, sessionId, message, byPostbox);
     if (gone) {
       if (place) await dropAt(rt, parent, place);
       return refused(gone);
@@ -141,7 +144,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
       ...(entry ? { handed: handedOf(entry) } : {}),
     },
   });
-  const threadId = threadFor(rt, turn, se, conv.id, text);
+  const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text); // the person’s, where they wrote
   const line = rt.threads.addItem(threadId, { kind: 'system', variant: 'child', by: se.handle, handle: name, text, state: 'working' });
   const inTheirs = folder
     ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
@@ -168,12 +171,12 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, backend, 
     fromTurnId: turn.id,
   });
   rt.delivery.send({ sessionId: child.id, threadId, source: 'task', itemId: ask.id, from: se.handle });
-  if (entry) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
+  if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} ${entry ? `Its answer goes to ${entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${alsoAtWork(rt, se.id, child.id)}`,
+    message: `Started ${name} on it, on ${harnessName(backend)} with ${modelName(backend, persona.model)}. ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${alsoAtWork(rt, se.id, child.id)}`,
   };
 }
