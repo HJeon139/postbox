@@ -141,3 +141,23 @@ test('9.7 a part that fails stops the send: what landed stays sent, the rest sta
   await expect(r.block.locator('.rv-said')).not.toContainText('draft comment');
   await expect.poll(() => threadsIn(r)).toBe(250);
 });
+
+test('9.4 a draft of 120 open comments loading while others land, finish and come back draws each once, all of them', async ({ page }) => {
+  const r = await room.open(page, 'Busy while loading', { content: lines(40) });
+  await many(r, 120);
+  const rest = await reviewPages(page);
+  const letGo = rest.hold();
+  await again(r, page, room.app);
+  await expect(ones(r)).toHaveCount(20);
+  await say(r, { comments: [{ line: 2, text: 'While it loads.' }], resolve: ['critic-3', 'critic-90'] });
+  await say(r, { reopen: ['critic-90'] });
+  letGo();
+  await synced(page, room.app);
+  // The draft shows the open comments, and those finished that were started on this revision: all 121, once each.
+  await expect(r.block.locator('.rv-rest')).toHaveCount(0);
+  await expect(ones(r)).toHaveCount(threadsIn(r));
+  await expect(ones(r)).toHaveCount(121);
+  await expect(ones(r).filter({ hasText: 'While it loads.' })).toHaveCount(1);
+  await expect(r.block.locator('[data-thread="critic-90"]')).toHaveCount(1);
+  await expect(r.block.locator('[data-thread="critic-3"]')).toContainText('Resolved');
+});
