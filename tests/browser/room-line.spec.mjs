@@ -88,3 +88,33 @@ test('the rail row turns stalled as the 10 minutes pass, with no change to the r
   await expect(line).toHaveText(/^Stalled for 1[01] min: /);
   await expect(word).toHaveText(' · stalled');
 });
+
+test('open steps in a topic thread count as the room’s, in its line and its rail row', async ({ page }) => {
+  const { rt } = app;
+  const topical = arrange.persona(rt, 'topical') ?? rt.createPersona({ handle: 'topical' });
+  const t = rt.createThread({ projectId: t0(rt), title: 'Topics', personaIds: [topical.id] });
+  const [se] = arrange.sessionsIn(rt, t.id);
+  const root = arrange.post(rt, t.id, { kind: 'agent', sessionId: se.id, handle: se.handle, text: 'Release' });
+  const topic = arrange.putThread(rt, {
+    id: `th_${t.id}_topic`,
+    projectId: t.projectId,
+    title: 'Release',
+    kind: 'topic',
+    parentId: t.id,
+    rootItemId: root.id,
+    members: [],
+    queue: [],
+    hops: 0,
+    createdAt: Date.now(),
+  });
+  const block = { id: 'plan-3', type: 'progress', version: 1, title: 'Topic plan', fallback: 'Topic plan', steps: STEPS };
+  arrange.post(rt, topic.id, { kind: 'block', sessionId: se.id, handle: se.handle, valid: true, block });
+  await page.clock.install({ time: Date.now() + 11 * 60_000 });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await expect(page.locator(`.topbar [data-room-line="${t.id}"]`)).toHaveText(/^Stalled for 1[01] min: .* open in ‘Topic plan’$/);
+  await expect(page.locator(`.rail a[href="#/t/${t.id}"] .state-word`)).toHaveText(' · stalled');
+});
+
+/** The first project’s id. @param {any} rt */
+const t0 = (rt) => Object.values(rt.store.state.projects)[0].id;

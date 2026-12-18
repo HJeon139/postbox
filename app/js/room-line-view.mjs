@@ -13,14 +13,16 @@ import { WeakElements } from './held-weakly.mjs';
  * @param {string} threadId @param {number} [now] @returns {import('/shared/room-line.mjs').RoomLine}
  */
 export function roomLineOf(threadId, now = Date.now()) {
-  const header = headerOf(threadId);
+  // Its side and topic threads’ open blocks and replies count as the room’s, as the server’s stall wake reads them.
+  const children = Object.values(S().threads).filter((x) => x.parentId === threadId);
+  const headers = [threadId, ...children.map((x) => x.id)].map(headerOf);
   return roomLine(
     {
       sessions: sessionsOf(threadId).filter((se) => !se.retiredFork),
       schedules: S().schedules,
       clocks: S().clocks,
-      progress: header.progress,
-      lastAt: header.lastAt,
+      progress: headers.flatMap((hd) => hd.progress ?? []),
+      lastAt: Math.max(0, ...headers.map((hd) => hd.lastAt ?? 0)) || null,
       now,
     },
     timeOf,

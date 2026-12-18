@@ -60,3 +60,31 @@ test('a room waiting on a scheduled wake, or with every step closed, wakes no on
   for (const id of waiting.rt.timers.keys()) clearTimeout(waiting.rt.timers.get(id));
   await settle(waiting.rt);
 });
+
+test('an open block in a topic thread wakes its agent there, and a topic thread’s activity keeps the room from stalling', async () => {
+  const f = setup();
+  const root = arrange.post(f.rt, f.t.id, { kind: 'agent', sessionId: f.alpha.id, handle: 'alpha', text: 'Release' });
+  const topic = arrange.putThread(f.rt, {
+    id: 'th_topic',
+    projectId: 'p1',
+    title: 'Release',
+    kind: 'topic',
+    parentId: f.t.id,
+    rootItemId: root.id,
+    members: [],
+    queue: [],
+    hops: 0,
+    createdAt: Date.now(),
+  });
+  const block = { id: 'plan', type: 'progress', version: 1, title: 'Release plan', fallback: 'Release plan', steps: steps('stalled') };
+  arrange.post(f.rt, topic.id, { kind: 'block', sessionId: f.alpha.id, handle: 'alpha', valid: true, block });
+  const at = Date.now();
+  arrange.post(f.rt, topic.id, { kind: 'agent', sessionId: f.beta.id, handle: 'beta', text: 'still on it', at: at + 8 * MIN });
+  assert.equal(checkStalls(f.rt, at + 11 * MIN).length, 0, 'a reply in the topic thread 3 minutes ago is activity');
+  checkStalls(f.rt, at + 19 * MIN);
+  const [wake, ...more] = stallWakes(f.rt, f.alpha.id);
+  assert.equal(more.length, 0, 'one wake');
+  assert.equal(wake.threadId, topic.id, 'it wakes the agent in the thread where its block is');
+  assert.match(wake.message.text, /your progress block ‘Release plan’ \(plan\) still has open steps/);
+  await settle(f.rt);
+});

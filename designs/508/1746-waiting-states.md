@@ -51,7 +51,8 @@ flowchart TD
 - **Open work is measured, not guessed.** Postbox can’t tell a finished room from a stalled one by itself. The one sign it has is a progress block with a step still pending, running or stalled, which an agent posted to say what’s left. A room with none is “Quiet”, whatever its agents said in prose.
 - **A stalled step counts as open,** since its agent left it unfinished. But the room reads “Stalled” only once nothing has run in it for 10 minutes, the issue’s definition of idle; until then it reads “Quiet”. So a step `stallSteps` marks at a turn’s end doesn’t turn the room “Stalled” at once.
 - **It never alarms.** The line holds still, adds nothing to “needs you”, the tab count, notifications or focus, and appears where the conversation’s title is, so nothing moves under the pointer. The person can act on it (write in the room, or Stop) or leave it; it asks for nothing.
-- **The rail row** uses the same function, so a waiting room reads “Waiting” there rather than “Idle”.
+- **The rail row** uses the same function, so a waiting room reads “Waiting” there rather than “Idle”. Both repaint once a minute as well as on each change, since a room turns “Stalled” with time alone.
+- **A side or topic thread’s work is its conversation’s.** Its open progress blocks and its replies count in the conversation’s line, and in the wake below, which goes to the agent in the thread where its block is.
 
 ## One wake for stalled work
 

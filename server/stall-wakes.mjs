@@ -37,31 +37,38 @@ export function stopStalls(rt) {
 export function checkStalls(rt, now = Date.now()) {
   if (!rt.store.writable) return [];
   if (!woken.has(rt)) woken.set(rt, new Map());
+  const threads = Object.values(rt.store.pending.threads());
   const sent = [];
-  for (const t of Object.values(rt.store.pending.threads())) {
-    if (t.parentId) continue; // a side or topic thread’s work is its conversation’s
-    const e = wakeFor(rt, t, now);
+  for (const t of threads) {
+    if (t.parentId) continue; // a side or topic thread’s work is its conversation’s, read with it below
+    const e = wakeFor(rt, [t, ...threads.filter((x) => x.parentId === t.id)], now);
     if (e) sent.push(e);
   }
   return sent;
 }
 
-/** @param {any} rt @param {any} t @param {number} now */
-function wakeFor(rt, t, now) {
-  const sessions = (t.members ?? []).map((/** @type {string} */ id) => rt.store.pending.session(id)).filter((/** @type {any} */ se) => se && !se.retiredFork);
-  const items = rt.store.pending.items(t.id);
+/**
+ * A conversation and its side and topic threads, read as one room: an open block or a reply in any of them counts, and
+ * the wake goes to the thread its block is in. @param {any} rt @param {any[]} family  the conversation first @param {number} now
+ */
+function wakeFor(rt, family, now) {
+  const ids = new Set(family.flatMap((x) => x.members ?? []));
+  const sessions = [...ids].map((id) => rt.store.pending.session(id)).filter((/** @type {any} */ se) => se && !se.retiredFork);
+  const lists = family.map((x) => ({ threadId: x.id, items: rt.store.pending.items(x.id) }));
   // Nothing has happened for 10 minutes before any item is walked: an active room costs nothing here.
-  const lastAt = items.at(-1)?.at ?? null;
+  const lastAt = Math.max(0, ...lists.map((l) => l.items.at(-1)?.at ?? 0)) || null;
   const quick = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
   if (quick.kind !== 'quiet' || now - Math.max(lastAt ?? 0, ...sessions.map((/** @type {any} */ se) => se.finishedAt ?? 0)) < STALL_MS) return null;
-  const open = items.filter((/** @type {any} */ it) => openSteps(it) > 0);
+  // The conversation’s own blocks first, then each child thread’s, oldest first within each.
+  const open = lists.flatMap((l) => l.items.filter((/** @type {any} */ it) => openSteps(it) > 0).map((it) => ({ it, threadId: l.threadId })));
   const owner = (/** @type {any} */ it) => sessions.find((/** @type {any} */ se) => se.id === it.sessionId);
   const seen = /** @type {Map<string, string>} */ (woken.get(rt));
-  const next = open.find((/** @type {any} */ it) => owner(it) && seen.get(it.id) !== stampOf(it));
-  if (!next) return null;
+  const found = open.find(({ it }) => owner(it) && seen.get(it.id) !== stampOf(it));
+  if (!found) return null;
+  const next = found.it;
   seen.set(next.id, stampOf(next));
   const title = next.block.title || 'Progress';
   const minutes = Math.floor(STALL_MS / 60_000);
   const text = `Nothing in this room has run for ${minutes} minutes, and your progress block ‘${title}’ (${next.block.id}) still has open steps. Run the next one, close them with update_block, or say in the room who it waits on.`;
-  return rt.delivery.send({ sessionId: next.sessionId, threadId: t.id, source: 'check', text: 'Stalled work', message: { kind: 'notice', text } });
+  return rt.delivery.send({ sessionId: next.sessionId, threadId: found.threadId, source: 'check', text: 'Stalled work', message: { kind: 'notice', text } });
 }
