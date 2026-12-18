@@ -156,6 +156,7 @@ function sawEnded(rts, m) {
   if (m.turn === live.current) {
     live.exit = m.exit;
     live.unkilled = m.unkilled === true;
+    live.silent = m.size === 0;
   }
   offsetAt(rts, live, m.turn, m.size, true);
 }
