@@ -319,25 +319,38 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
         // Its rings in this rail and its strip only: a query over the whole page walks every item (#564-b1).
         const sel = `pb-ring[data-session="${CSS.escape(ch.data.id)}"]`;
         for (const r of [...el.querySelectorAll(sel), ...strip.querySelectorAll(sel)]) ringFor(ch.data, r.getAttribute('size'), r);
-        // The row text (state word, unread) is cheap to refresh.
-        for (const n of el.querySelectorAll('a.row[data-thread]')) {
-          const t = S().threads[n.dataset.thread];
-          if (t) updateRow(n, t, threadId);
-          else structural = true;
-        }
+        if (refreshRows(el, threadId)) structural = true;
         if (!structural) return;
       }
       paint();
     }
   });
+  // A room turns “stalled” with time alone, with no event to say so (#1746): the room line repaints each minute, and so do the rows.
+  const tick = setInterval(() => el.isConnected && refreshRows(el, threadId), 60_000);
   return {
     el,
     strip,
     destroy() {
       off();
+      clearInterval(tick);
       agents?.destroy();
     },
   };
+}
+
+/**
+ * Refreshes each rail row’s text (state word, unread) in place, which is cheap. True when a row’s conversation is gone,
+ * so the rail needs a whole repaint. @param {HTMLElement} el @param {string | null} threadId  the open conversation
+ */
+function refreshRows(el, threadId) {
+  let gone = false;
+  const rows = /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('a.row[data-thread]'));
+  for (const n of rows) {
+    const t = S().threads[n.dataset.thread ?? ''];
+    if (t) updateRow(n, t, threadId);
+    else gone = true;
+  }
+  return gone;
 }
 
 /** “Threads”: the project’s topic threads, with how many have replies you haven’t seen. */

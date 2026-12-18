@@ -69,3 +69,22 @@ test('nothing shows beside the title while the person is needed, since the top b
   await expect(line).toHaveAttribute('data-kind', 'needs');
   await expect(line).toBeHidden();
 });
+
+test('the rail row turns stalled as the 10 minutes pass, with no change to the room to repaint it', async ({ page }) => {
+  const { rt } = app;
+  const idler = arrange.persona(rt, 'idler') ?? rt.createPersona({ handle: 'idler' });
+  const t = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title: 'Untouched', personaIds: [idler.id] });
+  const [se] = arrange.sessionsIn(rt, t.id);
+  const block = { id: 'plan-2', type: 'progress', version: 1, title: 'Untouched plan', fallback: 'Untouched plan', steps: STEPS };
+  arrange.post(rt, t.id, { kind: 'block', sessionId: se.id, handle: se.handle, valid: true, block });
+  await page.clock.install({ time: Date.now() });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const line = page.locator(`.topbar [data-room-line="${t.id}"]`);
+  const word = page.locator(`.rail a[href="#/t/${t.id}"] .state-word`);
+  await expect(word).toHaveText(' · idle');
+  // Only the page’s clock moves: the server sends nothing.
+  await page.clock.fastForward('11:00');
+  await expect(line).toHaveText(/^Stalled for 1[01] min: /);
+  await expect(word).toHaveText(' · stalled');
+});
