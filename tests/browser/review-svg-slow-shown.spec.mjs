@@ -1,6 +1,6 @@
 // No picture stays out of sight (designs/review-media-cases.md, “SVG and AVIF”, 3.28–3.31): whatever keeps a held
 // picture from being shown, it’s shown 2 s after it was first in view, untimed and with nothing noted, and a
-// suspect’s turn is given up.
+// suspect’s turn is given up. A suspect is drawn in a frame of no other picture’s, so it’s charged for itself alone.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors } from './postbox.mjs';
@@ -74,4 +74,29 @@ test('#2219 a suspect that never reaches the screen gives up its turn, and the n
   await keptFromScreen(next);
   const again = await r.open(next);
   for (const name of ['The first plan', 'The second plan']) await shownAgain(again.getByRole('img', { name, includeHidden: true }));
+});
+
+test('#2219 a suspect is drawn in a frame of no other picture’s, so a slow new one beside it isn’t charged to it', async ({ page }) => {
+  await slowPictures(page, 2500);
+  const r = m.room('Beside a suspect');
+  await m.put('fast.svg', SMALL);
+  await m.put('slow-old.svg', SMALL);
+  await m.put('slow-new.svg', SMALL);
+  const both = '![The fast plan](fast.svg) ![The old plan](slow-old.svg)';
+  await r.send('show_block', `${both}\n\nAfter it.`, ['fast.svg', 'slow-old.svg']);
+  const block = await r.open(page);
+  for (const name of ['The fast plan', 'The old plan']) await expect(block.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+
+  // Both are suspects. Then a slow picture this page hasn’t seen comes in beside them.
+  await r.send('update_block', `${both} ![The new plan](slow-new.svg)\n\nAfter it.`, ['fast.svg', 'slow-old.svg', 'slow-new.svg']);
+  await page.reload();
+  const second = await r.open(page);
+  for (const name of ['The fast plan', 'The old plan', 'The new plan'])
+    await expect(second.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 15_000 });
+
+  await page.reload();
+  const third = await r.open(page);
+  await expect(third.getByRole('img', { name: 'The fast plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+  await expect(third.locator('.img-failed', { hasText: '“The fast plan”' })).toHaveCount(0);
+  await expect(third.locator('.img-failed', { hasText: '“The old plan” takes too long to draw.' })).toBeVisible();
 });

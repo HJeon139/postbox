@@ -91,6 +91,7 @@ function overdue(img) {
 function check(img) {
   const w = watched.get(img);
   if (!w?.inView || !loaded(img) || waiting(img, w)) return;
+  if (img.dataset.held !== undefined && crowded(w)) return void setTimeout(() => check(img));
   if (img.dataset.held !== undefined) {
     // Drawn anyway, its note is another page’s, and stays if it’s slow again.
     if (!anyway.has(w.url)) {
@@ -125,6 +126,12 @@ function drawing() {
     else byFrames(img, w);
   }
 }
+
+/**
+ * Whether a picture would share its frame with a suspect’s turn, which is drawn with no other picture: then it waits
+ * for a frame of its own. @param {Watch} w
+ */
+const crowded = (w) => (w.alone ? batch.length > 0 : batch.some(([, other]) => other.alone));
 
 /** The suspect being drawn now, and the ones waiting their turn. @type {HTMLImageElement | null} */
 let alone = null;
