@@ -10,6 +10,17 @@ import { codexWebSearchArgs } from './codex-network.mjs';
 import { SAID_MAX } from './codex-thread.mjs';
 import { runTry, tryOf } from './try-run.mjs';
 
+/**
+ * What an advisor’s run turns off (child-advisor.mjs): its prompt is an agent’s, which may carry text injected from a page
+ * or a file, and Codex’s read-only sandbox still lets its shell read the whole disk, so it gets no shell, browser, apps or
+ * pictures to read with. `-c`, not `--disable`: Codex refuses a feature it doesn’t know by that flag, and a later Codex
+ * may drop one of these names; an override it doesn’t know is ignored, and a feature it dropped exposes no tool.
+ */
+export const ADVISOR_OFF = ['shell_tool', 'unified_exec', 'browser_use', 'browser_use_external', 'apps', 'view_image'].flatMap((f) => [
+  '-c',
+  `features.${f}=false`,
+]);
+
 /** @param {{ bin: string, spawn: any, kill: any, list: any }} adapter @param {string} model @param {import('./try-run.mjs').TryOn} on */
 export function tryCodex({ bin, spawn, kill, list }, model, on) {
   const { persona, ctx, prompt } = tryOf(model, on);
@@ -31,7 +42,7 @@ export function tryCodex({ bin, spawn, kill, list }, model, on) {
       send({ id: 3, method: 'turn/start', params: { threadId: result?.thread?.id, input, ...withModel, effort: codexEffortOf(persona), cwd } });
     },
   });
-  const args = ['app-server', '--listen', 'stdio://', ...CODEX_MEMORY_OFF, ...codexWebSearchArgs(persona)];
+  const args = ['app-server', '--listen', 'stdio://', ...CODEX_MEMORY_OFF, ...codexWebSearchArgs(persona), ...(on.ask ? ADVISOR_OFF : [])];
   return runTry({ name: 'Codex', spawnImpl: on.spawnOnHost?.() ?? spawn, bin, args, kill, list }, on, ctx, {
     begin: (send) => send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'postbox', title: 'Postbox', version: '0.2.0' } } }),
     read(msg, send) {

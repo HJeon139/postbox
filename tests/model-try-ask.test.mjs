@@ -3,7 +3,10 @@
 // model that fails here may still run for an agent. No model runs here: the CLI’s stream is recorded.
 
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
+import { fakeAppServer } from './codex-fixture.mjs';
 import { after, cli, recorded, trying } from './model-try-fixture.mjs';
 
 test('an ask sends its prompt at its effort, with no tools, and answers what the model said, keeping nothing', async () => {
@@ -24,4 +27,26 @@ test('an ask that fails answers why', async () => {
   const said = await tries.ask('claude-code', null, 'm-1', { prompt: 'Q' }, new AbortController().signal);
   assert.equal(said.text, undefined);
   assert.match(String(said.why), /Claude Code hit an error/);
+});
+
+test('a Codex ask has no shell, browser, apps or pictures, in an empty folder outside the data folder, removed after', async () => {
+  // Its prompt is an agent’s, which may carry injected text, and Codex’s read-only sandbox lets a shell read the whole
+  // disk: the data folder’s other rooms, or a hosted one’s (the Integrator’s review of #2459).
+  /** @type {any[]} */
+  const seen = [];
+  /** @type {{ args: string[], cwd: string }[]} */
+  const spawned = [];
+  const spawn = (/** @type {string} */ _bin, /** @type {string[]} */ args, /** @type {any} */ options) => {
+    spawned.push({ args, cwd: options.cwd });
+    return fakeAppServer(seen);
+  };
+  const { tries, dataDir } = await trying('codex', spawn);
+  await tries.ask('codex', null, 'gpt-9.1-astra', { prompt: 'Q', effort: 'high' }, new AbortController().signal);
+  const [{ args, cwd }] = spawned;
+  for (const off of ['shell_tool', 'unified_exec', 'browser_use', 'apps', 'view_image']) assert.ok(args.includes(`features.${off}=false`), off);
+  assert.ok(!resolve(cwd).startsWith(resolve(dataDir)), `${cwd} is outside ${dataDir}`);
+  assert.equal(existsSync(cwd), false, 'and gone after');
+  spawned.length = 0;
+  await tries.try('codex', null, 'gpt-9.1-astra');
+  assert.ok(!spawned[0].args.some((a) => a.startsWith('features.')), 'a plain try is as it was');
 });
