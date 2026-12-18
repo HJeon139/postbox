@@ -5,6 +5,8 @@ export const CHILD_PENDING = {
   // each may have been made, changed or removed behind a held commit.
   // A batch’s lines, and its parent, decide whether the last of them has ended, and what it’s told (child-batch.mjs).
   'child-batch.mjs': ['linesOf', 'settleBatch'],
+  // Which persona a child copies, and whether it’s in the room, decide its start (child-copy.mjs).
+  'child-copy.mjs': ['copyOf', 'copyOf'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',
@@ -35,7 +37,7 @@ export const CHILD_PENDING = {
   'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered', 'answeredPerson'],
   // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit
   'child-waits.mjs': ['questions', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
-  'child-grants.mjs': ['children', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
+  'child-grants.mjs': ['children', 'latest', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
   // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'threadFor', 'threadFor', 'begin'],
   // whether the agent is one, and the note it may hold from a turn before, behind a held commit

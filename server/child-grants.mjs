@@ -11,6 +11,28 @@ export const GRANTS = Object.freeze(['permissionMode', 'tools', 'canPublish', 'u
 /** @param {any} persona @returns {Record<string, any>} */
 export const grantsOf = (persona) => Object.fromEntries(GRANTS.filter((k) => persona[k] !== undefined).map((k) => [k, persona[k]]));
 
+/** @param {unknown[] | undefined} a @param {unknown[] | undefined} b  a list each, or none for no limit of its own */
+const both = (a, b) => (a && b ? a.filter((x) => b.includes(x)) : (a ?? b));
+
+/** @param {unknown[] | undefined} a @param {unknown[] | undefined} b  what each turns off */
+const either = (a, b) => (a || b ? [...new Set([...(a ?? []), ...(b ?? [])])] : undefined);
+
+/**
+ * What a copy may do: the persona’s grants, never more than its parent’s, both as they are now (passGrants keeps it so).
+ * @param {any} parent @param {any} copy @returns {Record<string, any>}
+ */
+export function narrowed(parent, copy) {
+  const fields = {
+    ...grantsOf(parent),
+    permissionMode: parent.permissionMode === 'bypass' && copy.permissionMode === 'bypass' ? 'bypass' : 'auto',
+    tools: both(copy.tools, parent.tools),
+    canPublish: Boolean(parent.canPublish && copy.canPublish),
+    mcpOff: either(parent.mcpOff, copy.mcpOff),
+    skillsOff: either(parent.skillsOff, copy.skillsOff),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+}
+
 /** Every child here now: its session and its persona, as written. @param {any} rt @returns {{ se: any, persona: any }[]} */
 export const children = (rt) =>
   Object.values(rt.store.pending.sessions())
@@ -35,9 +57,19 @@ export function under(rt, sessionId) {
   return own.flatMap(({ se }) => [se, ...under(rt, se.id)]);
 }
 
+/** A persona as it is now: the one just changed, or as written. @param {any} rt @param {any} changed @param {string} id */
+const latest = (rt, changed, id) => (id === changed.id ? changed : rt.store.pending.persona(id));
+
 /** An agent’s grants changed: its children’s change with them, theirs by the same signal. @param {any} rt @param {any} persona */
 export function passGrants(rt, persona) {
-  for (const c of children(rt)) if (c.persona.child.parent === persona.id) rt.personas.update(c.persona.id, grantsOf(persona));
+  for (const c of children(rt)) {
+    const { parent, copyOf } = c.persona.child;
+    if (parent !== persona.id && copyOf !== persona.id) continue;
+    const from = latest(rt, persona, parent);
+    const copy = copyOf ? latest(rt, persona, copyOf) : null;
+    // A copy of a room agent stays narrowed to its parent as either changes (child-copy.mjs).
+    if (from) rt.personas.update(c.persona.id, copy ? narrowed(from, copy) : grantsOf(from));
+  }
 }
 
 /** What a save changes for a session: all of it for the agent saved, and only what it may do for a child’s. @param {any} persona  the session’s @param {string} id  the agent saved @param {any} patch */
