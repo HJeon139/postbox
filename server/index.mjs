@@ -56,6 +56,7 @@ import { seed } from './seed.mjs';
 import { decodePath, file, mediaPath, servedFile } from './served-files.mjs';
 import { sessionRoute } from './session-routes.mjs';
 import { setupRoute } from './setup-routes.mjs';
+import { watchStalls } from './stall-wakes.mjs';
 import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
@@ -164,6 +165,7 @@ export async function start({
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
   startupPass('setting the schedules again', () => rt.rearmSchedules());
+  startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
   startupPass('expiring the permission cards', () => rt.expireStalePermissions());
   startupPass('expiring the commands', () => rt.work.expireStale());

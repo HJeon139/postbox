@@ -2,7 +2,7 @@
 
 For [#1746](https://github.com/HJeon139/postbox/issues/1746): twice on 25 November 2026 a room went idle while its work still waited, and a person found it by looking. This note lists every way an agent waits once #1975’s 2a and 2b land (`designs/architecture/background-processes.md`, “The first step”; `designs/508/1975-live-process.md`), says what the room shows for each, and checks it against designs/developing.md, “Design habits”, “No unactionable alarms”.
 
-**Where it stands** (10 December 2026): proposed, no code. The issue’s second part, the UAT runner handing a held ask back to its tester (`tools/uat/turns.mjs`), is a tools fix of its own and isn’t covered here.
+**Where it stands** (17 December 2026): the room line, the rail row’s word and the sidebar rows for a scheduled wake and a paused run clock are built (`shared/room-line.mjs`, `app/js/room-line-view.mjs`; a thread’s header lists its progress blocks with open steps, `shared/thread-header.mjs`). The one wake for stalled work is built too (`server/stall-wakes.mjs`, a look once a minute); it keeps which block versions it woke for in memory, so a restart can wake for a block once more. Not built yet: the sidebar row for why a queued message waits, and the line’s count of a chain the cap stopped and of an unreachable host. The issue’s second part, the UAT runner handing a held ask back to its tester (`tools/uat/turns.mjs`), is a tools fix of its own and isn’t covered here.
 
 ## What the room shows today
 
@@ -51,7 +51,8 @@ flowchart TD
 - **Open work is measured, not guessed.** Postbox can’t tell a finished room from a stalled one by itself. The one sign it has is a progress block with a step still pending, running or stalled, which an agent posted to say what’s left. A room with none is “Quiet”, whatever its agents said in prose.
 - **A stalled step counts as open,** since its agent left it unfinished. But the room reads “Stalled” only once nothing has run in it for 10 minutes, the issue’s definition of idle; until then it reads “Quiet”. So a step `stallSteps` marks at a turn’s end doesn’t turn the room “Stalled” at once.
 - **It never alarms.** The line holds still, adds nothing to “needs you”, the tab count, notifications or focus, and appears where the conversation’s title is, so nothing moves under the pointer. The person can act on it (write in the room, or Stop) or leave it; it asks for nothing.
-- **The rail row** uses the same function, so a waiting room reads “Waiting” there rather than “Idle”.
+- **The rail row** uses the same function, so a waiting room reads “Waiting” there rather than “Idle”. Both repaint once a minute as well as on each change, since a room turns “Stalled” with time alone.
+- **A side or topic thread’s work is its conversation’s.** Its open progress blocks and its replies count in the conversation’s line, and in the wake below, which goes to the agent in the thread where its block is.
 
 ## One wake for stalled work
 

@@ -12,6 +12,7 @@ import { openPalette } from './palette.mjs';
 import { projectPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
+import { railWord, roomLineEl } from './room-line-view.mjs';
 import { openNewAgent, openSettings } from './sheets.mjs';
 import { threadState } from './thread-state.mjs';
 import './store-line.mjs';
@@ -108,6 +109,7 @@ export function topbar({ title = '', threadId = null, projectId = null }) {
       // The crumb above the title (.up) is the first thing the top bar drops for room (#72).
       project ? [icon('right', `i-sm${up}`), h(`a.crumb${up}`, { href: `#/p/${project.id}` }, project.name)] : null,
       title ? [icon('right', 'i-sm'), h('span.title', title)] : null,
+      t ? roomLineEl(t.id) : null,
     ),
     t ? manageRoomButton(t) : null,
     h(
@@ -310,32 +312,45 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
   paint();
   // Rail rows reuse their rings, so status changes update in place and animations keep running.
   const off = client.on((ch) => {
-    if (['session', 'thread', 'project', 'load', 'remove', 'persona'].includes(ch.type)) {
+    if (['session', 'thread', 'project', 'load', 'remove', 'persona', 'schedule'].includes(ch.type)) {
       if (ch.type === 'session') {
         // A topic thread’s agent changed: the Threads count may have.
         let structural = S().threads[ch.data.threadId]?.kind === 'topic';
         // Its rings in this rail and its strip only: a query over the whole page walks every item (#564-b1).
         const sel = `pb-ring[data-session="${CSS.escape(ch.data.id)}"]`;
         for (const r of [...el.querySelectorAll(sel), ...strip.querySelectorAll(sel)]) ringFor(ch.data, r.getAttribute('size'), r);
-        // The row text (state word, unread) is cheap to refresh.
-        for (const n of el.querySelectorAll('a.row[data-thread]')) {
-          const t = S().threads[n.dataset.thread];
-          if (t) updateRow(n, t, threadId);
-          else structural = true;
-        }
+        if (refreshRows(el, threadId)) structural = true;
         if (!structural) return;
       }
       paint();
     }
   });
+  // A room turns “stalled” with time alone, with no event to say so (#1746): the room line repaints each minute, and so do the rows.
+  const tick = setInterval(() => el.isConnected && refreshRows(el, threadId), 60_000);
   return {
     el,
     strip,
     destroy() {
       off();
+      clearInterval(tick);
       agents?.destroy();
     },
   };
+}
+
+/**
+ * Refreshes each rail row’s text (state word, unread) in place, which is cheap. True when a row’s conversation is gone,
+ * so the rail needs a whole repaint. @param {HTMLElement} el @param {string | null} threadId  the open conversation
+ */
+function refreshRows(el, threadId) {
+  let gone = false;
+  const rows = /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('a.row[data-thread]'));
+  for (const n of rows) {
+    const t = S().threads[n.dataset.thread ?? ''];
+    if (t) updateRow(n, t, threadId);
+    else gone = true;
+  }
+  return gone;
 }
 
 /** “Threads”: the project’s topic threads, with how many have replies you haven’t seen. */
@@ -391,7 +406,7 @@ function updateRow(n, t, active, fresh = false) {
   else n.removeAttribute('aria-current');
   const named = t.kind === 'room' ? ses : main ? [main] : [];
   const who = named.length ? named.flatMap((x, i) => [i ? ', ' : '', x.handle, mockMarker(x)]) : '—';
-  const word = lead ? ` · ${stateWordOf(lead).toLowerCase()}${away}` : '';
+  const word = lead ? ` · ${railWord(t, stateWordOf(lead))}${away}` : '';
   const sig = JSON.stringify([t.title, named.map((x) => [x.handle, isMock(x)]), word, unread, ses.map((x) => x.id)]);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;

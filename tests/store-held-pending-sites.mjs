@@ -83,6 +83,9 @@ export const PENDING = {
   // line, whose recovery note may be held with its cancel; and the wakes a deleted session leaves, any of them maybe
   // scheduled behind a held commit (#1670).
   'schedule-tools.mjs': ['cancelWake', 'scheduleWakeTool'],
+  // A stalled room's wake (#1746): its threads, agents, schedules and open blocks, read as a write held behind a commit
+  // leaves them, since they decide whether an agent is woken.
+  'stall-wakes.mjs': ['checkStalls', 'wakeFor', 'wakeFor', 'wakeFor'],
   'scheduled-wakes.mjs': [
     'armWake',
     'fireScheduledWake',
