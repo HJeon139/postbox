@@ -27,6 +27,10 @@ export function narrowed(parent, copy) {
     permissionMode: parent.permissionMode === 'bypass' && copy.permissionMode === 'bypass' ? 'bypass' : 'auto',
     tools: both(copy.tools, parent.tools),
     canPublish: Boolean(parent.canPublish && copy.canPublish),
+    // The host’s own setup only if both use it; calls asked for without a card only if both may.
+    usesHostSetup: parent.usesHostSetup === false || copy.usesHostSetup === false ? false : parent.usesHostSetup,
+    allowRequested:
+      parent.allowRequested === undefined && copy.allowRequested === undefined ? undefined : Boolean(parent.allowRequested && copy.allowRequested),
     mcpOff: either(parent.mcpOff, copy.mcpOff),
     skillsOff: either(parent.skillsOff, copy.skillsOff),
   };
@@ -66,8 +70,9 @@ export function passGrants(rt, persona) {
     const { parent, copyOf } = c.persona.child;
     if (parent !== persona.id && copyOf !== persona.id) continue;
     const from = latest(rt, persona, parent);
-    const copy = copyOf ? latest(rt, persona, copyOf) : null;
-    // A copy of a room agent stays narrowed to its parent as either changes (child-copy.mjs).
+    // A copy of a room agent stays narrowed to its parent as either changes (child-copy.mjs). With that agent deleted, it
+    // keeps what it had, narrowed again to its parent: never its parent’s whole grants.
+    const copy = copyOf ? (latest(rt, persona, copyOf) ?? c.persona) : null;
     if (from) rt.personas.update(c.persona.id, copy ? narrowed(from, copy) : grantsOf(from));
   }
 }

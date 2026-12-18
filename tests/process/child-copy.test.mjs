@@ -77,3 +77,39 @@ test('a copy stays narrowed to its parent as the parent’s tools change', async
   finish();
   await r.gone();
 });
+
+test('a copy narrows when the agent it copies changes, and keeps its narrowing once that agent is deleted', async () => {
+  const r = room();
+  let finish = () => {};
+  r.play.child.push(async (/** @type {any} */ c) => {
+    await new Promise((go) => {
+      finish = () => go(undefined);
+    });
+    c.text('Done.');
+  });
+  await asked(r, { agent: 'critic' });
+  await until(() => r.child(), 'the copy');
+  r.rt.personas.update(r.critic.id, { tools: ['web.search'] });
+  await until(() => JSON.stringify(r.child()?.tools) === '[]', 'its tools to narrow with @critic’s');
+  r.rt.deletePersona(r.critic.id);
+  r.rt.personas.update(r.planner.id, { tools: ['shell', 'web.fetch', 'web.search'] });
+  await new Promise((go) => setTimeout(go, 60));
+  assert.deepEqual(r.child().tools, [], 'not widened to its parent’s');
+  finish();
+  await r.gone();
+});
+
+test('a blank agent is left out, and a padded name still finds the agent', async () => {
+  const blank = room();
+  blank.play.child.push(async (/** @type {any} */ c) => c.text('Done.'));
+  const left = await asked(blank, { agent: '  ' });
+  assert.equal(left.ok, true, left.message);
+  await blank.gone();
+  assert.equal(blank.line().copyOf, null);
+  const padded = room();
+  padded.play.child.push(async (/** @type {any} */ c) => c.text('Done.'));
+  const found = await asked(padded, { agent: ' @Critic ' });
+  assert.equal(found.ok, true, found.message);
+  await padded.gone();
+  assert.equal(padded.line().copyOf, 'critic');
+});

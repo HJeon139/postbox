@@ -13,8 +13,11 @@
  * @param {any} rt @param {any} se  its parent’s session @param {any} parent @param {unknown} agent @returns {any | string | null}
  */
 export function copyOf(rt, se, parent, agent) {
-  if (agent == null) return null;
-  const handle = String(agent).replace(/^@/, '').toLowerCase();
+  const handle = String(agent ?? '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase();
+  if (!handle) return null; // left out, as a blank `harness` or `model` is
   if (handle === se.handle) return parent.child ? 'You’re a temporary agent, with no instructions to copy. Leave `agent` out.' : parent;
   const room = rt.sessions.pendingIn(rt.threads.conversationToWrite(se.threadId));
   const found = room.find((/** @type {any} */ x) => x.handle === handle);
