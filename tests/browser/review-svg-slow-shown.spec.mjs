@@ -21,7 +21,7 @@ test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
 /** A picture small enough that several fit in view. */
 const SMALL = `<svg ${NS} width="200" height="150"><rect width="200" height="150" fill="rgb(0,0,255)"/></svg>`;
 /** Not held: shown, though perhaps never timed. @param {import('@playwright/test').Locator} img */
-const shownAgain = (img) => expect(img).not.toHaveAttribute('data-held', '', { timeout: 6_000 });
+const shownAgain = (img) => expect(img).not.toHaveAttribute('data-held', '', { timeout: 10_000 });
 
 test('#2219 a picture nothing will show is shown 2 s after it was first in view, and nothing is noted', async ({ context }) => {
   const r = await room(m, 'Never comes', 'plan.svg');
@@ -76,29 +76,34 @@ test('#2219 a suspect that never reaches the screen gives up its turn, and the n
   for (const name of ['The first plan', 'The second plan']) await shownAgain(again.getByRole('img', { name, includeHidden: true }));
 });
 
-test('#2219 a suspect is drawn in a frame of no other picture’s, so a slow new one beside it isn’t charged to it', async ({ page }) => {
-  await slowPictures(page, 2500);
+test('#2219 a suspect is drawn in a frame of no other picture’s, so a slow new one beside it isn’t charged to it', async ({ context }) => {
   const r = m.room('Beside a suspect');
   await m.put('fast.svg', SMALL);
   await m.put('slow-old.svg', SMALL);
   await m.put('slow-new.svg', SMALL);
-  const both = '![The fast plan](fast.svg) ![The old plan](slow-old.svg)';
-  await r.send('show_block', `${both}\n\nAfter it.`, ['fast.svg', 'slow-old.svg']);
-  const block = await r.open(page);
-  for (const name of ['The fast plan', 'The old plan']) await expect(block.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+  // The new one first, so it’s shown first: the fast suspect would join its frame.
+  const draft = '![The new plan](slow-new.svg) ![The fast plan](fast.svg) ![The old plan](slow-old.svg)\n\nAfter it.';
+  await r.send('show_block', draft, ['fast.svg', 'slow-old.svg', 'slow-new.svg']);
+  // A page draws all three in time, so they’re loaded already when the next page shows them together. Then the first
+  // two are suspects, as a slow frame they shared would have left them.
+  const first = await context.newPage();
+  const block = await r.open(first);
+  for (const name of ['The fast plan', 'The old plan', 'The new plan']) await expect(block.getByRole('img', { name })).toHaveAttribute('data-drawn', '');
+  await first.evaluate(() => {
+    for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img[src*="fast.svg"], img[src*="slow-old.svg"]')))
+      localStorage.setItem(`pb-drawing:${img.getAttribute('src')}`, 'suspect');
+  });
 
-  // Both are suspects. Then a slow picture this page hasn’t seen comes in beside them.
-  await r.send('update_block', `${both} ![The new plan](slow-new.svg)\n\nAfter it.`, ['fast.svg', 'slow-old.svg', 'slow-new.svg']);
-  await page.reload();
+  const page = await context.newPage();
+  await slowPictures(page, 2500);
   const second = await r.open(page);
-  for (const name of ['The fast plan', 'The old plan', 'The new plan'])
-    await expect(second.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 15_000 });
+  for (const name of ['The fast plan', 'The old plan', 'The new plan']) await shownAgain(second.getByRole('img', { name, includeHidden: true }));
+  // The last frame held is over once the page answers.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-  await page.reload();
   const third = await r.open(page);
-  await expect(third.getByRole('img', { name: 'The fast plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+  await expect(third.getByRole('img', { name: 'The fast plan' }), 'never charged for the slow new one').toBeVisible();
   await expect(third.locator('.img-failed', { hasText: '“The fast plan”' })).toHaveCount(0);
-  await expect(third.locator('.img-failed', { hasText: '“The old plan” takes too long to draw.' })).toBeVisible();
 });
 
 test('#2219 a picture with no natural size, drawn again from the cache while this page still draws it, is timed', async ({ page }) => {

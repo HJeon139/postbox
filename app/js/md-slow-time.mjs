@@ -74,13 +74,15 @@ const inView = new IntersectionObserver((entries) => {
 
 /**
  * No picture stays out of sight, whatever kept it there: TOO_LONG_MS after it was first in view, one still held is
- * shown as it is, untimed and with nothing noted, and one still drawing in a suspect’s turn gives the turn up.
- * @param {HTMLImageElement} img
+ * shown as it is, untimed and with nothing noted, and one still drawing in a suspect’s turn gives the turn up. The
+ * next one is drawn in a later frame, so it isn’t charged for this one. @param {HTMLImageElement} img
  */
 function overdue(img) {
-  if (!watched.has(img)) return;
-  if (img.dataset.held !== undefined) failed(img);
-  else nextTurn(img);
+  const w = watched.get(img);
+  if (!w) return;
+  // Shown as it is, it’s still drawn: never in a suspect’s frame.
+  if (img.dataset.held !== undefined) return crowded(w) ? void setTimeout(() => overdue(img)) : failed(img);
+  nextTurn(img);
 }
 
 /**
@@ -131,7 +133,9 @@ function drawing() {
  * Whether a picture would share its frame with a suspect’s turn, which is drawn with no other picture: then it waits
  * for a frame of its own. @param {Watch} w
  */
-const crowded = (w) => (w.alone ? batch.length > 0 : batch.some(([, other]) => other.alone));
+function crowded(w) {
+  return w.alone ? batch.length > 0 : batch.some(([, other]) => other.alone);
+}
 
 /** The suspect being drawn now, and the ones waiting their turn. @type {HTMLImageElement | null} */
 let alone = null;
