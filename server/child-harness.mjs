@@ -7,26 +7,15 @@ import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
 /**
- * Each harness’s low-cost model, which an agent names as `small` to run or find something (the owner, 16 December 2026: “for simple
- * jobs, it should prefer low cost models like haiku, luna, or hydrogen”). Agents don’t know the ids, and one that guesses
- * wrong starts a child that fails.
+ * What a child runs with: the model its parent names; for `small`, the low-cost one its harness lists now (child-small.mjs),
+ * at low effort, or its harness’s own when it lists none; else its parent’s model and effort, on the same harness; else
+ * nothing, for that harness’s own.
+ * @param {string} backend @param {any} parent @param {string} [model] @param {string | null} [small]  what `small` is now
  */
-const SMALL = /** @type {Record<string, string>} */ ({
-  'claude-code': 'claude-haiku-5-5',
-  codex: 'gpt-6-luna',
-  'kiro-cli': 'claude-haiku-4.5',
-  'antigravity-cli': 'gemini-4-hydrogen-low',
-});
-
-/**
- * What a child runs with: the model its parent names; else its parent’s model and effort, on the same harness; else
- * nothing, for that harness’s own. A small one runs at low effort.
- * @param {string} backend @param {any} parent @param {string} [model]
- */
-export function runsOn(backend, parent, model) {
-  if (model === 'small' && SMALL[backend]) return { model: SMALL[backend], effort: 'low' };
+export function runsOn(backend, parent, model, small = null) {
+  if (model === 'small') return small ? { model: small, effort: 'low' } : { effort: 'low' };
   const like = backend === parent.backend ? { model: parent.model, effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
-  return model && model !== 'small' ? { ...like, model } : like;
+  return model ? { ...like, model } : like;
 }
 
 /** @param {string} backend @returns {string} */

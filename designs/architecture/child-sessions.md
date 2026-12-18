@@ -33,7 +33,7 @@ By the owner, 15 December 2026:
 
 ## What an agent sees
 
-One new tool, `start_agent`, with a `task`, and optionally a `harness` and a `model`, its parent’s when left out, and `here`, to work in its parent’s folder. To run or find something it names the model `small`, which is each harness’s low-cost one at low effort (`server/child-harness.mjs`): Claude Haiku 5.5, GPT-6 Luna, Claude Haiku 4.5 on Kiro, and Gemini 4 Hydrogen. Agents don’t know the ids, and one that guessed wrong would start a child that fails. It isn’t for work that needs thinking: in a real room on 16 December 2026, two children on GPT-6 Luna were asked to find a bug’s cause. One gave up at once, and one ran only the command it was given. A third, on GPT-6.1 Terra, measured it. It answers at once with the child’s name. Everything else is what agents do already:
+One new tool, `start_agent`, with a `task`, and optionally a `harness` and a `model`, its parent’s when left out, and `here`, to work in its parent’s folder. To run or find something it names the model `small`, which is the newest model of a low-cost family (Haiku, Luna or Hydrogen) that its harness lists as the child starts, at low effort, or the harness’s own model when it lists none (`server/child-small.mjs`). No id is written into Postbox: models come and go, and a fixed one would start children on a model that’s gone (the owner, 17 December 2026). Agents don’t know the ids, and one that guessed wrong would start a child that fails. It isn’t for work that needs thinking: in a real room on 16 December 2026, two children on GPT-6 Luna were asked to find a bug’s cause. One gave up at once, and one ran only the command it was given. A third, on GPT-6.1 Terra, measured it. It answers at once with the child’s name. Everything else is what agents do already:
 
 | To | An agent |
 |---|---|
@@ -142,7 +142,8 @@ An agent with about 30 messages waiting was asked to give each to a child ([#241
 
 - **It takes no turn of its agent’s.** The child has the message with its task, and its answer goes to who wrote it. Its agent has a note in its next turn, which starts none. Both name any files it left outside a branch, since its answer may speak of them.
 - **Its agent is woken as ever when there’s something for it to do:** the child left work on a branch, didn’t finish, said nothing, or who wrote has left.
-- **Only another agent’s message.** The person’s can’t be handed over: they asked that agent, and can change their words until it reads them. Nor can a temporary agent’s question, since it would leave once nothing waits on it.
+- **Only another agent’s message, when the agent hands it over.** The person’s can’t be: they asked that agent, and can change their words until it reads them. Nor can a temporary agent’s question, since it would leave once nothing waits on it.
+- **When Postbox answers for an agent that went on working,** the person’s message is answered too, in the thread they wrote in, and still reaches the agent at its turn’s end, with a note of the answer, so a “stop” or a change of plan does (the owner, 17 December 2026). See the next section’s last rule.
 - **Reviews can’t be yet.** Only a block’s author settles its threads or revises it, so a child’s work on one would come back to it. The reviews that wait come in one turn instead ([rooms-at-scale.md](../rooms-at-scale.md)).
 
 ## Its files
@@ -174,12 +175,15 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 - after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`).
 
 - once its turn has run for two minutes and someone waits for it, a word in the running turn says who, and to hand off what’s left (`server/busy-nudge.mjs`). Only Claude Code on this computer and Codex take one: Antigravity and Kiro take no input while they run.
+- a minute after the word, if the same turn still runs, its agent started no temporary agent meanwhile, and messages still wait, Postbox starts one for each, as the agent would have, on its harness and in its folder, to answer and change nothing (`server/busy-handover.mjs`). The agent’s turn goes on. Its own start counts from its call, as a worktree can take longer than the minute.
 
 **What the word in the running turn showed,** with one real agent each, on 17 December 2026, the two minutes cut to 25 seconds, and ten files to read one at a time:
 - Said with no one waiting, a Codex agent passed it over, and a question sent later waited 90 seconds.
 - Said when a question waited, a Claude agent gave the rest to a child with what it had read, and answered 40 seconds after the question came. A Codex agent’s answer took 31 seconds.
 - That Codex agent gave the rest to a subagent of its own, though, and its turn’s end stopped it, so the work was lost. So the words name Postbox’s tool, and say why not a subagent.
 - On Claude Code it’s written only while a call runs. As a turn ends, it would start another.
+
+**At the real two minutes, with those words,** a Codex agent (GPT-6 Luna, low effort) in four runs that evening never acted on it. Told with 13 files left, it said “I’m continuing with files 11 through 20”, ran them all, and the person waited 5 min 17 s. Nothing was lost, and it used no subagent. So Postbox answers for an agent that goes on working.
 
 A child isn’t told any of this: the work was given to it.
 

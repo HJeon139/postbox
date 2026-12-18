@@ -70,23 +70,43 @@ test('a file an Antigravity child leaves where it started is kept, and its paren
   }
 });
 
-test('small is each harness’s low-cost model, at low effort; another name is passed on, and none is as before', async () => {
-  for (const [harness, small] of /** @type {const} */ ([
-    ['claude-code', 'claude-haiku-5-5'],
-    ['codex', 'gpt-6-luna'],
-    ['kiro-cli', 'claude-haiku-4.5'],
-    ['antigravity-cli', 'gemini-4-hydrogen-low'],
-  ]))
-    for (const [model, want] of /** @type {const} */ ([
-      ['small', [small, 'low']],
-      ['one-of-its-own', ['one-of-its-own', 'high']],
-      [undefined, [undefined, 'high']],
-    ])) {
-      const r = roomOn(harness);
-      r.rt.updatePersona(r.planner.id, { effort: 'high' });
-      start(r, 'Go', model ? { model } : {});
-      const { persona } = (await until(() => turnsOf(r, 'child')[0], 'its turn')).c;
-      assert.deepEqual([persona.model, persona.effort], [want[0] ?? r.store.state.personas[r.planner.id].model, want[1]], `${harness} ${model}`);
-      await r.gone();
-    }
+// Made-up ids from after today, so a test passes only when `small` is read from what the harness lists, not a fixed id
+// (the owner, 17 December 2026: “you must not hard code these model ids”).
+const LISTS = /** @type {const} */ ({
+  'claude-code': [['claude-opus-9-1', 'claude-haiku-7-9', 'claude-haiku-8-2'], 'claude-haiku-8-2'],
+  codex: [['gpt-9-sol', 'gpt-8-luna', 'gpt-9-luna'], 'gpt-9-luna'],
+  'kiro-cli': [['auto', 'claude-haiku-6.1', 'claude-sonnet-6.1'], 'claude-haiku-6.1'],
+  'antigravity-cli': [['gemini-7-pro', 'gemini-7-hydrogen-high', 'gemini-7-hydrogen-low'], 'gemini-7-hydrogen-low'],
+});
+
+/** A room on a harness whose model list is `models`. @param {string} own @param {readonly string[]} models */
+function listing(own, models) {
+  const r = roomOn(own);
+  /** @type {any} */ (r.rt).adapters.models = { list: async () => ({ models }) };
+  r.rt.updatePersona(r.planner.id, { effort: 'high' });
+  return r;
+}
+
+/** The child’s model and effort. @param {any} r @param {any} more */
+async function startedWith(r, more) {
+  start(r, 'Go', more);
+  const { persona } = (await until(() => turnsOf(r, 'child')[0], 'its turn')).c;
+  await r.gone();
+  return [persona.model, persona.effort];
+}
+
+test('small is the newest low-cost model its harness lists now, at low effort; another name is passed on, and none is as before', async () => {
+  for (const [harness, [models, small]] of Object.entries(LISTS)) {
+    assert.deepEqual(await startedWith(listing(harness, models), { model: 'small' }), [small, 'low'], `${harness} small`);
+    assert.deepEqual(await startedWith(listing(harness, models), { model: models[0] }), [models[0], 'high'], `${harness} another it lists`);
+    const r = listing(harness, models);
+    assert.deepEqual(await startedWith(r, {}), [r.store.state.personas[r.planner.id].model, 'high'], `${harness} none`);
+  }
+});
+
+test('a harness that lists no low-cost model, or can’t list, runs small on its own model, at low effort', async () => {
+  for (const r of [listing('codex', ['gpt-9-sol']), listing('codex', [])]) {
+    const [model, effort] = await startedWith(r, { model: 'small' });
+    assert.deepEqual([model, effort], ['auto', 'low'], 'Codex’s own, not one picked from the list');
+  }
 });

@@ -8,6 +8,8 @@
 // Only where the harness takes a message mid-turn: Claude Code on this computer, and Codex. Its adapter gives the way in
 // (ctx.busy). A temporary agent isn’t told, as the work was handed to it, nor is one that waits on the person.
 
+import { afterNote } from './busy-handover.mjs';
+
 /** How long a turn runs before its agent hears. */
 export const BUSY_MS = 2 * 60_000;
 
@@ -39,6 +41,7 @@ function tell(rt, sessionId) {
   if (!waiting.length) return;
   turns.delete(sessionId);
   b.say(words(waiting));
+  afterNote(rt, sessionId, b.turn);
 }
 
 /** A message that starts to wait for an agent at work may be what there is to tell it. @param {any} rt */

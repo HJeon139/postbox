@@ -18,7 +18,7 @@ export const isWebTool = (name) => WEB_WORDS.test(name) && !LOCAL_SEARCHES.has(n
 // Everything else goes by an allow-list from the same two sources, so a tool a later agy adds is refused until it’s
 // listed here (PR #1515’s second review: notebook_execution and run_workflow ran code with Shell off).
 /** agy’s tools that run commands or code, or edit a file as a command would (sed_file), now or later: need Shell. */
-const CODE_TOOLS = new Set(['run_command', 'send_command_input', 'notebook_execution', 'notebook_edit', 'run_workflow', 'sed_file', 'schedule']);
+export const CODE_TOOLS = new Set(['run_command', 'send_command_input', 'notebook_execution', 'notebook_edit', 'run_workflow', 'sed_file', 'schedule']);
 /**
  * agy’s tools that only touch the agent’s own turn: its list of steps, its waits and its end, the messages sent to it, a
  * note to the person, its own commands’ status and what it may do. They reach no file, command or address, so they run

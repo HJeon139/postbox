@@ -135,11 +135,34 @@ export const leadsInto = (raw, dirs, { cwd, home }) =>
  * Whether a path points at Postbox’s plugin, its hook script or the code it runs (hookCode), or
  * ~/.gemini/antigravity-cli (directly or via symlink).
  * Compared without case: macOS’s file system ignores it, so .AGENTS/plugins is .agents/plugins there (#423’s review).
- * @param {unknown} rawPath @param {{ cwd?: string, scriptPath: string, home?: string }} where  scriptPath: the hook’s (agy-hook.mjs’s HOOK_SCRIPT)
+ * The agent’s own notes, agy’s brain/<its conversation>/, aren’t: a command may already write there, and a helper was
+ * refused a note in its scratch folder. What agy generates there itself still is.
+ * @param {unknown} rawPath @param {{ cwd?: string, scriptPath: string, home?: string, notes?: string | null }} where  scriptPath: the hook’s
+ *   (agy-hook.mjs’s HOOK_SCRIPT); notes: the agent’s own notes folder (notesOf)
  */
-export function isProtectedPath(rawPath, { cwd = process.cwd(), scriptPath, home = homedir() }) {
+export function isProtectedPath(rawPath, { cwd = process.cwd(), scriptPath, home = homedir(), notes = null }) {
   if (typeof rawPath !== 'string' || !rawPath.trim()) return true;
-  return readingsOf(rawPath, cwd, home).some((at) => protectedAt(at, { scriptPath, home }));
+  return readingsOf(rawPath, cwd, home).some((at) => protectedAt(at, { scriptPath, home, notes }));
+}
+
+/**
+ * The agent’s own notes folder, agy’s brain/<conversation>/, by the id agy gave the hook, or null for one that isn’t a plain name.
+ * @param {string} home @param {unknown} conversation
+ */
+export const notesOf = (home, conversation) =>
+  typeof conversation === 'string' && /^[\w-]+$/.test(conversation) ? resolve(home, '.gemini', 'antigravity-cli', 'brain', conversation) : null;
+
+/** Whether a path, as written and everywhere it leads, is in the agent’s notes and not in what agy generates there. */
+function ownNote(abs, reals, notes) {
+  if (!notes) return false;
+  const dir = notes.toLowerCase();
+  const real = (realTarget(notes, '/') ?? notes).toLowerCase();
+  // Only the folder itself, really in agy’s brain folder under its own name: one that leads elsewhere, to the brain folder
+  // or to another conversation’s, is no notes of its own.
+  const brain = dirname(notes);
+  if (real !== join(realTarget(brain, '/') ?? brain, basename(notes)).toLowerCase()) return false;
+  const generated = (/** @type {string} */ p, /** @type {string} */ d) => inside(p, join(d, '.system_generated'));
+  return inside(abs, dir) && !generated(abs, dir) && reals.every((r) => inside(r, real) && !generated(r, real));
 }
 
 /**
@@ -155,7 +178,7 @@ function hookCode(realScript) {
 }
 
 /** Whether one absolute path, as written or where it leads, is one isProtectedPath protects. */
-function protectedAt(at, { scriptPath, home }) {
+function protectedAt(at, { scriptPath, home, notes }) {
   const abs = resolve(at).toLowerCase();
   // Where it really leads, both ways a .. may be read (realReadings): either one protected protects the path.
   const reals = realReadings(at).map((r) => r.toLowerCase());
@@ -164,6 +187,7 @@ function protectedAt(at, { scriptPath, home }) {
   const realScript = (realTarget(scriptPath, '/') ?? resolve(scriptPath)).toLowerCase();
   if (abs === resolve(scriptPath).toLowerCase() || reals.includes(realScript)) return true;
   if (hookCode(realScript).some((dir) => inside(abs, dir) || reals.some((r) => inside(r, dir)))) return true;
+  if (ownNote(abs, reals, notes)) return false;
   const agyDir = resolve(home, '.gemini', 'antigravity-cli');
   const realAgyDir = (realTarget(agyDir, '/') ?? agyDir).toLowerCase();
   return inside(abs, agyDir.toLowerCase()) || reals.some((r) => inside(r, realAgyDir));

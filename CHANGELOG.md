@@ -2,6 +2,25 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.64.0 (2026-12-18)
+
+### Features
+
+- **agents:** answer for a busy agent that goes on working after the note
+
+### Fixes
+
+- **agents:** read a temporary agent's small model from its harness's list
+- **antigravity:** run agy's code and web tools in Auto by the agent's own tools
+- **antigravity:** count a notes folder only as itself under the real brain folder
+- **antigravity:** count a notes folder only where it really is in agy’s brain
+
+## 5.63.1 (2026-12-18)
+
+### Fixes
+
+- **antigravity:** let an agent edit its own notes in agy’s brain folder
+
 ## 5.63.0 (2026-12-17)
 
 ### Features
