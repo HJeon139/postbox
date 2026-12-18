@@ -157,6 +157,10 @@ function ownNote(abs, reals, notes) {
   if (!notes) return false;
   const dir = notes.toLowerCase();
   const real = (realTarget(notes, '/') ?? notes).toLowerCase();
+  // Only the folder itself, really in agy’s brain folder under its own name: one that leads elsewhere, to the brain folder
+  // or to another conversation’s, is no notes of its own.
+  const brain = dirname(notes);
+  if (real !== join(realTarget(brain, '/') ?? brain, basename(notes)).toLowerCase()) return false;
   const generated = (/** @type {string} */ p, /** @type {string} */ d) => inside(p, join(d, '.system_generated'));
   return inside(abs, dir) && !generated(abs, dir) && reals.every((r) => inside(r, real) && !generated(r, real));
 }
