@@ -92,7 +92,9 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 const handOff = ({ command }) => `## Work over a minute
 
 Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
-  command ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task.' : ''
+  command
+    ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, that command is `sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>`: its result wakes you once, when they end.'
+    : ''
 } Never report a result you haven’t read.`;
 
 /**
@@ -191,7 +193,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const TURN_ENDS = `## When your turn ends
 
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If something must outlive your turn, call schedule_wake with a note to yourself and say when you’ll check.`;
+Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If you must wait for something to end, such as a pull request’s checks, give the wait to a temporary agent. Call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
 
 /**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
@@ -201,7 +203,7 @@ Your turn ends when you reply. Postbox wakes you again only for a message, a men
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
