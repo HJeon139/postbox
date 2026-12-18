@@ -245,7 +245,8 @@ export const PENDING = {
   // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
   // behind a commit (#442).
   // outOfQuota: the refused session’s own mark until now, which decides how long the next try waits (#2344).
-  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'outOfQuota', 'quotaMoved'],
+  // speaksFor: the places of the refused session and another, which decide whether the one marks the other (#2484).
+  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'speaksFor', 'speaksFor', 'outOfQuota', 'quotaMoved'],
   // Which refused replies still wait to go again, one retried or dismissed behind a held commit left alone, and the session
   // as it is at each step of sending them: gone, out of quota again, or with another refused meanwhile (#2344).
   // And the words of what waits behind the first turn, as written (newerLeft), and whether one still waits as it’s sent.

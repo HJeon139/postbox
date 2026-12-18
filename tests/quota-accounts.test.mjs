@@ -180,3 +180,21 @@ test('#2484 a turn’s quota report reads its place’s account, through its ada
   assert.equal(store.state.quota['claude-code@h1']?.as, 'claude-code');
   rt.close?.();
 });
+
+test('#2484 a refusal on a host marks only that host’s agents: a host’s word doesn’t stop this computer’s', async () => {
+  const f = setup();
+  for (const [p, remote] of [
+    [f.a, null],
+    [f.b, { hostId: 'h1' }],
+  ]) {
+    const persona = f.store.state.personas[p.id];
+    f.store.emit('persona', { ...persona, backend: 'claude-code', ...(remote ? { remote } : {}), version: (persona.version ?? 1) + 1 });
+  }
+  learnAccount(f.rt, 'claude-code', MINE);
+  learnAccount(f.rt, 'claude-code@h1', MINE);
+  await f.store.flush();
+  const beta = f.store.pending.session(f.beta.id);
+  f.rt.sessions.update(beta.id, { state: 'failed', quota: outOfQuota(f.rt, beta, Date.now() + 3_600_000, f.t.id) });
+  assert.equal(f.store.pending.session(f.alpha.id).quota ?? null, null, 'alpha, on this computer, tries its own turn');
+  await f.store.flush();
+});

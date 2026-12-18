@@ -117,6 +117,15 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
+## What a host can tell this computer
+
+**Decision** ([#2484](https://github.com/HJeon139/postbox/issues/2484)). A host says which account each of its harnesses uses, so a host on this computer’s account shares its quota bar ([adapters.md](adapters.md), “One account, one bar”). Postbox takes that at its word, within these bounds:
+- **What it can change:** the figures on the shared bar, which its reports then feed, and so the reset time this computer’s marks fall back on when this computer’s own harness doesn’t give one.
+- **What it can’t:** stop this computer’s agents. A refusal on a host marks only that host’s agents (`speaksFor` in `server/turn-quota.mjs`); a refusal here marks every place on the account. The person’s own message always tries a turn.
+- **What it learns:** a fingerprint keyed by a salt Postbox makes for each run, never one it could match outside that run.
+
+**Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
+
 ## What reaches the browser
 
 **Decision** (1 November 2026, from the integrator’s review of #608). What the page may see is decided once, in `shared/state.mjs`: each event type’s entry in `EVENTS` says whether it is `public`, and each state key is in `PUBLIC_STATE_KEYS` or `PRIVATE_STATE_KEYS`. `server/public-state.mjs` applies that to the state and the event stream: `/api/state` (`server/page-state.mjs`), a conversation’s items by range (`server/items-routes.mjs`, through `publicItems`, #1155), its Work records by page, turn or entry, the compact pane’s overview and full-screen detail windows (`server/work-history.mjs`, `server/work-overview.mjs` and `server/work-detail.mjs`, through `publicWork`, #2112 and #2152), and the live and backlog frames (`server/live-streams.mjs`). An event the page may not see goes out as a `cursor` that keeps only its seq, so the page stays in step. An event a page already had on a live frame isn’t sent to that page at all: a commit point of a step it was sent live, or a running turn’s change of state that a session frame carried (`server/live-sent.mjs`). Only events `server/live-buffer.mjs` marks are skipped, only on a page’s stream, and only for a stream that was itself sent the step or the session live. A reconnect is a new stream, sent nothing live, so it’s spared nothing: it gets the backlog whole, then the running turns’ snapshots through `publicLive`, filtered by its `open`. Every other route that answers with state does so with a piece of it directly: the routes that create or change an entity, `PUT /api/settings`, the permissions view (`GET /api/permissions`), and the Work view’s answers, which read the store’s items and sessions directly. Such an answer may carry only data of public keys. Review holds that rule today; A2 adds a check that holds it (A1b adds no private data: `designs/508/a1b-asks.md`).
