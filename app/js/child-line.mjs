@@ -13,7 +13,9 @@ export const CHILD_LINES = Object.freeze({
   child: (it) => {
     const name = it.topicId ? h('a', { href: hrefOf(it.topicId), 'aria-label': `${it.handle}: open its thread` }, it.handle) : h('b', it.handle);
     // In its own thread the task is the message below. A line v5.48.0 left in a conversation has nothing that repeats it.
-    const how = [STATE[it.state] ?? it.state, it.topicId ? clip(it.text, 120) : it.branch].filter(Boolean).join(' · ');
+    // One of several started together, whose parent hears once all have ended (server/child-batch.mjs).
+    const together = it.batch?.of > 1 ? `${it.batch.ended ?? 0} of ${it.batch.of} ended` : '';
+    const how = [STATE[it.state] ?? it.state, together, it.topicId ? clip(it.text, 120) : it.branch].filter(Boolean).join(' · ');
     // One sentence, so it wraps as words do, and not in a column beside the names.
     return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, h('span.dim', ` · ${how}`)));
   },
