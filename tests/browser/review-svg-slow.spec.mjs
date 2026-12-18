@@ -23,7 +23,12 @@ failOnPageErrors(test);
 test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
 
 test('#2219 a picture whose page was closed while it held the page says so at the next opening, with its link and Draw it anyway', async ({ context }) => {
-  const r = await room(m, 'Closed', 'slow-plan.svg');
+  const r = await room(
+    m,
+    'Closed',
+    'slow-plan.svg',
+    '![The plan](slow-plan.svg)\n\n[![The linked plan](slow-plan.svg)](https://example.com/plan)\n\nAfter it.',
+  );
   const first = await context.newPage();
   await slowPictures(first, 60_000);
   const holding = first.waitForRequest('**/holding');
@@ -40,26 +45,32 @@ test('#2219 a picture whose page was closed while it held the page says so at th
     await expect(words.getByRole('link', { name: 'Download slow-plan.svg' })).toHaveAttribute('download', 'slow-plan.svg');
     await expect(words.getByRole('button', { name: 'Draw it anyway The plan' })).toBeVisible();
     await expect(block.getByRole('img', { name: 'The plan' })).toHaveCount(0);
+    const linked = block.getByRole('button', { name: 'Draw it anyway The linked plan' });
+    expect(await linked.evaluate((b) => b.closest('a')), `${view}: a link can’t hold the button`).toBeNull();
   }
 });
 
 test('#2219 a picture that took too long to draw says so after a reload, and Draw it anyway draws it here, once', async ({ page }) => {
   await slowPictures(page, 2500);
   const r = await room(m, 'Slow', 'slow-plan.svg');
-  await drawn(await r.open(page));
+  const first = await r.open(page);
+  await drawn(first);
+  r.comment(1);
+  await expect(first.getByText('Is this the final run?')).toBeVisible();
+  await expect(first.getByRole('img', { name: 'The plan' }), 'drawn again in the page that timed it, it stays a picture').toBeVisible();
   await page.reload();
   const block = await r.open(page);
   const words = said(block);
   await expect(words).toBeVisible();
-  const comments = block.getByText('No comments yet');
-  const below = await comments.boundingBox();
+  const controls = block.getByRole('button', { name: 'Submit review' });
+  const below = await controls.boundingBox();
 
   await words.getByRole('button', { name: 'Draw it anyway The plan' }).click();
   const img = await drawn(block);
   await expect(img, 'focus stays where the button was').toBeFocused();
-  expect((await comments.boundingBox())?.y, 'the block’s controls stay below the draft').toBeGreaterThan(below?.y ?? 0);
+  expect((await controls.boundingBox())?.y, 'the block’s controls stay below the draft').toBeGreaterThan(below?.y ?? 0);
   r.comment(1);
-  await expect(block.getByText('Is this the final run?')).toBeVisible();
+  await expect(block.getByText('Is this the final run?')).toHaveCount(2);
   await expect(block.getByRole('img', { name: 'The plan' }), 'drawn again with the block, it stays a picture').toBeVisible();
   await expect(said(block)).toHaveCount(0);
 

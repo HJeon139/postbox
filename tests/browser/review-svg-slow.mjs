@@ -12,6 +12,8 @@ import { expect } from '@playwright/test';
 export const NS = 'xmlns="http://www.w3.org/2000/svg"';
 export const PICTURE = `<svg ${NS} width="800" height="600"><rect width="800" height="600" fill="rgb(0,0,255)"/></svg>`;
 export const SAID = '“The plan” takes too long to draw.';
+/** One pixel. */
+export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 /**
  * Holds the frame that first shows each slow picture on the screen for ms, where it’s painted, and asks for /holding as it starts, since a
@@ -94,3 +96,25 @@ export async function drawn(block) {
 }
 /** The place of a picture that takes too long to draw. @param {import('@playwright/test').Locator} block */
 export const said = (block) => block.locator('.img-failed', { hasText: SAID });
+
+/**
+ * Keeps each picture from the screen once it’s shown, so it’s never timed: as one still drawing. The page’s shownAt
+ * says when. @param {import('@playwright/test').Page} page
+ */
+export async function keptFromScreen(page) {
+  await page.addInitScript(() => {
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        const img = /** @type {HTMLImageElement} */ (target);
+        if (img.dataset.held !== undefined) continue;
+        img.style.display = 'none';
+        /** @type {any} */ (window).shownAt = performance.now();
+      }
+    }).observe(document, { subtree: true, attributeFilter: ['data-held'] });
+  });
+}
+
+/** Once the page has shown a picture it keeps from the screen, and ms later. @param {import('@playwright/test').Page} page */
+export async function shown(page, ms = 0) {
+  await expect.poll(() => page.evaluate(() => performance.now() - /** @type {any} */ (window.shownAt ?? Infinity))).toBeGreaterThan(ms);
+}
