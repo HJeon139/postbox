@@ -12,12 +12,19 @@ const STALL_POLL_MS = 60_000;
 /** What a block looked like when Postbox woke its agent for it: a wake waits for any change to its steps or title. @param {any} it */
 const stampOf = (it) => JSON.stringify([it.block.title ?? '', it.block.steps.map((/** @type {any} */ s) => [s.id, s.state])]);
 
-/** Each runtime’s look once a minute, when it started, and what it woke for: block id → stampOf. */
+/** Each runtime’s look once a minute, and when it started. */
 const polls = new WeakMap();
 /** @type {WeakMap<object, number>} */
 const startedAt = new WeakMap();
-/** @type {WeakMap<object, Map<string, string>>} */
-const woken = new WeakMap();
+
+/** Timestamp of the newest item in `items` that isn’t a stopped agent reply. @param {any[]} items */
+function lastActiveAt(items) {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (!(it.kind === 'agent' && it.status === 'stopped')) return it.at ?? 0;
+  }
+  return 0;
+}
 
 /** Looks for stalled rooms once a minute, until Postbox closes (runtime-close.mjs). @param {any} rt */
 export function watchStalls(rt) {
@@ -40,7 +47,6 @@ export function stopStalls(rt) {
  */
 export function checkStalls(rt, now = Date.now()) {
   if (!rt.store.writable) return [];
-  if (!woken.has(rt)) woken.set(rt, new Map());
   const threads = Object.values(rt.store.pending.threads());
   const byParent = new Map();
   for (const t of threads) {
@@ -66,9 +72,12 @@ function wakeFor(rt, family, now) {
   const sessions = [...ids].map((id) => rt.store.pending.session(id)).filter((/** @type {any} */ se) => se && !se.retiredFork);
   const lists = family.map((x) => ({ threadId: x.id, items: rt.store.pending.items(x.id) }));
   // Nothing has happened for 10 minutes before any item is walked: an active room, or one already stalled before
-  // startup, costs nothing here.
+  // startup, costs nothing here. A turn the person stopped doesn’t count as activity that lifts another’s Stop hold.
   const lastAt = Math.max(0, ...lists.map((l) => l.items.at(-1)?.at ?? 0)) || null;
+  const lastActive = Math.max(0, ...lists.map((l) => lastActiveAt(l.items)));
+  const activeFinished = (/** @type {any} */ se) => (se.stoppedAt && se.stoppedAt >= (se.finishedAt ?? 0) ? 0 : (se.finishedAt ?? 0));
   const last = Math.max(lastAt ?? 0, ...sessions.map((/** @type {any} */ se) => se.finishedAt ?? 0));
+  const activity = Math.max(lastActive, ...sessions.map(activeFinished));
   const quiet = now - last;
   const booted = startedAt.get(rt);
   const quick = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
@@ -77,13 +86,12 @@ function wakeFor(rt, family, now) {
   const open = lists.flatMap((l) => markedItemsOf(l.items, 'progress').map((it) => ({ it, threadId: l.threadId })));
   const owner = (/** @type {any} */ it) => {
     const se = sessions.find((/** @type {any} */ s) => s.id === it.sessionId);
-    return se && !(se.stoppedAt && se.stoppedAt >= last) ? se : null;
+    return se && !(se.stoppedAt && se.stoppedAt >= activity) ? se : null;
   };
-  const seen = /** @type {Map<string, string>} */ (woken.get(rt));
-  const found = open.find(({ it }) => owner(it) && seen.get(it.id) !== stampOf(it));
+  const found = open.find(({ it }) => owner(it) && it.stallWakeStamp !== stampOf(it));
   if (!found) return null;
   const next = found.it;
-  seen.set(next.id, stampOf(next));
+  rt.threads.patchItem(found.threadId, next.id, { stallWakeStamp: stampOf(next) });
   const title = next.block.title || 'Progress';
   const minutes = Math.floor(STALL_MS / 60_000);
   const text = `Nothing in this room has run for ${minutes} minutes, and your progress block ‘${title}’ (${next.block.id}) still has open steps. Run the next one, close them with update_block, or say in the room who it waits on.`;

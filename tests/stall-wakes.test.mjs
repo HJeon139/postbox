@@ -135,3 +135,60 @@ test('an old room on upgrade or already stalled at watchStalls start wakes no on
   await settle(old.rt);
   await settle(restarted.rt);
 });
+
+test('stopping two agents still respects the person’s Stop until newer room activity', async () => {
+  const { rt, t, alpha, beta, adapter } = setup();
+  const hold = (/** @type {any} */ c) => new Promise((r) => c.signal.addEventListener('abort', r, { once: true }));
+  /** @type {() => void} */
+  let markShown = () => {};
+  const shown = new Promise((/** @type {() => void} */ r) => {
+    markShown = r;
+  });
+  adapter.next.push(
+    async (c) => {
+      await c.tools.show_block({
+        block: {
+          id: 'plan-two',
+          type: 'progress',
+          version: 1,
+          title: 'Two stops',
+          fallback: 'Two stops',
+          steps: [{ id: 'a', label: 'Work', state: 'running' }],
+        },
+      });
+      markShown();
+      await hold(c);
+    },
+    async (c) => hold(c),
+  );
+  rt.sendMessage(t.id, { text: '@alpha @beta start' });
+  await shown;
+  for (let i = 0; i < 40 && !rt.turns.has(beta.id); i++) await new Promise((r) => setTimeout(r, 10));
+  rt.stop(alpha.id, { by: 'you' });
+  await new Promise((r) => setTimeout(r, 30));
+  rt.stop(beta.id, { by: 'you' });
+  await settle(rt);
+  for (let i = 0; i < 40 && (rt.store.pending.session(alpha.id).state !== 'idle' || rt.store.pending.session(beta.id).state !== 'idle'); i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  const at = Date.now();
+  assert.equal(checkStalls(rt, at + 11 * MIN).length, 0, 'stopping beta does not lift alpha’s Stop hold');
+  arrange.post(rt, t.id, { kind: 'user', text: 'Continue', at: at + 12 * MIN });
+  checkStalls(rt, at + 23 * MIN);
+  assert.equal(stallWakes(rt, alpha.id).length, 1, 'real room activity lifts the hold');
+  await settle(rt);
+});
+
+test('a restart within 10 minutes of a stall wake does not repeat the wake for the same unchanged block', async () => {
+  const { rt, alpha, at } = room();
+  checkStalls(rt, at + 11 * MIN);
+  await settle(rt);
+  assert.equal(stallWakes(rt, alpha.id).length, 1, 'first stall wake sent');
+  // Simulate a restart within 10 minutes: fresh module instance with empty in-memory maps, same store.
+  const fresh = await import(`../server/stall-wakes.mjs?restart=${Date.now()}`);
+  fresh.watchStalls(rt);
+  fresh.checkStalls(rt, Date.now() + 11 * MIN);
+  fresh.stopStalls(rt);
+  assert.equal(stallWakes(rt, alpha.id).length, 1, 'no repeat wake after restart for an unchanged block');
+  await settle(rt);
+});
