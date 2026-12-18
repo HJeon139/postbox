@@ -16,8 +16,9 @@ export const SAID = '“The plan” takes too long to draw.';
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 /**
- * Holds the frame that first shows each slow picture on the screen for ms, where it’s painted, and asks for /holding as it starts, since a
- * held page can’t be asked. away: the page is hidden and shown again meanwhile, as when the person switches tabs.
+ * Holds the frame that first shows each slow picture on the screen for ms, where it’s painted, and asks for /holding
+ * as it starts, since a held page can’t be asked. A picture named away-* is held once, the page hidden meanwhile, as
+ * when the person switches tabs: time away, not drawing. away: the first slow picture’s hold is time away too.
  * @param {import('@playwright/test').Page} page @param {number} ms
  */
 export async function slowPictures(page, ms, away = false) {
@@ -25,11 +26,21 @@ export async function slowPictures(page, ms, away = false) {
   await page.addInitScript(
     ([ms, away]) => {
       const held = new WeakSet();
+      let wentAway = !away;
+      let awayOnce = false;
       const look = () => {
-        for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img[src*="slow-"]:not([data-held])'))) {
+        const shown = /** @type {NodeListOf<HTMLImageElement>} */ (
+          document.querySelectorAll('img[src*="slow-"]:not([data-held]), img[src*="away-"]:not([data-held])')
+        );
+        for (const img of shown) {
           const { top, bottom } = img.getBoundingClientRect();
           if (held.has(img) || !img.complete || !img.naturalWidth || bottom < 0 || top > innerHeight) continue;
           held.add(img);
+          const isAway = img.src.includes('away-');
+          if (isAway && awayOnce) continue;
+          awayOnce ||= isAway;
+          const hidden = isAway || !wentAway;
+          wentAway = true;
           // After this frame’s layout, before its paint, as drawing it is.
           const drawing = new ResizeObserver(() => {
             drawing.disconnect();
@@ -37,9 +48,10 @@ export async function slowPictures(page, ms, away = false) {
             const said = new XMLHttpRequest();
             said.open('GET', '/holding', false);
             said.send();
+            if (hidden) switched('hidden');
             const end = performance.now() + ms;
             while (performance.now() < end);
-            if (away) for (const state of ['hidden', 'visible']) switched(state);
+            if (hidden) switched('visible');
           });
           drawing.observe(img);
         }

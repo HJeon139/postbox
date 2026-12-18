@@ -44,14 +44,22 @@ test('#2219 a picture shown while the page is busy with other work is drawn at t
   await expect(said(again)).toHaveCount(0);
 });
 
-test('#2219 a picture whose page was hidden while it drew isn’t held against it', async ({ page }) => {
-  await slowPictures(page, 2500, true);
-  const r = await room(m, 'Away', 'slow-plan.svg');
+test('#2219 a picture whose page was hidden while it drew is timed again once it’s seen: the time away isn’t held against it', async ({ page }) => {
+  await slowPictures(page, 2500);
+  const r = await room(m, 'Away', 'away-plan.svg');
   await drawn(await r.open(page));
   await page.reload();
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
+});
+
+test('#2219 a slow picture whose page was hidden while it drew is timed again once it’s seen, and still held', async ({ page }) => {
+  await slowPictures(page, 2500, true);
+  const r = await room(m, 'Away and slow', 'slow-plan.svg');
+  await drawn(await r.open(page));
+  await page.reload();
+  await expect(said(await r.open(page))).toBeVisible();
 });
 
 test('#2219 a picture still loading when its page is lost is drawn at the next opening', async ({ context }) => {

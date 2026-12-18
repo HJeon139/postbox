@@ -92,8 +92,22 @@ function decide(img, w) {
   const { entry, frameAt } = w;
   // Held until it’s in view, so its first paint is on the screen.
   if (!entry || frameAt === undefined) return;
-  // Hidden meanwhile, its time is the time away: not known, so not held against it.
-  timed(img, w, w.hidesAt === hides ? entry.renderTime - frameAt : 0);
+  if (w.hidesAt === hides) timed(img, w, entry.renderTime - frameAt);
+  else again(img, w);
+}
+
+/**
+ * Hidden meanwhile, its time is partly the time away. Element Timing tells only an element’s first paint, so a copy
+ * of it takes its place and is timed from the next frame the page is seen, as the frame path is.
+ * @param {HTMLImageElement} img @param {Watch} w
+ */
+function again(img, w) {
+  const copy = /** @type {HTMLImageElement} */ (img.cloneNode());
+  done(img);
+  img.replaceWith(copy);
+  watch(copy, w.url);
+  const next = /** @type {Watch} */ (watched.get(copy));
+  next.focus = document.activeElement === img || w.focus;
 }
 
 if (TIMED)
