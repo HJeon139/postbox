@@ -55,7 +55,11 @@ const settled = new Set();
 /** Addresses the person drew anyway in this page: their note is another page’s, and stays if they’re slow again. @type {Set<string>} */
 const anyway = new Set();
 
-/** @typedef {{ url: string, shownAt?: number, entry?: { loadTime: number, renderTime: number }, timing?: boolean }} Watch */
+/**
+ * shownAt: when it was in view and could be drawn. frameAt: the start of the frame that draws it, as it began here, and hidesAt the count
+ * of hides then. @typedef {{ url: string, inView?: boolean, shownAt?: number, frameAt?: number, hidesAt?: number,
+ * entry?: { renderTime: number } }} Watch
+ */
 /** @type {WeakMap<HTMLImageElement, Watch>} */
 const watched = new WeakMap();
 
@@ -90,41 +94,53 @@ function watch(img, url, hold) {
   inView.observe(img);
 }
 
-// Noted the moment it enters the view, then shown: the note is in storage before any frame can draw it.
 const inView = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const img = /** @type {HTMLImageElement} */ (e.target);
     const w = watched.get(img);
-    if (!w || !e.isIntersecting) continue;
-    inView.unobserve(img);
+    if (!w) continue;
+    w.inView = e.isIntersecting;
     // Timed already, as a still’s first frame: shown as it is.
     if (settled.has(w.url)) {
-      watched.delete(img);
+      done(img);
       delete img.dataset.held;
-      continue;
-    }
-    if (img.dataset.held !== undefined) {
-      note(w.url);
-      mine.add(w.url);
-      delete img.dataset.held;
-      w.shownAt = performance.now();
-    } else w.shownAt = e.time;
-    check(img);
+    } else check(img, e.time);
   }
 });
 
-/** Times a picture once it’s loaded and in view. @param {HTMLImageElement} img */
-function check(img) {
+/**
+ * Shows a held picture once it’s loaded and in view, noted first, so the note is in storage before any frame can draw
+ * it and a picture never loaded is never noted. Then times it from the start of the frame that draws it: work the page
+ * did before that frame isn’t the picture’s. @param {HTMLImageElement} img @param {number} [seen]  when it was seen in view
+ */
+function check(img, seen = performance.now()) {
   const w = watched.get(img);
-  if (!w || w.shownAt === undefined || !loaded(img)) return;
-  if (mine.has(w.url) && !begun.has(w.url)) begun.set(w.url, performance.now());
-  if (!TIMED) {
-    if (!w.timing) byFrames(img, w);
-    return;
+  if (!w?.inView || !loaded(img)) return;
+  if (img.dataset.held !== undefined) {
+    note(w.url);
+    mine.add(w.url);
+    delete img.dataset.held;
+    seen = performance.now();
   }
-  const { entry, shownAt } = w;
+  w.shownAt ??= seen;
+  if (mine.has(w.url) && !begun.has(w.url)) begun.set(w.url, performance.now());
+  if (w.hidesAt === undefined) {
+    w.hidesAt = hides;
+    // Now, not the frame’s own time: that’s when it was due, which a busy page passes.
+    requestAnimationFrame(() => {
+      w.frameAt = performance.now();
+      if (TIMED) decide(img, w);
+      else byFrames(img, w);
+    });
+  }
+}
+
+/** With Element Timing: when it reached the screen, once that’s known. @param {HTMLImageElement} img @param {Watch} w */
+function decide(img, w) {
+  const { entry, frameAt, shownAt = 0 } = w;
   // An entry from before it was in view is of a paint that drew nothing on the screen.
-  if (entry && entry.renderTime >= shownAt) timed(img, w, entry.renderTime - Math.max(shownAt, entry.loadTime));
+  if (!entry || frameAt === undefined || entry.renderTime < shownAt) return;
+  timed(img, w, entry.renderTime - frameAt);
 }
 
 if (TIMED)
@@ -133,29 +149,41 @@ if (TIMED)
       const w = e.element instanceof HTMLImageElement ? watched.get(e.element) : undefined;
       if (!w) continue;
       // 0 for a picture from another origin that doesn’t allow it: this is after its paint.
-      w.entry = { loadTime: e.loadTime, renderTime: e.renderTime || performance.now() };
-      check(e.element);
+      w.entry = { renderTime: e.renderTime || performance.now() };
+      decide(e.element, w);
     }
   }).observe({ type: 'element' });
 
 let hides = 0;
 addEventListener('visibilitychange', () => hides++);
 
-/** The two frames around the one that draws it; again if the page was hidden between them. @param {HTMLImageElement} img @param {Watch} w */
+/**
+ * Without Element Timing the page’s own thread draws it, in the frame that starts at frameAt; the first task after that
+ * frame runs once it’s drawn. Again from the next frame if the page was hidden meanwhile. @param {HTMLImageElement} img @param {Watch} w
+ */
 function byFrames(img, w) {
-  w.timing = true;
-  const at = hides;
-  requestAnimationFrame((from) =>
-    requestAnimationFrame((to) => {
-      if (at !== hides || document.hidden) byFrames(img, w);
-      else timed(img, w, to - from);
-    }),
-  );
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    if (w.hidesAt === hides && !document.hidden) return timed(img, w, performance.now() - (w.frameAt ?? 0));
+    w.hidesAt = hides;
+    requestAnimationFrame(() => {
+      w.frameAt = performance.now();
+      byFrames(img, w);
+    });
+  };
+  port2.postMessage(null);
+}
+
+/** @param {HTMLImageElement} img */
+function done(img) {
+  watched.delete(img);
+  inView.unobserve(img);
 }
 
 /** @param {HTMLImageElement} img @param {Watch} w @param {number} ms */
 function timed(img, w, ms) {
-  watched.delete(img);
+  done(img);
   img.dataset.drawn = '';
   took(w.url, ms);
 }

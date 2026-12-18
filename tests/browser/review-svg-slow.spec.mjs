@@ -29,7 +29,7 @@ failOnPageErrors(test);
 test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
 
 /**
- * Holds the frame that first shows each slow picture on the screen for ms, and asks for /holding as it starts, since a
+ * Holds the frame that first shows each slow picture on the screen for ms, where it’s painted, and asks for /holding as it starts, since a
  * held page can’t be asked. @param {import('@playwright/test').Page} page @param {number} ms
  */
 async function slowPictures(page, ms) {
@@ -41,16 +41,36 @@ async function slowPictures(page, ms) {
         const { top, bottom } = img.getBoundingClientRect();
         if (held.has(img) || !img.complete || !img.naturalWidth || bottom < 0 || top > innerHeight) continue;
         held.add(img);
-        // Sent before the page holds: a held page sends nothing.
-        const said = new XMLHttpRequest();
-        said.open('GET', '/holding', false);
-        said.send();
-        const end = performance.now() + ms;
-        while (performance.now() < end);
+        // After this frame’s layout, before its paint, as drawing it is.
+        const drawing = new ResizeObserver(() => {
+          drawing.disconnect();
+          // Sent before the page holds: a held page sends nothing.
+          const said = new XMLHttpRequest();
+          said.open('GET', '/holding', false);
+          said.send();
+          const end = performance.now() + ms;
+          while (performance.now() < end);
+        });
+        drawing.observe(img);
       }
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
+  }, ms);
+}
+
+/** Holds the page for ms as soon as a picture that isn’t slow is shown, before the frame that draws it: work of the page’s own. @param {import('@playwright/test').Page} page @param {number} ms */
+async function busyPage(page, ms) {
+  await page.addInitScript((ms) => {
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const img = /** @type {HTMLImageElement} */ (r.target);
+        if (img.matches('img.md-img:not([data-held])') && r.oldValue !== null) {
+          const end = performance.now() + ms;
+          while (performance.now() < end);
+        }
+      }
+    }).observe(document, { subtree: true, attributeFilter: ['data-held'], attributeOldValue: true });
   }, ms);
 }
 
@@ -131,6 +151,46 @@ test('#2219 a picture that draws in time is drawn at the next opening, and holdi
   await drawn(block);
   expect(await page.evaluate(() => /** @type {any} */ (window).moved), 'the words after it didn’t move as it showed').toEqual([]);
   await page.reload();
+  const again = await r.open(page);
+  await drawn(again);
+  await expect(said(again)).toHaveCount(0);
+});
+
+test('#2219 a picture shown while the page is busy with other work is drawn at the next opening; a slow one still isn’t', async ({ page }) => {
+  await busyPage(page, 2500);
+  await slowPictures(page, 2500);
+  const r = m.room('Busy');
+  await m.put('plan.svg', PICTURE);
+  await m.put('slow-plan.svg', PICTURE);
+  await r.send('show_block', '![The plan](plan.svg)\n\n![The slow plan](slow-plan.svg)\n\nAfter it.', ['plan.svg', 'slow-plan.svg']);
+  const block = await r.open(page);
+  await drawn(block);
+  await expect(block.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 15_000 });
+  await page.reload();
+  const again = await r.open(page);
+  await expect(again.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' })).toBeVisible();
+  await drawn(again);
+  await expect(said(again)).toHaveCount(0);
+});
+
+test('#2219 a picture still loading when its page is lost is drawn at the next opening', async ({ context }) => {
+  const r = await room('Loading', 'plan.svg');
+  const first = await context.newPage();
+  /** @type {() => void} */
+  let asked = () => {};
+  const loading = new Promise((done) => {
+    asked = () => done(undefined);
+  });
+  // Its file never comes, and the page ends with no pagehide, as a tab the browser discards does.
+  await first.route('**/files/plan.svg*', () => asked());
+  await first.addInitScript(() => addEventListener('pagehide', (e) => e.stopImmediatePropagation(), true));
+  await r.open(first);
+  await loading;
+  await expect(first.locator('img.md-img')).toHaveCount(1);
+  await first.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await first.close();
+
+  const page = await context.newPage();
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
