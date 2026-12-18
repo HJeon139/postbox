@@ -83,6 +83,52 @@ test('an app review’s line stays where it was pressed at the end of a conversa
   expect(await block.locator('iframe.app-iframe').evaluate((f, was) => f === was, frame)).toBe(true);
 });
 
+test('at the end of a conversation, an app review’s line stays put when its app says late which parts it names', async ({ page }) => {
+  // The hint under “Comment on the whole app” is filled once the app’s page has loaded, which on a slow machine comes
+  // after the page has held still; a line that grows there then moved every line above it, as the page followed its end.
+  // The parts it names are held in the page until the test lets them go, as a slow machine would hold them.
+  await page.addInitScript(() => {
+    /** @type {MessageEvent[]} */
+    const held = [];
+    let holding = true;
+    addEventListener(
+      'message',
+      (e) => {
+        if (!holding || e.data?.type !== 'anchors') return;
+        e.stopImmediatePropagation();
+        held.push(e);
+      },
+      true,
+    );
+    Object.assign(window, {
+      letAnchorsGo: () => {
+        holding = false;
+        for (const e of held.splice(0)) dispatchEvent(new MessageEvent('message', { data: e.data, origin: e.origin, source: e.source }));
+      },
+    });
+  });
+  const r = await room.open(page, 'An app that says late', { content: 'One.' });
+  const author = r.tools('author');
+  expect(author.show_app({ id: 'board-late', title: 'Board', code: '<h1>One</h1>' }).ok).toBe(true);
+  const look = { id: 'look-late', type: 'review', version: 1, title: 'Look', fallback: 'x', format: 'app', appId: 'board-late' };
+  expect(author.show_block({ block: look }).ok).toBe(true);
+  expect((await r.tools('critic').review_block({ blockId: 'look-late', comments: [{ anchor: 'the heading', text: 'Too small.' }] })).ok).toBe(true);
+  await synced(page, room.app);
+  const block = page.locator('[data-block-item]', { has: page.locator('[data-app-hint]') });
+  await expect(block.locator('iframe.app-iframe')).toHaveCount(1);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await settled(page);
+  await expect(page.locator('.transcript', { has: block }), 'at the end').toHaveAttribute('data-view-mode', 'following');
+  const hint = block.locator('[data-app-hint]');
+  await expect(hint).toHaveText('');
+  const line = block.locator('.rv-one');
+  const was = await topOf(line);
+  await page.evaluate(() => /** @type {any} */ (window).letAnchorsGo());
+  await expect(hint).not.toHaveText('');
+  await settled(page);
+  expect(Math.abs((await topOf(line)) - was)).toBeLessThan(2);
+});
+
 test('full screen, a line stays where it was pressed', async ({ page }) => {
   const r = await room.open(page, 'Full screen press', {});
   const long = 'A sentence that says what’s wrong here. '.repeat(60);

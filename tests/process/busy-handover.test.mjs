@@ -44,12 +44,31 @@ test('the person’s question to an agent that went on working is answered for i
   await until(() => children(r).length, 'a helper');
   await r.gone();
   assert.match(read('child')[0], /planner is busy.*the person wrote.*which index does the search use\?/);
+  // A request, such as to stop, is the busy agent’s to act on: the helper says so, and claims nothing was done.
+  assert.match(
+    read('child')[0],
+    /If it asks for something to be done.*you can’t do it for planner.*planner will read it when its current turn ends.*don’t say it’s done/,
+  );
   const shown = r.store.items(r.t.id).filter((/** @type {any} */ i) => /BM25/.test(String(i.text ?? '')));
   assert.equal(shown.length, 1, 'the person sees the answer where they asked');
+  // Nothing in the room says planner wrote the brief, which it never did, mid-turn, and the person’s words show once.
+  const inItsName = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.handle === 'planner');
+  assert.deepEqual(
+    inItsName.map((/** @type {any} */ i) => i.text),
+    [],
+    'no message in planner’s name',
+  );
+  const theirs = r.store.items(r.t.id).filter((/** @type {any} */ i) => String(i.text ?? '').includes('which index does the search use?'));
+  assert.equal(theirs.length, 1, 'the person’s words, once: their own message');
   go();
   await until(() => read('planner').length === 2, 'its next turn');
   assert.match(read('planner')[1], /which index does the search use\?/, 'the person’s words reach it');
   assert.match(read('planner')[1], /answered the person for you.*BM25/);
+  assert.match(read('planner')[1], /They have its answer\..*Answer them again only to correct it or add what only you know/);
+  assert.doesNotMatch(read('planner')[1], /still yours to read and act on/);
+  assert.doesNotMatch(read('planner')[1], /started no temporary agent/, 'it went on working, so nothing was dropped');
+  // A stop that came mid-turn wasn’t heard in it: the agent is told so, and to check what it did before it says what it did.
+  assert.match(read('planner')[1], /They wrote it while your last turn ran, and that turn went on to its end without it.*check what you did/);
 });
 
 test('a teammate’s question to an agent that went on working is handed over: the answer goes to who wrote it', async () => {
@@ -91,4 +110,39 @@ test('a turn that ends within the minute gets no helper, and its agent answers',
   await until(() => read('planner').length === 2, 'its next turn');
   await sleep(100);
   assert.equal(children(r).length, 0);
+});
+
+// Told, a Codex agent said it was handing the rest off, ended its turn with “files 7–20 are underway”, and called nothing:
+// the work was dropped, and nothing said so (a UAT run, 17 December 2026).
+test('an agent that ends its turn after the note having started nothing hears so in its next turn', async () => {
+  const { r, said, go, read } = await atWork();
+  r.rt.sendMessage(r.t.id, { text: '@planner which index?' });
+  await until(() => said.length, 'the note');
+  go();
+  await until(() => read('planner').length === 2, 'its next turn');
+  assert.match(read('planner')[1], /started no temporary agent after Postbox’s note.*nothing is doing it/);
+});
+
+test('one that started a helper after the note hears nothing of it', async () => {
+  const { r, said, go, read } = await atWork(async (c) => c.tools.start_agent({ task: 'Read files 8 to 20.' }));
+  r.play.child.push(async (/** @type {any} */ c) => c.text('Read them.'));
+  r.rt.sendMessage(r.t.id, { text: '@planner which index?' });
+  await until(() => said.length, 'the note');
+  await sleep(50);
+  go();
+  await until(() => read('planner').length >= 2, 'its next turn');
+  assert.doesNotMatch(read('planner').slice(1).join('\n'), /started no temporary agent/);
+});
+
+// With nothing else waiting by then, as when the person took their message back, no one’s message would start its next
+// turn, and the work it said was under way would wait until someone wrote: the note wakes it itself.
+test('with nothing waiting when that turn ends, the note wakes the agent itself', async () => {
+  const { r, said, go, read } = await atWork();
+  r.rt.sendMessage(r.t.id, { text: '@planner which index?' });
+  await until(() => said.length, 'the note');
+  const [e] = r.rt.delivery.waiting(sessionOf(r, 'planner').id);
+  r.rt.cancelQueued(e.threadId, e.id);
+  go();
+  await until(() => read('planner').length === 2, 'a turn of its own');
+  assert.match(read('planner')[1], /started no temporary agent after Postbox’s note/);
 });
