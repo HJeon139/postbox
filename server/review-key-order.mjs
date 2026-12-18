@@ -9,13 +9,12 @@ export class KeyOrder {
   /** Each thread with its key as it was put here, in key order. @type {[number, Thread][]} */
   #at = [];
 
-  /** @param {Map<string, Thread>} list  the list it orders, which says what’s in it now */
+  /** @param {Map<string, Thread>} list  the list it orders, as it is now: what joins or leaves it after is put or left here */
   constructor(list) {
-    this.list = list;
     for (const t of list.values()) this.#at.push([t.key, t]);
   }
 
-  /** How many places a page may pass, those of threads that left the list or moved on in it too. */
+  /** How many places a page may pass: one for each thread in the list. */
   get places() {
     return this.#at.length;
   }
@@ -39,8 +38,8 @@ export class KeyOrder {
     /** @type {Thread[]} */
     const found = [];
     for (let i = this.#before(below) - 1; i >= 0; i--) {
-      const [key, t] = this.#at[i];
-      if (t.key !== key || this.list.get(t.id) !== t || !fits(t)) continue;
+      const [, t] = this.#at[i];
+      if (!fits(t)) continue;
       if (found.length === size) return { threads: found, next: /** @type {Thread} */ (found.at(-1)).key };
       found.push(t);
     }
