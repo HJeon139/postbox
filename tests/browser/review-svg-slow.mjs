@@ -1,0 +1,96 @@
+// What the slow-picture specs share (designs/review-media-cases.md, “SVG and AVIF”, 3.28–3.31): the pictures, a room
+// that shows one in a review, and pages made slow or busy.
+//
+// How long a file takes to draw depends on the machine: Chromium with a GPU draws in 0.1 s what takes it seconds
+// without one. So a slow picture here is one whose frame the page holds as it’s shown, as a picture drawn on the page’s
+// own thread holds it (WebKit), for every file named slow-*.
+
+import { expect } from '@playwright/test';
+
+/** @typedef {typeof import('./review-media.mjs').mediaRoom} mediaRoom */
+
+export const NS = 'xmlns="http://www.w3.org/2000/svg"';
+export const PICTURE = `<svg ${NS} width="800" height="600"><rect width="800" height="600" fill="rgb(0,0,255)"/></svg>`;
+export const SAID = '“The plan” takes too long to draw.';
+
+/**
+ * Holds the frame that first shows each slow picture on the screen for ms, where it’s painted, and asks for /holding as it starts, since a
+ * held page can’t be asked. away: the page is hidden and shown again meanwhile, as when the person switches tabs.
+ * @param {import('@playwright/test').Page} page @param {number} ms
+ */
+export async function slowPictures(page, ms, away = false) {
+  await page.route('**/holding', (r) => r.fulfill({ status: 204 }));
+  await page.addInitScript(
+    ([ms, away]) => {
+      const held = new WeakSet();
+      const look = () => {
+        for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img.md-img[src*="slow-"]:not([data-held])'))) {
+          const { top, bottom } = img.getBoundingClientRect();
+          if (held.has(img) || !img.complete || !img.naturalWidth || bottom < 0 || top > innerHeight) continue;
+          held.add(img);
+          // After this frame’s layout, before its paint, as drawing it is.
+          const drawing = new ResizeObserver(() => {
+            drawing.disconnect();
+            // Sent before the page holds: a held page sends nothing.
+            const said = new XMLHttpRequest();
+            said.open('GET', '/holding', false);
+            said.send();
+            const end = performance.now() + ms;
+            while (performance.now() < end);
+            if (away) for (const state of ['hidden', 'visible']) switched(state);
+          });
+          drawing.observe(img);
+        }
+        requestAnimationFrame(look);
+      };
+      const switched = (/** @type {string} */ state) => {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+        Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      };
+      requestAnimationFrame(look);
+    },
+    [ms, away],
+  );
+}
+
+/**
+ * Holds the page for ms as soon as a picture that isn’t slow is shown and loaded, before the frame that draws it: work
+ * of the page’s own. @param {import('@playwright/test').Page} page @param {number} ms
+ */
+export async function busyPage(page, ms) {
+  await page.addInitScript((ms) => {
+    const busy = () => {
+      const end = performance.now() + ms;
+      while (performance.now() < end);
+    };
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const img = /** @type {HTMLImageElement} */ (r.target);
+        if (!img.matches('img.md-img:not([data-held]):not([src*="slow-"])') || r.oldValue === null) continue;
+        if (img.complete) busy();
+        else img.addEventListener('load', busy, { once: true });
+      }
+    }).observe(document, { subtree: true, attributeFilter: ['data-held'], attributeOldValue: true });
+  }, ms);
+}
+
+/**
+ * A room whose review shows this file, and the draft’s words after it.
+ * @param {Awaited<ReturnType<typeof mediaRoom>>} m @param {string} title @param {string} name
+ */
+export async function room(m, title, name, draft = `![The plan](${name})\n\nAfter it.`) {
+  const r = m.room(title);
+  await m.put(name, PICTURE);
+  await r.send('show_block', draft, [name]);
+  return r;
+}
+/** The picture once it’s on the screen and Postbox has timed it. @param {import('@playwright/test').Locator} block */
+export async function drawn(block) {
+  const img = block.getByRole('img', { name: 'The plan' });
+  await expect(img).toBeVisible({ timeout: 10_000 });
+  await expect(img).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+  return img;
+}
+/** The place of a picture that takes too long to draw. @param {import('@playwright/test').Locator} block */
+export const said = (block) => block.locator('.img-failed', { hasText: SAID });
