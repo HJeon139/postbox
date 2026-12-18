@@ -195,3 +195,21 @@ test('#2219 an image block’s SVG whose page was closed while it held the page 
   await words.getByRole('button', { name: 'Draw it anyway The cover' }).click();
   await expect(page.locator('.img-block').getByRole('img', { name: 'The cover' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
 });
+
+test('#2219 an SVG with only a viewBox is shown, though a browser gives it no natural size', async ({ page }) => {
+  // Chromium and WebKit give one 300 × 150; a browser that gives none must still show it.
+  await page.addInitScript(() => {
+    for (const side of ['naturalWidth', 'naturalHeight']) {
+      const own = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, side));
+      Object.defineProperty(HTMLImageElement.prototype, side, {
+        get() {
+          return this.src.includes('viewbox-') ? 0 : own.get?.call(this);
+        },
+      });
+    }
+  });
+  const r = m.room('Only a viewBox');
+  await m.put('viewbox-plan.svg', `<svg ${NS} viewBox="0 0 40 20"><rect width="40" height="20" fill="rgb(0,0,255)"/></svg>`);
+  await r.send('show_block', '![The plan](viewbox-plan.svg)\n\nAfter it.', ['viewbox-plan.svg']);
+  await drawn(await r.open(page));
+});

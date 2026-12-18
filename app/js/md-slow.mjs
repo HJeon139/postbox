@@ -66,7 +66,8 @@ const watched = new WeakMap();
 /** @param {HTMLImageElement} img */
 const isSvg = (img) => img.dataset.svg !== undefined || /\.svg$/i.test(new URL(img.src, location.href).pathname);
 /** @param {HTMLImageElement} img */
-const loaded = (img) => img.complete && img.naturalWidth > 0;
+// Not its natural size: a browser can give an SVG with only a viewBox none. One that fails is dropped (failed).
+const loaded = (img) => img.complete;
 /** @param {HTMLImageElement} img */
 const fileOf = (img) => img.dataset.name ?? decodeURIComponent(new URL(img.src, location.href).pathname.split('/').pop() ?? '');
 
@@ -103,7 +104,21 @@ function watch(img, url) {
   img.setAttribute('elementtiming', 'pb-picture');
   img.dataset.held = '';
   img.addEventListener('load', () => check(img), { once: true });
+  img.addEventListener('error', () => failed(img), { once: true });
   inView.observe(img);
+}
+
+/**
+ * One that couldn’t load wasn’t drawn, so it held nothing: what md-images.mjs says of it stands, and one it asks for
+ * again is shown as it comes, untimed. @param {HTMLImageElement} img
+ */
+function failed(img) {
+  const w = watched.get(img);
+  if (!w) return;
+  done(img);
+  delete img.dataset.held;
+  begun.delete(w.url);
+  if (mine.delete(w.url)) unnote(w.url);
 }
 
 const inView = new IntersectionObserver((entries) => {
