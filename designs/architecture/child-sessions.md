@@ -105,7 +105,7 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 ## Who it is, and what it may do
 
 **A child is a member of the conversation, with a persona record of its own marked `child`** (`server/children.mjs`). So a mention, a turn, Stop, a card and a delete reach it as they reach any agent, and closing it is deleting it. No list of personas shows it, and `@all` leaves it out, since it’s there for its one task.
-- **What it may do is a copy of its parent’s grants,** changed whenever the parent’s are (`server/child-grants.mjs`). The person narrowing the parent narrows its children, and a running process is asked about as the parent’s is (`server/narrow-save.mjs`).
+- **What it may do is a copy of its parent’s grants,** changed whenever the parent’s are (`server/child-grants.mjs`). A copy of a room agent has the narrower of its parent’s and that agent’s (“Temporary copies of room agents”, below). The person narrowing the parent narrows its children, and a running process is asked about as the parent’s is (`server/narrow-save.mjs`).
 - **It doesn’t have its parent’s instructions,** as a harness’s subagent doesn’t. The task says what it needs.
 
 The conversation’s own rules and added folders are the parent’s too, read at each turn. Taking one from the parent asks about its children’s running work as about its own, all the way down (`guardConversation`, `server/narrow-save.mjs`). Confirmed, that work stops, and the child goes on with its task, told why. So are the rules saved in the folder’s `.claude/settings.local.json`: git usually ignores that file, so it’s copied into the worktree, or a child would be denied less than its parent. A rule saved there in Postbox later goes to the copies too; one written to the file by hand doesn’t, until the next child. What the person allowed *once* isn’t passed on.
@@ -246,6 +246,7 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 - **At most 4 children are on their first turn at once on one computer** (the owner, 17 December 2026), across every room, as browser runs here keep to 4 workers. A first turn is where a child does its task, so it’s what’s counted. Each host has its own 4, since its children run there.
 - **A start past it still answers at once,** with the child’s name, its worktree and its line. Its first turn waits until a place frees, first come first served, and its line and row say “waiting” with how many are ahead.
 - **Only a first turn waits.** A child that’s already started keeps going: its later turns, such as an answer to its question, aren’t held, or a child could wait on one that waits for it.
+- **Two never wait.** Postbox’s own helper, which answers the person for an agent that’s busy (`server/busy-handover.mjs`), changes no files and answers someone waiting, so it starts at once. And a waiting child that an @-mention wakes starts then, with its task first in that turn, since a mention always wakes its agent (the owner, 26 November 2026).
 - **A waiting child is ended as any,** by Stop, Remove, `stop_agent` or its parent’s Stop, and its parent hears that it never started.
 - **A restart keeps the order:** those still waiting wait again.
 
@@ -254,7 +255,7 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 **Why.** A child has no instructions but its task, so an agent that wants `@critic`’s review of its work in a child has to retell what `@critic` is for, or wake `@critic`, which then holds the review in its own turns and session. Managed Agents can start a predefined agent, or a copy of itself (`{"type":"self"}`).
 
 - **`start_agent` takes `agent`, the name of a persona in the room, or its own.** The child runs with that persona’s instructions, harness, model and effort, unless `harness` or `model` says otherwise.
-- **Its tools are that persona’s, narrowed to its parent’s** (the owner, 17 December 2026), so a copy can do no more than the agent that started it, which is why it needs no card.
+- **Its tools are that persona’s, narrowed to its parent’s** (the owner, 17 December 2026), so a copy can do no more than the agent that started it, which is why it needs no card. Each grant is the narrower of the two: a tool only if both have it, bypass only if both bypass, publishing only if both may, and every MCP server or skill either turned off. A change to either one’s grants narrows the copy again, and if that persona is deleted, the copy keeps what it had.
 - **It is still a child:** a temporary name, its parent’s folder as a snapshot, one task, and its result goes to its parent. Its line says whose copy it is.
 - **It has none of that persona’s sessions or memory.** It starts from its task, as principle 7 says, and the persona itself isn’t woken.
 - **Naming itself** gives a child the agent’s own instructions, which a child otherwise doesn’t have.
