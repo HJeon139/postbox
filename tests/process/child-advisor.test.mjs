@@ -39,6 +39,12 @@ function room(reply) {
   return { ...r, asks };
 }
 
+/** An advisor that answers “Fine.”, and records where it was asked and with which model. @param {any[]} asks */
+const recordTo = (asks) => async (/** @type {string} */ backend, /** @type {any} */ _h, /** @type {any} */ model) => {
+  asks.push({ backend, model });
+  return { text: 'Fine.' };
+};
+
 /** @planner calls ask_advisor in its turn, and then says something, so the turn goes on. @param {any} r @param {any} args */
 async function asked(r, args) {
   /** @type {any} */
@@ -117,7 +123,7 @@ test('the advisor is never the agent’s own vendor, though another harness list
   /** @type {any} */ (r.rt).adapters.models = {
     list: async () => ({ models: ['claude-opus-9-0-thinking', 'gemini-9-pro'] }),
     tries: {
-      ask: async (/** @type {string} */ backend, /** @type {any} */ _h, /** @type {any} */ model) => (asks.push({ backend, model }), { text: 'Fine.' }),
+      ask: recordTo(asks),
     },
   };
   const said = await asked(r, { question: 'Q' });
@@ -133,7 +139,7 @@ test('a Codex agent asks Claude’s strongest family first, not the newest numbe
   /** @type {any} */ (r.rt).adapters.models = {
     list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
     tries: {
-      ask: async (/** @type {string} */ backend, /** @type {any} */ _h, /** @type {any} */ model) => (asks.push({ backend, model }), { text: 'Fine.' }),
+      ask: recordTo(asks),
     },
   };
   await asked(r, { question: 'Q' });
