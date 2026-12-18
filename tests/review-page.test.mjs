@@ -255,3 +255,31 @@ test('a draft page asked for before the page lost track doesn’t make the draft
   assert.ok(mod.isMissing(tab.view) || here === open, `${here} of ${open} open threads here, and it says the draft is whole`);
   await s.settle();
 });
+
+/**
+ * A finished thread the person writes in, and the review revised over it twice: each time, the page asks where it is
+ * on the text now. @param {any} s
+ */
+async function writtenInAcrossRevisions(s) {
+  const critic = s.rt.toolsFor(s.critic.id);
+  await critic.review_block({ blockId: 'plan', comments: [{ line: 4, text: 'Why cache?' }] });
+  await critic.review_block({ blockId: 'plan', resolve: ['critic-1'] });
+  const tab = /** @type {any} */ (new Tab(s, () => 1));
+  void tab.view.block;
+  mod.writesIn(tab.view, new Set(['critic-1']));
+  return tab;
+}
+
+test('a thread the person writes in goes stale at a second revision too: the page asks again, and stops saying it’s loading', async () => {
+  const s = setup();
+  const tab = await writtenInAcrossRevisions(s);
+  for (const top of ['One.', 'Two.']) {
+    await s.update({ content: `${top}\n${s.item().block.content}`, threads: [] });
+    tab.hear(`revised: ${top}`);
+    void tab.view.block;
+    mod.restNote(tab.view, { threadId: s.t.id, revision: null });
+    await arrives(tab);
+    assert.equal(mod.isMissing(tab.view), false, `after “${top}”, it has where the thread is`);
+  }
+  await s.settle();
+});

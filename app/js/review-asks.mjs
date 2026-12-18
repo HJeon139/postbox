@@ -69,8 +69,12 @@ export function restNote(item, { threadId, revision }) {
   if (!hand.whole) asks.push(() => askPage(item, threadId, 'draft', {}));
   // One reopened by an event that brought only what was just said in it has no first comment here.
   const unbegun = [...hand.threads.values()].filter((t) => t.comments[0]?.missing).map((t) => t.id);
-  for (const id of new Set([...hand.stale, ...[...hand.writing].filter((id) => !hand.threads.has(id)), ...unbegun]))
+  for (const id of new Set([...hand.stale, ...[...hand.writing].filter((id) => !hand.threads.has(id)), ...unbegun])) {
+    // Asked for and answered before, it’s needed again, as at a later revision: it’s asked for again.
+    const spent = hand.lists.get(`thread:${id}`);
+    if (spent?.next === null && !spent.asking && !spent.failed) hand.lists.delete(`thread:${id}`);
     asks.push(() => askPage(item, threadId, `thread:${id}`, { now: id }, { once: true }));
+  }
   if (revision !== null && !hand.lists.has(`revision:${revision}`)) asks.push(() => askPage(item, threadId, `revision:${revision}`, { revision }));
   if (asks.length) {
     queueMicrotask(() => asks.forEach((ask) => void ask()));
