@@ -24,8 +24,10 @@ export default defineConfig({
   forbidOnly: CI,
   failOnFlakyTests: CI,
   retries: 0,
-  // 4 at a time on CI’s 4-core runner, as the old headless runner measured there (#174).
-  workers: CI ? 4 : undefined,
+  // 4 at a time on CI’s 4-core runner, as the old headless runner measured there (#174). On a person’s computer, 2
+  // unless POSTBOX_WORKERS says otherwise: each worker’s browser draws through the window server even when headless,
+  // and the Mac’s screen was lost twice with test browsers running (designs/developing.md, “Running the gate”).
+  workers: CI ? 4 : Number(process.env.POSTBOX_WORKERS) || 2,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   // In check-logs/, one file per pass.

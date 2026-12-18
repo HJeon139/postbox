@@ -1,7 +1,8 @@
-// At most a few heavy suites at once on this machine: Playwright, the integration and the process tests. Several
-// agents run the gate from worktrees of their own on one computer, and with every suite at once the load average
-// reached 90 to 150 on 18 cores, enough to fail tests that touch nothing a change did. Each run takes one of
-// POSTBOX_HEAVY_SLOTS slots (2 unless it says otherwise) and waits for one to come free, rather than adding to the load.
+// One heavy suite at a time on this machine: Playwright, the integration or the process tests. Several agents run the
+// gate from worktrees of their own on one computer. With every suite at once the load average reached 90 to 150 on 18
+// cores, enough to fail tests that touch nothing a change did; and on 17 and 18 December 2026 the person’s Mac lost its
+// screen twice with test browsers running (designs/developing.md, “Running the gate”). Each run takes one of
+// POSTBOX_HEAVY_SLOTS slots (1 unless it says otherwise) and waits for it to come free, rather than adding to the load.
 //
 //   node tools/heavy-lock.mjs <label> -- <command> [args…]   runs the command holding a slot, and exits with its code
 //
@@ -48,7 +49,7 @@ function holder(/** @type {string} */ path, /** @type {(pid: number) => boolean}
 export async function acquire({
   label,
   dir = SLOT_DIR,
-  slots = Number(process.env.POSTBOX_HEAVY_SLOTS) || 2,
+  slots = Number(process.env.POSTBOX_HEAVY_SLOTS) || 1,
   pid = process.pid,
   alive = isAlive,
   log = (m) => process.stderr.write(`${m}\n`),
