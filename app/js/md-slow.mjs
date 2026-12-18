@@ -56,8 +56,8 @@ const settled = new Set();
 const anyway = new Set();
 
 /**
- * shownAt: when it was in view and could be drawn. frameAt: the start of the frame that draws it, as it began here, and hidesAt the count
- * of hides then. @typedef {{ url: string, inView?: boolean, shownAt?: number, frameAt?: number, hidesAt?: number,
+ * frameAt: when the frame that draws it began here, and hidesAt the count of hides then. focus: it takes focus once
+ * it’s shown. @typedef {{ url: string, inView?: boolean, frameAt?: number, hidesAt?: number,
  * entry?: { renderTime: number }, focus?: boolean }} Watch
  */
 /** @type {WeakMap<HTMLImageElement, Watch>} */
@@ -103,20 +103,16 @@ const inView = new IntersectionObserver((entries) => {
     const w = watched.get(img);
     if (!w) continue;
     w.inView = e.isIntersecting;
-    // Timed already, as a still’s first frame: shown as it is.
-    if (settled.has(w.url)) {
-      done(img);
-      delete img.dataset.held;
-    } else check(img, e.time);
+    check(img);
   }
 });
 
 /**
  * Shows a held picture once it’s loaded and in view, noted first, so the note is in storage before any frame can draw
  * it and a picture never loaded is never noted. Then times it from the start of the frame that draws it: work the page
- * did before that frame isn’t the picture’s. @param {HTMLImageElement} img @param {number} [seen]  when it was seen in view
+ * did before that frame isn’t the picture’s. @param {HTMLImageElement} img
  */
-function check(img, seen = performance.now()) {
+function check(img) {
   const w = watched.get(img);
   if (!w?.inView || !loaded(img)) return;
   if (img.dataset.held !== undefined) {
@@ -126,13 +122,11 @@ function check(img, seen = performance.now()) {
       mine.add(w.url);
     }
     delete img.dataset.held;
-    seen = performance.now();
     if (w.focus) {
       img.tabIndex = -1;
       img.focus({ preventScroll: true });
     }
   }
-  w.shownAt ??= seen;
   if (mine.has(w.url) && !begun.has(w.url)) begun.set(w.url, performance.now());
   if (w.hidesAt === undefined) {
     w.hidesAt = hides;
@@ -147,9 +141,9 @@ function check(img, seen = performance.now()) {
 
 /** With Element Timing: when it reached the screen, once that’s known. @param {HTMLImageElement} img @param {Watch} w */
 function decide(img, w) {
-  const { entry, frameAt, shownAt = 0 } = w;
-  // An entry from before it was in view is of a paint that drew nothing on the screen.
-  if (!entry || frameAt === undefined || entry.renderTime < shownAt) return;
+  const { entry, frameAt } = w;
+  // Held until it’s in view, so its first paint is on the screen.
+  if (!entry || frameAt === undefined) return;
   // Hidden meanwhile, its time is the time away: not known, so not held against it.
   timed(img, w, w.hidesAt === hides ? entry.renderTime - frameAt : 0);
 }
@@ -202,10 +196,10 @@ function timed(img, w, ms) {
 /** What a picture took to reach the screen decides its note. @param {string} url @param {number} ms */
 function took(url, ms) {
   settled.add(url);
-  const ours = mine.delete(url);
+  mine.delete(url);
   begun.delete(url);
+  // Slow, its note stays: it was written before it was drawn.
   if (ms < TOO_LONG_MS) unnote(url);
-  else if (ours) note(url);
 }
 
 /**
@@ -214,7 +208,7 @@ function took(url, ms) {
  */
 export function drawTimed(img, ctx, draw) {
   const url = img.getAttribute('src') ?? '';
-  if (!isSvg(img) || settled.has(url)) return draw();
+  if (!isSvg(img)) return draw();
   if (!anyway.has(url)) {
     note(url);
     mine.add(url);
@@ -263,8 +257,4 @@ function sayTooLong(img, url, redo) {
 addEventListener('pagehide', () => {
   const now = performance.now();
   for (const url of mine) if (now - (begun.get(url) ?? now) < TOO_LONG_MS) unnote(url);
-});
-// Back from the back-forward cache, what it was drawing is noted again.
-addEventListener('pageshow', (e) => {
-  if (e.persisted) for (const url of mine) note(url);
 });
