@@ -84,6 +84,7 @@ const KINDS = {
   'ask-again.mjs': [['askAgain:rt.turns.get'], 'identity'],
   'ask-question.mjs': [['askOne:rt.turns.get', 'handOver:rt.turns.get'], 'identity'],
   'block-unread.mjs': [['mixedHeld:running.turnOf', 'stillWaits:running.turnOf', 'unreadAnswer:running.turnOf', 'unreadSends:running.turnOf'], 'identity'],
+  'busy-handover.mjs': [['answerFor:rt.turns.get'], 'identity: only the turn that was told, still running, is answered for'],
   'busy-nudge.mjs': [['tell:rt.turns.get'], 'identity: only the turn it was offered for is told'],
   'card-needs.mjs': [
     ['<top>:rt.turns.has', '<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'],

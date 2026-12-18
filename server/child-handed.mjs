@@ -6,13 +6,20 @@
 
 import { failedNote } from './turns.mjs';
 
-/** The message, as a start may hand it over, or why it can’t be. @param {any} rt @param {string} sessionId @param {string | undefined} itemId @returns {{ entry?: any, no?: string }} */
-export function toHand(rt, sessionId, itemId) {
+/** Whether the person wrote it. @param {any} entry */
+export const fromPerson = (entry) => entry.source === 'person' || entry.from === 'you';
+
+/**
+ * The message, as a start may hand it over, or why it can’t be. @param {any} rt @param {string} sessionId @param {string | undefined} itemId
+ * @param {boolean} [person]  the person’s may be answered: Postbox starts the child, and the message still reaches its agent (busy-handover.mjs)
+ * @returns {{ entry?: any, no?: string }}
+ */
+export function toHand(rt, sessionId, itemId, person = false) {
   if (!itemId) return {};
   const entry = rt.delivery.waiting(sessionId).find((/** @type {any} */ e) => e.itemId === itemId);
   if (!entry) return { no: `No message ${itemId} waits for you. Leave \`message\` out, and say all the agent needs in \`task\`.` };
   // Its words are the person’s to change until you read them, and they asked you, not a helper.
-  if (entry.source === 'person' || entry.from === 'you') return { no: 'The person wrote that to you, so answer it yourself, in its turn.' };
+  if (fromPerson(entry)) return person ? { entry } : { no: 'The person wrote that to you, so answer it yourself, in its turn.' };
   if (entry.source !== 'mention') return { no: 'Only a message another agent wrote to you can be handed over.' };
   const from = senderOf(rt, sessionId, entry.from);
   // A temporary agent stays only while its question is open, and it would leave before the answer.
@@ -27,11 +34,12 @@ const senderOf = (rt, sessionId, handle) =>
 /** The child’s task with the message in it. @param {any} rt @param {string} task @param {any} entry */
 export function taskWith(rt, task, entry) {
   const it = rt.store.pending.item(entry.threadId, entry.itemId);
-  return `${task}\n\nThe message, which ${entry.from} wrote to the agent that started you, and which your result answers:\n\n${failedNote(it)}${String(it?.text ?? '')}`;
+  const who = fromPerson(entry) ? 'the person' : entry.from;
+  return `${task}\n\nThe message, which ${who} wrote to the agent that started you, and which your result answers:\n\n${failedNote(it)}${String(it?.text ?? '')}`;
 }
 
 /** What a child keeps of the message it answers. @param {any} entry */
-export const handedOf = (entry) => ({ from: entry.from, threadId: entry.threadId, itemId: entry.itemId });
+export const handedOf = (entry) => ({ from: entry.from, threadId: entry.threadId, itemId: entry.itemId, ...(fromPerson(entry) ? { person: true } : {}) });
 
 /**
  * What its agent hears besides, when the child’s answer didn’t go to who wrote, or '': the message has left its queue, so
@@ -51,6 +59,7 @@ export function stillOwed(rt, { handed, by }) {
 export function answered(rt, se, child, { how, said, branch, files = '' }) {
   const { handed, by, replyTo } = child;
   if (!handed || how !== 'done' || !said || branch) return false;
+  if (handed.person) return answeredPerson(rt, se, child, said + files);
   const to = senderOf(rt, by, handed.from);
   const parent = rt.store.pending.session(by);
   if (!to || !parent) return false;
@@ -59,5 +68,16 @@ export function answered(rt, se, child, { how, said, branch, files = '' }) {
   rt.delivery.send({ sessionId: to.id, threadId: handed.threadId, source: 'result', text: answer, from: se.handle, retryId });
   const note = `${se.handle} answered ${handed.from} for you, on the message you handed it [${handed.itemId}], and has left the room. There’s nothing to do. It said:\n\n${said}${files}`;
   rt.delivery.send({ sessionId: by, threadId: replyTo, source: 'notice', text: note, retryId });
+  return true;
+}
+
+/**
+ * The person has its answer in the thread they wrote in; its agent hears what it said, and still reads their message.
+ * @param {any} rt @param {any} se @param {any} child @param {string} said
+ */
+function answeredPerson(rt, se, { handed, by, replyTo }, said) {
+  if (!rt.store.pending.session(by)) return false;
+  const note = `${se.handle} answered the person for you while you worked, on what they wrote to you [${handed.itemId}], and has left the room. Their message is still yours to read and act on. It said:\n\n${said}`;
+  rt.delivery.send({ sessionId: by, threadId: replyTo, source: 'notice', text: note, retryId: `child:${se.id}` });
   return true;
 }
