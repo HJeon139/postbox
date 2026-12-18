@@ -18,6 +18,9 @@ failOnPageErrors(test);
 test('#2145: sending a six-line draft follows the newest of two overlapping replies', async ({ page }) => {
   const { rt, store } = app;
   const release = Promise.withResolvers();
+  // Resolved after the first reply's last chunk: each chunk waits two of the page's frames, which took about 200 ms on
+  // CI's WebKit, so a fixed 5 s poll for the turn's end could run out mid-stream (#2480).
+  const streamed = Promise.withResolvers();
   arrange.withAdapter(rt, {
     name: 'claude-code',
     async folderFor() {
@@ -30,6 +33,7 @@ test('#2145: sending a six-line draft follows the newest of two overlapping repl
         ctx.text(chunk);
         await frames(page);
       }
+      streamed.resolve();
     },
   });
   const persona = rt.createPersona({ handle: 'draft-reviewer', backend: 'claude-code' });
@@ -56,7 +60,8 @@ test('#2145: sending a six-line draft follows the newest of two overlapping repl
   } finally {
     release.resolve();
   }
-  await expect.poll(() => arrange.running(rt, se.id)).toBe(false);
+  await streamed.promise;
+  await expect.poll(() => arrange.running(rt, se.id), { message: 'the first reply’s turn to end once it has streamed' }).toBe(false);
   await synced(page, app);
   await expect(page.locator('#main .item .caret')).toHaveCount(0);
   await expect(page.locator('#main .item').last()).toContainText(text);

@@ -73,6 +73,9 @@ test('#422: scrolled up, a growing draft moves nothing you’re reading', async 
 test('#360: at the end, sending a six-line draft shrinks the composer, and the reply that streams in is followed', async ({ page }) => {
   const { rt } = app;
   const release = Promise.withResolvers();
+  // Resolved when the stream's last chunk is sent: a chunk waits two of the page's frames, and on CI's WebKit those took
+  // about 200 ms each, so a fixed poll of 5 s ran out mid-stream with nothing wrong.
+  const streamed = Promise.withResolvers();
   const text = LONG(98);
   arrange.withAdapter(rt, {
     name: 'claude-code',
@@ -86,6 +89,7 @@ test('#360: at the end, sending a six-line draft shrinks the composer, and the r
         ctx.text(chunk);
         await frames(page);
       }
+      streamed.resolve();
     },
   });
   const persona = rt.createPersona({ handle: 'draft-reviewer', backend: 'claude-code' });
@@ -100,7 +104,8 @@ test('#360: at the end, sending a six-line draft shrinks the composer, and the r
   } finally {
     release.resolve();
   }
-  await expect.poll(() => arrange.running(rt, se.id), { message: 'the reply to finish streaming' }).toBe(false);
+  await streamed.promise;
+  await expect.poll(() => arrange.running(rt, se.id), { message: 'the reply’s turn to end once it has streamed' }).toBe(false);
   await synced(page, app);
   await expect(page.locator('#main .item').last()).toContainText(text);
   await settled(page);
