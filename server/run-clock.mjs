@@ -5,6 +5,7 @@
 // while Postbox was down expires as it starts. Time while Postbox is down counts: an agent on a host goes on working.
 
 import { CLOCK_BUDGET_MAX_S, clockElapsed, clockLine, clockOver, isLocalStop } from '../shared/run-clock.mjs';
+import { takeable } from './entry-held.mjs';
 import { httpError } from './helpers.mjs';
 import { hostOf } from './remote/placement.mjs';
 import { ON_HOST } from './remote/turns-shared.mjs';
@@ -77,7 +78,7 @@ function refuseStart(rt, se, clock, budgetS) {
   if (rt.running.busy(sessionId)) throw httpError(409, `@${se.handle} is still working on a turn. Stop it, or wait for it to end, then start the clock.`);
   if (unconfirmedStops(rt, sessionId).length) throw httpError(409, stillOnHost(se.handle, 'start the clock'));
   // Nor does a run start with messages from before it waiting in the inbox: its first turn would read them.
-  const waiting = rt.delivery.waiting(sessionId).length;
+  const waiting = takeable(rt.delivery, sessionId).length;
   if (waiting)
     throw httpError(
       409,

@@ -6,6 +6,7 @@
 
 import { cutText } from '../shared/text-parts.mjs';
 import { sameBlockAnswer } from './entry-groups.mjs';
+import { takeable } from './entry-held.mjs';
 
 /** The most lines of it, and of each message. */
 const LINES = 8;
@@ -48,7 +49,7 @@ function aboutOf(rt, e, n) {
  * @returns {string}
  */
 export function waitingText(rt, se) {
-  const waiting = rt.delivery.waiting(se.id).filter((/** @type {any} */ e) => e.source !== 'notice');
+  const waiting = takeable(rt.delivery, se.id).filter((/** @type {any} */ e) => e.source !== 'notice');
   if (!waiting.length) return '';
   /** @type {any[][]} those one turn takes together, as one line */
   const groups = [];

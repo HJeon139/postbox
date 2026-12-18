@@ -5,6 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
+import { takeable } from '../server/entry-held.mjs';
+import { clockAction } from '../server/run-clock.mjs';
+import { waitingText } from '../server/waiting-list.mjs';
 import { buildEvent } from '../shared/events.mjs';
 import { reviewItem } from './review-item.mjs';
 import { base, setup } from './review-rereview-fixture.mjs';
@@ -119,4 +122,16 @@ test('9.7 a correction while a send isn’t all in lets none of it go: the agent
   await s.rt.act(s.t.id, id, 'submit', partOf(2, 2));
   await s.settle();
   assert.equal(sends(s).length, 1);
+});
+
+test('9.7 a part that waits for the rest is no message that waits: no note, no nudge, and a run clock still starts', async () => {
+  const s = setup();
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 2));
+  await s.settle();
+  const se = s.rt.store.pending.session(s.author.id);
+  assert.equal(s.rt.delivery.waiting(s.author.id).length, 1, 'it is stored, for the last part to bring');
+  assert.equal(waitingText(s.rt, se), '');
+  assert.deepEqual(takeable(s.rt.delivery, s.author.id), []);
+  clockAction(s.rt, s.author.id, { action: 'start', budgetS: 60 });
 });
