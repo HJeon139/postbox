@@ -3,6 +3,7 @@
 
 import { promises as fsp } from 'node:fs';
 import { ATTACHMENTS_DIR, FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
+import { dropAdvisorFolder } from './cleanup-advisor.mjs';
 import {
   ACK_FILE,
   AGENT_RECORD,
@@ -56,10 +57,11 @@ async function dropAgentFile(cl, turn, dir) {
   await unlink(cl, `${dir}/${AGENT_RECORD}`);
 }
 
-/** Removes what a turn’s start wrote outside its folder: a Kiro agent file, or an Antigravity plugin. @param {Cleanup} cl @param {string} turn @param {string} dir */
+/** Removes what a turn’s start wrote outside its folder: a Kiro agent file, an Antigravity plugin, or an advisor’s folder. @param {Cleanup} cl @param {string} turn @param {string} dir */
 export async function dropOutside(cl, turn, dir) {
   await dropAgentFile(cl, turn, dir);
   await dropAgentPlugin(cl, turn, dir);
+  await dropAdvisorFolder(cl, turn, dir);
 }
 
 // ── A turn ──

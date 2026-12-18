@@ -9,10 +9,11 @@
 // share is tests/remote-cleanup-setup.mjs.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ACK_FILE, AGENT_RECORD, createCleanup } from '../server/remote/host/cleanup.mjs';
+import { advisorFolder } from '../server/remote/host/cleanup-advisor.mjs';
 import { TURN_FILES } from '../shared/remote-protocol.mjs';
 import { DAY, ls, makeTurn, RETENTION, setup, VERSION } from './remote-cleanup-setup.mjs';
 
@@ -148,6 +149,37 @@ test('the agent file: written 0600 outside the turn folder, never over a file al
     writeFileSync(s.p.turn('t4', TURN_FILES.exit), JSON.stringify({ code: 0, signal: null, at: 7 }));
     await s.cleanup.turnEnded('t4');
     assert.equal(readFileSync(path, 'utf8'), '{"mine":true}');
+  } finally {
+    s.done();
+  }
+});
+
+test('an advisor’s folder: removed as its own turn ends, never another turn’s or a link', async () => {
+  const s = setup();
+  try {
+    /** A turn whose start ran in folder, which holds a file. @param {string} turn @param {string} folder */
+    const turnIn = (turn, folder) => {
+      const dir = makeTurn(s.p, turn);
+      const start = JSON.parse(readFileSync(join(dir, TURN_FILES.start), 'utf8'));
+      writeFileSync(join(dir, TURN_FILES.start), JSON.stringify({ ...start, folder }));
+      return folder;
+    };
+    const own = turnIn('t1', advisorFolder(s.home, 't1'));
+    mkdirSync(own, { recursive: true });
+    writeFileSync(join(own, 'notes.md'), 'x');
+    await s.cleanup.turnEnded('t1');
+    assert.ok(!existsSync(own), 'gone with its turn');
+    // One named for another turn stays, as does a link where its own would be.
+    const other = turnIn('t2', advisorFolder(s.home, 't9'));
+    mkdirSync(other, { recursive: true });
+    await s.cleanup.turnEnded('t2');
+    assert.ok(existsSync(other), 'another turn’s stays');
+    const kept = join(s.home, 'work');
+    mkdirSync(kept, { recursive: true });
+    const link = turnIn('t3', advisorFolder(s.home, 't3'));
+    symlinkSync(kept, link);
+    await s.cleanup.turnEnded('t3');
+    assert.ok(existsSync(kept), 'what a link points at stays');
   } finally {
     s.done();
   }

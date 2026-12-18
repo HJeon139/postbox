@@ -19,6 +19,7 @@ import { GRACE_MS } from './adapters/process-group.mjs';
 import { notItsModel } from './adapters/try-run.mjs';
 import { httpError } from './helpers.mjs';
 import { saysNothingOfItsModel, WHY_MAX } from './model-runs.mjs';
+import { advisorFolder } from './remote/host/cleanup-advisor.mjs';
 import { remoteSpawn } from './remote/process.mjs';
 
 /**
@@ -137,8 +138,9 @@ export class ModelTries {
 
   /**
    * Runs it here, in an empty folder of Postbox’s own, or on the host. Answers what the model said. An advisor’s ask runs
-   * in a new empty folder outside the data folder, removed after: its prompt is an agent’s, and a harness that can read
-   * finds nothing of the rooms beside it (child-advisor.mjs).
+   * in a new empty folder outside the data folder, removed after, and on a host in a new one of its own the host removes
+   * as the turn ends: its prompt is an agent’s, and a harness that can read finds nothing of the rooms beside it
+   * (child-advisor.mjs).
    * @param {any} adapter @param {string | null} hostId @param {string} model @param {AbortSignal} signal @param {{ prompt: string, effort?: string }} [ask]
    */
   async #start(adapter, hostId, model, signal, ask) {
@@ -169,10 +171,12 @@ export class ModelTries {
         throw notItsModel(new Error(`Postbox couldn’t reach ${this.hostName(hostId)}: ${e?.message ?? e}`, { cause: e }));
       });
       if (signal.aborted) return;
-      const cwd = `${welcome.home === '/' ? '' : welcome.home}/postbox-work/.model-try`;
+      // An advisor’s ask runs in a new folder of its own, which the host removes as the turn ends (cleanup-advisor.mjs).
+      const turn = randomUUID();
+      const cwd = ask ? advisorFolder(welcome.home, turn) : `${welcome.home === '/' ? '' : welcome.home}/postbox-work/.model-try`;
       const connection = this.hosts.link(hostId);
       const spawnOnHost = (/** @type {any} */ also = {}) =>
-        remoteSpawn({ connection, harness: adapter.name, folder: cwd, stdin: adapter.capabilities.remote.stdin, turn: randomUUID(), ...also });
+        remoteSpawn({ connection, harness: adapter.name, folder: cwd, stdin: adapter.capabilities.remote.stdin, turn, ...also });
       return await adapter.tryModel(model, { cwd, signal, spawnOnHost, ...(ask ? { ask } : {}) });
     } finally {
       this.hosts.release(hostId, why);
