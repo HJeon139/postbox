@@ -7,7 +7,7 @@ import { AGENT_TOOL_DEFS } from '../shared/mcp-tools-agents.mjs';
 const OPTIONS = /** @type {Record<string, { type: string }>} */ (AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent')?.inputSchema.properties ?? {});
 const TYPES = /** @type {Record<string, string>} */ ({ string: 'text', boolean: 'true or false' });
 /** Other names for a harness, the one Postbox’s own settings use first. */
-const HARNESS_TOO = ['backend', 'provider', 'cli', 'agent'];
+const HARNESS_TOO = ['backend', 'provider', 'cli'];
 
 /** Why start_agent can’t take these, or null. One given as null is one left out. @param {Record<string, unknown>} args @returns {string | null} */
 export function wrongArgs(args) {

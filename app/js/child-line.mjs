@@ -15,7 +15,9 @@ export const CHILD_LINES = Object.freeze({
     // In its own thread the task is the message below. A line v5.48.0 left in a conversation has nothing that repeats it.
     const how = [STATE[it.state] ?? it.state, it.topicId ? clip(it.text, 120) : it.branch].filter(Boolean).join(' · ');
     // One sentence, so it wraps as words do, and not in a column beside the names.
-    return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, h('span.dim', ` · ${how}`)));
+    // A copy of a room agent says whose (server/child-copy.mjs).
+    const copy = it.copyOf ? `, a copy of ${it.copyOf}` : '';
+    return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, copy, h('span.dim', ` · ${how}`)));
   },
   // Someone wrote to one that had left (server/child-close.mjs).
   'child-gone': (it) => h('div.col.sys-line', icon('agent', 'i-sm'), it.text),

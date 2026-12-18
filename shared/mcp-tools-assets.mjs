@@ -7,8 +7,8 @@ import { ASSETS, limitText, READING } from './limits.mjs';
 const count = (/** @type {number} */ k) => k.toLocaleString('en-US');
 const bound = (/** @type {keyof typeof ASSETS} */ name) => limitText(/** @type {any} */ (name), /** @type {any} */ (ASSETS));
 
-const id = { type: 'string', description: 'The asset’s id, from list_assets, such as as_4kQ2xY9a.' };
-const base = { type: 'number', description: 'The version you read and are writing from: the newest, or the write is refused.' };
+const id = { type: 'string', description: 'From list_assets, such as as_4kQ2xY9a.' };
+const base = { type: 'number', description: 'The version you read: the newest, or the write is refused.' };
 const op = { type: 'string', description: 'A name you choose for this write (letters, digits, - and _), so a retry makes no second version.' };
 const write = (/** @type {Record<string, any>} */ properties, /** @type {string[]} */ required) => ({
   type: 'object',
