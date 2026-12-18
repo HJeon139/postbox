@@ -102,6 +102,12 @@ test('#2484 Codex is asked over its app-server’s stdin, as an argument list, a
   assert.deepEqual(call.child.kills, ['SIGTERM']);
 });
 
+test('#2484 a read with no salt reads nothing, rather than throwing in the output’s handler', async () => {
+  const sp = fakeSpawn({ codex: codexLines(CHATGPT) });
+  assert.equal(await readAccount('codex', 'codex', run(sp.spawn), /** @type {any} */ (undefined)), null);
+  assert.equal(sp.calls.length, 0, 'nothing ran');
+});
+
 test('#2484 a harness that doesn’t answer in time names no account', async () => {
   const sp = fakeSpawn({ codex: '' });
   /** @type {(() => void) | null} */
@@ -133,6 +139,11 @@ test('#2484 accounts: the daemon answers each harness’s fingerprint, and nothi
     c.send('accounts', { salt: SALT });
     await c.msgs.next('accounted');
     assert.equal(sp.calls.length, 2, 'an answer is kept for ACCOUNT_KEEP_MS');
+    const other = 'd'.repeat(64);
+    c.send('accounts', { salt: other });
+    const again = await c.msgs.next('accounted');
+    assert.equal(sp.calls.length, 4, 'kept per salt: another run’s ask reads again');
+    assert.equal(again.harnesses[0].account, claudeAccount(CLAUDE.stdout, other));
   } finally {
     await s.done();
   }
@@ -149,8 +160,9 @@ test('#2484 Postbox reads a host that refuses accounts, as a daemon from before 
   };
   const needs = [];
   const hosts = { link: () => link, need: (/** @type {any} */ ...a) => needs.push(a), release: (/** @type {any} */ ...a) => needs.push(a) };
-  // A short wait, so a refusal missed fails here rather than passing once the wait runs out.
-  const got = await askAccounts(hosts, 'h1', SALT, 50);
+  // A long wait, and a test that gives up long before it: only the refusal itself can end the ask in time.
+  const gaveUp = new Promise((_, no) => setTimeout(() => no(new Error('the ask waited out its time: the refusal was missed')), 1000).unref());
+  const got = await Promise.race([askAccounts(hosts, 'h1', SALT, 60_000), gaveUp]);
   assert.equal(link.sent.length, 1);
   assert.equal(got.get('claude-code'), undefined, 'not heard, rather than no account');
   assert.deepEqual(link.sent[0], { type: 'accounts', salt: SALT });

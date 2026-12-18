@@ -97,7 +97,8 @@ function jsonOf(text) {
  */
 export function readAccount(name, path, run, salt) {
   const cmd = ACCOUNT_COMMANDS[name];
-  if (!cmd) return Promise.resolve(null);
+  // With no salt, createHmac would throw in the output’s handler, where nothing catches it: read nothing.
+  if (!cmd || typeof salt !== 'string' || !salt) return Promise.resolve(null);
   return new Promise((resolve) => {
     let out = '';
     let done = false;
