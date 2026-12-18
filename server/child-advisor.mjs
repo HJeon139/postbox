@@ -12,7 +12,7 @@ import { familyModel } from './child-small.mjs';
 import { tooLongToSend } from './helpers.mjs';
 
 /** The harnesses the advisor runs on, in the order it picks one of another vendor’s. */
-const ADVISORS = ['codex', 'claude-code', 'antigravity-cli'];
+const ADVISORS = ['claude-code', 'codex', 'antigravity-cli'];
 
 /**
  * The strongest families, best first, as a model’s id names them (the owner, 17 December 2026: GPT’s Astra and Claude’s

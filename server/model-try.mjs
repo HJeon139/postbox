@@ -9,7 +9,8 @@
 // (server/remote/process.mjs), so it needs no message of its own and a host on an older Postbox can run it too.
 
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { isModelId } from '../shared/model-ids.mjs';
@@ -135,11 +136,22 @@ export class ModelTries {
   }
 
   /**
-   * Runs it here, in an empty folder of Postbox’s own, or on the host. Answers what the model said.
+   * Runs it here, in an empty folder of Postbox’s own, or on the host. Answers what the model said. An advisor’s ask runs
+   * in a new empty folder outside the data folder, removed after: its prompt is an agent’s, and a harness that can read
+   * finds nothing of the rooms beside it (child-advisor.mjs).
    * @param {any} adapter @param {string | null} hostId @param {string} model @param {AbortSignal} signal @param {{ prompt: string, effort?: string }} [ask]
    */
   async #start(adapter, hostId, model, signal, ask) {
     if (hostId) return this.#onHost(adapter, hostId, model, signal, ask);
+    if (ask) {
+      const apart = await mkdtemp(join(tmpdir(), 'postbox-advisor-'));
+      try {
+        if (!signal.aborted) return await adapter.tryModel(model, { cwd: apart, signal, ask });
+      } finally {
+        await rm(apart, { recursive: true, force: true });
+      }
+      return;
+    }
     const cwd = join(this.dataDir, 'model-try');
     await mkdir(cwd, { recursive: true });
     if (!signal.aborted) return adapter.tryModel(model, { cwd, signal, ...(ask ? { ask } : {}) });

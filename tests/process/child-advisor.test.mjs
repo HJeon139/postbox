@@ -173,3 +173,15 @@ test('the person’s Stop on the asking turn stops the advisor too', async () =>
 test('Codex on this computer waits for the advisor longer than its own 60 seconds', () => {
   assert.ok(codexConfigArgs('http://127.0.0.1:1/mcp').includes(`mcp_servers.postbox.tool_timeout_sec=${ADVISOR_MS / 1000 + 60}`));
 });
+
+test('an Antigravity agent asks Claude first, the strongest family', async () => {
+  const r = setup({ harnesses: { 'antigravity-cli': AGY_CAPABILITIES, 'claude-code': CLAUDE_CODE_CAPABILITIES, codex: CODEX_CAPABILITIES } });
+  /** @type {any[]} */
+  const asks = [];
+  /** @type {any} */ (r.rt).adapters.models = {
+    list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    tries: { ask: recordTo(asks) },
+  };
+  await asked(r, { question: 'Q' });
+  assert.deepEqual(asks, [{ backend: 'claude-code', model: 'claude-fable-8-2' }]);
+});
