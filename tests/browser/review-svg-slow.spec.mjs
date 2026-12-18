@@ -30,11 +30,12 @@ test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
 
 /**
  * Holds the frame that first shows each slow picture on the screen for ms, where it’s painted, and asks for /holding as it starts, since a
- * held page can’t be asked. @param {import('@playwright/test').Page} page @param {number} ms
+ * held page can’t be asked. away: the page is hidden and shown again meanwhile, as when the person switches tabs.
+ * @param {import('@playwright/test').Page} page @param {number} ms
  */
-async function slowPictures(page, ms) {
+async function slowPictures(page, ms, away = false) {
   await page.route('**/holding', (r) => r.fulfill({ status: 204 }));
-  await page.addInitScript((ms) => {
+  await page.addInitScript(([ms, away]) => {
     const held = new WeakSet();
     const look = () => {
       for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img.md-img[src*="slow-"]:not([data-held])'))) {
@@ -50,13 +51,19 @@ async function slowPictures(page, ms) {
           said.send();
           const end = performance.now() + ms;
           while (performance.now() < end);
+          if (away) for (const state of ['hidden', 'visible']) switched(state);
         });
         drawing.observe(img);
       }
       requestAnimationFrame(look);
     };
+    const switched = (/** @type {string} */ state) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    };
     requestAnimationFrame(look);
-  }, ms);
+  }, [ms, away]);
 }
 
 /** Holds the page for ms as soon as a picture that isn’t slow is shown, before the frame that draws it: work of the page’s own. @param {import('@playwright/test').Page} page @param {number} ms */
@@ -169,6 +176,16 @@ test('#2219 a picture shown while the page is busy with other work is drawn at t
   await page.reload();
   const again = await r.open(page);
   await expect(again.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' })).toBeVisible();
+  await drawn(again);
+  await expect(said(again)).toHaveCount(0);
+});
+
+test('#2219 a picture whose page was hidden while it drew isn’t held against it', async ({ page }) => {
+  await slowPictures(page, 2500, true);
+  const r = await room('Away', 'slow-plan.svg');
+  await drawn(await r.open(page));
+  await page.reload();
+  const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
 });

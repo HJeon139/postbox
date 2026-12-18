@@ -140,7 +140,8 @@ function decide(img, w) {
   const { entry, frameAt, shownAt = 0 } = w;
   // An entry from before it was in view is of a paint that drew nothing on the screen.
   if (!entry || frameAt === undefined || entry.renderTime < shownAt) return;
-  timed(img, w, entry.renderTime - frameAt);
+  // Hidden meanwhile, its time is the time away: not known, so not held against it.
+  timed(img, w, w.hidesAt === hides ? entry.renderTime - frameAt : 0);
 }
 
 if (TIMED)
