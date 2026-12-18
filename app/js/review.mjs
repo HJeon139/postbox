@@ -132,7 +132,7 @@ export function renderReview(now, item, ctx, kit) {
   if (alone.length || unread) box.append(threadsAlone(alone, threadEnv));
   if (unread) return ended();
   if (b.format === 'app') {
-    const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox });
+    const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox, taken: item.review?.regions ?? 0 });
     const pins = app.querySelector('.rv-pins');
     box.append(app);
     queueMicrotask(() => enhanceMarkdown(pins));

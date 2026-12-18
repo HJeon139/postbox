@@ -181,3 +181,14 @@ test('9.12 a host with the laptop away gives a review’s first page, and says a
   assert.equal(r.ok, false);
   assert.match(r.text, /needs Postbox connected.*read_message \{ id: "it_r" \} has its first page here/);
 });
+
+test('#2217 an app review’s item says the highest region any thread was on, finished ones too, so the page numbers the next without them', async () => {
+  const { store, reviews } = await room();
+  const region = { x: 0, y: 0, w: 1, h: 1, width: 10, height: 10, version: 1 };
+  await add(reviews, starts('t1', 'One.', { p: { anchor: 'region 7', region } }), starts('t2', 'Two.', { p: { anchor: 'region 2', region } }));
+  await add(reviews, change('t1', { s: 'resolved' }));
+  assert.equal(store.item(...AT).review.regions, 7);
+  await add(reviews, change('t2', { p: { anchor: 'region 9', region } }));
+  assert.equal(store.item(...AT).review.regions, 9);
+  await store.close();
+});

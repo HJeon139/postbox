@@ -70,10 +70,11 @@ const appActions = (onWhole, mark) =>
 /**
  * The app and its comments, by anchor.
  * @param {any} b  the review block
- * @param {{ itemId: string, d: any, done: boolean, shown: any[], rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement[] }} env
- *   shown: the threads drawn here, without those that finished on an older revision
+ * @param {{ itemId: string, d: any, done: boolean, shown: any[], rerender: () => HTMLElement, threadBox: (key: any) => HTMLElement[], taken?: number }} env
+ *   shown: the threads drawn here, without those that finished on an older revision; taken: the highest region the review
+ *   ever had, whose threads may not all be here
  */
-export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {
+export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox, taken = 0 }) {
   const key = `${b.appId}:${done ? 'answered' : 'review'}`;
   // Rebuilt around the app on the page (rerenderAround): this one is only a place for it, and mounts nothing.
   const kept = keeping?.itemId === itemId && keeping.key === key;
@@ -100,7 +101,7 @@ export function reviewApp(b, { itemId, d, done, shown, rerender, threadBox }) {
     startComment(d, WHOLE_APP);
     rerender();
   };
-  const marks = { b, d, done, shown, version, rerender };
+  const marks = { b, d, done, shown, version, rerender, taken };
   if (!done) {
     const mark = markControls(itemId, marks);
     pins.append(appActions(onWhole, mark.button), hint);

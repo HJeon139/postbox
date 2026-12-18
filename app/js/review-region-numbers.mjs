@@ -28,9 +28,10 @@ export function regionsOf(shown, d) {
 /**
  * The anchor of the next region marked on a review: one past the highest it has, the open box’s too when something is
  * typed in it, since it becomes a draft comment when the new one opens, and a blank one is dropped (startComment).
- * @param {any} b @param {any} d
+ * @param {any} b @param {any} d @param {number} [taken]  the highest the review ever had, whose threads may not all be here (#2217)
  */
-export function nextAnchor(b, d) {
+export function nextAnchor(b, d, taken = 0) {
   const open = d.composingRegion && d.composingText.trim() ? [{ anchor: d.composing }] : [];
-  return nextRegion([...(b.threads ?? []), ...d.comments, ...open].map((x) => x.anchor));
+  const held = taken ? [`region ${taken}`] : [];
+  return nextRegion([...(b.threads ?? []), ...d.comments, ...open].map((x) => x.anchor).concat(held));
 }

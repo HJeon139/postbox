@@ -70,6 +70,8 @@ export async function partOf(index, revision, words) {
       draft: index.open.size + resolved + outdated,
     },
     finished: Object.fromEntries([...index.settled].filter(([, [r, o]]) => r || o)),
+    // An app review’s next region is past this, though the page hasn’t every thread (#2217).
+    regions: index.regions,
     waits: waitsOf(index),
     first: first.map(({ t, short }) =>
       withSome(

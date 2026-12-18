@@ -2,6 +2,8 @@
 // status, place and where its comments’ words are in the file. It holds no words, and it’s derived: the journal read
 // from its start, a line at a time (server/review-journal.mjs), always gives the same one. The shapes of those lines are here.
 
+import { REGION_ANCHOR } from '../shared/review-regions.mjs';
+
 /** @typedef {'open' | 'addressed' | 'resolved' | 'outdated' | 'deleted'} Status */
 /** @typedef {Record<string, any>} Place  a line, with columns and a quote for a selection, or an app’s anchor and region, or a file’s media */
 /** @typedef {[excerpt: string, row: number]} OldText  a thread’s text as it finished, with the lines around it, and which of them is its first (excerptOf) */
@@ -79,6 +81,8 @@ export class ReviewIndex {
   /** There’s no file yet, or nothing named in it: the next write makes it. */
   isNew = true;
   #key = 0;
+  /** The highest “region N” any thread was ever on: an app review’s next region is past it. */
+  regions = 0;
 
   /** The highest key given yet: no page’s cursor is past it (server/review-cursor.mjs). */
   get keys() {
@@ -142,12 +146,20 @@ export class ReviewIndex {
     };
     this.threads.set(t, thread);
     this.open.set(t, thread);
+    this.#named(p);
     this.#count(thread, 1);
     return thread;
   }
 
+  /** Keeps the highest “region N” a place names. @param {Place | undefined} place */
+  #named(place) {
+    const n = typeof place?.anchor === 'string' && REGION_ANCHOR.test(place.anchor) ? Number(place.anchor.slice('region '.length)) : 0;
+    if (n > this.regions) this.regions = n;
+  }
+
   /** @param {Thread} thread @param {Change} change */
   #changed(thread, change) {
+    this.#named(change.p);
     const was = thread.status;
     this.#count(thread, -1);
     thread.gone = goneAfter(thread, change);
