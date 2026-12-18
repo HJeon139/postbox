@@ -1,8 +1,11 @@
 // The slow-picture safeguard at its edges (designs/review-media-cases.md, “SVG and AVIF”, 3.28–3.31): what counts
-// against a picture and what doesn’t, and what a page that’s lost leaves behind.
+// against a picture and what doesn’t, what a page that’s lost leaves behind, and an image block’s picture.
 
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors } from './postbox.mjs';
+import * as arrange from '../arrange.mjs';
+import { failOnPageErrors, synced } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
 import { busyPage, drawn, PICTURE, room, said, slowPictures } from './review-svg-slow.mjs';
 
@@ -71,4 +74,33 @@ test('#2219 a picture still loading when its page is lost is drawn at the next o
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
+});
+
+/** Opens a conversation that has no review. @param {import('@playwright/test').Page} page @param {string} threadId */
+async function opened(page, threadId) {
+  await page.goto(`${m.app.origin}/#/t/${threadId}`);
+  await synced(page, m.app);
+}
+
+test('#2219 an image block’s SVG whose page was closed while it held the page says so at the next opening', async ({ context }) => {
+  const file = join(m.app.root, 'data', 'media', 'slow-block.svg');
+  await writeFile(file, PICTURE);
+  const r = m.room('Image block');
+  const [se] = arrange.sessionsIn(m.app.rt, r.t.id);
+  const block = { id: 'cover', type: 'image', version: 1, fallback: 'The cover', src: `${m.app.origin}/media/slow-block.svg`, alt: 'The cover' };
+  const shown = await m.app.rt.toolsFor(se.id).show_block({ block }, {});
+  expect(shown.ok, shown.message).toBe(true);
+  const first = await context.newPage();
+  await slowPictures(first, 60_000);
+  const holding = first.waitForRequest('**/holding');
+  await opened(first, r.t.id);
+  await holding;
+  await first.close();
+
+  const page = await context.newPage();
+  await opened(page, r.t.id);
+  const words = page.locator('.img-block .img-failed');
+  await expect(words).toHaveText('“The cover” takes too long to draw. Download slow-block.svg Draw it anyway');
+  await words.getByRole('button', { name: 'Draw it anyway The cover' }).click();
+  await expect(page.locator('.img-block').getByRole('img', { name: 'The cover' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
 });

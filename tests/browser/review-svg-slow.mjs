@@ -24,7 +24,7 @@ export async function slowPictures(page, ms, away = false) {
     ([ms, away]) => {
       const held = new WeakSet();
       const look = () => {
-        for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img.md-img[src*="slow-"]:not([data-held])'))) {
+        for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('img[src*="slow-"]:not([data-held])'))) {
           const { top, bottom } = img.getBoundingClientRect();
           if (held.has(img) || !img.complete || !img.naturalWidth || bottom < 0 || top > innerHeight) continue;
           held.add(img);

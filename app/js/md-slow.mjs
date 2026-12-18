@@ -70,19 +70,28 @@ const loaded = (img) => img.complete && img.naturalWidth > 0;
 /** @param {HTMLImageElement} img */
 const fileOf = (img) => img.dataset.name ?? decodeURIComponent(new URL(img.src, location.href).pathname.split('/').pop() ?? '');
 
-/**
- * Before root is painted: says so of each SVG noted by a page that didn’t time it, and holds each one not seen in this
- * page out of sight until it’s in view and noted. redo draws a picture put back again as enhanceMarkdown would.
- * @param {Element} root @param {(at: Element) => void} redo
- */
+/** Guards each picture in rendered Markdown, before root is painted. @param {Element} root @param {(at: Element) => void} redo */
 export function guardPictures(root, redo) {
-  for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (root.querySelectorAll('img.md-img'))) {
-    if (!img.isConnected || watched.has(img) || !isSvg(img)) continue;
-    const url = img.getAttribute('src') ?? '';
-    if (settled.has(url)) continue;
-    if (!mine.has(url) && !anyway.has(url) && noted(url)) sayTooLong(img, url, redo);
-    else watch(img, url);
-  }
+  for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (root.querySelectorAll('img.md-img'))) guardPicture(img, redo);
+}
+
+/** A block’s pictures guarded as Markdown’s are, before it’s painted, such as an image block’s. @template {Element} T @param {T} box @returns {T} */
+export function guarded(box) {
+  for (const img of box.querySelectorAll('img')) guardPicture(img);
+  return box;
+}
+
+/**
+ * Before it’s painted, and with a parent: says so of an SVG another page noted and didn’t time, and holds one this page
+ * hasn’t timed out of sight until it’s loaded, in view and noted. redo draws a picture put back as it was first drawn.
+ * @param {HTMLImageElement} img @param {(at: Element) => void} [redo]
+ */
+export function guardPicture(img, redo = () => {}) {
+  if (watched.has(img) || !isSvg(img)) return;
+  const url = img.getAttribute('src') ?? '';
+  if (settled.has(url)) return;
+  if (!mine.has(url) && !anyway.has(url) && noted(url)) sayTooLong(img, url, redo);
+  else watch(img, url);
 }
 
 /**
