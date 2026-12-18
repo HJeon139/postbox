@@ -52,7 +52,14 @@ async function answerFor(rt, sessionId, turn, told) {
 export function listenDropped(rt) {
   rt.bus.on('turn.ended', (/** @type {any} */ { turn, se }) => {
     if (!turn.toldBusy || turn.answeredFor || (turn.childStarted ?? 0) >= turn.toldBusy) return;
-    rt.sessions.tell(se.id, DROPPED);
+    // What waited for it starts its next turn, which then has the note. With nothing waiting, as when the person took their
+    // message back, nobody’s would, and the work it said was under way would wait until someone wrote: it wakes it.
+    if (rt.delivery.waiting(se.id).length) return void rt.sessions.tell(se.id, DROPPED);
+    const message = { kind: 'notice', text: DROPPED };
+    rt.delivery.send(
+      { sessionId: se.id, threadId: turn.threadId, source: 'check', text: 'Work said to be under way, with nothing on it', message },
+      { wake: true },
+    );
   });
 }
 

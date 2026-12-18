@@ -133,3 +133,16 @@ test('one that started a helper after the note hears nothing of it', async () =>
   await until(() => read('planner').length >= 2, 'its next turn');
   assert.doesNotMatch(read('planner').slice(1).join('\n'), /started no temporary agent/);
 });
+
+// With nothing else waiting by then, as when the person took their message back, no one’s message would start its next
+// turn, and the work it said was under way would wait until someone wrote: the note wakes it itself.
+test('with nothing waiting when that turn ends, the note wakes the agent itself', async () => {
+  const { r, said, go, read } = await atWork();
+  r.rt.sendMessage(r.t.id, { text: '@planner which index?' });
+  await until(() => said.length, 'the note');
+  const [e] = r.rt.delivery.waiting(sessionOf(r, 'planner').id);
+  r.rt.cancelQueued(e.threadId, e.id);
+  go();
+  await until(() => read('planner').length === 2, 'a turn of its own');
+  assert.match(read('planner')[1], /started no temporary agent after Postbox’s note/);
+});
