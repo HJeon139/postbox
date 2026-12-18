@@ -231,3 +231,15 @@ test('#2217 what an app review’s change asks of its regions comes from the ind
   });
   await store.close();
 });
+
+test('9.9 a draft whose revision has only deleted threads finished on it offers no empty page after its open ones', async () => {
+  const { store, reviews } = await room();
+  await add(reviews, starts('t1', 'Open.'), starts('t2', 'Gone.'));
+  await add(reviews, change('t2', { s: 'deleted' }));
+  const pages = await walk(reviews);
+  assert.deepEqual(
+    pages.map((p) => p.threads.length),
+    [1],
+  );
+  await store.close();
+});

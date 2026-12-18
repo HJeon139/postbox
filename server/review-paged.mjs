@@ -60,7 +60,8 @@ function picked(index, revision, list) {
     const { threads, next } = keysBelow(index, listIn(index, revision, list), PAGE.finished, list.before, shown);
     const then = next === null ? null : { ...list, before: next };
     // The draft’s open threads, then those finished on the revision now.
-    const after = list.kind === 'draft' && list.phase === 'open' && index.finished.get(revision)?.size ? { kind: 'draft', phase: 'finished' } : null;
+    const [resolved, outdated] = index.settled.get(revision) ?? [0, 0];
+    const after = list.kind === 'draft' && list.phase === 'open' && resolved + outdated > 0 ? { kind: 'draft', phase: 'finished' } : null;
     return { threads: threads.map((t) => [t, shortOf(t)]), next: /** @type {Cursor | null} */ (then ?? after) };
   }
   const t = index.threads.get(list.threadId);
