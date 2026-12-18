@@ -4,7 +4,7 @@
 // and only Element Timing says when the picture was on it. Where there’s no Element Timing (WebKit, Firefox), the
 // page’s own thread draws, and the frame after the one that drew it says when.
 
-import { anyway, begun, mine, note, took, unnote } from './md-slow-notes.mjs';
+import { anyway, begun, mine, note, took } from './md-slow-notes.mjs';
 
 const TIMED = PerformanceObserver.supportedEntryTypes?.includes('element') ?? false;
 
@@ -17,9 +17,14 @@ const TIMED = PerformanceObserver.supportedEntryTypes?.includes('element') ?? fa
 /** @type {WeakMap<HTMLImageElement, Watch>} */
 export const watched = new WeakMap();
 
-/** @param {HTMLImageElement} img */
-// Not its natural size: a browser can give an SVG with only a viewBox none. One that fails is dropped (failed).
-const loaded = (img) => img.complete;
+/** The pictures whose load event came: a browser can give an SVG with only a viewBox no natural size. @type {WeakSet<HTMLImageElement>} */
+const arrived = new WeakSet();
+/** Listens for a guarded picture’s load from the start, as one put back by Draw it anyway may load while it’s out. @param {HTMLImageElement} img */
+export function listen(img) {
+  if (!img.complete) img.addEventListener('load', () => arrived.add(img), { once: true });
+}
+/** Loaded, not merely complete: a picture that failed is complete too, and is never shown here (failed). @param {HTMLImageElement} img */
+const loaded = (img) => arrived.has(img) || (img.complete && img.naturalWidth > 0);
 /**
  * Out of sight until it’s loaded and in view, even one this page is drawing already or the person drew anyway: then
  * the frame it’s timed from is the one that draws it. @param {HTMLImageElement} img @param {string} url
@@ -35,16 +40,13 @@ export function watch(img, url, alone = false) {
 }
 
 /**
- * One that couldn’t load wasn’t drawn, so it held nothing: what md-images.mjs says of it stands, and one it asks for
+ * One that couldn’t load was never shown or noted, so it held nothing: what md-images.mjs says of it stands, and one it asks for
  * again is shown as it comes, untimed. @param {HTMLImageElement} img
  */
 function failed(img) {
-  const w = watched.get(img);
-  if (!w) return;
+  if (!watched.has(img)) return;
   done(img);
   delete img.dataset.held;
-  begun.delete(w.url);
-  if (mine.delete(w.url)) unnote(w.url);
 }
 
 const inView = new IntersectionObserver((entries) => {

@@ -8,7 +8,7 @@
 import { h } from './dom.mjs';
 import { downloadOf, said } from './md-images.mjs';
 import { anyway, begun, mine, note, noted, settled, took } from './md-slow-notes.mjs';
-import { watch, watched } from './md-slow-time.mjs';
+import { listen, watch, watched } from './md-slow-time.mjs';
 
 /** @param {HTMLImageElement} img */
 const isSvg = (img) => img.dataset.svg !== undefined || /\.svg$/i.test(new URL(img.src, location.href).pathname);
@@ -33,6 +33,7 @@ export function guarded(box) {
  */
 export function guardPicture(img, redo = () => {}) {
   if (watched.has(img) || !isSvg(img)) return;
+  listen(img);
   const url = img.getAttribute('src') ?? '';
   if (settled.has(url)) return;
   const state = mine.has(url) || anyway.has(url) ? null : noted(url);
