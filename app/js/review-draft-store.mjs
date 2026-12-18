@@ -124,6 +124,6 @@ export function restoreReviewDraft(itemId, d) {
 /** A kept send that stopped partway, checked, or null. @param {any} u */
 function sendOf(u) {
   if (!u || typeof u !== 'object' || typeof u.send !== 'string' || u.send.length > 64) return null;
-  if (![u.of, u.revision].every(Number.isSafeInteger) || !VERDICTS.includes(u.verdict)) return null;
-  return { send: u.send, of: u.of, verdict: u.verdict, revision: u.revision };
+  if (![u.of, u.revision, u.next].every(Number.isSafeInteger) || !VERDICTS.includes(u.verdict)) return null;
+  return { send: u.send, of: u.of, next: u.next, verdict: u.verdict, revision: u.revision };
 }

@@ -29,8 +29,11 @@ function draft(n, { fails = 0 } = {}) {
       failing = 0;
       return said('The connection dropped.');
     }
-    sent.push(values);
-    d.comments = d.comments.filter((/** @type {any} */ c) => !only?.has(c));
+    // As the server does: a part of a send it has already is taken, and nothing of it is stored again.
+    const again = values.part && sent.some((v) => v.part?.send === values.part.send && v.part.n === values.part.n);
+    if (!again) sent.push(values);
+    // What landed leaves the draft: those of the part, or, sent whole, all of it, as submit marks them (blocks.mjs).
+    d.comments = only ? d.comments.filter((/** @type {any} */ c) => !only.has(c)) : [];
   };
   return { d, sent, one, values: () => ({ verdict: d.verdict, comments: d.comments.map((/** @type {any} */ c) => ({ ...c })), settles: [] }) };
 }
@@ -65,4 +68,55 @@ test('9.7 a send all of whose parts landed takes no part in the next send, thoug
   await sendInParts(d, { ...values(), verdict: verdictOf(d, false) }, one, () => {}, 1);
   assert.equal(sent.length, before + 1);
   assert.deepEqual([sent.at(-1).part, sent.at(-1).verdict], [undefined, 'comment']);
+});
+
+test('9.7 a send that goes on after a failed middle part, with a comment written since, loses none of its comments', async () => {
+  const { d, sent, one, values } = draft(1_000, { fails: 3 });
+  await sendInParts(d, values(), one, () => {}, 1);
+  d.comments.push({ line: 2, text: 'Written since.' });
+  await sendInParts(d, { ...values(), verdict: verdictOf(d, false) }, one, () => {}, 1);
+  const stored = sent.flatMap((v) => v.comments.map((/** @type {any} */ c) => c.text));
+  assert.equal(d.comments.length, 0, 'the draft is sent');
+  assert.equal(new Set(stored).size, 1_001, 'and every comment of it is stored, once');
+  const parts = sent.filter((v) => v.part).map((v) => [v.part.n, v.part.of]);
+  assert.deepEqual(parts, [
+    [1, 5],
+    [2, 5],
+    [3, 5],
+    [4, 5],
+    [5, 5],
+  ]);
+});
+
+test('9.7 a send that goes on with fewer comments than it had, some deleted, still ends at its last part', async () => {
+  const { d, sent, one, values } = draft(1_000, { fails: 3 });
+  await sendInParts(d, values(), one, () => {}, 1);
+  d.comments.splice(0, 300);
+  await sendInParts(d, { ...values(), verdict: verdictOf(d, false) }, one, () => {}, 1);
+  assert.deepEqual(
+    sent.filter((v) => v.part).map((v) => [v.part.n, v.part.of]),
+    [
+      [1, 5],
+      [2, 5],
+      [4, 5],
+      [5, 5],
+    ],
+  );
+  assert.equal(d.comments.length, 0);
+});
+
+test('9.7 more comments left than a send’s parts can hold go as a send of their own, never numbered past its last', async () => {
+  const { d, sent, one, values } = draft(600, { fails: 3 });
+  await sendInParts(d, values(), one, () => {}, 1);
+  // As a page might have it: the send’s last part was next, with two parts’ worth of its comments left.
+  d.unfinished.next = 3;
+  d.comments.push(...Array.from({ length: 200 }, (_v, i) => ({ ...note(700 + i), inSend: d.unfinished.send })));
+  const before = sent.length;
+  await sendInParts(d, { ...values(), verdict: verdictOf(d, false) }, one, () => {}, 1);
+  const after = sent.slice(before).map((v) => v.part);
+  assert.ok(
+    after.every((p) => p.n <= p.of && p.send !== sent[0].part.send),
+    JSON.stringify(after),
+  );
+  assert.equal(d.comments.length, 0);
 });

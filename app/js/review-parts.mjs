@@ -20,17 +20,37 @@ const sendId = () => `s${Date.now().toString(36)}${Math.random().toString(36).sl
  */
 export async function sendInParts(d, values, sendOne, setError, revision) {
   const going = underWay(d)?.revision === revision ? d.unfinished : null;
-  if (values.comments.length <= SEND_PART && !going) return sendOne(values, setError);
-  const left = Math.max(1, Math.ceil(values.comments.length / SEND_PART));
-  // Numbered on from those that landed; one whose count no longer fits is a send of its own.
-  const on = going && going.of - left >= 0 ? going : null;
-  const { send, of } = on ?? { send: sendId(), of: left };
-  d.unfinished = { send, of, verdict: values.verdict, revision };
+  if (!going) return values.comments.length <= SEND_PART ? sendOne(values, setError) : sendParts(d, values, null, sendOne, setError, revision);
+  // The send under way carries only its own comments, numbered on from its parts that landed; those written since go
+  // after it, as a send of their own, with the verdict, which counts once, with the last (#2217).
   const drafted = [...d.comments];
+  const ours = drafted.map((c) => c.inSend === going.send);
+  const of = (/** @type {boolean} */ mine) => values.comments.filter((/** @type {any} */ _c, /** @type {number} */ i) => ours[i] === mine);
+  const since = of(false);
+  const rest = { ...values, comments: of(true), ...(since.length ? { verdict: 'comment', settles: [] } : {}) };
+  if (!(await sendParts(d, rest, going, sendOne, setError, revision))) return;
+  if (since.length) await sendInParts(d, { ...values, comments: since }, sendOne, setError, revision);
+}
+
+/**
+ * Sends comments as parts of one send: a new one, or the send under way, whose parts number on from those that landed
+ * (its next), so no part is ever numbered as one the server has, with other comments. Whether every part went.
+ * @param {any} d @param {any} values @param {{ send: string, of: number, next: number } | null} going
+ * @param {(values: any, setError: (m: string | null) => void, only?: Set<any>) => Promise<any>} sendOne
+ * @param {(m: string | null) => void} setError @param {number} revision
+ */
+async function sendParts(d, values, going, sendOne, setError, revision) {
+  const count = Math.max(1, Math.ceil(values.comments.length / SEND_PART));
+  // The send under way has the parts from its next to its last for what’s left of it, which never grows.
+  const on = going && going.of - going.next + 1 >= count ? going : null;
+  const { send, of } = on ?? { send: sendId(), of: count };
+  const first = of - count + 1;
+  d.unfinished = { send, of, next: first, verdict: values.verdict, revision };
+  const drafted = d.comments.filter((/** @type {any} */ c) => !going || c.inSend === going.send);
   // Each comment knows the send it goes in, kept with the draft, so a reload knows whether any of it is left.
   for (const c of drafted) c.inSend = send;
-  for (let k = 0; k < left; k++) {
-    const n = of - left + 1 + k;
+  for (let k = 0; k < count; k++) {
+    const n = first + k;
     const [from, to] = [k * SEND_PART, (k + 1) * SEND_PART];
     const last = n === of;
     let failed = false;
@@ -49,9 +69,11 @@ export async function sendInParts(d, values, sendOne, setError, revision) {
       },
       new Set(drafted.slice(from, to)),
     );
-    if (failed) return;
+    if (failed) return false;
+    d.unfinished.next = n + 1;
   }
   d.unfinished = null;
+  return true;
 }
 
 /**
