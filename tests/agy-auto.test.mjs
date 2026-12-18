@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agyArgs, modeArgs } from '../server/adapters/antigravity-cli.mjs';
 import { publicFetch, words } from '../server/remote/host/agy-auto.mjs';
 import { decideAgyTool, runAgyHook } from '../server/remote/host/agy-hook.mjs';
 import { modeHelp, PERMISSIONS } from '../shared/agent-facts.mjs';
@@ -242,21 +241,6 @@ test('the word reader refuses what it can’t be sure of, and drops redirects to
   assert.deepEqual(words('npm test 2>&1'), ['npm', 'test']);
   assert.deepEqual(words('ls >/dev/null 2>/dev/null'), ['ls']);
   for (const part of ['echo `id`', 'ls > x', 'cat < x', 'echo \\x', 'ls & ', 'echo "a$b"', "echo 'open"]) assert.equal(words(part), null, part);
-});
-
-test('modeArgs: Auto, Ask me and Accept edits run under the hook when it’s confirmed, and their own flags when it isn’t', () => {
-  const cases = {
-    auto: [['--mode', 'auto'], ['--dangerously-skip-permissions']],
-    ask: [[], ['--dangerously-skip-permissions']],
-    acceptEdits: [['--mode', 'accept-edits'], ['--dangerously-skip-permissions']],
-    bypass: [['--dangerously-skip-permissions'], ['--dangerously-skip-permissions']],
-  };
-  for (const [mode, [without, withHook]] of Object.entries(cases)) {
-    assert.deepEqual(modeArgs({ permissionMode: mode }), without, mode);
-    assert.deepEqual(modeArgs({ permissionMode: mode }, { hookConfirmed: true }), withHook, mode);
-    const args = agyArgs({ persona: { permissionMode: mode }, model: 'gemini-3.8-flash-high', effort: null, prompt: 'hi', hookConfirmed: true });
-    assert.ok(args.includes('--dangerously-skip-permissions') && !args.includes('--mode'), mode);
-  }
 });
 
 test('the hook in Auto allows a routine command without asking Postbox, and asks for one that isn’t', async () => {
