@@ -1222,6 +1222,9 @@ html.store-down .sidepanel { padding-bottom: 44px; }
 .crumbs > * { flex: none; }
 .crumbs > .crumb, .crumbs > .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .topbar[data-drop~="crumb"] .crumbs .up { display: none; }
+/* The room line (#1746): still, dim, and the first to shorten; nothing while something needs you. */
+.crumbs > .room-line { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
+.crumbs > .room-line:empty { display: none; }
 /* Folded to “Demo”, the whole sentence is still read. */
 .topbar[data-drop~="demo"] .demo-note .demo-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .topbar[data-drop~="demo"] .demo-note .demo-short { display: inline; }

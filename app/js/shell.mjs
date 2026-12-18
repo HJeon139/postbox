@@ -12,6 +12,7 @@ import { openPalette } from './palette.mjs';
 import { projectPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
+import { railWord, roomLineEl } from './room-line-view.mjs';
 import { openNewAgent, openSettings } from './sheets.mjs';
 import { threadState } from './thread-state.mjs';
 import './store-line.mjs';
@@ -108,6 +109,7 @@ export function topbar({ title = '', threadId = null, projectId = null }) {
       // The crumb above the title (.up) is the first thing the top bar drops for room (#72).
       project ? [icon('right', `i-sm${up}`), h(`a.crumb${up}`, { href: `#/p/${project.id}` }, project.name)] : null,
       title ? [icon('right', 'i-sm'), h('span.title', title)] : null,
+      t ? roomLineEl(t.id) : null,
     ),
     t ? manageRoomButton(t) : null,
     h(
@@ -310,7 +312,7 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
   paint();
   // Rail rows reuse their rings, so status changes update in place and animations keep running.
   const off = client.on((ch) => {
-    if (['session', 'thread', 'project', 'load', 'remove', 'persona'].includes(ch.type)) {
+    if (['session', 'thread', 'project', 'load', 'remove', 'persona', 'schedule'].includes(ch.type)) {
       if (ch.type === 'session') {
         // A topic thread’s agent changed: the Threads count may have.
         let structural = S().threads[ch.data.threadId]?.kind === 'topic';
@@ -391,7 +393,7 @@ function updateRow(n, t, active, fresh = false) {
   else n.removeAttribute('aria-current');
   const named = t.kind === 'room' ? ses : main ? [main] : [];
   const who = named.length ? named.flatMap((x, i) => [i ? ', ' : '', x.handle, mockMarker(x)]) : '—';
-  const word = lead ? ` · ${stateWordOf(lead).toLowerCase()}${away}` : '';
+  const word = lead ? ` · ${railWord(t, stateWordOf(lead))}${away}` : '';
   const sig = JSON.stringify([t.title, named.map((x) => [x.handle, isMock(x)]), word, unread, ses.map((x) => x.id)]);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;

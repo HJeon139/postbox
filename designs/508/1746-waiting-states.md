@@ -2,7 +2,7 @@
 
 For [#1746](https://github.com/HJeon139/postbox/issues/1746): twice on 25 November 2026 a room went idle while its work still waited, and a person found it by looking. This note lists every way an agent waits once #1975’s 2a and 2b land (`designs/architecture/background-processes.md`, “The first step”; `designs/508/1975-live-process.md`), says what the room shows for each, and checks it against designs/developing.md, “Design habits”, “No unactionable alarms”.
 
-**Where it stands** (10 December 2026): proposed, no code. The issue’s second part, the UAT runner handing a held ask back to its tester (`tools/uat/turns.mjs`), is a tools fix of its own and isn’t covered here.
+**Where it stands** (17 December 2026): the room line, the rail row’s word and the sidebar rows for a scheduled wake and a paused run clock are built (`shared/room-line.mjs`, `app/js/room-line-view.mjs`; a thread’s header lists its progress blocks with open steps, `shared/thread-header.mjs`). Not built yet: the sidebar row for why a queued message waits, the line’s count of a chain the cap stopped and of an unreachable host, and the one wake for stalled work. The issue’s second part, the UAT runner handing a held ask back to its tester (`tools/uat/turns.mjs`), is a tools fix of its own and isn’t covered here.
 
 ## What the room shows today
 

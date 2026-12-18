@@ -5,6 +5,7 @@
 
 import { itemOf, positionOf } from './item-index.mjs';
 import { waitsOnPerson } from './review-states.mjs';
+import { openSteps } from './room-line.mjs';
 
 /**
  * @typedef {{ id: string, sessionId: string, type: string }} OpenAsk
@@ -16,15 +17,17 @@ import { waitsOnPerson } from './review-states.mjs';
  *   blocks: Record<string, number>,
  *   root?: { replies: number, lastReplyAt: number | null },
  *   link?: { count: number, at: number | null, lastAt: number | null },
+ *   progress?: import('./room-line.mjs').OpenProgress[],
  * }} ThreadHeader
- * @typedef {{ count: number, lastAt: number | null, speakers: Set<string>, asks: Map<string, OpenAsk>, blocks: Record<string, number> }} Facts
+ * @typedef {{ count: number, lastAt: number | null, speakers: Set<string>, asks: Map<string, OpenAsk>, blocks: Record<string, number>,
+ *   progress: Map<string, import('./room-line.mjs').OpenProgress> }} Facts
  */
 
 /** Whether an item is an asking block that waits on the person, as an agent’s “1 open review” counts them (#69). */
 export const openAsk = (/** @type {any} */ it) => waitsOnPerson(it);
 
 /** A thread’s own facts, with none of its items yet. @returns {Facts} */
-export const noFacts = () => ({ count: 0, lastAt: null, speakers: new Set(), asks: new Map(), blocks: {} });
+export const noFacts = () => ({ count: 0, lastAt: null, speakers: new Set(), asks: new Map(), blocks: {}, progress: new Map() });
 
 /** Counts one item added at the end of a thread into its facts. @param {Facts} f @param {any} it */
 export function addItem(f, it) {
@@ -39,6 +42,10 @@ export function addItem(f, it) {
 export function checkAsk(f, it) {
   if (openAsk(it)) f.asks.set(it.id, { id: it.id, sessionId: it.sessionId, type: it.block.type });
   else if (it) f.asks.delete(it.id);
+  // A progress block with open steps is the one sign of work left that the room line reads (#1746).
+  const open = openSteps(it);
+  if (open) f.progress.set(it.id, { id: it.id, sessionId: it.sessionId, title: it.block.title || 'Progress', open });
+  else if (it) f.progress.delete(it.id);
 }
 
 /**
@@ -53,6 +60,8 @@ export function headerFrom(f, list, root, link, kind) {
   const header = { count: f.count, lastAt: f.lastAt, speakers: [...f.speakers], asks, blocks: { ...f.blocks } };
   if (kind === 'topic') header.root = { replies: root?.replies ?? 0, lastReplyAt: root?.lastReplyAt ?? null };
   if (kind === 'side') header.link = { count: link?.count ?? 0, at: link?.at ?? null, lastAt: link?.lastAt ?? null };
+  // Only a thread with open progress steps carries the list, so every other header reads as it did (#1746).
+  if (f.progress.size) header.progress = [...f.progress.values()].sort((a, b) => positionOf(list, a.id) - positionOf(list, b.id));
   return header;
 }
 

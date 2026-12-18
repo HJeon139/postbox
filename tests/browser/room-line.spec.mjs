@@ -1,0 +1,71 @@
+// The room line (#1746, designs/508/1746-waiting-states.md): twice a room went idle while its work still waited, and
+// every agent read “idle”, as a finished room does. The top bar now says “Quiet”, “Stalled for N min: …” or
+// “Waiting: …” beside the conversation’s title, the rail row says “waiting”, and an agent’s sidebar row says when it
+// wakes itself.
+
+import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+
+/** @type {Awaited<ReturnType<typeof startPostbox>>} */
+let app;
+test.beforeAll(async () => {
+  app = await startPostbox('room-line');
+});
+test.afterAll(async () => {
+  await app?.stop();
+});
+failOnPageErrors(test);
+test.use({ viewport: { width: 1280, height: 800 } });
+
+const STEPS = [
+  { id: 'a', label: 'Build', state: 'done' },
+  { id: 'b', label: 'Test', state: 'stalled' },
+  { id: 'c', label: 'Ship', state: 'pending' },
+];
+
+test('a room with open steps reads quiet, then stalled once nothing has run for 10 minutes, then waiting on a scheduled wake', async ({ page }) => {
+  const { rt } = app;
+  const planner = arrange.persona(rt, 'planner') ?? rt.createPersona({ handle: 'planner' });
+  const t = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title: 'Release', personaIds: [planner.id] });
+  const [se] = arrange.sessionsIn(rt, t.id);
+  const block = { id: 'plan', type: 'progress', version: 1, title: 'Release plan', fallback: 'Release plan', steps: STEPS };
+  arrange.post(rt, t.id, { kind: 'block', sessionId: se.id, handle: se.handle, valid: true, block });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const line = page.locator(`.topbar [data-room-line="${t.id}"]`);
+  const word = page.locator(`.rail a[href="#/t/${t.id}"] .state-word`);
+
+  await test.step('just now, open steps read quiet', async () => {
+    await expect(line).toHaveText('Quiet');
+    await expect(word).toHaveText(' · idle');
+  });
+
+  await test.step('11 minutes on, with nothing run, the room reads stalled', async () => {
+    await page.clock.setFixedTime(Date.now() + 11 * 60_000);
+    // Any change to the room repaints it, as the minute’s tick would.
+    arrange.setSession(rt, se.id, { finishedAt: Date.now() - 60_000 });
+    await expect(line).toHaveText(/^Stalled for 1[01] min: nothing is running or scheduled, and 2 steps are open in ‘Release plan’$/);
+    await expect(word).toHaveText(' · stalled');
+  });
+
+  await test.step('a scheduled wake reads waiting, in the top bar, the rail and the agent’s row', async () => {
+    arrange.schedule(rt, se.id, { inMs: 3_600_000, note: 'check the release' });
+    await expect(line).toHaveText(/^Waiting: planner wakes at /);
+    await expect(word).toHaveText(' · waiting');
+    await expect(page.locator(`#agent-row-${se.id} .wait-line`)).toHaveText(/^wakes itself at /);
+  });
+});
+
+test('nothing shows beside the title while the person is needed, since the top bar says so already', async ({ page }) => {
+  const { rt } = app;
+  const asker = arrange.persona(rt, 'asker') ?? rt.createPersona({ handle: 'asker' });
+  const t = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title: 'Asks', personaIds: [asker.id] });
+  const [se] = arrange.sessionsIn(rt, t.id);
+  arrange.setSession(rt, se.id, { state: 'needs' });
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  const line = page.locator(`.topbar [data-room-line="${t.id}"]`);
+  await expect(line).toHaveAttribute('data-kind', 'needs');
+  await expect(line).toBeHidden();
+});
