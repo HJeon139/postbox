@@ -85,6 +85,22 @@ test('in Auto Postbox’s own tools are approved past agy’s policy, and permis
   assert.equal(call(...mcp('slack', 'send_message'), { canPublish: true }).decision, 'allow');
 });
 
+// The long UAT room, 18 December (it_9ftKFEUk): far-gem, on a host in Auto with Shell, read its own conversation’s step
+// outputs, and the old hook carded it as touching Antigravity’s files. It waited 2 h 35 min.
+test('in Auto a command that reads the agent’s own conversation in agy’s folder goes on to agy’s Auto, never a card', () => {
+  const ID = 'f0e5a670-1111-4222-8333-444455556666';
+  const CommandLine = `ls -t /home/user/.gemini/antigravity-cli/brain/${ID}/.system_generated/steps/*/output.txt | head -n 3 | xargs -I{} sh -c 'echo "=== {} ==="; tail -n 5 "{}"'`;
+  const decide = (/** @type {string} */ conversationId, /** @type {string[]} */ tools) =>
+    decideAgyTool(
+      { conversationId, toolCall: { name: 'run_command', args: { CommandLine } } },
+      { mode: 'auto', folders: ['/ws'], cwd: '/ws', home: '/home/user', tools },
+    );
+  assert.deepEqual(decide(ID, ['shell', 'web.fetch']), { decision: 'allow' });
+  // Another conversation’s, or without Shell: refused, still no card.
+  assert.equal(decide('a1b2c3d4-1111-4222-8333-444455556666', ['shell']).decision, 'deny');
+  assert.equal(decide(ID, []).decision, 'deny');
+});
+
 test('in Auto Antigravity’s own files stay Postbox’s: an edit or a command naming them is refused', () => {
   const { ws, home, call } = workspace();
   const settings = join(home, '.gemini', 'antigravity-cli', 'settings.json');
