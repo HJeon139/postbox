@@ -144,19 +144,23 @@ test('#2219 a picture that took too long to draw says so after a reload, and Dra
 });
 
 test('#2219 a picture that draws in time is drawn at the next opening, and holding it until it’s in view moves nothing', async ({ page }) => {
-  // Each move of the draft’s words after the picture, as the browser counts layout shifts.
+  // Where the draft’s words after the picture are, in the draft, while it’s held and once it’s drawn.
   await page.addInitScript(() => {
-    /** @type {any} */ (window).moved = [];
-    new PerformanceObserver((list) => {
-      for (const e of /** @type {any[]} */ (list.getEntries()))
-        for (const { node } of e.sources ?? [])
-          if ((node?.closest ? node : node?.parentElement)?.closest('p')?.textContent === 'After it.') /** @type {any} */ (window).moved.push(e.value);
-    }).observe({ type: 'layout-shift', buffered: true });
+    /** @type {any} */ (window).after = [];
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        const img = /** @type {HTMLImageElement} */ (target);
+        const words = [...(img.closest('.md') ?? document).querySelectorAll('p')].find((p) => p.textContent === 'After it.');
+        if (words) /** @type {any} */ (window).after.push(words.offsetTop);
+      }
+    }).observe(document, { subtree: true, attributeFilter: ['data-held', 'data-drawn'] });
   });
   const r = await room('Quick', 'plan.svg');
   const block = await r.open(page);
   await drawn(block);
-  expect(await page.evaluate(() => /** @type {any} */ (window).moved), 'the words after it didn’t move as it showed').toEqual([]);
+  const after = await page.evaluate(() => /** @type {any} */ (window).after);
+  expect(after.length, 'seen held, shown and drawn').toBeGreaterThanOrEqual(3);
+  expect(new Set(after).size, 'the words after it didn’t move').toBe(1);
   await page.reload();
   const again = await r.open(page);
   await drawn(again);
