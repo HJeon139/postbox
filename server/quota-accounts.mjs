@@ -5,11 +5,13 @@
 //
 // So, when a place reports its usage, Postbox asks the harness there which account it uses, at most every REFRESH_MS:
 // here, by its own command (server/remote/host/harness-account.mjs, through its adapter); on a host, by `accounts`
-// (server/remote/hosts-accounts.mjs). The answer is a one-way fingerprint, kept here in memory only. Places whose
+// (server/remote/hosts-accounts.mjs). The answer is an HMAC keyed by a salt this runtime makes and keeps in memory, so
+// it can be compared only within this run; it’s kept here in memory only. Places whose
 // fingerprints match share one key: the others’ records in the state’s quota say `as` that key, and hold no figures,
 // and shared/quota-key.mjs follows it. A place whose account turns out to differ, or names none, gets its own again.
 // After a restart the records keep saying `as` until a place’s account is read again.
 
+import { randomBytes } from 'node:crypto';
 import { placeKeyOf, placeOfKey } from '../shared/quota-key.mjs';
 import { recordQuotaOf } from './quota-usage.mjs';
 import { ACCOUNT_COMMANDS } from './remote/host/harness-account.mjs';
@@ -23,12 +25,15 @@ export const REFRESH_MS = 5 * 60_000;
  * @typedef {(backend: string, host: string | null) => Promise<string | null | undefined>} Reader  undefined: it couldn’t be asked
  */
 
-/** Per runtime: each place’s account, as last read, and when each was last asked. @type {WeakMap<object, { places: Map<string, Place>, asked: Map<string, number> }>} */
+/**
+ * Per runtime: each place’s account, as last read, when each was last asked, and the salt every read is keyed by.
+ * @type {WeakMap<object, { places: Map<string, Place>, asked: Map<string, number>, salt: string }>}
+ */
 const known = new WeakMap();
 
 /** @param {any} rt */
 function mine(rt) {
-  const got = known.get(rt) ?? { places: new Map(), asked: new Map() };
+  const got = known.get(rt) ?? { places: new Map(), asked: new Map(), salt: randomBytes(32).toString('hex') };
   known.set(rt, got);
   return got;
 }
@@ -39,9 +44,10 @@ function mine(rt) {
  * couldn’t be asked or doesn’t read accounts yet. @param {any} rt @returns {Reader}
  */
 const readerOf = (rt) => async (backend, host) => {
-  if (host) return (await askAccounts(rt.hosts, host)).get(backend);
+  const { salt } = mine(rt);
+  if (host) return (await askAccounts(rt.hosts, host, salt)).get(backend);
   const adapters = rt.adapters;
-  return adapters?.names?.().includes(backend) ? adapters.get(backend).readAccount?.() : undefined;
+  return adapters?.names?.().includes(backend) ? adapters.get(backend).readAccount?.(salt) : undefined;
 };
 
 /**

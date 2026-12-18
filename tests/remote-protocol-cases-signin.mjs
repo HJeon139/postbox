@@ -11,8 +11,12 @@ export const SIGNIN_CASES = {
       bad: [[{ harness: 'claude-code' }, /“harness” isn’t a field of signins/]],
     },
     accounts: {
-      ok: {},
-      bad: [[{ harness: 'codex' }, /“harness” isn’t a field of accounts/]],
+      ok: { salt: FP },
+      bad: [
+        [{ salt: FP, harness: 'codex' }, /“harness” isn’t a field of accounts/],
+        [{}, /accounts needs “salt”/],
+        [{ salt: 'short' }, /accounts\.salt must be 64 hex digits/],
+      ],
     },
   },
   'daemon-to-postbox': {

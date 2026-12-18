@@ -100,7 +100,7 @@ const handlers = {
   check: (d, c) => check(d, c),
   models: (d, c, m) => models(d, c, m),
   signins: (d, c) => signins(d, c),
-  accounts: (d, c) => accounts(d, c),
+  accounts: (d, c, m) => accounts(d, c, m),
   forget: (d, c, m) => forget(d, c, m),
   place: (d, c, m) => place(d, c, m),
 };

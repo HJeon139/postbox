@@ -10,6 +10,8 @@ import { askAccounts } from '../server/remote/hosts-accounts.mjs';
 import { hello, setup } from './remote-daemon-setup.mjs';
 import { carried, recorded } from './remote-daemon-signins-helpers.mjs';
 
+/** A run’s salt, made up. */
+const SALT = 'c'.repeat(64);
 const CLAUDE = recorded('claude-signed-in');
 const claudeSaid = JSON.parse(CLAUDE.stdout);
 const CHATGPT = { account: { type: 'chatgpt', email: 'robin@example.com', workspaceName: null }, userId: 'user-1' };
@@ -58,32 +60,33 @@ function fakeSpawn(outs) {
 const run = (/** @type {any} */ spawn) => ({ spawn, env: {}, cwd: '/home/user', setTimeout, clearTimeout });
 
 test('#2484 Claude Code’s account is a fingerprint of its email and organization, and none when it’s signed out', () => {
-  const fp = claudeAccount(CLAUDE.stdout);
+  const fp = claudeAccount(CLAUDE.stdout, SALT);
   assert.match(fp ?? '', ACCOUNT_RE);
-  assert.equal(claudeAccount(CLAUDE.stdout), fp, 'the same account reads the same');
-  assert.notEqual(claudeAccount(JSON.stringify({ ...claudeSaid, orgId: 'another-org' })), fp, 'another organization is another account');
-  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, orgName: 'Renamed' })), fp, 'only the email and organization id count');
-  assert.equal(claudeAccount(recorded('claude-signed-out').stdout), null);
-  assert.equal(claudeAccount('Unknown command: auth'), null);
-  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, loggedIn: false })), null, 'signed out names no account, whatever it says');
-  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, email: '' })), null, 'no email, no account');
-  assert.equal(claudeAccount(JSON.stringify({ loggedIn: true, authMethod: 'api_key' })), null, 'an API key names none');
+  assert.equal(claudeAccount(CLAUDE.stdout, SALT), fp, 'the same account reads the same');
+  assert.notEqual(claudeAccount(CLAUDE.stdout, 'd'.repeat(64)), fp, 'another run’s salt gives a value that can’t be matched');
+  assert.notEqual(claudeAccount(JSON.stringify({ ...claudeSaid, orgId: 'another-org' }), SALT), fp, 'another organization is another account');
+  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, orgName: 'Renamed' }), SALT), fp, 'only the email and organization id count');
+  assert.equal(claudeAccount(recorded('claude-signed-out').stdout, SALT), null);
+  assert.equal(claudeAccount('Unknown command: auth', SALT), null);
+  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, loggedIn: false }), SALT), null, 'signed out names no account, whatever it says');
+  assert.equal(claudeAccount(JSON.stringify({ ...claudeSaid, email: '' }), SALT), null, 'no email, no account');
+  assert.equal(claudeAccount(JSON.stringify({ loggedIn: true, authMethod: 'api_key' }), SALT), null, 'an API key names none');
 });
 
 test('#2484 Codex’s account is a fingerprint of its ChatGPT email and workspace; an API key names none', () => {
-  const fp = codexAccount(CHATGPT);
+  const fp = codexAccount(CHATGPT, SALT);
   assert.match(fp ?? '', ACCOUNT_RE);
-  assert.notEqual(codexAccount({ account: { ...CHATGPT.account, workspaceName: 'Team' } }), fp);
-  assert.notEqual(codexAccount({ account: { ...CHATGPT.account, type: 'apiKey' } }), fp);
-  assert.equal(codexAccount({ account: { type: 'apiKey' } }), null);
-  assert.equal(codexAccount({ account: null }), null);
-  assert.notEqual(fp, claudeAccount(JSON.stringify({ loggedIn: true, email: 'robin@example.com' })), 'one email on two harnesses is two accounts');
+  assert.notEqual(codexAccount({ account: { ...CHATGPT.account, workspaceName: 'Team' } }, SALT), fp);
+  assert.notEqual(codexAccount({ account: { ...CHATGPT.account, type: 'apiKey' } }, SALT), fp);
+  assert.equal(codexAccount({ account: { type: 'apiKey' } }, SALT), null);
+  assert.equal(codexAccount({ account: null }, SALT), null);
+  assert.notEqual(fp, claudeAccount(JSON.stringify({ loggedIn: true, email: 'robin@example.com' }), SALT), 'one email on two harnesses is two accounts');
 });
 
 test('#2484 Codex is asked over its app-server’s stdin, as an argument list, and stopped once it has answered', async () => {
   const sp = fakeSpawn({ codex: codexLines(CHATGPT) });
-  const fp = await readAccount('codex', '/home/user/.local/bin/codex', run(sp.spawn));
-  assert.equal(fp, codexAccount(CHATGPT));
+  const fp = await readAccount('codex', '/home/user/.local/bin/codex', run(sp.spawn), SALT);
+  assert.equal(fp, codexAccount(CHATGPT, SALT));
   const [call] = sp.calls;
   assert.deepEqual(call.args, ['app-server']);
   assert.equal(call.options.shell, false);
@@ -99,6 +102,12 @@ test('#2484 Codex is asked over its app-server’s stdin, as an argument list, a
   assert.deepEqual(call.child.kills, ['SIGTERM']);
 });
 
+test('#2484 a read with no salt reads nothing, rather than throwing in the output’s handler', async () => {
+  const sp = fakeSpawn({ codex: codexLines(CHATGPT) });
+  assert.equal(await readAccount('codex', 'codex', run(sp.spawn), /** @type {any} */ (undefined)), null);
+  assert.equal(sp.calls.length, 0, 'nothing ran');
+});
+
 test('#2484 a harness that doesn’t answer in time names no account', async () => {
   const sp = fakeSpawn({ codex: '' });
   /** @type {(() => void) | null} */
@@ -107,7 +116,7 @@ test('#2484 a harness that doesn’t answer in time names no account', async () 
     fire = fn;
     return 1;
   };
-  const fp = readAccount('codex', 'codex', { ...run(sp.spawn), setTimeout: later, clearTimeout: () => {} });
+  const fp = readAccount('codex', 'codex', { ...run(sp.spawn), setTimeout: later, clearTimeout: () => {} }, SALT);
   await new Promise((r) => setImmediate(r));
   /** @type {any} */ (fire)();
   assert.equal(await fp, null);
@@ -120,16 +129,21 @@ test('#2484 accounts: the daemon answers each harness’s fingerprint, and nothi
   try {
     const c = await hello(s);
     const text = carried(c);
-    c.send('accounts');
+    c.send('accounts', { salt: SALT });
     const accounted = await c.msgs.next('accounted');
     assert.deepEqual(accounted.harnesses, [
-      { name: 'claude-code', account: claudeAccount(CLAUDE.stdout) },
-      { name: 'codex', account: codexAccount(CHATGPT) },
+      { name: 'claude-code', account: claudeAccount(CLAUDE.stdout, SALT) },
+      { name: 'codex', account: codexAccount(CHATGPT, SALT) },
     ]);
     for (const raw of ['robin', 'example.com', claudeSaid.orgId, 'user-1']) assert.ok(!text().includes(raw), `“${raw}” from a harness’s output never crosses`);
-    c.send('accounts');
+    c.send('accounts', { salt: SALT });
     await c.msgs.next('accounted');
     assert.equal(sp.calls.length, 2, 'an answer is kept for ACCOUNT_KEEP_MS');
+    const other = 'd'.repeat(64);
+    c.send('accounts', { salt: other });
+    const again = await c.msgs.next('accounted');
+    assert.equal(sp.calls.length, 4, 'kept per salt: another run’s ask reads again');
+    assert.equal(again.harnesses[0].account, claudeAccount(CLAUDE.stdout, other));
   } finally {
     await s.done();
   }
@@ -146,11 +160,12 @@ test('#2484 Postbox reads a host that refuses accounts, as a daemon from before 
   };
   const needs = [];
   const hosts = { link: () => link, need: (/** @type {any} */ ...a) => needs.push(a), release: (/** @type {any} */ ...a) => needs.push(a) };
-  // A short wait, so a refusal missed fails here rather than passing once the wait runs out.
-  const got = await askAccounts(hosts, 'h1', 50);
+  // A long wait, and a test that gives up long before it: only the refusal itself can end the ask in time.
+  const gaveUp = new Promise((_, no) => setTimeout(() => no(new Error('the ask waited out its time: the refusal was missed')), 1000).unref());
+  const got = await Promise.race([askAccounts(hosts, 'h1', SALT, 60_000), gaveUp]);
   assert.equal(link.sent.length, 1);
   assert.equal(got.get('claude-code'), undefined, 'not heard, rather than no account');
-  assert.equal(link.sent[0].type, 'accounts');
+  assert.deepEqual(link.sent[0], { type: 'accounts', salt: SALT });
   assert.equal(needs.length, 2, 'kept connected while it waits, and let go after');
-  assert.equal((await askAccounts({ link: () => ({ connected: false }) }, 'h1')).size, 0, 'a host not connected isn’t asked');
+  assert.equal((await askAccounts({ link: () => ({ connected: false }) }, 'h1', SALT)).size, 0, 'a host not connected isn’t asked');
 });

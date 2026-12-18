@@ -1,4 +1,4 @@
-// Which account a harness is signed in to, as a one-way fingerprint (#2484; designs/architecture/adapters.md, “Quota:
+// Which account a harness is signed in to, as a keyed fingerprint (#2484; designs/architecture/adapters.md, “Quota:
 // each backend’s usage, in the composer”), so a host signed in to the same account as this computer shares its quota
 // bar. Each harness names its account in its own way, and both read here run no model:
 // - Claude Code’s `claude auth status --json` gives the account’s email and organization id (2.1.339).
@@ -6,11 +6,12 @@
 //   after it starts; signed in with an API key, it names no account.
 // Antigravity’s quota is read on this computer alone, and Kiro reports none, so neither is read.
 //
-// What names the account never leaves this module: only a SHA-256 of it does, which the server keeps in memory to
-// compare (server/quota-accounts.mjs), never in the state, the page or the logs. Here, so a host’s daemon reads its
-// own the same way (install-bundle.mjs).
+// What names the account never leaves this module: only an HMAC-SHA256 of it does, keyed by a random value Postbox
+// makes for each run and sends with its ask, so the value means nothing outside that run, and two runs’ values can’t
+// be matched. The server keeps it in memory to compare (server/quota-accounts.mjs), never in the state, the page or
+// the logs. Here, so a host’s daemon reads its own the same way (install-bundle.mjs).
 
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { stopProbe } from './probe-stop.mjs';
 
 export { ACCOUNT_RE } from '../../../shared/remote-protocol-accounts.mjs';
@@ -21,27 +22,27 @@ export const ACCOUNT_MS = 15_000;
 const OUTPUT_CHARS = 64 * 1024;
 
 /**
- * A one-way fingerprint of a harness’s account: SHA-256 of the harness and what names the account. Null when the
- * harness named none. @param {string} harness @param {unknown[]} parts
+ * A fingerprint of a harness’s account: HMAC-SHA256, keyed by the run’s salt, of the harness and what names the
+ * account. Null when the harness named none. @param {string} harness @param {unknown[]} parts @param {string} salt
  */
-export function fingerprint(harness, parts) {
+export function fingerprint(harness, parts, salt) {
   if (typeof parts[0] !== 'string' || !parts[0]) return null;
   const named = parts.map((p) => (typeof p === 'string' ? p : ''));
-  return createHash('sha256')
+  return createHmac('sha256', salt)
     .update(JSON.stringify([harness, ...named]))
     .digest('hex');
 }
 
-/** Claude Code’s answer: its email and organization, when it says it’s signed in. @param {string} out */
-export function claudeAccount(out) {
+/** Claude Code’s answer: its email and organization, when it says it’s signed in. @param {string} out @param {string} salt */
+export function claudeAccount(out, salt) {
   const o = jsonOf(out);
-  return o?.loggedIn === true ? fingerprint('claude-code', [o.email, o.orgId]) : null;
+  return o?.loggedIn === true ? fingerprint('claude-code', [o.email, o.orgId], salt) : null;
 }
 
-/** Codex’s `account/read` result: a ChatGPT account’s email and workspace; an API key names none. @param {any} result */
-export function codexAccount(result) {
+/** Codex’s `account/read` result: a ChatGPT account’s email and workspace; an API key names none. @param {any} result @param {string} salt */
+export function codexAccount(result, salt) {
   const a = result?.account;
-  return a?.type === 'chatgpt' ? fingerprint('codex', [a.email, a.workspaceName]) : null;
+  return a?.type === 'chatgpt' ? fingerprint('codex', [a.email, a.workspaceName], salt) : null;
 }
 
 /** What Codex’s app-server is asked: to start, then which account it’s signed in to, without refreshing its sign-in. */
@@ -56,18 +57,18 @@ const CODEX_ASKS = [
 /**
  * How each harness is asked, by the adapter’s name: its arguments, what it’s sent on stdin, and how its output reads.
  * Codex’s answer is one line among its notices; it’s stopped once it has given it.
- * @type {Record<string, { args: string[], stdin: string | null, read: (out: string) => { done: boolean, account: string | null } }>}
+ * @type {Record<string, { args: string[], stdin: string | null, read: (out: string, salt: string) => { done: boolean, account: string | null } }>}
  */
 export const ACCOUNT_COMMANDS = {
-  'claude-code': { args: ['auth', 'status', '--json'], stdin: null, read: (out) => ({ done: false, account: claudeAccount(out) }) },
+  'claude-code': { args: ['auth', 'status', '--json'], stdin: null, read: (out, salt) => ({ done: false, account: claudeAccount(out, salt) }) },
   codex: { args: ['app-server'], stdin: CODEX_ASKS, read: readCodex },
 };
 
-/** Codex’s output so far: done once the line answering `account/read` has come. @param {string} out */
-function readCodex(out) {
+/** Codex’s output so far: done once the line answering `account/read` has come. @param {string} out @param {string} salt */
+function readCodex(out, salt) {
   for (const line of out.split('\n')) {
     const m = jsonOf(line);
-    if (m?.id === 2) return { done: true, account: codexAccount(m.result) };
+    if (m?.id === 2) return { done: true, account: codexAccount(m.result, salt) };
   }
   return { done: false, account: null };
 }
@@ -91,11 +92,13 @@ function jsonOf(text) {
  * Asks the harness at path which account it’s signed in to, as an argument list (no shell), and resolves to its
  * fingerprint, or null: not signed in to an account, unknown to the harness, or no answer within ACCOUNT_MS. Its
  * output stays here. track holds the process while it runs, so its owner can stop it on close.
- * @param {string} name @param {string} path @param {AccountRun} run @returns {Promise<string | null>}
+ * @param {string} name @param {string} path @param {AccountRun} run @param {string} salt  the run’s salt, as fingerprint takes it
+ * @returns {Promise<string | null>}
  */
-export function readAccount(name, path, run) {
+export function readAccount(name, path, run, salt) {
   const cmd = ACCOUNT_COMMANDS[name];
-  if (!cmd) return Promise.resolve(null);
+  // With no salt, createHmac would throw in the output’s handler, where nothing catches it: read nothing.
+  if (!cmd || typeof salt !== 'string' || !salt) return Promise.resolve(null);
   return new Promise((resolve) => {
     let out = '';
     let done = false;
@@ -124,9 +127,9 @@ export function readAccount(name, path, run) {
     child.stdout?.on('data', (/** @type {string} */ b) => {
       if (out.length >= OUTPUT_CHARS) return;
       out = (out + b).slice(0, OUTPUT_CHARS);
-      const r = cmd.read(out);
+      const r = cmd.read(out, salt);
       if (r.done) finish(r.account);
     });
-    child.on('close', (/** @type {number | null} */ code) => finish(code === 0 ? cmd.read(out).account : null));
+    child.on('close', (/** @type {number | null} */ code) => finish(code === 0 ? cmd.read(out, salt).account : null));
   });
 }
