@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
-import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
+import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
@@ -434,7 +434,7 @@ function eventBody(event, last = true, left = { n: TURN_COMMENTS }) {
     last && event.from ? reviewedNote(event) : '',
     // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
     last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
-      ? `Each comment is on the block now, by its threadId. ${answerWith(event)} Up to ${REVIEW_THREADS_OPEN} can be open at once.`
+      ? `Each comment is on the block now, by its threadId. ${answerWith(event)}`
       : '',
     // Where a review that names its reviewers stands after the person’s (#2221).
     last && !event.from ? (event.stands ?? '') : '',
@@ -475,11 +475,11 @@ function formatBody(message, pathOf) {
       );
     }
     case 'event': // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
-    // The instructions that follow a send come once, after the newest.
-    {
-      const left = { n: TURN_COMMENTS };
-      return [...(message.earlier ?? []).map((e) => eventBody(e, false, left)), eventBody(message.event, true, left)].join('\n\n');
-    }
+      // The instructions that follow a send come once, after the newest.
+      {
+        const left = { n: TURN_COMMENTS };
+        return [...(message.earlier ?? []).map((e) => eventBody(e, false, left)), eventBody(message.event, true, left)].join('\n\n');
+      }
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).

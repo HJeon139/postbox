@@ -91,7 +91,8 @@ The pass after start (`server/review-pass.mjs`) does only this, for one review a
 | `server/review-change.mjs` | a change: its rule, its lines and its one event |
 | `server/review-working.mjs` | the threads a rule works on, and what it did to them as lines |
 | `server/review-part.mjs` | what the item says of the journal, and a thread as it goes out |
-| `server/review-whole.mjs` | a review with every comment, in one pass over the journal |
+| `server/review-paged.mjs`, `server/review-cursor.mjs` | a page of a review, and its cursor (since pull request 9) |
+| `server/review-read.mjs` | `read_message` on a review, a page at a time |
 | `server/review-convert.mjs` | an inline review’s threads as lines |
 | `server/review-pass.mjs` | the pass after start |
 | `server/review-route.mjs` | the page’s route |
@@ -100,16 +101,16 @@ The pass after start (`server/review-pass.mjs`) does only this, for one review a
 | `server/review-updated.mjs`, `server/block-written.mjs` | an author’s update of its review in its turn; how any block’s update is written |
 | `server/review-memory.mjs` | the journals of a store with no data folder |
 | `shared/review-wire.mjs` | a thread with only some of its comments here |
-| `app/js/review-whole.mjs` | a review’s threads on the page |
+| `app/js/review-whole.mjs`, `app/js/review-asks.mjs` | a review’s threads on the page, and the pages it asks for |
 
 ## Readers
 
 | Reader | Gets |
 |---|---|
-| `read_message` on a review | every comment, read in the review’s turn |
+| `read_message` on a review | a page at a time, read in the review’s turn ([`review-threads.md`](review-threads.md), “Pages”) |
 | The turn a re-review starts | the reviewer’s threads that wait, read as the turn starts (`withItsThreads`), before a host is sent anything. One that can’t be read says so, and the turn goes on |
-| History, a catch-up, a topic thread’s opener | the first page, with how many comments there are, and that `read_message` has them all |
-| A host’s snapshot | the same: with Postbox connected the host reads everything, and without it, the 20 newest threads of the draft. Less than before the move, as the decision says |
+| History, a catch-up, a topic thread’s opener | the first page, with how many comments there are, and that `read_message` reads them a page at a time |
+| A host’s snapshot | the same: with Postbox connected the host reads every page, and without it, the 20 newest threads of the draft. Less than before the move, as the decision says |
 | `standOf`, `dropSpent`, headers, needs, Home | `waits` and `counts`: no words |
 | The page | “The page” |
 
@@ -119,15 +120,16 @@ The pass after start (`server/review-pass.mjs`) does only this, for one review a
 
 **A thread has a place for each of its comments,** so replies are counted, folded and numbered right by the code there is, and a selection or a fold stays where it was as the rest comes in.
 
-**What asks for the rest,** once, with “Loading comments” in its place: a thread that’s opened with comments that aren’t here; a draft with more threads than the first page; an older revision; an app’s review with threads that aren’t here, since a new region takes the next free number; and a thread the person is writing in that finished on a revision before this one, whose place only the server says. So a review with up to 20 threads in its draft and any number finished elsewhere asks for nothing.
+**What asks for a page,** with “Loading comments” in its place (`app/js/review-asks.mjs`, since pull request 9; before it, any of these asked for the review whole): a thread that shows comments that aren’t here, for the 50 below the newest of them; a draft with more threads than the first page, for its pages one after another; an older revision, for its first 50, and its next 50 as the person asks; and a thread the person is writing in that finished on a revision before this one, whose place only the server says. An app’s review numbers its next region past `review.regions`, so it asks for nothing. So a review with up to 20 threads in its draft and any number finished elsewhere asks for nothing.
 
 | What comes | What the page does |
 |---|---|
 | an event from the size the page is at | takes the threads it names, each as it is now with its new comments |
 | any new `review` | lays `first` over what it has: each thread’s state as the server has it, with every comment either has |
 | a size it can’t reach by events, or another history | a gap: the first page is what’s so, with the words already here of its threads, and the threads the person is writing in |
-| the route’s answer, older than what was heard since | takes those events again, over it |
-| the route’s answer, newer than the item | waits for that event |
+| a page, as old as what was heard or older | adds the threads it lacks, and the words of comments it has only places for |
+| a page newer than the item | waits for that event |
+| a page from before a gap | asks for it again |
 | a move’s event | keeps the threads it had inline |
 
 - A thread opens by itself for the person’s own words in an event, never because a load brought them in.
@@ -135,7 +137,7 @@ The pass after start (`server/review-pass.mjs`) does only this, for one review a
 - What the person reads stays where it is as the rest comes in, by the rule every redraw follows ([`reading-place.md`](reading-place.md)), and one who follows the end still does.
 - A failure says “The rest of the comments didn’t load”, why, and has “Try again”. A review that lost lines says how many, on the page and in `read_message`, from the file as it’s read.
 
-`GET /api/threads/:id/items/:itemId/review` answers with every thread, in the order they were started, and `{ size, lost, revision, epoch }`, through `publicReview` in `server/public-state.mjs`. Every miss is the same 404 ([security-boundaries.md](security-boundaries.md), “What reaches the browser”).
+`GET /api/threads/:id/items/:itemId/review` answers with one page and `{ size, lost, revision, epoch, next }`, through `publicReview` in `server/public-state.mjs` ([`review-threads.md`](review-threads.md), “Pages”). Every miss is the same 404 ([security-boundaries.md](security-boundaries.md), “What reaches the browser”).
 
 ## When something fails
 
@@ -171,7 +173,7 @@ A change costs nothing for the room’s length or the finished threads but for o
 - **Killed anywhere** (`tests/review-move-kill.test.mjs`, rows 7.2 to 7.4): a room on the code as released, whose old review moves and then takes one of each kind of change. Before and after every write and sync of the log and the journal it’s opened as a kill there leaves it, and as a power cut does. Each time the review is as one act left it, with that act’s wakes and no others, and takes the next comment. Leaving out the sync, writing the wake in another run, or leaving the threads in the item each fails it.
 - **The same before and after** (`tests/review-move.test.mjs`): 40 random old reviews, one of 700 threads, read back equal once moved, and after a restart.
 - **The rules** (`tests/review-model.test.mjs`): 60 random rooms of the author, two reviewers, the person, held commits and restarts keep all 14 of a review’s invariants, and so did 1,400 more by hand. Another 600 played the same acts on the code before the move and here: they differ only as “A finished thread, named” says, and in which of two agents’ turns, started at once, begins first. The tests of every rule from before the move run as they were, on moved reviews.
-- **The page’s copy** (`tests/review-page.test.mjs`): 25 random rooms where it hears events, misses some, loads the state again, and gets whole reviews late. At every event what it has is what the server had then.
+- **The page’s copy** (`tests/review-page.test.mjs`): 25 random rooms where it hears events, misses some, loads the state again, and gets pages late. At every event what it has is what the server had then.
 - **The page** (`tests/browser/review-moved.spec.mjs`, `review-move.spec.mjs`), and every review spec from before, on moved reviews.
 
 ## What changed from the plan

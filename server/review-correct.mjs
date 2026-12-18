@@ -3,10 +3,10 @@
 // thread, marked edited, and the agent hears it as an event that names the comment it replaces.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { boundsErrors, COMMENT_MAX, PERSON, personNext } from '../shared/review-comments.mjs';
+import { COMMENT_MAX, PERSON } from '../shared/review-comments.mjs';
 import { httpError, refuseRetired } from './helpers.mjs';
 import { changeByPerson } from './review-change.mjs';
-import { tallyAfter, withWords } from './review-working.mjs';
+import { withWords } from './review-working.mjs';
 
 /** The act a correction is, as the page sends it. Like a reaction’s, it can’t be a block’s own action id, which starts
  * with a letter or digit; the agent’s event names it `correct`. */
@@ -19,11 +19,11 @@ export const CORRECT = '@correct';
 export async function correctComment(rt, threadId, itemId, values) {
   const found = rt.store.pending.item(threadId, itemId);
   if (found?.kind !== 'block' || !found.valid || found.block.type !== 'review') throw httpError(409, 'Only a comment on a review can be corrected.');
-  return changeByPerson(rt.apps, threadId, itemId, [values?.threadId], (it, rest) => corrected(rt, threadId, { it, rest }, values));
+  return changeByPerson(rt.apps, threadId, itemId, [values?.threadId], (it) => corrected(rt, threadId, { it }, values));
 }
 
-/** @param {any} rt @param {string} threadId @param {{ it: any, rest: import('./review-working.mjs').Rest }} of @param {any} values @returns {import('./review-change.mjs').Did} */
-function corrected(rt, threadId, { it, rest }, values) {
+/** @param {any} rt @param {string} threadId @param {{ it: any }} of @param {any} values @returns {import('./review-change.mjs').Did} */
+function corrected(rt, threadId, { it }, values) {
   if (it.closed?.by === 'agent') throw httpError(409, `@${it.closed.handle} withdrew this review, so it takes no corrections. Say it in a message instead.`);
   if (it.deletedAgent) throw httpError(409, 'That agent isn’t in this conversation any more, so it can’t hear a correction. Say it in a message instead.');
   const text = typeof values?.text === 'string' ? values.text.trim() : '';
@@ -40,7 +40,7 @@ function corrected(rt, threadId, { it, rest }, values) {
   const now = threads.map((/** @type {any} */ t, /** @type {number} */ i) =>
     i === at ? { ...thread, comments: [...thread.comments, { author: PERSON, text, edited: true }] } : t,
   );
-  refuseFull(rt, it, now, rest);
+  refuseFull(rt, it, now);
   const where = Object.fromEntries(
     ['line', 'col', 'endLine', 'endCol', 'quote', 'anchor', 'region'].filter((k) => thread[k] !== undefined).map((k) => [k, thread[k]]),
   );
@@ -65,13 +65,10 @@ function corrected(rt, threadId, { it, rest }, values) {
 }
 
 /**
- * Refuses a correction past the bounds the catalog keeps for a review (its comments per thread, its threads and their
- * text): a review past them would refuse every update its agent makes.
- * @param {any} rt @param {any} it @param {any[]} threads @param {import('./review-working.mjs').Rest} rest
+ * Refuses a correction the catalog doesn’t take: a review it refused would refuse every update its agent makes.
+ * @param {any} rt @param {any} it @param {any[]} threads
  */
-function refuseFull(rt, it, threads, rest) {
-  const full = boundsErrors(tallyAfter(rest, it.block.threads, threads), personNext(it.handle));
-  if (full.length) throw httpError(422, `Your correction wasn’t sent. ${full.join(' ')}`);
+function refuseFull(rt, it, threads) {
   const v = validateBlock({ ...it.block, threads: withWords(threads) }, { imageOrigins: rt.apps.config.imageOrigins });
   if (!v.ok)
     throw httpError(

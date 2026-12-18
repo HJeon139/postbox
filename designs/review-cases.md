@@ -319,6 +319,8 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 
 ## 9. Pages, and no caps
 
+Built, 17 December 2026: [`architecture/review-threads.md`](architecture/review-threads.md), “Pages”. Tests are named for their rows, in `tests/review-paged.test.mjs`, `tests/review-parts.test.mjs` and `tests/browser/review-pages.spec.mjs`. The owner ruled the same day that a send in parts wakes its agents once, at its last part. The draft comes 50 threads a page, not 20: a draft past 20 open threads drew in one more request rather than several, as one did when the review came whole.
+
 | # | When | Then | From |
 |---|---|---|---|
 | 9.1 | 20 open threads or fewer | the review draws with no extra request | Design |

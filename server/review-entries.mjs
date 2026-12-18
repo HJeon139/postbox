@@ -80,12 +80,12 @@ export function newWords(comments, said, { own, same }) {
 /**
  * What an entry does to a thread there is.
  * @param {Entry} entry @param {View} thread
- * @param {{ own: string, same: (c: Sent, s: Said) => boolean, unread?: { status: string, by: string }, fits: (words: string[], next: string) => string | null }} by
- *   unread: a change of status the author hasn’t read; fits: why the review can’t hold it, or null
+ * @param {{ own: string, same: (c: Sent, s: Said) => boolean, unread?: { status: string, by: string } }} by
+ *   unread: a change of status the author hasn’t read
  * @returns {{ left: string | Record<string, any> } | { words: string[], status: string, opens: boolean, told: Record<string, any>[] }}
  *   opens: whether it opens a finished thread again
  */
-export function decide(entry, thread, { own, same, unread, fits }) {
+export function decide(entry, thread, { own, same, unread }) {
   const { status: asks, comments, blank } = entry;
   if (blank) return { left: 'it has neither a status nor a comment.' };
   const { status: was, said, gone } = thread;
@@ -101,8 +101,6 @@ export function decide(entry, thread, { own, same, unread, fits }) {
   // Someone set this status since the author last read the thread, so it stands, with the author’s words added.
   const stands = unread?.status === was;
   const status = stands ? was : next;
-  const full = fits(words, status);
-  if (full) return { left: full };
   const why =
     stands && (next !== was || (asks === 'open' && was === 'resolved')) ? 'unread' : whyAsIs(entry, thread, { replied, next, copy, unsure: unsure > 0 });
   const told = [
@@ -145,15 +143,15 @@ function whyAsIs({ status: asks, comments }, { status: was, gone }, { replied, n
 /**
  * What an entry does whose id the review doesn’t have: it starts a comment, in the author’s words, where the draft has
  * its place. @param {Entry} entry
- * @param {{ own: string, fits: (words: string[], next: string) => string | null, placeError: (place: Record<string, any>) => string | null }} by
+ * @param {{ own: string, placeError: (place: Record<string, any>) => string | null }} by
  * @returns {{ left: string } | { words: string[], place: Record<string, any>, told: Record<string, any>[] }}
  */
-export function started({ status, comments, place }, { own, fits, placeError }) {
+export function started({ status, comments, place }, { own, placeError }) {
   const words = comments.filter((c) => c.author === undefined || plain(c.author) === plain(own)).map((c) => c.text);
   const others = comments.length - words.length;
   if (HANDLED.has(status ?? '') || !comments.length || !Object.keys(place).length)
     return { left: 'the review has no thread with that id. A new comment needs a place, such as line, and isn’t sent resolved.' };
   if (!words.length) return { left: 'its words are in another name, and update_block adds only yours.' };
-  const why = placeError(place) ?? fits(words, 'open');
+  const why = placeError(place);
   return why ? { left: why } : { words, place, told: others ? [{ why: 'others', n: others }] : [] };
 }

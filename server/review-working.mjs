@@ -2,7 +2,6 @@
 // and lines”). A rule takes the review’s item with the threads it may change and gives them back as they’d be, so it’s
 // the same rule wherever the words are. It gets the open threads and those it names; what it asks of the others is rest.
 
-import { wordsBytes } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { regionAnchor, sameRegion } from '../shared/review-regions.mjs';
 import { commentLines, placeOf } from './review-convert.mjs';
@@ -21,9 +20,9 @@ import { BATCH, oldText, reopen } from './review-moves.mjs';
  * @typedef {{ revision: number, content: string | undefined, keptSince: (after: number) => Promise<Run[][] | null> }} Now
  */
 /**
- * What a rule may ask of a whole review: how much of its bounds it takes, whether an id is taken, and every thread on a
- * region of an app, whose names are numbered.
- * @typedef {{ tally: { threads: number, open: number, bytes: number }, has: (id: string) => boolean, regions: any[] }} Rest
+ * What a rule may ask of a whole review: how many threads it has, past which a new one is numbered, whether an id is
+ * taken, and every thread on a region of an app, whose names are numbered.
+ * @typedef {{ threads: number, has: (id: string) => boolean, regions: any[] }} Rest
  */
 
 const sameAs = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
@@ -72,7 +71,7 @@ export async function workingThreads(index, names, now, words) {
 
 /** @param {ReviewIndex} index @param {boolean} isApp @returns {Rest} */
 export const restOf = (index, isApp) => ({
-  tally: { threads: index.threads.size, open: index.counts.get('open') ?? 0, bytes: index.words },
+  threads: index.threads.size,
   has: (id) => index.threads.has(id),
   regions: isApp ? [...index.threads.values()].flatMap((t) => (t.place.region && !t.gone ? [t.place] : [])) : [],
 });
@@ -85,20 +84,6 @@ export const regionTaken = (c, rest) => Boolean(c.region) && rest.regions.some((
 
 /** The threads whose words a rule has, which are those it may have written in. @param {any[]} threads */
 export const withWords = (threads) => threads.filter((t) => t.comments.every((/** @type {any} */ c) => c.text));
-
-/** What a review takes of its bounds once a rule made these threads of those. @param {Rest} rest @param {any[]} before @param {any[]} after */
-export function tallyAfter({ tally }, before, after) {
-  const was = new Map(before.map((t) => [t.id, t]));
-  const now = { ...tally };
-  for (const t of after) {
-    const b = was.get(t.id);
-    if (b === t) continue;
-    now.threads += b ? 0 : 1;
-    now.open += Number(t.status === 'open') - Number(b?.status === 'open');
-    now.bytes += wordsBytes(t.comments.slice(b?.comments.length ?? 0).map((/** @type {any} */ c) => c.text));
-  }
-  return now;
-}
 
 /**
  * What a rule did, as journal lines: each new comment, then what changed of each thread.

@@ -1,9 +1,11 @@
 // A long review read a page at a time (#2217, designs/review-cases.md, sheet 9): an older revision’s finished comments
-// come 50 at a time as the person asks, and a page that’s slow or fails says so on its button, with what’s drawn kept.
+// come 50 at a time as the person asks, and a page that’s slow or fails says so on its button, with what’s drawn kept. A
+// thread takes any number of comments, and a long send goes in parts.
 
 import { expect, test } from '@playwright/test';
-import { allowPageError, failOnPageErrors } from './postbox.mjs';
-import { again, lines, many, reviewPages, say } from './review-moved.mjs';
+import { reviewItem } from '../review-item.mjs';
+import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
+import { again, lineOf, lines, many, reviewPages, say, threadOf } from './review-moved.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -18,6 +20,8 @@ failOnPageErrors(test);
 
 const UNREAD = 'Postbox couldn’t read this review’s comments (EACCES). Check its data folder, then try again.';
 const ones = (/** @type {any} */ r) => r.block.locator('.rv-one');
+/** How many threads the review has on the server, none while it has none. @param {any} r */
+const threadsIn = (r) => reviewItem(room.app.rt, r.thread.id, r.itemOf()).block.threads?.length ?? 0;
 const ids = (/** @type {number} */ n) => Array.from({ length: n }, (_v, i) => `critic-${i + 1}`);
 
 /** A review whose first revision has n finished comments, opened on that revision. @param {import('@playwright/test').Page} page @param {string} title @param {number} n */
@@ -65,4 +69,75 @@ test('9.3 the next page slow, then failing: its button says it’s loading, then
   await r.block.getByRole('button', { name: 'Try again' }).click();
   await expect(ones(r)).toHaveCount(70);
   await expect(r.block.locator('.rv-rest')).toHaveCount(0);
+});
+
+test('9.2, 9.5 a thread of 121 comments takes them all, and shows the next 50 of its folded replies at each press', async ({ page }) => {
+  const r = await room.open(page, 'A long talk', { content: lines(5) });
+  await many(r, 1);
+  for (let k = 0; k < 120; k += 40) await say(r, { comments: Array.from({ length: 40 }, (_v, i) => ({ threadId: 'critic-1', text: `Reply ${k + i + 1}.` })) });
+  const rest = await reviewPages(page);
+  await again(r, page, room.app);
+  await lineOf(r, 'critic-1').click();
+  const thread = threadOf(r, 'critic-1');
+  await expect(thread.locator('.c')).toHaveCount(3);
+  await thread.getByRole('button', { name: 'Show 118 more replies' }).click();
+  await expect(thread.locator('.c')).toHaveCount(53);
+  await expect(thread.locator('.c').nth(1)).toContainText('Reply 69.');
+  await thread.getByRole('button', { name: 'Show 68 more replies' }).click();
+  await expect(thread.locator('.c')).toHaveCount(103);
+  await thread.getByRole('button', { name: 'Show 18 more replies' }).click();
+  await expect(thread.locator('.c')).toHaveCount(121);
+  await expect(thread.locator('.c').nth(1)).toContainText('Reply 1.');
+  expect(rest.asked(), 'a page of 50 a press').toBe(3);
+});
+
+test('9.6, 9.8 a draft of 450 comments is all there after a reload, and goes in three parts that leave it as each lands', async ({ page }) => {
+  const r = await room.open(page, 'A long send', { content: lines(40) });
+  const id = r.itemOf().id;
+  const comments = Array.from({ length: 450 }, (_v, i) => ({ line: 1 + (i % 40), text: `Note ${i}.` }));
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [`pb-review-draft-${id}`, JSON.stringify({ revision: r.itemOf().revision ?? 1, verdict: 'comment', comments, sent: [], on: null })],
+  );
+  const parts = [];
+  await page.route(/\/api\/threads\/[^/]+\/items\/[^/]+\/act$/, async (route) => {
+    parts.push(route.request().postDataJSON()?.values?.part ?? null);
+    await route.continue();
+  });
+  await again(r, page, room.app);
+  await expect(r.block.locator('.rv-said')).toContainText('450 draft comments');
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(r.block.locator('.rv-said')).not.toContainText('draft comment');
+  expect(parts.map((p) => p && [p.n, p.of])).toEqual([
+    [1, 3],
+    [2, 3],
+    [3, 3],
+  ]);
+  await expect.poll(() => threadsIn(r)).toBe(450);
+});
+
+test('9.7 a part that fails stops the send: what landed stays sent, the rest stays the draft, and sending again adds none twice', async ({ page }) => {
+  const r = await room.open(page, 'A broken send', { content: lines(40) });
+  const id = r.itemOf().id;
+  const comments = Array.from({ length: 250 }, (_v, i) => ({ line: 1 + (i % 40), text: `Note ${i}.` }));
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [`pb-review-draft-${id}`, JSON.stringify({ revision: r.itemOf().revision ?? 1, verdict: 'approve', comments, sent: [], on: null })],
+  );
+  let n = 0;
+  await page.route(/\/api\/threads\/[^/]+\/items\/[^/]+\/act$/, async (route) => {
+    if (++n === 2) return route.abort('connectionreset');
+    await route.continue();
+  });
+  allowPageError(page, /Failed to load resource|ERR_CONNECTION_RESET/, { times: 2 });
+  await again(r, page, room.app);
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(r.block.locator('.rv-said')).toContainText('50 draft comments');
+  await expect.poll(() => threadsIn(r)).toBe(200);
+  // What the first part made is drawn before the person sends again.
+  await synced(page, room.app);
+  await expect(r.block.getByRole('button', { name: 'Submit review', exact: true })).toHaveAttribute('aria-disabled', 'false');
+  await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(r.block.locator('.rv-said')).not.toContainText('draft comment');
+  await expect.poll(() => threadsIn(r)).toBe(250);
 });

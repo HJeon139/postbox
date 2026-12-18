@@ -3,31 +3,24 @@
 // (review-entries.mjs), in the order sent, and written. A thread no entry names stays as it was, its own author’s too.
 // Nothing here writes the item: server/block-update.mjs does, as a revision or in place.
 
-import { boundsErrors, hasLeft, OUTDATED, wordsBytes } from '../shared/review-comments.mjs';
+import { hasLeft, OUTDATED } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { decide, started } from './review-entries.mjs';
 import { isElsewhere, newPlaceError, placedIn, placeFor } from './review-place.mjs';
 import { reopened } from './review-reopen.mjs';
 
-/** The most comments a thread holds, as the catalog says it (shared/catalog.mjs). */
-const COMMENTS = 50;
-const THREAD_FULL = `a thread holds up to ${COMMENTS} comments. Send its status alone, start a new comment, or change the text.`;
 /** The thread’s text is compared here: its words are in the item. @param {{ text: string }} c @param {{ text: string }} s */
 const same = (c, s) => c.text === s.text;
 
-/**
- * A review’s threads as an update goes through them: each by its id, in their order, and how much of the review’s bounds
- * they take, so an entry that resolves one makes room for the next.
- */
+/** A review’s threads as an update goes through them: each by its id, in their order. */
 class Threads {
   /**
    * @param {any} block  the update, with none of its entries @param {any[]} stored  each on the update’s text
    * @param {import('./review-working.mjs').Rest} rest
    */
-  constructor(block, stored, { tally, regions }) {
+  constructor(block, stored, { regions }) {
     this.block = block;
     this.byId = new Map(stored.map((t) => [t.id, t]));
-    this.tally = { ...tally };
     this.regions = regions;
     /** @type {string[] | null} */
     this.split = null;
@@ -40,23 +33,8 @@ class Threads {
   list() {
     return [...this.byId.values()];
   }
-  /**
-   * Why a thread can’t hold these words and this status, or null. Only what the entry adds counts: one that adds nothing
-   * fits a review already past its bounds. @param {any} t  undefined for a new one @param {string[]} words @param {string} next
-   */
-  full(t, words, next) {
-    if (words.length && (t?.comments.length ?? 0) + words.length > COMMENTS) return THREAD_FULL;
-    const { threads, open, bytes } = this.tally;
-    const opens = next === 'open' && t?.status !== 'open';
-    const [why] = boundsErrors({ threads: t ? 0 : threads + 1, open: opens ? open + 1 : 0, bytes: words.length ? bytes + wordsBytes(words) : 0 });
-    return why ? why[0].toLowerCase() + why.slice(1) : null;
-  }
-  /** @param {any} t  the thread as an entry leaves it @param {string[]} words  what it added */
-  keep(t, words) {
-    const was = this.byId.get(t.id);
-    this.tally.threads += was ? 0 : 1;
-    this.tally.open += Number(t.status === 'open') - Number(was?.status === 'open');
-    this.tally.bytes += wordsBytes(words);
+  /** @param {any} t  the thread as an entry leaves it */
+  keep(t) {
     this.byId.set(t.id, t);
   }
 }
@@ -96,12 +74,12 @@ function changed(threads, entry, t, { own, was, unread }) {
     elsewhere: [t, was ?? t].every((at) => isElsewhere(block, entry.place, at)),
     said: t.comments,
   };
-  const did = decide(entry, view, { own, same, unread, fits: (words, next) => threads.full(t, words, next) });
+  const did = decide(entry, view, { own, same, unread });
   if ('left' in did) return [{ why: 'left', said: typeof did.left === 'string' ? did.left : takenText(block, t) }];
   const { words, status, opens } = did;
   if (words.length || status !== t.status) {
     const said = words.length ? { ...t, comments: [...t.comments, ...words.map((text) => ({ author: own, text }))] } : t;
-    threads.keep(opens ? reopened(said, block.content) : { ...said, status }, words);
+    threads.keep(opens ? reopened(said, block.content) : { ...said, status });
   }
   return did.told;
 }
@@ -111,12 +89,11 @@ function added(threads, entry, own) {
   const { block } = threads;
   const did = started(entry, {
     own,
-    fits: (words, next) => threads.full(undefined, words, next),
     placeError: (place) => newPlaceError(block, placeFor(block, place), [...threads.regions, ...threads.list()], () => threads.lines()),
   });
   if ('left' in did) return [{ why: 'left', said: did.left }];
   const comments = did.words.map((text) => ({ author: own, text }));
-  threads.keep({ id: entry.id, status: 'open', ...placeFor(block, did.place), comments }, did.words);
+  threads.keep({ id: entry.id, status: 'open', ...placeFor(block, did.place), comments });
   return did.told;
 }
 
