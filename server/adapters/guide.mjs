@@ -462,6 +462,9 @@ function formatBody(message, pathOf) {
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).
+      // A temporary agent’s task: an @ in its last reply would wake its parent before the result does (#1614).
+      if (message.task)
+        return `[Postbox] ${message.from} gave you this task. What you say last is your result, and reaches ${message.from} by itself: don’t address them or @-mention them.\n\n${message.text}`;
       return `[Postbox] ${message.from} wrote to you. Your reply posts here. This turn has other messages too, so your reply reaches ${message.from} only if you @-mention them.\n\n${message.text}${message.toAll ?? ''}`;
     case 'wake':
       return `[Postbox] A wake-up you scheduled is due. Your note: ${message.note || '(none)'}`;
