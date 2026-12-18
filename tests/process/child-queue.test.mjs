@@ -90,3 +90,57 @@ test('a waiting child that is ended never starts, and its parent hears so', asyn
   await sleep(60);
   assert.equal(release.length, 4, 'it never had a turn');
 });
+
+test('an @-mention wakes a waiting child at once, with its task first in that turn', async () => {
+  const r = setup();
+  /** @type {(() => void)[]} */
+  const release = [];
+  for (let i = 0; i < 5; i++)
+    r.play.child.push(async (/** @type {any} */ c) => {
+      await new Promise((go) => release.push(() => go(undefined)));
+      c.text('Done.');
+    });
+  startMany(r, 5);
+  await until(() => lines(r).length === 5 && release.length === 4, 'four at work, one waiting');
+  const fifth = lines(r)[4];
+  r.rt.sendMessage(r.t.id, { text: `@${fifth.handle} how is it going?` });
+  await until(() => release.length === 5, 'the fifth to start');
+  const turn = r.turns.filter((/** @type {any} */ x) => x.who === 'child').at(-1);
+  assert.match(JSON.stringify(turn.m), /Task 5/, 'its task came with the mention');
+  assert.equal(lines(r)[4].state, 'working');
+  for (const go of release) go();
+  await until(() => !Object.values(r.store.state.personas).some((/** @type {any} */ p) => p.child), 'all to leave');
+});
+
+test('Postbox’s own helper for a busy agent never waits for a place', async () => {
+  const r = setup();
+  /** @type {(() => void)[]} */
+  const release = [];
+  for (let i = 0; i < 5; i++)
+    r.play.child.push(async (/** @type {any} */ c) => {
+      await new Promise((go) => release.push(() => go(undefined)));
+      c.text('Done.');
+    });
+  let busy = () => {};
+  r.play.planner.unshift(async (/** @type {any} */ c) => {
+    for (let i = 0; i < 4; i++) await c.tools.start_agent({ task: `Task ${i + 1}` });
+    await new Promise((go) => {
+      busy = () => go(undefined);
+    });
+    c.text('On it.');
+  });
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  await until(() => release.length === 4, 'four at work');
+  r.rt.sendMessage(r.t.id, { text: '@planner what is the plan?' });
+  const planner = /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.handle === 'planner'));
+  await until(() => r.rt.delivery.waiting(planner.id).length, 'the question to wait');
+  const [question] = r.rt.delivery.waiting(planner.id);
+  const { startAgent } = await import('../../server/children.mjs');
+  const said = await startAgent(r.rt, planner.id, r.rt.turns.get(planner.id), { task: 'Answer it', message: question.itemId, here: true }, { byPostbox: true });
+  assert.equal(said.ok, true, said.message);
+  await until(() => release.length === 5, 'the helper to start at once');
+  assert.notEqual(lines(r).at(-1).state, 'waiting');
+  busy();
+  for (const go of release) go();
+  await until(() => !Object.values(r.store.state.personas).some((/** @type {any} */ p) => p.child), 'all to leave');
+});
