@@ -1353,6 +1353,9 @@ html.pb-sandbox .label, html.pb-sandbox .tbl th, html.pb-sandbox kbd { font-size
 .rv-doc .tx { white-space: pre-wrap; word-break: break-word; }
 .rv-pins { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
 .rv-app-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The hint is said once the app’s page has loaded: its line is there from the first draw, so the words coming late move
+   nothing, as a conversation read at its end would follow what grew. */
+.rv-pins [data-app-hint] { min-height: 1lh; }
 /* Regions marked on an app in its review (#856): a layer of Postbox’s own over the frame, in the same grid cell, so it
    takes the frame’s size and scrolls with it. It takes the pointer only while the person is marking. */
 .rv-app .app-body { display: grid; grid-template-columns: minmax(0, 1fr); }
