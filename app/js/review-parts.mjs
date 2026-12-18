@@ -15,7 +15,7 @@ const sendId = () => `s${Date.now().toString(36)}${Math.random().toString(36).sl
  * the same send (d.unfinished), its parts numbered on from those that landed, which the draft no longer holds; the
  * draft keeps it, so a reload goes on with it too.
  * @param {any} d  the review’s draft, whose comments values has, in order @param {any} values
- * @param {(values: any, setError: (m: string | null) => void, only?: Set<any>) => Promise<any>} sendOne  one request’s send
+ * @param {(values: any, setError: (m: string | null, fields?: any, code?: string) => void, only?: Set<any>) => Promise<any>} sendOne  one request’s send
  * @param {(m: string | null) => void} setError @param {number} revision  the one it answers
  */
 export async function sendInParts(d, values, sendOne, setError, revision) {
@@ -31,16 +31,32 @@ export async function sendInParts(d, values, sendOne, setError, revision) {
   const since = of(false);
   const rest = { ...values, comments: of(true), ...(since.length ? { verdict: 'comment', settles: [] } : {}) };
   const these = drafted.filter((_c, i) => ours[i]);
-  if (!(await sendParts(d, rest, these, going, sendOne, setError, revision))) return;
+  const went = await sendParts(d, rest, these, going, sendOne, setError, revision);
+  if (went === 'other') return sendAnew(d, values, drafted, sendOne, setError, revision);
+  if (!went) return;
   if (since.length) await sendInParts(d, { ...values, comments: since }, sendOne, setError, revision);
 }
 
 /**
+ * What’s left of a draft whose send went on with a part the server has with other comments, as when one landed but its
+ * answer was lost, and its comments changed since: sent as a new send, so it ends, whatever that part held (#2217).
+ * @param {any} d @param {any} values @param {any[]} drafted  the draft’s comments, as values.comments has them
+ * @param {(values: any, setError: (m: string | null, fields?: any, code?: string) => void, only?: Set<any>) => Promise<any>} sendOne
+ * @param {(m: string | null) => void} setError @param {number} revision
+ */
+function sendAnew(d, values, drafted, sendOne, setError, revision) {
+  d.unfinished = null;
+  const still = new Set(d.comments);
+  const left = values.comments.filter((/** @type {any} */ _c, /** @type {number} */ i) => still.has(drafted[i]));
+  return sendInParts(d, { ...values, comments: left }, sendOne, setError, revision);
+}
+
+/**
  * Sends comments as parts of one send: a new one, or the send under way, whose parts number on from those that landed
- * (its next), so no part is ever numbered as one the server has, with other comments. Whether every part went.
+ * (its next). Whether every part went, or 'other' when the server has a part by its number with other comments.
  * @param {any} d @param {any} values @param {any[]} drafted  the draft’s comments it sends, as values.comments has them
  * @param {{ send: string, of: number, next: number } | null} going
- * @param {(values: any, setError: (m: string | null) => void, only?: Set<any>) => Promise<any>} sendOne
+ * @param {(values: any, setError: (m: string | null, fields?: any, code?: string) => void, only?: Set<any>) => Promise<any>} sendOne
  * @param {(m: string | null) => void} setError @param {number} revision
  */
 async function sendParts(d, values, drafted, going, sendOne, setError, revision) {
@@ -57,6 +73,7 @@ async function sendParts(d, values, drafted, going, sendOne, setError, revision)
     const [from, to] = [k * SEND_PART, (k + 1) * SEND_PART];
     const last = n === of;
     let failed = false;
+    let other = false;
     const part = {
       ...values,
       verdict: last ? values.verdict : 'comment',
@@ -66,12 +83,17 @@ async function sendParts(d, values, drafted, going, sendOne, setError, revision)
     };
     await sendOne(
       part,
-      (m) => {
-        failed ||= Boolean(m);
-        setError(m);
+      (m, _fields, code) => {
+        // Refused as a part the server has with other comments: what’s left goes anew, with nothing to show (#2217).
+        if (code === 'part-other') other = true;
+        else {
+          failed ||= Boolean(m);
+          setError(m);
+        }
       },
       new Set(drafted.slice(from, to)),
     );
+    if (other) return 'other';
     if (failed) return false;
     d.unfinished.next = n + 1;
   }

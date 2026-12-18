@@ -137,3 +137,37 @@ test('9.7 comments written since a send stopped go in its parts left, when they 
   assert.equal(new Set(sent.map((v) => v.part.send)).size, 1, 'one send');
   assert.equal(d.comments.length, 0);
 });
+
+test('9.7 a part that landed unanswered and changed since is refused as other, and what’s left goes as a new send, none lost', async () => {
+  const d = /** @type {any} */ ({ comments: Array.from({ length: 450 }, (_v, i) => note(i)), verdict: 'request_changes' });
+  /** @type {Map<string, string>} */
+  const stored = new Map();
+  const texts = new Set();
+  let lose = true;
+  /** As the server does: a part kept by its send and number, the same again taken with nothing added, another refused. */
+  const one = async (/** @type {any} */ v, /** @type {any} */ said, /** @type {Set<any>} */ only) => {
+    const key = v.part ? `${v.part.send}/${v.part.n}` : null;
+    const words = JSON.stringify(v.comments);
+    if (key && stored.has(key) && stored.get(key) !== words) return said('Sent before with other comments.', undefined, 'part-other');
+    if (key && !stored.has(key)) stored.set(key, words);
+    for (const c of v.comments) texts.add(c.text);
+    // Part 2 lands, and its answer is lost: the page can’t tell it did.
+    if (v.part?.n === 2 && lose) {
+      lose = false;
+      return said('The connection dropped.');
+    }
+    d.comments = only ? d.comments.filter((/** @type {any} */ c) => !only.has(c)) : [];
+  };
+  const values = () => ({ verdict: d.verdict, comments: d.comments.map((/** @type {any} */ c) => ({ ...c })), settles: [] });
+  const all = d.comments.map((/** @type {any} */ c) => c.text);
+  await sendInParts(d, values(), one, () => {}, 1);
+  d.comments.splice(0, 1);
+  await sendInParts(d, { ...values(), verdict: verdictOf(d, false) }, one, () => {}, 1);
+  assert.equal(d.comments.length, 0, 'it ends: the draft is sent');
+  assert.equal(d.unfinished, null);
+  assert.deepEqual(
+    all.filter((t) => t !== 'Note 200.' && !texts.has(t)),
+    [],
+    'no comment is lost',
+  );
+});

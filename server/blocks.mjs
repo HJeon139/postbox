@@ -185,7 +185,9 @@ function submitReview(rt, threadId, itemId, answer) {
       const stored = partStored(it, values ?? {});
       if (stored === 'same') return { says: { ok: true, voice: 'That part of the review was in already.' } };
       if (stored === 'other')
-        throw httpError(409, 'Nothing was added: this part of your review was sent before with other comments. Reload the page, and send your review again.');
+        throw Object.assign(httpError(409, 'Nothing was added: this part of the review was sent before with other comments. Send what’s left as a new send.'), {
+          code: 'part-other',
+        });
       const { event: said, voice, patch } = answered(rt, threadId, it, answer);
       // A part before a send’s last is stored and told to no one: the last asks whoever is next, for the whole send (#2217).
       const early = isEarlyPart(said.values);

@@ -113,7 +113,8 @@ async function submit(item, ctx, action, values, setError, only) {
     // With no status the server never answered, as when the page is left: the send may have landed, so it’s kept as sent.
     if (e.status) keep();
     // A refusal for a revision the page hasn’t drawn yet says so; the new version, with its notice, replaces it as it arrives.
-    setError(e.message, e.fieldErrors);
+    // A code says what the refusal was to what sent it: a long review’s part the server has with other comments (#2217).
+    setError(e.message, e.fieldErrors, e.code);
   }
 }
 

@@ -264,7 +264,10 @@ test('9.7 a part numbered as one the review has, with other comments, is refused
   const id = s.item().id;
   await s.rt.act(s.t.id, id, 'submit', partOf(1, 2));
   const other = { ...partOf(1, 2), comments: [note(900)] };
-  await assert.rejects(async () => s.rt.act(s.t.id, id, 'submit', other), /sent before with other comments/);
+  await assert.rejects(
+    async () => s.rt.act(s.t.id, id, 'submit', other),
+    (/** @type {any} */ e) => e.status === 409 && e.code === 'part-other' && /sent before with other comments/.test(e.message),
+  );
   assert.equal(reviewItem(s.rt, s.t.id, s.rt.store.item(s.t.id, id)).block.threads.length, 60, 'nothing added, and nothing said to be');
   assert.equal((await s.rt.act(s.t.id, id, 'submit', partOf(1, 2))).ok, true, 'the same part again is taken');
 });
