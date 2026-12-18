@@ -328,8 +328,8 @@ Built, 17 December 2026: [`architecture/review-threads.md`](architecture/review-
 | 9.3 | The link is slow, or fails | the button says it’s loading, then that it failed, with a retry; what’s drawn stays | New |
 | 9.4 | Threads finish, reopen or go while the person pages | each is drawn once, where it is now | Design |
 | 9.5 | The 51st comment in a thread, the 201st open thread, the 1,001st thread | taken | Ruling |
-| 9.6 | The person sends 1,000 comments | all are stored; the author’s one turn gets the first 50 and how to read on; the verdict counts once, with the last | New |
-| 9.7 | The tab closes during that send | each part arrived whole or not at all; what didn’t is still a draft, and sending again adds none twice | New |
+| 9.6 | The person sends 1,000 comments | all are stored; the author’s one turn gets up to 50 of them, within 16,000 characters, and how to read on, the same length however many parts; the verdict counts once, with the last | New |
+| 9.7 | The tab closes during that send, and the person writes or deletes comments before it goes on | each part arrived whole or not at all; what didn’t is still a draft, and goes on numbered from the parts that landed; none is lost, and sending again adds none twice | New |
 | 9.8 | A draft of 1,000 comments, and a reload | all are there | New |
 | 9.9 | An agent reads a long review | a page, and how to read the next | Design |
 | 9.10 | A cursor is nonsense, or from another review | refused, with nothing read | Design |
@@ -344,4 +344,4 @@ Each lands with the pull request named, and the owner sees the new words first.
 |---|---|---|
 | “The right pane holds the conversation’s side views” | its starting width | 1 |
 | “Postbox keeps its data in a log of events” | a review’s comments have a file of their own | 7 |
-| “When you act in a block, the agent gets one event” | a long review’s event carries 50 comments and how to read the rest | 9 |
+| “When you act in a block, the agent gets one event” | a long review’s event carries up to 50 comments and how to read the rest | 9 |
