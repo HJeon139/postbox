@@ -4,9 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
+import { codexConfigArgs } from '../../server/adapters/codex.mjs';
 import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
-import { setup, until } from './child-room.mjs';
+import { ADVISOR_MS, ASK_MAX } from '../../server/adapters/try-run.mjs';
+import { SENDING } from '../../shared/limits.mjs';
+import { sessionOf, setup, until } from './child-room.mjs';
 
 /** What each harness lists. @type {Record<string, string[]>} */
 const LISTS = {
@@ -103,4 +107,63 @@ test('a harness that lists no strong model, or can’t list, answers on its own 
   const said = await asked(r, { question: 'Q' });
   assert.match(said.message, /Codex with its own model/);
   assert.equal(r.asks[0].model, null);
+});
+
+test('the advisor is never the agent’s own vendor, though another harness lists its models', async () => {
+  // Antigravity lists Claude’s models as well as Gemini’s: a Claude agent’s advisor there was Claude Opus.
+  const r = setup({ harnesses: { 'claude-code': CLAUDE_CODE_CAPABILITIES, 'antigravity-cli': AGY_CAPABILITIES } });
+  /** @type {any[]} */
+  const asks = [];
+  /** @type {any} */ (r.rt).adapters.models = {
+    list: async () => ({ models: ['claude-opus-9-0-thinking', 'gemini-9-pro'] }),
+    tries: {
+      ask: async (/** @type {string} */ backend, /** @type {any} */ _h, /** @type {any} */ model) => (asks.push({ backend, model }), { text: 'Fine.' }),
+    },
+  };
+  const said = await asked(r, { question: 'Q' });
+  assert.equal(said.ok, true, said.message);
+  assert.equal(asks[0].backend, 'antigravity-cli');
+  assert.doesNotMatch(String(asks[0].model), /claude|opus/);
+});
+
+test('a Codex agent asks Claude’s strongest family first, not the newest number', async () => {
+  const r = setup({ harnesses: { codex: CODEX_CAPABILITIES, 'claude-code': CLAUDE_CODE_CAPABILITIES } });
+  /** @type {any[]} */
+  const asks = [];
+  /** @type {any} */ (r.rt).adapters.models = {
+    list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    tries: {
+      ask: async (/** @type {string} */ backend, /** @type {any} */ _h, /** @type {any} */ model) => (asks.push({ backend, model }), { text: 'Fine.' }),
+    },
+  };
+  await asked(r, { question: 'Q' });
+  assert.deepEqual(asks, [{ backend: 'claude-code', model: 'claude-fable-8-2' }]);
+});
+
+test('a question too long to send isn’t asked, and a long answer says where it was cut', async () => {
+  const r = room(async () => ({ text: 'z'.repeat(ASK_MAX) }));
+  assert.equal((await asked(r, { question: 'Q', context: 'x'.repeat(SENDING.message + 1) })).ok, false);
+  assert.equal(r.asks.length, 0);
+  const said = await asked(r, { question: 'Q' });
+  assert.match(said.message, /\[Cut at 40,000 characters\.\]$/);
+});
+
+test('the person’s Stop on the asking turn stops the advisor too', async () => {
+  /** @type {AbortSignal | null} */
+  let seen = null;
+  const r = room((_b, _m, _a, stop) => {
+    seen = stop;
+    return new Promise((done) => stop.addEventListener('abort', () => done({ why: 'Stopped.' })));
+  });
+  r.play.planner.unshift(async (/** @type {any} */ c) => {
+    await c.tools.ask_advisor({ question: 'Q' });
+  });
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  await until(() => seen, 'the ask');
+  r.rt.stop(sessionOf(r, 'planner').id, { by: 'you' });
+  await until(() => /** @type {any} */ (seen).aborted, 'the advisor to stop');
+});
+
+test('Codex on this computer waits for the advisor longer than its own 60 seconds', () => {
+  assert.ok(codexConfigArgs('http://127.0.0.1:1/mcp').includes(`mcp_servers.postbox.tool_timeout_sec=${ADVISOR_MS / 1000 + 60}`));
 });

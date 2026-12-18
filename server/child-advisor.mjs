@@ -5,7 +5,7 @@
 // (server/model-try.mjs), on the sign-in the person already has, here or on the agent’s host.
 
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
-import { ASK_MAX } from './adapters/try-run.mjs';
+import { ADVISOR_MS, ASK_MAX } from './adapters/try-run.mjs';
 import { runsWhere } from './child-harness.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { familyModel } from './child-small.mjs';
@@ -20,11 +20,20 @@ const ADVISORS = ['codex', 'claude-code', 'antigravity-cli'];
  */
 const STRONG = [['fable'], ['opus'], ['astra']];
 
-/** Whose models each harness runs: the advisor is another vendor’s (the owner: “e.g. gpt for claude”). */
+/** Whose models each harness runs by default: the advisor is another vendor’s (the owner: “e.g. gpt for claude”). */
 const VENDOR = /** @type {Record<string, string>} */ ({ 'claude-code': 'Anthropic', 'kiro-cli': 'Anthropic', codex: 'OpenAI', 'antigravity-cli': 'Google' });
 
-/** How long an agent’s call waits for the answer. */
-export const ADVISOR_MS = 3 * 60_000;
+/**
+ * Whose model an id names, by the vendor’s own words for its models, or '' for one it can’t tell. A harness may list
+ * another vendor’s models too, as Antigravity lists Claude’s, so its own vendor isn’t enough.
+ * @param {string} id
+ */
+const vendorOf = (id) => {
+  const low = id.toLowerCase();
+  if (['claude', 'fable', 'opus', 'sonnet', 'haiku'].some((w) => low.includes(w))) return 'Anthropic';
+  if (['gpt', 'astra', 'luna', 'terra', 'codex'].some((w) => low.includes(w))) return 'OpenAI';
+  return low.includes('gemini') ? 'Google' : '';
+};
 
 /** @param {boolean} ok @param {string} message */
 const answer = (ok, message) => ({ ok, message });
@@ -57,6 +66,7 @@ const promptOf = (question, context) =>
  * @param {{ question?: unknown, context?: unknown }} args
  */
 export async function askAdvisor(rt, sessionId, turn, { question, context } = {}) {
+  if (!turn) return answer(false, 'Ask the advisor from your turn.'); // between turns, nothing would stop it with the turn
   const ask = String(question ?? '').trim();
   if (!ask) return answer(false, 'Say what you want advice on, in `question`.');
   const given = context == null ? '' : String(context);
@@ -69,8 +79,9 @@ export async function askAdvisor(rt, sessionId, turn, { question, context } = {}
   const tries = rt.adapters.models?.tries;
   if (!tries) return answer(false, 'Postbox can’t run an advisor here. Go on without one.');
   const low = quotaFirst(rt, on.backend, persona, { sessionId, turnId: turn.id, task: ask });
-  if (low) return answer(false, low.replace('No agent started.', 'Not asked.').replace('start it', 'ask'));
-  const model = await familyModel(rt, on.backend, persona, STRONG, 'high');
+  if (low) return answer(false, low.replace(/^No agent started([.,])/, 'Not asked$1').replace('start it', 'ask'));
+  const own = VENDOR[persona.backend];
+  const model = await familyModel(rt, on.backend, persona, STRONG, 'high', (id) => vendorOf(id) !== own);
   const late = AbortSignal.timeout(ADVISOR_MS);
   const stop = AbortSignal.any([turn.abort.signal, late]);
   const { text, why } = await tries.ask(on.backend, persona.remote?.hostId ?? null, model, { prompt: promptOf(ask, given), effort: 'high' }, stop);
