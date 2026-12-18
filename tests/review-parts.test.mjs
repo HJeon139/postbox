@@ -3,11 +3,12 @@
 // rest are read. A send whose last part never comes is let go by the person’s next send there.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { busyHook } from '../server/busy-nudge.mjs';
 import { takeable } from '../server/entry-held.mjs';
 import { newerElsewhere } from '../server/newer-waiting.mjs';
+import { armStall } from '../server/review-stall.mjs';
 import { clockAction } from '../server/run-clock.mjs';
 import { waitingText } from '../server/waiting-list.mjs';
 import { buildEvent } from '../shared/events.mjs';
@@ -213,6 +214,29 @@ test('9.7 a part that waits arms a wake for when the send would stall, so nothin
     await s.settle();
   }
   assert.equal(sends(s).length, 1);
+});
+
+test('9.7 a stall wake that fires before the send has stalled waits for the stall, so the send still goes', async () => {
+  const s = setup();
+  await s.rt.act(s.t.id, s.item().id, 'submit', partOf(1, 2));
+  await s.settle();
+  const [part] = s.rt.delivery.waiting(s.author.id);
+  // Node’s timers can fire up to 1 ms before Date.now() reaches the time they were set for. On a mock clock whose
+  // Date reads 1 ms behind its timers while the wake comes due, that early fire is certain.
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: part.at });
+  const now = Date.now;
+  try {
+    armStall(s.rt, s.author.id, part.at);
+    Date.now = () => now() - 1;
+    mock.timers.tick(STALL_MS);
+    Date.now = now;
+    mock.timers.tick(1);
+  } finally {
+    Date.now = now;
+    mock.timers.reset();
+  }
+  await s.settle();
+  assert.equal(sends(s).length, 1, 'let go once it stalled');
 });
 
 test('9.7 a send let go at 10 minutes and then resumed is held anew, wakes once at its last part, and isn’t told it’s a part', async () => {
