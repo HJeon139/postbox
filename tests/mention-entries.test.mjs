@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import * as arrange from './arrange.mjs';
 import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
+import { UNTIL_MS } from './until-turns.mjs';
 
 const LIMIT = 50_000;
 /** A reply that @-mentions beta, with characters a careless check would mangle, padded to n characters. */
@@ -62,7 +63,8 @@ test('a reply past what one message carries still reaches the agent it mentions,
 
 /** Waits until a condition holds, or fails naming what it waited for. */
 async function until(ok, what) {
-  for (let i = 0; i < 400 && !ok(); i++) await sleep(5);
+  const end = performance.now() + UNTIL_MS; // real time, not a count of polls a loaded runner outlasts
+  while (!ok() && performance.now() < end) await sleep(5);
   assert.ok(ok(), `waited for ${what}`);
 }
 
