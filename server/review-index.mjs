@@ -89,6 +89,8 @@ export class ReviewIndex {
   #key = 0;
   /** The highest “region N” any thread was ever on: an app review’s next region is past it. */
   regions = 0;
+  /** The threads on a region of an app that are still on it: what a new comment’s region is named among (#856, #2217). @type {Set<Thread>} */
+  onRegions = new Set();
 
   /** Each list’s key order, made as it’s first read, and kept up as threads join it. @type {Map<Map<string, Thread>, KeyOrder>} */
   #orders = new Map();
@@ -170,8 +172,15 @@ export class ReviewIndex {
     this.threads.set(t, thread);
     this.#put(this.open, thread);
     this.#named(p);
+    this.#onRegion(thread);
     this.#count(thread, 1);
     return thread;
+  }
+
+  /** Keeps a thread among those on a region while it’s on one. @param {Thread} thread */
+  #onRegion(thread) {
+    if (thread.place.region && !thread.gone) this.onRegions.add(thread);
+    else this.onRegions.delete(thread);
   }
 
   /** Keeps the highest “region N” a place names. @param {Place | undefined} place */
@@ -187,6 +196,7 @@ export class ReviewIndex {
     this.#count(thread, -1);
     thread.gone = goneAfter(thread, change);
     const { status: s } = Object.assign(thread, changed(thread, change));
+    this.#onRegion(thread);
     this.#count(thread, 1);
     if (s === was || (isOpen(s) && isOpen(was))) return;
     this.#listOf(thread, was).delete(thread.id);

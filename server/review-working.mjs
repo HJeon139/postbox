@@ -75,7 +75,7 @@ export async function workingThreads(index, names, now, words) {
 export const restOf = (index, isApp) => ({
   threads: index.threads.size,
   has: (id) => index.threads.has(id),
-  regions: isApp ? [...index.threads.values()].flatMap((t) => (t.place.region && !t.gone ? [t.place] : [])) : [],
+  regions: isApp ? [...index.onRegions].map((t) => t.place) : [],
 });
 
 /** The region a new comment on an app is on, by its name among them all. @param {any} c @param {Rest} rest @param {any[]} threads  as the rule has them by now */

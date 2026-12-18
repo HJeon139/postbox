@@ -7,6 +7,7 @@ import { readMessage as hostRead } from '../server/remote/host/broker-reading.mj
 import { cursorOf, cursorText, NoPage } from '../server/review-cursor.mjs';
 import { reviewPage } from '../server/review-paged.mjs';
 import { keysBelow } from '../server/review-pages.mjs';
+import { restOf } from '../server/review-working.mjs';
 import { readAll } from './review-read-all.mjs';
 import { setup } from './review-rereview-fixture.mjs';
 import { AT, add, replies, room, starts } from './review-store-fixture.mjs';
@@ -208,5 +209,25 @@ test('5.8, #2217 a page looks at its own threads, from the newest, not at every 
   assert.equal(new Set(page.entries.map((e) => e.id)).size, 100);
   assert.equal(page.entries[0].id, 't9999');
   assert.ok(looked <= 110, `${looked} threads looked at for two pages`);
+  await store.close();
+});
+
+test('#2217 what an app review’s change asks of its regions comes from the index’s regions, not from every thread', async () => {
+  const { store, reviews } = await room();
+  const region = { x: 0, y: 0, w: 1, h: 1, width: 10, height: 10, version: 1 };
+  await add(reviews, ...Array.from({ length: 300 }, (_v, i) => starts(`t${i}`, 'x')), starts('r1', 'Here.', { p: { anchor: 'region 1', region } }));
+  await add(reviews, starts('r2', 'There.', { p: { anchor: 'region 2', region: { ...region, x: 5 } } }), change('r2', { s: 'outdated', x: ['gone', 0] }));
+  await reviews.page(...AT, (index) => {
+    index.threads.values = () => {
+      throw new Error('every thread was read');
+    };
+    const rest = restOf(index, true);
+    assert.deepEqual(
+      rest.regions.map((/** @type {any} */ p) => p.anchor),
+      ['region 1'],
+    );
+    assert.equal(restOf(index, false).regions.length, 0);
+    return { entries: [], next: null };
+  });
   await store.close();
 });
