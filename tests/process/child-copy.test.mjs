@@ -4,6 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
+import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
 import { setup, start, until } from './child-room.mjs';
 
 /** A room whose @critic has instructions of its own and a tool @planner lacks. */
@@ -112,4 +114,49 @@ test('a blank agent is left out, and a padded name still finds the agent', async
   assert.equal(found.ok, true, found.message);
   await padded.gone();
   assert.equal(padded.line().copyOf, 'critic');
+});
+
+test('a temporary agent that names itself is refused: it has no instructions to copy', async () => {
+  const r = room();
+  /** @type {any} */
+  let said;
+  r.play.child.push(async (/** @type {any} */ c) => {
+    said = await c.tools.start_agent({ task: 'Again', agent: c.persona.handle });
+    c.text('Done.');
+  });
+  await asked(r, {});
+  await until(() => said, 'its own call');
+  assert.equal(said.ok, false);
+  assert.match(said.message, /You’re a temporary agent, with no instructions to copy/);
+  await r.gone();
+});
+
+test('a temporary agent in the room isn’t one to copy, and isn’t offered', async () => {
+  const r = room();
+  let finish = () => {};
+  r.play.child.push(async (/** @type {any} */ c) => {
+    await new Promise((go) => {
+      finish = () => go(undefined);
+    });
+    c.text('Done.');
+  });
+  await asked(r, {});
+  const first = await until(() => r.child(), 'the first child');
+  const said = await asked(r, { agent: first.handle });
+  assert.equal(said.ok, false);
+  assert.match(said.message, new RegExp(`no agent called ${first.handle} in this room`));
+  assert.doesNotMatch(said.message.split('Name one of')[1] ?? '', new RegExp(first.handle));
+  finish();
+  await r.gone();
+});
+
+test('the harness is checked against what the copy may do, not what the copied agent may', async () => {
+  // @critic may use the shell, which Codex needs on, but @planner may not: a copy started on Codex would have it.
+  const r = setup({ harnesses: { 'claude-code': CLAUDE_CODE_CAPABILITIES, codex: CODEX_CAPABILITIES } });
+  const critic = /** @type {any} */ (Object.values(r.store.state.personas).find((/** @type {any} */ p) => p.handle === 'critic'));
+  r.rt.personas.update(critic.id, { tools: ['shell', 'web.fetch'] });
+  r.rt.personas.update(r.planner.id, { tools: ['web.fetch'] });
+  const said = await asked(r, { agent: 'critic', harness: 'codex' });
+  assert.equal(said.ok, false);
+  assert.match(said.message, /Codex can’t turn off a tool that’s off for you/);
 });
