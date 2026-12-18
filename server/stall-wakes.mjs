@@ -6,9 +6,8 @@
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { roomLine, STALL_MS } from '../shared/room-line.mjs';
 
-/** How often Postbox looks for a stalled room, and the oldest quiet gap still woken (stops upgrade/restart floods). */
+/** How often Postbox looks for a stalled room. */
 const STALL_POLL_MS = 60_000;
-const MAX_STALL_AGE = 2 * 60 * 60_000;
 
 /** What a block looked like when Postbox woke its agent for it: a wake waits for any change to its steps or title. @param {any} it */
 const stampOf = (it) => JSON.stringify([it.block.title ?? '', it.block.steps.map((/** @type {any} */ s) => [s.id, s.state])]);
@@ -67,13 +66,13 @@ function wakeFor(rt, family, now) {
   const sessions = [...ids].map((id) => rt.store.pending.session(id)).filter((/** @type {any} */ se) => se && !se.retiredFork);
   const lists = family.map((x) => ({ threadId: x.id, items: rt.store.pending.items(x.id) }));
   // Nothing has happened for 10 minutes before any item is walked: an active room, or one already stalled before
-  // startup or older than MAX_STALL_AGE, costs nothing here.
+  // startup, costs nothing here.
   const lastAt = Math.max(0, ...lists.map((l) => l.items.at(-1)?.at ?? 0)) || null;
   const last = Math.max(lastAt ?? 0, ...sessions.map((/** @type {any} */ se) => se.finishedAt ?? 0));
   const quiet = now - last;
   const booted = startedAt.get(rt);
   const quick = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
-  if (quick.kind !== 'quiet' || quiet < STALL_MS || quiet > MAX_STALL_AGE || (booted !== undefined && last + STALL_MS <= booted)) return null;
+  if (quick.kind !== 'quiet' || quiet < STALL_MS || (booted !== undefined && last + STALL_MS <= booted)) return null;
   // The conversation’s own blocks first, then each child thread’s, oldest first within each, from the mark index.
   const open = lists.flatMap((l) => markedItemsOf(l.items, 'progress').map((it) => ({ it, threadId: l.threadId })));
   const owner = (/** @type {any} */ it) => {

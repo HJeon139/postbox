@@ -122,7 +122,9 @@ test('an old room on upgrade or already stalled at watchStalls start wakes no on
   const block = { id: 'plan-old', type: 'progress', version: 1, title: 'Old plan', fallback: 'Old plan', steps: steps('stalled') };
   const ago = Date.now() - 30 * 24 * 60 * MIN;
   arrange.post(old.rt, old.t.id, { kind: 'block', sessionId: old.alpha.id, handle: 'alpha', valid: true, block, at: ago });
+  watchStalls(old.rt);
   assert.equal(checkStalls(old.rt, Date.now()).length, 0, 'a 30-day-old room is not woken on upgrade');
+  stopStalls(old.rt);
 
   const restarted = setup();
   const recent = Date.now() - 15 * MIN;
