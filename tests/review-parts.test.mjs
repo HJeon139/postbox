@@ -203,3 +203,33 @@ test('9.7 a part that waits arms a wake for when the send would stall, so nothin
   await s.settle();
   assert.equal(sends(s).length, 1);
 });
+
+test('9.7 a send let go at 10 minutes and then resumed is held anew, wakes once at its last part, and isn’t told it’s a part', async () => {
+  const s = setup();
+  let now = Date.now();
+  s.rt.delivery.now = () => now;
+  const id = s.item().id;
+  await s.rt.act(s.t.id, id, 'submit', partOf(1, 3, 'request_changes'));
+  const { at } = s.rt.delivery.waiting(s.author.id)[0];
+  now = at + STALL_MS;
+  s.rt.delivery.wake(s.author.id);
+  await s.settle();
+  assert.equal(sends(s).length, 1, 'part 1, let go');
+  // The review opened again, minutes later by the clock its parts are stamped with: the page sends the rest as the
+  // same send, numbered on.
+  s.rt.delivery.now = () => Date.now();
+  await s.rt.act(s.t.id, id, 'submit', partOf(2, 3, 'request_changes'));
+  await s.settle();
+  assert.equal(sends(s).length, 1, 'held anew');
+  await s.rt.act(s.t.id, id, 'submit', partOf(3, 3, 'request_changes'));
+  await s.settle();
+  assert.equal(sends(s).length, 2, 'once, at its last part');
+  const rest = sends(s)[1].message;
+  assert.equal([...(rest.earlier ?? []), rest.event].length, 2);
+  assert.doesNotMatch(formatMessage(rest), /of the person’s send; the rest didn’t come/);
+  const mine = (s.rt.store.item(s.t.id, id).reviews ?? []).filter((/** @type {any} */ r) => r.person && r.verdict);
+  assert.deepEqual(
+    mine.map((/** @type {any} */ r) => r.verdict),
+    ['request_changes'],
+  );
+});
