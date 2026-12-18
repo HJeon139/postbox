@@ -3,8 +3,9 @@
 export const CHILD_PENDING = {
   // Temporary agents (#1614): who is one, whose, and what it may do, all decide a start, a close or a turn’s grant, and
   // each may have been made, changed or removed behind a held commit.
-  // Which children wait for a place, and their lines, decide which starts (child-queue.mjs).
-  'child-queue.mjs': ['showWaiting', 'startWaiting'],
+  // Which children wait for a place, and their lines, decide which starts (child-queue.mjs); a mention of one that waits
+  // starts it, whose session and record may be new behind a held commit.
+  'child-queue.mjs': ['showWaiting', 'startOne', 'listenWokenWaiting', 'listenWokenWaiting'],
   'child-close.mjs': [
     'settleChild',
     'settleChild',

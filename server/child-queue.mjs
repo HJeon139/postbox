@@ -5,6 +5,9 @@
 //
 // Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it. A waiting
 // child is in the room, with its worktree, its line and its row, and its task waits in its record until a place frees.
+// Two never wait: Postbox’s own helper, which answers the person for a busy agent (busy-handover.mjs) and changes no
+// files, and a waiting child that an @-mention wakes, since a mention always wakes its agent (the owner, 26 November
+// 2026): its task goes first in that turn.
 
 import { children } from './child-grants.mjs';
 import { hostOf } from './remote/placement.mjs';
@@ -35,12 +38,13 @@ const heldOn = (rt, computer) => children(rt).filter((c) => computerOf(c.persona
 /**
  * A new child’s task: sent now, or kept in its record until a place frees. Returns how many wait before it, or null when
  * it’s sent. @param {any} rt @param {any} se  the child’s session @param {any} persona  the child’s
- * @param {{ threadId: string, itemId?: string, text?: string, from: string }} task  its parent’s message, or Postbox’s words @returns {number | null}
+ * @param {{ threadId: string, itemId?: string, text?: string, from: string }} task  its parent’s message, or Postbox’s words
+ * @param {boolean} [now]  Postbox’s own helper, which answers the person and never waits @returns {number | null}
  */
-export function sendTask(rt, se, persona, task) {
+export function sendTask(rt, se, persona, task, now = false) {
   const computer = computerOf(persona);
   const ahead = waiting(rt).filter((c) => computerOf(c.persona) === computer).length;
-  if (!ahead && heldOn(rt, computer) < CHILDREN_AT_ONCE) {
+  if (now || (!ahead && heldOn(rt, computer) < CHILDREN_AT_ONCE)) {
     rt.delivery.send({ sessionId: se.id, source: 'task', ...task });
     return null;
   }
@@ -72,15 +76,37 @@ export function startWaiting(rt) {
   let started = false;
   for (const { se, persona } of waiting(rt)) {
     if (heldOn(rt, computerOf(persona)) >= CHILDREN_AT_ONCE) continue;
-    const { at: _at, ...task } = persona.child.queued;
-    rt.personas.markChild(persona.id, { queued: null });
-    const { topicId, lineId } = persona.child;
-    if (lineId && rt.store.pending.item(topicId, lineId)) rt.threads.patchItem(topicId, lineId, { state: 'working', ahead: null });
-    rt.delivery.send({ sessionId: se.id, source: 'task', ...task });
+    startOne(rt, se, persona);
     started = true;
   }
   if (started) showWaiting(rt);
 }
+
+/**
+ * A waiting child starts: its task is sent as of when it began to wait, so it leads the turn that takes it.
+ * @param {any} rt @param {any} se @param {any} persona
+ */
+function startOne(rt, se, persona) {
+  const { at, ...task } = persona.child.queued;
+  rt.personas.markChild(persona.id, { queued: null });
+  const { topicId, lineId } = persona.child;
+  if (lineId && rt.store.pending.item(topicId, lineId)) rt.threads.patchItem(topicId, lineId, { state: 'working', ahead: null });
+  rt.delivery.send({ sessionId: se.id, source: 'task', ...task, at });
+}
+
+/**
+ * An @-mention wakes a waiting child, as it wakes any agent: it starts now, past the cap, with its task first in that
+ * turn. Added before the inbox’s listeners (turn-end-listeners.mjs), so the task is there when the turn takes entries.
+ * @param {any} rt
+ */
+export const listenWokenWaiting = (rt) =>
+  rt.bus.on('entry.waiting', (/** @type {any} */ { sessionId }) => {
+    const se = rt.store.pending.session(sessionId);
+    const persona = se && rt.store.pending.persona(se.personaId);
+    if (!persona?.child?.queued || rt.delivery.leaving.has(sessionId)) return;
+    startOne(rt, se, persona);
+    showWaiting(rt);
+  });
 
 /** Its first turn has ended: it no longer holds a place (child-close.mjs, as a turn ends). @param {any} rt @param {any} persona */
 export function firstTurnOver(rt, persona) {

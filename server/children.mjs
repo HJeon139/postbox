@@ -200,7 +200,7 @@ function begin(rt, { entry, se, parent, conv, turn, name, text, model, small, ba
     ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}),
   });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
-  const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }));
+  const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }), byPostbox);
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`

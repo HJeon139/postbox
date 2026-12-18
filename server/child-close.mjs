@@ -6,7 +6,7 @@ import { parseMentions } from '../shared/text.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
 import { closeAt } from './child-places.mjs';
-import { CHILDREN_AT_ONCE, firstTurnOver, startWaiting } from './child-queue.mjs';
+import { CHILDREN_AT_ONCE, firstTurnOver, listenWokenWaiting, startWaiting } from './child-queue.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
@@ -280,13 +280,15 @@ export function listenChildren(rt) {
  * Before the inbox hears a turn ended: a child whose task is over starts no turn for a message that waited, such as its
  * parent’s “I started @brisk-otter”. @param {any} rt
  */
-export const listenTasksOver = (rt) =>
-  rt.bus.on('turn.ended', (/** @type {any} */ { turn, se }) => {
+export const listenTasksOver = (rt) => {
+  listenWokenWaiting(rt);
+  return rt.bus.on('turn.ended', (/** @type {any} */ { turn, se }) => {
     const persona = rt.store.pending.persona(se.personaId);
     if (persona?.child) noteWrote(rt, turn, persona);
     firstTurnOver(rt, persona);
     settleChild(rt, se.id);
   });
+};
 
 /** At the start, once what waited has gone on: a child whose task ended as Postbox stopped closes now. @param {any} rt */
 export function sweepChildren(rt) {
