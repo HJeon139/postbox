@@ -45,7 +45,7 @@ function whyNot(persona, turn) {
  * worktree; its result comes later, as an entry in the caller’s inbox (child-close.mjs).
  * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, tasks?: string[], model?: string, harness?: string, here?: boolean, message?: string }} args  here: in its parent’s folder
  *   itself, where what git ignores is too, such as installed packages; message: one that waits for its parent, to answer in its place
- * @param {{ byPostbox?: boolean, batch?: { id: string, index: number } | null }} [by]  byPostbox: Postbox starts it for an agent that
+ * @param {{ byPostbox?: boolean, batch?: { id: string, index: number, tasks: number } | null }} [by]  byPostbox: Postbox starts it for an agent that
  *   went on working (busy-handover.mjs), and may answer the person’s message, which still reaches the agent; batch: one of
  *   several started together, whose parent hears once (child-batch.mjs)
  */

@@ -216,12 +216,12 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 
 **Why.** A GPT parent started 10 children in a row, and each result cost it a turn ([#2417](https://github.com/HJeon139/postbox/issues/2417)): ten turns, each re-reading its context, to learn what one would have. Managed Agents’ workflow runs end once, with each thread’s outcome.
 
-- **`start_agent` takes `tasks`, a list, in place of `task`.** One child starts for each, all with the same `harness`, `model`, `agent` and `here`. The answer names them in the order of the tasks.
-- **Its parent hears once, when the last of them has ended,** in one entry that wakes it. It has each child’s end, in the order of the tasks: how it ended, what it said last and where its work is, as a single child’s result says each. A child of the batch that ends early wakes no one.
-- **A failed child doesn’t fail the batch.** The entry opens with what wasn’t covered: each task that failed, was stopped or was ended, and why, so the parent can start those again or do them itself.
-- **What’s ended so far is kept in the parent’s session record,** so a restart loses none, as a single result is a stored entry (`server/delivery.mjs`).
+- **`start_agent` takes `tasks`, a list, in place of `task`.** One child starts for each, all with the same `harness`, `model` and `here`. The answer names them in the order of the tasks.
+- **Its parent hears once, when the last of them has ended,** in one entry that wakes it. It has each child’s end, numbered as the tasks were given: how it ended, what it said last and where its work is, as a single child’s result says each. Each child’s words are cut to its share of one message (`SENDING.message`), with the id that reads the rest: ten long results would make a prompt past what a harness takes as an argument (128 KiB on Linux). A child of the batch that ends early wakes no one.
+- **A failed child doesn’t fail the batch.** The entry opens with what wasn’t covered: each task that failed, was stopped or was ended, and why, and any that never started, such as after a restart while the rest were starting, so the parent can start those again or do them itself.
+- **What’s ended so far is kept on each child’s line** (`held`), so a restart loses none, as a single result is a stored entry (`server/delivery.mjs`). The line also holds how many tasks there were, so one that never started is named.
 - **Each child’s line says how the batch stands:** “2 of 5” after its own state, as each ends. No phases: a line already says a child started, is at work or waits, and how it ended, which is what Managed Agents’ `created`, `phase_started` and the end of completed, stopped or error say.
-- **`stop_agent` ends one child of the batch,** and the batch still waits for the rest. Stop on the parent ends them all and wakes no one, as for one child.
+- **`stop_agent` ends one child of the batch,** and the batch still waits for the rest. Stop on the parent ends them all and wakes no one, as for one child. What had already ended still reaches it, as a notice its next turn reads, as each would have reached it alone.
 - **A batch can’t take a waiting `message`:** each answer of a handed message goes to who wrote it, not to the parent.
 - Each start counts toward the room’s loop guard, as one does now.
 

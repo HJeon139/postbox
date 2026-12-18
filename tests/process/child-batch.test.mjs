@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setup, sleep, start, until } from './child-room.mjs';
+import { SENDING } from '../../shared/limits.mjs';
+import { sessionOf, setup, sleep, start, until } from './child-room.mjs';
 
 /** The batch’s lines, in the order of their tasks. @param {any} r */
 const lines = (r) =>
@@ -56,7 +57,7 @@ test('several tasks start one agent each, and their parent is woken once, when t
     [3, 3, 3],
   );
   assert.ok(
-    lines(r).every((/** @type {any} */ l) => !l.said),
+    lines(r).every((/** @type {any} */ l) => !l.held),
     'what each said is no longer kept on its line',
   );
 });
@@ -87,13 +88,65 @@ test('stop_agent ends one of them, and the rest still end in one result', async 
   assert.match(r.results()[0], new RegExp(`Not covered: task 1, ${first.handle} \\(ended by you\\)`));
 });
 
-test('tasks can’t go with a waiting message, nor be empty', async () => {
+test('tasks can’t go with a waiting message, nor with task, nor be empty', async () => {
+  for (const [args, why] of /** @type {const} */ ([
+    [{ tasks: ['One'], message: 'x' }, /goes to one agent, in `task`/],
+    [{ tasks: ['One'], task: 'Two' }, /not both/],
+    [{ tasks: [] }, /none empty/],
+  ])) {
+    const r = setup();
+    const said = start(r, '', { task: undefined, ...args });
+    await until(() => said.message, 'the answer');
+    assert.equal(said.ok, false);
+    assert.match(said.message, why);
+  }
+});
+
+test('the result numbers each task as it was given, though one didn’t start, and names that one', async () => {
   const r = setup();
-  const said = start(r, '', { task: undefined, tasks: ['One'], message: 'x' });
-  await until(() => said.message, 'the answer');
-  assert.equal(said.ok, false);
-  const empty = setup();
-  const none = start(empty, '', { task: undefined, tasks: [] });
-  await until(() => none.message, 'the answer');
-  assert.equal(none.ok, false);
+  r.play.child.push(
+    async (/** @type {any} */ c) => c.text('Did one.'),
+    async () => {
+      throw new Error('broke');
+    },
+  );
+  start(r, '', { task: undefined, tasks: ['Task one', 'x'.repeat(SENDING.message + 1), 'Task three'] });
+  await until(() => r.results().length, 'the result');
+  const [text] = r.results();
+  assert.match(text, /Not covered: task 3, [\w-]+ \(failed: broke\); task 2 \(it didn’t start\)/);
+  assert.match(text, /## Task 3: /);
+  assert.doesNotMatch(text, /## Task 2/);
+});
+
+test('what had ended before the person stopped their parent reaches it without waking it', async () => {
+  const r = setup();
+  r.play.child.push(
+    async (/** @type {any} */ c) => c.text('Found it in a.txt.'),
+    (/** @type {any} */ c) => new Promise((_, no) => c.signal.addEventListener('abort', () => no(c.signal.reason))),
+  );
+  start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] });
+  await until(() => lines(r).length === 2 && lines(r)[0].state === 'done', 'the first to finish');
+  r.rt.stop(sessionOf(r, 'planner').id, { by: 'you' });
+  await until(() => !children(r).length, 'the other to stop');
+  const inbox = () => r.rt.delivery.inbox(sessionOf(r, 'planner').id).filter((/** @type {any} */ e) => /started together/.test(e.text ?? ''));
+  await until(() => inbox().length, 'what ended');
+  assert.equal(inbox()[0].source, 'notice', 'it wakes no one');
+  assert.match(inbox()[0].text, /Found it in a\.txt/);
+  assert.match(inbox()[0].text, /task 2, [\w-]+ \(stopped with you\)/);
+});
+
+test('each agent’s words are cut to its share of one message, with where the rest is', async () => {
+  const r = setup();
+  const long = 'y'.repeat(SENDING.message);
+  r.play.child.push(
+    async (/** @type {any} */ c) => c.text(long),
+    async (/** @type {any} */ c) => c.text('Short.'),
+  );
+  start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] });
+  const sent = () => r.rt.delivery.inbox(sessionOf(r, 'planner').id).find((/** @type {any} */ e) => e.source === 'result');
+  await until(sent, 'the result');
+  const { text } = sent();
+  assert.ok(text.length < SENDING.message + 2000, `${text.length} characters`);
+  assert.match(text, /y… \(cut; read_message \{ id: "it_\w+" \} has the rest\)/);
+  assert.match(text, /Short\./);
 });
