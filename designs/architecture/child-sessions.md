@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. **What’s next:** letting a child take a message that waits for its parent ([#2417](https://github.com/HJeon139/postbox/issues/2417)).
+**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. A child can take a message that waits for its parent ([#2417](https://github.com/HJeon139/postbox/issues/2417)). **What’s next** (17 December 2026): four features from Managed Agents’ orchestration, in “From Managed Agents’ orchestration”: fan-out with one result is built, then the advisor, the cap on children at once, and copies of room agents.
 
 ## Why
 
@@ -206,6 +206,58 @@ A child costs about what a subagent does. Measured on 15 December 2026 with Haik
 
 Without the redirect, an agent asked to “use a subagent” used its own, with `start_agent` in its tools (one run). That subagent worked in the person’s folder: it undid their uncommitted change and left the folder on another branch.
 
+## From Managed Agents’ orchestration
+
+On 17 December 2026 the owner chose four features of Claude Managed Agents’ multiagent orchestration to bring to every harness: fan-out with one result, an advisor, a cap on children at once, and copies of room agents. They didn’t choose session budgets or rubric-graded outcomes: review blocks and the weekly-quota notice cover part of those. Each is built in Postbox’s own code, so it works the same on Claude Code, Codex, Kiro and Antigravity, here and on a host. They’re built in this order, each its own pull request.
+
+**How they keep to [intent.md](../intent.md).** Each serves the loop: the team gets more done while the person is away, and none of them adds a card, a confirm or a notice that waits on the person (principle 8). The cap is the one limit, and it names what it protects against, a crash that was seen (“Function first”). A copy of a room agent can do no more than the agent that started it, as every temporary agent (“Subagents … need no approval”), and starts from its task, not anyone’s memory (principle 7). The advisor sees only what the agent passes it. On another vendor’s harness, as the owner chose, that text goes to that vendor, as a child’s task on that harness does today. Fan-out changes one row of intent.md, below.
+
+### Fan-out with one result
+
+**Why.** A GPT parent started 10 children in a row, and each result cost it a turn ([#2417](https://github.com/HJeon139/postbox/issues/2417)): ten turns, each re-reading its context, to learn what one would have. Managed Agents’ workflow runs end once, with each thread’s outcome.
+
+- **`start_agent` takes `tasks`, a list, in place of `task`.** One child starts for each, all with the same `harness`, `model`, `agent` and `here`. The answer names them in the order of the tasks.
+- **Its parent hears once, when the last of them has ended,** in one entry that wakes it. It has each child’s end, in the order of the tasks: how it ended, what it said last and where its work is, as a single child’s result says each. A child of the batch that ends early wakes no one.
+- **A failed child doesn’t fail the batch.** The entry opens with what wasn’t covered: each task that failed, was stopped or was ended, and why, so the parent can start those again or do them itself.
+- **What’s ended so far is kept in the parent’s session record,** so a restart loses none, as a single result is a stored entry (`server/delivery.mjs`).
+- **Each child’s line says how the batch stands:** “2 of 5” after its own state, as each ends. No phases: a line already says a child started, is at work or waits, and how it ended, which is what Managed Agents’ `created`, `phase_started` and the end of completed, stopped or error say.
+- **`stop_agent` ends one child of the batch,** and the batch still waits for the rest. Stop on the parent ends them all and wakes no one, as for one child.
+- **A batch can’t take a waiting `message`:** each answer of a handed message goes to who wrote it, not to the parent.
+- Each start counts toward the room’s loop guard, as one does now.
+
+### An advisor
+
+**Why.** An agent that wants a stronger model’s view starts a child, which takes a worktree, a first turn of about 41,000 tokens, and a turn of its own to read the result. Or it goes around Postbox: one ran `codex exec` in its shell for a second opinion (“Why”). Managed Agents’ advisor answers inside the tool call, so the agent keeps working.
+
+- **A new tool, `ask_advisor`, with a `question` and the `context` the agent passes.** The advisor sees only those two, not the conversation, the folder or the agent’s instructions.
+- **It runs one turn with no tools,** Postbox’s or its harness’s, and no saved session, as the Model field’s “Try it” does (`server/adapters/*-try.mjs`): here, or on the agent’s host. So it works on all four harnesses, with the sign-in each already has.
+- **Its model is another vendor’s strongest,** at high effort, on a harness other than the agent’s own (the owner, 17 December 2026: “strongest on any non-same harness. e.g. gpt for claude”). The agent can name the `harness`, any but its own that runs where it does. Left out, it’s the first of Codex, Claude Code and Antigravity that runs there and whose models aren’t the agent’s own vendor’s: a Claude Code or Kiro agent asks GPT, any other asks Claude. The models are kept in one table beside `small`’s (`server/child-harness.mjs`). With no other harness there, the tool says so.
+- **The answer is the tool’s answer,** and the agent goes on in the same turn. The call waits 3 minutes at most.
+- **A failed consultation never fails the turn.** The tool answers that the advisor couldn’t, and why, and to go on without it.
+- **Any agent consults it, a child too** (the owner, 17 December 2026), where Managed Agents lets only its main agent.
+- **Its tokens count against the same quota,** since it runs on the same sign-in. A harness nearly out is named first, as for a child (`server/child-quota.mjs`).
+- **It needs no card,** as a child doesn’t: it can do nothing, having no tools.
+
+### A cap on children at once
+
+**Why.** On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer. Children running `npm run check` or browser specs can do the same, and a batch makes ten at once easy. Managed Agents caps a run at 64 threads at once and a session at 25 children.
+
+- **At most 4 children have a turn running at once on one computer** (the owner, 17 December 2026), across every room, as browser runs here keep to 4 workers. Each host has its own 4, since its children run there.
+- **A start past it still answers at once,** with the child’s name, its worktree and its line. Its first turn waits until a place frees, first come first served, and its line and row say “waiting” with how many are ahead.
+- **Only a first turn waits.** A child that’s already started keeps going: its later turns, such as an answer to its question, aren’t held, or a child could wait on one that waits for it.
+- **A waiting child is ended as any,** by Stop, Remove, `stop_agent` or its parent’s Stop, and its parent hears that it never started.
+- **A restart keeps the order:** those still waiting wait again.
+
+### Temporary copies of room agents
+
+**Why.** A child has no instructions but its task, so an agent that wants `@critic`’s review of its work in a child has to retell what `@critic` is for, or wake `@critic`, which then holds the review in its own turns and session. Managed Agents can start a predefined agent, or a copy of itself (`{"type":"self"}`).
+
+- **`start_agent` takes `agent`, the name of a persona in the room, or its own.** The child runs with that persona’s instructions, harness, model and effort, unless `harness` or `model` says otherwise.
+- **Its tools are that persona’s, narrowed to its parent’s** (the owner, 17 December 2026), so a copy can do no more than the agent that started it, which is why it needs no card.
+- **It is still a child:** a temporary name, its parent’s folder as a snapshot, one task, and its result goes to its parent. Its line says whose copy it is.
+- **It has none of that persona’s sessions or memory.** It starts from its task, as principle 7 says, and the persona itself isn’t woken.
+- **Naming itself** gives a child the agent’s own instructions, which a child otherwise doesn’t have.
+
 ## What the person sees
 
 - **Under its parent** in the Agents section, indented one step a level, always in view while it works. Its row has its own Stop. Its name opens its settings, as any agent’s does, with Remove in place of Retire and Delete, and the room’s Members list has it (the owner, 16 December 2026: “Why have a different UX for the child sessions? just reuse the existing one”). Removing it is a Stop, so its parent hears.
@@ -280,6 +332,7 @@ Each needs the owner’s yes, and lands with step 1:
 | Principle 7 | “Agents never fork themselves” | Stays. A child starts from its task, not from its parent’s memory |
 | “Any agent may propose a teammate, but only your click creates one” | Covers every new agent | Covers personas. A temporary agent needs no click, since it can do no more than its parent |
 | “the only way it wakes another” (@-mentions) | Lists the exceptions | Adds one: a child’s end wakes its parent |
+| “the only way it wakes another” (@-mentions), since 17 December 2026 | “the end of a temporary agent, which wakes the agent that started it” | “the end of a temporary agent, or of the last of several started together” |
 | “Stop ends this agent’s turn and its subagents” | Subagents inside its process | Its children too |
 
 The guide’s “only the person adds agents” changes with them (`server/adapters/guide.mjs`).
