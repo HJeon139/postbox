@@ -55,6 +55,23 @@ test('naming itself gives the child its own instructions', async () => {
   assert.equal(seen, 'You plan.');
 });
 
+test('“you”, “me” and “self” mean the agent itself (#2516)', async () => {
+  for (const word of ['you', 'You', '@me', 'self']) {
+    const r = room();
+    r.rt.personas.update(r.planner.id, { instructions: 'You plan.' });
+    /** @type {any} */
+    let seen;
+    r.play.child.push(async (/** @type {any} */ c) => {
+      seen = c.persona.instructions;
+      c.text('Planned.');
+    });
+    const said = await asked(r, { agent: word });
+    assert.equal(said.ok, true, `${word}: ${said.message}`);
+    await r.gone();
+    assert.equal(seen, 'You plan.', word);
+  }
+});
+
 test('one not in the room is refused, with those that are', async () => {
   const r = room();
   const said = await asked(r, { agent: 'stranger' });
