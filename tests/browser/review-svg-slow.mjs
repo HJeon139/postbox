@@ -90,6 +90,13 @@ export async function busyPage(page, ms) {
 }
 
 /**
+ * Waits until the page has drawn two frames: a slow picture drawn again with its block holds the frame that shows it,
+ * and asks for /holding as it does. A navigation started during that request waits on it, and it on the navigation
+ * (#2509). @param {import('@playwright/test').Page} page
+ */
+export const framesDrawn = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/**
  * Opens a conversation whose slow picture will hold the page, and waits until it does. It doesn’t wait for the page to
  * hear the server, as a room’s open() does: a page whose frame is held can’t answer, and in the plain pass its picture
  * can be shown before it’s asked (#2503). @param {import('@playwright/test').Page} page @param {string} origin @param {string} threadId
@@ -99,6 +106,29 @@ export async function openHeld(page, origin, threadId) {
   await page.goto('about:blank');
   await page.goto(`${origin}/#/t/${threadId}`, { waitUntil: 'commit' });
   await holding;
+}
+
+/** A picture small enough that several fit in view, side by side. */
+export const SMALL = `<svg ${NS} width="200" height="150"><rect width="200" height="150" fill="rgb(0,0,255)"/></svg>`;
+/** Lines that keep what’s between them out of view, wherever the conversation opens: at its start or its end. */
+export const FAR = 'A line.\n\n'.repeat(60);
+
+/**
+ * Brings pictures into view together once each has loaded out of sight, so the page shows them in one frame, however
+ * the page and their files were timed: the plain pass draws a review at once, and its pictures can load a frame apart
+ * (#2509). They sit between FAR lines; each is loaded where it is, then the first is scrolled to.
+ * @param {import('@playwright/test').Locator} block @param {string[]} names
+ */
+export async function inViewTogether(block, names) {
+  const pictures = names.map((name) => block.getByRole('img', { name, includeHidden: true }));
+  for (const img of pictures) {
+    await expect(img, 'out of sight until it’s in view').toHaveAttribute('data-held', '');
+    await img.evaluate((/** @type {HTMLImageElement} */ i) => {
+      i.loading = 'eager';
+    });
+    await expect.poll(() => img.evaluate((/** @type {HTMLImageElement} */ i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  }
+  await pictures[0].evaluate((i) => i.scrollIntoView({ block: 'center' }));
 }
 
 /**

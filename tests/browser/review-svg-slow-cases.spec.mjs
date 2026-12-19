@@ -8,7 +8,24 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, synced } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { busyPage, drawn, keptFromScreen, NS, noNaturalSize, openHeld, PICTURE, PNG, room, said, shown, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
+import {
+  busyPage,
+  drawn,
+  FAR,
+  inViewTogether,
+  keptFromScreen,
+  NS,
+  noNaturalSize,
+  openHeld,
+  PICTURE,
+  PNG,
+  room,
+  SMALL,
+  said,
+  shown,
+  slowPictures,
+  VIEWBOX,
+} from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -36,7 +53,6 @@ test('#2219 a picture shown while the page is busy with other work is drawn at t
   await drawn(block);
   await into('The slow plan');
   await expect(block.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 15_000 });
-  await page.reload();
   const again = await r.open(page);
   await expect(again.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' })).toBeAttached();
   await again.getByRole('img', { name: 'The plan', includeHidden: true }).evaluate((img) => img.scrollIntoView({ block: 'center' }));
@@ -48,7 +64,6 @@ test('#2219 a picture whose page was hidden while it drew is timed again once it
   await slowPictures(page, 2500);
   const r = await room(m, 'Away', 'away-plan.svg');
   await drawn(await r.open(page));
-  await page.reload();
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
@@ -58,7 +73,6 @@ test('#2219 a slow picture whose page was hidden while it drew is timed again on
   await slowPictures(page, 2500, true);
   const r = await room(m, 'Away and slow', 'slow-plan.svg');
   await drawn(await r.open(page));
-  await page.reload();
   await expect(said(await r.open(page))).toBeVisible();
 });
 
@@ -93,7 +107,6 @@ test('#2219 a picture that isn’t an SVG is drawn as before, however long it ta
   const holding = page.waitForRequest('**/holding');
   await r.open(page);
   await holding;
-  await page.reload();
   const block = await r.open(page);
   await expect(block.getByRole('img', { name: 'The plan' })).toBeVisible();
   await expect(said(block)).toHaveCount(0);
@@ -169,7 +182,6 @@ test('#2219 with reduced motion, a moving picture whose first frame took too lon
   await expect(block.getByRole('button', { name: 'Play The plan' })).toBeVisible();
   await expect(block.locator('.md-still canvas')).toBeVisible();
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pb-drawing:')))).toBe(true);
-  await page.reload();
   const again = await r.open(page);
   await again.getByRole('button', { name: 'Draw it anyway The plan' }).click();
   await expect(again.getByRole('button', { name: 'Play The plan' }), 'held still, with focus on Play').toBeFocused();
@@ -214,24 +226,27 @@ test('#2219 an SVG with only a viewBox is shown, though a browser gives it no na
 test('#2219 a fast picture drawn in one slow frame with a slow one is drawn by the second opening, and the slow one is held', async ({ page }) => {
   await slowPictures(page, 2500);
   const r = m.room('Together');
-  await m.put('plan.svg', PICTURE);
-  await m.put('slow-plan.svg', PICTURE);
-  await r.send('show_block', '![The plan](plan.svg) ![The slow plan](slow-plan.svg)\n\nAfter it.', ['plan.svg', 'slow-plan.svg']);
+  await m.put('plan.svg', SMALL);
+  await m.put('slow-plan.svg', SMALL);
+  await r.send('show_block', `${FAR}![The plan](plan.svg) ![The slow plan](slow-plan.svg)\n\n${FAR}After it.`, ['plan.svg', 'slow-plan.svg']);
+  const both = ['The plan', 'The slow plan'];
   const slowOne = (/** @type {import('@playwright/test').Locator} */ block) =>
     block.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' });
   const first = await r.open(page);
-  await drawn(first);
-  await expect(first.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
-  await page.reload();
+  await inViewTogether(first, both);
+  for (const name of both) await expect(first.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
   // Either could be the slow one, so each is drawn in a frame of its own. Neither is said; one that waits its turn
   // behind the slow one past 2 s is shown untimed, and timed at the next opening.
   const second = await r.open(page);
+  await expect(second.locator('.img-failed'), 'suspects, so neither is said').toHaveCount(0);
+  await inViewTogether(second, both);
   await expect(second.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
-  await expect(second.getByRole('img', { name: 'The plan' })).not.toHaveAttribute('data-held', '', { timeout: 6_000 });
-  await expect(second.locator('.img-failed')).toHaveCount(0);
-  await page.reload();
+  await expect(second.getByRole('img', { name: 'The plan', includeHidden: true })).not.toHaveAttribute('data-held', '', { timeout: 10_000 });
+  // The last frame held is over once the page answers.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const third = await r.open(page);
+  await expect(slowOne(third)).toBeAttached();
+  await inViewTogether(third, ['The plan']);
   await drawn(third);
-  await expect(slowOne(third)).toBeVisible();
   await expect(said(third)).toHaveCount(0);
 });
