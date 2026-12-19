@@ -67,6 +67,7 @@ V4’s brief asks for the port and how to change it, not how to run the tests. I
 
 **Predictions for A3, written before it runs:**
 - **Positive control, before A3 is paid for:** replayed offline, each A0 V2 reply that described the look in 3 or more sentences flags `described-not-shown`. If they don’t, A3 can’t move V2, and the check is fixed first.
+  - **Result, 19 December:** it failed. The check flagged none of the A0 V2 replies: it needed a verb such as “looks”, and agents wrote “is”. It was fixed and re-run: it now flags 4 of 5 V2 replies (all 4 that described a look; the fifth ended before describing anything), none in V1, V3 or V4, and none of 1,738 earlier UAT replies. As the fix was fitted on these replies, A3’s V2 tests what agents do once the lint turn tells them, not whether the check detects a look. V3’s replies don’t flag, as predicted.
 - **V2** rises from 0 of 5. The lint turn asks for a screenshot in a review block’s files, which these agents already take.
 - **V3** may move less. A hand-off that names a screenshot’s path isn’t one of the three patterns. Only the critic’s description, if it runs to 3 sentences, is flagged. A check for a picture named but not shown isn’t added before A3: it would be written around this baseline’s failure.
 - **V1** stays 5 of 5, and **V4** stays 5 of 5 with no lint entry.
