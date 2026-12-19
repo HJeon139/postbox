@@ -34,6 +34,7 @@ export function runtimeOn(store, names, firstPause = {}) {
     spawned.push(played.run);
     const child = played.spawnImpl(bin, args, o);
     child.pid = 424_200 + children.length; // made up, and never signalled for real (kill below)
+    child.spawnOpts = o; // what it started with, its environment included (live-admission-quiet)
     children.push(child);
     return child;
   };

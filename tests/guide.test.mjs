@@ -285,6 +285,7 @@ test('#1712 the guide keeps an agent’s notes for itself out of a folder’s AG
   assert.match(guideText(), /^- Writing @handle wakes that agent; to name one, omit @\.$/m, 'the line it sits beside stays');
 });
 
-test('#102 the guide says to define anything a reader can’t decode on sight, such as a citation, when first used', () => {
-  assert.match(guideText(), /^- define_term anything a reader can’t decode on sight, such as R:31 or an abbreviation, when you first use it\.$/m);
+// #2519: a label such as “Step 2” is defined in the turn that coins it, since the check after the turn costs a turn of its own.
+test('#102 the guide says to define anything a reader can’t decode on sight, such as a citation or Step 2, in the turn it’s first used', () => {
+  assert.match(guideText(), /^- define_term what a reader can’t decode on sight \(R:31, Step 2, an abbreviation\) in the turn you first use it\.$/m);
 });

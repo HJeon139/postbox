@@ -8,6 +8,7 @@
 
 import { readRules } from './attached-files.mjs';
 import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
+import { quietTools } from './claude-code-args.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
 import { nudges } from './claude-nudge.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
@@ -73,10 +74,11 @@ function endAtResult(ctx, mapper, { written, forgotten }) {
 class LiveTurns {
   /**
    * @param {{ ctx: any, mapper: any, end: (err: Error | null) => void }} first
-   * @param {{ child: any, read: any, exited: Promise<any>, procs: any, args?: string[], cwd?: string, workRoot?: string }} process
-   *   args, cwd, workRoot: what the process started with, which a message must match to enter it (claude-admit.mjs)
+   * @param {{ child: any, read: any, exited: Promise<any>, procs: any, args?: string[], cwd?: string, workRoot?: string, quiet?: string[] }} process
+   *   args, cwd, workRoot: what the process started with, which a message must match to enter it (claude-admit.mjs);
+   *   quiet: the tools its environment lets a turn end quietly after (claude-code-args.mjs, quietTools)
    */
-  constructor(first, { child, read, exited, procs, args = [], cwd = '', workRoot = '' }) {
+  constructor(first, { child, read, exited, procs, args = [], cwd = '', workRoot = '', quiet = [] }) {
     this.live = first.ctx.live;
     this.firstCtx = first.ctx;
     this.child = child;
@@ -85,7 +87,7 @@ class LiveTurns {
     // The rules its first turn alone had, for that turn only: those the person allowed once, which keep any later
     // message out (#2156), and a Read rule for each attached file, which a later turn doesn’t need (claude-admit.mjs).
     const allowedOnce = first.ctx.allowOnce ?? [];
-    this.started = { args, cwd, workRoot, allowedOnce: allowedOnce.length > 0, scoped: [...allowedOnce, ...readRules(first.ctx.readFiles ?? [])] };
+    this.started = { args, cwd, workRoot, quiet, allowedOnce: allowedOnce.length > 0, scoped: [...allowedOnce, ...readRules(first.ctx.readFiles ?? [])] };
     /** @type {string | null} the Claude Code session the process runs, from its init */
     this.session = null;
     /** @type {LiveTurn | null} a message written into the idle process, whose turn starts at the next init */
@@ -205,6 +207,11 @@ class LiveTurns {
     if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
     // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
     if (this.started.allowedOnce) return null;
+    // Nor one whose environment lets a turn end with no text after a tool this message’s turn may not end on (#2519): a
+    // user’s turn in a no-reply lint turn’s process would end after define_term with no reply. A lint turn enters a
+    // user turn’s process, and may be re-prompted for a line there, rather than wait for its background work.
+    const quiet = quietTools(message);
+    if (this.started.quiet.some((t) => !quiet.includes(t))) return null;
     const { args, prompt, guide } = argsNow({ ...this.started, session, message, ctx });
     if (!sameProcess(args, withoutAllowed(this.started.args, this.started.scoped))) return null;
     return () =>
