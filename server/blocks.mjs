@@ -16,7 +16,7 @@ import { REACT } from './reactions.mjs';
 import { changeByPerson } from './review-change.mjs';
 import { CORRECT, correctComment } from './review-correct.mjs';
 import { partStored, storedPart } from './review-send-parts.mjs';
-import { armStall } from './review-stall.mjs';
+import { armStall, newestPart } from './review-stall.mjs';
 import { STATUS, setThreadStatus, settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
 import { resolveToolAsk } from './tool-ask.mjs';
@@ -204,7 +204,9 @@ function submitReview(rt, threadId, itemId, answer) {
           put({ ...whole, ...next?.patch, ...storedPart(it, values ?? {}) });
           settlePast(rt, { ...it, ...whole });
           const said = told(rt, threadId, it, { event, voice, action: 'submit', ask: next?.ask });
-          if (early) armStall(rt, it.sessionId);
+          // Armed with the part’s own time, as its inbox entry has it, which `stalled` counts from.
+          const at = early ? newestPart(rt, it.sessionId, it.id) : null;
+          if (at !== null) armStall(rt, it.sessionId, it.id, at);
           return said;
         },
       };

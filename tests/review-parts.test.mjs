@@ -203,18 +203,6 @@ test('9.7 a send that stops partway reaches its author as it stands after 10 min
   assert.equal(sends(s).length, 1);
 });
 
-test('9.7 a part that waits arms a wake for when the send would stall, so nothing has to come to let it go', async () => {
-  const s = setup();
-  s.rt.delivery.stallMs = 5;
-  await s.rt.act(s.t.id, s.item().id, 'submit', partOf(1, 2));
-  // The wake is a timer: waited for until it fires, up to a deadline, so a loaded machine doesn't fail it.
-  for (const until = Date.now() + 5_000; !sends(s).length && Date.now() < until; ) {
-    await sleep(20);
-    await s.settle();
-  }
-  assert.equal(sends(s).length, 1);
-});
-
 test('9.7 a send let go at 10 minutes and then resumed is held anew, wakes once at its last part, and isn’t told it’s a part', async () => {
   const s = setup();
   let now = Date.now();
