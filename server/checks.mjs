@@ -104,10 +104,18 @@ export function formatLint(message, { folded = false } = {}) {
   for (const ps of blocks) parts.push(`Your block “${ps[0].scope.title ?? ps[0].scope.id}” (id ${ps[0].scope.id}):\n${lines(ps)}`);
   // Folded into another turn: it sits after that turn’s request and the room’s facts (formatMessage), so it points up.
   if (folded) return `[Postbox] Postbox checked your last reply, and found what to fix along with the request above.\n\n${[...parts, ...todo].join('\n\n')}`;
-  if (!diagrams.length && !reply.length)
+  if (!lintWantsReply(message))
     todo.push(`${maybeAgents ? 'Otherwise no' : 'No'} reply is needed: once you’ve made the changes, end your turn without writing anything.`);
   return `[Postbox] ${[...parts, ...todo].join('\n\n')}`;
 }
+
+/**
+ * Whether a lint turn asks for a reply: a corrected diagram, or a corrected part of the reply. Otherwise it asks the
+ * agent to end without writing, and Claude Code lets it (claude-code-args.mjs, quietTools; #2519).
+ * @param {{ problems?: Problem[] }} message
+ */
+export const lintWantsReply = (message) =>
+  (message.problems ?? []).some((p) => p.scope.kind === 'diagram' || (p.scope.kind === 'reply' && !SHOULD_BE_BLOCK.has(p.code)));
 
 // What a reply that should have been a block holds (#63). Each costs a lint turn, so they’re conservative: they look
 // at how the reply ends, where options and questions are left for the person, and skip a turn that showed the block.

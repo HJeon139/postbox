@@ -179,6 +179,7 @@ export class ClaudeCodeAdapter {
     if (ctx.state.sizeLimitStart) ctx.saveState({ sizeLimitStart: null });
     let first = await this.run({
       ctx,
+      message,
       cwd,
       addDirs,
       prompt: (owed ? `[Postbox] ${SIZE_LIMIT_START_TEXT}\n\n` : '') + promptOn(turn),
@@ -195,7 +196,7 @@ export class ClaudeCodeAdapter {
       ctx.saveState({ claudeSessionId: null, fork: latest });
       const note = '[Postbox] This thread couldn’t start at the message it branched from, so it starts from the conversation’s latest message.\n\n';
       turn = await hostTurn();
-      first = await this.run({ ctx, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, fork: latest, turn });
+      first = await this.run({ ctx, message, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, fork: latest, turn });
     }
     // A session Claude Code no longer has (its history was cleared), or one too large to go on (#674), starts over, once.
     if (first.missingSession || first.tooLarge) {
@@ -204,20 +205,20 @@ export class ClaudeCodeAdapter {
       ctx.saveState({ claudeSessionId: null, ...(first.tooLarge ? { fork: null, forkFrom: null } : {}) });
       const note = `[Postbox] ${first.tooLarge ? SIZE_LIMIT_START_TEXT : FRESH_START_TEXT}\n\n`;
       turn = await hostTurn();
-      first = await this.run({ ctx, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, turn });
+      first = await this.run({ ctx, message, cwd, addDirs, prompt: note + promptOn(turn), guide, resume: false, sessionId: null, turn });
     }
     if (!ctx.signal?.aborted && !first.missingSession && !first.missingForkPoint && !first.tooLarge) saveGuideRevision(ctx, message);
   }
 
   /**
    * @param {{ ctx: any, cwd: string, addDirs?: string[], prompt: string, guide: string, resume: boolean, sessionId: string|null, fork?: any,
-   *   turn: string | null, attach?: boolean }} o  turn: the host turn this run is, on a host (null here); attach: it’s
-   *   already there, after a restart
+   *   turn: string | null, attach?: boolean, message?: any }} o  turn: the host turn this run is, on a host (null here);
+   *   attach: it’s already there, after a restart; message: the turn’s, which decides its quiet tools (quietTools)
    */
-  run({ ctx, cwd, addDirs = [], prompt, guide, resume, sessionId, fork = null, turn, attach = false }) {
+  run({ ctx, cwd, addDirs = [], prompt, guide, resume, sessionId, fork = null, turn, attach = false, message }) {
     const id = sessionId ?? randomUUID();
     // A resume (not a fork, not a fresh start) of a turn the host lost goes on with it (D2).
-    const remote = ctx.remote && turn ? remoteTurn(ctx.remote, cwd, turn, Boolean(resume && !fork && ctx.remote.resumeInterrupted), attach) : null;
+    const remote = ctx.remote && turn ? remoteTurn(ctx.remote, cwd, turn, Boolean(resume && !fork && ctx.remote.resumeInterrupted), attach, message) : null;
     const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...(remote ? [] : STREAM_INPUT_ARGS)];
     const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
     // A subagent’s permission prompt arrives at Postbox’s MCP tool with its id; the stream knows its name.
@@ -229,7 +230,7 @@ export class ClaudeCodeAdapter {
       try {
         // Its own process group, so Stop reaches everything under a launcher too (#126).
         // On a host, cwd and env are the remote spawn’s own (remoteTurn): these are ignored there.
-        child = (remote ? remote.spawnImpl : this.spawn)(this.bin, args, { cwd, env: claudeEnv(process.env), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+        child = (remote ? remote.spawnImpl : this.spawn)(this.bin, args, { cwd, env: claudeEnv(message), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
       } catch (e) {
         reject(new Error(remote ? `Couldn’t start Claude Code on the host: ${e.message}` : `Couldn’t start Claude Code (${this.bin}): ${e.message}`));
         return;

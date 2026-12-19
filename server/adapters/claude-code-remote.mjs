@@ -21,8 +21,9 @@ import { claudeMissing, claudeVersionProblem } from '../../shared/claude-version
 import { TERMINAL_TOOLS_VAR } from '../../shared/terminal-tools.mjs';
 import { remoteSpawn } from '../remote/process.mjs';
 import { checkRemoteContext } from './adapter.mjs';
+import { quietTools } from './claude-code-args.mjs';
 import { hostShim, hostWaitMax, startAttachments } from './remote-turn.mjs';
-import { PERMISSION_WAIT_MARGIN_MS, POSTBOX_REACT_TOOL, shimServer } from './setup.mjs';
+import { PERMISSION_WAIT_MARGIN_MS, shimServer } from './setup.mjs';
 
 export { attachmentPaths } from './remote-turn.mjs';
 
@@ -107,13 +108,14 @@ export function hostTurns(remote) {
  * @param {import('./adapter.mjs').RemoteContext} remote  ctx.remote @param {string} folder @param {string} turn
  * @param {boolean} resumeInterrupted  set the variable that goes on with a cut-off turn
  * @param {boolean} [attach]  read the turn already on the host from the start, instead of starting it
+ * @param {any} [message]  the turn’s, which decides its quiet tools (claude-code-args.mjs, quietTools)
  */
-export function remoteTurn(remote, folder, turn, resumeInterrupted, attach = false) {
+export function remoteTurn(remote, folder, turn, resumeInterrupted, attach = false, message = null) {
   const welcome = remote.welcome ?? remote.link?.welcome;
   const server = shimServer({ ...hostShim(remote, welcome, turn), timeout: hostWaitMax(remote) + PERMISSION_WAIT_MARGIN_MS });
   /** @type {Record<string, string>} */
   const set = {
-    [TERMINAL_TOOLS_VAR]: POSTBOX_REACT_TOOL,
+    [TERMINAL_TOOLS_VAR]: quietTools(message).join(','),
     [WAIT_CEILING_VAR]: '0',
     ...(resumeInterrupted ? { CLAUDE_CODE_RESUME_INTERRUPTED_TURN: '1' } : {}),
   };

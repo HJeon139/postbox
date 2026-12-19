@@ -2,7 +2,9 @@
 
 import { dirname } from 'node:path';
 import { agentEnv } from '../../shared/agent-env.mjs';
+import { TOOL_DEFS } from '../../shared/mcp-tools.mjs';
 import { terminalToolsEnv } from '../../shared/terminal-tools.mjs';
+import { lintWantsReply } from '../checks.mjs';
 import { withAllowRules, withAskRules } from '../permission-rules.mjs';
 import { memoryRootFor } from './folder.mjs';
 import { hostMemoryRoot } from './remote-turn.mjs';
@@ -14,6 +16,7 @@ import {
   ISOLATED_SOURCES,
   modelOf,
   POSTBOX_REACT_TOOL,
+  POSTBOX_SERVER,
   postboxServer,
   settingsFor,
   setupOf,
@@ -22,11 +25,21 @@ import {
 import { checkoutSteering, withSteering } from './steering.mjs';
 
 /**
- * The environment a local claude runs in: this process’s own, with Postbox’s react added to the tools after which
- * Claude Code lets a turn end quietly, kept with any the person set (#1712, shared/terminal-tools.mjs).
- * @param {Record<string, string | undefined>} env
+ * The tools after which Claude Code lets a turn end with no text (#1712, shared/terminal-tools.mjs): Postbox’s react,
+ * and in a lint turn that asks for no reply, every tool of Postbox’s. Without them, Claude Code re-prompted such a
+ * turn after define_term or update_block for “visible output”: a second model request, and a line like “I defined
+ * Step 2 in the glossary” in the person’s conversation (#2519). A turn that goes on after the call runs as before.
+ * @param {any} message  the turn’s
  */
-export const claudeEnv = (env) => terminalToolsEnv(agentEnv(env), POSTBOX_REACT_TOOL);
+export const quietTools = (message) =>
+  message?.kind === 'lint' && !lintWantsReply(message) ? TOOL_DEFS.map((d) => `mcp__${POSTBOX_SERVER}__${d.name}`) : [POSTBOX_REACT_TOOL];
+
+/**
+ * The environment a local claude runs in: this process’s own, with the turn’s quietTools added to the tools after
+ * which Claude Code lets a turn end quietly, kept with any the person set.
+ * @param {any} message  the turn’s @param {Record<string, string | undefined>} [env]
+ */
+export const claudeEnv = (message, env = process.env) => quietTools(message).reduce(terminalToolsEnv, agentEnv(env));
 
 // Every mode is passed explicitly: left out, Claude Code would take permissions.defaultMode from your own
 // settings, or auto, and an agent you set to ask could end up not asking. (manual is the CLI’s name for default.)
