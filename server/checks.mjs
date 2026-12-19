@@ -11,6 +11,7 @@
 
 import { mapCodeSpans } from '../shared/code-spans.mjs';
 import { lintTerms, numberedTerms } from './lint.mjs';
+import { PICTURE_CODES, pictureLint } from './visual-checks.mjs';
 
 /** @typedef {{ kind: string, [k: string]: any }} Scope */
 /** @typedef {{ code: string, message: string, scope: Scope }} Problem */
@@ -86,9 +87,12 @@ export function formatLint(message, { folded = false } = {}) {
     parts.push(`${which} in your reply can’t be read (it starts “${String(excerpt ?? '').split('\n')[0]}”):\n${lines(ps)}`);
   }
   if (diagrams.length) todo.push('Reply with a corrected version of each diagram, briefly, so the person can read it.');
-  const reply = of('reply').filter((p) => !SHOULD_BE_BLOCK.has(p.code));
+  const reply = of('reply').filter((p) => !SHOULD_BE_BLOCK.has(p.code) && !PICTURE_CODES.has(p.code));
   if (reply.length) parts.push(`In your reply:\n${lines(reply)}`);
   if (reply.length) todo.push('If the person needs the part it affected, reply with a corrected version, briefly.');
+  const picture = pictureLint(problems);
+  parts.push(...picture.parts);
+  todo.push(...picture.todo);
   const shape = of('reply').filter((p) => SHOULD_BE_BLOCK.has(p.code));
   if (shape.length) parts.push(`Your reply should have been a block:\n${lines(shape)}`);
   const maybeAgents = shape.some((p) => MAYBE_AGENTS.has(p.code));

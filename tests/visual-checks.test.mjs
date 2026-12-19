@@ -1,0 +1,145 @@
+// Show, don’t tell: a reply that draws a diagram in text, writes a flow as a chain of arrows, or describes in words how
+// something looks without a picture of it goes back to its agent in its lint turn, and a code block or a Markdown
+// review drawn in text is refused (designs/architecture/diagram-legibility.md, “Show, don’t tell”).
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { formatLint, lintMessage } from '../server/checks.mjs';
+import { drawnInText, textDiagramRefusal, visualProblems } from '../server/visual-checks.mjs';
+import { settle, setup, turn } from './blocks-fixture.mjs';
+
+const codes = (text, opts) => visualProblems(text, opts).map((p) => p.code);
+
+const BOXES = `The flow:
+
+\`\`\`
+┌────────┐     ┌────────┐
+│ Client │ ──▶ │ Server │
+└────────┘     └────────┘
+\`\`\``;
+const ASCII_BOXES = `\`\`\`text
++--------+      +-------+
+| Agent  | ---> | Store |
++--------+      +-------+
+\`\`\``;
+const STACK = `\`\`\`
+  [ request ]
+       |
+       v
+  [ handler ]
+       |
+       v
+  [ store ]
+\`\`\``;
+const LOOKS = [
+  'The new header looks much calmer now.',
+  'The Send button sits on the right, next to the composer, and is filled amber.',
+  'Below it, the progress bar appears as a thin gray line at the bottom of the card.',
+  'In dark mode the panel is rendered with a 1 px border instead of a shadow.',
+].join(' ');
+
+test('a diagram drawn in text is flagged, with Unicode boxes, ASCII boxes or a stack of arrows', () => {
+  assert.deepEqual(codes(BOXES), ['text-diagram']);
+  assert.deepEqual(codes(ASCII_BOXES), ['text-diagram']);
+  assert.deepEqual(codes(STACK), ['text-diagram']);
+  // Unfenced too: an agent that leaves the fence off still drew it in text.
+  assert.deepEqual(codes(BOXES.replaceAll('```', '')), ['text-diagram']);
+});
+
+test('text that isn’t a drawing isn’t flagged: code, a file tree, a table, Mermaid, a lone arrow', () => {
+  assert.deepEqual(codes('```js\nconst f = (a) => a + 1;\nif (x --> 0) y();\n```'), []);
+  assert.deepEqual(codes('```\nserver/\n├── index.mjs\n└── checks.mjs\n```'), []);
+  assert.deepEqual(codes('| A | B |\n| - | - |\n| 1 | 2 |'), []);
+  assert.deepEqual(codes('```mermaid\nflowchart LR\n  A --> B --> C --> D\n```'), []);
+  assert.deepEqual(codes('Latency goes from 120 ms → 40 ms after the cache.'), []);
+  // psql’s output is evidence, not a drawing: ASCII boxes need an arrow or a second box to be a diagram.
+  assert.deepEqual(codes('```\n+----+------+\n| id | name |\n+----+------+\n| 1  | a    |\n```'), []);
+});
+
+test('a flow written as a chain of arrows is flagged for the person, not in a hand-off to an agent', () => {
+  const chain = 'Here’s the release path: push → CI → review → batch → main → release.';
+  assert.deepEqual(codes(chain), ['arrow-chain']);
+  assert.deepEqual(codes('It goes request -> queue -> worker -> store.'), ['arrow-chain']);
+  assert.deepEqual(codes(chain, { toAgent: true }), []);
+  // In code it’s code.
+  assert.deepEqual(codes('Run `a -> b -> c -> d` in the REPL.'), []);
+});
+
+test('a description of how something looks, with no picture of it, is flagged', () => {
+  assert.deepEqual(codes(LOOKS), ['described-not-shown']);
+  // A picture in the same turn: an app, an image, a review with its screenshots, or an image in the Markdown.
+  assert.deepEqual(codes(LOOKS, { pictured: true }), []);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), []);
+  // Asked for words.
+  assert.deepEqual(codes(LOOKS, { asked: 'Describe it in words, I can’t open images' }), []);
+  // Two sentences about a look aren’t a description that needs a picture; prose about code isn’t a look.
+  assert.deepEqual(codes(LOOKS.split('. ').slice(0, 2).join('. ')), []);
+  assert.deepEqual(codes('The handler appears in the stack trace. It calls the store first. Then the queue drains. The test passes.'), []);
+});
+
+test('the lint turn asks for the picture, says how to show it, and needs no reply', () => {
+  const text = formatLint(lintMessage(visualProblems(`${BOXES}\n\n${LOOKS}`)));
+  assert.match(text, /Your reply told in words what a picture should show:/);
+  assert.match(text, /drawn in text/);
+  assert.match(text, /describes how something looks/);
+  assert.match(text, /Show it now/);
+  assert.match(text, /review block/);
+  assert.match(text, /amend_message/);
+  assert.match(text, /no reply is needed/i);
+});
+
+test('show_block refuses a code block or a Markdown review drawn in text, and takes real code', () => {
+  assert.equal(drawnInText('┌──┐\n│a │──▶\n└──┘'), true);
+  assert.equal(drawnInText('const a = b => c;'), false);
+  assert.match(String(textDiagramRefusal({ type: 'code', code: '┌──┐  ┌──┐\n│a │─▶│b │\n└──┘  └──┘' })), /drawn in text.*show_app.*mermaid/s);
+  assert.match(String(textDiagramRefusal({ type: 'review', format: 'markdown', content: `# Design\n\n${BOXES}` })), /drawn in text/);
+  assert.equal(textDiagramRefusal({ type: 'code', language: 'js', code: 'const f = (a) => a;' }), null);
+  assert.equal(textDiagramRefusal({ type: 'review', format: 'markdown', content: '# Design\n\n```mermaid\nflowchart LR\n  A --> B\n```' }), null);
+  assert.equal(textDiagramRefusal({ type: 'choice', options: [] }), null);
+});
+
+// Through the runtime: what the agent’s turn hears, and what show_block answers.
+const lintCodes = (adapter) => adapter.calls.filter((c) => c.message.kind === 'lint').flatMap((c) => c.message.problems.map((p) => p.code));
+
+test('a turn that draws in text gets a lint turn asking for the picture; the lint turn’s own reply isn’t linted again', async () => {
+  const { rt, t, adapter } = setup();
+  adapter.next.push(async (c) => c.text(`Here’s the shape:\n\n${BOXES}`));
+  adapter.next.push(async (c) => c.text(`Redrawn, still in text:\n\n${BOXES}`));
+  rt.sendMessage(t.id, { text: 'how does it fit together?' });
+  await settle(rt);
+  assert.deepEqual(lintCodes(adapter), ['text-diagram']);
+  assert.match(formatLint(adapter.calls.find((c) => c.message.kind === 'lint').message), /Show it now/);
+});
+
+test('a turn that describes a look beside a picture it showed gets no lint turn', async () => {
+  const { rt, t, adapter } = setup();
+  await turn(rt, adapter, t, (tools) =>
+    tools.show_block({
+      block: { id: 'look', type: 'app', version: 1, title: 'Header', intent: 'The calmer header', code: '<p>Header</p>', fallback: 'The header.' },
+    }),
+  );
+  adapter.next.push(async (c) => {
+    await c.tools.update_app({ id: 'look', code: '<p>Header, calmer</p>' });
+    c.text(LOOKS);
+  });
+  rt.sendMessage(t.id, { text: 'what changed?' });
+  await settle(rt);
+  assert.deepEqual(lintCodes(adapter), []);
+  adapter.next.push(async (c) => c.text(LOOKS));
+  rt.sendMessage(t.id, { text: 'and in dark mode?' });
+  await settle(rt);
+  assert.deepEqual(lintCodes(adapter), ['described-not-shown']);
+});
+
+test('show_block and update_block refuse a code block drawn in text', async () => {
+  const { rt, t, adapter, store } = setup();
+  const drawn = { id: 'flow', type: 'code', version: 1, code: '┌──┐  ┌──┐\n│a │─▶│b │\n└──┘  └──┘', fallback: 'a to b' };
+  const shown = await turn(rt, adapter, t, (tools) => tools.show_block({ block: drawn }));
+  assert.equal(shown.ok, false);
+  assert.match(shown.message, /wasn’t shown: its code has a diagram drawn in text/);
+  assert.equal(store.items(t.id).filter((i) => i.kind === 'block').length, 0);
+  const code = { ...drawn, language: 'js', code: 'const a = 1;' };
+  assert.equal((await turn(rt, adapter, t, (tools) => tools.show_block({ block: code }))).ok, true);
+  const updated = await turn(rt, adapter, t, (tools) => tools.update_block({ block: { ...drawn, language: undefined } }));
+  assert.match(updated.message, /wasn’t updated: its code has a diagram drawn in text/);
+});

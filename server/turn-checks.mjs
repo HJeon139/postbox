@@ -10,6 +10,7 @@ import { rememberDiagrams, syntaxCheck } from './diagram-check.mjs';
 import { lintTerms } from './lint.mjs';
 import { endLint, quietLint } from './lint-delivery.mjs';
 import { backTo } from './reply-back.mjs';
+import { visualProblems } from './visual-checks.mjs';
 
 /**
  * The checks: what this turn sent, as problems, which go back to the agent in one lint turn. A lint turn is
@@ -49,12 +50,14 @@ export function checkTurn(checks, turn, se, took = []) {
   // mention-entries.mjs from the replies alone, not by open_topic or a review), or one that goes back to the agents
   // whose mentions woke the turn, as reply-back decides it.
   const own = checks.store.pending.items(turn.threadId);
-  const shown = checks.store.pending
-    .turnItems(turn.threadId, turn.id)
-    .filter((it) => it.kind === 'block' && it.valid)
-    .map((it) => it.block.type);
+  const blocks = checks.store.pending.turnItems(turn.threadId, turn.id).filter((it) => it.kind === 'block' && it.valid);
+  const shown = blocks.map((it) => it.block.type);
   const toAgent = Boolean(turn.addressed) || (turn.backTo ?? backTo(took)).length > 0;
-  problems.push(...blockProblems(turn.said, shown, own.findLast((it) => it.kind === 'user')?.text ?? '', { toAgent }));
+  const asked = own.findLast((it) => it.kind === 'user')?.text ?? '';
+  problems.push(...blockProblems(turn.said, shown, asked, { toAgent }));
+  // Show, don’t tell: a picture this turn showed, an app, an image or a review with its pictures, answers a description.
+  const pictured = blocks.some((it) => ['app', 'image'].includes(it.block.type) || it.files?.length > 0);
+  problems.push(...visualProblems(turn.said, { pictured, asked, toAgent }));
   return problems;
 }
 
