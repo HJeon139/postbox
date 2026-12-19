@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.67.0 (2026-12-19)
+
+### Features
+
+- **agents:** cap temporary agents at work at once on one computer at 4
+
+### Fixes
+
+- **agents:** let Postbox's helper and a mentioned child start past the cap
+
 ## 5.66.1 (2026-12-19)
 
 ### Fixes
