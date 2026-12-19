@@ -133,17 +133,6 @@ test('#1074 a .. after a link inside the workspace asks when its plain reading l
   assert.equal(decide('view_file', { AbsolutePath: `${ws}/a/../inside.txt` }, { mode: 'ask', folders: [ws], cwd: ws, home }).decision, 'allow');
 });
 
-test('#1074 in Auto without Shell, an edit whose plain reading is in .git is refused, though a link hides it from the file system’s', () => {
-  const { home, ws } = aHome();
-  mkdirSync(join(ws, 'x', 'y', 'z'), { recursive: true });
-  mkdirSync(join(ws, '.git'));
-  symlinkSync(join(ws, 'x', 'y', 'z'), join(ws, 'a'));
-  symlinkSync(join(ws, '.git'), join(ws, 'g'));
-  // Read as text, a/../g/config is g/config, which is .git/config; the file system reads x/y/g/config.
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
-  assert.equal(decide('write_to_file', { TargetFile: `${ws}/a/../g/config` }, opts).decision, 'deny', 'an edit');
-});
-
 test('#1074 a write whose plain reading is agy’s own settings is refused, though a link hides it from the file system’s', () => {
   const { home, ws } = aHome();
   const agy = join(home, '.gemini', 'antigravity-cli');
@@ -184,13 +173,6 @@ test('#1074 an edited path on a card goes back in the field the card was about',
   });
   assert.deepEqual(asked, { file_path: join(out, 'secret.txt') });
   assert.deepEqual(res, { decision: 'allow', overwrite: { ...args, SearchPath: join(out, 'other.txt') } });
-});
-
-test('#1074 in Auto without Shell, a ~ edit that leads into .git through a link in home is refused', () => {
-  const { home, ws } = aHome();
-  mkdirSync(join(ws, '.git'));
-  symlinkSync(join(ws, '.git'), join(home, 'gitlink'));
-  assert.equal(decide('write_file', { Path: '~/gitlink/config' }, { mode: 'auto', folders: [ws], cwd: ws, home }).decision, 'deny');
 });
 
 test('#1074 a read naming a path that isn’t a string next to a project file asks, with nothing to show', () => {

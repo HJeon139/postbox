@@ -9,7 +9,7 @@ import { tempDir } from './temp-dirs.mjs';
 
 const ws = tempDir('pb-agy-names-');
 const decide = (/** @type {string} */ name, /** @type {object} */ args, o = {}) =>
-  decideAgyTool({ toolCall: { name, args } }, { mode: 'auto', folders: [ws], cwd: ws, tools: ['shell', 'web.fetch'], ...o });
+  decideAgyTool({ toolCall: { name, args } }, { mode: 'ask', folders: [ws], cwd: ws, tools: ['shell', 'web.fetch'], ...o });
 
 /** Each tool’s call as agy sends it, with another spelling of a parameter it has. */
 const CALLS = /** @type {[string, object, string][]} */ ([
@@ -29,9 +29,9 @@ test('a call that names each parameter once, as agy spells it, is decided as eve
   for (const [name, args] of CALLS) assert.notEqual(decide(name, args).decision, 'deny', name);
 });
 
-test('a call with a parameter in two spellings is refused in every mode, with or without Shell, and told how to name it', () => {
+test('a call with a parameter in two spellings is refused in each mode the hook decides by them, and told how to name it', () => {
   for (const [name, args, other] of CALLS)
-    for (const o of [{}, { tools: [] }, { mode: 'ask' }, { mode: 'bypass', tools: ['shell'] }, { mode: 'bypass' }]) {
+    for (const o of [{}, { tools: [] }, { mode: 'acceptEdits' }, { mode: 'bypass', tools: ['shell'] }, { mode: 'bypass' }]) {
       const out = decide(name, { ...args, [other]: 'x' }, o);
       assert.equal(out.decision, 'deny', `${name} with ${other}`);
       assert.match(out.reason ?? '', /named once, spelled as the tool’s schema spells it/);
@@ -46,8 +46,15 @@ test('so is one whose only spelling isn’t the schema’s, beside another path 
 });
 
 test('a parameter with no one spelling may have either, but once', () => {
-  for (const args of [{ Url: 'https://example.com/' }, { url: 'https://example.com/' }]) assert.equal(decide('read_url_content', args).decision, 'allow');
+  for (const args of [{ Url: 'https://example.com/' }, { url: 'https://example.com/' }]) assert.notEqual(decide('read_url_content', args).decision, 'deny');
   assert.equal(decide('read_url_content', { Url: 'https://example.com/', url: 'https://example.com/b' }).decision, 'deny');
+});
+
+test('in Auto agy reads the call, so only an edit, whose paths Postbox checks for its own files, is refused for its spelling (#2502)', () => {
+  const auto = { mode: 'auto' };
+  assert.equal(decide('write_to_file', { TargetFile: 'a.txt', targetFile: 'x' }, auto).decision, 'deny');
+  assert.equal(decide('read_file', { Path: 'a.txt', path: 'x' }, auto).decision, 'allow');
+  assert.equal(decide('run_command', { CommandLine: 'ls', commandline: 'x' }, auto).decision, 'allow');
 });
 
 test('a tool the hook doesn’t decide by those names keeps its own schema’s spelling, but names each once', () => {

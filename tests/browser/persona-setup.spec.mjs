@@ -116,7 +116,7 @@ test('#358 the Gemini boilerplate picks the Antigravity CLI’s preferred Gemini
   await expect.soft(dialog.getByLabel('Instructions'), 'its prompt').toHaveValue(/^# Gemini\n/);
 });
 
-test('the Antigravity CLI’s Auto says agy’s own Auto mode decides, and what Postbox still refuses (#2502)', async ({ page }) => {
+test('the Antigravity CLI’s Auto says agy’s own Auto mode decides, and the Tools ticks don’t bind it (#2502)', async ({ page }) => {
   await personas(page);
   await page.locator('.dialog').getByRole('button', { name: 'New agent', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New agent' });
@@ -125,7 +125,7 @@ test('the Antigravity CLI’s Auto says agy’s own Auto mode decides, and what 
   await field.getByRole('radio', { name: 'Auto (the harness judges)', exact: true }).click();
   await expect(field.locator('.help')).toHaveText(/^Antigravity’s Auto: agy’s own Auto mode decides each call\./);
   await expect(field.locator('.help')).toContainText('what it would ask you about is refused, since it can’t ask you from Postbox');
-  await expect(field.locator('.help')).toContainText('a tool on Postbox’s publishing list unless the agent can publish');
+  await expect(field.locator('.help')).toContainText('Your Tools ticks don’t bind it here: agy decides.');
   await expect(field.locator('.help')).not.toContainText('card');
   await field.getByRole('radio', { name: 'Run everything', exact: true }).click();
   await expect(field.locator('.help')).not.toContainText('agy’s own Auto mode decides');

@@ -29,10 +29,10 @@
 // - Resume: --conversation, which streams only the new turn. A conversation agy no longer has ends the run (since
 //   1.5.20), or an older agy starts a new one, whose id Postbox sees in `init` and stops. Postbox starts over once.
 // - Fork: none. A topic thread’s agent starts fresh, with the message the thread is about (#81).
-// - Permissions (#370): a headless run can’t ask. Auto is always --mode auto: agy’s own sandbox and review decide each
-//   call, and Postbox’s PreToolUse hook only refuses what Postbox owns (agy-auto.mjs, #2502). What agy would ask about
-//   is refused (antigravity.google/docs/cli/headless), as it is where agy says Auto isn’t available and runs its default
-//   mode, which the turn then says (agy-auto-mode.mjs). With agy 1.4.7 or newer, ask and acceptEdits run with
+// - Permissions (#370): a headless run can’t ask. Auto is always --mode auto: agy’s own sandbox and review decide every
+//   call, and Postbox’s PreToolUse hook only keeps Postbox’s own files (agy-auto.mjs, #2502). What agy would ask about
+//   is refused (antigravity.google/docs/cli/headless), as it is in agy’s default mode, which runs where Auto isn’t
+//   available. With agy 1.4.7 or newer, ask and acceptEdits run with
 //   --dangerously-skip-permissions once the hook is confirmed (agy-hook.mjs), and the hook decides each call, asking
 //   you through a permission card. Without the hook, a refused call shows as a denied step:
 //   - ask: agy’s default; edits and commands outside its allow rules are refused.
@@ -67,7 +67,6 @@ import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-wo
 import { commitTurnAndReport } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff, agyHookWanted } from './agy-args.mjs';
 import { boundAgyWalk } from './agy-boundary.mjs';
-import { noteAutoMode } from './agy-auto-mode.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
@@ -599,7 +598,8 @@ export class AntigravityCliAdapter {
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
     const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
-    const left = hookConfirmed && !host ? commandLeftovers(ctx, { list: this.list }) : null; // what its commands leave running
+    // What its commands leave running; not in Auto, where agy’s own review would judge the line that writes it down (#2502).
+    const left = hookConfirmed && !host && persona?.permissionMode !== 'auto' ? commandLeftovers(ctx, { list: this.list }) : null;
     const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars, ...left?.env } : this.env);
     return new Promise((resolve, reject) => {
       let child;
@@ -651,7 +651,6 @@ export class AntigravityCliAdapter {
         mapper.close();
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
-        noteAutoMode(ctx, persona, stderr());
         if (ctx.signal.aborted) return resolve({});
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));
         if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));

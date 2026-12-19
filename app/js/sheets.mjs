@@ -282,7 +282,7 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
 function toolsHelp(backend) {
   if (backend === 'codex') return 'In Auto, Web turns network on in Codex’s sandbox. Codex doesn’t turn other tools off for one agent.';
   if (backend === 'antigravity-cli')
-    return 'In Auto and Run everything, an unticked shell or web.fetch is refused; in Auto, agy’s own Auto mode decides the rest. An unticked agents.outside is only a request, which the agent is told.';
+    return 'In Auto, agy’s own Auto mode decides every call, and an unticked tool is only a request, which the agent is told. In Run everything, an unticked shell or web.fetch is refused.';
   return 'On Claude Code and the Kiro CLI, an unticked tool is turned off. A ticked one still follows its permissions.';
 }
 

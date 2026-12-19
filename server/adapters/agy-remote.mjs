@@ -9,14 +9,14 @@
 // - The message goes on stdin as one stream-json line, so it isn’t in the host process’s arguments.
 // - The host’s agy settings are never written: in Run everything, Ask me and Accept edits agy asks about nothing, so
 //   Postbox’s tools need no allow rule (seen on a host with no settings.json, agy 1.5.31); in Auto the hook answers
-//   auto_approve for them (agy-auto.mjs). Auto needs agy’s terminal sandbox on the host (an AppArmor rule against
-//   unprivileged user namespaces can stop it); where agy says Auto isn’t available, the turn says so (agy-auto-mode.mjs).
+//   auto_approve for them (agy-auto.mjs), which needs agy 1.5.7 or newer (checkAgy).
 // - Not here: a subagent’s steps and context, which agy logs on the host, the quota, and a window agy would have to be
 //   asked for. A refused call isn’t followed up, since with the hook the agent goes on after one.
 // server/adapters/antigravity-cli.mjs runs the turn; this module holds what only a host needs.
 
 import { memoryFolderName } from '../../shared/memory-folders.mjs';
 import { agySupportsHooks } from '../remote/host/agy-hook-check.mjs';
+import { compareVersions } from '../remote/host/programs.mjs';
 import { remoteSpawn } from '../remote/process.mjs';
 import { checkRemoteContext } from './adapter.mjs';
 import { agyHookWanted } from './agy-args.mjs';
@@ -48,13 +48,23 @@ const SHIM_CALL_S = 11 * 60;
 /** A host turn’s message, as agy reads it on stdin with --input-format stream-json. @param {string} prompt */
 export const stdinLine = (prompt) => `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`;
 
-/** Refuses a host whose agy can’t run Postbox’s hook; one the daemon didn’t find is the daemon’s to say. @param {any} welcome */
-function checkAgy(welcome) {
+/** agy whose changelog names a hook’s auto_approve, which Auto on a host needs for Postbox’s own tools (agy-auto.mjs). */
+export const AGY_HOST_AUTO = '1.5.7';
+
+/**
+ * Refuses a host whose agy can’t run Postbox’s hook, or in Auto, can’t let Postbox’s own tools through with auto_approve;
+ * one the daemon didn’t find is the daemon’s to say. @param {any} welcome @param {any} persona
+ */
+function checkAgy(welcome, persona) {
   const found = welcome?.harnesses?.find((/** @type {any} */ h) => h?.name === 'antigravity-cli');
-  if (!found?.path || agySupportsHooks(found.version)) return;
-  throw new Error(
-    `The Antigravity CLI on this host is ${found.version ?? 'a version Postbox couldn’t read'}, and Postbox’s permission hook needs 1.4.7 or newer. Run agy update there.`,
-  );
+  if (!found?.path) return;
+  const version = found.version ?? 'a version Postbox couldn’t read';
+  if (!agySupportsHooks(found.version))
+    throw new Error(`The Antigravity CLI on this host is ${version}, and Postbox’s permission hook needs 1.4.7 or newer. Run agy update there.`);
+  if (persona?.permissionMode === 'auto' && compareVersions(String(found.version), AGY_HOST_AUTO) < 0)
+    throw new Error(
+      `The Antigravity CLI on this host is ${version}, and Auto there needs ${AGY_HOST_AUTO} or newer to let Postbox’s own tools through. Run agy update there, or pick Run everything.`,
+    );
 }
 
 /** What an agent on a host is told about where it works (#2315), as besideNote says it here. @param {string} folder */
@@ -71,7 +81,7 @@ export async function deliverOnHost(adapter, session, message, ctx, agyRules) {
   const attach = remote.attach?.turn ?? null;
   checkRemoteContext(remote, { attach: Boolean(attach) });
   const welcome = remote.welcome ?? remote.link?.welcome;
-  if (!attach) checkAgy(welcome);
+  if (!attach) checkAgy(welcome, persona);
   const name = `agy.${memoryFolderName(persona.id)}.${memoryFolderName(session?.id ?? 'session')}`;
   const home = welcome.home === '/' ? '' : welcome.home;
   const cwd = `${home}/postbox-work/${name}`;

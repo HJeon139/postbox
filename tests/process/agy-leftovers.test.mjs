@@ -44,7 +44,9 @@ function room() {
   const rt = new Runtime({ store, adapters: new AdapterRegistry().register(agy), config });
   const folder = tempDir('pb-agy-left-project-');
   store.emit('project', { id: 'p1', name: 'P', folder });
-  const gem = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode: 'auto', tools: ['shell'] });
+  // Run everything with Web off, so the hook runs. In Auto the line that writes a command’s group down would go through
+  // agy’s own review, so Auto doesn’t add it (#2502).
+  const gem = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode: 'bypass', tools: ['shell'] });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [gem.id] });
   const se = () => /** @type {any} */ (Object.values(store.state.sessions)[0]);
   const note = join(dir, 'pid');

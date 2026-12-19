@@ -51,7 +51,7 @@ async function decide(at, name, args, { mode = 'acceptEdits', tools = [], cwd = 
 /** A command’s word, with what it names besides the command. */
 const command = (/** @type {ReturnType<typeof place>} */ at, /** @type {string} */ CommandLine, /** @type {object} */ more = {}, o = {}) =>
   decide(at, 'run_command', { CommandLine, ...more }, o);
-const AUTO = { mode: 'auto', tools: ['shell'] };
+const AUTO = { mode: 'auto' };
 
 /** A read and a write of one path. */
 const each = (/** @type {ReturnType<typeof place>} */ at, /** @type {string} */ path) =>
@@ -70,38 +70,25 @@ test('a relative path outside the agent’s folder asks', async () => {
   }
 });
 
-test('in Auto with Shell, a command goes on to agy’s own Auto wherever it runs, and never asks', async () => {
+test('in Auto a command goes on to agy’s own Auto wherever it runs, whatever the persona’s Tools, and never asks', async () => {
   const at = place();
-  for (const Cwd of [undefined, '', at.ws, 'src', at.beside, '/etc', '../beside', 'link'])
-    for (const c of ['ls', 'cat notes.txt', 'touch notes.txt', 'git status', 'gh pr list', 'make'])
-      assert.equal(await command(at, c, { Cwd }, AUTO), 'allow', `${c} in ${Cwd}`);
-  assert.equal(await command(at, 'ls', {}, { mode: 'auto' }), 'deny', 'Shell off');
+  for (const tools of [[], ['shell']])
+    for (const Cwd of [undefined, '', at.ws, 'src', at.beside, '/etc', '../beside', 'link', '.git', at.plugin, ['/etc'], 3])
+      for (const c of ['ls', 'cat notes.txt', 'touch config', 'git status', 'rm hooks.json'])
+        assert.equal(await command(at, c, { Cwd }, { mode: 'auto', tools }), 'allow', `${c} in ${Cwd}`);
 });
 
-test('a command whose folder can’t be told asks, and in Auto is refused', async () => {
+test('a command whose folder can’t be told asks in Accept edits', async () => {
   const at = place();
-  for (const more of [{ Cwd: ['/etc'] }, { Cwd: 3 }, { Cwd: null }, { RequestedTerminalID: 't1' }]) {
+  for (const more of [{ Cwd: ['/etc'] }, { Cwd: 3 }, { Cwd: null }, { RequestedTerminalID: 't1' }])
     assert.equal(await command(at, 'cat notes.txt', more), 'asked', JSON.stringify(more));
-    assert.equal(await command(at, 'cat notes.txt', more, AUTO), 'deny', JSON.stringify(more));
-  }
 });
 
-test('in Auto without Shell an edit in .git is refused, and with it agy decides', async () => {
+test('in Auto an edit in .git is agy’s to judge, and an edit of Postbox’s plugin is refused', async () => {
   const at = place();
-  for (const path of ['.git/config', '.git/hooks/pre-commit', 'src/../.GIT/config']) {
-    assert.equal(await decide(at, 'write_to_file', { TargetFile: path }, { mode: 'auto' }), 'deny', path);
+  for (const path of ['.git/config', '.git/hooks/pre-commit', 'src/../.GIT/config'])
     assert.equal(await decide(at, 'write_to_file', { TargetFile: path }, AUTO), 'allow', path);
-  }
-});
-
-test('in Auto, a command among Antigravity’s own folders is refused as one naming them is, and runs anywhere else', async () => {
-  const at = place();
-  assert.equal(await command(at, 'rm .agents/plugins/postbox/hooks.json', {}, AUTO), 'deny');
-  for (const Cwd of [at.plugin, '.agents', '.agents/plugins', 'src/../.agents']) assert.equal(await command(at, 'rm hooks.json', { Cwd }, AUTO), 'deny', Cwd);
-  // By a link that leads there too.
-  symlinkSync(at.plugin, join(at.beside, 'in'));
-  assert.equal(await command(at, 'rm hooks.json', { Cwd: join(at.beside, 'in') }, AUTO), 'deny');
-  for (const Cwd of [undefined, 'src', at.beside, '/etc']) assert.equal(await command(at, 'make', { Cwd }, AUTO), 'allow', Cwd);
+  assert.equal(await decide(at, 'write_to_file', { TargetFile: '.agents/plugins/postbox/hooks.json' }, AUTO), 'deny');
 });
 
 test('a call whose `cwd` isn’t a whole path is read from the hook’s own folder', async () => {

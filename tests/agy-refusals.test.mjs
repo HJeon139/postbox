@@ -226,6 +226,13 @@ test('#370 condition 1: AntigravityCliAdapter writes read-only hooks.json and fa
   assert.deepEqual(missingScript.args.slice(missingScript.args.indexOf('--mode'), missingScript.args.indexOf('--mode') + 2), ['--mode', 'accept-edits']);
 });
 
+test('#2502 Auto doesn’t have the hook write a command’s group down, which agy’s own review would judge; Run everything does', async () => {
+  const auto = await runDeliverTurn('auto', { version: '1.4.7' });
+  assert.equal(auto.env.POSTBOX_AGY_GROUPS, undefined);
+  const bypass = await runDeliverTurn('bypass', { version: '1.4.7' });
+  assert.ok(bypass.env.POSTBOX_AGY_GROUPS);
+});
+
 test('#730: hooks.json is read-only at mode 0o444 whatever the umask', async () => {
   for (const mask of [0o022, 0o077]) {
     const old = process.umask(mask);

@@ -93,22 +93,12 @@ test('#2315 a Gemini agent on a host shows a block through the shim, and remembe
   }),
 );
 
-test('#2502 in Auto on a host the hook asks nothing: with Shell off a command is refused with no card', TEST, () =>
+test('#2502 in Auto on a host a command goes on to agy’s own Auto with no card, whatever the persona’s Tools', TEST, () =>
   onMachines({}, async (m, postboxes) => {
     const p = await gemini(m, postboxes);
-    const refused = await run(m, p, 'Please touch:refused.txt');
-    assert.equal(cards(p).length, 0, 'no card');
-    assert.match(replyText(p), /It was refused\./);
-    assert.ok(!existsSync(join(refused.run.start.cwd, 'refused.txt')), 'the command didn’t run');
-  }),
-);
-
-test('#2502 in Auto on a host with Shell on, a command goes on to agy’s own Auto with no card', TEST, () =>
-  onMachines({}, async (m, postboxes) => {
-    const p = await gemini(m, postboxes, { tools: ['shell'] });
     const ran = await run(m, p, 'Please run:made.txt');
     assert.equal(cards(p).length, 0, 'no card');
-    assert.ok(existsSync(join(ran.run.start.cwd, 'made.txt')), 'the stand-in, as agy’s Auto, runs it');
+    assert.ok(existsSync(join(ran.run.start.cwd, 'made.txt')), 'the stand-in, as agy’s Auto, runs it, with Shell off');
   }),
 );
 
