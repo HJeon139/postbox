@@ -49,7 +49,10 @@ test('a fifth agent started at once waits for a place, says so on its row and li
   await synced(page, app);
   app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
   await expect.poll(() => finish.size).toBe(4);
-  const fifth = /** @type {any} */ (Object.values(app.store.state.personas).find((p) => p.child?.queued)).handle;
+  // Four may be at work before the indexer’s fifth start_agent call has run.
+  const queued = () => Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.queued);
+  await expect.poll(() => Boolean(queued())).toBe(true);
+  const fifth = /** @type {any} */ (queued()).handle;
   await expect(rowOf(page, fifth)).toContainText('Waits for a place');
   await page.locator('a.replies').last().click();
   const line = page.locator('aside.sidepanel .sys-line').filter({ hasText: fifth });
