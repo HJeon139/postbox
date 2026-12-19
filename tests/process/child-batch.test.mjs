@@ -12,6 +12,14 @@ const lines = (r) =>
     .flatMap((id) => r.store.items(id))
     .filter((/** @type {any} */ i) => i.variant === 'child');
 const children = (/** @type {any} */ r) => Object.values(r.store.state.personas).filter((/** @type {any} */ p) => p.child);
+/**
+ * Every task started. Fails with the batch’s start answer, which says why one didn’t: a start in a repository can fail
+ * while another agent there ends (#2513). @param {any} said
+ */
+async function allStarted(said) {
+  await until(() => said.message, 'the start answer');
+  assert.doesNotMatch(said.message, /didn’t start/, said.message);
+}
 
 test('several tasks start one agent each, and their parent is woken once, when the last has ended', async () => {
   const r = setup();
@@ -25,7 +33,7 @@ test('several tasks start one agent each, and their parent is woken once, when t
     });
   const said = start(r, '', { task: undefined, tasks: ['Task one', 'Task two', 'Task three'] });
   await until(() => release.length === 3, 'all three at work');
-  assert.equal(said.ok, true, said.message);
+  await allStarted(said);
   const names = lines(r).map((/** @type {any} */ l) => l.handle);
   assert.equal(names.length, 3);
   assert.ok(
@@ -75,7 +83,7 @@ test('stop_agent ends one of them, and the rest still end in one result', async 
       });
       c.text('Done.');
     });
-  start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] });
+  await allStarted(start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] }));
   await until(() => release.length === 2, 'both at work');
   const [first] = lines(r);
   const parent = /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.handle === 'planner'));
@@ -125,7 +133,7 @@ test('what had ended before the person stopped their parent reaches it without w
     async (/** @type {any} */ c) => c.text('Found it in a.txt.'),
     (/** @type {any} */ c) => new Promise((_, no) => c.signal.addEventListener('abort', () => no(c.signal.reason))),
   );
-  start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] });
+  await allStarted(start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] }));
   await until(() => lines(r).length === 2 && lines(r)[0].state === 'done', 'the first to finish');
   r.rt.stop(sessionOf(r, 'planner').id, { by: 'you' });
   await until(() => !children(r).length, 'the other to stop');
@@ -143,7 +151,7 @@ test('each agent’s words are cut to its share of one message, with where the r
     async (/** @type {any} */ c) => c.text(long),
     async (/** @type {any} */ c) => c.text('Short.'),
   );
-  start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] });
+  await allStarted(start(r, '', { task: undefined, tasks: ['Task one', 'Task two'] }));
   const sent = () => r.rt.delivery.inbox(sessionOf(r, 'planner').id).find((/** @type {any} */ e) => e.source === 'result');
   await until(sent, 'the result');
   const { text } = sent();
@@ -158,4 +166,53 @@ test('start_agent’s own description says several parts go in one call as tasks
   const { AGENT_TOOL_DEFS } = await import('../../shared/mcp-tools-agents.mjs');
   const start = AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent');
   assert.match(String(start?.description), /Several parts go in one call as `tasks`/);
+});
+
+/** Six tasks, each child held at work until released. @param {any} r */
+function holdSix(r) {
+  /** @type {(() => void)[]} */
+  const release = [];
+  for (let i = 0; i < 6; i++)
+    r.play.child.push(async (/** @type {any} */ c) => {
+      await new Promise((go) => release.push(() => go(undefined)));
+      c.text('Done.');
+    });
+  return release;
+}
+
+/** Lets each go as it starts, until all six have left. @param {any} r @param {(() => void)[]} release */
+async function endAll(r, release) {
+  let gone = 0;
+  while (gone < 6 || children(r).length) {
+    for (const go of release.slice(gone)) go();
+    gone = release.length;
+    await sleep(20);
+  }
+}
+
+test('the start answer names each agent’s own branch, and how many of them wait for a place', async () => {
+  const r = setup();
+  const release = holdSix(r);
+  const said = start(r, '', { task: undefined, tasks: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6'] });
+  await allStarted(said);
+  await until(() => release.length === 4, 'four at work');
+  const branches = children(r).map((/** @type {any} */ p) => p.child.place?.branch);
+  assert.equal(new Set(branches).size, 6, 'six branches');
+  for (const b of branches) assert.ok(said.message.includes(b), `the answer names ${b}: ${said.message}`);
+  assert.match(said.message, /\b2 of them wait for a place\b/);
+  assert.doesNotMatch(said.message, /\.\./, 'each sentence ends once');
+  await endAll(r, release);
+});
+
+test('a batch whose agents all wait says all of them do', async () => {
+  const r = setup();
+  const release = holdSix(r);
+  const first = start(r, '', { task: undefined, tasks: ['T1', 'T2', 'T3', 'T4'] });
+  await allStarted(first);
+  await until(() => release.length === 4, 'four at work');
+  r.play.planner.unshift(async () => {}); // the second go’s turn is the next start
+  const said = start(r, '', { task: undefined, tasks: ['T5', 'T6'] });
+  await allStarted(said);
+  assert.match(said.message, /\bBoth of them wait for a place\b/, said.message);
+  await endAll(r, release);
 });

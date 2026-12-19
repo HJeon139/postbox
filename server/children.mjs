@@ -229,14 +229,14 @@ function begin(rt, { entry, se, parent, copy, conv, turn, name, text, model, sma
 
 /**
  * What start_agent answers: the child’s name, where it runs and works, and where its result goes. One of a batch gives its
- * parts, which the batch’s answer puts together (child-batch.mjs). @param {any} rt @param {any} o
+ * parts, which the batch’s answer puts together for all of them (child-batch.mjs). @param {any} rt @param {any} o
  */
 function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, ahead }) {
+  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}`;
+  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, topicId: threadId };
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
-  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}`;
-  if (batch) return { ok: true, message: '', name, on: `${on}. ${where}${waitsText(ahead)}`, topicId: threadId };
   return {
     ok: true,
     message: `Started ${name} on it${on}. ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead)}${alsoAtWork(rt, se.id, child.id)}`,
