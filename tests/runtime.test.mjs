@@ -1054,6 +1054,8 @@ test('#58: steps left running when the turn ends are marked stalled, and the age
   assert.equal(p.code, 'steps-left-running');
   assert.deepEqual(p.scope, { kind: 'block', id: 'job', title: 'Reading' });
   assert.match(p.message, /^Step “Read A” was still running when your turn ended/);
+  assert.doesNotMatch(p.message, /as done or failed/, '#2518: no ask to close a step that may wait on someone');
+  assert.match(p.message, /waits on the person[^.]*leave it/, '#2518: says a waiting step stays open');
   assert.equal(it.stepTimes.a.startedAt, it.at, 'resuming a stalled step keeps its start');
 });
 
