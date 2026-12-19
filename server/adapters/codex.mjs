@@ -220,6 +220,8 @@ function reportStarted(ctx, started, model) {
 
 export class CodexAdapter {
   name = 'codex';
+  /** None: Codex is given Postbox’s tools again at each process start, so it has nothing to load (tools-changed.mjs). */
+  toolsReload = null;
   /**
    * @param {{ bin?: string, workRoot?: string, models?: string[], spawnImpl?: typeof spawn, kill?: typeof process.kill,
    *           listProcesses?: typeof listProcesses, platform?: NodeJS.Platform }} opts  models: a list to offer before Codex is asked

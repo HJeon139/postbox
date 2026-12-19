@@ -237,6 +237,8 @@ export function createKiroMapper(ctx, { now = Date.now, effort = null } = {}) {
 
 export class KiroCliAdapter {
   name = 'kiro-cli';
+  /** Kiro loads MCP tools on demand (“Tool Load”), and a resumed session keeps what it loaded (tools-changed.mjs). */
+  toolsReload = 'Load them again with your loader before you use them.';
   /** /compact has nothing to run here, so it’s refused before it’s posted (#1811). */
   refuses = noCompaction('Kiro CLI');
 
