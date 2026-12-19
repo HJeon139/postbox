@@ -16,7 +16,7 @@ export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_
  * Postbox’s tools that answer no one: they read, ask, or keep something for later (a wake, a term). A turn that called
  * nothing else still owes its reply.
  */
-export const NO_ANSWER = new Set([...READ_TOOLS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term']);
+export const NO_ANSWER = new Set([...READ_TOOLS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term', 'ask_advisor']);
 
 /**
  * Whether a call to one of Postbox’s tools is work its turn has to report: it acted, and did more than react. The one

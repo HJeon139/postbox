@@ -22,7 +22,7 @@ export function runsOn(backend, parent, model, small = null) {
 export const harnessName = (backend) => /** @type {Record<string, string>} */ (BACKEND_NAMES)[backend] ?? backend;
 
 /** Whether a harness is where an agent runs: on this computer, or on its host. @param {any} rt @param {string} backend @param {any} parent */
-function runsWith(rt, backend, parent) {
+export function runsWhere(rt, backend, parent) {
   if (!parent.remote) return rt.adapters.runsHere(backend);
   try {
     return Boolean(rt.placement.placement(parent.remote, backend));
@@ -37,7 +37,7 @@ function runsWith(rt, backend, parent) {
  */
 export function cantRunOn(rt, backend, parent) {
   if (backend === parent.backend) return null;
-  const runs = (/** @type {string} */ b) => runsWith(rt, b, parent);
+  const runs = (/** @type {string} */ b) => runsWhere(rt, b, parent);
   if (!HARNESSES.includes(backend) || !runs(backend))
     return `${HARNESSES.includes(backend) ? `${harnessName(backend)} isn’t on ${parent.remote ? 'your host' : 'this computer'}` : `There’s no harness called “${backend}”`}. Here: ${HARNESSES.filter(runs).join(', ')}.`;
   const off = (/** @type {string} */ id) => !parent.tools?.includes(id);

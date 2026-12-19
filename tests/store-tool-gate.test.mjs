@@ -47,6 +47,7 @@ test('every tool is classified for the gate: the read set, or the writers; a new
     'start_agent',
     'stop_agent',
     'open_topic',
+    'ask_advisor', // writes nothing, but runs a paid turn elsewhere, which a host’s repeat must not run again
     'cancel_wake',
     'define_term',
     'delete_asset',

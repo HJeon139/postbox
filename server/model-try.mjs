@@ -9,7 +9,8 @@
 // (server/remote/process.mjs), so it needs no message of its own and a host on an older Postbox can run it too.
 
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { isModelId } from '../shared/model-ids.mjs';
@@ -18,6 +19,7 @@ import { GRACE_MS } from './adapters/process-group.mjs';
 import { notItsModel } from './adapters/try-run.mjs';
 import { httpError } from './helpers.mjs';
 import { saysNothingOfItsModel, WHY_MAX } from './model-runs.mjs';
+import { advisorFolder } from './remote/host/cleanup-advisor.mjs';
 import { remoteSpawn } from './remote/process.mjs';
 
 /**
@@ -89,6 +91,25 @@ export class ModelTries {
     return { ...(await trying), ran: this.runs.of(backend, hostId) };
   }
 
+  /**
+   * One turn of a model with no tools, its prompt given, whose whole answer comes back: the advisor’s (child-advisor.mjs).
+   * Nothing is kept of how it ended: a model that fails here may run for an agent. why: what went wrong, when it did.
+   * @param {string} backend @param {string | null} hostId @param {string | null} model  null for the harness’s own @param {{ prompt: string, effort?: string }} ask
+   * @param {AbortSignal} stop  the agent’s turn’s, or the time it has @returns {Promise<{ text?: string, why?: string }>}
+   */
+  async ask(backend, hostId, model, ask, stop) {
+    const adapter = this.adapters.get(backend);
+    const signal = AbortSignal.any([stop, this.closing.signal]);
+    try {
+      const run = /** @type {Promise<string>} */ (this.#start(adapter, hostId, /** @type {string} */ (model), signal, ask));
+      this.running.add(run);
+      run.catch(() => {}).finally(() => this.running.delete(run));
+      return { text: String((await untilStopped(run, signal)) ?? '') };
+    } catch (/** @type {any} */ e) {
+      return { why: cutText(String(e?.message ?? e), WHY_MAX) };
+    }
+  }
+
   /** @param {any} adapter @param {string} name @param {string | null} hostId @param {string} model @returns {Promise<Tried>} */
   async #run(adapter, name, hostId, model) {
     const key = hostId ? `${adapter.name}@${hostId}` : adapter.name; // as ModelRuns keeps a turn’s
@@ -115,16 +136,34 @@ export class ModelTries {
     }
   }
 
-  /** Runs it here, in an empty folder of Postbox’s own, or on the host. @param {any} adapter @param {string | null} hostId @param {string} model @param {AbortSignal} signal */
-  async #start(adapter, hostId, model, signal) {
-    if (hostId) return this.#onHost(adapter, hostId, model, signal);
+  /**
+   * Runs it here, in an empty folder of Postbox’s own, or on the host. Answers what the model said. An advisor’s ask runs
+   * in a new empty folder outside the data folder, removed after, and on a host in a new one of its own the host removes
+   * as the turn ends: its prompt is an agent’s, and a harness that can read finds nothing of the rooms beside it
+   * (child-advisor.mjs).
+   * @param {any} adapter @param {string | null} hostId @param {string} model @param {AbortSignal} signal @param {{ prompt: string, effort?: string }} [ask]
+   */
+  async #start(adapter, hostId, model, signal, ask) {
+    if (hostId) return this.#onHost(adapter, hostId, model, signal, ask);
+    if (ask) {
+      const apart = await mkdtemp(join(tmpdir(), 'postbox-advisor-'));
+      try {
+        if (!signal.aborted) return await adapter.tryModel(model, { cwd: apart, signal, ask });
+      } finally {
+        await rm(apart, { recursive: true, force: true });
+      }
+      return;
+    }
     const cwd = join(this.dataDir, 'model-try');
     await mkdir(cwd, { recursive: true });
-    if (!signal.aborted) await adapter.tryModel(model, { cwd, signal });
+    if (!signal.aborted) return adapter.tryModel(model, { cwd, signal, ...(ask ? { ask } : {}) });
   }
 
-  /** The host stays connected while its try runs; a stop it’s owed goes at its next welcome. @param {any} adapter @param {string} hostId @param {string} model @param {AbortSignal} signal */
-  async #onHost(adapter, hostId, model, signal) {
+  /**
+   * The host stays connected while its try runs; a stop it’s owed goes at its next welcome.
+   * @param {any} adapter @param {string} hostId @param {string} model @param {AbortSignal} signal @param {{ prompt: string, effort?: string }} [ask]
+   */
+  async #onHost(adapter, hostId, model, signal, ask) {
     const why = Symbol('model try');
     this.hosts.need(hostId, why);
     try {
@@ -132,18 +171,20 @@ export class ModelTries {
         throw notItsModel(new Error(`Postbox couldn’t reach ${this.hostName(hostId)}: ${e?.message ?? e}`, { cause: e }));
       });
       if (signal.aborted) return;
-      const cwd = `${welcome.home === '/' ? '' : welcome.home}/postbox-work/.model-try`;
+      // An advisor’s ask runs in a new folder of its own, which the host removes as the turn ends (cleanup-advisor.mjs).
+      const turn = randomUUID();
+      const cwd = ask ? advisorFolder(welcome.home, turn) : `${welcome.home === '/' ? '' : welcome.home}/postbox-work/.model-try`;
       const connection = this.hosts.link(hostId);
       const spawnOnHost = (/** @type {any} */ also = {}) =>
-        remoteSpawn({ connection, harness: adapter.name, folder: cwd, stdin: adapter.capabilities.remote.stdin, turn: randomUUID(), ...also });
-      await adapter.tryModel(model, { cwd, signal, spawnOnHost });
+        remoteSpawn({ connection, harness: adapter.name, folder: cwd, stdin: adapter.capabilities.remote.stdin, turn, ...also });
+      return await adapter.tryModel(model, { cwd, signal, spawnOnHost, ...(ask ? { ask } : {}) });
     } finally {
       this.hosts.release(hostId, why);
     }
   }
 }
 
-/** The try’s end, or its stop: the person isn’t kept waiting while the harness winds down. @param {Promise<void>} run @param {AbortSignal} signal */
+/** The try’s end, or its stop: the person isn’t kept waiting while the harness winds down. @template T @param {Promise<T>} run @param {AbortSignal} signal @returns {Promise<T>} */
 function untilStopped(run, signal) {
   return new Promise((resolve, reject) => {
     const stopped = () => reject(notItsModel(new Error('Postbox stopped the try.')));

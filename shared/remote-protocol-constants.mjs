@@ -157,6 +157,8 @@ export const TOOL_ROUTES = Object.freeze({
   open_topic: 'ask',
   start_agent: 'ask',
   stop_agent: 'ask',
+  // The advisor’s answer is the call’s answer (child-advisor.mjs), so it waits for it.
+  ask_advisor: 'ask',
   // Whether it may post depends on the thread and the turn, which only Postbox knows, so it waits for the answer.
   bring_to_conversation: 'ask',
   ask_for_tool: 'queue',

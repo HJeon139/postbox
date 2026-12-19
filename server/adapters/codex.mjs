@@ -27,6 +27,7 @@ import { listProcesses, stopTurn } from './process-group.mjs';
 import { AUTO_MODEL, POSTBOX_SERVER, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
 import { inCheckoutData } from './steering.mjs';
+import { ADVISOR_MS } from './try-run.mjs';
 
 export { createCodexMapper } from './codex-mapper.mjs';
 export { codexModels, codexVersion, findCodex } from './codex-models.mjs';
@@ -85,7 +86,9 @@ export const codexModelOf = (persona) => {
 };
 
 export function codexConfigArgs(mcpUrl) {
-  // Codex's -c overrides are TOML expressions. JSON string quoting is valid TOML basic-string quoting.
+  // Codex's -c overrides are TOML expressions. JSON string quoting is valid TOML basic-string quoting. Codex cuts an MCP
+  // tool call at 60 seconds unless tool_timeout_sec says otherwise (codex-remote.mjs), and ask_advisor waits up to
+  // ADVISOR_MS for its answer: Postbox’s own limit should end it, with a reason, not Codex’s.
   return [
     '-c',
     `mcp_servers.${POSTBOX_SERVER}.url=${JSON.stringify(mcpUrl)}`,
@@ -93,6 +96,8 @@ export function codexConfigArgs(mcpUrl) {
     `mcp_servers.${POSTBOX_SERVER}.enabled=true`,
     '-c',
     `mcp_servers.${POSTBOX_SERVER}.required=true`,
+    '-c',
+    `mcp_servers.${POSTBOX_SERVER}.tool_timeout_sec=${ADVISOR_MS / 1000 + 60}`,
     ...postboxMcpApprovalArgs(),
     ...CODEX_MEMORY_OFF,
   ];
