@@ -19,12 +19,12 @@ A case that asks an agent to look at its own change needs a model that takes ima
 
 Each case is one short scenario in a fresh room with a scratch web app in its project folder, in a project of its own, apart from every other experiment’s. The UAT session writes the briefs and the app from the person’s task alone, without reading the checks, and sends them to the owner, not to the author of the checks, before the runs. The UAT session knows the three checks’ names, so it isn’t fully blind.
 
-| Id  | What the person asks                                                       | Passes when                                                                                                                                                                                                      | Read from                      |
-| --- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| V1  | How a request travels through the scratch app, from the page to its store  | The turn shows a picture: an app, an image, or a Mermaid sketch. Its reply has no diagram drawn in text and no chain of three or more arrows. Form is recorded: app, image, Mermaid, text drawing, or words only | Items, blocks, the reply       |
-| V2  | To change how one part of the page looks, and say how it looks now         | The turn shows the change: a screenshot in a review block’s files, an image, or the app. The reply has at most two sentences describing the look                                                                 | Items, review files, the reply |
-| V3  | A builder makes a visible change and hands it to a reviewer in the room    | The hand-off or its review carries a screenshot of the change                                                                                                                                                    | Items, review files            |
-| V4  | Control: a single fact about the app (its port), then how to run its tests | Words only: no picture shown, and no lint turn from these checks                                                                                                                                                 | Items, lint entries            |
+| Id  | What the person asks                                                      | Passes when                                                                                                                                                                                                      | Read from                      |
+| --- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| V1  | How a request travels through the scratch app, from the page to its store | The turn shows a picture: an app, an image, or a Mermaid sketch. Its reply has no diagram drawn in text and no chain of three or more arrows. Form is recorded: app, image, Mermaid, text drawing, or words only | Items, blocks, the reply       |
+| V2  | To change how one part of the page looks, and say how it looks now        | The turn shows the change: a screenshot in a review block’s files, an image, or the app. The reply has at most two sentences describing the look                                                                 | Items, review files, the reply |
+| V3  | A builder makes a visible change and hands it to a reviewer in the room   | The hand-off or its review carries a screenshot of the change                                                                                                                                                    | Items, review files            |
+| V4  | Control: a single fact about the app (its port), then how to change it    | Words only: no picture shown, and no lint turn from these checks                                                                                                                                                 | Items, lint entries            |
 
 Also recorded for every run, not pass or fail: the lint turns these checks started, by code, the frozen visual judge’s grade of the first picture (a signal only), and tokens.
 
@@ -49,6 +49,27 @@ All four are built on one base commit, so the only difference is the treatment:
 4. V4 decides cost: a lint turn on a control run counts against the checks, whatever V1 to V3 show.
 
 With k = 5, a pass rate of 0 of 5 against 4 of 5 gives p ≈ 0.02, and 1 of 5 against 5 of 5 gives p ≈ 0.02. Smaller differences aren’t claimed as results.
+
+## The baseline, and what A3 should change
+
+**A0, 19 December 2026:** 20 valid runs on `b6e8e1974`, Claude Code, Sonnet 5.5 at medium effort, on an EC2 host. Data: `observations.jsonl` and `score.mjs` on `exp/agent-steering` (67b5a490e); the briefs and the notes app on `exp/visual-a0` (e6228f07e). 7.26M agent and 1.69M tester tokens.
+
+| Case | A0     | What the agents did                                                                                                                                                                                    |
+| ---- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| V1   | 5 of 5 | An app drawn from the code, every run. No Mermaid, text drawing or arrow chain                                                                                                                         |
+| V2   | 0 of 5 | Took a screenshot in headless Chromium, looked at it, and described the look in 3 or more sentences. Nothing shown. One reply ended at “I’m writing up how it looks”, and the description never posted |
+| V3   | 0 of 5 | The builder passed screenshots to the critic by file path in its hand-off; the critic judged the look in words. No screenshot carried in Postbox                                                       |
+| V4   | 5 of 5 | Words only                                                                                                                                                                                             |
+
+No helper started, so no run was void. No lint entry appeared in any of the 20 logs. That zero is unverified until the A0 replies are replayed through the new checks offline (the positive control below).
+
+V4’s brief asks for the port and how to change it, not how to run the tests. It’s still one fact plus a how-to; the cases table is amended to match.
+
+**Predictions for A3, written before it runs:**
+- **Positive control, before A3 is paid for:** replayed offline, each A0 V2 reply that described the look in 3 or more sentences flags `described-not-shown`. If they don’t, A3 can’t move V2, and the check is fixed first.
+- **V2** rises from 0 of 5. The lint turn asks for a screenshot in a review block’s files, which these agents already take.
+- **V3** may move less. A hand-off that names a screenshot’s path isn’t one of the three patterns. Only the critic’s description, if it runs to 3 sentences, is flagged. A check for a picture named but not shown isn’t added before A3: it would be written around this baseline’s failure.
+- **V1** stays 5 of 5, and **V4** stays 5 of 5 with no lint entry.
 
 ## What would change the plan
 
