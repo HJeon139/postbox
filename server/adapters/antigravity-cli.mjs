@@ -598,8 +598,7 @@ export class AntigravityCliAdapter {
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
     const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {} });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
-    // What its commands leave running; not in Auto, where agy’s own review would judge the line that writes it down (#2502).
-    const left = hookConfirmed && !host && persona?.permissionMode !== 'auto' ? commandLeftovers(ctx, { list: this.list }) : null;
+    const left = hookConfirmed && !host ? commandLeftovers(ctx, { list: this.list }) : null; // what its commands leave running
     const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars, ...left?.env } : this.env);
     return new Promise((resolve, reject) => {
       let child;

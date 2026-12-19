@@ -36,7 +36,8 @@ async function deliver(/** @type {any} */ s) {
   return start;
 }
 
-test('Auto on a host with an agy too old for auto_approve starts nothing, and says what to do', async () => {
+// A short timeout, so a version check that lets the turn start fails here rather than waiting on a host that never answers.
+test('Auto on a host with an agy too old for auto_approve starts nothing, and says what to do', { timeout: 5000 }, async () => {
   const s = await setup('1.5.6');
   await assert.rejects(
     s.adapter.deliver({ id: 'se_1' }, { kind: 'user', text: 'hi' }, s.ctx),
@@ -45,7 +46,7 @@ test('Auto on a host with an agy too old for auto_approve starts nothing, and sa
   assert.equal(s.d.received.filter((/** @type {any} */ m) => m.type === 'start').length, 0);
 });
 
-test('Run everything on that host still runs, and Auto runs on 1.5.7 with agy’s own --mode auto', async () => {
+test('Run everything on that host still runs, and Auto runs on 1.5.7 with agy’s own --mode auto', { timeout: 5000 }, async () => {
   assert.equal((await deliver(await setup('1.5.6', { permissionMode: 'bypass', tools: ['shell'] }))).agentPlugin.hook, true);
   const argv = (await deliver(await setup('1.5.7'))).argv;
   assert.deepEqual(argv.slice(argv.indexOf('--mode'), argv.indexOf('--mode') + 2), ['--mode', 'auto']);
