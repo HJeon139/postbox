@@ -22,10 +22,12 @@ export function copyOf(rt, se, parent, agent) {
     .toLowerCase();
   if (!handle) return null; // left out, as a blank `harness` or `model` is
   const room = rt.sessions.pendingIn(rt.threads.conversationToWrite(se.threadId));
+  // Handles keep the case they were made with and are unique ignoring it, so each comparison ignores case too (#2516).
+  const named = (/** @type {any} */ x) => String(x.handle ?? '').toLowerCase() === handle;
   // An agent that means itself says “you” (the tool’s own wording, #2516); a room agent with that handle still wins.
-  const itself = handle === se.handle || (SELF.has(handle) && !room.some((/** @type {any} */ x) => x.handle === handle));
+  const itself = named(se) || (SELF.has(handle) && !room.some(named));
   if (itself) return parent.child ? 'You’re a temporary agent, with no instructions to copy. Leave `agent` out.' : parent;
-  const found = room.find((/** @type {any} */ x) => x.handle === handle);
+  const found = room.find(named);
   const persona = found && rt.store.pending.persona(found.personaId);
   if (persona && !persona.child) return persona;
   const names = room.flatMap((/** @type {any} */ x) => (rt.store.pending.persona(x.personaId)?.child ? [] : [x.handle]));
