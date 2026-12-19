@@ -16,7 +16,7 @@ Use one when:
 | Dashboard | an app with `postbox.charts.*`, each chart with a Table view | Asset dashboard |
 | Network | an app with `postbox.graph(el, { nodes, edges, groups, highlight })` for code-structure or dependency networks, with group clusters, directed arrows, and a Table view (#888) | (in the kit) |
 | Ordered stages and timelines | Use `postbox.ui.stepper` for named stages or `postbox.ui.scrubber` for one timeline. Start at the worked state, update the figure in `onChange`, and use each step’s caption to say what changed (#211) | [Queue fixture](../tests/browser/kit-explorables.spec.mjs) |
-| Long job | a progress block with counts, moved on with `update_block`, every step closed, then a summary | Index the shelf |
+| Long job | a progress block with counts, moved on with `update_block`, each finished step closed, then a summary | Index the shelf |
 
 ## Narrated walkthrough
 
@@ -93,5 +93,5 @@ For work that takes more than a minute: indexing, reading several papers, a batc
 1. Show a progress block with one step per stage, or one per subagent when they run in parallel.
 2. For a step with countable work, set `progress: { done, total, unit }` (“2 of 4 papers”), or `percent` when there’s nothing to count, and an optional short `eta` (“3 min”). Update the step as items finish, not only when it ends, or at each subtask. A long step needs no update just to stay running: it shows as stalled only when its turn ends with it running ([#1715](https://github.com/HJeon139/postbox/issues/1715)).
 3. Postbox stamps when the block last changed and when each step started and ended, shows a running step’s time live, and fills in `duration` when you leave it out.
-4. Before the turn ends, close every step as `done` or `failed`, with a one-line `detail` for a failure. A step left `running` shows as stalled, or failed if the turn failed, and Postbox tells you to close it.
+4. Before the turn ends, mark each step `done` or `failed` only when it is, with a one-line `detail` for a failure. A step left `running` shows as stalled, or failed if the turn failed, and Postbox tells you to finish it. A step that waits on someone is neither: leave it stalled, send it as `stalled`, and say what it waits on in your summary.
 5. End with a short summary of what was done.
