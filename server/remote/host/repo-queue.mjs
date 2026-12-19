@@ -23,3 +23,6 @@ export function inRepoQueue(repo, task) {
   });
   return run;
 }
+
+/** How many repositories have a command queued or running: none once every one has ended, so the map doesn’t grow. */
+export const busyRepos = () => tails.size;
