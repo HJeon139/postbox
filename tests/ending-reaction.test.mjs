@@ -248,3 +248,22 @@ test('#2381: an ending reaction that couldn’t be made ends nothing, and one ma
   const beta = arrange.agentIn(f.rt, f.t.id, 'beta');
   assert.match(reactTool(f.rt.threads, beta, { id: f.reply.id, emoji: '👍', end: true }).message, /Your turn ends here/);
 });
+
+test('#2517: a turn woken by a result that reacts to end it still posts the report it writes next', async () => {
+  const f = setup();
+  f.adapter.next.push(async (c) => c.text('Started the batch.'));
+  f.rt.sendMessage(f.t.id, { text: '@alpha start the batch' });
+  await settle(f.rt);
+  const asked = f.store.items(f.t.id).find((x) => x.kind === 'user');
+  const se = Object.values(f.rt.s.sessions).find((s) => s.handle === 'alpha');
+  let answer = '';
+  f.adapter.next.push(async (c) => {
+    const r = c.tools.react({ id: asked.id, emoji: '✅', end: true });
+    answer = r.message;
+    c.text('The batch is done: 3 of 3 passed.');
+  });
+  f.rt.delivery.send({ sessionId: se.id, threadId: f.t.id, source: 'result', text: 'Both tasks finished.', from: 'beta', retryId: 'child:x' });
+  await settle(f.rt);
+  assert.match(answer, /what you write next is posted/);
+  assert.ok(said(f, 'alpha').includes('The batch is done: 3 of 3 passed.'), said(f, 'alpha').join(' | '));
+});
