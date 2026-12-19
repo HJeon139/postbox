@@ -35,7 +35,7 @@ import { createInterface } from 'node:readline';
 import { claudeModels } from '../remote/host/harness-models.mjs';
 import { addDirsFor } from './claude-admit.mjs';
 import { findClaude } from './claude-bin.mjs';
-import { claudeEnv, runArgs } from './claude-code-args.mjs';
+import { claudeEnv, quietTools, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths, CLAUDE_CODE_CAPABILITIES, checkRemoteClaude, hostTurns, remoteGuide, remoteTurn } from './claude-code-remote.mjs';
 import { hostJobs, keepsJobs } from './claude-host-jobs.mjs';
 import { liveTurns } from './claude-live.mjs';
@@ -284,7 +284,7 @@ export class ClaudeCodeAdapter {
         if (err) reject(err);
         else resolve({});
       };
-      const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs, args, cwd, workRoot: this.workRoot });
+      const turns = liveTurns({ ctx, mapper, end }, { child, read, exited, procs, args, cwd, workRoot: this.workRoot, quiet: quietTools(message) });
       const kept = remote && keepsJobs(ctx.remote) ? hostJobs({ ctx, child }) : null;
       const work = lostWork();
       const done = (code) => {

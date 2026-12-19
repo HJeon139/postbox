@@ -61,6 +61,7 @@ A new record, kept beside the turns in `Running`, as `Running.executions`: sessi
 A message to a session whose execution is idle enters it only if a process started for that message now would be the same process:
 - it isn’t retiring;
 - it has no allow-once rules;
+- its environment lets a turn end with no text only after tools the message’s turn may end on too (#2519, `quietTools` in `server/adapters/claude-code-args.mjs`): a user’s turn never enters a no-reply lint turn’s process, where it could end after `define_term` with no reply. A lint turn enters a process another turn started, and may be re-prompted for a line there, as before #2519, rather than wait for that process’s background work;
 - it isn’t a slash command, whose turn (`turn.slash`) the CLI runs as the prompt of a process of its own;
 - the message’s turn runs in the process’s own Claude Code session: a turn that would fork (a topic thread’s first turn, `--fork-session`) or resume another session waits;
 - and the arguments `runArgs` builds for the message now, with the execution’s token in its MCP URL, equal the execution’s `args`, leaving out the session flags when they name the process’s own session: `--session-id <id>` at the start and `--resume <id>` after it describe the same process, not a grant (`claude-code-args.mjs:44–47`).
