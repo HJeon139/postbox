@@ -18,6 +18,7 @@ import { standsText } from './review-stands.mjs';
 import { nextTurn } from './review-turns.mjs';
 import { newId } from './store.mjs';
 import { wokeOf } from './turn-marks.mjs';
+import { textDiagramRefusal } from './visual-checks.mjs';
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 
@@ -85,6 +86,10 @@ function refusedAsSent(block, handle) {
   // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
   // answers, even Cancel, so it’s refused here and only taken by update_block once the block is answered.
   if (block && typeof block === 'object' && Object.hasOwn(block, 'outcome')) return OUTCOME_LATER(String(block.id ?? 'this block'), 'The block wasn’t shown.');
+  // A diagram drawn in text, in a code block or a Markdown draft, has no reply after it to send back: refused with
+  // how to draw it (designs/architecture/diagram-legibility.md, “Show, don’t tell”).
+  const drawn = textDiagramRefusal(block);
+  if (drawn) return drawn;
   // A new review’s comments are its agent’s (#1143, #1208): only the person’s answer writes one in their name, and
   // review_block one in another agent’s.
   const other = block?.type === 'review' ? otherAuthor(block, handle) : null;

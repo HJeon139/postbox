@@ -28,3 +28,38 @@ Part of [the architecture](../architecture.md).
 **What it rests on.** Measured on a Mac with the bundled Mermaid, in Node with the stand-in page: it loads in about 40 ms, parses one diagram in 1 to 17 ms, and the process’s resident memory grows by about 70 MB. It refused an arrow with no target in a flowchart, a dangling label in a class diagram, a bad pie value and an unfinished architecture diagram with Mermaid’s own messages, and passed a flowchart, sequence, class, state, ER, pie, Gantt and mind map diagram ([the probe on #731](https://github.com/HJeon139/postbox/issues/731#issuecomment-7082748330)). The person chose the worker over the main thread and over not parsing on the server.
 
 **Revisit when** Mermaid is updated (rerun the probe: the stand-in page covers what this version’s parse touches), or a diagram type starts needing layout to parse.
+
+## Show, don’t tell
+
+**Decision.** A reply that tells in words what a picture should show goes back to its agent in its lint turn, through the same pipeline as the checks above ([`server/visual-checks.mjs`](../../server/visual-checks.mjs)). Three patterns, each one countable:
+- **A diagram drawn in text** (`text-diagram`): box-drawing or ASCII art, in the reply’s prose or in a fence that holds no code. Two boxes, a box with an arrow, an ASCII box with an arrow, or boxes stacked with downward arrows. A file tree, a psql table, Mermaid and code aren’t drawings.
+- **A flow written as a chain of arrows** (`arrow-chain`): three or more arrows between words in one sentence, outside code. Not in a reply addressed to another agent, whose hand-off is that agent’s to read, as the reply-form checks leave it (#1695).
+- **A look described, not shown** (`described-not-shown`): three or more sentences that say how something looks or where it sits (“the button sits on the right, filled amber”), in a turn that showed no app, no image and no review with pictures, and has no image in its Markdown. Not when the person asked for words.
+
+The lint turn says what it found, then what to do: draw a structure in an app with show_app, or a Mermaid sketch; show a look with a screenshot in a review block’s files, or the app; then cut the words the picture replaces with `amend_message`. It needs no reply.
+
+`show_block` and `update_block` refuse a code block, or a Markdown review, that holds a diagram drawn in text, with how to draw it instead. These have no reply after them to send back, and a code block would otherwise carry a drawing past the reply check.
+
+The guide says it in one sentence, beside where it already steers pictures away from labeled boxes (“Markdown and diagrams”), and that Postbox sends such a reply back. The guide has a length budget, so the sentence about fonts in “Apps” went, as a show_app that uses another font is refused with what to change.
+
+```mermaid
+flowchart LR
+  R["A reply"] --> C{"Drawn in text, an arrow chain, or a look described with no picture?"}
+  C -->|no| N["Nothing"]
+  C -->|yes| L["Its lint turn: draw or show it, then amend_message"]
+  B["show_block or update_block"] --> D{"A code block or Markdown draft drawn in text?"}
+  D -->|yes| F["Refused, with how to draw it"]
+  D -->|no| S["Shown"]
+```
+
+**What it rests on**
+- **The maintainer’s grades.** The maintainer’s blind verdicts on 20 agent-made visuals failed every diagram of labeled boxes, a well-made Mermaid flowchart included ([#206](https://github.com/HJeon139/postbox/issues/206); “Prevention first, by drawing instead”, above). A drawing in text is the same boxes, harder to read.
+- **A rule in the prompt alone is broken often.** On verifiable format instructions, GPT-4 followed every instruction in 76.89% of prompts (IFEval, [arXiv:2311.07911](https://arxiv.org/abs/2311.07911)). Models don’t reliably correct themselves without feedback from outside ([arXiv:2310.01798](https://arxiv.org/abs/2310.01798), ICLR 2024), and do with it ([CRITIC, arXiv:2305.11738](https://arxiv.org/abs/2305.11738), ICLR 2024). So the rule is a check that sends the reply back, not a longer guide (principle 4).
+- **Check after, don’t constrain before.** Strict format constraints on generation lowered reasoning ([arXiv:2408.02442](https://arxiv.org/abs/2408.02442), EMNLP 2024 Industry), while a correction after the fact recovered the format. The lint turn comes after the reply.
+- **Pictures help when they carry the content, not always.** Generated interfaces beat chat for real users’ own questions 50.8% to 41.1%, and chat won on easy how-to questions ([arXiv:2508.19227](https://arxiv.org/abs/2508.19227), ACL 2026 Findings). A tutor that mixed text and images gave the best post-test scores, and a text-only one the worst, though learners rated it more engaging ([arXiv:2604.02221](https://arxiv.org/abs/2604.02221), AIED 2026). Graphs of a model’s reasoning didn’t help every task ([arXiv:2608.27932](https://arxiv.org/abs/2608.27932)). So none of these checks asks for a picture of one fact, a command or a how-to; each flags only words standing in for a drawing or a look.
+- **Seeing the output beats describing it.** Agents that looked at their rendered plot scored 61.16 against 53.44 without it ([MatPlotAgent, arXiv:2402.11453](https://arxiv.org/abs/2402.11453)), and layout is where models generating pages from screenshots fail most ([Design2Code, arXiv:2403.03163](https://arxiv.org/abs/2403.03163), NAACL 2025). A screenshot gives the person, and the agent reading the room, the same thing to check.
+- **Measured on recorded replies.** Over the 1,738 distinct agent replies in 1,190 UAT event logs on the maintainer’s computer (19 December 2026), `text-diagram` and `arrow-chain` flagged none, and `described-not-shown` flagged two: one real description of a prototype’s look, and one false positive, a scoring rubric about rendering. So these cost almost no lint turns on what agents write now. They’re a floor that keeps the patterns out, not evidence that agents in Postbox draw in text today.
+
+**Not built:** a model, or another agent, that judges each reply for whether it needed a picture. The takeaway test agreed with the maintainer’s blind grades at quadratic weighted κ 0.27 ([the visual explainer skill](../skills/visual-explainer/README.md), “Where it stands”), too loose to send a reply back, and a judge would spend tokens on every turn.
+
+**Revisit when** a check sends back replies the person wanted as words (lower it, or drop the pattern), or a UAT shows agents still describing looks beside a picture they could have shown.
