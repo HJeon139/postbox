@@ -26,12 +26,28 @@ const DOWN = /^\s*[vV▼↓]\s*$/;
 /** An arrow between words in a sentence, as its own word. */
 const INLINE_ARROWS = new Set(['→', '⟶', '⇒', '->', '-->', '=>']);
 const arrowsIn = (/** @type {string} */ l) => l.split(/\s+/).filter((w) => INLINE_ARROWS.has(w)).length;
-/** Words that say how something looks or where it sits… */
-const LOOK =
-  /\b(?:looks?|appears?|renders?|rendered|displays?|displayed|shows? up|sits?|overlaps?|wraps?|aligned|centered|clipped|spills?|colou?red|highlighted|faded|gr[ae]yed out|stacked|laid out|filled)\b/i;
-/** …and the visible things and qualities they’re about. */
-const SEEN =
-  /\b(?:left|right|top|bottom|above|below|beneath|beside|next to|corner|margin|padding|border|shadow|px|pixels?|font|bold|italic|colou?r|amber|gr[ae]y|white|black|dark mode|light mode|button|header|footer|sidebar|panel|column|icon|toolbar|modal|card|layout|screen|viewport)\b|#[0-9a-f]{3,6}\b/i;
+/**
+ * The kinds of visible quality a description of a look names. A sentence that names a color or a type or shape, and
+ * another kind beside it (“the Save button is green, to the right of the box”), describes a look, whether or not it
+ * says “looks”: in visual protocol 1’s baseline, agents wrote “is now a solid dark green strip… in bold white at the
+ * left”. Words that mean something else in a technical reply are left out: “right” (correct), “line” (of code),
+ * “background” (a job), “page”, “card”, “box” and “on top of”.
+ */
+const SEEN = {
+  color: /\b(?:colou?r(?:ed|s)?|amber|gr[ae]y|white|black|red|green|blue|yellow|orange|purple|pink|brown|beige|off-white|transparent)\b|#[0-9a-f]{3,6}\b/i,
+  shape: /\b(?:bold|italic|rounded|corners?|border|shadow|px|font|padding|outlined)\b/i,
+  place:
+    /\b(?:(?:on|to|at) the (?:left|right|top|bottom)|(?:top|bottom)-(?:left|right)|above the|below the|beneath|beside|next to|centered|left-aligned|right-aligned)\b/i,
+  part: /\b(?:button|header|footer|top bar|sidebar|toolbar|icon|modal|strip|dark mode|light mode)\b/i,
+};
+/** A verb that says a look on its own, with one quality beside it. */
+const LOOK = /\b(?:looks?|appears?|renders?|rendered|shows? up|sits?)\b/i;
+/** Whether a sentence describes how something looks. @param {string} sentence */
+function describesLook(sentence) {
+  const [color, shape, place, part] = Object.values(SEEN).map((re) => re.test(sentence));
+  const kinds = [color, shape, place, part].filter(Boolean).length;
+  return ((color || shape) && kinds >= 2) || (kinds >= 1 && LOOK.test(sentence));
+}
 /** The person asked for words, not a picture. */
 const WORDS_ASKED = /\b(?:in words|describe|text only|plain text|prose|no (?:images?|screenshots?|pictures?))\b/i;
 /** A picture in the reply’s own Markdown. */
@@ -107,7 +123,7 @@ export function visualProblems(text, { pictured = false, asked = '', toAgent = f
       scope: reply,
     });
   if (pictured || MD_IMAGE.test(text) || WORDS_ASKED.test(asked)) return out;
-  const looks = prose.split(/(?<=[.!?])\s+|\n+/).filter((s) => LOOK.test(s) && SEEN.test(s)).length;
+  const looks = prose.split(/(?<=[.!?])\s+|\n+/).filter(describesLook).length;
   if (looks >= 3)
     out.push({
       code: 'described-not-shown',

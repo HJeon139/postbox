@@ -143,3 +143,22 @@ test('show_block and update_block refuse a code block drawn in text', async () =
   const updated = await turn(rt, adapter, t, (tools) => tools.update_block({ block: { ...drawn, language: undefined } }));
   assert.match(updated.message, /wasn’t updated: its code has a diagram drawn in text/);
 });
+
+// Visual protocol 1’s baseline (19 December 2026): agents described a look with “is”, not “looks”, and the first rule,
+// which needed a verb such as “looks”, missed every one. Its loose fix then flagged technical replies in a real room.
+test('a description written with “is” is flagged; technical prose about correctness, lines and jobs isn’t', () => {
+  const told = [
+    'The top bar is now a solid dark green strip across the page, with the title in bold white at the left.',
+    'The Save button is the same green with white text and rounded corners, to the right of the note box.',
+    'The thin gray line under the old bar is gone.',
+    'The rest of the page looks as before, with an off-white background.',
+  ].join(' ');
+  assert.deepEqual(codes(told), ['described-not-shown']);
+  const technical = [
+    'The order is right: the honest check status comes first, then the recipe.',
+    'CI is green on the branch, and the fix at line 45 is on top of main.',
+    'The background job wraps the call, and the page reloads when it ends.',
+    'The card waits on the person, and the box is the sandbox’s.',
+  ].join(' ');
+  assert.deepEqual(codes(technical), []);
+});
