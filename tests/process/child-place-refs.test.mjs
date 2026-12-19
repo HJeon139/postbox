@@ -41,7 +41,7 @@ function holdingGit(overlaps) {
     waiting = [];
     await new Promise((done) => {
       waiting.push(done);
-      setTimeout(done, HOLD_MS).unref();
+      setTimeout(done, HOLD_MS);
     });
     try {
       return await runGit(cwd, args, o);
