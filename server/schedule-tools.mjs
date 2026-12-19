@@ -5,6 +5,7 @@
 // canceled, and no turn starts.
 
 import { PENDING_WAKES } from '../shared/limits.mjs';
+import { checksName, checksOf } from './checks-wake.mjs';
 import { echoedId } from './helpers.mjs';
 
 /** cancel_wake { id }, the tool, for the session rt.toolsFor made it for. @param {any} rt @param {string} sessionId @param {{ id?: unknown }} args */
@@ -17,8 +18,21 @@ export function cancelWake(rt, sessionId, { id } = {}) {
   return { ok: true, message: `Canceled your wake for ${new Date(sc.at).toISOString()}.` };
 }
 
-/** schedule_wake { in_minutes, note }, the tool, for the session rt.toolsFor made it for. @param {any} rt @param {string} sessionId @param {{ in_minutes?: any, note?: any }} args */
-export function scheduleWakeTool(rt, sessionId, { in_minutes, note }) {
+/** How long a checks wake waits, with no in_minutes, before it wakes its agent anyway: longer than any CI run here. */
+const CHECKS_LIMIT_MIN = 360;
+
+/**
+ * schedule_wake { in_minutes, note, checks }, the tool, for the session rt.toolsFor made it for. With checks, the wake
+ * fires when that pull request’s checks end, and in_minutes is its limit (checks-wake.mjs).
+ * @param {any} rt @param {string} sessionId @param {{ in_minutes?: any, note?: any, checks?: any }} args
+ */
+export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }) {
+  const pr = checks == null || checks === '' ? null : checksOf(checks);
+  if (checks != null && checks !== '' && !pr)
+    return {
+      ok: false,
+      message: `checks takes a GitHub pull request, as https://github.com/owner/name/pull/12 or owner/name#12, so this wake wasn’t scheduled.`,
+    };
   // Pending: not yet fired. A running one is its turn, and a fired one is gone from schedules (#362).
   const pending = Object.values(rt.store.pending.schedules()).filter((sc) => sc.sessionId === sessionId && !sc.running).length;
   if (pending >= PENDING_WAKES)
@@ -26,6 +40,13 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note }) {
       ok: false,
       message: `You have ${pending} pending wakes, the most one agent can have, so this one wasn’t scheduled. Cancel one you no longer need with cancel_wake to free a place.`,
     };
-  const sc = rt.schedule(sessionId, { inMs: Math.round((+in_minutes || 1) * 60000), note });
-  return { ok: true, message: `You’ll be woken at ${new Date(sc.at).toISOString()}. Its id is ${sc.id}, for cancel_wake.` };
+  const minutes = +in_minutes || (pr ? CHECKS_LIMIT_MIN : 1);
+  const sc = rt.schedule(sessionId, { inMs: Math.round(minutes * 60000), note, ...(pr ? { checks: pr } : {}) });
+  const until = new Date(sc.at).toISOString();
+  if (pr)
+    return {
+      ok: true,
+      message: `You’ll be woken when ${checksName(pr)}’s checks end, with what they found, or at ${until} if they haven’t. Postbox reads them meanwhile, so don’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
+    };
+  return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }
