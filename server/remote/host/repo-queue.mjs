@@ -10,7 +10,7 @@ const tails = new Map();
 /**
  * Runs `task` after every earlier one for `repo` has ended, whether it succeeded or not, and answers as `task` does.
  * @template T
- * @param {string} repo the repository’s top
+ * @param {string} repo the repository’s common git dir, which its linked worktrees share
  * @param {() => Promise<T>} task
  * @returns {Promise<T>}
  */

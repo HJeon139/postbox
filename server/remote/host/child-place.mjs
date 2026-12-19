@@ -51,6 +51,16 @@ const nestedIn = async (git, repo) =>
   (await must(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter((path) => path.endsWith('/'));
 
 /**
+ * The queue a repository’s branch changes wait in (repo-queue.mjs): its common git dir, where its branches and their
+ * reflogs are. Each linked worktree of it has a top of its own, so keying by the top let children of agents in two
+ * worktrees race (#2513). The top, where git can’t say. @param {Git} git @param {string} repo @returns {Promise<string>}
+ */
+async function queueOf(git, repo) {
+  const common = await git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  return (common.code === 0 && common.stdout.trim()) || repo;
+}
+
+/**
  * A commit of everything in a folder’s repository as it is now: committed, staged, changed and new, not what git
  * ignores, nor the repositories nested in it: git can’t add one that has no commit, and adds only a pointer to any other
  * (#2405). It’s built on a copy of the index, so the folder, its index and its stash don’t change.
@@ -85,7 +95,7 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
   const nested = await nestedIn(git, repo);
   const base = await snapshot(git, repo, nested);
   await mkdir(dirname(dir), { recursive: true });
-  const added = await inRepoQueue(repo, () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
+  const added = await inRepoQueue(await queueOf(git, repo), () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
   const written = resolve(
     folder,
     ...prefix
@@ -153,8 +163,9 @@ export async function closePlace(place, { message, git = defaultGit }) {
     const head = await must(git, dir, ['rev-parse', 'HEAD']);
     const changed = await changedSince(git, dir, base, head);
     await removeWorktree(git, repo, dir);
-    await inRepoQueue(repo, () => must(git, repo, ['branch', '--force', branch, head]));
-    if (!changed.length) await inRepoQueue(repo, () => git(repo, ['branch', '-D', branch]));
+    const queue = await queueOf(git, repo);
+    await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
+    if (!changed.length) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
     return leftOn(branch, changed);
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
@@ -164,5 +175,5 @@ export async function closePlace(place, { message, git = defaultGit }) {
 /** Takes away a worktree whose child never started, with its branch. @param {Place} place @param {{ git?: Git }} [o] */
 export async function dropPlace({ dir, repo, branch }, { git = defaultGit } = {}) {
   await removeWorktree(git, repo, dir);
-  await inRepoQueue(repo, () => git(repo, ['branch', '-D', branch]));
+  await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', branch]));
 }
