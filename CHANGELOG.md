@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.67.3 (2026-12-19)
+
+### Fixes
+
+- **agents:** say each agent's branch and how many wait in a batch's start answer
+- **agents:** end each sentence of a batch's start answer once
+
 ## 5.67.2 (2026-12-19)
 
 ### Fixes
