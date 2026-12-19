@@ -8,9 +8,32 @@
 import { randomUUID } from 'node:crypto';
 import { SENDING } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { CHILDREN_AT_ONCE } from './child-queue.mjs';
 
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
+
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean }} Member */
+
+/** Where the agents of a batch work, each on its own branch when it has a copy of its parent’s folder. @param {Member[]} all */
+function whereOf(all) {
+  const copies = all.filter((m) => m.place);
+  if (!copies.length)
+    return all[0].here
+      ? 'They work in your folder, beside you: don’t change the same files.'
+      : 'Your folder isn’t in a git repository, so they work in it too, beside you: don’t change the same files.';
+  const without = copies[0].place?.without;
+  return `Each works in its own copy of your folder, as it is now, on its own branch: ${copies.map((m) => `${m.name} on ${m.place?.branch}`).join(', ')}.${without ? ` The copies leave out what is a repository of its own: ${without.join(', ')}.` : ''}`;
+}
+
+/** How many of a batch wait for a place on their computer (child-queue.mjs), or ''. @param {Member[]} all */
+function waitOf(all) {
+  const n = all.filter((m) => m.waits).length;
+  if (!n) return '';
+  const ALL = { 1: 'It waits', 2: 'Both of them wait' };
+  const who = n < all.length ? `${n} of them wait${n === 1 ? 's' : ''}` : (ALL[/** @type {1 | 2} */ (n)] ?? 'All of them wait');
+  return ` ${who} for a place: ${CHILDREN_AT_ONCE} temporary agents are at work on that computer, the most at once, and each starts once one frees.`;
+}
 
 /** The batches still being started: an end before the last of them is started isn’t the last. @type {Set<string>} */
 const starting = new Set();
@@ -18,7 +41,7 @@ const starting = new Set();
 /**
  * start_agent with `tasks`: one child for each, in order, with the rest of the call’s options.
  * @param {any} rt @param {string} sessionId @param {any} turn @param {Record<string, any>} args
- * @param {(args: Record<string, any>, batch: { id: string, index: number, tasks: number }) => Promise<{ ok: boolean, message: string, name?: string, on?: string, topicId?: string }>} startOne
+ * @param {(args: Record<string, any>, batch: { id: string, index: number, tasks: number }) => Promise<{ ok: boolean, message: string, topicId?: string } & Partial<Member>>} startOne
  */
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
@@ -27,31 +50,30 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   if (!list.length || list.some((/** @type {string} */ t) => !t)) return refused('Give each agent its task in `tasks`, none empty.');
   const id = randomUUID();
   starting.add(id);
-  /** @type {string[]} */
-  const names = [];
+  /** @type {Member[]} */
+  const started = [];
   /** @type {string[]} */
   const no = [];
-  let on = '';
   let topicId = '';
   try {
     for (const [index, task] of list.entries()) {
       const one = await startOne({ ...rest, task }, { id, index, tasks: list.length });
       if (one.ok && one.name) {
-        names.push(one.name);
-        on ||= one.on ?? '';
+        started.push(/** @type {Member} */ (one));
         topicId ||= one.topicId ?? '';
       } else no.push(`Task ${index + 1} didn’t start: ${one.message}`);
-      if (!one.ok && !names.length && index === 0) return one; // a turn that was stopped, a quota, a loop: the rest would be refused too
+      if (!one.ok && !started.length && index === 0) return one; // a turn that was stopped, a quota, a loop: the rest would be refused too
     }
   } finally {
     starting.delete(id);
   }
   // All may have ended while the last was being started.
   if (topicId) settleBatch(rt, { topicId, id }, sessionId, turn.threadId);
-  if (!names.length) return refused(no.join(' '));
+  if (!started.length) return refused(no.join(' '));
+  const names = started.map((m) => m.name).join(', ');
   return {
     ok: true,
-    message: `Started ${names.join(', ')}, one for each task in order${on}. ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names}, one for each task in order${started[0].on}. ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
 
