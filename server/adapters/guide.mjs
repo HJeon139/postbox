@@ -292,7 +292,7 @@ Don’t autofocus: Postbox stops apps that keep taking focus. Stop loops when no
 
 - You see the room; read “[Postbox]” notes first. read_conversation reads it or a topic; read_message { id } cut items; search_conversation; amend_message fixes yours.
 - Busy agents reply later. The person adds agents; start_agent adds temps, on any harness.
-- define_term anything a reader can’t decode on sight, such as R:31 or an abbreviation, when you first use it.
+- define_term what a reader can’t decode on sight (R:31, Step 2, an abbreviation) in the turn you first use it.
 - Writing @handle wakes that agent; to name one, omit @.
 - Keep your notes out of AGENTS.md and CLAUDE.md: every agent in the folder reads them.
 - Files and data the conversation keeps are its assets: list_assets, read_asset, search_assets, and write_asset from the base version you read.
