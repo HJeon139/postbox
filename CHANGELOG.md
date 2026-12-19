@@ -2,6 +2,33 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.65.0 (2026-12-19)
+
+### Features
+
+- **review:** a picture that takes too long to draw holds the page once
+- **work:** flag commits only on this computer for over a day, and mark a branch's head
+
+### Fixes
+
+- **review:** keep a picture shown at its deadline out of a suspect's frame
+- **review:** draw a suspect in a frame of no other picture's
+- **review:** show any held picture 2 s after it was first in view
+- **review:** show a picture only once it really loaded, so a broken one is never noted
+- **review:** find the slow picture among those drawn in one slow frame
+- **review:** time a picture again once it's seen, when its page was hidden as it drew
+- **review:** show a held picture once it's loaded, whatever its natural size
+- **review:** guard an image block's SVG as Markdown's are
+- **review:** time a picture drawn again or drawn anyway from the frame that draws it
+- **review:** don't hold against a picture the time its page was hidden
+- **review:** time a picture from the frame that draws it, and note it once it's loaded
+- **work:** say "Push state unknown" for a commit git has not answered about
+- **codex:** stop remote turns during startup
+- **work:** say "Push state unknown" where git can't read a commit's folder
+- **work:** mark heads from the whole ledger, and treat an unreadable folder's push state as unknown
+- **work:** say what the ledger knows: newest recorded commit, unpushed and over a day old
+- **work:** keep a host commit's row as it was when marking branch heads
+
 ## 5.64.2 (2026-12-18)
 
 ### Fixes
