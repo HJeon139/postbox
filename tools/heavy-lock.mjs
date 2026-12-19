@@ -71,8 +71,8 @@ export async function acquire({
           held.push(h);
           continue;
         }
-        // Two runs that both find a slot’s holder gone can both take it, one removing the other’s: then three suites
-        // run for a while, not two, which is the cost of a lock with no daemon.
+        // Two runs that both find a slot’s holder gone can both take it, one removing the other’s: then one more suite
+        // runs for a while than the slots allow, which is the cost of a lock with no daemon.
         try {
           unlinkSync(path);
         } catch {}
