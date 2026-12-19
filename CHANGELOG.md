@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.68.0 (2026-12-19)
+
+### Features
+
+- **agents:** ask another vendor’s strongest model for advice mid-turn
+
+### Fixes
+
+- **agents:** take the advisor's asker's vendor from its model, then its harness
+- **agents:** run an advisor's ask on a host in a folder of its own, removed as it ends
+- **agents:** ask Claude first, and run the advisor apart with no shell
+- **agents:** keep the advisor off the asking agent's vendor, and off repeats
+
 ## 5.67.4 (2026-12-19)
 
 ### Fixes
