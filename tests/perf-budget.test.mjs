@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { misses, PAGE_ELEMENTS, timingOf } from '../tools/perf/budget.mjs';
+import { conditions } from '../tools/perf/probes.mjs';
 import { perfRoomItems } from '../tools/uat/perf-room.mjs';
 
 const within = { items: 1000, elements: PAGE_ELEMENTS, timings: { 'key to paint': timingOf([20, 100]) } };
@@ -36,4 +37,11 @@ test('the perf room opens on a review, an app and a table, at each size', () => 
       `${count} items end in ${last}`,
     );
   }
+});
+
+test('a run’s conditions name the lag its events were held back by, and leave it out when there was none', () => {
+  // CI’s late pass holds every event 300 ms: “a new message while following” read 307 ms p95 there, which isn’t the page.
+  assert.equal(conditions({ env: { POSTBOX_STREAM_LAG: '300' } })().streamLagMs, 300);
+  for (const env of [{}, { POSTBOX_STREAM_LAG: '' }, { POSTBOX_STREAM_LAG: '0' }])
+    assert.equal(Object.hasOwn(conditions({ env })(), 'streamLagMs'), false, JSON.stringify(env));
 });

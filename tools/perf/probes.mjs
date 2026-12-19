@@ -171,13 +171,19 @@ export const elements = (page) => page.evaluate(() => document.getElementsByTagN
 const ticks = () =>
   cpus().reduce((a, c) => ({ idle: a.idle + c.times.idle, all: a.all + Object.values(c.times).reduce((n, t) => n + t, 0) }), { idle: 0, all: 0 });
 
-/** Starts recording a run’s conditions; the function it returns gives the load at both ends and the CPU’s idle share. */
-export function conditions() {
+/**
+ * Starts recording a run’s conditions; the function it returns gives the load at both ends, the CPU’s idle share, and the
+ * lag POSTBOX_STREAM_LAG held every event back by, read as server/live-streams.mjs reads it. CI’s late pass sets 300 ms,
+ * which adds about that to each timing that waits on an event, so a report that left it out would read as a slow page.
+ * @param {{ env?: Record<string, string | undefined> }} [o]
+ */
+export function conditions({ env = process.env } = {}) {
   const before = ticks();
   const load = loadavg()[0];
+  const lag = Number(env.POSTBOX_STREAM_LAG) || 0;
   return () => {
     const after = ticks();
     const idle = after.all === before.all ? null : Math.round((100 * (after.idle - before.idle)) / (after.all - before.all));
-    return { loadStart: +load.toFixed(2), loadEnd: +loadavg()[0].toFixed(2), cpuIdlePercent: idle };
+    return { loadStart: +load.toFixed(2), loadEnd: +loadavg()[0].toFixed(2), cpuIdlePercent: idle, ...(lag > 0 ? { streamLagMs: lag } : {}) };
   };
 }
