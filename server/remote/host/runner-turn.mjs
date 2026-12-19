@@ -38,6 +38,8 @@ const START_MAX_BYTES = 4 * REMOTE_LIMITS.argvBytes;
 /** Exit codes for a harness that never started, as a shell reports them: not found, and found but not runnable. */
 const NOT_FOUND = 127;
 const NOT_RUNNABLE = 126;
+/** The exit code for a turn the runner couldn’t set up after it was recorded (runner.json): the harness never ran (#1217). */
+const SETUP_FAILED = NOT_RUNNABLE;
 
 /** A turn the runner won’t start; its message is the line for err.log. */
 export class Refusal extends Error {}
@@ -93,9 +95,23 @@ async function runIn(turn, p, dir, errFd, owner) {
   if (!rec.ok) refuse(`This host doesn’t give what runner.json needs: ${rec.error}`);
   writeAtomic(file(TURN_FILES.runner), `${JSON.stringify(rec.msg)}\n`);
 
-  const outFd = openAppend(file(TURN_FILES.out));
-  const inFd = s.stdin === 'held' ? openAppend(file(TURN_FILES.in)) : null;
-  const server = await listen(sock);
+  // From here the turn is recorded, so a setup that fails ends it with a code and a line in err.log, not as a runner
+  // that vanished (#1217).
+  let phase = 'opening out.jsonl';
+  /** @type {number} */ let outFd;
+  /** @type {number | null} */ let inFd = null;
+  /** @type {import('node:net').Server} */ let server;
+  try {
+    outFd = openAppend(file(TURN_FILES.out));
+    if (s.stdin === 'held') {
+      phase = 'opening in.jsonl';
+      inFd = openAppend(file(TURN_FILES.in));
+    }
+    phase = 'listening on the turn’s socket';
+    server = await listen(sock);
+  } catch (e) {
+    setupFailed(file, phase, /** @type {Error} */ (e));
+  }
 
   // Straight after listening, in the same task: no connection is handled before the harness exists.
   const h = startHarness(s, stdin, outFd, errFd);
@@ -116,6 +132,17 @@ async function runIn(turn, p, dir, errFd, owner) {
   removeSocket(sock);
   h.unhook();
   return exit.msg;
+}
+
+/**
+ * A turn whose files or socket couldn’t be set up after runner.json: the harness never ran, so exit.json says so with
+ * SETUP_FAILED, and the runner exits nonzero with the step in err.log, as runTurn writes a refusal (#1217).
+ * @param {(name: string) => string} file @param {string} phase @param {Error} e @returns {never}
+ */
+function setupFailed(file, phase, e) {
+  const exit = validateExitRecord({ code: SETUP_FAILED, signal: null, at: Date.now() });
+  if (exit.ok) writeAtomic(file(TURN_FILES.exit), `${JSON.stringify(exit.msg)}\n`);
+  refuse(`setup failed while ${phase}: ${e.message}`);
 }
 
 /**

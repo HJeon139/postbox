@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { bootId, sameProcess, startTime } from '../../server/remote/host/proc.mjs';
@@ -137,6 +137,25 @@ test('runner: refuses a turn it can’t start, says why in err.log, and starts n
     assert.equal(r[name].files['err.log'].mode, 0o600, name);
     assert.equal(r[name].files['exit.json'].text, null, `${name} has no exit.json`);
     if (name !== 'alreadyRan') assert.equal(r[name].files['runner.json'].text, null, `${name} has no runner.json`);
+  }
+});
+
+test('runner: a stream it can’t open after runner.json ends the turn with a setup error and says which step', { skip: NO_UNIX }, async () => {
+  const h = makeHost();
+  try {
+    const dir = writeTurn(h, {});
+    mkdirSync(join(dir, 'out.jsonl')); // not a file it can append to
+    const runner = await startRunner(h).done;
+    const f = Object.fromEntries(
+      ['exit.json', 'err.log', 'runner.json'].map((n) => [n, { text: existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : null }]),
+    );
+    assert.equal(runner.code, 1, 'the runner exits non-zero');
+    assert.notEqual(f['exit.json'].text, null, 'exit.json is there: the host recorded how the turn ended');
+    assert.equal(json(f['exit.json']).code, 126, 'the turn ends with a code, not as a runner that vanished (#1217)');
+    assert.match(f['err.log'].text, /postbox runner: setup failed while opening out\.jsonl: /);
+    assert.notEqual(f['runner.json'].text, null, 'the turn was recorded before the setup failed');
+  } finally {
+    rmSync(h.home, { recursive: true, force: true });
   }
 });
 
