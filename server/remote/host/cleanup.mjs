@@ -6,7 +6,8 @@
 //   so a restarted daemon still knows what Postbox has applied. A file name that starts with a dot is one Postbox can’t
 //   send in start.files, so it never collides with one.
 // - A turn’s logs (out.jsonl, in.jsonl, err.log) are deleted once it has ended (exit.json) and Postbox has acked all of
-//   out.jsonl. The protocol acks out.jsonl only; in.jsonl holds Postbox’s own writes, each confirmed by `written`, and
+//   out.jsonl, except the err.log of a harness that printed nothing, the one record of why (#1217): it stays with the
+//   folder until logRetention. The protocol acks out.jsonl only; in.jsonl holds Postbox’s own writes, each confirmed by `written`, and
 //   matters only for rebuilding a Codex turn that’s still running, so it goes with out.jsonl. `.ack` stays, holding
 //   out.jsonl’s size, so welcome.turns and a `read` still answer for the turn.
 // - The turn’s other files go when it ends: the message, the snapshot, any other file start.files carried, the

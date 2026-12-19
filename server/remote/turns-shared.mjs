@@ -36,13 +36,13 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  * @typedef {{ sessionId: string, hostId: string, rt: any, link: any, hostTurns: Set<string>, current: string | null,
  *   work: string, signInError: Record<string, unknown> | null, backgroundTasks: string | null,
  *   background: { tasks: Map<string, { since: number, name: string }> } | null, resultSent: boolean, subagentAt: number, lastEvent: number, signIn: boolean,
- *   exit: { code: number | null, signal: string | null } | null | undefined, unkilled?: boolean, hung: { at: number, text: string } | null,
+ *   exit: { code: number | null, signal: string | null } | null | undefined, unkilled?: boolean, silent?: boolean, hung: { at: number, text: string } | null,
  *   offset: number, offsetSaved: number, attach: boolean, started: boolean, startSent: boolean, resent?: boolean, origin: any,
  *   replay: { done: Promise<unknown>, end: () => void } | null,
  *   ceilings: Map<unknown, { at: Promise<unknown>, timer: any, holds: number }>, step?: (s: Record<string, unknown>) => void,
  *   snapshotThreads?: string }} Live
  *   exit: the current host turn’s, from `ended` (null: interrupted), undefined until then; unkilled: that `ended` said
- *   its process may still run there (#872); started: the daemon said
+ *   its process may still run there (#872); silent: it printed nothing to stdout (#1217); started: the daemon said
  *   `started` (or turn-exists) for it, or it’s attached; startSent: its `start` was written to a connected link;
  *   resent: its host turn is one whose start wasn’t confirmed before a restart, started again (#2088);
  *   origin: what it was asked, as se.remoteTurn.origin keeps it (turns-origin.mjs), once prepare has it; replay: its
